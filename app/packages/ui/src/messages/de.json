@@ -5745,6 +5745,53 @@
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.tickets.action": [
+      [
+        "action",
+        "select",
+        {
+          "refine": ["Verfeinern und bauen"],
+          "ready": ["Als bereit markieren"],
+          "hold": ["Zurückstellen"],
+          "other": ["Freigeben"]
+        }
+      ]
+    ],
+    "ui.tickets.empty": ["Kein Ticket passt."],
+    "ui.tickets.filter": ["Stand"],
+    "ui.tickets.none": ["Kein offenes Ticket."],
+    "ui.tickets.nothing": ["Nichts zu ändern: Die Labels sind schon gesetzt."],
+    "ui.tickets.said": [
+      ["count", "plural", { "one": [["issue"]], "other": ["#", " Tickets"] }],
+      ": ",
+      [
+        "action",
+        "select",
+        {
+          "refine": ["wird verfeinert, dann gebaut"],
+          "ready": ["als bereit markiert"],
+          "hold": ["zurückgestellt"],
+          "other": ["freigegeben"]
+        }
+      ]
+    ],
+    "ui.tickets.state": [
+      [
+        "state",
+        "select",
+        {
+          "all": ["Alle"],
+          "working": ["In Arbeit"],
+          "ready": ["Bereit"],
+          "refine": ["Zu verfeinern"],
+          "unmarked": ["Nicht markiert"],
+          "owner": ["Bei Ihnen"],
+          "deferred": ["Zurückgestellt"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.tickets.tab": ["Tickets"],
     "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Statusleiste"],

@@ -1,0 +1,35 @@
+/* The tickets: fixed columns in a wide box, so what a row says after an action moves no other cell. */
+@container listing (min-width: 42.51rem) {
+  .tickets-list .listing {
+    table-layout: fixed;
+  }
+
+  .tickets-list .listing th:nth-child(1) {
+    width: 2.25rem;
+  }
+
+  .tickets-list .listing th:nth-child(3) {
+    width: 6.5rem;
+  }
+
+  .tickets-list .listing th:nth-child(4) {
+    width: 5rem;
+  }
+
+  .tickets-list .listing th:nth-child(5) {
+    width: 6.5rem;
+  }
+}
+
+.tickets-list .listing td {
+  overflow-wrap: anywhere;
+}
+
+.ticket-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ticket-reason {
+  overflow-wrap: anywhere;
+}

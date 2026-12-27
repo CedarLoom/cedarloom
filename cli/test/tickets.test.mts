@@ -20,7 +20,7 @@ console.log(JSON.stringify(args[0] === 'issue' ? [{ number: 1, title: 'A widget'
 `, { mode: 0o755 });
   return { home, cli: cli.env({ PATH: `${bin}${delimiter}${process.env['PATH']}` }) };
 }
-const ticket = (repo: string) => ({ repo, number: 1, title: 'A widget', url: `https://github.com/${repo}/issues/1`, priority: null, state: 'deferred', reasons: ['it is on hold (cl:deferred)'] });
+const ticket = (repo: string) => ({ repo, number: 1, title: 'A widget', url: `https://github.com/${repo}/issues/1`, priority: null, risk: null, held: true, state: 'deferred', reasons: ['it is on hold (cl:deferred)'] });
 
 test('tickets: without a name it lists every watched repository, and --state and --json reach the list', () => {
   const { cli } = watching(['o/r', 'o/s']);

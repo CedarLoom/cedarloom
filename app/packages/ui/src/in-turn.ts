@@ -14,3 +14,9 @@ export const inTurn = <T>(key: string, task: () => Promise<T>): Promise<T> => {
   });
   return run;
 };
+
+/** Runs `run` for each item after the one before, as each starts from what the last one left. */
+export const inOrder = async <T>(items: readonly T[], run: (item: T) => Promise<unknown>): Promise<void> => {
+  // oxlint-disable-next-line no-await-in-loop -- one after the other
+  for (const item of items) await run(item);
+};

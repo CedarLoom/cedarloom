@@ -2844,6 +2844,285 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tickets': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TicketList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tickets/view': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          issue: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['IssueView'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tickets/ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TicketReadyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TicketAdded'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tickets/unready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TicketUnreadyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/hold': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['HoldChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher/repos': {
     parameters: {
       query?: never;
@@ -3026,63 +3305,6 @@ export interface paths {
       requestBody: {
         content: {
           'application/json': components['schemas']['CapChangeInput'];
-        };
-      };
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['CommandOutput'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/watcher/hold': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          'application/json': components['schemas']['HoldChangeInput'];
         };
       };
       responses: {
@@ -12118,6 +12340,138 @@ export interface components {
       issue: string;
       hold: boolean;
     };
+    TicketListInput: {
+      tickets: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
+        priority: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        held: boolean;
+        /** @enum {string} */
+        state: 'working' | 'ready' | 'refine' | 'unmarked' | 'owner' | 'deferred';
+        reasons: string[];
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    IssueViewInput: {
+      body: string;
+      blockers: {
+        repo: string;
+        number: number;
+        state: string;
+      }[];
+    };
+    TicketReadyInput: {
+      issue: string;
+      refine: boolean;
+    };
+    TicketAddedInput: {
+      added: string[];
+    };
+    TicketUnreadyInput: {
+      issue: string;
+      labels: string[];
+    };
     JobStopInput: {
       task: string;
       job: string;
@@ -17835,6 +18189,138 @@ export interface components {
     HoldChange: {
       issue: string;
       hold: boolean;
+    };
+    TicketList: {
+      tickets: {
+        repo: string;
+        number: number;
+        title: string;
+        /** Format: uri */
+        url: string;
+        priority: string | null;
+        risk: ('low' | 'medium' | 'high' | 'critical') | null;
+        held: boolean;
+        /** @enum {string} */
+        state: 'working' | 'ready' | 'refine' | 'unmarked' | 'owner' | 'deferred';
+        reasons: string[];
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'artifact.unknown'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
+          | 'attention.health'
+          | 'attention.job-capped'
+          | 'attention.job-set-aside'
+          | 'attention.kaizen-waits'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.round-long'
+          | 'attention.task-gave-up'
+          | 'attention.usage-near'
+          | 'attention.watcher-restarted'
+          | 'attention.watcher-stopped'
+          | 'bench.not-running'
+          | 'bench.running'
+          | 'bench.use-changed'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.mismatch'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.feature'
+          | 'config.refused'
+          | 'config.scope'
+          | 'extension.action-long'
+          | 'extension.action-short'
+          | 'extension.action-size'
+          | 'extension.action-unconfirmed'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
+          | 'extension.commit-changed'
+          | 'extension.confirm-id'
+          | 'extension.data'
+          | 'extension.grant-unknown'
+          | 'extension.id-mismatch'
+          | 'extension.installed'
+          | 'extension.kind'
+          | 'extension.not-installed'
+          | 'extension.off'
+          | 'extension.run-not-asking'
+          | 'extension.run-unknown'
+          | 'extension.runs-busy'
+          | 'extension.setting-unknown'
+          | 'extension.unapproved'
+          | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
+          | 'history.not-found'
+          | 'history.not-revertable'
+          | 'journal.unreadable'
+          | 'kaizen.running'
+          | 'login.missing'
+          | 'node.version-unsupported'
+          | 'project.clone-unknown'
+          | 'rule-text.unknown'
+          | 'rule-text.unopened'
+          | 'run.streams-busy'
+          | 'run.unknown'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.agent'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
+          | 'trigger.refused'
+          | 'trigger.unknown';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    IssueView: {
+      body: string;
+      blockers: {
+        repo: string;
+        number: number;
+        state: string;
+      }[];
+    };
+    TicketReady: {
+      issue: string;
+      refine: boolean;
+    };
+    TicketAdded: {
+      added: string[];
+    };
+    TicketUnready: {
+      issue: string;
+      labels: string[];
     };
     JobStop: {
       task: string;

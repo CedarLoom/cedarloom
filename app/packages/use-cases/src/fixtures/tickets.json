@@ -1,0 +1,81 @@
+{
+  "tickets": [
+    {
+      "repo": "acme/site",
+      "number": 41,
+      "title": "Keep the menu open while a page loads",
+      "url": "https://github.com/acme/site/issues/41",
+      "priority": "cl:p1",
+      "risk": "high",
+      "held": false,
+      "state": "unmarked",
+      "reasons": ["only the ready label is missing (cl:ready-for-agent)"]
+    },
+    {
+      "repo": "acme/app",
+      "number": 12,
+      "title": "Export the report as a file",
+      "url": "https://github.com/acme/app/issues/12",
+      "priority": "cl:p1",
+      "risk": "medium",
+      "held": false,
+      "state": "refine",
+      "reasons": ["ready check: size: no Size line, not S, M or L"]
+    },
+    {
+      "repo": "acme/site",
+      "number": 44,
+      "title": "Search finds nothing for words with accents",
+      "url": "https://github.com/acme/site/issues/44",
+      "priority": null,
+      "risk": "low",
+      "held": false,
+      "state": "refine",
+      "reasons": ["too thin at its last triage: Which page it means.", "ready check: no Done when section"]
+    },
+    {
+      "repo": "acme/app",
+      "number": 15,
+      "title": "Send a receipt after payment",
+      "url": "https://github.com/acme/app/issues/15",
+      "priority": null,
+      "risk": null,
+      "held": false,
+      "state": "ready",
+      "reasons": ["blocked by acme/app#12"]
+    },
+    {
+      "repo": "acme/site",
+      "number": 38,
+      "title": "Move the pictures to the new storage",
+      "url": "https://github.com/acme/site/issues/38",
+      "priority": null,
+      "risk": "critical",
+      "held": false,
+      "state": "working",
+      "reasons": ["pull request #45 is open"]
+    },
+    {
+      "repo": "acme/app",
+      "number": 9,
+      "title": "Which currencies to show first",
+      "url": "https://github.com/acme/app/issues/9",
+      "priority": null,
+      "risk": null,
+      "held": false,
+      "state": "owner",
+      "reasons": ["it is a question (cl:needs-decision)"]
+    },
+    {
+      "repo": "acme/site",
+      "number": 29,
+      "title": "A dark version of the logo",
+      "url": "https://github.com/acme/site/issues/29",
+      "priority": "cl:p3",
+      "risk": "low",
+      "held": true,
+      "state": "deferred",
+      "reasons": ["it is on hold (cl:deferred)"]
+    }
+  ]
+}

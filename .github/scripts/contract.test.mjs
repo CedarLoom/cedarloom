@@ -71,6 +71,9 @@ const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Chec
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
 if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }
+// One issue and its comments, as issue view reads it.
+if (process.argv[2] === 'issue' && process.argv[3] === 'view') { console.log(JSON.stringify({ number: 1, title: 'feat: a widget', state: 'OPEN', stateReason: null, body: 'Risk: high', url: 'https://github.com/${REPO}/issues/1', labels: [], assignees: [], milestone: null, createdAt: '', updatedAt: '', closedAt: null, comments: [] })); process.exit(0); }
+if (process.argv.some((a) => a.includes('/dependencies/blocked_by'))) { console.log(JSON.stringify({ repo: '${REPO}', number: 2, state: 'OPEN' })); process.exit(0); }
 // The open issues and pull requests of tickets.
 if (process.argv[3] === 'list') { console.log(JSON.stringify(process.argv[2] === 'issue' ? [{ number: 1, title: 'feat: a widget', state: 'OPEN', body: 'Risk: high', url: 'https://github.com/${REPO}/issues/1', labels: [{ name: 'cl:p1' }], assignees: [], createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, closedAt: null }] : [])); process.exit(0); }
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
@@ -242,6 +245,7 @@ const DOCUMENTS = [
   ['history', () => ['history', '--json', '--since', '7d']],
   ['triage-last', () => ['triage', REPO, '--last', '--json']],
   ['tickets', () => ['tickets', REPO, '--json']],
+  ['issue-view', () => ['issue', 'view', `${REPO}#1`, '--json']],
   ['bench-list', () => ['bench', 'list', '--json']],
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],

@@ -5,12 +5,12 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { blockerOf } from './board-matrix.ts';
 import { Choice } from './choice.tsx';
-import { useReadOnly } from './client-context.ts';
 import { WithFindings } from './findings.tsx';
-import { SidePane, useLost } from './frame.tsx';
+import { SidePane } from './frame.tsx';
 import { shortRepoOf } from './github-page.ts';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { dataOf, focusedInPlace, Load, useAnswer } from './load.tsx';
+import { LockedButton } from './locked-button.tsx';
 import { useRecentTasks } from './task-reads.ts';
 import { text } from './message.ts';
 import { ModelCell, useModelOverrides } from './model-override.tsx';
@@ -76,7 +76,6 @@ const Starts = ({ row, starts }: { row: QueueRow; starts: StartText }): ReactNod
 
 type Edit = (issues: readonly string[], edit: QueueEdit) => void;
 
-// An edit's button. While it is off it keeps the focus, so an edit that turns it off does not lose it.
 const EditButton = ({
   edit,
   name,
@@ -88,23 +87,9 @@ const EditButton = ({
   off: boolean;
   act: () => void;
 }): ReactNode => {
-  const locked = [useLost(), useReadOnly(), off].includes(true);
   const hold = edit === 'hold' || edit === 'release';
   const label = hold ? text('ui.hold.action', { action: edit }) : text('ui.queue.move', { to: edit });
-  return (
-    <Button
-      size="compact-sm"
-      variant="default"
-      aria-label={name === undefined ? undefined : `${label}: ${name}`}
-      aria-disabled={locked}
-      {...(locked && { 'data-disabled': true })}
-      onClick={() => {
-        if (!locked) act();
-      }}
-    >
-      {label}
-    </Button>
-  );
+  return <LockedButton label={label} name={name} off={off} act={act} />;
 };
 
 // Only GitHub's issues take the label that holds a start.

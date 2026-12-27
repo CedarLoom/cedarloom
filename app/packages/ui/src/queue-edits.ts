@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
-import { inTurn } from './in-turn.ts';
+import { inOrder, inTurn } from './in-turn.ts';
 import { type Received, received } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -92,12 +92,6 @@ const wordsOf = (issues: readonly string[], edit: QueueEdit, now: Queued | undef
   return row?.place == null
     ? text('ui.queue.said-end', { issue, edit })
     : text('ui.queue.said-place', { issue, place: row.place });
-};
-
-// Runs each step after the one before, as each edit starts from the queue the last one left.
-const inOrder = async <T>(items: readonly T[], run: (item: T) => Promise<unknown>): Promise<void> => {
-  // oxlint-disable-next-line no-await-in-loop -- one after the other
-  for (const item of items) await run(item);
 };
 
 /**

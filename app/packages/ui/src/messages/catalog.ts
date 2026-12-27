@@ -1299,6 +1299,14 @@ export const MESSAGE_IDS = [
   'ui.tasks.value',
   'ui.tasks.verdict',
   'ui.theme',
+  'ui.tickets.action',
+  'ui.tickets.empty',
+  'ui.tickets.filter',
+  'ui.tickets.none',
+  'ui.tickets.nothing',
+  'ui.tickets.said',
+  'ui.tickets.state',
+  'ui.tickets.tab',
   'ui.tiles',
   'ui.title',
   'ui.top',
@@ -2796,6 +2804,14 @@ export interface MessagePlaceholders {
   'ui.tasks.value': 'key' | 'value';
   'ui.tasks.verdict': 'reason' | 'why';
   'ui.theme': 'scheme';
+  'ui.tickets.action': 'action';
+  'ui.tickets.empty': never;
+  'ui.tickets.filter': never;
+  'ui.tickets.none': never;
+  'ui.tickets.nothing': never;
+  'ui.tickets.said': 'action' | 'count' | 'issue';
+  'ui.tickets.state': 'state';
+  'ui.tickets.tab': never;
   'ui.tiles': never;
   'ui.title': never;
   'ui.top': never;

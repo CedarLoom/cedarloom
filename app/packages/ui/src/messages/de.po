@@ -5962,3 +5962,35 @@ msgstr "kein Weg von hier führt zu einem Ende"
 #. js-lingui-explicit-id
 msgid "ui.flows.reason.unchecked"
 msgstr "er schreibt Code, also muss vor dem Ende {check, select, gate {ein Gate} review {ein Review} other {ein Sicherheits-Review}} bestehen"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.tab"
+msgstr "Tickets"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.filter"
+msgstr "Stand"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.state"
+msgstr "{state, select, all {Alle} working {In Arbeit} ready {Bereit} refine {Zu verfeinern} unmarked {Nicht markiert} owner {Bei Ihnen} deferred {Zurückgestellt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.action"
+msgstr "{action, select, refine {Verfeinern und bauen} ready {Als bereit markieren} hold {Zurückstellen} other {Freigeben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.said"
+msgstr "{count, plural, one {{issue}} other {# Tickets}}: {action, select, refine {wird verfeinert, dann gebaut} ready {als bereit markiert} hold {zurückgestellt} other {freigegeben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.nothing"
+msgstr "Nichts zu ändern: Die Labels sind schon gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.none"
+msgstr "Kein offenes Ticket."
+
+#. js-lingui-explicit-id
+msgid "ui.tickets.empty"
+msgstr "Kein Ticket passt."

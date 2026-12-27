@@ -4,7 +4,8 @@ import { filing, parses } from './fixtures.mts';
 
 test('ready: its arguments, and the wrong ones refused', async () => {
   await parses([
-    [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
+    [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5', refine: false, json: false }],
+    [['ready', 'o/r#5', '--refine', '--json'], { name: 'ready', issue: 'o/r#5', refine: true, json: true }],
   ], [
     ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x']
   ]);

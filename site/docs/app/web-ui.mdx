@@ -29,7 +29,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
+The app imports no plugin code, and these views change files only through nine kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Refine and build, Mark ready, Put off and Release on the tickets, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
 ## Filter
 
@@ -59,7 +59,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 | Group    | Pages                                                                                                                                    |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Work     | Home, Inbox, Board (Board, Queue), Pull requests, Tasks (Tasks, History), Projects                                          |
+| Work     | Home, Inbox, Board (Board, Queue, Tickets), Pull requests, Tasks (Tasks, History), Projects                                          |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
 | Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
 | System   | Health (Overview, Resources, Logs), Settings (All settings, Features, Agents, Guards, Config, Extensions, Accounts, Plugins, Display)    |
@@ -172,6 +172,17 @@ The second tab of the Board, from `cedarloom queue`: what starts next from every
 - Hold and Release run `cedarloom hold` and `cedarloom release`. Tick several rows to put them first, hold or release them at once.
 - A row stays where it is and says its new place, until you sort the list or press Show in the new order. Undo takes the last change back.
 - A click on a ticket opens it beside the list: the reason it is held, its blockers, its model, and To bottom for an entry of your local queue.
+
+### Tickets
+
+See every open ticket and send one to be refined.
+
+The third tab of the Board, from `cedarloom tickets`: every open ticket of the watched projects with its state, priority, risk and first reason. A search and a chip with its count for each state narrow the list, and the address keeps both. A click on a ticket opens it beside the list: its text, all reasons, its open blockers and its link.
+
+- Refine and build adds the refine and the ready label (`cedarloom ready --refine`), so an agent refines the ticket and then builds it. Mark ready adds the ready label alone.
+- Put off and Release run `cedarloom hold` and `cedarloom release`.
+- Each acts on one ticket or on the ticked ones. Undo takes off the labels the action added, or reverses the hold.
+- A ticket of an outside tracker is listed with its link and takes no action.
 
 ### Pull requests
 

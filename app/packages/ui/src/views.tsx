@@ -29,8 +29,8 @@ import {
   tasksSearch,
   toolCallSearch,
   triggersSearch,
+  boardSearch,
 } from './view-search.ts';
-import type { BoardTab } from './board-tabs.tsx';
 import { type Session, useWatched, root } from './shell.tsx';
 
 // Each view's module loads as its own chunk the first time its route matches.
@@ -196,9 +196,7 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: '/board',
-    validateSearch: (search: Record<string, unknown>): { tab?: BoardTab } => ({
-      tab: search['tab'] === 'queue' ? 'queue' : undefined,
-    }),
+    validateSearch: boardSearch,
   }).lazy(() =>
     import('./board-tabs.tsx').then(({ BoardTabs }) =>
       createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} watched={useWatched()} /> }),

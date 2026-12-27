@@ -8,11 +8,16 @@ import {
   TaskQuery,
   TaskWindow,
   WatchedRepos,
+  TicketQuery,
 } from '@cedarloom/core';
 import {
   inventory,
   capTask,
   holdIssue,
+  ticketList,
+  ticketView,
+  ticketReady,
+  ticketUnready,
   stopJob,
   cliCompatibility,
   cliUpdate,
@@ -117,9 +122,6 @@ const controlRoutes = (
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
-  // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
-  const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/watcher/hold', hold, async ({ body }, reply) => output(reply, await holdIssue(exec, body)));
   // A stopped step is lost: only a checked task and job id reach the command line, and the command ends that job or none.
   const stop = { schema: { body: BODIES.stop, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
@@ -176,6 +178,44 @@ const cliRoutes = (
     if (done.ok && body.kind === 'config-set') stale();
     return output(reply, done);
   });
+};
+
+// GET /api/tickets: every open ticket with where it stands, in one read kept like the overview's. GET /api/tickets/view: one
+// ticket's text and blockers. POST /api/tickets/ready marks one ready, or to be refined first, and /unready takes back the
+// labels that added. POST /api/watcher/hold holds one or lifts the hold. A write drops the kept list, so the next read is fresh.
+const ticketRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  log: (error: unknown) => void,
+): Remembered<unknown>['reset'] => {
+  const { exec, stored, version } = machine;
+  const tickets = lastAnswer(() => ticketList(exec), machine, stored.of('tickets', BODIES.tickets));
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { answer, output, kept } = replies(version);
+  routes.get('/api/tickets', read(BODIES.tickets), async (_req, reply) => kept(reply, await tickets()));
+  const view = { schema: { querystring: TicketQuery, response: { 200: BODIES.ticket, ...ERRORS } } };
+  routes.get('/api/tickets/view', view, async ({ query }, reply) => answer(reply, await ticketView(exec, query.issue)));
+  // Only a checked issue and label names reach the command line. A refused write may have done a part.
+  const ready = { schema: { body: BODIES.ticketReady, response: { 200: BODIES.ticketAdded, ...ERRORS } } };
+  routes.post('/api/tickets/ready', ready, async ({ body }, reply) => {
+    const done = await ticketReady(exec, body);
+    tickets.reset(log);
+    return answer(reply, done);
+  });
+  const unready = { schema: { body: BODIES.ticketUnready, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/tickets/unready', unready, async ({ body }, reply) => {
+    const done = await ticketUnready(exec, body);
+    tickets.reset(log);
+    return output(reply, done);
+  });
+  // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
+  const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/hold', hold, async ({ body }, reply) => {
+    const done = await holdIssue(exec, body);
+    tickets.reset(log);
+    return output(reply, done);
+  });
+  return tickets.reset;
 };
 
 // The version of the watcher's store, by which an answer read from it is renewed.
@@ -348,6 +388,8 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
+ * GET /api/tickets, /api/tickets/view and POST /api/tickets/ready and /api/tickets/unready: the open tickets, one of them,
+ * and the ready label on and off (ticketRoutes).
  * POST /api/watcher/stop: ends one job of a task, whose running step is lost.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/add, move and remove: the commands that change only
  * the local watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
@@ -389,7 +431,7 @@ export const watcherRoutes = (
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   const staleConfig = dropping(log, [repos, projects, setup]);
   const installed = [resetCompare, resetSteps, setup.reset];
-  const others = [...resetPulls, projects.reset, repos.reset];
+  const others = [...resetPulls, projects.reset, repos.reset, ticketRoutes(app, machine, log)];
   const ended = (): void => resetPulls.forEach((reset) => reset(log));
   controlRoutes(app, machine, { repos, projects, ended }, log);
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others });

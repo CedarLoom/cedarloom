@@ -33,6 +33,11 @@ const answers = {
   'project --json': () => recorded('project-list.json'),
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
+  'tickets --json': () => recorded('tickets.json'),
+  'issue view': () => recorded('issue-view.json'),
+  // ready <issue> [--refine] --json: the labels a ticket without them gets.
+  ready: () => JSON.stringify({ added: [...(args.includes('--refine') ? ['cl:refine'] : []), 'cl:ready-for-agent'] }),
+  'issue edit': () => `${args[2]}: updated (removeLabels)\n`,
   'report --json': () => recorded('report.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
   'scores --json': () => recorded('scores.json'),

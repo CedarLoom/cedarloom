@@ -1,0 +1,135 @@
+import { readFileSync } from 'node:fs';
+import { HoldChange, TicketReady, Tickets } from '@cedarloom/core';
+import { expect, type Page, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import { accessibleInBoth, fitsEverywhere, machine, target, unmoved, viewWith } from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+const recorded = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}.json`, import.meta.url), 'utf8'));
+
+// The Tickets tab over the recorded tickets, whose holds answer; `sent` collects what the page posts.
+const open = async (page: Page) => {
+  const { tickets } = Tickets.parse(recorded('tickets'));
+  const sent: [string, unknown][] = [];
+  await viewWith(
+    page,
+    {
+      ...machine,
+      'GET /api/tickets': () => [200, { tickets, findings: [] }],
+      'GET /api/tickets/view': () => [200, recorded('issue-view')],
+      'POST /api/watcher/hold': (request) => {
+        const { issue, hold } = HoldChange.parse(request.postDataJSON());
+        for (const ticket of tickets) if (`${ticket.repo}#${ticket.number}` === issue) ticket.held = hold;
+        return [200, { output: '' }];
+      },
+      'POST /api/tickets/ready': (request) => {
+        const { refine } = TicketReady.parse(request.postDataJSON());
+        return [200, { added: [...(refine ? ['cl:refine'] : []), 'cl:ready-for-agent'] }];
+      },
+      'POST /api/tickets/unready': () => [200, { output: '' }],
+    },
+    '/board?tab=tickets',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/metrics')) {
+      sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+    }
+  });
+  await expect(page.getByRole('main').getByRole('table')).toBeVisible();
+  return { panel: page.getByRole('main'), sent };
+};
+
+const tick = (page: Page, ref: string) => page.getByRole('checkbox', { name: new RegExp(`${ref}$`) }).check();
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).press('Enter');
+
+// Ticks the tickets, runs the action and takes it back by keyboard; answers what the page posted for both.
+const actAndUndo = async (page: Page, sent: [string, unknown][], name: string, refs: readonly string[]) => {
+  sent.length = 0;
+  // oxlint-disable-next-line no-await-in-loop -- one after the other
+  for (const ref of refs) await tick(page, ref);
+  await press(page, name);
+  await page.getByRole('button', { name: /^Undo: / }).press('Enter');
+  await expect.poll(() => sent.length).toBe(refs.length * 2);
+  await page.getByRole('button', { name: 'Clear ticks' }).click();
+  return [...sent];
+};
+
+test('lists the tickets by state with counts and reasons, and the address keeps search and chip', async ({ page }) => {
+  const { panel } = await open(page);
+  await expect(panel.getByRole('radiogroup', { name: 'State' })).toContainText('To refine 2');
+  await panel.getByRole('radio', { name: 'To refine 2' }).focus();
+  await page.keyboard.press('Space');
+  await expect(panel.getByRole('row')).toHaveCount(3);
+  await panel.getByRole('searchbox').fill('accents');
+  await expect(panel.getByRole('row')).toHaveCount(2);
+  await expect(page).toHaveURL(/q=accents/);
+  await expect(page).toHaveURL(/state=refine/);
+  await page.reload();
+  await expect(panel.getByRole('searchbox')).toHaveValue('accents');
+  await expect(panel.getByRole('row')).toHaveCount(2);
+  await expect(panel.getByRole('cell', { name: 'too thin at its last triage: Which page it means.' })).toBeVisible();
+
+  await panel.getByRole('button', { name: 'Search finds nothing for words with accents' }).press('Enter');
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('ready check: no Done when section');
+  await expect(pane).toContainText('The menu stays open');
+  await expect(pane).toContainText('Blocked by acme/site#38');
+  await expect(pane.getByRole('link', { name: 'acme/site#44' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/44',
+  );
+  await page.keyboard.press('Escape');
+  await expect(pane).toBeHidden();
+});
+
+for (const [name, refine, labels] of [
+  ['Refine and build', true, ['cl:refine', 'cl:ready-for-agent']],
+  ['Mark ready', false, ['cl:ready-for-agent']],
+] as const) {
+  test(`${name} works for one and several tickets, and Undo takes it back`, async ({ page }) => {
+    const { sent } = await open(page);
+    for (const refs of [['acme/site#41'], ['acme/site#41', 'acme/app#12']]) {
+      // oxlint-disable-next-line no-await-in-loop -- one round after the other
+      expect(await actAndUndo(page, sent, name, refs)).toEqual([
+        ...refs.map((issue) => ['/api/tickets/ready', { issue, refine }]),
+        ...refs.toReversed().map((issue) => ['/api/tickets/unready', { issue, labels }]),
+      ]);
+    }
+  });
+}
+
+test('Put off and Release work for one and several tickets, and Undo takes them back', async ({ page }) => {
+  const { sent } = await open(page);
+  for (const [name, refs, hold] of [
+    ['Put off', ['acme/site#41'], true],
+    ['Put off', ['acme/site#41', 'acme/app#12'], true],
+    ['Release', ['acme/site#29'], false],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one round after the other
+    const posted = await actAndUndo(page, sent, name, refs);
+    expect(posted.map(([, body]) => body)).toEqual([
+      ...refs.map((issue) => ({ issue, hold })),
+      ...refs.toReversed().map((issue) => ({ issue, hold: !hold })),
+    ]);
+  }
+});
+
+test('fits from 320 to 1440 px, moves nothing on a tick and passes axe', async ({ page }) => {
+  await open(page);
+  await unmoved(page, () => tick(page, 'acme/site#41'));
+  // The focus of the sticky bar's button scrolls on its own, so it comes first.
+  await page.getByRole('button', { name: 'Put off', exact: true }).focus();
+  await unmoved(page, async () => {
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /^Undo: / })).toBeVisible();
+  });
+  await fitsEverywhere(page);
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: /accents/ }).click();
+  await accessibleInBoth(page);
+});

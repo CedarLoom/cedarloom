@@ -13,13 +13,15 @@ import { help } from '@cedarloom/shared/help';
 import { ready } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
+import { labelRisk } from '@cedarloom/config/flow';
 import { labelsOf, logAt, message, namesOf, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
 import { buildsOutside, priority, tier } from './ready.mts';
 import { LABEL_RUNS, openBlockers, takenIn } from './select/issue-reads.mts';
 import { lastTriage, thinStill } from './triage-open.mts';
 
+// risk: its risk label's class, null without one; held: it has the deferred label, whatever its state.
 // repo: where the ticket is, the repository or an outside tracker whose issues build there; priority: its cl:p<number> label, null without one.
-export type Ticket = { repo: string; number: number; title: string; url: string; priority: string | null; state: TicketState; reasons: string[] };
+export type Ticket = { repo: string; number: number; title: string; url: string; priority: string | null; risk: ReturnType<typeof labelRisk>; held: boolean; state: TicketState; reasons: string[] };
 
 // The state of issue i of home and why, the first that fits: what holds a ready issue goes first, in the order the watcher's pick asks (ready.mts pick).
 // taken: an open flow run holds it; pulls: the open pull requests that build it; missing: what its last triage found open.
@@ -49,6 +51,7 @@ function openTickets(repo: string): (() => Ticket)[] {
       : pulls.filter((p) => !p.isCrossRepository && buildsOutside(home, n, p.headRefName)).map((p) => p.number));
     return trackerOf(home).list(home, { state: 'open', limit: 1000 }).sort((a, b) => a.number - b.number).map((i) => () => ({
       repo: home, number: i.number, title: i.title, url: i.url, priority: priority(i.labels),
+      risk: labelRisk(i.labels.map((l) => l.name), [labelsOf(home).risk]) ?? null, held: i.labels.some((l) => sameLabel(l.name, labelsOf(home).deferred)),
       ...placed(home, i, { taken: taken.has(i.number), pulls: building(i.number), missing: thinStill(triaged, home, i) }),
     }));
   });
