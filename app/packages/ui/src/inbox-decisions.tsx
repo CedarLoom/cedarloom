@@ -216,8 +216,8 @@ export const InboxDecisions = ({
   const { beside, opened, card, close, show, next } = useOpenedCard(shown, of.answers, list);
   const [said, setSaid] = useState('');
   if (shown.length === 0) return null;
-  const answered = (ask: Ask): void => {
-    setSaid(text('ui.inbox.said', { title: ask.title, held: String(ask.kind !== 'critical') }));
+  const answered = (ask: Ask, now: boolean): void => {
+    setSaid(text('ui.inbox.said', { title: ask.title, held: String(!now) }));
     next(ask);
   };
   const parts = card !== undefined && (

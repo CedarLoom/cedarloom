@@ -105,8 +105,8 @@ export interface CardProps {
   attention: Attention;
   /** How the card came: only one opened by a press on its row takes a press at once, any other after half a second. */
   by: 'list' | 'press' | 'answer';
-  /** Called once an answer to the ask was taken. */
-  answered: (ask: Ask) => void;
+  /** Called once an answer to the ask was given, with whether it went out at once. */
+  answered: (ask: Ask, now: boolean) => void;
 }
 
 // The options of a step's question, each of which posts its letter as the owner's answer.
@@ -115,7 +115,7 @@ const Options = ({ shown, answers, answered }: CardProps): ReactNode => {
   const question = step?.question;
   if (step === null || question === undefined || optionsOf(question).length === 0) return null;
   const press = async (letter: QuestionLetter): Promise<void> => {
-    if (await answers.give([shown.ask], letter)) answered(shown.ask);
+    if (await answers.give([shown.ask], letter)) answered(shown.ask, false);
   };
   return (
     <QuestionOptions
@@ -163,7 +163,7 @@ const Decide = ({ shown, answers, answered, gate }: CardProps & { gate: OpenGate
   const { ask, gone } = shown;
   const sent = answers.sentOf(ask);
   const decide = async (decision: Decision, now: boolean): Promise<void> => {
-    if (await answers.give([ask], decision, now)) answered(ask);
+    if (await answers.give([ask], decision, now)) answered(ask, now);
   };
   return (
     <GateButtons
