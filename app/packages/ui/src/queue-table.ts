@@ -12,7 +12,7 @@ export const QUEUE_SORTS = ['place', 'task', 'starts', 'risk'] as const;
 export type QueueColumn = (typeof QUEUE_SORTS)[number];
 
 export const QUEUE_STATES = ['started', 'waiting', 'blocked', 'needs-owner', 'held', 'unreached'] as const;
-export type QueueState = (typeof QUEUE_STATES)[number];
+type QueueState = (typeof QUEUE_STATES)[number];
 
 /** Active sort column and direction. */
 export interface QueueSort {
