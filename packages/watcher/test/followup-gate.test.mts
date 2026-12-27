@@ -16,7 +16,8 @@ Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 const clone = join(root, 'a');
 mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
+const git = initRepo(clone);
+git('remote', 'add', 'origin', 'https://github.com/o/a.git');
 // The head the first follow-up started on, and the head its push left.
 const PREV = 'b'.repeat(40), HEAD = 'c'.repeat(40);
 // The push from PREV to HEAD adds lines 6 to 8 of a.js, before old line 6 (new side 6, 7, 8; old side 6).
@@ -28,6 +29,10 @@ const threads = [thread(11, 'a.js', 11), thread(12, 'a.js', 12), thread(13, 'b.j
 // The first follow-up's count comment, by the watcher's login, which the file comments holds where a follow-up ran.
 const count = { author: 'me', association: 'OWNER', body: `CedarLoom follow-up 1 of 6 at ${PREV}: 4 unresolved review thread(s) at ${PREV}. A worker is on it.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T00:01:00Z' };
 const comments = join(root, 'comments');
+// The open pull requests, as gh lists them: the green #1, or those a test writes.
+const prs = join(root, 'prs.json');
+const pr = { number: 1, url: 'https://github.com/o/a/pull/1', title: 'x', author: { login: 'me' }, headRefName: 'feat/1-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS', workflowName: 'ci' }], createdAt: '2026-12-08T00:00:00Z' };
+writeFileSync(prs, JSON.stringify([pr]));
 
 // gh: o/a has the green pull request #1 that GitHub blocks for the two review bot threads, with the count comment above; each call is
 // logged on one line.
@@ -41,7 +46,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"","statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","workflowName":"ci"}],"createdAt":"2026-12-08T00:00:00Z"}]' ;;
+  "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *reviewThreads*) printf '%s\\n' '${threads.map((t) => JSON.stringify(t)).join("' '")}' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-09T00:00:00Z ;;
@@ -110,4 +115,32 @@ test('round gate shadow: a first follow-up for review bot threads logs and recor
   assert.ok(lines.includes(`o/a#1: follow-up 1 started: 4 unresolved review thread(s) at ${HEAD}`), lines.join('\n'));
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   assert.deepEqual([job.job, job.roundGate], ['started', undefined]);
+});
+
+// One poll over the pull requests #21 and #22, whose merge of main conflicts in a.js and in b.js, and which change files as listed; its
+// lines on follow-ups.
+const conflicting = (files: Record<21 | 22, string[]>, changedFiles?: number) => {
+  const commit = (parent: string[], a: string, b: string) => {
+    writeFileSync(join(clone, 'a.js'), a);
+    writeFileSync(join(clone, 'b.js'), b);
+    git('add', 'a.js', 'b.js');
+    return String(git('commit-tree', ...parent, '-m', 'x', String(git('write-tree')).trim())).trim();
+  };
+  const fork = commit([], '1\n', '1\n');
+  const heads = { 21: commit(['-p', fork], '2\n', '1\n'), 22: commit(['-p', fork], '1\n', '2\n') };
+  git('update-ref', 'refs/remotes/origin/main', commit(['-p', fork], '3\n', '3\n'));
+  for (const n of [21, 22] as const) git('update-ref', `refs/remotes/origin/feat/${n}-x`, heads[n]);
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  writeFileSync(comments, '');
+  writeFileSync(prs, JSON.stringify(([21, 22] as const).map((n) => ({ ...pr, number: n, url: `https://github.com/o/a/pull/${n}`, headRefName: `feat/${n}-x`, headRefOid: heads[n], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', files: files[n].map((path) => ({ path })), changedFiles: changedFiles ?? files[n].length }))));
+  try { return poll().flatMap((l) => /^o\/a#2[12]: (?:follow-up held: .*|conflict follow-up started)/.exec(l)?.[0] ?? []); } finally { writeFileSync(prs, JSON.stringify([pr])); }
+};
+
+test('conflict follow-ups: two pull requests that share only a generated file both get theirs in one round', () => {
+  assert.deepEqual(conflicting({ 21: ['a.js', 'pnpm-lock.yaml'], 22: ['b.js', 'pnpm-lock.yaml'] }), ['o/a#21: conflict follow-up started', 'o/a#22: conflict follow-up started']);
+});
+
+test('conflict follow-ups: with a shared file, or a file list the host cut, the second waits and names the first', () => {
+  assert.deepEqual(conflicting({ 21: ['a.js', 'c.js'], 22: ['b.js', 'c.js'] }), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, which also changes c.js, behind o/a#21']);
+  assert.deepEqual(conflicting({ 21: ['a.js'], 22: ['b.js'] }, 101), ['o/a#21: conflict follow-up started', 'o/a#22: follow-up held: a conflict follow-up runs on o/a#21, and not every file #22 changes is known, behind o/a#21']);
 });
