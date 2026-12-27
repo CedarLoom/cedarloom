@@ -2436,10 +2436,7 @@ describe('the accounts route', () => {
   });
 
   it('shows no reading from before the end of a sign-in, one taken while it ran included', async () => {
-    let end = (_done: { exitCode: number; stderr: string }): void => undefined;
-    const exited = new Promise<{ exitCode: number; stderr: string }>((resolve) => {
-      end = resolve;
-    });
+    const { promise: exited, resolve: end } = Promise.withResolvers<{ exitCode: number; stderr: string }>();
     const spawn: Machine['spawn'] = () => ({
       lines: (async function* () {})(),
       write: () => undefined,

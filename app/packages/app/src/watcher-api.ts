@@ -56,7 +56,7 @@ import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 import { type Machine, watchLists } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
-import { benchRoutes, benchRunRoutes } from './bench-api.ts';
+import { benchAddRoutes, benchRoutes, benchRunRoutes } from './bench-api.ts';
 import { heldAnswerRoutes } from './held-answers.ts';
 import { flowRoutes } from './flows-api.ts';
 import { branchRulesRoutes } from './branch-rules-api.ts';
@@ -494,8 +494,7 @@ export const watcherRoutes = (
   const staleConfig = dropping(log, [repos, projects, setup]);
   const installed = [resetCompare, resetSteps, setup.reset];
   const others = [...resetPulls, projects.reset, repos.reset, accounts.reset, ticketRoutes(app, machine, log)];
-  const ended = (): void => resetPulls.forEach((reset) => reset(log));
-  controlRoutes(app, machine, { repos, projects, ended }, log);
+  controlRoutes(app, machine, { repos, projects, ended: () => resetPulls.forEach((reset) => reset(log)) }, log);
   // Pages that show the old checks read them again only once told.
   const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
@@ -506,9 +505,8 @@ export const watcherRoutes = (
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);
-  flowRoutes(app, machine, lists);
-  others.push(benchRoutes(app, machine, lists, log));
-  for (const add of [benchRunRoutes, guardRulesRoutes, ruleTextRoutes, branchRulesRoutes])
+  others.push(benchAddRoutes(app, machine, lists, log));
+  for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes, ruleTextRoutes, branchRulesRoutes])
     add(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
