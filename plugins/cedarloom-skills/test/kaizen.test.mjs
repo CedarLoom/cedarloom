@@ -167,6 +167,18 @@ test('mishap.mts add/list/top/status work standalone without cedarloom on PATH',
   }
 });
 
+test('mishap.mts keeps the log below an absolute CEDARLOOM_STATE_DIR', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kaizen-state-dir-'));
+  try {
+    const env = standaloneEnv(root, { CEDARLOOM_STATE_DIR: join(root, 'own') });
+    const added = spawnSync(process.execPath, [MISHAP, 'add', '--slug', 'own-state', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'It failed.'], { cwd: root, env, encoding: 'utf8' });
+    assert.equal(added.status, 0, added.stderr);
+    assert.deepEqual(readdirSync(join(root, 'own', 'mishaps')), ['own-state.md']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('mishap.mts add --date back-dates a Seen line and --once skips an identical one', () => {
   const root = mkdtempSync(join(tmpdir(), 'kaizen-mishap-date-'));
   try {
