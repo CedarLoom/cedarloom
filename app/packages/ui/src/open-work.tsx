@@ -55,7 +55,7 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
 );
 
 /** A pull request's row key, its link and its title. */
-export const pullCells = (pull: {
+const pullCells = (pull: {
   repo: string;
   number: number;
   url: string;
