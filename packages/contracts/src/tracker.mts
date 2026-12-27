@@ -97,7 +97,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   pathLimits: RULES_LATER('protected file patterns'),
   queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: { level: 'emulated', note: "the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members", source: api },
-  testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
+  testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
@@ -489,8 +489,8 @@ export type RepositoryProvider = RepositoryLinks & {
   closingIssues(repo: string, n: number): { repo: string; number: number }[];
   // A pull request's state (open, closed) and whether it merged.
   pullRequestState(repo: string, n: number | string): { state: string; merged: boolean };
-  // Its head and its test merge commit, '' while GitHub has none.
-  testMerge(repo: string, n: number): { head: string; merge: string };
+  // Its head and its test merge commit, '' while the host has not made it, null where the host makes none of an open pull request.
+  testMerge(repo: string, n: number): { head: string; merge: string | null };
   // The paths its files have and had (a rename gives both), and whether each of its commits has a verified signature (true, false).
   pullRequestFiles(repo: string, n: number): string[];
   commitVerifications(repo: string, n: number): string[];

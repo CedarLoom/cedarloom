@@ -215,7 +215,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['pullRequestCommits', ['acme/app', 12], [BASE_SHA, SHA]],
     ['closingIssues', ['acme/app', 12], [{ repo: 'acme/app', number: 5 }, { repo: 'acme/other', number: 9 }]],
     ['pullRequestState', ['acme/app', 12], { state: 'open', merged: false }],
-    ['testMerge', ['acme/app', 12], { head: SHA, merge: '' }],
+    ['testMerge', ['acme/app', 12], { head: SHA, merge: null }],
     ['pullRequestFiles', ['acme/app', 12], ['src/app.ts', 'src/new.ts', 'src/old.ts']],
     ['commitVerifications', ['acme/app', 12], ['false', 'true']],
     ['requestedReviewers', ['acme/app', 12], { users: ['bob'], teams: ['core'] }],

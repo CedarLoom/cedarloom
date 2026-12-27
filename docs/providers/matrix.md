@@ -171,7 +171,7 @@ Each cell says how the provider supports the row:
 - `stoppedJobs` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason.
 - `stoppedJobs` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops)): emulated, a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job.
 - `teamSlug` on Azure DevOps: emulated, a team's id stands for its slug.
-- `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request (unverified).
+- `testMerge` on Gitea, Forgejo: host lacks, no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip.
 
 ### Repository trigger events
 
