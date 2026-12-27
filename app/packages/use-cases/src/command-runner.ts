@@ -160,16 +160,21 @@ const endTree = (child: ChildProcess, kill: () => boolean = () => child.kill()):
 // The most of each output a command run to its end may print, and how long its group has to end before SIGKILL.
 const MAX_OUTPUT = 16 * 1024 * 1024;
 const KILL_AFTER_MS = 5000;
+const POLL_MS = 100;
 
 // The stop of each command `run` waits for: no signal of the terminal reaches a process group of its own.
 const awaited = new Set<() => void>();
 
+// The end of each running update, which no closing app stops: between two of its steps the plugin is gone or the watcher ended.
+const updates = new Set<Promise<void>>();
+
 let closing = false;
 
-/** Stops each command that runs to its end and starts no other, so that the app can close. */
-export const stopCommands = (): void => {
+/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update ended. */
+export const stopCommands = async (): Promise<void> => {
   closing = true;
   for (const stop of awaited) stop();
+  await Promise.all(updates);
 };
 
 // The groups told to stop whose SIGKILL is still due: an app that exits first sends it then, as its timers go with it.
@@ -183,16 +188,21 @@ const stopRun = (child: ChildProcess): void => {
   const { pid } = child;
   if (process.platform === 'win32') endTree(child);
   else if (pid !== undefined) {
-    try {
-      process.kill(-pid, 'SIGTERM');
-    } catch {
-      // The group already ended.
-    }
     ending.add(pid);
-    setTimeout(() => {
+    let polls = KILL_AFTER_MS / POLL_MS;
+    // The system may give the ID of an ended group to another one, so the first signal that finds no group is the last.
+    const send = (signal: NodeJS.Signals | 0): void => {
+      try {
+        process.kill(-pid, signal);
+        if (signal !== 'SIGKILL') return;
+      } catch {
+        // The group already ended.
+      }
+      clearInterval(timer);
       ending.delete(pid);
-      killGroup(pid);
-    }, KILL_AFTER_MS).unref();
+    };
+    const timer = setInterval(() => send(--polls > 0 ? 0 : 'SIGKILL'), POLL_MS).unref();
+    send('SIGTERM');
   }
   // What left the group may still hold the output.
   child.stdout?.destroy();
@@ -202,8 +212,13 @@ const stopRun = (child: ChildProcess): void => {
 // Why `run` stopped a command, as the fields `stoppedEarly` reads.
 type Stopped = { signal: 'SIGTERM' } | { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' };
 
-// Stops the command at its time limit, on an abort of `signal` or on `stopCommands`, until `settle`.
-const stoppable = (child: ChildProcess, timeout: number, signal: AbortSignal | undefined) => {
+// Stops the command at its time limit, on an abort of `signal` or, but for an update, on `stopCommands`, until `settle`.
+const stoppable = (
+  child: ChildProcess,
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+  signal: AbortSignal | undefined,
+) => {
   let why: Stopped | undefined;
   const stop = (reason: Stopped = { signal: 'SIGTERM' }) => {
     if (why !== undefined) return;
@@ -211,10 +226,14 @@ const stoppable = (child: ChildProcess, timeout: number, signal: AbortSignal | u
     stopRun(child);
   };
   const abort = () => stop();
-  const timer = setTimeout(abort, timeout);
+  const timer = setTimeout(abort, timeoutFor(command, args));
   signal?.addEventListener('abort', abort);
-  awaited.add(abort);
+  const ended = Promise.withResolvers<void>();
+  if (command === 'cedarloom' && args[0] === 'update') updates.add(ended.promise);
+  else awaited.add(abort);
   const settle = () => {
+    ended.resolve();
+    updates.delete(ended.promise);
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
     awaited.delete(abort);
@@ -264,7 +283,7 @@ const run = (
       windowsHide: true,
       ...(env === undefined ? {} : { env }),
     });
-    const { stop, settle, why } = stoppable(child, timeoutFor(command, args), signal);
+    const { stop, settle, why } = stoppable(child, command, args, signal);
     const full = () => stop({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
     const stdout = collect(child.stdout, full);
     const stderr = collect(child.stderr, full);
