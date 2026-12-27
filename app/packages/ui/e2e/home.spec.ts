@@ -9,6 +9,7 @@ import {
   dashboards,
   accessibleInBoth,
   endedOverview,
+  fitsEverywhere,
   homeTasks,
   polled,
   postedPaths,
@@ -19,12 +20,13 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// The home view's tiles, chart and checks of the tasks and setup above, at its clock.
-const expectHomeTiles = async (panel: Locator): Promise<void> => {
-  await expect(panel.getByRole('link', { name: /^Waits for you/ })).toHaveAttribute('href', '#overview-pulls');
-  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('1cap auto');
-  await expect(panel.getByRole('link', { name: /^Merged in 24 hours/ })).toContainText('hours1');
-  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toContainText('11 the week before');
+// The home view's counts, chart and checks of the tasks and setup above, at its clock.
+const expectHomeFacts = async (panel: Locator): Promise<void> => {
+  const facts = panel.locator('#overview-facts');
+  await expect(facts).toContainText('1 merged in 24 hours');
+  await expect(facts).toContainText('0 failed in 24 hours');
+  await expect(facts).toContainText('$1.50 cost today');
+  await expect(facts.getByRole('link', { name: '$4.50 cost in 7 days' })).toHaveAttribute('href', /^\/cost/);
   await expect(panel.getByRole('img', { name: /^Tasks per day; / })).toHaveCount(1);
   await expect(panel).toContainText('1 of 2 pass');
 };
@@ -32,7 +34,7 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
 // The overview of a watcher with the worker cap `maxWorkers`.
 const withCap = (maxWorkers: number) => ({ ...overview, health: { ...overview.health, maxWorkers } });
 
-test('the home view starts with its tiles, shows the watcher and keeps it while it asks again after a poll', async ({
+test('the home view starts with its counts, shows the watcher and keeps it while it asks again after a poll', async ({
   page,
 }) => {
   // Twelve minutes after the last poll, two more than the threshold.
@@ -55,9 +57,9 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   await expect(page.getByRole('link', { name: 'Inbox 4', exact: true })).toBeVisible();
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
-  await expect(panel).toContainText('cap auto');
+  await expect(panel).toContainText('Worker capauto');
   await expect(panel).toContainText('Running since4 days ago');
-  await expectHomeTiles(panel);
+  await expectHomeFacts(panel);
   await expect(panel.locator('time[datetime="2026-11-19T05:30:00.000Z"]')).toContainText('40 minutes ago');
   await expect(panel).toContainText('signal SIGTERM after 9.5 h, 2 workers alive');
   await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
@@ -74,10 +76,10 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   await polled(page);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
-  await expect(panel).toContainText('cap auto');
+  await expect(panel).toContainText('Worker capauto');
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
-  await expect(panel).not.toContainText('cap auto');
+  await expect(panel).not.toContainText('Worker capauto');
 });
 
 test("a watcher in its first round after a start reads the same on its chip and on Home's card", async ({ page }) => {
@@ -147,20 +149,9 @@ test('Home says that a read of its own failed, and leaves a failed read of the I
   await expect(panel).toContainText('cedarloom todo --json stopped with exit code 1');
 });
 
-test('the factory map and the board matrix group repositories by collapsible owner headers with GitHub links', async ({
-  page,
-}) => {
+test('the board matrix groups repositories by collapsible owner headers with GitHub links', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await viewWith(page, { ...machine, ...dashboards }, '/');
-  const factory = page.locator('section[aria-labelledby="factory-heading"]');
-  await expect(factory.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme',
-  );
-  await expect(factory.getByRole('link', { name: 'acme/app on GitHub' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app',
-  );
   await page.goto(new URL('/inbox?repo=acme/site&group=merge', target.url).href);
   await expect(
     page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
@@ -228,26 +219,51 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
   await accessible(page);
 });
 
-test('the home factory map filters tasks, fades other repositories and opens task details from a square', async ({
-  page,
-}) => {
+// A running job of acme/app's issue `number`, silent for `quiet` minutes at the clock below.
+const running = (number: number, quiet: number) => ({
+  ...overview.inProgress[0],
+  numbers: [number],
+  titles: [`Task ${String(number)}`],
+  job: `build-acme-app-${String(number)}`,
+  lastOutput: new Date(Date.parse('2026-11-19T06:10:00.000Z') - quiet * 60_000).toISOString(),
+});
+
+test('running agents open with the stuck one first, move no line later, and open beside the list', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
-  const factory = page.locator('section[aria-labelledby="factory-heading"]');
-  await expect(factory).toContainText('6 tasks across 2 projects');
-  const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
-  await square.focus();
-  await expect(factory.locator('.factory-card')).toContainText('acme/app#20');
-  await expect(factory.locator('.factory-card')).toContainText('Add the export');
-  await expect(factory.locator('.factory-card')).toContainText('In review');
-  // Focusing an acme/app square fades squares of other repositories (acme/site).
-  await expect(factory.getByRole('button', { name: /acme\/site#7/ })).toHaveAttribute('data-dim', 'true');
-  await factory.getByRole('button', { name: 'Working', exact: true }).click();
-  await expect(factory.getByRole('button', { name: /acme\/app#14/ })).toHaveAttribute('data-dim', 'true');
-  await factory.getByRole('button', { name: 'All', exact: true }).click();
-  await factory.locator('.factory-chip', { hasText: 'site' }).click();
-  await expect(factory.locator('.factory-card')).toContainText('Showing acme/site.');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ten = Array.from({ length: 10 }, (_, index) => running(index + 1, index === 9 ? 47 : 2));
+  let inProgress = ten;
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/overview': () => [200, { ...overview, inProgress }] },
+    '/',
+  );
+  const list = page.getByRole('region', { name: 'Running now' });
+  const rows = list.locator('tbody tr');
+  await expect(rows.first()).toContainText('Stuck, silent 47 min');
+  await expect(rows.first()).toContainText('Task 10');
+  await expect(rows.nth(9)).toBeInViewport({ ratio: 1 });
+  // One job ends and another starts: the lines stay, and the new one waits until asked for.
+  inProgress = [...ten.slice(1), running(11, 2)];
+  await polled(page);
+  await expect(rows.nth(1)).toContainText('Finished');
+  await expect(rows).toHaveCount(10);
+  await expect(list).not.toContainText('Task 11');
+  await expect(page.getByText('1 finished and 1 started since you opened this list.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show them' }).click();
+  await expect(list).toContainText('Task 11');
+  await list.getByRole('button', { name: 'Stuck 1' }).click();
+  await expect(rows).toHaveCount(1);
+  const title = list.getByRole('button', { name: 'Task 10' });
+  await title.press('Enter');
+  const pane = page.getByRole('complementary', { name: 'Task' });
+  await expect(pane).toContainText('No output for 47 minutes.');
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(title).toBeFocused();
+  await list.getByRole('button', { name: 'All 10' }).click();
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });
 
 test('the home view pauses in a hidden tab and asks again once it shows', async ({ page }) => {
@@ -283,9 +299,9 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
     '/',
   );
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('cap auto');
+  await expect(panel).toContainText('Worker capauto');
   await hide(true);
   await polled(page);
   await hide(false);
-  await expect(panel).toContainText('1of 55');
+  await expect(panel).toContainText('Worker cap55');
 });

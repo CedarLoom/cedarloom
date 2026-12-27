@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { InNote, SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
+import { LiveLog, openRunOf } from './live-log.tsx';
 import { focusedInPlace } from './load.tsx';
 import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
@@ -13,7 +14,7 @@ import type { components } from './openapi.d.ts';
 import { type Line, linesOf, openingOrder } from './running.ts';
 import { silenceText } from './silence-text.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
-import { JobTarget } from './open-work.tsx';
+import { pageOf, shortRepoOf } from './github-page.ts';
 import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { durationText, tokensText } from './task-format.ts';
@@ -50,6 +51,7 @@ interface Shown {
   silence: Silence;
   lastOutput: string | null;
   record: Task | undefined;
+  live: ReturnType<typeof openRunOf>;
 }
 
 interface Sources {
@@ -113,6 +115,10 @@ const stateOf = ({ job, ended }: Line, step: string, stuck: boolean): Shown['sta
   return /review|recheck/.test(`${job.kind} ${step}`) ? 'review' : 'working';
 };
 
+// The open run whose output the side column follows, none for an ended line.
+const liveOf = ({ ended }: Line, record: Task | undefined, journal: Journal | null): Shown['live'] =>
+  ended || record === undefined || journal === null ? null : openRunOf(record, journal.runs);
+
 const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: Sources): Shown => {
   const { job } = line;
   const run = journal?.runs.find(({ runId }) => runId === job.run);
@@ -137,8 +143,24 @@ const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: So
     silence,
     lastOutput: job.lastOutput,
     record,
+    live: liveOf(line, record, journal),
   };
 };
+
+// A project by its short name and each issue or pull request number, linked to GitHub, on one line where it fits.
+export const ProjectLinks = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
+  <Text span size="sm" title={repo} className="home-target">
+    <Anchor inherit href={pageOf(repo, null)}>
+      {shortRepoOf(repo)}
+    </Anchor>
+    {numbers.map((number) => (
+      <span key={number}>
+        {' '}
+        <Anchor inherit href={pageOf(repo, number)}>{`#${String(number)}`}</Anchor>
+      </span>
+    ))}
+  </Text>
+);
 
 /** The title of a row, which opens its task in the side column. */
 export const OpenTitle = ({ title, open }: { title: string; open: () => void }): ReactNode => (
@@ -209,10 +231,11 @@ const RunPane = ({ shown, close }: { shown: Shown; close: () => void }): ReactNo
     <div>
       <Text fw={600}>{shown.title}</Text>
       <Text size="sm">
-        <JobTarget repo={shown.repo} numbers={shown.numbers} />
+        <ProjectLinks repo={shown.repo} numbers={shown.numbers} />
       </Text>
     </div>
     {silenceLine(shown)}
+    {shown.live !== null && <LiveLog runId={shown.live.runId} step={shown.live.step} />}
     <Named column="tokens" value={shown.tokens} />
     <Named
       column="agent"
@@ -224,7 +247,7 @@ const RunPane = ({ shown, close }: { shown: Shown; close: () => void }): ReactNo
 // What started and ended since the list opened, in the line under the title, which moves nothing.
 const Changes = ({ started, ended, show }: { started: number; ended: number; show: () => void }): ReactNode => (
   <InNote>
-    <Group gap="xs" role="status">
+    <Group gap="xs" aria-live="polite">
       {started + ended > 0 && (
         <>
           <Text size="sm">{text('ui.home.changed', { started, ended })}</Text>
@@ -268,7 +291,7 @@ const Lines = ({
         line.badge,
         line.step,
         <OpenTitle title={line.title} open={() => pick(line.key)} />,
-        <JobTarget repo={line.repo} numbers={line.numbers} />,
+        <ProjectLinks repo={line.repo} numbers={line.numbers} />,
         line.time,
         line.tokens,
         ...(wide ? [line.agent, line.model] : []),

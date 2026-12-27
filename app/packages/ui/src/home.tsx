@@ -10,7 +10,7 @@ import { DayBars } from './day-bars.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
-import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
+import { type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
@@ -22,8 +22,8 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { checkFix } from './row-actions.ts';
-import { OpenTitle, Outcome, Running, TaskPane } from './running.tsx';
-import { ItemLink, itemOf, START_COLUMNS, startCells } from './starts.tsx';
+import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
+import { itemOf, START_COLUMNS, startCells } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { costText, durationText, numberText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
@@ -105,9 +105,10 @@ const Facts = ({
 
 const titleOf = ({ title, repo, issue, pr }: Task): string => title ?? itemOf({ repo, number: issue ?? pr });
 
-const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => (
-  <ItemLink item={itemOf({ repo, number: pr ?? issue })} />
-);
+const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
+  const number = pr ?? issue;
+  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} />;
+};
 
 // The tasks that ended, newest first; a row opens its task in the side column.
 const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
@@ -363,7 +364,7 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const tasks = dataOf(answers.tasks.answered);
   const journal = dataOf(journalRead.answered);
   // The filter offers and counts the repositories of the tasks the counts and the chart count.
-  const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
+  const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const watched = dataOf(overview.answered);
   const refs = watched === null ? null : [...overviewRefs(watched), ...(ended ?? []).map(({ repo }) => repo)];
   return (

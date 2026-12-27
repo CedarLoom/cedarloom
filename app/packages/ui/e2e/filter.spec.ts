@@ -39,7 +39,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
-  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress0');
+  await expect(panel.getByRole('button', { name: 'All 0' })).toBeVisible();
   await accessible(page);
   await viewLink(page, 'Board').click();
   await panel.getByRole('tab', { name: 'Queue' }).click();
@@ -65,7 +65,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(filterButton(page)).toBeFocused();
   await panel.getByRole('button', { name: 'Clear filter' }).click();
   await expect(page).toHaveURL(new URL('/', target.url).href);
-  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress1');
+  await expect(panel.getByRole('button', { name: 'All 1' })).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(new URL('/', target.url).href);
 });

@@ -1,6 +1,7 @@
 .home-count {
   display: inline-block;
   min-width: 3ch;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -50,6 +51,12 @@
   overflow-wrap: anywhere;
 }
 
+.home-target a {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+
 .home-open {
   min-height: 24px;
   text-align: start;
@@ -57,6 +64,11 @@
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
+  .home-target a {
+    min-width: 24px;
+    line-height: 40px;
+  }
+
   .home-open,
   .home-filters .filter-seg {
     min-height: 40px;

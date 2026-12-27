@@ -18,7 +18,7 @@ type Watched = components['schemas']['WatcherOverview'];
 const FIRST = 10;
 
 // A running job's repository and each issue or pull request number linked to GitHub.
-export const JobTarget = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
+const JobTarget = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
   <>
     <ItemLink item={repo} />
     {numbers.map((number) => (
