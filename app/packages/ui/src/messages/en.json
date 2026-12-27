@@ -2651,6 +2651,11 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
+    "ui.gates.refused": [
+      "CedarLoom takes no answer here: ",
+      ["why"],
+      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
+    ],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
@@ -4293,7 +4298,7 @@
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.empty": [
-      "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
+      "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
@@ -6160,6 +6165,12 @@
           "other": ["Builds new tickets too"]
         }
       ]
+    ],
+    "ui.work-mode.name": ["Work mode of ", ["repo"]],
+    "ui.work-mode.said": [
+      ["repo"],
+      ": work mode is ",
+      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ],
     "ui.work-mode.set": [
       "Set the work mode of ",

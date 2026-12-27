@@ -10874,6 +10874,7 @@ export interface components {
             openedAt: string;
           };
         };
+        gateRefusal?: string | null;
       }[];
       findings: {
         /** @enum {string} */
@@ -16811,6 +16812,7 @@ export interface components {
             openedAt: string;
           };
         };
+        gateRefusal?: string | null;
       }[];
       findings: {
         /** @enum {string} */

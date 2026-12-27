@@ -5213,7 +5213,8 @@
                     },
                     "required": ["kind", "status", "headSha", "openedAt"]
                   }
-                }
+                },
+                "gateRefusal": { "type": ["string", "null"] }
               },
               "required": ["runId", "repo", "tracker", "issue", "pr", "risk", "step", "gates"]
             }
@@ -17397,7 +17398,8 @@
                     "required": ["kind", "status", "headSha", "openedAt"],
                     "additionalProperties": false
                   }
-                }
+                },
+                "gateRefusal": { "type": ["string", "null"] }
               },
               "required": ["runId", "repo", "tracker", "issue", "pr", "risk", "step", "gates"],
               "additionalProperties": false

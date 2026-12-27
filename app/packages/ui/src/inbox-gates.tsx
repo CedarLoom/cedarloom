@@ -70,6 +70,18 @@ const MergeQuestion = ({
   </QuestionBox>
 );
 
+// `children`, the buttons of a gate, under why cedarloom would refuse them.
+const Noted = ({ refusal, children }: { refusal: OpenGate['refusal']; children: ReactNode }): ReactNode => (
+  <Stack gap={4}>
+    {typeof refusal === 'string' && (
+      <Text size="sm" role="note">
+        {text('ui.gates.refused', { why: refusal })}
+      </Text>
+    )}
+    {children}
+  </Stack>
+);
+
 /**
  * Approve and Reject of a gate; approving a critical one asks first, in their place, and then goes out at once (`now`).
  * `sending` is the decision on its way, `decided` keeps both off once one was taken. Without a connection a critical one
@@ -104,21 +116,23 @@ export const GateButtons = ({
     else void decide(decision, false);
   };
   return (
-    <Group gap="xs">
-      {DECISIONS.map((decision) => (
-        <Button
-          key={decision}
-          size="xs"
-          variant={decision === 'approve' ? 'filled' : 'default'}
-          loading={sending === decision}
-          disabled={sending !== null || decided || (lost && decision === 'approve' && isCritical(gate.risk))}
-          onClick={() => press(decision)}
-          ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
-        >
-          {text('ui.gates.act', { decision })}
-        </Button>
-      ))}
-    </Group>
+    <Noted refusal={gate.refusal}>
+      <Group gap="xs">
+        {DECISIONS.map((decision) => (
+          <Button
+            key={decision}
+            size="xs"
+            variant={decision === 'approve' ? 'filled' : 'default'}
+            loading={sending === decision}
+            disabled={sending !== null || decided || (lost && decision === 'approve' && isCritical(gate.risk))}
+            onClick={() => press(decision)}
+            ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
+          >
+            {text('ui.gates.act', { decision })}
+          </Button>
+        ))}
+      </Group>
+    </Noted>
   );
 };
 

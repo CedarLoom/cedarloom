@@ -14,7 +14,8 @@ import { help } from '@cedarloom/shared/help';
 import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '@cedarloom/flow/journal';
 import { freshness } from '@cedarloom/config/verdict';
 import { baseCommitsOf } from './runs/scripts.mts';
-import { cloneOf, JOBS, loader, NOTES, PULLS, watchEntries } from './common.mts';
+import { cloneOf, JOBS, loader, NOTES, PULLS, readJobs, watchEntries } from './common.mts';
+import { unsandboxed } from './run-journal.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { Failure, report } from '@cedarloom/shared/failure';
@@ -62,6 +63,12 @@ const waitingOf = (s: RunState, head: string | null, holds: Holds, asked: Asked)
   const worker = asked.get(s.runId);
   if (worker !== undefined && !(hold && line && worker.since !== null && Date.parse(line.at) >= Date.parse(worker.since))) return { kind: 'question', reason: `worker ${worker.job} asked a question and waits for its answer` };
   return hold;
+};
+// Why `gate approve|reject` would refuse an answer at an open gate of this run (run-journal.mts unsandboxed), null where it would not
+// or the run has none. None where jobs.json cannot be read: the command says so.
+const gateRefusalOf = (s: RunState): string | null => {
+  if (s.status !== 'open' || !Object.values(s.gates).some((g) => g.status === 'open')) return null;
+  try { return unsandboxed(readJobs().jobs, s.startedAt ?? ''); } catch { return null; }
 };
 // The head commit of a run's pull request as the watcher last saw it (pulls.json), null for a run without a pull request or one not seen.
 const headShaOf = (pulls: Pulls) => (run: Pick<RunState, 'repo' | 'pr'>): string | null => {
@@ -175,6 +182,7 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   // A listing keeps the counts of each verdict: its findings' texts are read one run at a time.
   verdicts: judged(s, current).map((v) => ({ ...v, items: undefined, cut: undefined, recordedAt: utc(v.recordedAt) })),
   gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
+  gateRefusal: gateRefusalOf(s),
 });
 
 function list(sinceText: string | undefined, json: boolean, out: (line: string) => void): number {
