@@ -473,7 +473,7 @@ describe('errors inside routes', () => {
 // Views nested under another view's path, which a reload opens as well.
 const nested = ['/cost/usage/call', '/health/held', `/kaizen/mishaps/${'a'.repeat(101)}`];
 // Addresses without a view, which the page itself says.
-const unknown = ['/bord', '/tasks/a/b/c', '/apiary'];
+const unknown = ['/nowhere', '/tasks/a/b/c', '/apiary'];
 
 describe('unknown addresses', () => {
   it.each(['/api', '/api/nope', '/%61pi/nope'])(

@@ -473,7 +473,7 @@ test('an address without a page says so in the shell, and a load breaks no Conte
   page.on('console', (message) => {
     if (message.text().toLowerCase().includes('security policy')) refused.push(message.text());
   });
-  await viewWith(page, { ...machine, ...dashboards }, '/bord');
+  await viewWith(page, { ...machine, ...dashboards }, '/nowhere');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Page not found');
   await expect(page).toHaveTitle('Page not found · CedarLoom');
