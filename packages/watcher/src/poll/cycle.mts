@@ -15,6 +15,7 @@ import { holdRunSlots } from '../issues.mts';
 import { noPools, reapIdle, serverIdOf, type ServerPools, serversUp, stopServer, syncPools } from '../model-servers.mts';
 import { noteOwnerSettings } from '../owner-settings.mts';
 import { pollRepo } from '../poll.mts';
+import { readTokens } from '../provider-tokens.mts';
 import { retireClosed } from '../records/closed.mts';
 import { fillOrigins } from '../records/origin.mts';
 import { ownAnswers, pageAnswers } from '../records/page-answers.mts';
@@ -28,6 +29,7 @@ import { ALERT_POLL } from '../select/alert-runs.mts';
 import { dropUnpolledReady } from '../select/ready-list.mts';
 import type { HostAnswers } from '@cedarloom/contracts/tracker';
 import { expireRefusals, NO_RESULT_ENDS, QUEUE_READ, readCaps, scopesNow, startAll, workersByAgent } from '../starts.mts';
+import { lacksRights, noteRights } from '../token-rights.mts';
 import { settleSteps } from '../unsent-steps.mts';
 import { pollJobs } from './job-poll.mts';
 import { crashed, type JobsPoll } from './jobs.mts';
@@ -140,6 +142,8 @@ function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed): { un
   const readRepos = new Set<string>();
   for (const [repo, path] of readAhead(poll, listedRepos)) {
     memory.beat?.();
+    // It counts as neither read nor failed: its token's note says why.
+    if (lacksRights(repo)) continue;
     try {
       // The watcher's login at the repository's provider; without it no repository there is polled, while the workers above are still handled.
       pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
@@ -225,6 +229,8 @@ export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader();
   setUserConfig(cfg);
+  // Before the first call of a host.
+  readTokens(cfg, memory);
   try { noteOwnerSettings(); } catch (e) { log(`owner settings not read: ${message(e)}`, 'warn'); }
   const on = onOf(cfg.caps);
   const { all, jobs } = readJobs();
@@ -287,6 +293,7 @@ export function cycle(memory: Memory) {
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
   const { unread, newlyFailed } = pollRepositories(poll, memory, listedRepos);
+  noteRights(memory);
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));

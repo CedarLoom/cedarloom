@@ -5,8 +5,8 @@ import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProv
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
-import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
-import { editorsOf, giteaAccess, isBotLogin, permOf, repoPath } from './api.mts';
+import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { editorsOf, giteaAccess, giteaHttp, isBotLogin, permOf, repoPath } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -101,7 +101,7 @@ const etags: EtagCache = new Map();
 
 export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo' = 'gitea'): IssueProvider => {
   const access = giteaAccess(flavor);
-  const http = httpClient(run, access, { etags });
+  const http = giteaHttp(run, flavor, { etags });
   const getJson = <T,>(path: string, cached = false): T => http.get<T>(path, { cached });
   const getPages = http.pages;
 

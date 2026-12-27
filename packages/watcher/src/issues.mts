@@ -15,6 +15,7 @@ import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
 import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
+import { lacksRights } from './token-rights.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
 export { readPrFiles } from './select/ready-issues.mts';
@@ -89,7 +90,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
 export function holdRunSlots(poll: Pick<Poll, 'jobs' | 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
   const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
-    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && labelRunOf(r.branch, r.issue) !== null) || r.questions[TRIAGE_QUESTION]?.status === 'open') continue;
+    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || lacksRights(r.repo, r.tracker ?? undefined) || r.branch === null || r.pr !== null || (r.issue !== null && labelRunOf(r.branch, r.issue) !== null) || r.questions[TRIAGE_QUESTION]?.status === 'open') continue;
     const own = poll.jobs.filter((j) => j.flow?.run === r.runId && !j.handled);
     if (own.some((j) => isTaken(j) && j.slotless) || (own.length && own.every((j) => j.waitedOut))) continue;
     const slot = branchKey(r.repo, r.branch);

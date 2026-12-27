@@ -28,6 +28,7 @@ import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
+import { lacksRights } from './token-rights.mts';
 import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, runningWorkers, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -336,7 +337,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
 // A job its candidates hold, or whose old processes may still run (exit 4), waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 export function continueLimited(poll: Poll) {
-  const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j));
+  const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j) && !lacksRights(j.repo, j.tracker));
   // A job set aside past the wait limit holds no slot (setAside).
   // Nor does one take the slot of its flow run from a branch beside it that runs.
   const beside = new Set(runningWorkers(poll).filter((j) => j.flow).map(live));

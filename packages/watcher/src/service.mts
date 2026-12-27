@@ -12,7 +12,8 @@ import { PROVIDER_ENV } from '@cedarloom/config/policy';
 
 const LABEL = 'cedarloom.watcher', UNIT = 'cedarloom-watcher.service';
 // The variables the service gets from the session that ran start: where programs and the tools' files are, each repository and issue
-// provider's host, extra and config variables, and the proxy and certificates that reach the network. Tokens stay out of the service file.
+// provider's host, extra and config variables, and the proxy and certificates that reach the network. Tokens stay out of the service file: the watcher
+// reads those of the providers by reference (provider-tokens.mts).
 const CARRIED = ['PATH', 'LANG', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CEDARLOOM_STATE_DIR', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'CODEX_HOME', 'COPILOT_HOME', 'ORCA_CLI_COMMAND',
   ...new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? []), ...env.config])),
   'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
@@ -45,6 +46,11 @@ export function manager(): { kind: 'launchd' | 'systemd' } | { kind: null; note:
   if (linger === 'yes') return { kind: 'systemd' };
   return { kind: null, note: `systemd runs your user manager only while you are logged in, and would end the watcher at your last logout: ${down}. To run it under systemd: loginctl enable-linger, and the next cedarloom start does` };
 }
+
+// Whether the manager gives its services variable by its own settings (launchctl setenv, systemd's environment.d).
+export const gives = (kind: 'launchd' | 'systemd', variable: string): boolean => {
+  try { return kind === 'launchd' ? call('launchctl', ['getenv', variable]) !== '' : call('systemctl', ['--user', 'show-environment']).split('\n').some((line) => line.startsWith(`${variable}=`)); } catch { return false; }
+};
 
 const carried = () => CARRIED.flatMap((name) => { const value = process.env[name]; return value ? [[name, value] as const] : []; });
 const plain = (value: string) => { if (/[\0-\x1f\x7f]/.test(value)) throw new Error(`a service file takes no control character: ${JSON.stringify(value)}`); return value; };
