@@ -301,7 +301,7 @@ const overviewRefs = (overview: Watched): string[] => [
  * open and merged pull requests, the tasks that ended per day by outcome, held and next starts.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  // Also asks for the owner steps, which Home does not show, so the bell counts them.
+  // Also asks for the owner steps, which Home does not show, so the top bar counts them.
   const answers = useAttentionAnswers(client, true);
   const { overview, setup, runs } = answers;
   const journalRead = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS);

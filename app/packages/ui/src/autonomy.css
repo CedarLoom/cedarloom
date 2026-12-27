@@ -5,7 +5,8 @@
   gap: var(--cl-space-md);
 }
 
-@media (min-width: 75em) {
+/* Not where "Free now" beside the page leaves too little room for two columns. */
+@media (min-width: 75em) and (max-width: 85.3125em), (min-width: 97em) {
   .autonomy-level {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

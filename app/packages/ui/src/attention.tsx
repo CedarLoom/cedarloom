@@ -136,6 +136,10 @@ const problemText = (item: Finding): { title: string; detail: string } =>
         detail: isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params),
       };
 
+const WAY_PROBLEMS: ReadonlySet<Finding['code']> = new Set(['attention.task-gave-up', 'attention.watcher-stopped']);
+/** Whether an item is a problem of the top bar, a failed task or a stopped watcher, which the Inbox leaves out. */
+export const isWayProblem = ({ code }: Finding): boolean => WAY_PROBLEMS.has(code);
+
 /**
  * The problems as cards: a box that picks each for a bulk action, icon, short title, readable message, any failure
  * reason, then its link, details, fix and marks.
@@ -149,7 +153,7 @@ export const Problems = ({
   items: readonly Finding[];
   attention: Attention;
   client: Api;
-  picked: Picked;
+  picked?: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
     {items.map((item, index) => {
@@ -162,7 +166,7 @@ export const Problems = ({
       const seen = items.slice(0, index).filter((before) => attention.keyOf(before) === key).length;
       return (
         <li key={`${key}#${String(seen)}`} className="problem-card">
-          <PickBox marks={attention} item={item} picked={picked} />
+          {picked !== undefined && <PickBox marks={attention} item={item} picked={picked} />}
           <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
           <Stack gap={4} miw={0}>
             <Text size="sm" fw={600}>
@@ -212,10 +216,6 @@ export const useAttentionAnswers = (
 const problemOf = <T,>(answered: Answered<T>): string | null =>
   failureOf(answered) ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
 
-// Whether a read failed, or the read after a remembered answer did.
-const anyFailed = (answers: AttentionAnswers): boolean =>
-  Object.values(answers).some(({ answered }) => problemOf(answered) !== null);
-
 // The data of each answer that arrived without a refusal.
 const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionReads => {
   const tasks = dataOf(answers.tasks.answered);
@@ -254,7 +254,7 @@ const failuresOf = (asked: readonly Asked<unknown>[]): Map<string, (() => void)[
 export interface Attention extends Marks<Finding> {
   answers: ReturnType<typeof useAttentionAnswers>;
   reads: AttentionReads;
-  /** The new items, for the bell and the badge. */
+  /** The new items, for the badge. */
   layout: AttentionLayout;
   /** The new and seen items, for the Inbox. */
   listed: AttentionLayout;
@@ -325,19 +325,12 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
   };
 };
 
-/**
- * How many problems, items and open owner gates wait for the owner in the reads that answered, and how many of them are
- * problems, without reading GitHub anew, for the Inbox link and the bell; complete once every attention read answered and
- * none failed.
- */
-export const useAttentionCount = (client: Api): { count: number; problems: number; complete: boolean } => {
-  const { answers, reads, layout } = useAttention(client, false);
+/** How many items and open owner gates the Inbox holds in the reads that answered, without reading GitHub anew. */
+export const useAttentionCount = (client: Api): number => {
+  const { layout } = useAttention(client, false);
   const { gates } = useInboxJournal(client);
-  return {
-    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + gates.length,
-    problems: layout.problems.length,
-    complete: !anyFailed(answers) && !Object.values(reads).includes(null),
-  };
+  const problems = layout.problems.filter((item) => !isWayProblem(item)).length;
+  return layout.groups.reduce((sum, { rows }) => sum + rows.length, problems) + gates.length;
 };
 
 /** Why a read failed, each cause once, with Try again. */

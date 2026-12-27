@@ -11,16 +11,18 @@ import {
   queue,
   usage,
   dashboards,
-  resources,
   accessibleInBoth,
   fitsEverywhere,
-  inBothSchemes,
   stubOpen,
   boxOf,
   tasksView,
   usageAccount,
   usageAgent,
+  start,
   polled,
+  type Answers,
+  type Reply,
+  resources,
   postsOf,
   unmoved,
 } from './fixtures.ts';
@@ -35,37 +37,6 @@ const limitedUsage = {
   agents: [
     ...usage.agents,
     usageAgent('codex', [usageAccount('1', 97, 50, { fiveHour: { pct: 97, resetsAt: '2026-11-19T07:30:00.000Z' } })]),
-  ],
-  past: [],
-};
-
-// Every agent as cedarloom accounts gives it: Claude with eight accounts and an API key, Codex with one 30-day window,
-// Antigravity with a quota per model group, OpenCode with its keys and Copilot, which prints no usage.
-const none = { fiveHour: null, sevenDay: null };
-const quota = (group: string, fiveHour: number, sevenDay: number) => {
-  const windows = usageAccount('1', fiveHour, sevenDay);
-  return { fiveHour: windows.fiveHour, sevenDay: windows.sevenDay, others: [], group };
-};
-const everyAgent = {
-  agents: [
-    usageAgent('claude', [
-      ...Array.from({ length: 8 }, (_, index) => usageAccount(String(index + 1), index * 5, 90 - index * 10)),
-      usageAccount('9', 0, 0, { ...none, kind: 'api-key', status: 'api_key', readAt: null }),
-    ]),
-    usageAgent('codex', [
-      usageAccount('signed-in', 0, 0, {
-        ...none,
-        others: [{ minutes: 43_200, pct: 0, resetsAt: '2026-12-16T06:00:00.000Z' }],
-      }),
-    ]),
-    usageAgent('antigravity', [
-      usageAccount('signed-in', 0, 0, {
-        ...none,
-        models: { 'gemini-pro': quota('Gemini Models', 0, 12), opus: quota('Claude and GPT models', 35, 40) },
-      }),
-    ]),
-    usageAgent('opencode', [usageAccount('api-keys', 0, 0, { ...none, kind: 'api-key' })]),
-    usageAgent('copilot', [], { state: 'unknown', why: 'Copilot CLI has no command that prints its usage' }),
   ],
   past: [],
 };
@@ -133,7 +104,7 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
 
 const DRAWER_LINKS = [
   'Home',
-  'Inbox',
+  'Inbox 2',
   'Board',
   'Pull requests',
   'Tasks',
@@ -204,125 +175,105 @@ test('a view whose script does not load shows an alert in the shell that takes t
   await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
 });
 
-test.describe('the usage chip in UTC', () => {
-  test.use({ timezoneId: 'UTC' });
-
-  test('the top bar has one usage chip for every agent, whose card meters each account', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await viewWith(page, { ...machine, ...dashboards, 'GET /api/accounts': () => [200, limitedUsage] }, '/');
-    const bar = page.getByRole('region', { name: 'Status' });
-    // The chip names the most constrained agent; its card meters each account of Claude, its section after Codex's.
-    const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
-    await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
-    await expect(usageChip).toHaveAttribute('data-tone', 'bad');
-    await usageChip.focus();
-    const card = page.getByRole('tooltip');
-    await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour window' })).toHaveAttribute(
-      'aria-valuenow',
-      '40',
-    );
-    await expect(card.getByRole('meter', { name: 'claude account 1: 7-day window' })).toHaveAttribute(
-      'aria-valuenow',
-      '60',
-    );
-    await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
-    await accessibleInBoth(page);
-  });
-
-  test('the usage card holds every agent and account, and scrolls inside itself', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 600 });
-    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await viewWith(page, { ...machine, ...dashboards, 'GET /api/accounts': () => [200, everyAgent] }, '/');
-    await page
-      .getByRole('region', { name: 'Status' })
-      .getByRole('link', { name: /^Claude/ })
-      .hover();
-    const card = page.getByRole('tooltip');
-    await expect(card.locator('.usage-account')).toHaveCount(13);
-    await expect(card.getByRole('meter', { name: 'codex account 1: 30d window' })).toHaveAttribute(
-      'aria-valuenow',
-      '0',
-    );
-    const last = card.getByText('Copilot CLI has no command that prints its usage');
-    await expect(last).not.toBeInViewport();
-    await inBothSchemes(page, 'usage-card');
-    // The pointer moves onto the card, which stays open and scrolls while the page stays.
-    await card.hover();
-    await page.mouse.wheel(0, 2000);
-    await expect(last).toBeInViewport();
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  });
-});
-
-const gate = (id: string, percent: number, limit: number, state = 'ok') => ({ id, percent, limit, state, by: 'use' });
-const machineChip = (page: Page) => page.getByRole('region', { name: 'Status' }).locator('a.top-machine');
-// The width of the computer chip while the server answers with `gates`, once it shows `label` in `tone`.
-const chipWidth = async (page: Page, gates: unknown[], label: string, tone: string) => {
-  await page.unrouteAll();
+// The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
+const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Promise<void> => {
+  // Within the poll limit of the last poll, so the watcher runs.
+  await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await viewWith(
     page,
-    { ...machine, ...dashboards, 'GET /api/resources': () => [200, Object.assign({}, resources, { gates })] },
-    '/',
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/accounts': () => [200, limitedUsage],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', workMode }], findings: [] }],
+      'GET /api/setup': () => [200, { checks: [] }],
+      // A ticket that can start, and one the watcher holds.
+      'GET /api/queue': () => [
+        200,
+        {
+          starts: [start(14, 'Ready ticket', 'label'), start(15, 'Held ticket', 'label', 'blocked by #14')],
+          unreached: [],
+          findings: [],
+        },
+      ],
+      ...over,
+    },
+    '/settings?tab=display',
   );
-  const chip = machineChip(page);
-  await expect(chip).toContainText(label);
-  await expect(chip).toHaveAttribute('data-tone', tone);
-  return (await boxOf(chip)).width;
 };
 
-test('the computer chip names the resource nearest to its limit, keeps its width and opens the resources', async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const cpu = gate('cpu', 40, 85);
-  const width = await chipWidth(page, [gate('cpu', 8, 85), gate('disk', 6, 96), gate('memory', 5, 90)], 'CPU 8%', 'ok');
-  const held = gate('disk', 97, 96, 'hold');
-  expect(await chipWidth(page, [held, gate('memory', 80, 90), cpu], 'Disk 97%', 'warn')).toBe(width);
-  expect(await chipWidth(page, [gate('memory', 100, 90, 'hard'), held, cpu], 'Memory 100%', 'bad')).toBe(width);
-  const chip = machineChip(page);
-  await chip.focus();
-  await expect(page.getByRole('tooltip')).toContainText(/CPU.*Memory.*Disk.*Workers.*Watcher.*Sandbox/);
-  await inBothSchemes(page, 'machine-card');
-  await chip.click();
-  await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
+test('the numbers and the column move nothing as their reads arrive', async ({ page }) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const late = (path: string, body: unknown): Answers => ({
+    [`GET /api/${path}`]: () => promise.then((): Reply => [200, body]),
+  });
+  await freeView(page, 'build', {
+    ...late('accounts', limitedUsage),
+    ...late('journal', { runs: [], findings: [] }),
+    // A title of several lines, which the list scrolls instead of moving the usage below it.
+    ...late('queue', { ...queue, starts: [...queue.starts, start(16, 'A long title '.repeat(20), 'queue')] }),
+    ...late('resources', resources),
+  });
+  const column = page.getByRole('complementary', { name: 'Free now' });
+  await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals –/);
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems \d/);
+  await expect(page.locator('.way[data-way="steps"]')).toHaveText(/^Your steps –/);
+  await unmoved(page, async () => {
+    resolve();
+    await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
+    await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
+    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
+  });
 });
 
 test.describe('in UTC', () => {
   test.use({ timezoneId: 'UTC' });
 
-  test('the top bar shows the watcher and what waits for you on every view', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-    await viewWith(
-      page,
-      {
-        ...machine,
-        ...dashboards,
-        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
-        'GET /api/accounts': () => [200, limitedUsage],
-      },
-      '/',
-    );
-    const bar = page.getByRole('region', { name: 'Status' });
-    // The failed disk check stops new work, so the chip asks for a look and names it in plain words, without an id.
-    const watcher = bar.locator('.top-watcher > a');
-    await expect(watcher).toHaveAttribute('data-tone', 'warn');
-    await expect(watcher).toContainText('Needs a look');
-    await expect(watcher).toContainText('2 tasks running, 3 waiting. The computer is busy.');
-    await expect(watcher).toContainText('To fix: Free disk space');
-    await expect(watcher).not.toContainText(/4242|plain|worker/i);
-    await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
-    const bell = bar.getByRole('link', { name: '5 items wait for you, 2 of them problems' });
-    await expect(bell).toHaveText('5');
-    await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
+  test('every view counts what waits for you, and a key opens its first card', async ({ page }) => {
+    await freeView(page);
+    const ways = page.getByRole('group', { name: 'Waiting for you' });
+    await expect(ways.getByRole('button')).toHaveText([
+      /^Questions 0/,
+      /^Approvals 0, 0\scritical/,
+      /^Your steps [1-9]/,
+      /^Problems \d/,
+    ]);
+    await page.keyboard.press('s');
+    const pane = page.getByRole('complementary', { name: /^Your steps: 1 of/ });
+    await expect(pane).toBeVisible();
     await accessibleInBoth(page);
-    await page.getByRole('link', { name: 'Settings' }).click();
-    // The bell opens the Inbox from any view and focuses main.
-    await bell.click();
-    await expect(page).toHaveURL(new URL('/inbox', target.url).href);
-    await expect(page.getByRole('main')).toBeFocused();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await watcher.click();
-    await expect(page).toHaveURL(new URL('/health', target.url).href);
+    await pane.getByRole('button', { name: 'Close' }).press('Enter');
+    await expect(pane).toHaveCount(0);
+  });
+
+  test('no ticket starts now while every project only watches', async ({ page }) => {
+    await freeView(page, 'watch');
+    const ready = page.getByRole('listitem').filter({ hasText: 'Ready ticket' });
+    await expect(ready).toContainText('Paused');
+    await expect(ready).not.toContainText('Starts now');
+  });
+
+  test('the column at rest shows what is free and what could start, and a phone opens it by its button', async ({
+    page,
+  }) => {
+    await freeView(page);
+    const column = page.getByRole('complementary', { name: 'Free now' });
+    await expect(column).toContainText(/Agents at once.*This computer, free.*Could start next.*Usage spent/);
+    await expect(column.getByRole('listitem').filter({ hasText: 'Ready ticket' })).toContainText('Starts now');
+    await expect(column.getByRole('listitem').filter({ hasText: 'Held ticket' })).not.toContainText('Starts now');
+    // Codex by its 5-hour window, which has less left than its 7-day one.
+    await expect(column.getByRole('meter', { name: 'codex account 1: 5-hour window' })).toHaveAttribute(
+      'aria-valuenow',
+      '97',
+    );
+    await accessibleInBoth(page);
+    await fitsEverywhere(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(column).toHaveCount(0);
+    await page.getByRole('button', { name: 'Free now' }).press('Enter');
+    await expect(column).toContainText('Could start next');
+    await accessibleInBoth(page);
   });
 });
 
@@ -581,7 +532,7 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   const toggle = page.getByRole('switch', { name: 'Keys of a single character' });
   await expect(toggle).toBeChecked();
   await page.keyboard.press('?');
-  await expect(list.locator('kbd')).toHaveCount(9);
+  await expect(list.locator('kbd')).toHaveCount(13);
   await accessibleInBoth(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Escape');

@@ -1,7 +1,7 @@
 import type { GuardList } from '@cedarloom/core';
 import { Anchor, Code, List, Stack, Text, Title } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import type { Feedback } from './feedback-line.tsx';
 import { OWN_PREFIX } from './guard-draft.ts';
@@ -234,9 +234,18 @@ export const OpenRule = ({ search, ...shown }: OpenedProps & { search: GuardsSea
       resetScroll: false,
     });
   };
+  // A rule picked in the list comes into view where it opens below; the one the address came with moves nothing.
+  const pane = useRef<HTMLElement>(null);
+  const picked = [id, layer].join(' ');
+  const last = useRef(picked);
+  useEffect(() => {
+    if (last.current === picked) return;
+    last.current = picked;
+    pane.current?.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
   const isNew = id === OWN_PREFIX && !shown.elsewhere;
   return (
-    <section className="guards-rule" tabIndex={0} aria-label={text('ui.guards.open')}>
+    <section className="guards-rule" ref={pane} tabIndex={0} aria-label={text('ui.guards.open')}>
       {isNew && <NewRule client={shown.client} guard={shown.guard} added={added} />}
       {rule !== undefined && (
         <Opened

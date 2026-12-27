@@ -1,0 +1,100 @@
+.free-column {
+  position: fixed;
+  top: var(--top-bar);
+  right: var(--removed-body-scroll-bar-size, 0px);
+  bottom: var(--status-line);
+  z-index: 2;
+  width: 21.75rem;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+}
+
+.shell .column:has(> .free-column) > main {
+  width: auto;
+  margin-right: 21.75rem;
+}
+
+/* An opened card takes the column's place, no more of the page. */
+body:has(.free-column) .side-pane {
+  width: 21.75rem;
+}
+
+.free-open:focus {
+  outline: none;
+}
+
+.free-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+}
+
+.free-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+}
+
+.free-head h3 {
+  font-size: var(--cl-type-small-font-size);
+}
+
+.free-row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size);
+  overflow-wrap: anywhere;
+}
+
+.free-wide {
+  grid-column: 2 / -1;
+}
+
+.free-next {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.free-next li {
+  padding: var(--cl-space-2xs) 0;
+  border-top: 1px solid var(--cl-line);
+  font-size: var(--cl-type-small-font-size);
+}
+
+.free-row :is(meter, .usage-bar) {
+  width: 100%;
+  min-width: 0;
+}
+
+.free-box {
+  font-size: var(--cl-type-caption-font-size);
+}
+
+/* Fixed heights, so no read, wrapped title or failure moves what follows; more than that scrolls. */
+.free-box[data-box] {
+  overflow-y: auto;
+}
+
+.free-box[data-box="agents"] {
+  height: 4.25rem;
+}
+
+.free-box[data-box="computer"] {
+  height: 6rem;
+}
+
+.free-box[data-box="next"] {
+  height: 16rem;
+}
+
+.free-box:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}

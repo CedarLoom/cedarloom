@@ -15,7 +15,7 @@ export interface VendorUsage {
 }
 
 /** The room an account has left: the smallest gap of its windows to their lines; none at or past a line, null without a window. */
-export const room = ({ windows }: AccountUsage): number | null =>
+const room = ({ windows }: AccountUsage): number | null =>
   windows.length === 0 ? null : Math.min(...windows.map(({ line, pct }) => line - pct));
 
 const byRoom = (a: AccountUsage, b: AccountUsage): number => {

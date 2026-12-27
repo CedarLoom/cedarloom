@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -29,8 +29,6 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
   await expect(panel).toContainText('1 of 2 pass');
 };
 
-const bell = (page: Page): Locator => page.locator('.top-bell');
-
 // The overview of a watcher with the worker cap `maxWorkers`.
 const withCap = (maxWorkers: number) => ({ ...overview, health: { ...overview.health, maxWorkers } });
 
@@ -54,7 +52,7 @@ test('the home view starts with its tiles, shows the watcher and keeps it while 
   );
   const panel = page.getByRole('main');
   // The failed check and the overdue poll are the Inbox's, as are the groups of what waits.
-  await expect(bell(page)).toHaveAccessibleName('4 items wait for you, 2 of them problems');
+  await expect(page.getByRole('link', { name: 'Inbox 4', exact: true })).toBeVisible();
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
   await expect(panel).toContainText('cap auto');
@@ -143,9 +141,8 @@ test('Home says that a read of its own failed, and leaves a failed read of the I
   );
   const panel = page.getByRole('main');
   await expect(panel).toContainText('cedarloom tasks --json stopped with exit code 1');
-  await expect(bell(page)).toHaveAccessibleName(/in the reads so far; the Inbox reads the rest$/);
   await expect(panel).not.toContainText('cedarloom todo --json');
-  await bell(page).click();
+  await page.getByRole('link', { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(new URL('/inbox', target.url).href);
   await expect(panel).toContainText('cedarloom todo --json stopped with exit code 1');
 });

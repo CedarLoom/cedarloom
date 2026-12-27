@@ -17,7 +17,7 @@ npx @cedarloom/app
 - Started from an agent's session, or from a terminal that one opened, the app only reads: each change it is asked for is refused, as your settings are yours to change. To change something, start it in a new terminal of your own.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - The UI reaches only this local server. It follows the light or dark theme of your system, until you pick one in the Display tab of [Settings](#settings).
-- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch in the Display tab of [Settings](#settings) sets every usage meter, chart, the top bar and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
+- Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch in the Display tab of [Settings](#settings) sets every usage meter, chart and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
 
@@ -78,15 +78,18 @@ See whether the watcher is healthy and what it is working on.
 
 ![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by project.](../../../app/docs/screenshots/home-light.png#gh-light-mode-only)![Home: tiles for the tasks in progress, waiting, merged and failed, then the factory map of the tasks by project.](../../../app/docs/screenshots/home-dark.png#gh-dark-mode-only)
 
-The first view when the app opens, at `/`. It starts with tiles for the tasks in progress, waiting for you, merged and failed, then the factory map. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. A read that one of its parts needs and that fails says why at the top. What needs you stands in the [Inbox](#inbox), which the bell opens.
+The first view when the app opens, at `/`. It starts with tiles for the tasks in progress, waiting for you, merged and failed, then the factory map. A running task whose agent put nothing out for `app.stuckMinutes` (default 30) shows as stuck, with how long it is silent, here, on the Board and on its page. Without a time, as from a [session provider](../../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown. A read that one of its parts needs and that fails says why at the top. What needs you opens from the top bar and stands in the [Inbox](#inbox).
 
-The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health.
+The watcher's chip in the top bar says Working, Waiting, Paused, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health. From 1440 px, and from 481 to 1279 px, how many agents run of how many may at once stands beside it.
 
-The ring beside the usage chip shows how busy this computer is: the percent in use of its CPU, memory or disk, whichever is nearest to the limit from which the watcher holds new tasks. It turns yellow when new tasks wait and red when follow-ups wait too. Its tooltip shows all three, what CedarLoom uses of them and why new work waits, and a click opens Health, Resources.
+Four buttons in the top bar of every page count what waits for you. Each, or its key, opens its first card beside the page, and the key again the next one. A dash stands for a number that could not be read.
 
-The usage chip in the top bar shows the agent closest to its limit. Its card has a section for each agent your `agents` lists, from the same reading as [Accounts](#accounts): a row per account, or per model group where groups have quotas of their own, with each window's use and reset. An API key account says that it pays per use, and an agent without a reading says why.
+- Questions, `q`: what an agent asks you.
+- Approvals, `n`: the open owner gates, and how many of them are critical.
+- Your steps, `s`: what only you can do.
+- Problems, `p`: tasks that gave up, running tasks that are stuck, and a stopped watcher.
 
-The bell in the top bar counts the new problems and items and the open owner gates, and opens the [Inbox](#inbox). A warning sign at the bell shows that a problem is among them.
+Beside the page, on every page but the Inbox and Flows, "Free now" shows how many agents run of how many may at once, how much of this computer's CPU, memory and disk is free, what could start next, and each account's usage by its window with the least left. "Starts now" stands only at a ticket the running watcher starts. On the Inbox and Flows, and in a window narrower than 1366 px, the button Free now in the top bar opens it.
 
 Below, from `cedarloom overview`: the watcher in the word of its chip, with since when it runs and its last look for work, or its first one while that runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again as each poll of the watcher ends.
 
@@ -114,14 +117,15 @@ While Kaizen does nothing by itself and finished tasks or failures wait for it, 
 
 The problems, in red:
 
-- The watcher is not running, or gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
-- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
+- The watcher gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
 
+A stopped watcher and a task that gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24) stand under Problems in the top bar instead; here only Dismissed lists them, to restore them. The task's outcome counts, not each job's: once the watcher retries it, the task leaves Problems.
+
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-The Inbox lists new and seen entries; the bell counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
+The Inbox lists new and seen entries; the number at its link counts the new ones. A new one has Mark seen and Dismiss, a seen one Dismiss and Restore; a row you mark keeps its place until the Inbox opens again. A box on each row picks it: Mark all seen and Dismiss selected sit on a line above the list, which stays while nothing is picked. Dismissed, last of the groups on the left, lists the dismissed entries, each with Restore, and Restore selected. An entry comes back as new when it recurs with a newer event, such as a task that gives up again. The marks live in CedarLoom's state behind [`cedarloom attention`](../../../docs/cli/attention.md#cedarloom-attention-list---json), so the app, `cedarloom status` and the Orca panel agree.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 

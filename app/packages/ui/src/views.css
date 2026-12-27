@@ -1,6 +1,6 @@
 /* Focused controls and section anchors stop below the sticky top bar. */
 html {
-  scroll-padding-top: 3.5rem;
+  scroll-padding-top: calc(var(--top-bar) + 0.75rem);
   scroll-padding-bottom: 3rem;
 }
 
@@ -75,7 +75,7 @@ html {
 
 /* A section a link leads to stops below the sticky top bar. */
 [id^="overview-"] {
-  scroll-margin-top: 3.5rem;
+  scroll-margin-top: calc(var(--top-bar) + 0.75rem);
 }
 
 /* Twelve pages in four groups fit a window 720 px high without scrolling. */
@@ -455,7 +455,7 @@ main:focus {
   .top-chip,
   .top-start,
   .top-palette,
-  .top-bell,
+  .way,
   .inbox-groups a,
   .inbox-header a,
   .shell td .mantine-Anchor-root,

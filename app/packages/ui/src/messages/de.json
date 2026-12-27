@@ -2672,6 +2672,17 @@
     "ui.flows.uses.none": ["Keine Kette, kein Trigger und kein Standard nutzt sie."],
     "ui.flows.uses.reading": ["Es wird gelesen, was sie nutzt…"],
     "ui.flows.uses.some": ["Diese nutzen sie und starten danach keinen Lauf mehr davon:"],
+    "ui.free": ["Jetzt frei"],
+    "ui.free.agents": ["Agenten zugleich"],
+    "ui.free.computer": ["Dieser Rechner, frei"],
+    "ui.free.more": [
+      ["of", "select", { "computer": ["Ressourcen"], "usage": ["Nutzungsbericht"], "other": ["Startreihenfolge"] }]
+    ],
+    "ui.free.next": ["Könnte als Nächstes starten"],
+    "ui.free.now": ["Startet jetzt"],
+    "ui.free.of": [["running"], " von ", ["cap"], " Agenten"],
+    "ui.free.stopped": ["Watcher gestoppt"],
+    "ui.free.usage": [["shows", "select", { "left": ["Nutzung übrig"], "other": ["Nutzung verbraucht"] }]],
     "ui.full": ["Entscheidet selbst"],
     "ui.full.detail": [
       "CedarLoom fragt Sie nichts. Es entscheidet bei jedem Halt selbst, und Sie können die Entscheidungen danach prüfen. Klicken Sie, um zu ändern, wie viel es Sie fragt."
@@ -3631,6 +3642,10 @@
         "does",
         "select",
         {
+          "questions": ["Nächste Frage"],
+          "approvals": ["Nächste Freigabe"],
+          "steps": ["Ihre Schritte"],
+          "problems": ["Probleme"],
           "find": ["Ansicht, Aktion oder Einstellung suchen"],
           "keys": ["Tasten auflisten"],
           "theme": ["Farbschema wechseln"],
@@ -3711,8 +3726,6 @@
       ["more", "plural", { "one": ["#", " weitere Aufgabe"], "other": ["#", " weitere Aufgaben"] }]
     ],
     "ui.machine.title": ["Dieser Computer"],
-    "ui.machine.use": [["memory"], ", ", ["cores"], " Kerne"],
-    "ui.machine.uses": ["CedarLoom nutzt"],
     "ui.merge-state": [
       [
         "state",
@@ -5361,40 +5374,7 @@
     "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Statusleiste"],
-    "ui.top.bell": [
-      [
-        "count",
-        "plural",
-        {
-          "0": ["Nichts wartet auf Sie"],
-          "one": ["#", " Eintrag wartet auf Sie"],
-          "other": ["#", " Einträge warten auf Sie"]
-        }
-      ],
-      [
-        "problems",
-        "plural",
-        { "0": [], "one": [", davon ", "#", " Problem"], "other": [", davon ", "#", " Probleme"] }
-      ],
-      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; der Eingang fragt den Rest ab"] }]
-    ],
     "ui.top.fix": ["Zu beheben: ", ["name"], ["more", "plural", { "0": [], "other": [", und ", "#", " weitere"] }]],
-    "ui.top.free": [
-      ["name"],
-      " ",
-      [
-        "until",
-        "select",
-        {
-          "no": ["OK"],
-          "near": ["nahe Grenze"],
-          "limited": ["begrenzt"],
-          "keys": ["zahlt nach Verbrauch"],
-          "unknown": ["ohne Nutzungswerte"],
-          "other": ["begrenzt bis ", ["until"]]
-        }
-      ]
-    ],
     "ui.top.looked": ["Hat zuletzt ", ["when"], " nach Arbeit gesucht"],
     "ui.top.looking": ["Sucht gerade nach Arbeit"],
     "ui.top.now": [
@@ -5814,7 +5794,6 @@
     ],
     "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
-    "ui.usage.account": ["Konto ", ["account"]],
     "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
     "ui.usage.calls-sort": [
       [
@@ -5858,7 +5837,6 @@
     ],
     "ui.usage.none": ["Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."],
     "ui.usage.not-started": ["nicht begonnen"],
-    "ui.usage.read": ["Gelesen ", ["when"]],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
     ],
@@ -5893,7 +5871,6 @@
       " weiter."
     ],
     "ui.usage.switch": ["Nutzung anzeigen als"],
-    "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [
       [
         "tile",
@@ -5953,6 +5930,35 @@
     ],
     "ui.view.failed": [
       "Diese Ansicht konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen."
+    ],
+    "ui.ways": ["Wartet auf Sie"],
+    "ui.ways.critical": [", ", ["count"], " kritisch"],
+    "ui.ways.name": [
+      [
+        "way",
+        "select",
+        { "questions": ["Fragen"], "approvals": ["Freigaben"], "steps": ["Ihre Schritte"], "other": ["Probleme"] }
+      ]
+    ],
+    "ui.ways.none": [
+      [
+        "way",
+        "select",
+        {
+          "problems": ["Kein Problem"],
+          "partial": ["Nichts in dem Teil, der lesbar war"],
+          "other": ["Hier wartet nichts"]
+        }
+      ]
+    ],
+    "ui.ways.step": [["to", "select", { "before": ["Vorheriger"], "other": ["Nächster"] }]],
+    "ui.ways.title": [
+      [
+        "way",
+        "select",
+        { "questions": ["Fragen"], "approvals": ["Freigaben"], "steps": ["Ihre Schritte"], "other": ["Probleme"] }
+      ],
+      ["count", "plural", { "0": [], "other": [": ", ["at"], " von ", ["count"]] }]
     ],
     "ui.work": [
       [

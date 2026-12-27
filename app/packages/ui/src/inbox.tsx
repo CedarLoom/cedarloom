@@ -4,13 +4,13 @@ import { Anchor, Loader, Table, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { type Attention, AttentionFailures, ItemText, Problems, useAttention } from './attention.tsx';
+import { type Attention, AttentionFailures, isWayProblem, ItemText, Problems, useAttention } from './attention.tsx';
 import type { AttentionLayout } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { pageOf, shortRepoOf } from './github-page.ts';
-import { type Ask, asksOf, isStepRow, picksAsk, rowsOfSteps } from './inbox-asks.ts';
+import { type Ask, isStepRow, picksAsk } from './inbox-asks.ts';
 import { useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
 import {
@@ -27,15 +27,15 @@ import {
 import { LatestLogLines } from './latest-logs.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { dataOf, FailedAnswer, useRowsFirst } from './load.tsx';
+import { FailedAnswer } from './load.tsx';
 import { Empty, HeaderCell, None } from './listing.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
-import { useOverview } from './overview-read.ts';
 import { ProposalsWaiting } from './proposals-waiting.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
+import { useAsks } from './use-asks.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { singleKeys } from './single-keys.ts';
@@ -435,42 +435,6 @@ const Groups = (props: GroupsProps): ReactNode => {
   );
 };
 
-// What waits for the owner's answer among the attention rows and the open gates, the dismissed steps apart, and what todo
-// could not read; `read` once the journal, the marks, the steps and the pull requests are, of the last two the rows this
-// machine's files give.
-const useAsks = (
-  client: Api,
-  {
-    attention,
-    listed,
-    dismissed,
-  }: { attention: Attention; listed: readonly InboxRow[]; dismissed: readonly InboxRow[] },
-  journal: ReturnType<typeof useInboxJournal>,
-) => {
-  const overviewRead = useOverview(client);
-  const todoRead = useRowsFirst(['todo'], {
-    request: () => client.GET('/api/todo'),
-    rows: () => client.GET('/api/todo/rows'),
-    some: ({ steps }) => steps.length > 0,
-  });
-  const todo = dataOf(todoRead.answered);
-  const overview = dataOf(overviewRead.answered);
-  // Until GitHub is read the attention list holds no step, so this machine's rows stand in for it.
-  const early =
-    attention.reads.steps === null && todo !== null
-      ? Map.groupBy(rowsOfSteps(todo, { ...attention.reads, overview, steps: todo }), ({ item }) =>
-          attention.stateOf(item) === 'resolved' ? 'dismissed' : 'listed',
-        )
-      : new Map<string, InboxRow[]>();
-  const source = { steps: todo?.steps ?? [], overview };
-  return {
-    read: [journal, attention.answers.marks, overviewRead, todoRead].every(({ answered }) => answered !== null),
-    findings: todo?.findings ?? [],
-    listed: asksOf(journal.gates, [...listed, ...(early.get('listed') ?? [])], source),
-    dismissed: asksOf([], [...dismissed, ...(early.get('dismissed') ?? [])], source),
-  };
-};
-
 // Each filter with how many entries it shows, those answered here left out; `waiting` is null until the asks are read.
 const countsOf = ({
   listed,
@@ -502,7 +466,8 @@ const countsOf = ({
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
   const resolves = picked === 'dismissed';
-  const listedAll = inboxRows(attention.listed, attention.reads);
+  // Failed tasks and a stopped watcher stand under Problems in the top bar; only Dismissed has them, to restore them.
+  const listedAll = inboxRows(attention.listed, attention.reads).filter(({ item }) => !isWayProblem(item));
   const dismissedAll = inboxRows(attention.resolved, attention.reads);
   const journal = useInboxJournal(client);
   const answers = useSentAnswers();

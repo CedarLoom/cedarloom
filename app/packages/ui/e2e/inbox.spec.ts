@@ -12,6 +12,7 @@ import {
   accessibleInBoth,
   inBothSchemes,
   endedOverview,
+  endedTask,
   fits,
   fitsEverywhere,
   marksStore,
@@ -211,31 +212,28 @@ for (const width of [1000, 1100, 1200, 1280, 1400]) {
   });
 }
 
-test('attention: Mark seen keeps a card in its slot and takes it off the bell, Dismiss takes it off the list, and Dismissed restores it', async ({
+test('attention: Mark seen keeps a card in its slot and takes it off the count, Dismiss takes it off the list, and Dismissed restores it', async ({
   page,
 }) => {
   const store = await dashboardsMarked(page, { 'GET /api/overview': () => [200, endedOverview] }, '/inbox');
   const panel = page.getByRole('main');
-  const bell = page.locator('.top-bell');
-  await expect(bell).toHaveAccessibleName('4 items wait for you, 2 of them problems');
-  await expect(bell.locator('.top-bell-problem')).toBeVisible();
+  const count = (items: number) => page.getByRole('link', { name: `Inbox ${String(items)}`, exact: true });
+  await expect(count(4)).toBeVisible();
   const card = panel.getByRole('listitem').filter({ hasText: 'Setup check failed' });
   const below = panel.getByRole('heading', { name: 'Latest warnings and errors' });
   // The card starts below the fold, where the press would scroll the page after its place is read.
   await card.getByRole('button', { name: 'Mark seen' }).scrollIntoViewIfNeeded();
-  const before = [await boxOf(card), await boxOf(below), await boxOf(bell)];
+  const before = [await boxOf(card), await boxOf(below)];
   await card.getByRole('button', { name: 'Mark seen' }).click();
   await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
   await expect(card).toContainText('Seen');
   expect(store.sent).toEqual([{ action: 'seen', ids: ['check-failed:disk'] }]);
   // Marked, the card keeps its slot and nothing below it moves.
-  await expect(bell).toHaveAccessibleName('3 items wait for you, 1 of them a problem');
+  await expect(count(3)).toBeVisible();
   const overdue = panel.getByRole('listitem').filter({ hasText: 'Watcher poll overdue' });
   await overdue.getByRole('button', { name: 'Mark seen' }).click();
-  // Without a problem the bell drops its mark and keeps its place.
-  await expect(bell).toHaveAccessibleName('2 items wait for you');
-  await expect(bell.locator('.top-bell-problem')).toBeHidden();
-  expect([await boxOf(card), await boxOf(below), await boxOf(bell)]).toEqual(before);
+  await expect(count(2)).toBeVisible();
+  expect([await boxOf(card), await boxOf(below)]).toEqual(before);
   // The Inbox still lists the seen problem, which Dismiss takes off its list once it opens again.
   await page.goto(new URL('/inbox?group=problems', target.url).href);
   await expect(card).toContainText('Seen');
@@ -282,6 +280,69 @@ test('attention: the Inbox marks every new item seen and dismisses the picked on
   await expect(
     panel.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Dismissed 2' }),
   ).toBeVisible();
+});
+
+test('a failed task and a stopped watcher stand under Problems at the top and not in the Inbox', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const gaveUp = endedTask('failed', '2026-11-19T05:00:00.000Z');
+  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [200, { tasks: [gaveUp] }],
+      'GET /api/overview': () => [200, stopped],
+    },
+    '/inbox',
+  );
+  const panel = page.getByRole('main');
+  const problems = page.getByRole('group', { name: 'Waiting for you' }).getByRole('button', { name: /^Problems/ });
+  await expect(problems).toHaveText(/^Problems 2/);
+  await expect(panel.getByText('Setup check failed')).toBeVisible();
+  await expect(panel).not.toContainText(/gave up|watcher is not running/i);
+  await page.keyboard.press('p');
+  const pane = page.getByRole('complementary', { name: 'Problems: 1 of 2' });
+  await expect(pane.locator('.problem-card')).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('complementary', { name: 'Problems: 2 of 2' })).toBeVisible();
+  await accessibleInBoth(page);
+});
+
+test('a stopped watcher stays under Problems while the tasks cannot be read, and the count says unknown', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
+  const params = { command: 'cedarloom tasks --json', exitCode: 2, message: 'broken tasks' };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/tasks': () => [502, { code: 'command.failed', params }],
+      'GET /api/overview': () => [200, stopped],
+    },
+    '/',
+  );
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems –/);
+  await page.keyboard.press('p');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('alert')).toContainText('broken tasks');
+  await expect(pane.locator('.problem-card')).toHaveCount(1);
+});
+
+test('q opens the first question, and p a task that is stuck', async ({ page }) => {
+  // The running job put its last line out at 05:57.
+  await page.clock.install({ time: new Date('2026-11-19T06:40:00.000Z') });
+  const todo = { steps: [plainStep, askedStep], findings: [] };
+  await viewWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, todo] }, '/');
+  await expect(page.locator('.way[data-way="questions"]')).toHaveText(/^Questions 1/);
+  await page.keyboard.press('q');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('button', { name: /Start on Monday/ })).toBeVisible();
+  await page.keyboard.press('p');
+  await expect(pane).toContainText('Stuck, silent 43 min');
 });
 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
@@ -397,6 +458,45 @@ test('the critical approval stands first and alone asks a second time, with its 
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(rows.last()).toContainText('Approved');
   expect(sent.at(-1)).toEqual({ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' });
+});
+
+test('an approval opened by its key stays while a more urgent one arrives, and a failed read counts as unknown', async ({
+  page,
+}) => {
+  let runs = [gateRun(15, 'high', '2026-11-19T03:00:00.000Z')];
+  let fails = false;
+  let findings: unknown[] = [];
+  const params = { command: 'cedarloom runs --json', exitCode: 2, message: 'broken journal' };
+  const { sent } = await waiting(page, {
+    'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
+  });
+  const approvals = page.locator('.way[data-way="approvals"]');
+  await expect(approvals).toHaveText(/^Approvals 1, 0\scritical/);
+  await page.keyboard.press('n');
+  const pane = page.locator('.side-pane');
+  await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
+  runs = [...runs, gateRun(14, 'critical', '2026-11-19T05:00:00.000Z')];
+  await page.clock.runFor(61_000);
+  await expect(approvals).toHaveText(/^Approvals 2, 1\scritical/);
+  await expect(pane.getByRole('heading', { name: 'Approvals: 2 of 2' })).toBeVisible();
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  // The answered card gives way to the critical one, which asks a second time.
+  await expect(pane.locator('.inbox-card-kind')).toHaveText('Critical approval');
+  expect(sent).toEqual([{ repo: 'acme/app', pr: 15, head: HEAD, decision: 'approve' }]);
+  await page.clock.runFor(1000);
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  await expect(pane).toContainText(HEAD);
+  expect(sent).toHaveLength(1);
+  // A run the journal could not read may hold an approval, so none is no zero.
+  runs = [];
+  findings = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
+  await page.reload();
+  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
+  await page.keyboard.press('n');
+  await expect(pane).toContainText('cannot be read, so this view leaves it out');
+  fails = true;
+  await page.reload();
+  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
 });
 
 test('an approval of no known risk asks like a critical one, and a refusal shows its reason on the card', async ({
@@ -531,6 +631,8 @@ test('the inbox fits every width in English and German, its card in a sheet on a
   await page.keyboard.press('Enter');
   await expect(sheet).toContainText(HEAD);
   await fits(page);
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   const confirm = sheet.getByRole('button', { name: 'Yes, merge it' });
   await expect(confirm).toBeEnabled();

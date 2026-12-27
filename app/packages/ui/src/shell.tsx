@@ -48,6 +48,7 @@ import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
 import { TopBar } from './top-bar.tsx';
+import { FreeColumn } from './free-now.tsx';
 import { useWatcherLight } from './use-watcher.ts';
 import { listedOf, useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
@@ -66,7 +67,7 @@ const InboxLink = ({
   icon: ReactNode;
   picked?: (() => void) | undefined;
 }): ReactNode => {
-  const { count } = useAttentionCount(client);
+  const count = useAttentionCount(client);
   return (
     <Link to="/inbox" onClick={picked}>
       {icon}
@@ -652,6 +653,7 @@ const Shell = (): ReactNode => {
               onOpenPalette={palette.open}
             />
           )}
+          {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
           <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} />
         </div>
         <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
