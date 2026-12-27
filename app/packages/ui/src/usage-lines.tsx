@@ -222,6 +222,7 @@ const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
     <Stack gap={4}>
       <Text fw={600}>{title}</Text>
       <ChartFrame
+        numbers
         label={[title, ...last].join('; ')}
         legend={[
           ...series.map(({ name, color }) => ({ name, color })),

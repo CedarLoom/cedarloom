@@ -28,6 +28,19 @@ export const foldedLines = (lines: readonly LogLine[]): Folded[] => {
   return [...rows.values()].toSorted((a, b) => b.line.time.localeCompare(a.line.time));
 };
 
+/** The lines, oldest first, as rows newest first: equal lines in a row (level, reference and text) count up in one row, at the time of the newest. */
+export const countedLines = (lines: readonly LogLine[]): Folded[] => {
+  const rows: Folded[] = [];
+  let before = '';
+  for (const line of lines) {
+    const same = JSON.stringify([line.level, line.ref, line.text]);
+    const count = same === before ? (rows.pop()?.count ?? 0) + 1 : 1;
+    rows.push({ key: `${String(rows.length)} ${same}`, line, count });
+    before = same;
+  }
+  return rows.toReversed();
+};
+
 const HOUR = 3_600_000;
 
 // An hour as the chart names it, in UTC: 2026-12-14 09:00.

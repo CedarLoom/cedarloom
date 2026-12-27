@@ -23,3 +23,15 @@
 .live-log-empty {
   color: var(--mantine-color-dimmed);
 }
+
+.live-log-count {
+  margin-left: var(--cl-space-xs);
+  font-weight: 700;
+}
+
+.live-log-note {
+  min-height: 2.6em;
+  margin: 0;
+  font-size: var(--cl-type-ui-small-font-size);
+  line-height: 1.3;
+}

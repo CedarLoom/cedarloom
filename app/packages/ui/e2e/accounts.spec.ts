@@ -202,14 +202,31 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
   await accessibleInBoth(page);
 
-  // The switch of an account that is off asks to run turn-on.
-  await main.getByRole('switch', { name: 'Account 2 on' }).click();
-  await expect(
-    page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --confirm --json`),
-  ).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await toolbar.getByRole('button', { name: 'swap settings' }).click();
   await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
+});
+
+test('accounts: a row action asks in the side column, one question at a time, and Cancel gives the focus back', async ({
+  page,
+}) => {
+  await viewWith(page, accountsAnswers, '/accounts');
+  const main = page.getByRole('main');
+  // The switch of an account that is off asks to run turn-on.
+  await main.getByRole('switch', { name: 'Account 2 on' }).click();
+  const ask = page.getByRole('complementary', { name: 'turn-on of the extension swap' });
+  await expect(ask.getByText(`cedarloom ext run swap turn-on --row '"2"' --confirm --json`)).toBeVisible();
+  // An account takes the column from the question, and its own action asks above it.
+  await main.getByRole('button', { name: 'signed-in' }).first().press('Enter');
+  await expect(ask).toHaveCount(0);
+  const codex = sidePane(page, 'codex signed-in');
+  await codex.getByRole('button', { name: 'login for signed-in' }).click();
+  const login = page.getByRole('complementary', { name: 'login of the extension swap' });
+  await expect(login).toContainText(`cedarloom ext run swap login --row '"signed-in"' --confirm --json`);
+  // Escape closes the question alone.
+  await expect(login.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(login).toHaveCount(0);
+  await expect(codex.getByRole('button', { name: 'login for signed-in' })).toBeFocused();
 });
 
 test('accounts: an account opens by keyboard in the side column with its lines and its other actions', async ({

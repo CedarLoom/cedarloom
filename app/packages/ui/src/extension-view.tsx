@@ -6,7 +6,7 @@ import { chartColor } from './chart-color.ts';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty, None } from './listing.tsx';
-import { ExtensionActions, ExtensionDialogAction, ExtensionRowActions } from './extension-actions.tsx';
+import { ExtensionActions, ExtensionColumnAction, ExtensionRowActions } from './extension-actions.tsx';
 import { cardActions, ExtensionCards } from './extension-cards.tsx';
 import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -33,20 +33,26 @@ type RowActions = { draw: (row: readonly Cell[]) => ReactNode; key: (row: readon
 // A row's cells, each aligned as its column, and its row actions after them.
 const Row = ({
   row,
+  columns,
   align,
   actions,
 }: {
   row: readonly Cell[];
+  columns: readonly string[];
   align: (at: number) => { ta?: 'right' };
   actions: RowActions;
 }): ReactNode => (
-  <Table.Tr>
+  <Table.Tr role="row">
     {row.map((cell, at) => (
-      <Table.Td key={at} {...align(at)}>
+      <Table.Td key={at} role="cell" data-label={columns[at]} {...align(at)}>
         <CellText cell={cell} />
       </Table.Td>
     ))}
-    {actions && <Table.Td>{actions.draw(row)}</Table.Td>}
+    {actions && (
+      <Table.Td role="cell" data-label={text('ui.extension.actions')}>
+        {actions.draw(row)}
+      </Table.Td>
+    )}
   </Table.Tr>
 );
 
@@ -71,21 +77,22 @@ const ExtensionTable = ({
     return before === 0 ? key : `${key}#${before}`;
   };
   return (
-    <Table.ScrollContainer minWidth={480}>
-      <Table style={{ fontVariantNumeric: 'tabular-nums' }}>
-        <Table.Thead>
-          <Table.Tr>
+    // On a narrow screen a row becomes lines, as in every list of the app.
+    <Table.ScrollContainer className="listing-scroll" minWidth={480}>
+      <Table role="table" className="listing" style={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Table.Thead role="rowgroup">
+          <Table.Tr role="row">
             {columns.map((column, at) => (
-              <Table.Th key={at} {...align(at)}>
+              <Table.Th key={at} role="columnheader" {...align(at)}>
                 {column}
               </Table.Th>
             ))}
-            {actions && <Table.Th>{text('ui.extension.actions')}</Table.Th>}
+            {actions && <Table.Th role="columnheader">{text('ui.extension.actions')}</Table.Th>}
           </Table.Tr>
         </Table.Thead>
-        <Table.Tbody>
+        <Table.Tbody role="rowgroup">
           {rows.map((row, index) => (
-            <Row key={keyOf(row, index)} row={row} align={align} actions={actions} />
+            <Row key={keyOf(row, index)} row={row} columns={columns} align={align} actions={actions} />
           ))}
         </Table.Tbody>
       </Table>
@@ -127,6 +134,7 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
   const top = Math.max(0, ...series.flatMap(({ values }) => values.map((value) => value ?? 0)));
   return (
     <ChartFrame
+      numbers
       label={name}
       legend={keys}
       x={{ bands: labels }}
@@ -181,7 +189,7 @@ const Drawing = ({
   return <ExtensionChart name={name} data={drawn.data} />;
 };
 
-// The button of a view action a card names, which asks in a dialog; it is off, the same size, while the extension list is not
+// The button of a view action a card names, which asks in the side column; it is off, the same size, while the extension list is not
 // read, and with why where the view declares no action of that name.
 const CardAction = ({
   client,
@@ -200,7 +208,7 @@ const CardAction = ({
 }): ReactNode => {
   const found = declared?.find((one) => one.name === name && one.row === undefined);
   return found ? (
-    <ExtensionDialogAction client={client} id={id} refresh={refresh} action={found} label={label} />
+    <ExtensionColumnAction client={client} id={id} refresh={refresh} action={found} label={label} />
   ) : (
     <Button
       variant="default"

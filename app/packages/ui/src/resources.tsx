@@ -45,6 +45,8 @@ type SetupChecks = components['schemas']['SetupChecks'];
 const REFRESH_MS = 60_000;
 const GIB = 2 ** 30;
 const RING_STROKE = 11;
+// The height of the line that folds a chart's numbers.
+const NUMBERS_LINE = 28;
 
 const gib = (bytes: number): string => text('ui.resources.gib', { amount: numberText(bytes / GIB) });
 const cpu = (cpuPercent: number): string => percentText(cpuPercent / 100);
@@ -176,6 +178,23 @@ const RingSvg = ({
   );
 };
 
+// The ring's numbers, beside it.
+const RingLegend = ({ segments }: { segments: readonly RingSegment[] }): ReactNode => (
+  <table className="resources-ring-legend" aria-label={text('ui.resources.section', { section: 'memory' })}>
+    <tbody>
+      {segments.map(({ part, bytes }) => (
+        <tr key={part}>
+          <th scope="row">
+            <Key part={part} />
+            <span className="resources-ring-name">{text('ui.resources.part', { part })}</span>
+          </th>
+          <td className="resources-ring-value">{gib(bytes)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
+
 // Machine memory as a ring gauge with center text value, screen-reader summary and compact segment breakdown beside it.
 const MemoryRing = ({ resources, size }: { resources: Resources; size: number }): ReactNode => {
   const ring = memoryRing(resources);
@@ -208,15 +227,7 @@ const MemoryRing = ({ resources, size }: { resources: Resources; size: number })
             </span>
           </div>
         </div>
-        <ul className="resources-ring-legend">
-          {ring.segments.map(({ part, bytes }) => (
-            <li key={part}>
-              <Key part={part} />
-              <span className="resources-ring-name">{text('ui.resources.part', { part })}</span>
-              <span className="resources-ring-value">{gib(bytes)}</span>
-            </li>
-          ))}
-        </ul>
+        <RingLegend segments={ring.segments} />
       </div>
       {note !== '' && (
         <Text size="xs" c="dimmed">
@@ -358,6 +369,7 @@ const MemoryDay = ({ day, height }: { day: ResourcesPast; height: number }): Rea
   return (
     <Stack gap={4}>
       <ChartFrame
+        numbers
         height={height}
         label={[text('ui.resources.section', { section: 'day' }), ...now].join('; ')}
         legend={[
@@ -515,6 +527,7 @@ const GateSection = ({ day, height }: { day: ResourcesPast; height: number }): R
   return (
     <Section title={text('ui.resources.section', { section: 'gate' })}>
       <ChartFrame
+        numbers
         height={height}
         label={[text('ui.resources.section', { section: 'gate' }), ...now].join('; ')}
         legend={[
@@ -686,7 +699,7 @@ const ResourcesOverview = ({
           <MemoryRing resources={resources} size={ringSize} />
         </Section>
         <Section title={text('ui.resources.section', { section: 'day' })}>
-          <Shown {...past}>{(loaded) => <MemoryDay day={loaded} height={chartHeight} />}</Shown>
+          <Shown {...past}>{(loaded) => <MemoryDay day={loaded} height={chartHeight - NUMBERS_LINE} />}</Shown>
         </Section>
       </div>
       <Section title={text('ui.resources.section', { section: 'components' })}>

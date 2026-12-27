@@ -15,7 +15,7 @@ The same applies to Home widgets, Board toolbar controls, Task detail sections, 
 Built-in app pages expose a small, explicit allowlist of named UI contribution slots (`slot`). Extensions target them declaratively in `cedarloom-extension.json`.
 
 - **Security boundary preserved.** Extensions still run only as owner-approved, commit-pinned JSON child processes under the limits of [an extension process](../../site/docs/extensions/reference.mdx#limits-of-a-run). Zero extension HTML or JavaScript ever runs in the app.
-- **Allowlisted slots with fixed layout rules.** Each slot defines which contribution points, view kinds, and `when` keys it accepts. Empty slots render nothing. Header and toolbar slots accept only `stat` views and open settings or action input forms in a popover or dialog so the header height stays fixed with zero layout shift:
+- **Allowlisted slots with fixed layout rules.** Each slot defines which contribution points, view kinds, and `when` keys it accepts. Empty slots render nothing. Header and toolbar slots accept only `stat` views and open settings in a dialog and action input forms in the side column so the header height stays fixed with zero layout shift:
   - `accounts.header`: toolbar actions, `stat` summary views, and page-level global settings on the Accounts page (`when`: `provider`, `agent`, `vendor`).
   - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections on the Accounts page (`when`: `provider`, `agent`, `vendor`).
   - `accounts.row`: row-level actions attached to matching account rows on the Accounts page, requiring `"row": "id"` (`when`: `provider`, `agent`, `vendor`; views and settings not allowed).
@@ -36,7 +36,7 @@ Built-in app pages expose a small, explicit allowlist of named UI contribution s
 ## Consequences
 
 - Built-in pages stay unified across tools: one Accounts page covers every local agent and accounts provider while extensions attach provider-specific controls cleanly.
-- Header and toolbar layout stays fixed because those slots reject tables, lists, charts, and cards, open forms in a popover or dialog, and collapse when empty.
+- Header and toolbar layout stays fixed because those slots reject tables, lists, charts, and cards, open forms in a dialog or the side column, and collapse when empty.
 - Unknown slots, incompatible view kinds, missing or invalid row keys, prototype keys, and invalid `when` predicates fail closed at `ext add` and `ext run`.
 - Adding a new built-in slot requires updating `packages/contracts/src/manifest.mts` and the app's Slot Renderer, keeping the UI surface deliberate.
 
