@@ -8,7 +8,7 @@ type Queued = components['schemas']['StartQueue'];
 type ReadyIssue = Watched['ready'][number]['issues'][number];
 
 /** The sortable columns of the start order table, in display order. */
-export const QUEUE_SORTS = ['place', 'task', 'starts', 'risk'] as const;
+export const QUEUE_SORTS = ['place', 'issue', 'starts', 'risk'] as const;
 export type QueueColumn = (typeof QUEUE_SORTS)[number];
 
 export const QUEUE_STATES = ['started', 'waiting', 'blocked', 'needs-owner', 'held', 'unreached'] as const;
@@ -252,7 +252,7 @@ const compareNullable = (a: number | null, b: number | null, sign: number): numb
 
 const compareColumn = (a: QueueRow, b: QueueRow, column: QueueColumn, sign: number): number => {
   if (column === 'place') return (a.position - b.position) * sign;
-  if (column === 'task') return a.title.localeCompare(b.title) * sign;
+  if (column === 'issue') return a.title.localeCompare(b.title) * sign;
   if (column === 'risk') return compareNullable(riskRank(a.risk), riskRank(b.risk), sign);
   return (QUEUE_STATES.indexOf(a.state) - QUEUE_STATES.indexOf(b.state)) * sign;
 };

@@ -1,0 +1,14 @@
+{
+  "source": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/#api-rest-api-3-project-projectidorkey-get",
+  "status": 200,
+  "headers": { "content-type": "application/json" },
+  "body": {
+    "id": "10000",
+    "key": "PROJ",
+    "name": "Example Project",
+    "issueTypes": [
+      { "id": "1", "name": "Bug", "subtask": false, "hierarchyLevel": 0 },
+      { "id": "3", "name": "Task", "subtask": false, "hierarchyLevel": 0 }
+    ]
+  }
+}

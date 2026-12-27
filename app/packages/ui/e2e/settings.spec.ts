@@ -346,6 +346,9 @@ test('settings: each setting is headed by its title, its key copies, and the sea
   await days.getByRole('button', { name: 'Copy watch.logDays' }).click();
   await expect(days.getByRole('button', { name: 'Copied watch.logDays' })).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-copied', 'watch.logDays');
+  // The setting named so leads those that only mention the word.
+  await search.fill('workers');
+  await expect(page.getByRole('main').getByRole('heading', { level: 3 }).first()).toHaveText('Most workers at once');
   // Long keys, on a phone.
   await page.setViewportSize({ width: 390, height: 900 });
   await search.fill('flow.');

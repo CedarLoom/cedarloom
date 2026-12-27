@@ -375,7 +375,8 @@ jobs:
   # The shared dev container images, the package cache volume and their cleanup (packages/providers/src/sandbox/devcontainer.mts and
   # the session providers in packages/providers/src/session/) on Docker Engine with the dev
   # container CLI: packages/providers/test/devcontainer-engine.test.mts, alone, which the plugin tests skip; and the docker container
-  # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts. On a change that reaches them
+  # sandbox (packages/providers/src/sandbox/container.mts): packages/providers/test/container-engine.test.mts, under
+  # Docker's default runtime and under gVisor. On a change that reaches them
   # (changes.mjs), in the pull request and the merge queue.
   devcontainer:
     needs: changes
@@ -405,6 +406,20 @@ jobs:
           CEDARLOOM_ENGINE_TEST: docker
         # Docker Engine runs as root: the container runs as the runner's user, so the runner can remove what it writes.
         run: CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test packages/providers/test/container-engine.test.mts
+      # gVisor's release of 14 December 2026 (https://gvisor.dev/docs/user_guide/install/), against its published SHA-512.
+      - name: Container sandbox on Docker under gVisor
+        env:
+          CEDARLOOM_ENGINE_TEST: docker
+          CEDARLOOM_ENGINE_TEST_RUNTIME: runsc
+          GVISOR: '20261214'
+          GVISOR_SHA512: 0017f87e94d855d103158a2d506933ba9ea047010d3edeaba5c8e93a6813a18c5fdb0e9e6c98b9605d8e8377244a121a9937eb0aec4154b4fa6d3c3bef6c51fb
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gvisor.tar.zstd" "https://storage.googleapis.com/gvisor/releases/release/$GVISOR/x86_64/gvisor.tar.zstd"
+          echo "$GVISOR_SHA512  $RUNNER_TEMP/gvisor.tar.zstd" | sha512sum -c -
+          sudo tar --zstd -xf "$RUNNER_TEMP/gvisor.tar.zstd" -C /usr/local/bin
+          sudo runsc install
+          sudo systemctl reload docker
+          CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test packages/providers/test/container-engine.test.mts
 
   # The build of this repository's own dev container image, on a change to what it is built from (changes.mjs).
   devcontainer-image:

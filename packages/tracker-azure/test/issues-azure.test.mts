@@ -31,6 +31,11 @@ const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T =
 // A work item's revisions, one per description given, each with the title and changed by the account at the same index of titles and by.
 const revisionsOf = (descriptions: string[], by: { uniqueName: string }[] = [], titles: string[] = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Title': titles[i] ?? 'T', 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
 
+const ok = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+
+// The answer that lists a project's work item types with their states, each a name and its category.
+const typesOf = (types: Record<string, Record<string, string>>) => ok({ value: Object.entries(types).map(([name, states]) => ({ name, states: Object.entries(states).map(([state, category]) => ({ name: state, category })) })) });
+
 const sentBy = (args: string[], input?: string) => {
   const parsed = input ? JSON.parse(input) : {};
   return { method: args[0]!, url: args[1]!, headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined };
@@ -52,11 +57,7 @@ test('azure registry and Services reads', () => withEnv(
   () => {
     assert.equal(status('issues', 'azure').experimental, true);
     assert.equal(status('issues', 'azure').guarded, true);
-    const statesResp = JSON.stringify({
-      status: 200,
-      headers: {},
-      body: JSON.stringify({ value: [{ name: 'New', category: 'Proposed' }, { name: 'Active', category: 'InProgress' }, { name: 'Resolved', category: 'Resolved' }, { name: 'Closed', category: 'Completed' }] }),
-    });
+    const statesResp = typesOf({ Issue: { New: 'Proposed', Active: 'InProgress', Resolved: 'Resolved', Closed: 'Completed' } });
     const { run, calls } = replay([
       statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item', revisionsOf(['Update session renewal flow.', 'Update session renewal flow.']),
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
@@ -146,13 +147,9 @@ test('azure registry and Services reads', () => withEnv(
 test('azure writes, Server collection URL, tags, updates, Predecessor and Duplicate links', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: 'https://tfs.internal.example/tfs/DefaultCollection', AZURE_DEVOPS_EXT_PAT: 'srv-pat' },
   () => {
-    const statesResp = JSON.stringify({
-      status: 200,
-      headers: {},
-      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Done', category: 'Completed' }, { name: 'Closed', category: 'Completed' }] }),
-    });
+    const statesResp = typesOf({ Issue: { 'To Do': 'Proposed', Doing: 'InProgress', Done: 'Completed', Closed: 'Completed' } });
     const { run, calls } = replay([
-      'work-item', 'work-item', 'work-item',
+      ok({ defaultWorkItemType: { name: 'Issue' } }), 'work-item', 'work-item', 'work-item',
       'work-item', statesResp, 'comment-create', 'work-item',
       'work-item', 'work-item',
       'work-item', 'work-item', 'work-item', 'work-item', 'work-item',
@@ -163,35 +160,36 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const p = azureIssues(run);
     const repo = 'Fabrikam-Fiber-Git/WebRepo';
     assert.equal(p.create(repo, 'New work item', ['cl:ready', 'auth'], 'Details'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294');
-    assert.equal(calls[0]!.url, 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workitems/$Issue?api-version=7.1');
-    assert.equal(calls[0]!.headers['Content-Type'], 'application/json-patch+json');
+    assert.equal(calls[1]!.url, 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workitems/$Issue?api-version=7.1');
+    assert.equal(calls[1]!.headers['Content-Type'], 'application/json-patch+json');
     p.edit(repo, 294, { title: 'Updated', addLabels: ['triage'], removeLabels: ['auth'], milestone: 'Fabrikam-Fiber-Git\\Release 2' });
-    assert.deepEqual(calls[2]!.body.find((op: { path: string }) => op.path === '/fields/System.Tags'), { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; triage' });
+    assert.deepEqual(calls[3]!.body.find((op: { path: string }) => op.path === '/fields/System.Tags'), { op: 'replace', path: '/fields/System.Tags', value: 'cl:ready; triage' });
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close(repo, 294, { duplicateOf: 100, comment: 'Duplicate of 100' });
-    assert.deepEqual(calls[6]!.body, [
+    assert.deepEqual(calls[7]!.body, [
       { op: 'add', path: '/fields/System.State', value: 'Done' },
       { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
     ]);
     p.reopen(repo, 294);
-    assert.deepEqual(calls[8]!.body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
+    assert.deepEqual(calls[9]!.body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
     p.createLabel(repo, { name: 'noop', description: 'auto' });
     p.addLabel(repo, 294, 'new-tag');
-    assert.deepEqual(calls[10]!.body, [
+    assert.deepEqual(calls[11]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; new-tag' },
     ]);
     p.removeLabel(repo, 294, 'auth');
-    assert.deepEqual(calls[12]!.body, [
+    assert.deepEqual(calls[13]!.body, [
       { op: 'test', path: '/rev', value: 5 },
-      { op: 'add', path: '/fields/System.Tags', value: 'cl:ready' },
+      { op: 'replace', path: '/fields/System.Tags', value: 'cl:ready' },
     ]);
     assert.throws(() => p.removeLabel(repo, 294, 'missing'), /HTTP 404/);
     const c1 = p.comments(repo, 294, true);
     const c2 = p.comments(repo, 294, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[15]!.headers['If-None-Match'], '"az-cmt-1"');
-    assert.equal(p.comment(repo, 294, 'Note'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/workItems/294/comments/51');
+    assert.equal(c1[0]!.url, 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_workitems/edit/294#50');
+    assert.equal(calls[16]!.headers['If-None-Match'], '"az-cmt-1"');
+    assert.equal(p.comment(repo, 294, 'Note'), 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_workitems/edit/294#51');
     const expectedEvents = [
       { event: 'labeled', label: 'cl:ready', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
       { event: 'labeled', label: 'auth', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
@@ -203,9 +201,9 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(p.timeline(repo, 294), expectedEvents);
     assert.deepEqual(p.blockers(repo, 294, false), [{ repo, number: 152, state: 'OPEN' }]);
     p.addBlocker(repo, 294, '152');
-    assert.deepEqual(calls[21]!.body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
+    assert.deepEqual(calls[22]!.body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
     p.removeBlocker(repo, 294, '152');
-    assert.deepEqual(calls[23]!.body, [
+    assert.deepEqual(calls[24]!.body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'remove', path: '/relations/0' },
     ]);
@@ -271,11 +269,7 @@ test('azure inventory and solved', () => withEnv(
         relations: [{ rel: 'ArtifactLink', url: 'vstfs:///Git/PullRequestId/proj-1%2Frepo-1%2F22' }],
       }),
     });
-    const statesResp = JSON.stringify({
-      status: 200,
-      headers: {},
-      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Shipped', category: 'Completed' }] }),
-    });
+    const statesResp = typesOf({ Issue: { 'To Do': 'Proposed', Doing: 'InProgress', Shipped: 'Completed' } });
     const { run } = replay([statesResp, 'wiql', 'batch', 'comments', onePrWorkItem, prDone, iters, changes, 'not-found']);
     const p = azureIssues(run);
     const inv = p.inventory(repo, 'open');
@@ -347,7 +341,7 @@ test('azure outside edit: a revision that changed the title or description lists
   () => {
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const jane = { uniqueName: 'jane@example.com' }, mallory = { uniqueName: 'mallory@example.com' };
-    const states = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ name: 'Active', category: 'InProgress' }] }) });
+    const states = typesOf({ Issue: { Active: 'InProgress' } });
     const editors = (revisions: string) => azureIssues(replay(['work-item', revisions, states]).run).read(repo, 294).editors;
     assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
@@ -375,14 +369,73 @@ test('azure origins: one batch read, a deleted work item left out', () => withEn
 }));
 
 test('azure labelled: a label added beyond the first page of updates is found', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
-  const ok = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
   const update = (tags?: string) => ({ revisedDate: '2026-06-01T10:00:00Z', fields: tags === undefined ? {} : { 'System.Tags': { newValue: tags } } });
   const run = (args: string[]) => {
     const url = new URL(args[1]!);
     if (url.pathname.endsWith('/updates')) return ok({ value: url.searchParams.get('$skip') === '200' ? [update('cl:ready')] : Array.from({ length: 200 }, () => update()) });
-    if (url.pathname.endsWith('/states')) return ok({ value: [] });
+    if (url.pathname.endsWith('/workitemtypes')) return ok({ value: [] });
     return ok({ id: 1, fields: { 'System.Tags': 'cl:ready' } });
   };
   const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
   assert.deepEqual(p.labelled([{ repo: 'acme/web/app', number: 1 }])[0]!.added.map((a) => a.label), ['cl:ready']);
+}));
+
+test('azure labels: a removed label is gone and the others stay, on a host whose add only adds', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  let tags = ['cl:ready', 'auth', 'ui'];
+  const run = (args: string[], input?: string) => {
+    for (const op of (sentBy(args, input).body ?? []) as { op: string; path: string; value: string }[]) {
+      if (op.path !== '/fields/System.Tags') continue;
+      const sent = op.value.split('; ').filter(Boolean);
+      assert.ok(op.op === 'add' || tags.length, 'replace of a field without a value');
+      tags = op.op === 'add' ? [...new Set([...tags, ...sent])] : sent;
+    }
+    return ok({ id: 1, rev: 1, fields: tags.length ? { 'System.Tags': tags.join('; ') } : {} });
+  };
+  const p = azureIssues(run);
+  p.removeLabel('acme/web', 1, 'cl:ready');
+  assert.deepEqual(tags, ['auth', 'ui']);
+  p.edit('acme/web', 1, { addLabels: ['api'], removeLabels: ['auth'] });
+  assert.deepEqual(tags, ['ui', 'api']);
+  p.edit('acme/web', 1, { removeLabels: ['ui', 'api'] });
+  assert.deepEqual(tags, []);
+  p.edit('acme/web', 1, { addLabels: ['cl:ready'] });
+  assert.deepEqual(tags, ['cl:ready']);
+}));
+
+test('azure process templates: create takes the requirement type, list and events the closed states of every type', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const agile = { New: 'Proposed', Active: 'InProgress', Resolved: 'Resolved', Closed: 'Completed', Removed: 'Removed' };
+  const scrum = { New: 'Proposed', Approved: 'Proposed', Committed: 'InProgress', Done: 'Completed', Removed: 'Removed' };
+  const basic = { 'To Do': 'Proposed', Doing: 'InProgress', Done: 'Completed' };
+  const templates = [
+    { type: 'Issue', path: '$Issue', types: { Epic: basic, Issue: basic, Task: basic }, open: 'Doing', closed: ['Done'] },
+    { type: 'User Story', path: '$User%20Story', types: { Issue: { Active: 'InProgress', Closed: 'Completed' }, 'User Story': agile }, open: 'Active', closed: ['Closed', 'Resolved', 'Removed'] },
+    { type: 'Product Backlog Item', path: '$Product%20Backlog%20Item', types: { Impediment: { Open: 'InProgress', Closed: 'Completed' }, 'Product Backlog Item': scrum }, open: 'Committed', closed: ['Closed', 'Done', 'Removed'] },
+  ];
+  // The type list with its states, and one without them, whose states are read type by type.
+  for (const listed of [true, false]) for (const { type, path, types, open, closed } of templates) {
+    const states = [open, ...closed];
+    const asked: ReturnType<typeof sentBy>[] = [];
+    const run = (args: string[], input?: string) => {
+      asked.push(sentBy(args, input));
+      const at = decodeURIComponent(new URL(args[1]!).pathname).replace('/acme/web/_apis/wit/', '');
+      if (at === 'workitemtypes') return listed ? typesOf(types) : ok({ value: Object.keys(types).map((name) => ({ name })) });
+      const one = /^workitemtypes\/(.+)\/states$/.exec(at)?.[1];
+      if (one !== undefined) return ok({ value: Object.entries((types as Record<string, Record<string, string>>)[one]!).map(([name, category]) => ({ name, category })) });
+      if (at === 'workitemtypecategories/Microsoft.RequirementCategory') return ok({ defaultWorkItemType: { name: type } });
+      if (at === 'wiql') return ok({ workItems: states.map((_, i) => ({ id: i + 1 })) });
+      if (at === 'workitemsbatch') return ok({ value: states.map((state, i) => ({ id: i + 1, fields: { 'System.State': state } })) });
+      const n = /^workitems\/(\d+)\/updates$/.exec(at)?.[1];
+      if (n !== undefined) return ok({ value: [{ id: 1, revisedDate: '2026-06-08T10:00:00Z', fields: { 'System.State': { oldValue: open, newValue: states[Number(n) - 1] } } }] });
+      assert.equal(at, `workitems/$${type}`);
+      return ok({ id: 9, fields: {} });
+    };
+    const p = azureIssues(run);
+    assert.equal(p.create('acme/web', 'T', [], 'B'), 'https://dev.azure.com/acme/web/_workitems/edit/9');
+    assert.equal(asked.at(-1)!.url, `https://dev.azure.com/acme/web/_apis/wit/workitems/${path}?api-version=7.1`);
+    assert.deepEqual(p.list('acme/web', { state: 'open', limit: 20 }).map((i) => i.state), ['OPEN', ...closed.map(() => 'CLOSED')], type);
+    const names = /\[System\.State\] NOT IN \((.*?)\)/.exec(asked.find((c) => c.url.includes('/wiql'))!.body.query)![1]!;
+    assert.deepEqual(names.split(', ').sort(), closed.map((name) => `'${name}'`).sort());
+    closed.forEach((state, i) => assert.deepEqual(p.events('acme/web', i + 2, false).map((e) => e.event), ['moved', 'closed'], `${type}: ${state}`));
+    assert.equal(asked.filter((c) => c.url.includes('/workitemtypes?')).length, 1);
+  }
 }));

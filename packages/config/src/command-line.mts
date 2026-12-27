@@ -264,6 +264,7 @@ function main() {
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);
   console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
+  console.log(`sandboxRuntime: ${result.sandboxRuntime ? `${result.sandboxRuntime} (experimental)` : 'the engine\'s default'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   const servers = Object.entries(result.modelServers);

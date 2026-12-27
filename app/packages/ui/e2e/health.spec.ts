@@ -169,7 +169,7 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(
     panel.getByRole('img', { name: /^5-hour window, percent used, last 24 hours; claude account 1 92% used$/ }),
   ).toHaveCount(1);
-  await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
+  await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by a ticket1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Free disk space/, /^Agent accounts: claude/]);
   await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();

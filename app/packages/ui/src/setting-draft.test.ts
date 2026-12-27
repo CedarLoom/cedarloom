@@ -1,4 +1,4 @@
-import { type SchemaNode, type SettingsRead, settingFields } from '@cedarloom/core';
+import { type SchemaNode, type SettingField, type SettingsRead, settingFields } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   booleanDraftOf,
@@ -151,6 +151,30 @@ describe('all settings search', () => {
     expect(sections.map(({ name, fields: group, setCount }) => [name, group.length, setCount])).toEqual([
       ['models', 3, 1],
     ]);
+  });
+});
+
+const named = (key: string, title: string, description: string): SettingField => ({
+  path: [key],
+  scope: 'user',
+  node: { title, description },
+  value: undefined,
+  hidden: false,
+  effects: [],
+  resolved: undefined,
+});
+
+describe('all settings search order', () => {
+  it('puts the setting named by the query before those whose key or description only mention it', () => {
+    const fields = [
+      named('usage', 'Weekly window', 'New workers wait above it.'),
+      named('workersKey', 'Signing key', ''),
+      named('progress', 'Stop stalled workers', ''),
+      named('maxWorkers', 'Most workers at once', ''),
+      named('daysKept', 'Days kept', ''),
+    ];
+    const found = filterSettingFields(fields, { query: 'workers', setOnly: false });
+    expect(found.map(({ path }) => path[0])).toEqual(['maxWorkers', 'progress', 'workersKey', 'usage']);
   });
 });
 
