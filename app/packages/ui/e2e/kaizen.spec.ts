@@ -357,6 +357,7 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await viewWith(
     page,
     {
+      ...linked,
       'GET /api/choices': () => [200, { choices: choicesMade }],
       'GET /api/choices?since=24h': () => [200, { choices: [] }],
     },
