@@ -149,6 +149,10 @@ const watching = (workMode: string) =>
   JSON.stringify({ repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }] });
 const watched = (workMode: string) => ({ repos: [{ repo: 'acme/site', workMode, clone: null }], findings: [] });
 const SIX_HOURS = 21_600_000;
+// The failure header of an answer whose newer read, a doctor that printed nothing, failed.
+const DOCTOR_FAILED = encodeURIComponent(
+  JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
+);
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
 describe('the last answer of a slow read', () => {
@@ -173,10 +177,7 @@ describe('the last answer of a slow read', () => {
     await get('/api/setup');
     failing.resolve('');
     answers[DOCTOR] = new Promise<string>(() => undefined);
-    const failure = encodeURIComponent(
-      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
-    );
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', failure]);
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', DOCTOR_FAILED]);
   });
 
   it('throws the error of a read that threw once, then answers with its last answer and the failure', async () => {
@@ -224,14 +225,11 @@ describe('the reads that crawl GitHub', () => {
     answers[DOCTOR] = '';
     later(SIX_HOURS);
     await get('/api/setup');
-    const failure = encodeURIComponent(
-      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
-    );
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', failure]);
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', DOCTOR_FAILED]);
     answers[DOCTOR] = JSON.stringify(checks('fail'));
     later(59_000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', failure]);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', DOCTOR_FAILED]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', DOCTOR_FAILED]);
     later(1000);
     await get('/api/setup');
     await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
