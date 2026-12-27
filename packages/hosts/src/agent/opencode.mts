@@ -2,13 +2,12 @@
 // (providers/model), its worker's command line, its usage-limit end and its usage reading. Experimental: built from OpenCode's source
 // (`opencode run`), untested live. OpenCode's main interface takes no --model, so a session worker runs `opencode run` too: a person
 // watches it, and answers nothing.
-import { lstatSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import { opencode as host } from '../opencode.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { servesHost } from './installs.mts';
+import { openCodeConfig, openCodeInstall } from './installs.mts';
 import { firstSession, isObject, lastJson, reading, text } from './usage.mts';
 
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts); OpenCode retries a passing rate limit itself,
@@ -16,7 +15,6 @@ import { firstSession, isObject, lastJson, reading, text } from './usage.mts';
 const LIMITS = ['provider.rate-limit', 'provider.quota', 'provider.free-limit', 'provider.go-limit', 'provider.model-budget-limit'];
 // What a checkout may hold that OpenCode loads as project config, its plugins among them (packages/core/src/config/discovery.ts).
 const PROJECT_CONFIG = ['.opencode', 'opencode.json', 'opencode.jsonc'];
-const PLUGIN = 'cedarloom';
 
 // --auto approves every permission no rule denies; the guard's hook runs before the permission rules.
 const flags = ({ mode, model, effort }: Worker) => [...(mode === 'auto' || mode === 'bypassPermissions' ? ['--auto'] : []), ...(model === undefined ? [] : ['--model', `${model}${effort === undefined ? '' : `#${effort}`}`])];
@@ -37,33 +35,12 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
   }
 }
 
-// OpenCode's global config folder.
-const configDir = host.stateFolder;
-
-// What keeps an OpenCode worker from the CedarLoom hooks, or null: the global opencode.json must list the plugin's OpenCode folder (this
-// one, or the OpenCode bundle beside another host's) in plugins,
-// and a later "-<id>" entry or a pattern of it ("-*", "-<prefix>.*") turns it off until a later "<id>" turns it back on, as the
-// cedarloom command's check reads it. shortcut: reads opencode.json as plain JSON, never opencode.jsonc, as that check does.
+// What keeps an OpenCode worker from the CedarLoom hooks, or null.
 /** @public Imported from the built bundle by a computed path (host-bundles.test.mjs). */
 export function hooksOff(env: NodeJS.ProcessEnv): string | null {
-  const file = join(configDir(env), 'opencode.json');
-  let plugins: unknown;
-  try { plugins = (JSON.parse(readFileSync(file, 'utf8')) as { plugins?: unknown }).plugins; } catch { plugins = undefined; }
-  const entries = Array.isArray(plugins) ? plugins.map((e) => (isObject(e) ? e['package'] : e)) : [];
-  const folder = (e: unknown) => {
-    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
-    try { return resolve(dirname(file), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
-  };
-  const ours = (f: string | undefined) => {
-    if (f === undefined || !servesHost(f, 'opencode')) return false;
-    try { return (JSON.parse(readFileSync(join(f, 'package.json'), 'utf8')) as { name?: unknown }).name === PLUGIN; } catch { return false; }
-  };
-  const at = entries.findIndex((e) => ours(folder(e)));
-  if (at < 0) return `add the plugin's OpenCode folder to plugins in ${file}: cedarloom setup does`;
-  const matches = (p: string) => p === '*' || p === PLUGIN || (p.endsWith('.*') && PLUGIN.startsWith(p.slice(0, -1)));
-  let on = true;
-  for (const e of entries.slice(at + 1)) if (typeof e === 'string' && folder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
-  return on ? null : `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${file}`;
+  const install = openCodeInstall(env);
+  if (!install) return `add the plugin's OpenCode folder to plugins in ${openCodeConfig(env)}: cedarloom setup does`;
+  return install.enabled ? null : `add "cedarloom" after the last "-" entry that matches it in plugins in ${openCodeConfig(env)}`;
 }
 
 export const opencode = {
