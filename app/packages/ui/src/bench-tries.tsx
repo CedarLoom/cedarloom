@@ -60,7 +60,7 @@ const GridCell = ({
 }): ReactNode => {
   const inside = (
     <>
-      <strong>{scoreText(cell.score)}</strong> <small>{cellText(cell)}</small>
+      <strong>{scoreText(cell.score)}</strong> <small>{cellText(cell)}</small>{' '}
       {/* The line stays while the run to read against loads. */}
       <Delta value={cell.score} was={was} better="high" unit="score" />
     </>

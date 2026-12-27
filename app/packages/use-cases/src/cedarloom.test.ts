@@ -541,8 +541,8 @@ const EXPECTED_REPORT = {
     { repo: null, sessions: 1 },
   ],
   tokens: [
-    { repo: 'acme/site', day: '2026-12-08', model: 'opus', tokens: 137 },
-    { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55 },
+    { repo: 'acme/site', day: '2026-12-08', model: 'opus', tokens: 137, costUsd: 0.06 },
+    { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55, costUsd: null },
   ],
   calls: [
     {

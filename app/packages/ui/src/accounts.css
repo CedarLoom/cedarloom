@@ -17,34 +17,59 @@
   background: transparent;
 }
 
-/* A meter on one line, its columns fixed so a new reset time never moves the row; a bucket's is smaller, under a name. */
+/* A meter: the bar and the use in fixed columns, below them when the window is full again, so no new reading moves the row. */
 .account-meter {
   display: grid;
-  grid-template-columns: 6rem 10ch minmax(4ch, max-content);
+  grid-template-columns: minmax(3rem, 1fr) max-content;
   align-items: center;
-  gap: var(--cl-space-xs);
+  column-gap: var(--cl-space-xs);
+  width: 100%;
+  max-width: 14rem;
 }
 
 .account-meter .usage-bar {
   width: 100%;
 }
 
-.account-meter[data-sub="true"] {
-  grid-template-columns: 6rem 10ch minmax(4ch, max-content);
-  grid-template-areas: "name name name" "bar pct resets";
-  row-gap: 0;
-}
-
-.account-meter[data-sub="true"] .account-meter-name {
-  grid-area: name;
-}
-
 .account-meter[data-sub="true"] .usage-bar {
   height: 0.375rem;
 }
 
-.account-resets {
-  cursor: help;
+.account-meter-name,
+.account-full {
+  grid-column: 1 / -1;
+}
+
+.account-full {
+  min-height: 1lh;
+}
+
+.account-name {
+  justify-self: start;
+  text-align: left;
+}
+
+.account-pane:focus {
+  outline: none;
+}
+
+/* The foot of the side column: each action beside its words. */
+.account-actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+}
+
+.account-actions > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+}
+
+.account-actions button {
+  flex: none;
 }
 
 /* The tick of the legend, drawn like a bar's. */
@@ -63,41 +88,6 @@
 
 .accounts-table td {
   vertical-align: top;
-}
-
-/* On a phone each account stacks: its name and state, each window under its label, then its actions. */
-@media (max-width: 48em) {
-  .accounts-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .accounts-table tr {
-    display: grid;
-    gap: var(--cl-space-xs);
-    padding-block: var(--cl-space-sm);
-    border-bottom: 1px solid var(--cl-line);
-  }
-
-  .accounts-table td {
-    display: block;
-    border: 0;
-    padding: 0;
-  }
-
-  .accounts-table td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    color: var(--cl-ink-2);
-    font-size: var(--cl-type-caption-font-size);
-  }
-
-  .accounts-table td:last-child > .mantine-Group-root {
-    justify-content: flex-start;
-  }
 }
 
 .account-meter:focus-visible {

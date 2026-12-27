@@ -62,6 +62,11 @@ tr[data-row]:has([data-opens]):hover {
   width: 1px;
 }
 
+.listing .listing-group th {
+  background: var(--cl-surface);
+  text-align: start;
+}
+
 /* The bar of the ticked rows and the loader follow the list, and stay in reach above the status line. */
 .listing-loading,
 .listing-bar {

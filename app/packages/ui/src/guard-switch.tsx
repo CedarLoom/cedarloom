@@ -1,12 +1,14 @@
 import type { ConfigScope, GuardList, JsonValue, SettingsRead } from '@cedarloom/core';
-import { Alert, Button, Group, Stack, Switch, Text, Title } from '@mantine/core';
-import { type FormEvent, type ReactNode, type Ref, useRef, useState } from 'react';
+import { Alert, Button, Group, Stack, Switch, Text } from '@mantine/core';
+import { Lock } from 'lucide-react';
+import { type FormEvent, type ReactNode, type Ref, useId, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { ConfirmBox } from './confirm-box.tsx';
-import { type Feedback, FeedbackLine } from './feedback-line.tsx';
+import type { Feedback } from './feedback-line.tsx';
+import { useLost } from './frame.tsx';
 import { OWN_PREFIX } from './guard-draft.ts';
 import { GuardAction, GuardReason, SaveButton } from './guard-fields.tsx';
 import { GuardForm } from './guard-form.tsx';
+import { fixedBy, GuardPane, RuleWords, Said } from './guard-pane.tsx';
 import {
   entryAt,
   errorsOf,
@@ -26,20 +28,6 @@ import { valueAt } from './setting-rows.ts';
 
 const ACTIONS = ['refuse', 'ask', 'allow'] as const;
 
-/** Why the page changes no rule, as `ui.guards.fixed` words it: it guards the guard itself, an own one is no rule of the user config, an administrator's lock decides or a config file is refused; else null. */
-export const fixedBy = (
-  { lock, warnings }: Pick<GuardList, 'lock' | 'warnings'>,
-  { state, provider, origin }: Pick<Rule, 'state' | 'provider' | 'origin'>,
-): 'rule' | 'repository' | 'section' | 'lock' | 'config' | null => {
-  if (state === 'locked') return 'rule';
-  const isOwn = provider === 'own';
-  if (isOwn && origin === 'project') return 'repository';
-  // Beside a lock, one with a fault too, only its own settings change a built-in rule; own rules of the user config hold there too.
-  if (isOwn ? origin === 'lock' : lock.some((one) => one.state !== 'none')) return 'lock';
-  if (isOwn && origin !== 'user') return 'section';
-  return warnings.length > 0 ? 'config' : null;
-};
-
 // The last of the scopes over the user config's top level that keeps the rule on, by its switch or an action; none may loosen one.
 const keeperOf = ({ values }: SettingsRead, id: string): ConfigScope | undefined =>
   (['owner', 'local', 'project'] as const).findLast((scope) => {
@@ -47,101 +35,87 @@ const keeperOf = ({ values }: SettingsRead, id: string): ConfigScope | undefined
     return valueAt(entry, ['enabled']) === true || valueAt(entry, ['action']) !== undefined;
   });
 
-// Scrolls the pane of the open rule, and not the page, until `node` is at its top; on a narrow window, where the pane does not
-// scroll by itself, the page as far as `node` needs.
-const toTopOfPane = (node: HTMLElement | null): void => {
-  const pane = node?.closest('.guards-rule');
-  if (!node || !pane) return;
-  if (getComputedStyle(pane).overflowY === 'auto')
-    pane.scrollBy({ top: node.getBoundingClientRect().top - pane.getBoundingClientRect().top });
-  else node.scrollIntoView({ block: 'nearest' });
-};
-
-// Focuses `node` where the control that had the focus is gone, and takes it from no other field.
-const focusedIfLost = (node: HTMLElement | null): void => {
-  if (document.activeElement === document.body) focusedInPlace(node);
-};
-
-/** What the last change came to, as high without one. `moved`: the change took the control that had the focus away. */
-export const Said = ({
-  feedback,
-  moved = false,
-  children,
-}: {
-  feedback: Feedback;
-  moved?: boolean;
-  children?: ReactNode;
-}): ReactNode => (
-  <section
-    ref={moved ? focusedIfLost : undefined}
-    className="guards-said"
-    tabIndex={0}
-    aria-label={text('ui.guards.said')}
-  >
-    <FeedbackLine feedback={feedback} />
-    {children}
-  </section>
-);
-
 /** A change that loosens the guard, which the page asks about first. */
 type Loosening = { kind: 'off' | 'ask' | 'allow' | 'delete'; change: Omit<RuleChange, 'id'> };
 
-// What passes once the rule is changed so, with the calls it catches now as `sample`.
+// What the change lets pass; a rule whose match is what the guard cannot read also hides what other rules refuse.
+const SureWords = ({ kind, rule, id }: { kind: Loosening['kind']; rule: Rule; id: string }): ReactNode => {
+  const { when } = rule.examples;
+  return (
+    <Stack gap="xs" id={id} className="guard-sure-words" tabIndex={0}>
+      <Text size="sm" fw={600}>
+        {text('ui.guards.sure.ask', { kind, description: rule.description })}
+      </Text>
+      {rule.id.endsWith('-unread') && kind !== 'ask' && (
+        <Alert color="red" title={text('ui.guards.off.unread')}>
+          {text('ui.guards.off.unread.why')}
+        </Alert>
+      )}
+      {when !== null && <Text size="sm">{text('ui.guards.when', { when })}</Text>}
+    </Stack>
+  );
+};
+
+// The question before such a change, in the foot of the side column: what every agent can then do. The focus starts on Cancel,
+// so a held Enter key loosens nothing.
 const Sure = ({
   kind,
-  rule: {
-    id,
-    description,
-    examples: { when },
-  },
-  sample,
+  rule,
+  off,
   confirm,
   cancel,
 }: {
   kind: Loosening['kind'];
   rule: Rule;
-  sample: ReactNode;
+  off: boolean;
   confirm: () => void;
   cancel: () => void;
-}): ReactNode => (
-  <ConfirmBox
-    label={text('ui.guards.sure', { kind })}
-    prompt={text('ui.guards.sure.ask', { kind, description })}
-    sending={false}
-    danger
-    inPlace
-    confirmLabel={text('ui.guards.sure', { kind })}
-    onConfirm={confirm}
-    onCancel={cancel}
-  >
-    {/* The rules whose match is what the guard cannot read. */}
-    {id.endsWith('-unread') && kind !== 'ask' && (
-      <Alert color="red" title={text('ui.guards.off.unread')}>
-        {text('ui.guards.off.unread.why')}
-      </Alert>
-    )}
-    {sample}
-    {when !== null && <Text size="sm">{text('ui.guards.when', { when })}</Text>}
-  </ConfirmBox>
-);
+}): ReactNode => {
+  const words = useId();
+  return (
+    <div
+      role="group"
+      className="guard-sure"
+      aria-label={text('ui.guards.sure', { kind })}
+      aria-describedby={words}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        // Escape takes the question back, and only without one closes the column.
+        event.stopPropagation();
+        cancel();
+      }}
+    >
+      <SureWords id={words} kind={kind} rule={rule} />
+      <Group gap="xs" justify="flex-end">
+        <Button size="xs" variant="default" onClick={cancel} ref={focusedInPlace}>
+          {text('ui.feature.cancel')}
+        </Button>
+        <Button size="xs" color="red.9" disabled={off} onClick={confirm}>
+          {text('ui.guards.sure', { kind })}
+        </Button>
+      </Group>
+    </div>
+  );
+};
 
 type ChangeRule = (change: Omit<RuleChange, 'id'>, loosens?: Loosening['kind'] | null) => void;
 
-// Sends a change of the rule, one that loosens it only once the question it leaves in `asked` is answered; `back` ends that question.
-const useRuleChange = (id: string, write: RuleWrite) => {
-  const [asked, setAsked] = useState<Loosening | null>(null);
+// Sends a change of the rule, one that loosens it only once the question it leaves in `asked` is answered; `back` ends that
+// question, and any other change takes it back. `first` is the question the rule opens with, `ended` told once it is over.
+const useRuleChange = (id: string, write: RuleWrite, first: Loosening | null, ended: () => void) => {
+  const [asked, setAsked] = useState(first);
   const control = useRef<HTMLInputElement>(null);
-  // Reset and the question's buttons go once pressed, and the focus with them.
+  // The question's buttons go once pressed, and the focus with them.
   const back = (): void => {
+    ended();
     setAsked(null);
-    // The pane first: the page then scrolls to the switch only on a narrow window, where the pane does not scroll by itself.
-    control.current?.closest('.guards-rule')?.scrollTo({ top: 0 });
     control.current?.focus();
   };
   const change: ChangeRule = (next, loosens = null) => {
     if (write.sending) return;
+    ended();
+    setAsked(loosens === null ? null : { kind: loosens, change: next });
     if (loosens === null) void write.send({ id, ...next });
-    else setAsked({ kind: loosens, change: next });
   };
   return { control, asked, back, change };
 };
@@ -186,8 +160,8 @@ const OwnReason = ({
   );
 };
 
-// What the user config holds for the rule and what that comes to; nothing of it before the settings are read.
-const heldOf = ({ id, row, state, action: does, ships }: Rule, read: SettingsRead | null) => {
+/** What the user config holds for the rule and what that comes to; nothing of it before the settings are read. */
+export const heldOf = ({ id, row, state, action: does, ships }: Rule, read: SettingsRead | null) => {
   const entry = read === null ? undefined : entryAt(read, id);
   const action = ACTIONS.find((one) => one === valueAt(entry, ['action'])) ?? ships;
   const isOff = valueAt(entry, ['enabled']) === false;
@@ -205,43 +179,42 @@ const heldOf = ({ id, row, state, action: does, ships }: Rule, read: SettingsRea
 };
 type Held = ReturnType<typeof heldOf>;
 
-type HeadProps = { rule: Rule; held: Held; control: Ref<HTMLInputElement>; change: ChangeRule; deleted: () => void };
+// The change that switches a rule off, which is asked about first.
+const switchedOff = (entry: JsonValue | undefined): Loosening => ({
+  kind: 'off',
+  change: { ...fieldChange(entry, 'enabled', false), change: 'off' },
+});
 
-const Head = ({ rule, held, control, change, reset, deleted }: HeadProps & { reset: () => void }): ReactNode => {
-  const { isRead, entry, isOn, isPassed } = held;
-  const isOwn = rule.provider === 'own';
+const Head = ({
+  held: { isRead, entry, isOn, isPassed },
+  control,
+  change,
+}: {
+  held: Held;
+  control: Ref<HTMLInputElement>;
+  change: ChangeRule;
+}): ReactNode => {
+  const lost = useLost();
+  const off = switchedOff(entry);
   return (
     <>
-      <Group justify="space-between" wrap="nowrap">
-        <Switch
-          ref={control}
-          label={text('ui.guards.switch')}
-          checked={isOn}
-          disabled={!isRead || isPassed}
-          onChange={({ currentTarget: { checked } }) =>
-            checked
-              ? change({ ...switchedOn(entry), change: 'on' })
-              : change({ ...fieldChange(entry, 'enabled', false), change: 'off' }, 'off')
-          }
-        />
-        <Button
-          size="compact-xs"
-          variant="default"
-          disabled={entry === undefined}
-          onClick={() => (isOwn ? change({ value: null, change: 'deleted', made: deleted }, 'delete') : reset())}
-        >
-          {text(isOwn ? 'ui.guards.delete' : 'ui.guards.reset')}
-        </Button>
-      </Group>
-      {!isOwn && (
-        <Text size="xs" c="dimmed">
-          {text('ui.guards.reset.how')}
-        </Text>
-      )}
+      <Switch
+        ref={control}
+        label={text('ui.guards.switch')}
+        checked={isOn}
+        disabled={!isRead || isPassed || lost}
+        onChange={({ currentTarget: { checked } }) =>
+          checked ? change({ ...switchedOn(entry), change: 'on' }) : change(off.change, off.kind)
+        }
+      />
       {isPassed && <Text size="sm">{text('ui.guards.row.passes')}</Text>}
     </>
   );
 };
+
+// What a config above the user's own keeps on, whatever the switch says.
+const Keeper = ({ held: { keeper } }: { held: Held }): ReactNode =>
+  keeper !== undefined && <Text size="sm">{text('ui.guards.kept', { scope: keeper })}</Text>;
 
 type PartProps = { rule: Rule; held: Held; write: RuleWrite; change: ChangeRule };
 
@@ -287,70 +260,154 @@ const OwnForm = ({
   />
 );
 
+const TakeOut = ({ isOwn, off, take }: { isOwn: boolean; off: boolean; take: () => void }): ReactNode => (
+  <>
+    {!isOwn && (
+      <Text size="xs" c="dimmed" className="guard-foot-words">
+        {text('ui.guards.reset.how')}
+      </Text>
+    )}
+    <Button size="xs" variant="default" disabled={off} onClick={take}>
+      {text(isOwn ? 'ui.guards.delete' : 'ui.guards.reset')}
+    </Button>
+  </>
+);
+
+// The foot of the side column: the question, or how to take the rule out of the user config. An own rule is deleted, a
+// built-in one goes back to what it ships as.
+const Foot = ({
+  rule,
+  held: { entry },
+  write,
+  change: { asked, back, change },
+  deleted,
+}: {
+  rule: Rule;
+  held: Held;
+  write: RuleWrite;
+  change: ReturnType<typeof useRuleChange>;
+  deleted: () => void;
+}): ReactNode => {
+  const lost = useLost();
+  const isOwn = rule.provider === 'own';
+  const make = (next: Omit<RuleChange, 'id'>): void => {
+    if (write.sending) return;
+    back();
+    change(next);
+  };
+  if (asked !== null)
+    return (
+      <Sure
+        kind={asked.kind}
+        rule={rule}
+        off={write.sending || lost}
+        cancel={back}
+        confirm={() => make(asked.change)}
+      />
+    );
+  return (
+    <TakeOut
+      isOwn={isOwn}
+      off={entry === undefined || lost}
+      take={() =>
+        isOwn
+          ? change({ value: null, change: 'deleted', made: deleted }, 'delete')
+          : make({ value: null, change: 'reset' })
+      }
+    />
+  );
+};
+
 type ControlsProps = {
   rule: Rule;
-  /** What the rule catches, for example. */
-  sample: ReactNode;
   children: ReactNode;
+  close: () => void;
   write: RuleWrite;
   feedback: Feedback;
   /** Whether `feedback` is about a change made in another pane, as the form of a new rule. */
   moved: boolean;
   deleted: () => void;
   setting: ReturnType<typeof useRuleSettings>;
+  /** Whether the rule opens with the question that switches it off. */
+  asks: boolean;
+  /** Called once that question is answered or taken back. */
+  ended: () => void;
 };
 
-const Controls = ({ rule, sample, children, write, deleted, setting, ...last }: ControlsProps): ReactNode => {
+const Controls = ({
+  rule,
+  children,
+  close,
+  write,
+  deleted,
+  setting,
+  asks,
+  ended,
+  ...last
+}: ControlsProps): ReactNode => {
   const { id } = rule;
   const held = heldOf(rule, setting.read);
-  const { entry, keeper } = held;
-  const { control, asked, back, change } = useRuleChange(id, write);
-  const hasForm = rule.provider === 'own' && entry !== undefined;
+  const { isRead, isOn, entry } = held;
+  const changes = useRuleChange(id, write, asks && isRead && isOn ? switchedOff(entry) : null, ended);
+  const { control, change } = changes;
+  const isOwn = rule.provider === 'own';
+  const hasForm = isOwn && entry !== undefined;
   const said = (
     <Said {...last}>
       <FailedAnswer {...setting.settings} />
     </Said>
   );
-  const make = (next: Omit<RuleChange, 'id'>): void => {
-    if (write.sending) return;
-    back();
-    change(next);
-  };
   return (
-    <>
-      <Head
-        rule={rule}
-        held={held}
-        control={control}
-        change={change}
-        reset={() => make({ value: null, change: 'reset' })}
-        deleted={deleted}
-      />
-      {/* The form of an own rule holds the line beside its Save. */}
-      {!hasForm && said}
-      {keeper !== undefined && <Text size="sm">{text('ui.guards.kept', { scope: keeper })}</Text>}
-      <Overridden settingKey={`guard.rules.${id}`} />
-      <div className="guards-details" data-asked={asked !== null || undefined}>
-        <Stack gap="sm">
-          {rule.provider !== 'own' && <BuiltIn rule={rule} held={held} write={write} change={change} />}
-          {hasForm && <OwnForm rule={rule} held={held} write={write} change={change} said={said} />}
-          {children}
-        </Stack>
-        {asked !== null && (
-          <div ref={toTopOfPane}>
-            <Sure kind={asked.kind} rule={rule} sample={sample} cancel={back} confirm={() => make(asked.change)} />
-          </div>
-        )}
-      </div>
-    </>
+    <GuardPane
+      title={id}
+      close={close}
+      footKey={changes.asked?.kind ?? null}
+      foot={<Foot rule={rule} held={held} write={write} change={changes} deleted={deleted} />}
+    >
+      <Stack gap="sm">
+        <RuleWords rule={rule}>{rule.description}</RuleWords>
+        <Head held={held} control={control} change={change} />
+        {/* The form of an own rule holds the line beside its Save. */}
+        {!hasForm && said}
+        <Keeper held={held} />
+        <Overridden settingKey={`guard.rules.${id}`} />
+        {!isOwn && <BuiltIn rule={rule} held={held} write={write} change={change} />}
+        {hasForm && <OwnForm rule={rule} held={held} write={write} change={change} said={said} />}
+        {children}
+      </Stack>
+    </GuardPane>
   );
 };
 
-type PaneProps = { client: Api; guard: GuardList };
+// A rule the page may not change: its switch off limits, a lock and who holds it.
+const LockedRule = ({
+  rule,
+  by,
+  close,
+  feedback,
+  children,
+}: Pick<ControlsProps, 'rule' | 'close' | 'feedback' | 'children'> & { by: string }): ReactNode => (
+  <GuardPane title={rule.id} close={close}>
+    <Stack gap="sm">
+      <RuleWords rule={rule}>{rule.description}</RuleWords>
+      <Group gap="xs" wrap="nowrap">
+        <Switch label={text('ui.guards.switch')} checked={rule.state !== 'off'} disabled readOnly />
+        <Lock size={16} aria-hidden className="guard-lock" />
+      </Group>
+      <Text size="sm">{text('ui.guards.fixed', { by })}</Text>
+      {/* What the last write came to, where the read after it took the switch and its focus away. */}
+      {feedback !== null && <Said feedback={feedback} moved />}
+      {children}
+    </Stack>
+  </GuardPane>
+);
+
+type PaneProps = { client: Api; guard: GuardList; close: () => void };
 
 /**
- * The controls of a rule, which write the user config, over the rule's details as `children`; or why it has none. A change that
- * loosens the guard asks first, in the place of the details, so nothing moves. `done` is what the pane before this one did to it.
+ * The side column of a rule: its controls, which write the user config, over the rule's details as `children`; or its switch
+ * locked, with why. A change that loosens the guard asks first in the foot, so nothing moves. `done` is what the pane before
+ * this one did to it.
  */
 export const GuardSwitch = ({
   client,
@@ -358,10 +415,12 @@ export const GuardSwitch = ({
   done,
   children,
   ...shown
-}: PaneProps & Pick<ControlsProps, 'rule' | 'sample' | 'children' | 'deleted'> & { done: Feedback }): ReactNode => {
+}: PaneProps &
+  Pick<ControlsProps, 'rule' | 'children' | 'deleted' | 'asks' | 'ended'> & { done: Feedback }): ReactNode => {
   const setting = useRuleSettings(client);
   const write = useRuleWrite(client);
-  const by = fixedBy(guard, shown.rule);
+  const { rule, close } = shown;
+  const by = fixedBy(guard, rule);
   const last = feedbackOf(write);
   const feedback = last ?? done;
   if (by === null)
@@ -371,17 +430,14 @@ export const GuardSwitch = ({
       </Controls>
     );
   return (
-    <Stack gap="sm">
-      <Text size="sm">{text('ui.guards.fixed', { by })}</Text>
-      {/* What the last write came to, where the read after it took the switch and its focus away. */}
-      {feedback !== null && <Said feedback={feedback} moved />}
+    <LockedRule rule={rule} by={by} close={close} feedback={feedback}>
       {children}
-    </Stack>
+    </LockedRule>
   );
 };
 
 /** The form of a rule still to be added; `added` is called with its id once the list holds it. */
-export const NewRule = ({ client, guard, added }: PaneProps & { added: (id: string) => void }): ReactNode => {
+export const NewRule = ({ client, guard, close, added }: PaneProps & { added: (id: string) => void }): ReactNode => {
   const { settings, read } = useRuleSettings(client);
   const write = useRuleWrite(client);
   const pane = useRef<HTMLDivElement>(null);
@@ -397,22 +453,21 @@ export const NewRule = ({ client, guard, added }: PaneProps & { added: (id: stri
     if (isMade && pane.current !== null) added(change.id);
   };
   return (
-    <Stack ref={pane} gap="sm">
-      <Title order={2} size="h5">
-        {text('ui.guards.add')}
-      </Title>
-      {guard.warnings.length > 0 && <Text size="sm">{text('ui.guards.fixed', { by: 'config' })}</Text>}
-      <FailedAnswer {...settings} />
-      {guard.warnings.length === 0 && read !== null && (
-        <GuardForm
-          id={OWN_PREFIX}
-          entry={undefined}
-          taken={(id) => entryAt(read, id) !== undefined}
-          write={write}
-          said={<Said feedback={feedbackOf(write)} />}
-          save={(change) => void save(change)}
-        />
-      )}
-    </Stack>
+    <GuardPane title={text('ui.guards.add')} close={close}>
+      <Stack ref={pane} gap="sm">
+        {guard.warnings.length > 0 && <Text size="sm">{text('ui.guards.fixed', { by: 'config' })}</Text>}
+        <FailedAnswer {...settings} />
+        {guard.warnings.length === 0 && read !== null && (
+          <GuardForm
+            id={OWN_PREFIX}
+            entry={undefined}
+            taken={(id) => entryAt(read, id) !== undefined}
+            write={write}
+            said={<Said feedback={feedbackOf(write)} />}
+            save={(change) => void save(change)}
+          />
+        )}
+      </Stack>
+    </GuardPane>
   );
 };

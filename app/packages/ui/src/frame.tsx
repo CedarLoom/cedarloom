@@ -208,12 +208,15 @@ export const SidePane = ({
   onClose,
   steps,
   foot,
+  footKey,
   children,
 }: {
   title: string;
   onClose: () => void;
   steps?: ReactNode;
   foot?: ReactNode;
+  /** Names what the foot asks, null at rest: another question is another foot, so none moves as its height changes. */
+  footKey?: string | null;
   children: ReactNode;
 }): ReactNode => {
   const [opener] = useState(() => document.activeElement);
@@ -242,7 +245,11 @@ export const SidePane = ({
           <CloseButton aria-label={text('ui.proposals.close-dialog')} onClick={onClose} />
         </div>
         <div className="side-pane-body">{children}</div>
-        {foot !== undefined && <div className="side-pane-foot">{foot}</div>}
+        {foot !== undefined && (
+          <div key={footKey} className="side-pane-foot">
+            {foot}
+          </div>
+        )}
       </aside>
     </Portal>
   );
