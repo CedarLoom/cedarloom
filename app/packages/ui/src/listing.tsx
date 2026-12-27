@@ -1,7 +1,8 @@
 import './listing.css';
-import { Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core';
+import { Button, Skeleton, Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core';
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
+import { Pending, type Reads } from './load.tsx';
 import { text } from './message.ts';
 
 type Column =
@@ -181,25 +182,64 @@ export const None = ({ inherit = false }: { inherit?: boolean }): ReactNode => (
 
 const blank = (cell: ReactNode): boolean => cell === null || cell === undefined || cell === '' || cell === NONE;
 
+/** The tick boxes of a list: `name` names a row to tick, null for one without a box; `actions` are those for the ticked. */
+export interface Pick {
+  name: (key: string) => string | null;
+  actions: (keys: readonly string[]) => ReactNode;
+}
+
+/** The box that ticks a row, `name` its accessible name. */
+export const TickBox = ({ name, ticked, toggle }: { name: string; ticked: boolean; toggle: () => void }): ReactNode => (
+  <label className="listing-tick">
+    <input type="checkbox" aria-label={name} checked={ticked} onChange={toggle} />
+  </label>
+);
+
+// The roles keep the table's meaning where a narrow screen lays its cells out as lines.
+const TickCell = ({
+  name,
+  ticked,
+  toggle,
+}: {
+  name: string | null;
+  ticked: boolean;
+  toggle: () => void;
+}): ReactNode => (
+  <Table.Td role="cell" className="listing-pick" data-pick>
+    {name !== null && (
+      <TickBox name={`${text('ui.column', { column: 'pick' })}: ${name}`} ticked={ticked} toggle={toggle} />
+    )}
+  </Table.Td>
+);
+
 // One row's cells, each under its column and aligned as `align` gives it.
 const Row = ({
   cells,
   columns,
   align,
-  labels,
+  tick,
 }: {
   cells: readonly ReactNode[];
   columns: readonly Column[];
   align: (column: Column | undefined) => { ta?: 'right' };
-  labels: readonly string[] | undefined;
+  tick: ReactNode;
 }): ReactNode => (
-  <Table.Tr>
-    {cells.map((cell, index) => (
-      // The label heads the cell where a narrow screen stacks a row as a card.
-      <Table.Td key={columns[index]} data-label={labels?.[index]} {...align(columns[index])}>
-        {blank(cell) ? <None /> : cell}
-      </Table.Td>
-    ))}
+  <Table.Tr role="row" data-row>
+    {tick}
+    {cells.map((cell, index) => {
+      const column = columns[index];
+      return (
+        // The label heads the cell where a narrow screen shows a row as lines.
+        <Table.Td
+          role="cell"
+          key={column}
+          data-label={column === undefined ? undefined : text('ui.column', { column })}
+          {...align(column)}
+        >
+          {blank(cell) ? <None /> : cell}
+        </Table.Td>
+      );
+    })}
   </Table.Tr>
 );
 
@@ -229,14 +269,14 @@ export const HeaderCell = <C extends Column>({
   const label = text('ui.column', { column });
   if (!sortable || onSort === undefined) {
     return (
-      <Table.Th key={column} {...align}>
+      <Table.Th role="columnheader" key={column} {...align}>
         {label}
       </Table.Th>
     );
   }
   const active = sort?.column === column;
   return (
-    <Table.Th key={column} aria-sort={ariaSortOf(active, sort?.direction)} {...align}>
+    <Table.Th role="columnheader" key={column} aria-sort={ariaSortOf(active, sort?.direction)} {...align}>
       <button type="button" className="listing-sort" onClick={() => onSort(column)}>
         {label}
         <SortIcon active={active} direction={sort?.direction} />
@@ -254,8 +294,8 @@ interface ListingProps<C extends Column> {
   sortable?: readonly C[];
   sort?: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort?: ((column: C) => void) | undefined;
-  cards?: boolean;
   dense?: boolean;
+  pick?: Pick | undefined;
 }
 
 // The header row of the named columns.
@@ -265,15 +305,22 @@ const Head = <C extends Column>({
   sortable,
   sort,
   onSort,
+  picks,
 }: {
   columns: readonly C[];
+  picks: boolean;
   align: (column: Column | undefined) => { ta?: 'right' };
   sortable: readonly C[];
   sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort: ((column: C) => void) | undefined;
 }): ReactNode => (
-  <Table.Thead>
-    <Table.Tr>
+  <Table.Thead role="rowgroup">
+    <Table.Tr role="row">
+      {picks && (
+        <Table.Th role="columnheader" className="listing-pick">
+          <VisuallyHidden>{text('ui.column', { column: 'pick' })}</VisuallyHidden>
+        </Table.Th>
+      )}
       {columns.map((column) => (
         <HeaderCell
           key={column}
@@ -288,20 +335,87 @@ const Head = <C extends Column>({
   </Table.Thead>
 );
 
-// The width below which a table scrolls: a dense one has more columns.
-const minWidthOf = (cards: boolean, dense: boolean): number => {
-  if (cards) return 0;
-  return dense ? 900 : 480;
+// The tick cell of each row and the bar of the ticked ones, none without `pick`.
+const useTicks = (
+  pick: Pick | undefined,
+  rows: readonly (readonly [string, ...ReactNode[]])[],
+): { cell: ((key: string) => ReactNode) | undefined; bar: ReactNode } => {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  if (pick === undefined) return { cell: undefined, bar: null };
+  const toggle = (key: string): void => setTicked((before) => before.symmetricDifference(new Set([key])));
+  return {
+    cell: (key) => <TickCell name={pick.name(key)} ticked={ticked.has(key)} toggle={() => toggle(key)} />,
+    // A ticked row the list no longer shows is not acted on.
+    bar: (
+      <PickBar
+        keys={rows.map(([key]) => key).filter((key) => ticked.has(key))}
+        actions={pick.actions}
+        clear={() => setTicked(new Set())}
+      />
+    ),
+  };
 };
 
+// A row per entry, after its tick where rows take one, and under the opened one its detail.
+const Body = ({
+  columns,
+  rows,
+  align,
+  open,
+  tickOf,
+}: {
+  columns: readonly Column[];
+  rows: readonly (readonly [string, ...ReactNode[]])[];
+  align: (column: Column | undefined) => { ta?: 'right' };
+  open: { key: string; detail: ReactNode } | undefined;
+  tickOf: ((key: string) => ReactNode) | undefined;
+}): ReactNode => (
+  <Table.Tbody role="rowgroup">
+    {rows.map(([key, ...cells]) => (
+      <Fragment key={key}>
+        <Row cells={cells} columns={columns} align={align} tick={tickOf?.(key)} />
+        {open?.key === key && (
+          <Table.Tr role="row">
+            <Table.Td role="cell" colSpan={columns.length + (tickOf ? 1 : 0)}>
+              {open.detail}
+            </Table.Td>
+          </Table.Tr>
+        )}
+      </Fragment>
+    ))}
+  </Table.Tbody>
+);
+
+// The bar stays while nothing is ticked, so a tick moves nothing and covers no row; a button without ticked rows keeps the focus.
+const PickBar = ({
+  keys,
+  actions,
+  clear,
+}: {
+  keys: readonly string[];
+  actions: Pick['actions'];
+  clear: () => void;
+}): ReactNode => (
+  <div className="listing-bar" role="group" aria-label={text('ui.list.bar')}>
+    <Text span size="sm" className="listing-count">
+      {text('ui.list.picked', { count: keys.length })}
+    </Text>
+    {actions(keys)}
+    <Button size="compact-sm" variant="subtle" aria-disabled={keys.length === 0} onClick={clear}>
+      {text('ui.list.clear')}
+    </Button>
+  </div>
+);
+
 // The table's spacing and font size where `dense`.
-const densely = (dense: boolean) => (dense ? { horizontalSpacing: 6, fz: 'xs' } : {});
+const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', 'data-dense': true } : {});
 
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
- * if given, for none; with `cards`, a narrow screen shows each row as a card of labeled cells; `dense` sets cells closer
- * and smaller, for a table of many columns.
+ * if given, for none; a narrow screen shows each row as labeled lines; `dense` sets cells closer and smaller, for a
+ * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked. A cell's link
+ * or button with `data-opens` is what a click on its row and Enter open.
  */
 export const Listing = <C extends Column>({
   columns,
@@ -312,36 +426,68 @@ export const Listing = <C extends Column>({
   sortable = [],
   sort,
   onSort,
-  cards = false,
   dense = false,
+  pick,
 }: ListingProps<C>): ReactNode => {
+  const ticks = useTicks(pick, rows);
   const numeric = new Set<Column>(numbers);
   const align = (column: Column | undefined): { ta?: 'right' } =>
     column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
-  const labels = cards ? columns.map((column) => text('ui.column', { column })) : undefined;
-  return rows.length === 0 && empty !== undefined ? (
-    <Empty>{empty}</Empty>
-  ) : (
-    <Table.ScrollContainer minWidth={minWidthOf(cards, dense)}>
-      <Table
-        className={cards ? 'listing-cards' : undefined}
-        style={{ fontVariantNumeric: 'tabular-nums' }}
-        {...densely(dense)}
-      >
-        <Head columns={columns} align={align} sortable={sortable} sort={sort} onSort={onSort} />
-        <Table.Tbody>
-          {rows.map(([key, ...cells]) => (
-            <Fragment key={key}>
-              <Row cells={cells} columns={columns} align={align} labels={labels} />
-              {open?.key === key && (
-                <Table.Tr>
-                  <Table.Td colSpan={columns.length}>{open.detail}</Table.Td>
-                </Table.Tr>
-              )}
-            </Fragment>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
+  if (rows.length === 0 && empty !== undefined) return <Empty>{empty}</Empty>;
+  return (
+    <>
+      <Table.ScrollContainer className="listing-scroll" minWidth={480}>
+        <Table role="table" className="listing" style={{ fontVariantNumeric: 'tabular-nums' }} {...densely(dense)}>
+          <Head
+            columns={columns}
+            align={align}
+            sortable={sortable}
+            sort={sort}
+            onSort={onSort}
+            picks={pick !== undefined}
+          />
+          <Body columns={columns} rows={rows} align={align} open={open} tickOf={ticks.cell} />
+        </Table>
+      </Table.ScrollContainer>
+      {ticks.bar}
+    </>
   );
 };
+
+// As many rows as the design draws while a list loads.
+const SKELETON_ROWS = 9;
+
+/**
+ * A list before it arrives: its columns over rows of as many `lines` as what comes, then the loader that names what it
+ * `reads`, below so the list starts where it stays.
+ */
+export const ListingSkeleton = ({
+  columns,
+  lines,
+  reads,
+}: {
+  columns: readonly Column[];
+  lines: number;
+  reads?: Reads;
+}): ReactNode => (
+  <div>
+    <div aria-hidden>
+      <Listing
+        columns={columns}
+        rows={Array.from({ length: SKELETON_ROWS }, (_, row) => [
+          String(row),
+          ...columns.map((column, at) => (
+            <Stack key={column} gap={6} py={3} w="100%">
+              {Array.from({ length: at === 0 ? lines : 1 }, (_line, line) => (
+                <Skeleton key={line} height={16} />
+              ))}
+            </Stack>
+          )),
+        ])}
+      />
+    </div>
+    <div className="listing-loading">
+      <Pending reads={reads} />
+    </div>
+  </div>
+);

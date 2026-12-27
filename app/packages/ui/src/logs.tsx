@@ -13,7 +13,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { ItemLink } from './starts.tsx';
 import { numberText } from './task-format.ts';
 import { When } from './when.tsx';
@@ -52,7 +52,6 @@ export const useLogLines = (client: Api, since: Window, level: LogLevel): Renewe
 export const LogRows = ({ rows }: { rows: readonly Folded[] }): ReactNode => (
   <Listing
     columns={['time', 'level', 'repo', 'line', 'repeats']}
-    cards
     numbers={['repeats']}
     rows={rows.map(({ key, line: { time, level, ref, text: line }, count }) => [
       key,
@@ -95,9 +94,9 @@ const KeptLines = ({ lines }: { lines: readonly LogLine[] }): ReactNode =>
     <>
       <Hours lines={lines} />
       <Section title={text('ui.logs.lines')}>
-        <ShowAll items={foldedLines(lines)} count={FIRST}>
+        <ShowMore items={foldedLines(lines)} count={FIRST}>
           {(first) => <LogRows rows={first} />}
-        </ShowAll>
+        </ShowMore>
       </Section>
     </>
   );

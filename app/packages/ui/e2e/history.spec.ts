@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, type Answers, target, viewWith } from './fixtures.ts';
+import { accessibleInBoth, type Answers, fitsEverywhere, target, viewWith } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -51,6 +51,7 @@ test('history: lists what was done and filters by actor and kind', async ({ page
   await viewWith(page, answers, '/history');
   const rows = page.getByRole('main').getByRole('row');
   await expect(rows).toHaveCount(5);
+  await fitsEverywhere(page);
   await page.getByLabel('Actor').selectOption('watcher');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('acme/site#7');

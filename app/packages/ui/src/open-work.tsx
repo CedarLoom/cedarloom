@@ -8,7 +8,7 @@ import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { pullFix } from './row-actions.ts';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { ItemLink, itemOf, jobStatusText, workText } from './starts.tsx';
 import { When } from './when.tsx';
 
@@ -33,10 +33,9 @@ const JobTarget = ({ repo, numbers }: { repo: string; numbers: readonly number[]
 /** The running jobs of an overview. */
 export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
   <Section id="overview-progress" title={text('ui.overview.section', { section: 'progress' })}>
-    <ShowAll items={jobs} count={FIRST}>
+    <ShowMore items={jobs} count={FIRST}>
       {(first) => (
         <Listing
-          cards
           columns={['kind', 'what', 'title', 'status', 'started']}
           empty={text('ui.empty')}
           rows={first.map((job) => [
@@ -51,7 +50,7 @@ export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode
           ])}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   </Section>
 );
 
@@ -66,10 +65,9 @@ export const pullCells = (pull: {
 /** The open pull requests of an overview. */
 export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; client: Api }): ReactNode => (
   <Section id="overview-pulls" title={text('ui.overview.section', { section: 'pulls' })}>
-    <ShowAll items={pulls} count={FIRST}>
+    <ShowMore items={pulls} count={FIRST}>
       {(first) => (
         <Listing
-          cards
           columns={['what', 'title', 'checks', 'merge', 'note', 'action']}
           empty={text('ui.empty')}
           rows={first.map((pull) => [
@@ -92,6 +90,6 @@ export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']
           ])}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   </Section>
 );

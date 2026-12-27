@@ -141,5 +141,5 @@ it.each(Object.entries(VIEWS))('%s show the first ten and a button for the rest'
   const html = await renderView('/', view, [[['pulls'], okAnswer({ pullRequests: TWELVE.map(pull), findings: [] })]]);
   expect(html).toContain('#110');
   expect(html).not.toContain('#111');
-  expect(html).toContain('Show all (12)');
+  expect(html).toContain('Show 2 more of 12');
 });

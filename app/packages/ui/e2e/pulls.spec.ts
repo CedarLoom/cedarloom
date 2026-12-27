@@ -13,6 +13,7 @@ import {
   tilesOf,
   viewWith,
   fits,
+  fitsEverywhere,
 } from './fixtures.ts';
 
 const served = appServer();
@@ -44,7 +45,7 @@ test('the pull requests view lists those that need the owner first and leads to 
   await expect(rows.nth(2)).toContainText('Failed');
   await expect(rows.nth(2)).toContainText('Follow-up, claude-opus-5-5');
   await expect(rows.nth(3).getByRole('link', { name: 'Open to merge' })).toBeVisible();
-  await fits(page);
+  await fitsEverywhere(page);
   await inBothSchemes(page, 'pulls');
   await rows.nth(2).getByRole('link', { name: 'Show the size of each file' }).click();
   await expect(page).toHaveURL(/\/pulls\/acme\/app\/22$/);

@@ -21,7 +21,7 @@ import { groupByOwner, pageOf } from './github-page.ts';
 import { HoldTask } from './hold-task.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
 import { tokensText } from './task-format.ts';
@@ -396,7 +396,7 @@ const MatrixPanel = ({
         </Text>
       </Group>
       {items.length > 0 && (
-        <ShowAll key={`${row?.repo ?? ''}:${state}`} items={items} count={FIRST}>
+        <ShowMore key={`${row?.repo ?? ''}:${state}`} items={items} count={FIRST}>
           {(shown) => (
             <ul className="matrix-panel-list">
               {shown.map((task) => (
@@ -404,7 +404,7 @@ const MatrixPanel = ({
               ))}
             </ul>
           )}
-        </ShowAll>
+        </ShowMore>
       )}
       <Text size="xs" c="dimmed">
         {items.length > 0 ? text('ui.board.matrix.hint') : text('ui.board.matrix.empty-cell')}

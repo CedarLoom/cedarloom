@@ -1,5 +1,5 @@
 import { RunShow, TaskRecords } from '@cedarloom/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -120,7 +120,7 @@ for (const width of [1280, 390]) {
   }) => {
     const panel = await tasksView(page);
     const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
-    const names = listed.locator('td:first-child').getByRole('button');
+    const names = listed.locator('td[data-label="Task"]').getByRole('button');
     await expect(listed.getByRole('row', { name: /acme\/site#7/ })).toContainText(
       'Export hangs on an empty pageritaOutside',
     );
@@ -140,7 +140,8 @@ for (const width of [1280, 390]) {
         await panel.getByLabel('Created by').selectOption({ label: 'Outside (2)' });
         await expect(names).toHaveText(['acme/site#11', 'acme/site#7']);
       },
-      'tbody',
+      // The bar of the ticked rows follows the list.
+      'tbody, .listing-bar',
     );
     await panel.getByRole('button', { name: 'More filters' }).click();
     await page.getByLabel('Problem').selectOption({ label: 'First checks red (1)' });
@@ -329,7 +330,7 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('button', { name: 'acme/site#7', exact: true })).toBeFocused();
 });
 
-test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then Show all', async ({
+test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then show more', async ({
   page,
 }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
@@ -339,13 +340,13 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
     .locator('tbody tr');
   await expect(listed).toHaveCount(50);
   await expect(listed.first()).toContainText('acme/app#159');
-  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
   await expect(listed).toHaveCount(60);
-  await expect(panel.getByRole('button', { name: /^Show all/ })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Show \d+ more/ })).toHaveCount(0);
   await expect(listed.last()).toContainText('acme/app#100');
   // A task opened past the first 50 shows again on the way back, its button focused.
   await page.reload();
-  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
   await panel.getByRole('button', { name: 'acme/app#100', exact: true }).click();
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/app#100', exact: true })).toBeFocused();
@@ -355,9 +356,9 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   const merged = panel.locator('#overview-merged');
   await expect(merged.locator('tbody tr')).toHaveCount(10);
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
-  await merged.getByRole('button', { name: 'Show all (12)' }).click();
+  await merged.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(merged.locator('tbody tr')).toHaveCount(12);
-  await panel.locator('#overview-held').getByRole('button', { name: 'Show all (11)' }).click();
+  await panel.locator('#overview-held').getByRole('button', { name: 'Show 1 more of 11' }).click();
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
   await viewLink(page, 'Board').click();
@@ -365,12 +366,12 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   const detail = panel.getByRole('complementary');
   await boardTable.getByRole('button', { name: /acme\/site, Merged, 24 h: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
-  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(detail.locator('li')).toHaveCount(12);
   await boardTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
   await expect(detail.locator('li')).toHaveCount(10);
   await accessible(page);
-  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await detail.getByRole('button', { name: 'Show 2 more of 12' }).click();
   await expect(detail.locator('li')).toHaveCount(12);
 });
 
@@ -576,6 +577,151 @@ for (const [locale, open] of [
           // oxlint-disable-next-line no-await-in-loop -- as above
           await expect(dialog).toHaveCount(0);
         }
+      });
+    }
+  });
+}
+
+// The list of tasks, among the page's tables.
+const listedIn = (panel: Locator): Locator =>
+  panel.getByRole('table').filter({ has: panel.page().getByRole('columnheader', { name: 'Outcome' }) });
+const tickOf = (listed: Locator, task: string): Locator => listed.getByRole('checkbox', { name: `Select: ${task}` });
+
+test('a click anywhere on a task row opens it, and its box and buttons keep their own action', async ({ page }) => {
+  const panel = await tasksView(page);
+  const row = listedIn(panel).getByRole('row', { name: /acme\/site#7/ });
+  await tickOf(row, 'acme/site#7').click();
+  await row.getByRole('button', { name: 'Your score' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/tasks$/);
+  // The cell of the outcome holds no control.
+  await row.locator('td[data-label="Outcome"]').click();
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%20/);
+});
+
+test('j, k, x and Enter move, tick and open a task, and the focus stays after an action', async ({ page }) => {
+  const panel = await tasksView(page);
+  const listed = listedIn(panel);
+  const names = listed.locator('td[data-label="Task"]').getByRole('button');
+  await expect(names).toHaveText(['acme/app#18', 'acme/site#11', 'acme/app#15', 'acme/site#7', 'acme/app#12']);
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(names.nth(1)).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(names.nth(0)).toBeFocused();
+  await page.keyboard.press('j');
+  await page.keyboard.press('x');
+  await expect(tickOf(listed, 'acme/site#11')).toBeChecked();
+  await expect(names.nth(1)).toBeFocused();
+  const score = panel
+    .getByRole('group', { name: 'Actions for the picked rows' })
+    .getByRole('button', { name: 'Score' });
+  await score.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Score' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(score).toBeFocused();
+  const clear = panel.getByRole('button', { name: 'Clear ticks' });
+  await clear.press('Enter');
+  await expect(tickOf(listed, 'acme/site#11')).not.toBeChecked();
+  await expect(clear).toBeFocused();
+  await names.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%2011%20/);
+  await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(names.nth(1)).toBeFocused();
+});
+
+// Each control of the list and its bar that is lower than `least` pixels.
+const lowTargets = (panel: Locator, least: number): Promise<string[]> =>
+  panel.evaluate((main, height) => {
+    const controls = main.querySelectorAll('.listing :is(a, button, label), .listing-bar button');
+    return [...controls].flatMap((one) =>
+      one.getBoundingClientRect().height < height ? [one.outerHTML.slice(0, 120)] : [],
+    );
+  }, least);
+
+test('the tick boxes are 24 px, up to 900 px every target of the list is 40 px', async ({ page }) => {
+  const panel = await tasksView(page);
+  const box = tickOf(listedIn(panel), 'acme/site#7');
+  const { width, height } = await boxOf(box);
+  expect([width, height]).toEqual([24, 24]);
+  await page.setViewportSize({ width: 900, height: 900 });
+  expect(await lowTargets(panel, 40)).toEqual([]);
+});
+
+test('up to 900 px a task row becomes lines, and each column head stays in the table', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const panel = await tasksView(page);
+  const listed = listedIn(panel);
+  const cells = listed.getByRole('row', { name: /acme\/site#7/ }).getByRole('cell');
+  const [name, author] = [await boxOf(cells.nth(1)), await boxOf(cells.nth(2))];
+  expect(author.y).toBeGreaterThanOrEqual(name.y + name.height);
+  await expect(listed.getByRole('columnheader')).toHaveText([
+    'Select',
+    'Task',
+    'Created by',
+    'Outcome',
+    'Reason',
+    'Score',
+    'Time to merge',
+    'Rounds',
+    'Tokens',
+    'Started',
+    'Action',
+  ]);
+});
+
+test('the bar for ticked rows stays where it is on a tick, covers no last row, and show more adds rows below', async ({
+  page,
+}) => {
+  const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
+  const rows = listedIn(panel).locator('tbody tr');
+  const first = await rows.first().innerText();
+  await panel.getByRole('button', { name: 'Show 10 more of 60' }).click();
+  await expect(rows).toHaveCount(60);
+  expect(await rows.first().innerText()).toBe(first);
+  const bar = panel.getByRole('group', { name: 'Actions for the picked rows' });
+  const middle = rows.nth(30).getByRole('checkbox');
+  await middle.scrollIntoViewIfNeeded();
+  const before = await boxOf(bar);
+  await middle.check();
+  expect(await boxOf(bar)).toEqual(before);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const last = await boxOf(rows.last());
+  expect((await boxOf(bar)).y).toBeGreaterThanOrEqual(last.y + last.height - 1);
+});
+
+test('the list of tasks holds rows of their height while it loads', async ({ page }) => {
+  const read = Promise.withResolvers<void>();
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  const answers = {
+    'GET /api/tasks': async (): Promise<Reply> => read.promise.then((): Reply => [200, { tasks: manyTasks(9) }]),
+  };
+  // The view waits until no loader shows, so the list is reached from another page.
+  await viewWith(page, answers, '/history');
+  await viewLink(page, 'Tasks').click();
+  const loading = page.getByRole('main').locator('[aria-hidden] tbody tr');
+  await expect(loading).toHaveCount(9);
+  for (const { height } of await Promise.all((await loading.all()).map(boxOf))) expect(height).toBeGreaterThan(48);
+  read.resolve();
+  await expect(loading).toHaveCount(0);
+});
+
+for (const locale of ['en-US', 'de-DE']) {
+  test.describe(`the list of tasks in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      test(`fits ${String(width)} px, moves nothing on a tick and passes axe`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const panel = await tasksView(page);
+        const box = panel.getByRole('checkbox', { name: /acme\/site#7/ });
+        await box.focus();
+        await unmoved(page, async () => {
+          await page.keyboard.press('Space');
+          await expect(box).toBeChecked();
+        });
+        await fits(page);
+        await accessibleInBoth(page);
       });
     }
   });

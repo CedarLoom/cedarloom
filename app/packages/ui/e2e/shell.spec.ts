@@ -310,8 +310,8 @@ test('in tables numbers align right, an empty cell reads none and references lin
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
   const running = listed.getByRole('row', { name: /acme\/app#18/ });
-  await expect(running.getByRole('cell').nth(4)).toHaveCSS('text-align', 'right');
-  await expect(running.getByRole('cell').nth(4)).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(running.getByRole('cell').nth(5)).toHaveCSS('text-align', 'right');
+  await expect(running.getByRole('cell').nth(5)).toHaveCSS('font-variant-numeric', 'tabular-nums');
   await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
   await accessibleInBoth(page);
 
@@ -532,7 +532,7 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   const toggle = page.getByRole('switch', { name: 'Keys of a single character' });
   await expect(toggle).toBeChecked();
   await page.keyboard.press('?');
-  await expect(list.locator('kbd')).toHaveCount(13);
+  await expect(list.locator('kbd')).toHaveCount(14);
   await accessibleInBoth(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Escape');

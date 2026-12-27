@@ -19,7 +19,7 @@ import { Scoped } from './repo-scope.tsx';
 import { InProgress, pullCells, PullRequests } from './open-work.tsx';
 import { Section } from './section.tsx';
 import { Sparkline } from './spark-line.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
@@ -264,7 +264,7 @@ const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): 
     id="overview-merged"
     title={text('ui.overview.merged', { since: Number.isNaN(Date.parse(since)) ? since : timeText(since) })}
   >
-    <ShowAll items={pulls} count={FIRST}>
+    <ShowMore items={pulls} count={FIRST}>
       {(first) => (
         <Listing
           columns={['what', 'title', 'merged']}
@@ -272,7 +272,7 @@ const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): 
           rows={first.map((pull) => [...pullCells(pull), <When time={pull.mergedAt} />])}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   </Section>
 );
 
@@ -382,7 +382,7 @@ const TasksPerDay = ({ trends: { days, outcomes } }: { trends: Trends }): ReactN
 
 const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
   <Section id="overview-held" title={text('ui.overview.section', { section: 'held' })}>
-    <ShowAll items={starts} count={FIRST}>
+    <ShowMore items={starts} count={FIRST}>
       {(first) => (
         <Listing
           columns={['what', 'reason', 'time']}
@@ -399,14 +399,14 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
           ])}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   </Section>
 );
 
 /** The next starts in scope, which keep their positions in the whole start order. */
 export const Next = ({ starts, keep }: { starts: Watched['next']; keep: (ref: string) => boolean }): ReactNode => (
   <Section title={text('ui.overview.section', { section: 'next' })}>
-    <ShowAll items={starts.flatMap((start, index) => (keep(start.repo) ? [{ start, index }] : []))} count={FIRST}>
+    <ShowMore items={starts.flatMap((start, index) => (keep(start.repo) ? [{ start, index }] : []))} count={FIRST}>
       {(first) => (
         <Listing
           columns={START_COLUMNS}
@@ -415,7 +415,7 @@ export const Next = ({ starts, keep }: { starts: Watched['next']; keep: (ref: st
           rows={first.map(({ start, index }) => [String(index), ...startCells(start, index)])}
         />
       )}
-    </ShowAll>
+    </ShowMore>
   </Section>
 );
 

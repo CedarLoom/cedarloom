@@ -163,7 +163,7 @@
 }
 
 /* Fixed columns but the rule's, so no text or badge moves another. */
-@media (min-width: 48.0625em) {
+@media (min-width: 56.3125em) {
   .guards-rows table {
     table-layout: fixed;
   }

@@ -74,7 +74,6 @@ const AnswerLink = ({ repo }: { repo: string }): ReactNode => (
 /** The steps of the project `repo` only the owner can take, each with its reason and its command or page; a question leads to the Inbox. */
 export const StepList = ({ client, repo, steps }: { client: Api; repo: string; steps: readonly Step[] }): ReactNode => (
   <Listing
-    cards
     columns={['target', 'reason', 'action']}
     rows={steps.map((step) => [
       `${step.kind} ${step.target}`,

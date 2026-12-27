@@ -21,13 +21,14 @@ const AskRow = ({
 }): ReactNode => {
   const { ask } = of.shown;
   return (
-    <li className="inbox-ask" data-inbox-row tabIndex={-1}>
-      <span className="inbox-ask-pick">
+    <li className="inbox-ask" data-inbox-row data-row tabIndex={-1}>
+      <span className="inbox-ask-pick" data-pick>
         {ask.row !== null && <PickBox marks={of.attention} item={ask.row.item} picked={picked} />}
       </span>
       <button
         type="button"
         className="inbox-ask-open"
+        data-opens
         data-ask={ask.key}
         aria-current={current ? 'true' : undefined}
         onClick={open}

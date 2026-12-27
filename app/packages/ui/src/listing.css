@@ -22,27 +22,126 @@
   color: var(--cl-ink-2);
 }
 
-@media (max-width: 48em), (pointer: coarse) {
+@media (max-width: 56.25em), (pointer: coarse) {
   .listing-sort {
     min-height: var(--cl-size-target-coarse);
   }
 }
 
-/* A Listing with cards: on a narrow screen each row stacks as a card, each cell under its column's label. */
-@media (max-width: 48em) {
-  .listing-cards thead {
-    display: none;
+/* A row that opens. */
+[data-row]:has([data-opens]) {
+  cursor: pointer;
+}
+
+tr[data-row]:has([data-opens]):hover {
+  background: var(--cl-raised);
+}
+
+/* A long name breaks before it widens the table past its place. */
+.listing td:has([data-opens]) {
+  min-width: 6rem;
+  overflow-wrap: anywhere;
+}
+
+/* `:where` lets the larger targets of a narrow screen win. */
+:where(.listing td) :is(.mantine-Button-root, [data-opens]) {
+  min-height: max(var(--button-height, 0px), var(--cl-size-target));
+}
+
+/* In a table of many columns a button's label takes a second line before the table scrolls. */
+.listing[data-dense] td .mantine-Button-root {
+  height: auto;
+  padding-inline: var(--cl-space-xs);
+}
+
+.listing[data-dense] td .mantine-Button-label {
+  white-space: normal;
+}
+
+.listing-pick {
+  width: 1px;
+}
+
+/* The bar of the ticked rows and the loader follow the list, and stay in reach above the status line. */
+.listing-loading,
+.listing-bar {
+  position: sticky;
+  bottom: var(--status-line);
+  z-index: 2;
+  padding: var(--cl-space-xs) 0;
+  background: var(--cl-surface);
+}
+
+.listing-tick {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  cursor: pointer;
+}
+
+.listing-tick input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--cl-accent);
+}
+
+.listing-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  border-top: 1px solid var(--cl-line);
+}
+
+.listing-count {
+  min-width: 9rem;
+}
+
+/* A focused row scrolls clear of that bar. */
+html:has(.listing-bar) {
+  scroll-padding-bottom: calc(var(--status-line) + 8rem);
+}
+
+@media (max-width: 56.25em), (pointer: coarse) {
+  .listing-tick {
+    width: var(--cl-size-target-coarse);
+    height: var(--cl-size-target-coarse);
+  }
+}
+
+/* On a narrow screen each row becomes lines, each cell under its column's label. */
+@media (max-width: 56.25em) {
+  .listing-scroll .mantine-TableScrollContainer-scrollContainerInner {
+    min-width: 0;
   }
 
-  .listing-cards tr {
+  /* Out of sight, not out of the table: a screen reader still hears each column head. */
+  .listing thead:not(:has(button)),
+  .listing thead th:not(:has(button)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Heads that sort stay, side by side. */
+  .listing thead:has(button) tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .listing tbody tr {
     display: block;
     padding: var(--mantine-spacing-xs) 0;
     border-bottom: 1px solid var(--cl-line);
   }
 
-  .listing-cards td {
+  .listing td {
     display: grid;
-    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    grid-template-columns: min(9rem, 30%) minmax(0, 1fr);
     gap: var(--mantine-spacing-xs);
     justify-items: start;
     border: 0;
@@ -51,8 +150,33 @@
     text-align: left !important;
   }
 
-  .listing-cards td::before {
+  .listing td > * {
+    max-width: 100%;
+  }
+
+  .listing td::before {
     content: attr(data-label);
     color: var(--cl-ink-2);
+  }
+
+  /* An opened row's detail takes the whole line. */
+  .listing td:not([data-label]) {
+    display: block;
+  }
+
+  .listing tbody tr:has(.listing-pick) {
+    display: grid;
+    grid-template-columns: var(--cl-size-target-coarse) minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .listing tbody tr:has(.listing-pick) td {
+    grid-column: 2;
+  }
+
+  .listing tbody tr td.listing-pick {
+    grid-column: 1;
+    width: auto;
+    padding: 0;
   }
 }

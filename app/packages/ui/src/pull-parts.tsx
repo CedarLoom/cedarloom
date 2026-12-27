@@ -8,7 +8,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ChecksBadge } from './pull-badges.tsx';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { jobStatusText, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { costText, durationText, timeText, tokensText } from './task-format.ts';
@@ -72,7 +72,7 @@ const RUN_ORDER = ['failure', 'cancelled', 'pending', 'success', 'skipped'];
 
 // The checks, failed ones first.
 const Runs = ({ runs, empty }: { runs: readonly Run[]; empty: string }): ReactNode => (
-  <ShowAll
+  <ShowMore
     items={runs.toSorted((a, b) => RUN_ORDER.indexOf(runState(a)) - RUN_ORDER.indexOf(runState(b)))}
     count={FIRST}
   >
@@ -92,7 +92,7 @@ const Runs = ({ runs, empty }: { runs: readonly Run[]; empty: string }): ReactNo
         })}
       />
     )}
-  </ShowAll>
+  </ShowMore>
 );
 
 /** The checks of the pull request's last commit, those of review bots apart. */

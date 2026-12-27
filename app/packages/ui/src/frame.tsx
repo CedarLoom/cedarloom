@@ -1,3 +1,4 @@
+import { pressedAlone } from './typing.ts';
 import './frame.css';
 import { Button, CloseButton, Kbd, Modal, Portal, Switch, Text, Title } from '@mantine/core';
 import { type QueryClient, useIsMutating, useQueryClient } from '@tanstack/react-query';
@@ -5,9 +6,9 @@ import { createContext, type ReactNode, use, useEffect, useEffectEvent, useId, u
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
 import { text } from './message.ts';
+import { useRows } from './rows.ts';
 import { setSingleKeys, singleKeys, useSingleKeys } from './single-keys.ts';
 import { clockText } from './task-format.ts';
-import { typingIn } from './typing.ts';
 
 /** The frame's places a page fills from below: the line under its title and the Undo of the status line. */
 export const FrameSlots = createContext<{ note: HTMLElement | null; undo: HTMLElement | null }>({
@@ -102,6 +103,7 @@ const keyRows = (): [string, string][] => [
   ['s', 'steps'],
   ['p', 'problems'],
   ['j k', 'rows'],
+  ['x', 'tick'],
   ['↑ ↓ Home End', 'move'],
   ['Enter', 'open'],
   ['Esc', 'close'],
@@ -135,14 +137,6 @@ export const KeysSwitch = (): ReactNode => (
   />
 );
 
-// A key with no modifier, outside fields and dialogs.
-export const pressedAlone = (event: KeyboardEvent): boolean =>
-  !typingIn(event.target) &&
-  !event.altKey &&
-  !event.ctrlKey &&
-  !event.metaKey &&
-  document.querySelector('[aria-modal="true"]') === null;
-
 // `?` lists the keys and `z` clicks the Undo of the status line `undoId`, outside fields and dialogs.
 const useStatusKeys = (undoId: string, list: () => void): void => {
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
@@ -172,6 +166,7 @@ export const StatusLine = ({ lost, undoRef }: { lost: boolean; undoRef: (node: H
   const [keys, setKeys] = useState(false);
   const undoId = useId();
   useStatusKeys(undoId, () => setKeys(true));
+  useRows();
   return (
     <footer className="status-line">
       <span className="undo-slot" id={undoId} ref={undoRef} />

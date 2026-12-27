@@ -61,7 +61,7 @@
 
 /* The pick column fits its boxes; its name stays for screen readers only. */
 .inbox-table thead th:nth-child(1) {
-  width: 2.5rem;
+  width: 3rem;
   font-size: 0;
 }
 
@@ -218,7 +218,7 @@
 
 .inbox-ask {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--cl-space-xs);
   padding-inline-start: var(--cl-space-sm);
 }

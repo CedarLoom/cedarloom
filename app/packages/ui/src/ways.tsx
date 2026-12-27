@@ -1,3 +1,4 @@
+import { pressedAlone } from './typing.ts';
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
 import { ActionIcon, Anchor, Kbd, Text, VisuallyHidden } from '@mantine/core';
@@ -6,7 +7,7 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, isWayProblem, Problems, useAttention } from './attention.tsx';
 import { WithFindings } from './findings.tsx';
-import { pressedAlone, SidePane } from './frame.tsx';
+import { SidePane } from './frame.tsx';
 import { pageOf } from './github-page.ts';
 import { type Answers, useSentAnswers } from './inbox-answers.ts';
 import { type Ask, arranged, picksAsk } from './inbox-asks.ts';

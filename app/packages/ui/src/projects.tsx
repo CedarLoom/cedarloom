@@ -85,7 +85,6 @@ const Tables = ({
         {(own) => (
           <Listing
             columns={COLUMNS}
-            cards
             numbers={['open_pulls']}
             rows={own.toSorted((a, b) => a.repo.localeCompare(b.repo)).map((one) => rowOf(one, row.reads, row.modes))}
           />

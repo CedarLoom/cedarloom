@@ -12,7 +12,7 @@ import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
 import { useInScope } from './repo-scope.tsx';
 import { Unreadable } from './score-task.tsx';
 import { Section } from './section.tsx';
-import { ShowAll } from './show-all.tsx';
+import { ShowMore } from './show-more.tsx';
 import { tokensText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 import { useNow } from './when.tsx';
@@ -159,7 +159,7 @@ const OwnScores = ({
           <Text component="summary" size="sm">
             {text('ui.kaizen.tasks', { card: 'own' })}
           </Text>
-          <ShowAll items={shown} count={FIRST}>
+          <ShowMore items={shown} count={FIRST}>
             {(rows) => (
               <Stack gap="xs" mt="xs">
                 {rows.map((task) => (
@@ -170,7 +170,7 @@ const OwnScores = ({
                 ))}
               </Stack>
             )}
-          </ShowAll>
+          </ShowMore>
         </details>
       )}
     </>
