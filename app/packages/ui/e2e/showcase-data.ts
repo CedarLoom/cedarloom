@@ -218,6 +218,8 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
   [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
+  // The run before, which the page of a run is read against.
+  'GET /api/bench/runs/20261208130000000': BenchShow.parse(recordedRead('bench-show-earlier.json')),
   [`GET /api/bench/runs/${benchRun}/tries/1`]: BenchShowTry.parse(recordedRead('bench-show-try.json')),
   'POST /api/bench/plan': BenchPlan.parse({
     suite: 'default',
