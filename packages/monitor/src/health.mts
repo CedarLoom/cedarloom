@@ -177,11 +177,15 @@ export function health(src: Sources = defaults()): Health {
     // A poll.json the watcher stopped writing says nothing of the branches now.
     const fresh = state?.at !== undefined && now - Date.parse(state.at) <= LIMITS.pollAgeMin[1] * 60_000;
     const red = state?.red ?? {};
+    // The faults of merge queues the watcher keeps (merge/queue-fault.mts): one holds pull requests until its fix took effect.
+    const faults = json<Record<string, { since: string; pulls: object; settled?: string }[]>>(join(folder, 'queue-faults.json')) ?? {};
     const pulls = json<{ repos?: Record<string, unknown>; pulls?: Record<string, { headRefName: string; isCrossRepository: boolean; checks: Pr['checks']; mergeStateStatus: string; createdAt: string }> }>(join(folder, 'pulls.json'));
     const out: Found[] = [];
     for (const repo of Object.keys(pulls?.repos ?? {})) {
       const r = red[repo.toLowerCase()];
       out.push(one(`branch-red:${repo}`, 'branches', !fresh ? 'unknown' : r ? 'fail' : 'ok', !fresh ? null : r ? round((now - Date.parse(r.since)) / HOUR) : 0, 'green', `cedarloom overview`));
+      const broken = (faults[repo.toLowerCase()] ?? []).filter((f) => f.settled === undefined && Object.keys(f.pulls).length > 0).map((f) => Date.parse(f.since));
+      out.push(one(`queue-broken:${repo}`, 'branches', !fresh ? 'unknown' : broken.length ? 'fail' : 'ok', !fresh ? null : broken.length ? round((now - Math.min(...broken)) / HOUR) : 0, 'no check that fails alike for several pull requests', 'cedarloom overview'));
       const release = Object.entries(pulls?.pulls ?? {}).find(([k, p]) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`) && releaseOf(p) !== null)?.[1];
       if (!release) { out.push(one(`release-pr:${repo}`, 'branches', 'ok', 0, `${LIMITS.releaseHours[0]} hours`, 'cedarloom todo')); continue; }
       const age = (now - Date.parse(release.createdAt)) / HOUR;
@@ -226,13 +230,14 @@ export function health(src: Sources = defaults()): Health {
     const errors = logged.flatMap((l) => (current.has(l.text) ? [l.text] : []));
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
     // A conflict and a moved branch come from the base or the branch moving on, so they repeat without a fault; failed-runs still counts their jobs.
-    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !MOVED_ON.has(j.reason.class) && !settled(j)), (j) => j.reason!.class);
+    // other is no one cause, so its ends add up only where their raw reason is the same.
+    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !MOVED_ON.has(j.reason.class) && !settled(j)), (j) => (j.reason!.class === 'other' ? `other: ${j.reason!.text.replace(/\s+/g, ' ')}` : j.reason!.class));
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
     const noisy = over(worst ? worst[1].length : 0, LIMITS.logErrors);
     return [
       one('log-errors', 'bugs', noisy, named(noisy, worst?.[0].slice(0, 80), worst ? worst[1].length : 0), `${LIMITS.logErrors[0]} of one pattern in 24 hours`, 'cedarloom logs --level error --since 24h'),
       // Without the task history no failure is known, which is no zero.
-      one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0]}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
+      one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0].slice(0, 80)}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
     ];
   });
 

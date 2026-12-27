@@ -297,6 +297,8 @@ test('tasks: failure reason classes: a failed or refused job takes the class of 
     [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('Push rejected as not a fast-forward.'), { class: 'branch moved', text: 'Push rejected as not a fast-forward.' }],
     ...['The base branch moved on.', 'The branch moved the parser to another file.', 'The repository rules refuse the non-fast-forward push the rewrite needs.', 'Non-fast-forward push rejected by repository rules.']
       .map((text): ReasonCase => [{ pr: 7, followUp: true }, 'failed', gaveUp(text), { class: 'other', text }]),
+    [{}, 'failed', gaveUp('The merge queue refused the push.'), { class: 'merge queue', text: 'The merge queue refused the push.' }],
+    [{ pr: 7, followUp: true }, 'failed', gaveUp('A merge conflict with the fix in #12.'), { class: 'conflict', text: 'A merge conflict with the fix in #12.' }],
     [{}, 'failed', gaveUp('The acceptance criteria are conflicting.'), { class: 'other', text: 'The acceptance criteria are conflicting.' }],
   ];
   for (const [job, outcome, s, reason] of cases) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));

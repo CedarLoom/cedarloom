@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -10,9 +10,7 @@ import {
   fitsEverywhere,
   machine,
   dashboards,
-  accessibleIn,
-  inBothSchemes,
-  tasksView,
+  accessibleInBoth,
   tilesOf,
   flow,
   kaizenAnswers,
@@ -30,26 +28,32 @@ const cost = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
 );
 
-// The top of an element on the page.
-const top = async (shown: Locator): Promise<number> => (await shown.boundingBox())?.y ?? Number.NaN;
-
 test('Cost shows the median per merged pull request and week, by size and in dollars or tokens', async ({ page }) => {
-  await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
+  let answer: object = cost;
+  await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
   const panel = page.getByRole('main');
+  await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
+  await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText(
+    '$4.10',
+  );
+  await fitsEverywhere(page);
   const bars = panel.getByRole('img', { name: 'Median cost per merged pull request and week' });
   await expect(bars).toContainText('$4.10');
   await expect(panel).toContainText('Work that never merged cost $62.40 in these eight weeks.');
   await expect(panel).toContainText('2 tasks are left out');
-  // Focus opens the newest week; the arrow keys step to the others.
   const tip = page.getByRole('tooltip');
+  await bars.hover();
+  await expect(tip).toContainText('Week of');
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  // Focus opens the newest week; the arrow keys step to the others.
   await bars.focus();
   await expect(tip).toContainText('Week of 2026-12-07');
   await bars.press('Home');
   await expect(tip).toHaveText(
     'Week of 2026-10-19Build$2.13Review$0.98Fix$0.66Other$0.33Median$4.10Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
   );
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
+  await accessibleInBoth(page);
   await fitsPhone(page);
   await bars.press('Escape');
   await expect(tip).toHaveCount(0);
@@ -67,47 +71,10 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   );
   await panel.getByRole('link', { name: 'See the setting changes in History' }).click();
   await expect(page).toHaveURL(/\/history\?.*since=90d&kind=action/);
-});
-
-test('Tasks opens with its list, then its key numbers and trends, in light and dark', async ({ page }) => {
-  const panel = await tasksView(page);
-  await expect(tilesOf(panel)).toHaveText([
-    'Tasks53 merged, 1 failed',
-    'Median score77.5',
-    'First-time green rate67%',
-    'Median tokens per merged change2M',
-  ]);
-  // The filters, then the list of tasks, then its tiles and trends.
-  const [tiles, trends, sort, listed] = await Promise.all([
-    top(tilesOf(panel).first()),
-    top(panel.getByRole('heading', { name: 'Trends per week' })),
-    top(panel.getByLabel('Sort')),
-    top(panel.getByRole('columnheader', { name: 'State' })),
-  ]);
-  expect(sort).toBeLessThan(listed);
-  expect(listed).toBeLessThan(tiles);
-  expect(tiles).toBeLessThan(trends);
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
-});
-
-test('a chart tooltip names each series value on hover and keyboard focus, and Metrics passes axe with one open', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await viewWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
-  const tip = page.getByRole('tooltip');
-  const pulls = page.getByRole('main').getByRole('img', { name: 'Pull requests per day' });
-  await pulls.hover();
-  await expect(tip).toContainText('Opened');
-  await page.mouse.move(0, 0);
-  await expect(tip).toHaveCount(0);
-  await pulls.focus();
-  await expect(tip).toHaveText('2026-12-03Opened0Merged0');
-  await pulls.press('Home');
-  await expect(tip).toHaveText('2026-11-30Opened1Merged0');
-  await accessibleIn(page, 'light');
-  await accessibleIn(page, 'dark');
+  answer = { ...cost, weeks: [] };
+  await page.goto(new URL('/cost', target.url).href);
+  await expect(panel).toContainText('Nothing in this time.');
+  await expect(panel.getByRole('img', { name: /per merged pull request/ })).toHaveCount(0);
 });
 
 test('Cost and Metrics ask the server for the chosen repositories and say what their figures cover', async ({
@@ -182,11 +149,14 @@ test('Cost by group shows an estimated cost beside the tokens of each group, and
   const tiles = tilesOf(page.getByRole('main'));
   await expect(tiles).toHaveText([/Tokens.*615K/, /Cost \(estimate\).*\$14\.75/, /Tokens without a price.*65K/]);
   const row = (name: RegExp) => page.getByRole('row', { name });
+  await expect(row(/^cedarloom/)).toContainText('500K');
+  await expect(row(/^cedarloom/)).toContainText('4.5M');
+  await expect(row(/^cedarloom/)).toContainText('1.5 h');
   await expect(row(/^cedarloom/)).toContainText('$12.50');
   await expect(row(/^cedarloom/)).toContainText('Estimate, shared by tokens');
   await expect(row(/^No plugin/)).toContainText('without 30K tokens that have no price');
   await expect(row(/^docs-tools/)).toContainText('No price');
-  await inBothSchemes(page, 'cost-groups');
+  await accessibleInBoth(page);
   await page.getByLabel('Per').selectOption('model');
   await expect(row(/^opus/)).toContainText('List price');
 });
@@ -212,6 +182,10 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(tile('Tool calls')).toContainText('56');
   await expect(tile('Tool error rate')).toContainText('9%');
   await expect(tile('Tokens')).toContainText('2.1M');
+  await expect(tile('Merged tasks')).toContainText('1');
+  await expect(tile('Mean task score')).toContainText('55.5');
+  await expect(page.getByRole('row', { name: /^2026-11-19/ })).toContainText(/500K.*300K.*90K/);
+  await expect(page.getByRole('row', { name: /^acme\/site 4/ })).toContainText('1.5M');
   await expect(page.getByRole('row', { name: /No project/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute('href', /\/tasks\/scored\?/);
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
@@ -219,7 +193,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   expect(asked).toBe('asked');
   await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('8%');
   await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('1M');
-  await inBothSchemes(page, 'usage');
+  await accessibleInBoth(page);
   await page.getByLabel('Sort').selectOption('tokens');
   const callRows = page.getByRole('row', { name: /^tool (Bash|Read) / });
   await expect(callRows.nth(0)).toContainText('Read');
@@ -268,21 +242,4 @@ test('details pages open for scored tasks, mishaps, held starts and tool rows wi
     'https://github.com/acme/app',
   );
   await accessible(page);
-});
-
-test('Cost says its latest week in a sentence with the numbers in a table, or that there is nothing', async ({
-  page,
-}) => {
-  let answer: object = cost;
-  await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
-  const panel = page.getByRole('main');
-  await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
-  await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText(
-    '$4.10',
-  );
-  await fitsEverywhere(page);
-  answer = { ...cost, weeks: [] };
-  await page.reload();
-  await expect(panel).toContainText('Nothing in this time.');
-  await expect(panel.getByRole('img', { name: /per merged pull request/ })).toHaveCount(0);
 });

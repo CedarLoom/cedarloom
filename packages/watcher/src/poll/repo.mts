@@ -10,6 +10,8 @@ import { keptBranchRules, learnBranchRules, learnedBranchRules, loginAt } from '
 import { message, namesOf, note, type Poll, type Queued, type repoConfig, repositoryOf } from '../common.mts';
 import { requiresCheck } from '../host-rules.mts';
 import { flowRunsOf } from '../records/flow-runs.mts';
+import type { QueueState } from '../merge/merge-queue.mts';
+import type { QueueFault } from '../merge/queue-fault.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { ALERT_POLL } from '../select/alert-runs.mts';
 import type { RedBranch } from './default-branch.mts';
@@ -49,6 +51,11 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   // Whether a head of this repository got the base merged in this poll (merge/merge-pull.mts updateHead).
   updated: boolean;
   mergedNumbers: Set<number>;
+  // The faults of its merge queue (merge/queue-fault.mts), the open pull requests that fix one, and each pull request's standing to the queue, read
+  // once a poll.
+  faults: QueueFault[];
+  queueFixes: Set<number>;
+  queueStates: Map<number, QueueState>;
 };
 // What is due of repo, with prs open pull requests: its alerts, every 10 minutes, its ready issues (`poll`, and a merged or closed pull request, reads
 // these alone at once; the next read is 10 minutes after it), and its issues in the owner's queue. A repository with none of these, no open pull request and a default branch

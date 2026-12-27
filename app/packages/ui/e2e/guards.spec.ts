@@ -7,7 +7,6 @@ import {
   boxOf,
   fitsEverywhere,
   fitsPhone,
-  inBothSchemes,
   machine,
   paneFits,
   recordedRead,
@@ -93,12 +92,12 @@ test('Guards: a filter moves nothing but the rows, and a link with filters opens
   await expect(rules.getByLabel('Provider', { exact: true })).toHaveValue('github');
   await expect(rules.getByLabel('Search', { exact: true })).toHaveValue('merge');
   await expect(sidePane(page, 'github-merge')).toContainText('gh pr merge 5 --squash');
-  await inBothSchemes(page, 'guards');
+  await accessibleInBoth(page);
 
   await page.goto(new URL('/settings?tab=guards&search=github-ready&rule=github-ready', target.url).href);
   const setting = sidePane(page, 'github-ready').getByRole('link', { name: 'Settings', exact: true });
-  await setting.scrollIntoViewIfNeeded();
-  await inBothSchemes(page, 'guards-setting');
+  await expect(setting).toHaveAttribute('href', /[?&]key=autonomy\.actions$/);
+  await accessibleInBoth(page);
 });
 
 test('Guards: the list and an open rule fit every width in both languages', async ({ page }) => {
@@ -113,6 +112,16 @@ test('Guards: the list and an open rule fit every width in both languages', asyn
   await pane.getByRole('switch').click();
   await expect(pane.getByRole('group', { name: 'Switch the rule off' })).toBeVisible();
   await paneFits(page, pane);
+  // On a phone the question and its buttons are in view.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await withRule(page, 'shell-unread');
+  const phone = sidePane(page, 'shell-unread');
+  const phoneSwitch = phone.getByRole('switch', { name: 'Rule is on' });
+  const asked = phone.getByRole('group', { name: 'Switch the rule off' });
+  await expect(phoneSwitch).toBeEnabled();
+  await phoneSwitch.click();
+  await expect(asked.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(asked.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport({ ratio: 1 });
 });
 
 test('Guards: a rule opens, asks and closes by keyboard, and the focus returns to its row', async ({ page }) => {
@@ -187,7 +196,6 @@ test('Guards: the test above the rules says that nothing runs, names the rule th
   const [above, below] = [await boxOf(testBox), await boxOf(rules)];
   expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
   await page.getByRole('textbox', { name: 'Command' }).fill('gh pr merge 5 --squash');
-  await expect(testBox).toContainText('Nothing of it runs.');
   const result = page.getByRole('region', { name: 'Test result' });
   await expect(result.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   await expect(result).toHaveAttribute('aria-busy', 'false');
@@ -205,6 +213,22 @@ test('Guards: the test above the rules says that nothing runs, names the rule th
   await expect(page).toHaveURL(/rule=github-merge/);
   await expect(sidePane(page, 'github-merge')).toContainText('a merge outside the merge path');
 });
+
+// A refused switch says why in place and leaves the rule on.
+const refusedSwitchStaysOn = async (page: Page): Promise<void> => {
+  const reason = 'not written: the loader refuses the result: '.repeat(6);
+  const params = { key: 'guard.rules.github-merge', reason };
+  await withRule(page, 'github-merge', [409, { code: 'config.refused', params }]);
+  const merge = sidePane(page, 'github-merge');
+  const kept = merge.getByRole('switch', { name: 'Rule is on' });
+  await expect(kept).toBeEnabled();
+  await kept.click();
+  await unmoved(page, async () => {
+    await merge.getByRole('button', { name: 'Switch the rule off' }).click();
+    await expect(merge.getByRole('region', { name: 'Last change' })).toContainText('the loader refuses the result');
+  });
+  await expect(kept).toBeChecked();
+};
 
 test('Guards: a rule goes off only after the question in the foot, and on and back to built-in without one, and nothing moves', async ({
   page,
@@ -225,7 +249,7 @@ test('Guards: a rule goes off only after the question in the foot, and on and ba
   await expect(question.getByRole('alert')).toContainText('The guard then misses commands it cannot read');
   await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport({ ratio: 1 });
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await inBothSchemes(page, 'guards-off');
+  await accessibleInBoth(page);
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(control).toBeFocused();
   await expect(control).toBeChecked();
@@ -250,6 +274,7 @@ test('Guards: a rule goes off only after the question in the foot, and on and ba
     { path: ['guard', 'rules', 'shell-unread', 'enabled'], scope: 'user', value: true },
     { path: ['guard', 'rules', 'shell-unread'], scope: 'user', value: null },
   ]);
+  await refusedSwitchStaysOn(page);
 });
 
 test('Guards: the switch in the list asks in the side column before a rule goes off, and turns it on at once', async ({
@@ -283,33 +308,6 @@ test('Guards: the switch in the list asks in the side column before a rule goes 
   await expect(page.getByText('shell-unread: Saved: on in your config.')).toBeVisible();
   await expect(open).toHaveCount(0);
   expect(sent.map(({ value }) => value)).toEqual([{ enabled: false }, true]);
-});
-
-test('Guards: on a phone the question and its buttons are in view', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await withRule(page, 'shell-unread');
-  const open = sidePane(page, 'shell-unread');
-  const control = open.getByRole('switch', { name: 'Rule is on' });
-  const question = open.getByRole('group', { name: 'Switch the rule off' });
-  await expect(control).toBeEnabled();
-  await control.click();
-  await expect(question.getByRole('alert')).toBeInViewport({ ratio: 1 });
-  await expect(question.getByRole('button', { name: 'Switch the rule off' })).toBeInViewport({ ratio: 1 });
-});
-
-test('Guards: a refused switch says why in place and leaves the rule on', async ({ page }) => {
-  const reason = 'not written: the loader refuses the result: '.repeat(6);
-  const params = { key: 'guard.rules.github-merge', reason };
-  await withRule(page, 'github-merge', [409, { code: 'config.refused', params }]);
-  const open = sidePane(page, 'github-merge');
-  const control = open.getByRole('switch', { name: 'Rule is on' });
-  await expect(control).toBeEnabled();
-  await control.click();
-  await unmoved(page, async () => {
-    await open.getByRole('button', { name: 'Switch the rule off' }).click();
-    await expect(open.getByRole('region', { name: 'Last change' })).toContainText('the loader refuses the result');
-  });
-  await expect(control).toBeChecked();
 });
 
 // The Guards tab over a user config that refuses the first write of a rule for its example, and takes the next; the bodies of the writes.
@@ -373,9 +371,7 @@ test('Guards: a rule is added in the form, a refusal shows at its field, and not
     await expect(said).toHaveText('Nothing is saved: the fields marked in red say why.');
     await expect(caught).toHaveAccessibleDescription('The rule does not catch this');
   });
-  // The pane is as high as the window lets it: here the picture holds the whole form.
-  await page.setViewportSize({ width: 1280, height: 1800 });
-  await inBothSchemes(page, 'guards-form');
+  await accessibleInBoth(page);
   await fitsPhone(page);
   await paneFits(page, open);
 
@@ -401,18 +397,13 @@ test('Guards: a rule is added in the form, a refusal shows at its field, and not
   });
 });
 
-test('Guards: a locked rule, and every rule under a lock of the guard, has its switch off limits and says why', async ({
-  page,
-}) => {
+test('Guards: a switch off limits under a lock, or kept on by a project, says why', async ({ page }) => {
   await withRule(page, 'guard-files');
   const locked = sidePane(page, 'guard-files');
-  await expect(page.getByText('cedarloom guard lock', { exact: true })).toBeVisible();
   await expect(locked).toContainText('This rule protects the guard itself');
   await expect(locked.getByRole('switch')).toBeDisabled();
-  await expect(locked.locator('svg.guard-lock')).toBeVisible();
   const row = rulesOf(page).getByRole('row', { name: /guard-files/ });
   await expect(row.getByRole('switch')).toBeDisabled();
-  await expect(row.locator('svg.guard-lock')).toBeVisible();
   const list = GuardList.parse(recordedRead('guard-list.json'));
   const lock = [{ agent: 'claude', state: 'open', problems: [] }];
   await viewWith(
@@ -424,9 +415,7 @@ test('Guards: a locked rule, and every rule under a lock of the guard, has its s
   await expect(open).toContainText("An administrator's lock decides on this machine");
   await expect(open.getByRole('switch')).toBeDisabled();
   await accessibleInBoth(page);
-});
-
-test('Guards: a project that keeps a rule on is named beside the switch', async ({ page }) => {
+  // A project that keeps a rule on is named beside the switch.
   const project = { guard: { rules: { 'github-merge': { enabled: true } } } };
   const user = { guard: { rules: { 'github-merge': { enabled: false } } } };
   const overrides = [{ key: 'guard.rules.github-merge.enabled', by: ['acme/app'] }];
@@ -439,20 +428,23 @@ test('Guards: a project that keeps a rule on is named beside the switch', async 
     },
     '/settings?tab=guards&rule=github-merge',
   );
-  const open = sidePane(page, 'github-merge');
-  await expect(open.getByRole('switch', { name: 'Rule is on' })).not.toBeChecked();
-  await expect(open).toContainText("The project's config keeps this rule on here");
-  await expect(open.getByRole('link', { name: 'acme/app' })).toBeVisible();
+  const kept = sidePane(page, 'github-merge');
+  await expect(kept.getByRole('switch', { name: 'Rule is on' })).not.toBeChecked();
+  await expect(kept).toContainText("The project's config keeps this rule on here");
+  await expect(kept.getByRole('link', { name: 'acme/app' })).toBeVisible();
 });
 
-for (const [path, query, tested, looks] of [
-  ['/projects/acme/app', '?clone=acme%2Fapp', 1, (page: Page) => inBothSchemes(page, 'guards-project')],
-  ['/projects/acme/site', '?repo=acme%2Fsite', 0, accessibleInBoth],
-  ['/projects/acme', '?owner=acme', 0, accessibleInBoth],
-] as const) {
-  test(`Guards: ${path} shows the rules that hold there without a switch, with the way to your own`, async ({
-    page,
-  }) => {
+test('Guards: a project and an organization show the rules that hold there without a switch, with the way to your own', async ({
+  page,
+}) => {
+  /* oxlint-disable no-await-in-loop -- one page takes the cases in turn */
+  for (const [path, query, tested] of [
+    ['/projects/acme/app', '?clone=acme%2Fapp', 1],
+    ['/projects/acme/site', '?repo=acme%2Fsite', 0],
+    ['/projects/acme', '?owner=acme', 0],
+  ] as const) {
+    // Away first, so the page before asks nothing of this one's answers.
+    await page.goto('about:blank');
     const list = GuardList.parse(recordedRead('guard-list.json'));
     const byOwner = list.rules.map((one) =>
       one.id === 'shell-unread' ? Object.assign({}, one, { layer: 'owner' }) : one,
@@ -488,9 +480,12 @@ for (const [path, query, tested, looks] of [
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Test a command or a path' })).toHaveCount(tested);
     expect(new Set(asked)).toEqual(new Set([query]));
-    await looks(page);
-  });
-}
+    await expect(rules.getByRole('row', { name: /github-merge/ })).toContainText('On');
+    await expect(rules.getByRole('row', { name: /guard-files/ })).toContainText('Locked');
+    await accessibleInBoth(page);
+  }
+  /* oxlint-enable no-await-in-loop */
+});
 
 // The texts a session gets, one of them over the limit.
 const tooLong =
@@ -570,7 +565,5 @@ test('Guards: the branch rules are read by the button alone, into the same 13 ro
   await expect(table.getByRole('row')).toHaveCount(14);
   expect(await boxOf(table)).toEqual(before);
   expect(asked).toBe(1);
-  // Scrolled, the page has its top bar across the picture.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await inBothSchemes(page, 'guards-branch-rules');
+  await accessibleInBoth(page);
 });

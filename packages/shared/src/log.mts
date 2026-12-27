@@ -63,13 +63,15 @@ function holdTracker() {
 // A project's work mode says what it starts, so a line about it holds no start back; nor does a trigger with nothing due, which logs no wait
 // for a ready issue (trigger-runner.mts).
 const WORK_MODE = /in work mode (?:watch|fix)/;
+// Nor does a line about a repository that is not watched, where nothing is meant to start.
+const UNWATCHED = /\bis not watched\b/;
 // The reason class and reason of a held start's text; undefined for any other text.
 function heldOf(said: string): { kind: string; reason: string } | undefined {
   const [reason] = HELD.flatMap((lead) => {
     const start = lead.exec(said)?.[0];
     return (start !== undefined && REASON.exec(said.slice(start.length))?.[1]) || [];
   });
-  if (reason === undefined || WORK_MODE.test(reason)) return undefined;
+  if (reason === undefined || WORK_MODE.test(reason) || UNWATCHED.test(reason)) return undefined;
   const decided = reason.replace(/^.*: limit \d+/, '');
   return { kind: REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other', reason };
 }

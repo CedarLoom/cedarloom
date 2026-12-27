@@ -2,7 +2,7 @@
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
     "bench.spec.ts": ["bench-show.tsx", "bench-start.tsx", "bench-try.tsx", "bench.tsx", "settings.tsx", "tasks.tsx"],
-    "board.spec.ts": ["bench.tsx", "board-tabs.tsx", "home.tsx", "projects.tsx", "settings.tsx"],
+    "board.spec.ts": ["board-tabs.tsx", "home.tsx", "projects.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",
       "flow.tsx",
@@ -26,16 +26,8 @@
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx", "tasks.tsx"],
     "guards.spec.ts": ["settings.tsx", "projects.tsx", "project.tsx", "organization.tsx"],
     "history.spec.ts": ["history.tsx"],
-    "home.spec.ts": [
-      "board-tabs.tsx",
-      "cost-tabs.tsx",
-      "health-tabs.tsx",
-      "home.tsx",
-      "inbox.tsx",
-      "projects.tsx",
-      "tasks.tsx"
-    ],
-    "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx", "kaizen.tsx"],
+    "home.spec.ts": ["cost-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "projects.tsx", "tasks.tsx"],
+    "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx"],
     "kaizen.spec.ts": ["board-tabs.tsx", "kaizen.tsx", "mishap-detail.tsx"],
     "metrics.spec.ts": ["flow.tsx", "kaizen.tsx"],
     "palette.spec.ts": "all",

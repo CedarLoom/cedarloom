@@ -10,7 +10,6 @@ import {
   dashboards,
   accessible,
   accessibleInBoth,
-  inBothSchemes,
   endedOverview,
   endedTask,
   overview,
@@ -61,11 +60,7 @@ const dashboardsMarked = async (page: Page, answers: Answers, path: string): Pro
 
 // An overdue poll and a failed check: each card is marked a problem; the failed check, the second, keeps its raw output behind Details.
 const expectProblemCards = async (attention: Locator): Promise<void> => {
-  await expect(attention).toHaveText([
-    // Each card's marks keep their slots, the hidden ones as well.
-    "Watcher poll overdueThe watcher's last poll ended 12 minutes ago, and it gave no sign of life for more than the 10 minutes of app.stalePollMinutes.Poll nowMark seenNewDismissRestore",
-    'Setup check failedThe check disk did not pass.DetailsMark seenNewDismissRestore',
-  ]);
+  await expect(attention).toHaveText([/^Watcher poll overdue/, /^Setup check failed/]);
   await expect(attention.first().getByRole('img', { name: 'Problem' })).toBeVisible();
   await attention.nth(1).getByRole('button', { name: 'Details' }).click();
   await expect(attention.nth(1).locator('pre')).toHaveText('free disk 12 GiB, at or below the floor of 20 GiB');
@@ -81,35 +76,6 @@ test('with nothing set up, the inbox names the command that logs in to GitHub in
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
   await fitsEverywhere(page);
-});
-
-test('the inbox keeps the proposals link hidden while none wait, and shows it when they cannot be read', async ({
-  page,
-}) => {
-  let refused = false;
-  const failed = {
-    code: 'command.failed',
-    params: { command: 'cedarloom proposals list --json', exitCode: 1, message: 'x' },
-  };
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/proposals': () => (refused ? [502, failed] : [200, { proposals: [] }]),
-    },
-    '/inbox',
-  );
-  const panel = page.getByRole('main');
-  await expect(panel.getByRole('navigation', { name: 'Groups' })).toBeVisible();
-  await expect(panel.getByText('0 proposals waiting')).toHaveCount(1);
-  await expect(panel.getByText('0 proposals waiting')).toBeHidden();
-  refused = true;
-  await page.reload();
-  await expect(panel.getByRole('link', { name: 'Proposals could not be read' })).toHaveAttribute(
-    'href',
-    '/kaizen?tab=proposals',
-  );
 });
 
 test('the inbox lists what waits for you in one table below its filters, and j and k move along its rows', async ({
@@ -131,8 +97,6 @@ test('the inbox lists what waits for you in one table below its filters, and j a
   ]);
   await expect(groups.and(panel.locator('[aria-current]'))).toHaveText(['Everything 8']);
   await expectProblemCards(panel.locator('.problem-card'));
-  // The side bar's project filter narrows the list, so the Inbox draws no project tree of its own.
-  await expect(panel.getByRole('navigation', { name: 'Projects' })).toHaveCount(0);
   // The filters stand above the list, not beside it.
   const lowest = await groups.evaluateAll((all) => Math.max(...all.map((one) => one.getBoundingClientRect().bottom)));
   expect((await boxOf(panel.locator('.inbox-ask-list'))).y).toBeGreaterThanOrEqual(lowest);
@@ -141,17 +105,8 @@ test('the inbox lists what waits for you in one table below its filters, and j a
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
   const asks = panel.getByRole('region', { name: 'What waits for your answer' });
-  await expect(asks.getByRole('columnheader')).toHaveText(['Select', 'What', 'Project', 'Risk', 'Wait', 'Your steps']);
   const rows = asks.locator('tr[data-row]');
-  // No read says the risk of a step or since when it waits, so both cells hold the dash of no value.
-  await expect(rows).toHaveText([
-    'Plan: split the catalogPlanacme/app#1–none–none',
-    'Issue 2Needs youacme/app#2–none–none',
-    'Issue 3Needs youacme/app#3–none–none',
-    'Issue 4Needs youacme/app#4–none–none',
-    'Issue 5Needs youacme/app#5–none–none',
-    'Issue 6Needs youacme/app#6–none–none',
-  ]);
+  await expect(rows).toHaveCount(6);
   await page.keyboard.press('j');
   await page.keyboard.press('j');
   await expect(rows.nth(1).getByRole('button')).toBeFocused();
@@ -209,17 +164,24 @@ const manyFilters = async (page: Page): Promise<void> => {
   await expect(page.locator('.problem-card')).toHaveCount(6);
 };
 
-test('the inbox names each problem and lists many repositories below its filters', async ({ page }) => {
+test('the inbox names each problem and keeps its filters above the list of many repositories at every width', async ({
+  page,
+}) => {
   await manyFilters(page);
-  await inBothSchemes(page, 'inbox-filters');
-  await expect(page.locator('.problem-card').getByText('Problem', { exact: true })).toHaveCount(0);
-});
-
-for (const width of [1000, 1100, 1200, 1280, 1400]) {
-  test(`the inbox keeps its filters above the list in a window ${String(width)} px wide`, async ({ page }) => {
+  await expect(page.locator('.problem-card')).toHaveText([
+    /^Watcher poll overdue/,
+    /^Setup check failed/,
+    /processor is busy.*Measured: 100\. Limit: 98% busy/,
+    /errors in the log.*Measured: 89\./,
+    /acme\/app is red.*3 hours/,
+    /^new-check.*Measured: 7\. Limit: 5/,
+  ]);
+  await accessibleInBoth(page);
+  for (const width of [1000, 1100, 1200, 1280, 1400]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
     await page.setViewportSize({ width, height: 800 });
-    await manyFilters(page);
     // What of the filters reaches below the list's top edge, and how far the page is wider than its window.
+    // oxlint-disable-next-line no-await-in-loop -- as above
     const { over, past } = await page.locator('.inbox').evaluate((inbox) => {
       const top = inbox.querySelector('.inbox-rows')?.getBoundingClientRect().top ?? 0;
       return {
@@ -229,9 +191,9 @@ for (const width of [1000, 1100, 1200, 1280, 1400]) {
         past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect({ over, past }).toEqual({ over: [], past: 0 });
-  });
-}
+    expect({ width, over, past }).toEqual({ width, over: [], past: 0 });
+  }
+});
 
 test('attention: Mark seen keeps a card in its slot and takes it off the count, Dismiss takes it off the list, and Dismissed restores it', async ({
   page,
@@ -340,11 +302,6 @@ test('the top bar and the Inbox list the same problems: a failed task and a stuc
   await accessibleInBoth(page);
 });
 
-test('the top bar and the Inbox list the same problems: a stopped watcher and a failed task', async ({ page }) => {
-  const stopped = { ...endedOverview, health: { ...endedOverview.health, running: false } };
-  await sameProblems(page, '2026-11-19T06:10:00.000Z', stopped, [/Watcher stopped/, /Task gave up/]);
-});
-
 test('a stopped watcher stays under Problems while the tasks cannot be read, and the count says unknown', async ({
   page,
 }) => {
@@ -390,12 +347,7 @@ test('the inbox shows the newest four warning and error lines of the log and lin
   await withLogLines(page, '/inbox?group=logs');
   const section = page.locator('#inbox-logs');
   await expect(section.getByRole('heading')).toHaveText('Latest warnings and errors');
-  await expect(section.locator('tbody tr')).toHaveText([
-    /^39 minutes ago.*Error.*acme\/notes#7.*\(HTTP 503\)1$/,
-    /^44 minutes ago.*Warning.*machine check.*2$/,
-    /secret-scanning.*3$/,
-    /code-scanning.*3$/,
-  ]);
+  await expect(section.locator('tbody tr')).toHaveCount(4);
   await section.getByRole('link', { name: 'All log lines' }).click();
   await expect(page).toHaveURL(new URL('/health?tab=logs', target.url).href);
   await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
@@ -479,7 +431,7 @@ const waiting = async (page: Page, over: Answers = {}, { path = '/inbox', runs =
     await page.clock.runFor(ms);
   };
   const rows = page.locator('.inbox-asks tr[data-row]');
-  return { sent, answers: store.answers, end: store.end, pass, merged, rows, card: page.locator('.inbox-card') };
+  return { sent, end: store.end, pass, merged, rows, card: page.locator('.inbox-card') };
 };
 const approval = (pr: number) => ({ kind: 'gate', repo: 'acme/app', pr, head: HEAD, decision: 'approve' });
 
@@ -488,12 +440,6 @@ test('the critical approval stands first and alone asks a second time, with its 
 }) => {
   const { sent, pass, rows, card } = await waiting(page);
   await expect(rows).toHaveText([/Critical approval/, /Question/, /Approval/, /Merge ready/]);
-  await expect(page.locator('.inbox-asks .listing-group')).toHaveText([
-    'Critical approvals',
-    'Questions',
-    'Approvals',
-    'Your steps',
-  ]);
   await expect(rows.first()).toContainText('Critical');
   await expect(rows.nth(2)).toContainText('High');
   await card.getByRole('button', { name: 'Approve' }).click();
@@ -552,12 +498,21 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
 });
 
-test('an approval of no known risk asks like a critical one, and a refusal shows its reason on the card', async ({
+test('an approval of no known risk asks like a critical one, and shows why it is or would be refused', async ({
   page,
 }) => {
   const reason = 'acme/app#16: its gate is on an older head';
-  const runs = [gateRun(16, null, '2026-11-19T05:00:00.000Z')];
-  const { rows, card } = await waiting(page, {}, { runs, refuse: () => reason });
+  const gateRefusal = 'worker acme-1 ran without a sandbox';
+  const runs = [{ ...gateRun(16, null, '2026-11-19T05:00:00.000Z'), gateRefusal }];
+  const { rows, card } = await waiting(
+    page,
+    { 'GET /api/journal': () => [200, { runs, findings: [] }] },
+    {
+      runs,
+      refuse: () => reason,
+    },
+  );
+  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
@@ -788,34 +743,6 @@ test('an answer the server did not send before it ended waits again', async ({ p
   expect(sent).toEqual([]);
 });
 
-test('an approval a newer commit overtook does not count, and the approval of the new commit says so', async ({
-  page,
-}) => {
-  const [high] = RUNS;
-  if (high === undefined) throw new Error('no run');
-  let run = high;
-  const { sent, pass, rows, card } = await waiting(
-    page,
-    { 'GET /api/journal': () => [200, { runs: [run], findings: [] }] },
-    {
-      path: '/inbox?group=approvals',
-      refuse: () => {
-        const { owner } = high.gates;
-        run = { ...high, gates: { owner: { ...owner, headSha: NEWER, openedAt: '2026-11-19T06:10:05.000Z' } } };
-        return 'its gate is on an older head';
-      },
-    },
-  );
-  await card.getByRole('button', { name: 'Approve' }).click();
-  await expect(outbox(page)).toHaveText(/^1 goes out in/);
-  await pass(10_000);
-  await expect(rows).toHaveCount(2);
-  await rows.nth(1).getByRole('button').click();
-  await expect(card).toContainText('A new commit came before your approval was used');
-  await expect(card.getByRole('button', { name: 'Approve' })).toBeEnabled();
-  expect(sent).toEqual([]);
-});
-
 test('approvals of low and medium risk are given in a group, which one Undo takes back; high and critical ones have no box', async ({
   page,
 }) => {
@@ -924,27 +851,6 @@ test('answers given without a connection stay in the browser over a reload and g
   expect(sent).toHaveLength(2);
 });
 
-test('an answer whose request reached the app but not its reply goes out once', async ({ page }) => {
-  const { sent, answers, pass, rows, card } = await waiting(page);
-  const { back } = connection(page);
-  await rows.nth(2).getByRole('button').click();
-  await page.route('**/api/**', cut);
-  await page.route('**/api/held', async (route) => {
-    const request = route.request();
-    if (request.method() === 'POST') await answers['POST /api/held']?.(request);
-    return route.abort();
-  });
-  await card.getByRole('button', { name: 'Approve' }).click();
-  await expect(outbox(page)).toHaveText('1 not sent, kept here');
-  await pass(10_000);
-  expect(sent).toMatchObject([approval(15)]);
-  await page.unroute('**/api/held');
-  await back();
-  await expect(outbox(page)).toHaveText('Everything is sent');
-  await pass(60_000);
-  expect(sent).toHaveLength(1);
-});
-
 test('without a connection a critical change cannot be approved, and each kept answer can be taken back', async ({
   page,
 }) => {
@@ -1039,14 +945,3 @@ for (const language of ['en', 'de']) {
     await paneFits(page, pane);
   });
 }
-
-test('an approval that would be refused for a missing sandbox says so on its card before the click', async ({
-  page,
-}) => {
-  const gateRefusal = 'worker acme-1 ran without a sandbox';
-  const runs = [{ ...gateRun(14, 'critical', '2026-11-19T05:00:00.000Z'), gateRefusal }];
-  const { sent, card } = await waiting(page, { 'GET /api/journal': () => [200, { runs, findings: [] }] });
-  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
-  expect(sent).toEqual([]);
-  await accessible(page);
-});

@@ -210,6 +210,9 @@ test('accounts: a row per account with its name, state, whole-number meters and 
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
   await expect(toolbar).toContainText('Pool 3');
   await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
+  // A section on an extension's provider has no sign-in of the app's own.
+  await expect(main.getByRole('button', { name: 'Sign in to codex' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Sign in to claude' })).toHaveCount(0);
   await accessibleInBoth(page);
 
   await toolbar.getByRole('button', { name: 'swap settings' }).click();
@@ -256,7 +259,7 @@ test('accounts: an account opens by keyboard in the side column with its lines a
   await expect(name).toBeFocused();
 });
 
-test('accounts: each account shows both windows and when each is full again, and one at its line until when it is held', async ({
+test('accounts: each account shows both windows and when it is full again or held until, and an agent without one says so', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -274,11 +277,13 @@ test('accounts: each account shows both windows and when each is full again, and
     state: 'read',
     accounts: [{ ...accountRow('1', true, false, 40), name: 'work' }, held],
   };
+  const empty = { ...antigravityAccounts, accounts: [] };
   await viewWith(
     page,
-    { ...accountsAnswers, 'GET /api/accounts': () => [200, { past: [], agents: [agent] }] },
+    { ...accountsAnswers, 'GET /api/accounts': () => [200, { past: [], agents: [agent, empty] }] },
     '/accounts',
   );
+  await expect(page.getByRole('main').getByText('No accounts.')).toBeVisible();
   const rows = page.getByRole('main').getByRole('table').getByRole('row');
   const [five, seven] = [rows.nth(2).getByRole('cell').nth(1), rows.nth(2).getByRole('cell').nth(2)];
   await expect(five).toContainText('full again');
@@ -287,18 +292,8 @@ test('accounts: each account shows both windows and when each is full again, and
   await expect(seven).toContainText('Mon');
   await expect(rows.nth(2).getByRole('cell').first()).toContainText('At its line until');
   await expect(rows.nth(1).getByRole('cell').first()).not.toContainText('At its line until');
-  await fitsEverywhere(page);
-});
-
-test('accounts: an agent without an account says so', async ({ page }) => {
-  const agent = { ...antigravityAccounts, accounts: [] };
-  await viewWith(
-    page,
-    { ...accountsAnswers, 'GET /api/accounts': () => [200, { past: [], agents: [agent] }] },
-    '/accounts',
-  );
-  await expect(page.getByRole('main').getByText('No accounts.')).toBeVisible();
   await accessibleInBoth(page);
+  await fitsEverywhere(page);
 });
 
 // An agent on the signed-in provider whose usage is unread, with the state of its sign-in.
@@ -431,14 +426,4 @@ test('accounts: system account sign-in can be stopped while it runs', async ({ p
   await expect(ask.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(ask).toHaveCount(0);
-});
-
-test("accounts: extension section actions: a section on an extension's provider has no sign-in of the app's own", async ({
-  page,
-}) => {
-  await viewWith(page, accountsAnswers, '/accounts');
-  const main = page.getByRole('main');
-  await expect(main.getByRole('button', { name: 'use for 2' })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Sign in to codex' })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Sign in to claude' })).toHaveCount(0);
 });

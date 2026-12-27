@@ -76,8 +76,8 @@ export function affected(changed, map, graph, specFiles) {
       hit.concat(everywhere).forEach((n) => reached.add(n));
     } else if (f.startsWith('app/docs/screenshots/')) reached.add('showcase.spec.ts');
     else if (f.startsWith('app/docs/')) continue;
-    else if (f.startsWith(E2E) && /\.spec\.ts(-snapshots\/|$)/.test(f)) {
-      const spec = f.slice(E2E.length).replace(/\.spec\.ts.*$/, '.spec.ts');
+    else if (f.startsWith(E2E) && f.endsWith('.spec.ts')) {
+      const spec = f.slice(E2E.length);
       if (!specFiles.includes(spec) && !names.includes(spec)) return 'all';
       reached.add(spec);
     } else return 'all';

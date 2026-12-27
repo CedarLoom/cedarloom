@@ -415,9 +415,10 @@ export const githubLinks: RepositoryLinks = {
 };
 
 // The merge queue queries: whether a pull request's base requires one, whether it is queued and why the queue
-// last took the pull request out (RemovedFromMergeQueueEvent, whose beforeCommit is the merge group's head), and its head once enqueued.
-const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } } } } } }';
-const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
+// last took the pull request out (RemovedFromMergeQueueEvent, whose beforeCommit is the merge group's head) or whether it stands at the front or was put there,
+// and its head once enqueued.
+const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue mergeQueueEntry { jump position } timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } } } } } }';
+const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!, $jump: Boolean!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, jump: $jump }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
 // GitHub's stacked pull request calls take this API version (https://docs.github.com/en/rest/pulls/stacks).
 const STACKS_API = 'X-GitHub-Api-Version: 2026-03-10';
 const DEQUEUE = 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }';
@@ -425,8 +426,8 @@ const DEQUEUE = 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { c
 // The provider over run, a runner or the budget.
 export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
-  const graphql = (query: string, variables: Record<string, string | number> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
-    ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
+  const graphql = (query: string, variables: Record<string, string | number | boolean> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
+    ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'string' ? '-f' : '-F', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(path: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, path, jq) : parsed<T>(gh('api', path, '--paginate', '--jq', jq)));
   const posts = <T extends Post,>(path: string, jq: string, cached: boolean) => attributed(gh, texts<Omit<T, 'editors'> & { node: string; edited: boolean }>(path, jq, cached)) as unknown as T[];
@@ -556,11 +557,17 @@ export const github = (run: Run): RepositoryProvider => {
     setPullRequestDraft: (repo, n, draft) => { gh('pr', 'ready', String(n), '-R', repo, ...(draft ? ['--undo'] : [])); },
     pullRequestDraftedAt: (repo, n) => texts<{ at: string }>(ISSUE_TEXTS(repo, n, 'events'), '.[] | select(.event == "convert_to_draft") | {at: .created_at}', true).at(-1)?.at ?? null,
     mergeQueue: (repo, n) => {
-      const [required, queued, removed] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0] | if . == null then null else {reason, at: .createdAt, commit: (.beforeCommit.oid // null)} end | tojson)' }).split('\n');
-      return { required: required === 'true', queued: queued === 'true', removed: queued !== 'true' && removed ? JSON.parse(removed) as QueueRemoval | null : null };
+      const [required, queued, removed, front] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.timelineItems.nodes[0] | if . == null then null else {reason, at: .createdAt, commit: (.beforeCommit.oid // null)} end | tojson), (.mergeQueueEntry | if . == null then null else .jump or .position <= 1 end)' }).split('\n');
+      return { required: required === 'true', queued: queued === 'true', removed: queued !== 'true' && removed ? JSON.parse(removed) as QueueRemoval | null : null, ...(queued === 'true' && (front === 'true' || front === 'false') ? { first: front === 'true' } : {}) };
     },
     // enqueuePullRequest adds it only when it can be added at once, never by turning auto-merge on, and fails otherwise.
-    enqueuePullRequest: (repo, n, head) => graphql(ENQUEUE, { id: nodeId(repo, n), head }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null,
+    // GitHub refuses the front to a login without that right, so a refused jump is enqueued at the end.
+    enqueuePullRequest: (repo, n, head, first = false) => {
+      const id = nodeId(repo, n);
+      const enqueue = (jump: boolean) => graphql(ENQUEUE, { id, head, jump }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null;
+      if (first) try { return enqueue(true); } catch { /* at the end, whose error stands */ }
+      return enqueue(false);
+    },
     dequeuePullRequest: (repo, n) => { graphql(DEQUEUE, { id: nodeId(repo, n) }); },
     pullRequestChecks: (n, repo) => {
       const args = ['pr', 'checks', n, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'];

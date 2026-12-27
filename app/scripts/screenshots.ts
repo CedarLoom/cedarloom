@@ -16,21 +16,19 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 
-// Playwright writes `test-results/<spec>-<title>-<project>/<name>-actual.png`; the config sets no retries.
-const ACTUAL = /test-results\/(?<spec>[^-/]+)-[^/]*-(?<project>[^-/]+)\/(?<name>[^/]+)-actual\.png$/;
+// Playwright writes `test-results/<spec>-<title>-<project>/<name>-actual.png`; the config sets no retries. Only the
+// project `showcase` takes pictures.
+const ACTUAL = /test-results\/showcase-[^/]*-showcase\/(?<name>[^/]+)-actual\.png$/;
 
-/** The baseline a `-actual.png` replaces, by the snapshot paths of packages/ui/playwright.config.ts on CI's Linux runner. */
+/** The picture a `-actual.png` replaces, by the snapshot path of packages/ui/playwright.config.ts. */
 export function baselineOf(actual: string): string {
-  const groups = ACTUAL.exec(actual)?.groups;
-  if (groups === undefined) throw new Error(`screenshots: no baseline matches ${actual}`);
-  const { spec, project, name } = groups;
-  return project === 'showcase'
-    ? `docs/screenshots/${name}.png`
-    : `packages/ui/e2e/${spec}.spec.ts-snapshots/${name}-${project}-linux.png`;
+  const name = ACTUAL.exec(actual)?.groups?.['name'];
+  if (name === undefined) throw new Error(`screenshots: no baseline matches ${actual}`);
+  return `docs/screenshots/${name}.png`;
 }
 
 // A baseline path; Playwright writes a missing one in place (updateSnapshots: 'missing') and attaches no -actual.png.
-const BASELINE = /^(?:packages\/ui\/e2e\/[^/]+\.spec\.ts-snapshots|docs\/screenshots)\/[^/]+\.png$/;
+const BASELINE = /^docs\/screenshots\/[^/]+\.png$/;
 
 /** Each artifact file (`<artifact>/<path from app/>`) that becomes a baseline, with that baseline: every `-actual.png`
  * and every baseline the checkout lacks. */

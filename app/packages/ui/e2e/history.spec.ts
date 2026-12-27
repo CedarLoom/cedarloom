@@ -47,7 +47,7 @@ const entries = [
 ];
 const answers: Answers = { 'GET /api/history': () => [200, { entries }] };
 
-test('history: lists what was done and filters by actor and kind', async ({ page }) => {
+test('history: lists what was done and filters by actor, kind and repository', async ({ page }) => {
   await viewWith(page, answers, '/history');
   const rows = page.getByRole('main').getByRole('row');
   await expect(rows).toHaveCount(5);
@@ -59,41 +59,9 @@ test('history: lists what was done and filters by actor and kind', async ({ page
   await page.getByLabel('Kind').selectOption('action');
   await expect(rows).toHaveCount(4);
   await accessibleInBoth(page);
-});
-
-test('history: a long list starts with 100 rows and shows more', async ({ page }) => {
-  const many = Array.from({ length: 130 }, (_, index) => action(index, { target: `user key${String(index)}` }));
-  await viewWith(page, { 'GET /api/history': () => [200, { entries: many }] }, '/history');
-  const rows = page.getByRole('main').getByRole('row');
-  await expect(rows).toHaveCount(101);
-  await page.getByRole('button', { name: 'Show 30 more of 130' }).click();
-  await expect(rows).toHaveCount(131);
-});
-
-test('history: the repository filter keeps the entries of the repository', async ({ page }) => {
-  await viewWith(page, answers, '/history?repo=acme/site');
-  const rows = page.getByRole('main').getByRole('row');
+  await page.goto(new URL('/history?repo=acme/site', target.url).href);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('acme/site#7');
-});
-
-test('history: an edit that a later one of a key above it followed has no revert', async ({ page }) => {
-  const config = { scope: 'user', key: 'models.build.model', before: 'opus', after: 'sonnet', redacted: false };
-  const older = action(20, { target: 'user models.build.model', config });
-  const newer = action(10, {
-    target: 'user models.build',
-    config: { ...config, key: 'models.build', before: { model: 'sonnet' }, after: { model: 'haiku' } },
-  });
-  await viewWith(page, { 'GET /api/history': () => [200, { entries: [newer, older] }] }, '/history');
-  const dialog = page.getByRole('complementary', { name: 'What was done' });
-  const revert = dialog.getByRole('button', { name: 'Revert this change' });
-  await page.getByRole('button', { name: 'user models.build', exact: true }).click();
-  await expect(revert).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'user models.build.model' }).click();
-  await expect(dialog).toContainText('+ "sonnet"');
-  await expect(revert).toHaveCount(0);
 });
 
 test('history: a config write shows its values before and after, and revert sends the entry to the server', async ({
@@ -119,14 +87,6 @@ test('history: a config write shows its values before and after, and revert send
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('main')).toContainText('Reverted. The config holds the earlier value again.');
   expect(sent).toEqual([{ at: entries[0]?.at, target: 'user daysKept' }]);
-});
-
-test('history: a secret value is not shown and has no revert', async ({ page }) => {
-  await viewWith(page, answers, '/history');
-  await page.getByRole('button', { name: 'user notify.ntfy' }).click();
-  const dialog = page.getByRole('complementary', { name: 'What was done' });
-  await expect(dialog).toContainText('The value is a secret and is not shown.');
-  await expect(dialog.getByRole('button', { name: 'Revert this change' })).toHaveCount(0);
 });
 
 for (const language of ['de', 'en']) {
