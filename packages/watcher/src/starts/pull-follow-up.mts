@@ -15,7 +15,7 @@ import { failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, withLogs } fro
 import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
 import { heldThreads } from '../watch.mts';
 import { reviewBrief } from './brief.mts';
-import { reruns, type WorkflowRun } from './failed-runs.mts';
+import { picturesOnly, reruns, type WorkflowRun } from './failed-runs.mts';
 import { cappedRun, counted, countJob, startFollowUp, startRegenerate } from './follow-up.mts';
 
 // The base merged into a conflicted head in code, and the line that says so; else the files that conflict, none where the merge failed.
@@ -135,11 +135,12 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     }
     if (takenNow()) return hold('skip: taken');
   }
-  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
+  const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
+  if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll);
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
   if (merges) poll.merging.add(key(repo, pr.number));
-  note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
+  note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts, picturesOnly(logged)));
 }
 // A review follow-up: the merge waits for the verdicts it gives, with no label; the start order logs the line, once per state.
 export function reviewPull(a: PullAct, d: On<'review'>) {

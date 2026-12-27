@@ -44,6 +44,15 @@ export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
   return d.reasons.length === 1 && !d.texts.length && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 
+// The head of a Playwright failure in a job's log (`1) [project] › …`, after the line's time), and the errors of a picture comparison.
+const TEST_FAILURE = /^(?:\S+Z )? *\d+\) \[[^\]\n]+\] › /m;
+const PICTURE_ERROR = /toHaveScreenshot|A snapshot doesn't exist at .*\.png/;
+// The jobs of runs (withLogs) whose failed tests all failed on a picture comparison: an expected change of a view, no broken job.
+export const picturesOnly = (runs: WorkflowRun[]): string[] => runs.flatMap((r) => r.jobs.filter((j) => {
+  const [, ...failures] = (j.log ?? '').replace(/\x1b\[[0-9;]*m/g, '').split(TEST_FAILURE);
+  return failures.length > 0 && failures.every((f) => PICTURE_ERROR.test(/Error: .*/.exec(f)?.[0] ?? ''));
+}).map((j) => j.name));
+
 export const LOG_LINES = 60;
 // The last LOG_LINES lines of a job's log (each line led by its time) from step's start to its end, to the second, without the
 // times and terminal escapes; of the whole log as it is for a step without times (GitLab's).
