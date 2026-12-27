@@ -132,7 +132,7 @@ A session's requests replace its estimate only where they hold at least the toke
 
 ## What is stored
 
-The scan writes no file, `report.mts` only `report-ready.json` in the state folder. The scan and the mishap list make no network call. `report.mts` reads, with `gh`, the label events of each merged task's issue, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Each time read goes into `report-ready.json`, by repository, issue and merge time, and is not read again: the label events before a merge do not change. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, `report.mts` only `report-ready.json` in the state folder. The scan and the mishap list make no network call. `report.mts` reads, with `gh`, the label events of each merged task's issue, for its [hours from ready to merge](#task-records), four at once for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. With `--by` it reads none and gives only the times it kept. Each time read goes into `report-ready.json`, by repository, issue and merge time, and is not read again: the label events before a merge do not change. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the agent: `claude`, `codex`, `antigravity` or `opencode`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`), and a reference file as `<skill>/<file>.md`;

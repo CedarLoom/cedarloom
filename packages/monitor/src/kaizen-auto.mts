@@ -8,13 +8,12 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveConfig } from '@cedarloom/config/config';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
 import { improverOf, modelName } from '@cedarloom/watcher/judges';
 import { since } from '@cedarloom/watcher/tasks';
 import { find, findPlan } from './improve.mts';
-import { type Planned, score, scoreReport, unscored } from './score.mts';
+import { type Planned, score, scoreReport, type Shared, sharedReads, unscored } from './score.mts';
 
 // The tokens counted for a model call besides its prompt: the agent's own instructions and the answer.
 // shortcut: a flat number; take it from the calls scores.jsonl holds once it is far from them.
@@ -49,14 +48,13 @@ function week() {
   return { spent, done, needed: last && 'limit' in last ? last.limit : null };
 }
 
-const judgeOn = (repo: string) => resolveConfig({ project: null, repo }).features.judge;
 // Each task no one scored that a judge can grade, with what a grade of it runs and its tokens. With models, a task waits until each judge
 // of its jobs is one of them: once one job is graded, the task counts as scored.
-function* tasks(repos: string[] | null, models?: string[]) {
-  for (const task of unscored({})) {
+function* tasks(shared: Shared, repos: string[] | null, models?: string[]) {
+  for (const task of unscored(shared)) {
     const [repo = '', n] = task.split('#');
-    if ((repos && !repos.some((r) => sameRepo(r, repo))) || !judgeOn(repo)) continue;
-    const of = { task: { repo, n: Number(n) } }, plan: Planned[] = [];
+    if ((repos && !repos.some((r) => sameRepo(r, repo))) || !shared.configOf(repo).features.judge) continue;
+    const of = { shared, task: { repo, n: Number(n) } }, plan: Planned[] = [];
     score({ ...of, plan, log: () => {} });
     if (models && plan.some(({ judge }) => judge !== undefined && !models.includes(judge))) continue;
     if (plan.length) yield { what: `score ${task}`, tokens: plan.reduce((sum, p) => sum + p.tokens + (p.tokens ? p.scorers.length * PER_CALL : 0), 0), of, checks: plan.reduce((sum, p) => sum + p.scorers.length, 0) };
@@ -64,7 +62,7 @@ function* tasks(repos: string[] | null, models?: string[]) {
 }
 
 function run(models?: string[]) {
-  const { kaizen: { auto }, features } = resolveConfig({ project: null });
+  const shared = sharedReads(), { kaizen: { auto }, features } = shared.configOf(null);
   if (!auto) return console.log('kaizen.auto is not set, nothing to do');
   let needed = 0;
   // Does work once in 7 days, where its estimate fits in what the week has left. act gives the tokens it took, null where they were not read.
@@ -78,7 +76,7 @@ function run(models?: string[]) {
     write({ at: new Date().toISOString(), what, tokens: tokens ?? estimate, done: true });
     console.log(`${what}: ${tokens ?? `about ${estimate}`} tokens`);
   };
-  if (auto.actions.includes('score')) for (const { what, tokens, of, checks } of tasks(auto.repos, models)) once(what, tokens, () => {
+  if (auto.actions.includes('score')) for (const { what, tokens, of, checks } of tasks(shared, auto.repos, models)) once(what, tokens, () => {
     const rows = score(of);
     // A judge call that failed, or whose tokens were not read, leaves the estimate.
     return rows.length < checks || rows.some((r) => r.tokens === null) ? null : rows.reduce((sum, { tokens: t }) => sum + t!.input + t!.output + t!.cacheWrite, 0);
@@ -87,7 +85,7 @@ function run(models?: string[]) {
     const from = since('7d'), until = new Date().toISOString();
     for (const { repo, waiting, ...plan } of findPlan(from, until).projects) {
       if (!waiting || (auto.repos && !auto.repos.some((r) => sameRepo(r, repo)))) continue;
-      const improver = improverOf(resolveConfig({ project: null, repo }).models.improve);
+      const improver = improverOf(shared.configOf(repo).models.improve);
       if (!improver || (models && !models.includes(modelName(improver)))) continue;
       if (!('tokens' in plan)) { console.log(`causes ${repo}: ${plan.error}`); continue; }
       once(`causes ${repo.toLowerCase()}`, plan.tokens + PER_CALL, () => {
@@ -105,10 +103,10 @@ function run(models?: string[]) {
 }
 
 function state() {
-  const { kaizen: { auto }, features } = resolveConfig({ project: null });
+  const shared = sharedReads(), { kaizen: { auto }, features } = shared.configOf(null);
   const { spent, needed } = week();
   const waits = () => ({
-    score: [...tasks(null)].length,
+    score: [...tasks(shared, null)].length,
     causes: features.kaizen ? findPlan(since('7d'), new Date().toISOString()).projects.reduce((sum, p) => sum + p.waiting, 0) : 0,
   });
   return { auto, spent, limited: auto !== null && needed !== null && spent + needed > auto.tokensPerWeek, waits: auto ? null : waits() };

@@ -21,8 +21,7 @@ function machine(issues: Issue[]) {
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const line = process.argv.slice(2).join(' '), out = (v) => console.log(JSON.stringify(v));
 if (line.startsWith('issue list -R o/r --state open ')) out(${JSON.stringify(listed)});
-else if (line.startsWith('pr list -R o/r --state open ')) out([{ number: 30, title: 'p', url: 'https://github.com/o/r/pull/30', headRefName: 'x', headRefOid: 'a', isCrossRepository: false, labels: [], createdAt: '${AT}', closedAt: null }]);
-else if (line.startsWith('pr view 30 -R o/r --json closingIssuesReferences')) out([{ repo: 'o/r', number: 2 }]);
+else if (line.startsWith('pr list -R o/r --state open ')) out([{ number: 30, title: 'p', url: 'https://github.com/o/r/pull/30', headRefName: 'x', headRefOid: 'a', isCrossRepository: false, labels: [], createdAt: '${AT}', closedAt: null, closingIssuesReferences: [{ number: 2, repository: { name: 'r', owner: { login: 'o' } } }] }]);
 else if (line.includes('repos/o/r/issues/4/dependencies/blocked_by')) console.log('HTTP/2.0 200 OK\\n\\n2\\n' + JSON.stringify({ repo: 'o/r', number: 12, state: 'OPEN' }) + '\\n' + JSON.stringify({ repo: 'o/r', number: 13, state: 'CLOSED' }));
 else if (line.includes('/dependencies/blocked_by')) console.log('HTTP/2.0 200 OK\\n\\n0');
 else { console.error('unexpected call: ' + line); process.exit(1); }
