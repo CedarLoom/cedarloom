@@ -392,7 +392,11 @@ jobs:
       # reads front matter with yaml.
       - name: Write the plugin's host files
         run: node .github/scripts/agent-files.mjs
+      # `devcontainer build` skips initializeCommand, which writes the two paths compose.yaml mounts; Compose rejects the file without them.
       - name: Build this repository's dev container image
+        env:
+          WORKSPACE: ${{ github.workspace }}
+          GIT_COMMON: ${{ github.workspace }}/.git
         run: devcontainer build --workspace-folder .
       # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
       - name: Select a docker-container builder
