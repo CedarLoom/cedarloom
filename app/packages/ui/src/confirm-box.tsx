@@ -1,26 +1,14 @@
 import './confirm-box.css';
 import { Box, Button, Group, Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, use } from 'react';
+import { createPortal } from 'react-dom';
 import { focused, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 
-/**
- * Inline confirmation banner: focuses `prompt`, renders `children` (command or change list), and offers confirm and cancel
- * buttons while locking Cancel during `sending`.
- */
-export const ConfirmBox = ({
-  label,
-  prompt,
-  sending,
-  disabled = false,
-  danger = false,
-  locked = false,
-  inPlace = false,
-  confirmLabel,
-  onConfirm,
-  onCancel,
-  children,
-}: {
+/** The foot of the side column a question stands in, where its buttons go; null where it stands in the page. */
+export const FootContext = createContext<HTMLElement | null>(null);
+
+interface Question {
   label: string;
   prompt: string;
   sending: boolean;
@@ -35,27 +23,57 @@ export const ConfirmBox = ({
   onConfirm: () => void;
   onCancel: () => void;
   children: ReactNode;
-}): ReactNode => (
+}
+
+// A question's buttons: under it in the page, or in the foot of the side column it stands in, Cancel first there.
+const Buttons = ({
+  sending,
+  disabled = false,
+  danger = false,
+  locked = false,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+}: Omit<Question, 'label' | 'prompt' | 'inPlace' | 'children'>): ReactNode => {
+  const foot = use(FootContext);
+  const confirm = (
+    <Button size="xs" loading={sending} disabled={disabled} color={danger ? 'red.9' : undefined} onClick={onConfirm}>
+      {confirmLabel}
+    </Button>
+  );
+  const cancel = (
+    <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>
+      {text('ui.feature.cancel')}
+    </Button>
+  );
+  return foot === null ? (
+    <Group gap="xs">
+      {confirm}
+      {cancel}
+    </Group>
+  ) : (
+    createPortal(
+      <>
+        {cancel}
+        {confirm}
+      </>,
+      foot,
+    )
+  );
+};
+
+/**
+ * Inline confirmation banner: focuses `prompt`, renders `children` (command or change list), and offers confirm and cancel
+ * buttons while locking Cancel during `sending`. In a side column, the buttons stand in its foot.
+ */
+export const ConfirmBox = ({ label, prompt, inPlace = false, children, ...buttons }: Question): ReactNode => (
   <Box className="confirm-box" role="group" aria-label={label}>
     <Stack gap="xs" align="flex-start">
       <Text size="sm" tabIndex={-1} ref={inPlace ? focusedInPlace : focused}>
         {prompt}
       </Text>
       {children}
-      <Group gap="xs">
-        <Button
-          size="xs"
-          loading={sending}
-          disabled={disabled}
-          color={danger ? 'red.9' : undefined}
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </Button>
-        <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>
-          {text('ui.feature.cancel')}
-        </Button>
-      </Group>
+      <Buttons {...buttons} />
     </Stack>
   </Box>
 );

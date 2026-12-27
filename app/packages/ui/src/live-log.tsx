@@ -1,5 +1,5 @@
 import './live-log.css';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -122,6 +122,26 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 
+type CountedLine = LogLine & { count: number };
+
+// Equal lines in a row as one, with how many there are.
+const countedRuns = (lines: readonly LogLine[]): CountedLine[] => {
+  const runs: CountedLine[] = [];
+  for (const line of lines) {
+    const last = runs.at(-1);
+    if (last?.text === line.text) last.count += 1;
+    else runs.push({ ...line, count: 1 });
+  }
+  return runs;
+};
+
+const Line = ({ line }: { line: CountedLine }): ReactNode => (
+  <div className="live-log-line">
+    {line.text}
+    {line.count > 1 && <span className="live-log-count">{text('ui.runs.live-log-count', { count: line.count })}</span>}
+  </div>
+);
+
 /** How far the stream of a log has come. */
 type ReadState = 'reading' | 'done' | 'failed';
 
@@ -133,7 +153,10 @@ const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null 
   return text(read === 'done' ? 'ui.runs.last-output-none' : 'ui.runs.last-output-reading');
 };
 
-/** Read-only `role="log"` of a running flow step's output that keeps the newest line in view while at the bottom. */
+/**
+ * Read-only `role="log"` of a flow step's output, equal lines in a row counted, that keeps the newest line in view while
+ * at the bottom, and for a running step says so once the reader scrolled up.
+ */
 export const LiveLogList = ({
   step,
   lines,
@@ -146,16 +169,17 @@ export const LiveLogList = ({
   read?: ReadState;
 }): ReactNode => {
   const listRef = useRef<HTMLDivElement | null>(null);
-  const followRef = useRef(true);
+  const [following, setFollowing] = useState(true);
   const lastId = lines.at(-1)?.id;
   const note = noteOf(read, ended, lines.length === 0);
 
-  useEffect(() => {
+  // Before the browser paints: the scroll event of the last lines would else find new ones below and stop following.
+  useLayoutEffect(() => {
     const el = listRef.current;
-    if (el !== null && followRef.current && typeof el.scrollTo === 'function') {
+    if (el !== null && following && typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight });
     }
-  }, [lastId]);
+  }, [lastId, following]);
 
   return (
     <Section title={text(ended ? 'ui.runs.last-output-title' : 'ui.runs.live-log-title', { step })}>
@@ -167,16 +191,20 @@ export const LiveLogList = ({
         aria-label={text(ended ? 'ui.runs.last-output-label' : 'ui.runs.live-log-label', { step })}
         onScroll={(event) => {
           const el = event.currentTarget;
-          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX;
+          setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX);
         }}
       >
-        {lines.map((line) => (
-          <div key={line.id} className="live-log-line">
-            {line.text}
-          </div>
+        {countedRuns(lines).map((line) => (
+          <Line key={line.id} line={line} />
         ))}
         {note !== null && <div className="live-log-empty">{note}</div>}
       </div>
+      {/* Always there while the step runs, so saying it moves nothing. */}
+      {!ended && (
+        <p className="live-log-note" role="status">
+          {following ? '' : text('ui.runs.live-log-stopped')}
+        </p>
+      )}
     </Section>
   );
 };
@@ -220,5 +248,5 @@ export const LiveLog = ({
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList step={activeStep} lines={state.lines} ended={ended} read={read} />;
+  return <LiveLogList key={activeStep} step={activeStep} lines={state.lines} ended={ended} read={read} />;
 };

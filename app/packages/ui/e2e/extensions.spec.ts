@@ -5,10 +5,12 @@ import {
   type Answers,
   viewWith,
   machine,
+  dashboards,
   accessibleInBoth,
   inBothSchemes,
   tasksView,
   postsOf,
+  fitsEverywhere,
   fitsPhone,
 } from './fixtures.ts';
 import { extensionFixture, extensions, stats } from './view-fixtures.ts';
@@ -203,17 +205,18 @@ const withLogin = async (
   const listed = extensionFixture('ext-list.json');
   if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
   const login = { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply };
+  const reread = { name: 'reread', description: 'Read the accounts again.', view: 'accounts' };
   await viewWith(
     page,
     {
       ...extensions,
       ...runs.answers,
-      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login] }, ...listed.slice(1)]],
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [login, reread] }, ...listed.slice(1)]],
     },
     '/x/cswap/accounts',
   );
   await page.getByRole('main').getByRole('button', { name: 'login' }).click();
-  const ask = page.getByRole('main').getByRole('group', { name: 'Confirm the action login' });
+  const ask = page.getByRole('complementary', { name: 'Confirm the action login' });
   return { ask, lines: ask.getByRole('log', { name: 'Lines of login' }) };
 };
 
@@ -254,7 +257,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await expect(toolbar.getByRole('button')).toHaveText(['reread']);
   await accessibleInBoth(page);
   await toolbar.getByRole('button', { name: 'reread' }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('complementary', { name: 'reread of the extension pulse' });
   await expect(dialog).toContainText('cedarloom ext run pulse reread --confirm --json');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
@@ -314,6 +317,7 @@ test('extension views: one Extensions group links the approved views, each kind 
   ]);
   await expect(main.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', 'Yes', '62%', '41%', 'uses global']);
   await inBothSchemes(page, 'extension-table');
+  await fitsEverywhere(page);
 
   await nav.getByRole('link', { name: 'usage cswap' }).click();
   await expect(main).toBeFocused();
@@ -334,6 +338,7 @@ test('extension views: one Extensions group links the approved views, each kind 
   await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
   await expect(main).toContainText('Account 1');
   await inBothSchemes(page, 'extension-chart');
+  await fitsEverywhere(page);
 });
 
 test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
@@ -370,7 +375,7 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
   await inBothSchemes(page, 'extension-cards');
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
-  const dialog = page.getByRole('dialog', { name: 'open-board of the extension tidy' });
+  const dialog = page.getByRole('complementary', { name: 'open-board of the extension tidy' });
   await expect(dialog).toContainText('cedarloom ext run tidy open-board --confirm --json');
   // Do not ask again sends the grant with the confirmation; nothing is granted before that Run.
   await dialog.getByRole('checkbox', { name: 'Do not ask again for this action' }).check();
@@ -400,7 +405,7 @@ test('extension cards: a granted card action runs on a click without its dialog,
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
   const toast = page.getByRole('status').filter({ hasText: '"opened": true' });
   await expect(toast).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'open-board of the extension tidy' })).toHaveCount(0);
   await toast.getByRole('button', { name: 'Close' }).click();
   await expect(toast).toHaveCount(0);
   await main.getByRole('button', { name: 'sweep' }).click();
@@ -447,7 +452,7 @@ test('extension action asks first: Run sends the confirmed action, Cancel sends 
     },
     '/x/cswap/accounts',
   );
-  const actions = page.getByRole('main').getByRole('group', { name: 'Confirm the action switch-next' });
+  const actions = page.getByRole('complementary', { name: 'Confirm the action switch-next' });
   await page.getByRole('button', { name: 'switch-next' }).click();
   await expect(actions).toBeVisible();
   await expect(actions).toContainText('cedarloom ext run cswap switch-next --confirm --json');
@@ -472,21 +477,20 @@ test('extension row action asks first: each row runs it for its own key, with th
   // The view's own actions section shows none of them: each sits on its row.
   await expect(main.getByRole('heading', { name: 'Actions' })).toHaveCount(0);
   await main.getByRole('button', { name: 'use for 2' }).click();
-  const use = main.getByRole('group', { name: 'Confirm the action use for 2' });
+  const use = page.getByRole('complementary', { name: 'Confirm the action use for 2' });
   await expect(use).toContainText(`cedarloom ext run cswap use --row '"2"' --confirm --json`);
   await use.getByRole('button', { name: 'Cancel' }).click();
   expect(sent).toEqual([]);
+  // One question stands in the column at a time, and each row asks for its own key after the rows changed places.
+  await main.getByRole('button', { name: 'use for 2' }).click();
+  await use.getByRole('button', { name: 'Run' }).click();
+  await expect(main.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('2');
   await main.getByRole('button', { name: 'set-limit for 3' }).click();
-  const limit = main.getByRole('group', { name: 'Confirm the action set-limit for 3' });
+  const limit = page.getByRole('complementary', { name: 'Confirm the action set-limit for 3' });
   await expect(limit.getByRole('button', { name: 'Run' })).toBeDisabled();
   await limit.getByRole('spinbutton', { name: 'set-limit' }).fill('80');
   await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --confirm --json`);
   await inBothSchemes(page, 'extension-row-action');
-  // Another row's action reads the view again in another order; the open confirmation stays with account 3.
-  await main.getByRole('button', { name: 'use for 2' }).click();
-  await main.getByRole('group', { name: 'Confirm the action use for 2' }).getByRole('button', { name: 'Run' }).click();
-  await expect(main.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('2');
-  await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --confirm --json`);
   await limit.getByRole('button', { name: 'Run' }).click();
   await expect(main.locator(':focus')).toContainText('"limit": 80');
   expect(sent).toEqual([
@@ -512,7 +516,7 @@ test('extension action input: a schema with a required key beside its key patter
   );
   const main = page.getByRole('main');
   await main.getByRole('button', { name: 'tag' }).click();
-  const ask = main.getByRole('group', { name: 'Confirm the action tag' });
+  const ask = page.getByRole('complementary', { name: 'Confirm the action tag' });
   await expect(ask.getByRole('textbox')).toHaveCount(0);
   await expect(ask).toContainText("cedarloom ext run cswap tag --input '<value as JSON>' --confirm --json");
   await expect(ask.getByRole('button', { name: 'Run' })).toBeDisabled();
@@ -527,13 +531,19 @@ test('extension long-running action: its confirmation lists its lines and links,
   // The lines' area is there before Run, so what arrives moves nothing above it.
   await expect(lines).toBeVisible();
   await expect(lines.getByRole('link')).toHaveCount(0);
-  // Where the lines and the buttons sit in the confirmation, and the lines' size, in whole pixels: the output taking the
-  // focus may scroll the page.
+  // Where the lines sit in the confirmation and the button in the column, and the lines' size, in whole pixels: the
+  // output taking the focus may scroll the column's body.
   const cancel = ask.getByRole('button', { name: 'Cancel' });
   const placed = async (): Promise<number[]> => {
-    const [box, area, button] = [await ask.boundingBox(), await lines.boundingBox(), await cancel.boundingBox()];
-    const boxTop = box?.y ?? Number.NaN;
-    return [area?.y, area?.height, button?.y].map((y, n) => Math.round((y ?? Number.NaN) - (n === 1 ? 0 : boxTop)));
+    const confirmation = ask.getByRole('group', { name: 'Confirm the action login' });
+    const [box, area, button] = [
+      await confirmation.boundingBox(),
+      await lines.boundingBox(),
+      await cancel.boundingBox(),
+    ];
+    return [(area?.y ?? Number.NaN) - (box?.y ?? Number.NaN), area?.height, button?.y].map((value) =>
+      Math.round(value ?? Number.NaN),
+    );
   };
   const before = await placed();
   await ask.getByRole('button', { name: 'Run' }).click();
@@ -554,7 +564,7 @@ test('extension long-running action: its confirmation lists its lines and links,
   await expect(code).toBeHidden();
   await expect(lines).toBeFocused();
   runs.at({ run: runs.ids[0], lines: shown, asking: false, ended: true, output: '{\n  "account": 2\n}' });
-  await expect(page.getByRole('main').locator(':focus')).toContainText('"account": 2');
+  await expect(ask.locator(':focus')).toContainText('"account": 2');
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   expect(await placed()).toEqual(before);
   expect(sent).toEqual([
@@ -593,14 +603,18 @@ test('extension long-running action: a secret reply is typed masked, offers no s
   ]);
 });
 
-test('extension long-running action: Stop stops its run, and leaving the page stops the run it left', async ({
+test('extension long-running action: Stop stops its run, another action leaves it going, and leaving the page stops the run it left', async ({
   page,
 }) => {
   const { sent, runs, ask } = await runLogin(page);
+  await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // The column holds one question: that of a run under way stays, and takes the focus.
+  await page.getByRole('main').getByRole('button', { name: 'reread' }).click();
+  await expect(page.getByRole('complementary', { name: 'Confirm the action reread' })).toHaveCount(0);
+  await expect(ask.locator(':focus')).toHaveCount(1);
+  expect(sent).toHaveLength(1);
   await ask.getByRole('button', { name: 'Stop' }).click();
-  await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'cedarloom ext run cswap login --confirm --json',
-  );
+  await expect(ask.getByRole('alert')).toContainText('cedarloom ext run cswap login --confirm --json');
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   await ask.getByRole('button', { name: 'Run' }).click();
   await expect(ask.getByRole('button', { name: 'Stop' })).toBeVisible();
@@ -669,4 +683,26 @@ test('extension settings form: each setting by its schema, Save sends the value 
     ['/api/extensions/cswap/settings/threshold', { value: 85 }],
     ['/api/extensions/cswap/settings/account-thresholds', { value: { '2': 85, '4': 75 } }],
   ]);
+});
+
+test('an extension that fails says so in its place on Home, and the rest of the page stays', async ({ page }) => {
+  const failing = { code: 'extension.kind', params: { id: 'pulse', view: 'today', kind: 'map' } };
+  const two = slottedList.map((one) => Object.assign({}, one, { approved: true }));
+  await viewWith(
+    page,
+    {
+      ...dashboards,
+      ...slotAnswers,
+      'GET /api/extensions': () => [200, two],
+      'GET /api/extensions/pulse/views/today': () => [502, failing],
+      'GET /api/extensions/held/views/waiting': () => stats('Waiting', 2),
+    },
+    '/',
+  );
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toHaveCount(1);
+  await expect(main.getByRole('heading', { name: 'today' })).toBeVisible();
+  await expect(main.getByRole('list', { name: 'Key numbers' }).last()).toContainText('Waiting');
+  await accessibleInBoth(page);
+  await fitsPhone(page);
 });
