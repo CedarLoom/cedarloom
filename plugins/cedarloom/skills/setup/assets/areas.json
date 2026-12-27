@@ -23,7 +23,8 @@
     { "id": "tracker", "area": "tracker", "question": "Where do this repository's issues live?", "context": "The watcher reads its work there.", "from": "tracker/issues", "recommended": "github", "reason": "The default.",
       "options": { "github": "GitHub", "gitlab": "GitLab", "gitea": "Gitea", "forgejo": "Forgejo", "azure": "Azure DevOps", "linear": "Linear (experimental)", "jira": "Jira (experimental)" } },
     { "id": "jira.site", "area": "tracker", "when": { "tracker": ["jira"] }, "question": "Which Jira runs the project?", "context": "JIRA_URL names it; the sign-in differs.", "recommended": "cloud", "reason": "Most Jira sites are Cloud.",
-      "options": { "cloud": { "text": "*.atlassian.net, JIRA_EMAIL and JIRA_API_TOKEN" }, "datacenter": { "text": "your own host, JIRA_API_TOKEN as a Bearer token" } } },
+      "options": { "cloud": { "text": "*.atlassian.net, JIRA_EMAIL and an API token with scopes" }, "datacenter": { "text": "your own host, JIRA_API_TOKEN as a Bearer token" } } },
+    { "id": "jira.address", "area": "tracker", "when": { "jira.site": ["cloud"] }, "question": "What is the address of your Jira site?", "context": "The host your browser shows for Jira. Setup reads the site's cloud id there, without a login.", "recommended": "your-site.atlassian.net", "reason": "The usual form: put your site's name in." },
     { "id": "tracker.trusted", "area": "tracker", "when": { "tracker": ["linear", "jira"] }, "question": "Which tracker accounts may steer the watcher (trustedAuthors)?", "context": "The tracker reports no role for a commenter.", "recommended": "only you", "reason": "Each name added can direct workers." },
     { "id": "models", "area": "models", "question": "Which model grades do the roles take?", "context": "A grade maps to a model per agent.", "recommended": "default", "reason": "The defaults suit most repositories.",
       "options": { "default": { "text": "keep the shipped grades" }, "custom": { "text": "pick the build and review grades" } } },
@@ -53,6 +54,7 @@
     { "id": "tracker.cli.forgejo", "area": "tracker", "when": { "tracker": ["forgejo"] }, "missing": "tracker/cli/fj", "title": "fj", "decision": "Installing fj is your step.", "reason": "fj is not on PATH." },
     { "id": "tracker.cli.azure", "area": "tracker", "when": { "tracker": ["azure"] }, "missing": "tracker/cli/az", "title": "az", "decision": "Installing az is your step.", "reason": "az is not on PATH." },
     { "id": "linear.key", "area": "tracker", "when": { "tracker": ["linear"] }, "title": "Linear key", "decision": "LINEAR_API_KEY in your environment is your step.", "reason": "Setup never writes a secret." },
-    { "id": "jira.token", "area": "tracker", "when": { "tracker": ["jira"] }, "title": "Jira token", "decision": "JIRA_URL and JIRA_API_TOKEN, on Cloud JIRA_EMAIL too, in your environment are your steps.", "reason": "Setup never writes a secret." }
+    { "id": "jira.token.cloud", "area": "tracker", "when": { "jira.site": ["cloud"] }, "title": "Jira token", "decision": "An API token with the scopes read:jira-work, write:jira-work and read:jira-user, and JIRA_URL, JIRA_EMAIL and JIRA_API_TOKEN in your environment, are your steps: docs/providers/index.md#jira.", "reason": "Setup never writes a secret." },
+    { "id": "jira.token.datacenter", "area": "tracker", "when": { "jira.site": ["datacenter"] }, "title": "Jira token", "decision": "JIRA_URL and JIRA_API_TOKEN in your environment are your steps.", "reason": "Setup never writes a secret." }
   ]
 }
