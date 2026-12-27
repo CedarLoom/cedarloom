@@ -894,6 +894,43 @@ test('azure repository: a description over 4,000 characters is cut at a paragrap
   assert.deepEqual([calls.length - before, description], [1, 'x'.repeat(4000)]);
 }));
 
+test('azure repository: a failed comment with the rest of a description is repaired once, else the error names the created pull request', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  const alice = { id: 'a', uniqueName: 'alice@example.com' }, body = `${'a'.repeat(3000)}\n\n${'b'.repeat(2000)}\n\n<!-- cedarloom: agent -->`;
+  // A host that fails the first `failures` posts of a comment, and with `taken` keeps the comment all the same.
+  const create = (status: number, failures: number, taken: boolean) => {
+    const threads: unknown[] = [];
+    let description = '', opened = 0, posts = 0;
+    const { run } = makeFakeRun((req) => {
+      const ok = (answer: unknown) => respond({ status: 200, headers: {}, body: answer });
+      const path = new URL(req.url).pathname;
+      if (path.endsWith('/threads') && req.method === 'POST') {
+        const failed = ++posts <= failures;
+        if (!failed || taken) threads.push({ id: posts, status: 4, comments: [{ id: 1, content: req.body.comments[0].content, author: alice }] });
+        return failed ? respond({ status, headers: {}, body: 'failed' }) : ok({});
+      }
+      if (path.endsWith('/threads')) return ok({ value: threads });
+      if (path.endsWith('/pullrequests')) opened++;
+      if (req.body?.description) ({ description } = req.body);
+      return ok({ pullRequestId: 22, status: 'active', description, createdBy: alice, labels: [] });
+    });
+    const on = azureRepository(run), open = () => on.createPullRequest('acme/web/app', 'feat', 'main', 'T', body);
+    return { on, open, seen: () => ({ opened, comments: threads.length, whole: on.pullRequest('acme/web/app', 22).body === body }) };
+  };
+  const url = 'https://dev.azure.com/acme/web/_git/app/pullrequest/22', whole = { opened: 1, comments: 1, whole: true };
+  for (const taken of [false, true]) {
+    const { open, seen } = create(500, 1, taken);
+    assert.equal(open(), url);
+    assert.deepEqual(seen(), whole);
+  }
+  const down = create(503, 2, false);
+  assert.throws(down.open, (e: Error) => e.message.includes(url) && e.message.includes('HTTP 503'));
+  // Setting the description again, as the error says, brings the rest back.
+  down.on.editPullRequestBody('acme/web/app', 22, body);
+  assert.deepEqual(down.seen(), whole);
+  // The client asks nothing of a host that limits it, so the error comes without a wait.
+  assert.throws(create(429, 1, false).open, (e: Error) => e.message.includes(url) && e.message.includes('HTTP 429'));
+}));
+
 test('azure repository: a merge the host has queued is read again until it is done, and fails when it stays queued', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
   const merge = (queuedReads: number, now?: () => number) => {
     let sent = false, reads = 0;
