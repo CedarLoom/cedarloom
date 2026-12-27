@@ -532,6 +532,20 @@ test('a lost connection keeps the last list, says since when in the line under t
 
 const cut = (route: Route) => route.abort();
 
+test('without a connection a page opened anew says so in the line under the title alone', async ({ page }) => {
+  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
+  await expect(page.getByRole('link', { name: '#14' })).toBeVisible();
+  await page.route('**/api/**', cut);
+  await polled(page);
+  const alerts = page.getByRole('alert');
+  await expect(alerts).toHaveText(/^No connection since/);
+  await viewLink(page, 'Health').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Health');
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+  await expect(alerts).toHaveText(/^No connection since/);
+  await expect(page.getByText('The CedarLoom app does not answer')).toHaveCount(0);
+});
+
 test('the line under the title goes once the app answers again, and nothing moves', async ({ page }) => {
   await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/board?tab=queue');
   await expect(page.getByRole('link', { name: '#14' })).toBeVisible();

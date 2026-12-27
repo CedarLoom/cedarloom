@@ -165,13 +165,25 @@ export const dataOf = <T,>(answered: Answered<T>): T | null =>
     ? null
     : (answered.answer.data ?? null);
 
-/** The message of an answer that failed, else null. */
+/** The message of an answer that failed, else null; a view asks `useFailureOf`. */
 export const failureOf = <T,>(answered: Answered<T>): string | null => {
   if (answered === null) return null;
   if (answered === 'unreachable') return text('ui.unreachable');
   const answer = answered.refused ?? answered.answer;
   if (answer === 'unreachable') return text('ui.unreachable');
   return answer.response.ok && answer.data !== undefined ? null : refusalText(answer.error);
+};
+
+/**
+ * `failureOf` as a view shows it: while the connection is lost, which the line under the title says once, a read without an
+ * answer and data that stays add nothing.
+ */
+export const useFailureOf = (): ((answered: Answered<unknown>) => string | null) => {
+  const lost = useLost();
+  return (answered) => {
+    const quiet = answered === 'unreachable' || answered?.refused === 'unreachable' || dataOf(answered) !== null;
+    return lost && quiet ? null : failureOf(answered);
+  };
 };
 
 // In the place of the data, so views shown before or instead of it keep their state when the data arrives.
@@ -270,13 +282,12 @@ export const refusalOf = (answered: Answered<unknown>): Refusal | null => {
 };
 
 /**
- * The alert of an answer that failed, with what its refusal offers and Try again; nothing for another, nor over data that
- * stays while the connection is lost, which the line under the title says once.
+ * The alert of an answer that failed, with what its refusal offers and Try again; nothing for another, as `useFailureOf`
+ * says it.
  */
 export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
-  const stays = useLost() && dataOf(answered) !== null;
-  const message = failureOf(answered);
-  if (message === null || stays) return null;
+  const message = useFailureOf()(answered);
+  if (message === null) return null;
   return <Failed message={message} focus={focus} again={again} refusal={refusalOf(answered)} />;
 };
 
@@ -377,8 +388,9 @@ export const useKeptNote = <T,>(answered: Answered<T>): string | null => {
 /** Why the newest read of an answer failed and from when the data under it is; null where none failed. */
 export const useFailedNote = (): ((answered: Answered<unknown>) => string | null) => {
   const now = useNow();
+  const failureIn = useFailureOf();
   return (answered) => {
-    const failure = failureOf(answered);
+    const failure = failureIn(answered);
     if (answered === null || answered === 'unreachable') return failure;
     const { kept, arrived, refused } = answered;
     if (failure === null) return kept === null || kept.failure === null ? null : keptText(kept, now);

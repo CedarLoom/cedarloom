@@ -19,7 +19,7 @@ import { SuggestedTasks } from './bench-suggested.tsx';
 import { Choice } from './choice.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
-import { dataOf, failureOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
+import { dataOf, focusedInPlace, Shown, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -301,6 +301,7 @@ const PlanAndStart = ({ client, picks, missing, latest, setups }: Starting & { s
     missing === null && rested === now ? () => client.POST('/api/bench/plan', { body }) : null,
   );
   const planned = missing === null && rested === now ? dataOf(plan.answered) : null;
+  const failureIn = useFailureOf();
   const started = useStart(client, body, latest);
   return (
     <aside className="free-column bench-plan" aria-label={text('ui.bench.start.part', { part: 'plan' })}>
@@ -315,7 +316,7 @@ const PlanAndStart = ({ client, picks, missing, latest, setups }: Starting & { s
         plan={planned}
         note={
           (started.waits ? started.starting.data : undefined) ??
-          noteOf(planned, missing, rested === now ? failureOf(plan.answered) : null)
+          noteOf(planned, missing, rested === now ? failureIn(plan.answered) : null)
         }
         failed={started.starting.error}
       />

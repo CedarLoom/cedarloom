@@ -1,4 +1,5 @@
 import { answerId, type OwnerAnswer, type QuestionLetter } from '@cedarloom/core';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Api } from './api.ts';
 import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
@@ -92,6 +93,11 @@ export type Given = 'held' | 'sent' | 'kept';
 export const useSentAnswers = (client: Api) => {
   const { list, ...held } = useHeldAnswers(client);
   const { presses, note } = usePresses();
+  // A mutation, so the status line counts the answers on their way; not `useRequest`, which keeps the list it gives.
+  const { mutateAsync: post } = useMutation({
+    mutationFn: ({ answers, now }: { answers: OwnerAnswer[]; now: boolean }) => held.give(answers, now),
+    networkMode: 'always',
+  });
   const sentOf = (ask: Ask): Sent | undefined => {
     const press = presses.get(ask.key);
     const sent = press === undefined ? undefined : sentBy(list, press);
@@ -102,10 +108,7 @@ export const useSentAnswers = (client: Api) => {
     const answer = choice === 'approve' || choice === 'reject' ? choice : 'answer';
     note(asks, { answer, state: 'giving', said: '' });
     try {
-      const after = await held.give(
-        asks.flatMap((ask) => answerOf(ask, choice) ?? []),
-        now,
-      );
+      const after = await post({ answers: asks.flatMap((ask) => answerOf(ask, choice) ?? []), now });
       note(asks, { answer, state: 'there', said: '' });
       const states = new Set(asks.map((ask) => sentIn(after, ask)?.state));
       if (states.has('failed')) return null;

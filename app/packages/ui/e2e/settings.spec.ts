@@ -17,6 +17,7 @@ import {
   recordedRead,
   sidePane,
   unmoved,
+  viewLink,
 } from './fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -471,6 +472,54 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await expect(input).toHaveValue('30');
   await accessible(page);
   expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+});
+
+test('settings: a field left for another page says there that it is saved, and Undo works there unless the value changed since', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  const held = settingsRead.values.user;
+  let user: object = held;
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  // The save ends only once the page is left.
+  let left = Promise.withResolvers<void>();
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': read,
+      'POST /api/settings': async (request) => {
+        const { value }: { value: number | null } = request.postDataJSON();
+        sent.push(value);
+        if (value !== null) await left.promise;
+        user = value === null ? held : { ...held, daysKept: value };
+        return read();
+      },
+    },
+    '/settings',
+  );
+  const input = page.getByLabel('daysKept', { exact: true }).last();
+  const undo = page.getByRole('button', { name: 'Undo: daysKept' });
+  const said = page.locator('.page-said').getByRole('status');
+  const leaveWith = async (days: string): Promise<void> => {
+    left = Promise.withResolvers();
+    await input.fill(days);
+    await viewLink(page, 'Projects').click();
+    await expect(input).toHaveCount(0);
+    left.resolve();
+    await expect(said).toHaveText('Saved daysKept in the user config. It holds from now on.');
+  };
+  await leaveWith('30');
+  await undo.click();
+  await expect(said).toHaveText('daysKept is as it was before.');
+  await expect(said).toBeFocused();
+  await expect(undo).toHaveCount(0);
+  await viewLink(page, 'Settings').click();
+  await expect(said).toHaveCount(0);
+  await leaveWith('40');
+  user = { ...held, daysKept: 5 };
+  await undo.click();
+  await expect(page.locator('.page-said').getByRole('alert')).toHaveText('No Undo: daysKept changed since, to 5.');
+  expect(sent).toEqual([30, null, 40]);
 });
 
 test('settings: a value changed outside shows, a field with an unsaved draft keeps it, and Undo says why not', async ({

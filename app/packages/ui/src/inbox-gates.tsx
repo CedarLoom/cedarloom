@@ -8,7 +8,7 @@ import { pageOf } from './github-page.ts';
 import { useLost } from './frame.tsx';
 import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
 import { Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, failureOf, focusedInPlace, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Failed, focusedInPlace, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { gateTask, isCritical, type OpenGate, openGates } from './open-gates.ts';
@@ -224,7 +224,7 @@ export const InboxGates = ({
   keep: (repo: string | null) => boolean;
   templateId?: string;
 }): ReactNode => {
-  const failure = failureOf(answered);
+  const failure = useFailureOf()(answered);
   const data = dataOf(answered);
   const [seen, setSeen] = useState(data);
   if (data !== null && data !== seen) setSeen(data);

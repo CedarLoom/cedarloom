@@ -19,17 +19,17 @@ import { CloneContext } from './config-clone.ts';
 import { Question } from './question.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
-import { focused } from './load.tsx';
+import { focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
-import { useRequest } from './request.ts';
-import { RefusedLine, SavedLine, useLastChange } from './said.tsx';
+import { errorText, useRequest } from './request.ts';
+import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { type Back, matches } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
-import { Ask, holdsFrom, saveSetting, useFocusBack, useSettingChange } from './setting-change.tsx';
+import { Ask, holdsFrom, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 type Findings = FeatureSwitched['findings'];
 // What the scope holds of a switch, null for nothing, undefined where the page cannot tell.
@@ -41,15 +41,101 @@ type Made = { findings: Findings; focus: boolean; undone: boolean; before: Held;
 // The last change made and its count, to refocus on repeat changes.
 type Changed = Made & { count: number };
 
-// The last change made of the switch `key`, whether it is the page's last one, and `made`, which says one is.
-const useMade = (key: string) => {
+// A switch: the feature or the part of one it is, what the lines about it call it, and `words`, which say that it is on or off.
+interface Switched {
+  client: Api;
+  feature: string;
+  part?: string;
+  settingKey: string;
+  effects: FeatureRow['effects'];
+  scope: ConfigScope;
+  name: string;
+  words: (on: boolean) => string;
+}
+
+const switchedBy = (
+  client: Api,
+  { feature, key, effects }: FeatureRow & { key: string },
+  scope: ConfigScope,
+): Switched => ({
+  client,
+  feature,
+  settingKey: key,
+  effects,
+  scope,
+  name: feature,
+  words: (on) => text('ui.feature.on', { feature, on: String(on) }),
+});
+
+// How a switch gets what its scope held before: on or off, or, with null, out of the scope.
+const useSwitchWrite = ({ client, feature, part, settingKey, scope }: Switched) => {
+  const queries = useQueryClient();
+  const clone = use(CloneContext);
+  const run = useFeatureSwitch(client);
+  const path = settingKey.split('.');
+  const write = async (value: boolean | null): Promise<{ refused: string | null; findings: Findings }> =>
+    value === null
+      ? { refused: await saveSetting(client, queries, { path, scope, value, feature: true }, clone), findings: [] }
+      : { refused: null, findings: (await run(feature, scope, value, part)).findings };
+  return {
+    write,
+    // As an Undo on another page, which no longer follows the switch.
+    writeOver: (value: boolean | null, over: boolean | null): Promise<string | null> =>
+      whileHeld(client, { path, scope, clone }, over, async () => (await write(value)).refused),
+  };
+};
+
+// Whether Undo of a switch to what its scope held before asks first, as that change by hand does.
+const undoAsks = (before: boolean | null, effects: FeatureRow['effects']): boolean =>
+  before === null || (!before && needsSecurityConfirm({ effects }, false));
+
+// The change of a switch as the next page says it, null for one that took another back.
+const carriedOf = (
+  { settingKey, effects, scope, name, words }: Switched,
+  { undone, before, after = null, findings }: Made,
+  { writeOver }: ReturnType<typeof useSwitchWrite>,
+): Carried | null => {
+  if (undone) return null;
+  const path = settingKey.split('.');
+  const said = after === null ? text('ui.settings.saved', { key: settingKey, scope, removed: 'true' }) : words(after);
+  return {
+    name,
+    words: `${said} ${holdsFrom(path)}`,
+    findings,
+    undo:
+      before === undefined
+        ? null
+        : {
+            run: () => writeOver(before, after),
+            ask:
+              undoAsks(before, effects) && effects.length > 0
+                ? (send, cancel) => (
+                    <Ask field={{ path, effects }} scope={scope} value={before} send={send} cancel={cancel} />
+                  )
+                : null,
+          },
+  };
+};
+
+// The last change made of a switch, whether it is the page's last one, `made`, which says one is, and `failed`, which says
+// why one was not. A page that is left hands either to the next.
+const useMade = (switched: Switched) => {
   const { isLast, mark } = useLastChange();
   const [changed, setChanged] = useState<Changed | null>(null);
+  const write = useSwitchWrite(switched);
+  const carry = useCarry(changed !== null && isLast ? carriedOf(switched, changed, write) : null);
   const made = (one: Made): void => {
-    mark({ path: key.split('.') });
+    mark({ path: switched.settingKey.split('.') });
+    const next = carriedOf(switched, one, write);
+    if (next !== null) carry(next);
     setChanged((now) => ({ ...one, count: (now?.count ?? 0) + 1 }));
   };
-  return { isLast, changed, made };
+  const failed = (error: unknown): never => {
+    const why = error instanceof Error ? errorText(error) : refusalText(undefined);
+    carry({ name: switched.name, words: `${switched.name}: ${why}`, failed: true, undo: null });
+    throw error;
+  };
+  return { isLast, changed, made, failed };
 };
 
 // The question, in the side column, before turning off a feature marked as affecting security.
@@ -149,12 +235,7 @@ const RowInfo = ({
 
 // A switch and the last change made of it.
 interface SwitchChange {
-  client: Api;
-  feature: string;
-  part?: string;
-  settingKey: string;
-  effects: FeatureRow['effects'];
-  scope: ConfigScope;
+  switched: Switched;
   changed: Changed | null;
   isLast: boolean;
   /** What the scope holds of the switch now. */
@@ -175,30 +256,23 @@ const undoOf = (changed: Changed | null, held: Held) => {
 
 // Takes the last change of a switch back: writes what the scope held before, or removes the switch where it held none. Asks
 // first as that change by hand does; Undo shows only while the change is the page's last one.
-const useSwitchBack = (
-  { client, feature, part, settingKey, effects, scope, changed, isLast, held }: SwitchChange,
-  made: (change: Made) => void,
-) => {
-  const queries = useQueryClient();
-  const clone = use(CloneContext);
-  const run = useFeatureSwitch(client);
+const useSwitchBack = ({ switched, changed, isLast, held }: SwitchChange, made: (change: Made) => void) => {
+  const { settingKey, effects, scope, name } = switched;
+  const { write } = useSwitchWrite(switched);
   const { before, moved } = undoOf(changed, held);
-  const asks = before === null || (before === false && needsSecurityConfirm({ effects }, false));
+  const asks = before !== undefined && undoAsks(before, effects);
   const field = {
     path: settingKey.split('.'),
     effects: asks ? effects : [],
     value: before ?? undefined,
     hidden: false,
+    name,
   };
   const change = useSettingChange(
     field,
     async (value) => {
-      const failed =
-        value === null
-          ? await saveSetting(client, queries, { path: field.path, scope, value, feature: true }, clone)
-          : null;
-      if (failed !== null) return failed;
-      const { findings } = value === null ? { findings: [] } : await run(feature, scope, value === true, part);
+      const { refused, findings } = await write(typeof value === 'boolean' ? value : null);
+      if (refused !== null) return refused;
       made({ findings, focus: true, undone: true, before: undefined });
       return null;
     },
@@ -272,12 +346,13 @@ interface ToggleProps {
   scope: ConfigScope;
   held: Held;
   made: (change: Made) => void;
+  failed: (error: unknown) => never;
 }
-const useRowToggle = ({ client, row, scope, held, made }: ToggleProps) => {
+const useRowToggle = ({ client, row, scope, held, made, failed }: ToggleProps) => {
   const [confirming, setConfirming] = useState(false);
   const run = useFeatureSwitch(client);
   const switching = useRequest(async ({ on, confirmed }: { on: boolean; confirmed: boolean }) => {
-    const { findings } = await run(row.feature, scope, on);
+    const { findings } = await run(row.feature, scope, on).catch(failed);
     made({ findings, focus: confirmed, undone: false, before: held, after: on });
   });
   const keepFocus = useFocusBack(confirming || switching.sending);
@@ -312,15 +387,24 @@ type Part = FeatureRow['parts'][number];
 
 // The switch of a part, and its change.
 const usePartSwitch = ({ client, feature, part, scope, heldOf }: Omit<PartProps, 'states'>) => {
-  const { isLast, changed, made } = useMade(part.key);
+  const switched: Switched = {
+    client,
+    feature,
+    part: part.key,
+    settingKey: part.key,
+    effects: [],
+    scope,
+    name: part.key,
+    words: (on) => text('ui.feature.part-on', { key: part.key, on: String(on) }),
+  };
+  const { isLast, changed, made, failed } = useMade(switched);
   const run = useFeatureSwitch(client);
   const held = heldOf(part);
   const switching = useRequest(async () => {
-    const { findings } = await run(feature, scope, !part.on, part.key);
+    const { findings } = await run(feature, scope, !part.on, part.key).catch(failed);
     made({ findings, focus: false, undone: false, before: held, after: !part.on });
   });
-  const change = { client, feature, part: part.key, settingKey: part.key, effects: [], scope, changed, isLast, held };
-  const back = useSwitchBack(change, (undone) => {
+  const back = useSwitchBack({ switched, changed, isLast, held }, (undone) => {
     switching.reset();
     made(undone);
   });
@@ -390,6 +474,7 @@ const FeatureReset = ({
   row: { feature, effects },
   settingKey,
   scope,
+  held,
   back,
   made,
 }: {
@@ -397,16 +482,20 @@ const FeatureReset = ({
   row: FeatureRow;
   settingKey: string;
   scope: ConfigScope;
+  held: Held;
   back: Back;
   /** Runs once the switch is removed, as the link goes with it. */
   made: () => void;
 }): ReactNode => {
   const queries = useQueryClient();
   const clone = use(CloneContext);
-  const field = { path: settingKey.split('.'), effects, value: undefined, hidden: false };
+  const field = { path: settingKey.split('.'), scope, effects, value: held ?? undefined, hidden: held === undefined };
   const { saving, asked, cancelled, start, confirm, cancel } = useSettingChange(
     field,
-    (value) => saveSetting(client, queries, { path: field.path, scope, value, feature: true }, clone),
+    (value, over) =>
+      whileHeld(client, { path: field.path, scope, clone }, over, () =>
+        saveSetting(client, queries, { path: field.path, scope, value, feature: true }, clone),
+      ),
     made,
   );
   return (
@@ -480,10 +569,11 @@ type SwitchedProps = Omit<ItemProps, 'row'> & { row: FeatureRow & { key: string 
 
 // The row of a feature that switches itself: its switch, the link back and the outcome of the last change.
 const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedProps): ReactNode => {
-  const { feature, key, effects, on } = row;
-  const { isLast, changed, made } = useMade(key);
+  const { feature, key, on } = row;
+  const switched = switchedBy(client, row, scope);
+  const { isLast, changed, made, failed } = useMade(switched);
   const held = heldOf(row);
-  const toggling = useRowToggle({ client, row, scope, held, made });
+  const toggling = useRowToggle({ client, row, scope, held, made, failed });
   const { toggle, confirming, sending, error, confirm, cancel } = toggling;
   // A change by the link back or Undo also ends an older refusal of the switch.
   const other = (one: Made): void => {
@@ -491,7 +581,7 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
     last.reset();
     made(one);
   };
-  const last = useSwitchBack({ client, feature, settingKey: key, effects, scope, changed, isLast, held }, (undone) => {
+  const last = useSwitchBack({ switched, changed, isLast, held }, (undone) => {
     toggling.reset();
     made(undone);
   });
@@ -508,6 +598,7 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
       row={row}
       settingKey={key}
       scope={scope}
+      held={held}
       back={back}
       made={() => other({ findings: [], focus: true, undone: false, before: held, after: null })}
     />
@@ -524,7 +615,7 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
       />
       {on && confirming && <SecurityConfirm {...{ feature, scope, sending, confirm, cancel }} configKey={key} />}
       <SwitchResult name={feature} error={error} busy={busy} changed={changed} isLast={isLast} back={last}>
-        {text('ui.feature.on', { feature, on: String(on) })}
+        {switched.words(on)}
       </SwitchResult>
     </>
   );
