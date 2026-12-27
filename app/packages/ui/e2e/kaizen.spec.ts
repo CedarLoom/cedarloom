@@ -306,6 +306,8 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T12:00:00.000Z') });
+  // Wide enough for every column.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await viewWith(page, kaizenAnswers, '/kaizen?tab=mishaps');
   await expect(page).toHaveURL(new URL('/kaizen?tab=mishaps', target.url).href);
   const panel = page.getByRole('main');
@@ -367,11 +369,13 @@ test('choices view: newest first with level and risk, kept by risk and level, an
     /merge.*cedarloom\.json.*acme\/site#7.*Critical.*autonomy full.*CommentMark seen/,
     /go on by the usual rules.*tests red.*acme\/app#89.*High.*autonomy high.*noneMark seen/,
   ]);
+  await inBothSchemes(page, 'choices');
+  // Wide enough for every column.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/pull/46#issuecomment-3301',
   );
-  await inBothSchemes(page, 'choices');
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Critical');
   await expect(rows).toHaveText([/acme\/site#7/]);
   await expect(page).toHaveURL(/[?&]risk=critical/);

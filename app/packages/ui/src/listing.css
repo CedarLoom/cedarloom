@@ -63,7 +63,7 @@ tr[data-row]:has([data-opens]):hover {
   container-type: inline-size;
 }
 
-@container (max-width: 58rem) {
+@container (max-width: 66rem) {
   .listing [data-wide] {
     display: none;
   }
