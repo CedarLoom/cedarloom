@@ -144,7 +144,9 @@ it('live-log route: streams advancing log chunks from the last offset and stops 
   let showCalls = 0;
   let logCalls = 0;
   const offsets: string[] = [];
+  const commands: string[] = [];
   const open = await listeningFast(async (_cmd, args) => {
+    commands.push(args[1] ?? '');
     if (args[0] === 'run' && args[1] === 'show') {
       showCalls += 1;
       return showCalls < 3
@@ -166,7 +168,9 @@ it('live-log route: streams advancing log chunks from the last offset and stops 
 
   expect(response.statusCode).toBe(200);
   expect(response.headers['content-type']).toBe('text/event-stream');
-  expect(offsets).toEqual(['0', '9', '18']);
+  expect(offsets).toEqual(['0', '9', '18', '18', '18']);
+  // A read with new output is followed by the next read, not by a state read.
+  expect(commands).toEqual(['show', 'log', 'log', 'log', 'show', 'log', 'show', 'log']);
   expect(body).toBe(
     ': open\n\n' +
       'event: log\ndata: {"step":"build","text":"line one\\n","next":9}\n\n' +
@@ -190,6 +194,8 @@ it('live-log route: does not replay on non-worker steps and resets offset when a
     fail(2, '--from 9 is past the end of the output\n'),
     ok({ runId: 'run-2', step: 'review', text: 'reviewing\n', next: 10 }),
     ok({ runId: 'run-2', step: 'review', text: '', next: 10 }),
+    ok({ runId: 'run-2', step: 'review', text: '', next: 10 }),
+    ok({ runId: 'run-2', step: 'review', text: '', next: 10 }),
   ];
   const offsets: string[] = [];
   const open = await listeningFast(async (_cmd, args) => {
@@ -204,7 +210,7 @@ it('live-log route: does not replay on non-worker steps and resets offset when a
   const response = await open('run-2');
   const body = await readAll(response);
 
-  expect(offsets).toEqual(['0', '9', '9', '0', '10']);
+  expect(offsets).toEqual(['0', '9', '9', '0', '10', '10', '10']);
   expect(body).toBe(
     ': open\n\n' +
       'event: log\ndata: {"step":"build","text":"building\\n","next":9}\n\n' +
