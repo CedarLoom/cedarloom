@@ -199,8 +199,8 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
   - `branch moved`: its pull request's branch got new commits or went away while it ran, so it ended its review or its push was refused;
   - `gate floor`: its reason says the gate found the change's risk above the step's (`below the floor`);
   - `merge queue`: the merge queue refused its push;
-  - `fixed elsewhere`: its reason says the fix is in another pull request;
   - `conflict`: a conflict worker failed, or its reason names a merge conflict or a conflict with another branch;
+  - `fixed elsewhere`: its reason says the fix is in another pull request;
   - `checks red`: it failed with a reason that names red or failing checks;
   - `other`: it failed for another reason, or ended without a pull request;
   - `refused`: its agent refused the work;

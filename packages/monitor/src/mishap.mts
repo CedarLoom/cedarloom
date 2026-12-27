@@ -21,8 +21,9 @@ const DAY = 86_400_000;
 const HELP = `node mishap.mts detect
   Records causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
   three failed ends in a row of one agent and model, one CI job red on three pull requests of a repository within 7 days
-  (picture changes apart, the summary job check not beside others), the held starts no reason class covers, per day once it is over, and one per day for each warned or failed check of
-  cedarloom health that names no repository. Each run reads what happened since the last one.
+  (picture changes apart, the summary job check not beside others), the held starts no reason class covers, per day once
+  it is over, and one per day for each warned or failed check of cedarloom health that names no repository. Each run reads
+  what happened since the last one.
   The watcher runs it daily. It records through the kaizen skill's mishap.mts add, with --date and --once.`;
 
 // A cause a detector found: when it happened, and what the log records of it.
@@ -77,7 +78,8 @@ const failedEnds = (events: Event[]) => failedRows(events).map((row) => {
 // other follow-up of that pull request found red otherwise, counts apart.
 const JOBS = /, (?![^(]*\))/;
 function redJobs(log: string): Found[] {
-  type Red = { at: string; pictures: boolean; broken: boolean };
+  // pictures: when a follow-up's line first named the job so, which may be days after a hold's line named it red.
+  type Red = { at: string; pictures?: string; broken: boolean };
   const first = new Map<string, { repo: string; job: string; prs: Map<number, Red> }>();
   for (const line of log.split('\n')) {
     const { at = '', key = '', said = '' } = parsed(line) ?? {};
@@ -90,8 +92,8 @@ function redJobs(log: string): Found[] {
     for (const job of jobs.length > 1 ? jobs.filter((j) => j !== SUMMARY_JOB) : jobs) {
       const k = `${repo.toLowerCase()}\0${job}`;
       const { prs } = first.get(k) ?? first.set(k, { repo, job, prs: new Map() }).get(k)!;
-      const seen = prs.get(Number(n)) ?? prs.set(Number(n), { at, pictures: false, broken: false }).get(Number(n))!;
-      if (pictures.includes(job)) seen.pictures = true;
+      const seen = prs.get(Number(n)) ?? prs.set(Number(n), { at, broken: false }).get(Number(n))!;
+      if (pictures.includes(job)) seen.pictures ??= at;
       else if (said.includes(' started: ')) seen.broken = true;
     }
   }
@@ -99,8 +101,11 @@ function redJobs(log: string): Found[] {
   for (const { repo, job, prs } of first.values()) {
     for (const [cause, apart] of [[RED_JOB, false], [RED_PICTURES, true]] as const) {
       let row: [number, string][] = [];
-      const own = [...prs].filter(([, r]) => (r.pictures && !r.broken) === apart).sort(([, a], [, b]) => a.at.localeCompare(b.at));
-      for (const [n, { at }] of own) {
+      const own = [...prs].flatMap(([n, r]): [number, string][] => {
+        const pictures = r.broken ? undefined : r.pictures;
+        return (pictures !== undefined) === apart ? [[n, pictures ?? r.at]] : [];
+      }).sort(([, a], [, b]) => a.localeCompare(b));
+      for (const [n, at] of own) {
         row = [...row.filter(([, t]) => Date.parse(at) - Date.parse(t) <= 7 * DAY), [n, at]];
         if (row.length < 3) continue;
         out.push(found(at, cause, repo, `${job} red on ${row.map(([p]) => `#${p}`).join(', ')}`));

@@ -38,9 +38,9 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
     '2026-11-06T09:00:00.000Z info o/r#8: not picked: the repository is in work mode watch',
     '2026-11-06T09:30:00.000Z info o/r#9: held: a reason nobody knows',
     '2026-11-09T10:00:00.000Z info o/r#3: follow-up 1 started: CI red: check, test (ubuntu, 22)',
-    // The hold before the follow-up names no pictures; the follow-up's own line does.
+    // The hold the day before the follow-up names no pictures; the follow-up's own line does, and its day counts.
     ...[4, 5, 6].flatMap((n) => [
-      `2026-11-10T1${n}:00:00.000Z info o/r#${n}: follow-up held: worker cap, waits with CI red: app-e2e (1), check`,
+      `2026-11-09T1${n}:00:00.000Z info o/r#${n}: follow-up held: worker cap, waits with CI red: app-e2e (1), check`,
       `2026-11-10T1${n}:30:00.000Z info o/r#${n}: follow-up 1 started: CI red: app-e2e (1), check; pictures only: app-e2e (1)`,
     ]),
     '2026-11-10T20:00:00.000Z info queue o/x#1: held: o/x is not watched and not in providers.issueMap',
