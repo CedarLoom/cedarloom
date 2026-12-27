@@ -445,14 +445,8 @@ const AgentAccounts = ({
   );
 };
 
-/**
- * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
- * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) and when it is
- * full again, with a meter per quota bucket of its models, and the row actions of approved extensions; an account opens in the
- * side column with its lines and its other actions. Then the `accounts.section` slot.
- */
-export const Accounts = ({ client }: { client: Api }): ReactNode => {
-  const accounts = useAccounts(client);
+// What the side column holds: the opened account, and above it the page's one question, an action on an account to confirm.
+const useSideColumn = (client: Api) => {
   const [opened, setOpened] = useState<string | null>(null);
   const [asked, setAsked] = useState<{ account: Account; found: Found } | null>(null);
   const column = useColumn();
@@ -463,6 +457,29 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const show = (key: string | null): void => {
     if (column.leave()) setOpened(key);
   };
+  const question = asked && (
+    <ActionColumn
+      client={client}
+      id={asked.found.id}
+      refresh={ON_SCREEN}
+      action={asked.found.action}
+      row={asked.account.id}
+      initial={asked.found.action.role === 'set-limit' ? asked.account.lines.fiveHour : undefined}
+      column={column}
+    />
+  );
+  return { opened, show, ask, question };
+};
+
+/**
+ * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
+ * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) and when it is
+ * full again, with a meter per quota bucket of its models, and the row actions of approved extensions; an account opens in the
+ * side column with its lines and its other actions. Then the `accounts.section` slot.
+ */
+export const Accounts = ({ client }: { client: Api }): ReactNode => {
+  const accounts = useAccounts(client);
+  const { opened, show, ask, question } = useSideColumn(client);
   const thresholds = useAnswer(['thresholds'], () => client.GET('/api/thresholds'));
   const extensions = useAnswer(['extensions'], () => client.GET('/api/extensions'));
   const tables = ({ agents }: Report, near: number, listed: Listed) => {
@@ -506,17 +523,7 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
       </Shown>
       <ExtensionSlotSection client={client} slot="accounts.section" contexts={rowContexts(dataOf(accounts.answered))} />
       {/* Beside the account's own column, not in it, so Escape closes the question alone. */}
-      {asked && (
-        <ActionColumn
-          client={client}
-          id={asked.found.id}
-          refresh={ON_SCREEN}
-          action={asked.found.action}
-          row={asked.account.id}
-          initial={asked.found.action.role === 'set-limit' ? asked.account.lines.fiveHour : undefined}
-          column={column}
-        />
-      )}
+      {question}
     </Stack>
   );
 };
