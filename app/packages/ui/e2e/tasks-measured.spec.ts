@@ -232,6 +232,7 @@ const TASKS: Task[] = [
       await user.click(main(page).getByLabel('Search'));
       await user.type(main(page).getByLabel('Search'), 'retired station');
       await user.click(main(page).getByRole('button', { name: `${TIDE}#101`, exact: true }));
+      await user.click(page.getByRole('complementary').getByRole('button', { name: 'Open the task' }));
       await user.click(tab(page, 'Runs'));
       await user.see(main(page).getByText('The page size has no upper bound.'));
     },
