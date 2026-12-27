@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewWith, accessibleInBoth, expectTips, flow } from './fixtures.ts';
+import { target, viewWith, accessibleInBoth, expectTips, flow, fitsEverywhere } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -44,12 +44,14 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     '2026-12-03Build0Fix0Follow-up0Conflict0',
   ]);
   await panel.getByRole('img', { name: 'Jobs per day by kind' }).blur();
-  // The review bots, then the days with activity.
-  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
-  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveText([
-    '2026-12-02001000',
-    '2026-12-01010010',
-    '2026-11-30101000',
+  await expect(panel.locator('table:not(.chart-figures)').locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
+  // Each chart's sentence and, below it, its numbers.
+  await expect(panel).toContainText('Pull requests in this time: 1 opened, 1 merged.');
+  await expect(panel.getByRole('table', { name: 'Pull requests per day' }).locator('tbody tr')).toHaveText([
+    '2026-11-3010',
+    '2026-12-0101',
+    '2026-12-0200',
+    '2026-12-0300',
   ]);
   await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
@@ -102,8 +104,30 @@ test('the Metrics view shows where task time went when waits are present', async
     'href',
     'https://github.com/acme/site/pull/9',
   );
-  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['acme/site#97.8 h1.5 h5 h0.8 h0.5 h']);
+  await expect(panel.locator('table:not(.chart-figures)').nth(1).locator('tbody tr')).toHaveText([
+    'acme/site#97.8 h1.5 h5 h0.8 h0.5 h',
+  ]);
   // Back at the top: the bar that stays there covers part of the tabs of a page scrolled a little.
   await page.evaluate(() => scrollTo(0, 0));
+  await accessibleInBoth(page);
+});
+
+test('a period without data says so and draws no chart, at every width', async ({ page }) => {
+  const nothing = {
+    ...flow,
+    bots: [],
+    days: flow.days.map(({ day }) => ({
+      day,
+      opened: 0,
+      merged: 0,
+      reverted: 0,
+      jobs: { build: 0, fix: 0, 'follow-up': 0, conflict: 0 },
+    })),
+  };
+  await viewWith(page, { 'GET /api/metrics': () => [200, nothing] }, '/metrics');
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('Nothing in this time.');
+  await expect(panel.getByRole('img', { name: /per day/ })).toHaveCount(0);
+  await fitsEverywhere(page);
   await accessibleInBoth(page);
 });

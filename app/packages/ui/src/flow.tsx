@@ -1,12 +1,13 @@
 import './segment-bar.css';
 import { JOB_KINDS, type JobKind, type MeasureWindow, TIME_CAUSES, type TimeCause, WAIT_CAUSES } from '@cedarloom/core';
-import { Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Group, Stack, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
-import { Listing } from './listing.tsx';
+import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { InNote } from './frame.tsx';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -68,8 +69,10 @@ const WaitsBar = ({ totals }: { totals: FlowWaits['totals'] }): ReactNode => {
     ci: hoursText(totals.ci),
     limit: hoursText(totals.limit),
   });
+  if (total === 0) return <Empty>{text('ui.chart.none')}</Empty>;
   return (
     <Stack gap={4}>
+      <Text>{summary}</Text>
       <Group gap="md" component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
         {TIME_CAUSES.map((cause) => (
           <Group key={cause} gap={6} component="li" wrap="nowrap">
@@ -79,15 +82,18 @@ const WaitsBar = ({ totals }: { totals: FlowWaits['totals'] }): ReactNode => {
         ))}
       </Group>
       <div className="segment-bar" role="img" aria-label={summary}>
-        {total > 0 &&
-          TIME_CAUSES.map((cause) => {
+        {TIME_CAUSES.map((cause) => {
             const hours = totals[cause];
             return hours === 0 ? null : (
               <span key={cause} style={{ width: `${String((hours / total) * 100)}%`, background: CAUSES[cause] }} />
             );
           })}
       </div>
-      <Text size="sm">{summary}</Text>
+      <Listing
+        columns={['cause', 'duration']}
+        numbers={['duration']}
+        rows={TIME_CAUSES.map((cause) => [cause, text('ui.flow.cause', { cause }), hoursText(totals[cause])])}
+      />
     </Stack>
   );
 };
@@ -109,6 +115,9 @@ const WaitsDays = ({ days: all, since }: { days: FlowWaits['days']; since: Measu
         {title}
       </Title>
       <DayBars
+        summary={text('ui.flow.summary.waits', {
+          total: hoursText(series.reduce((all, { counts }) => all + counts.reduce((sum, n) => sum + n, 0), 0)),
+        })}
         label={title}
         days={days.map(({ day }) => day)}
         series={series}
@@ -181,6 +190,7 @@ const RevertChart = ({ days, weekly }: { days: readonly Day[]; weekly: boolean }
   return (
     <Section title={title}>
       <RateChart
+        summary={text('ui.flow.summary.reverts', { rate: percentText(revertRate(days)) })}
         label={title}
         name={text('ui.flow.tile', { tile: 'reverts' })}
         color={REVERTS}
@@ -212,15 +222,34 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
   }));
   return (
     <Stack gap="xs">
-      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+      <Stack gap="xl">
         <Section title={pulls}>
-          <DayBars label={pulls} days={named} series={pullSeries} stacked={false} weekly={weekly} />
+          <DayBars
+            summary={text('ui.flow.summary.pulls', {
+              opened: days.reduce((all, day) => all + day.opened, 0),
+              merged: days.reduce((all, day) => all + day.merged, 0),
+            })}
+            label={pulls}
+            days={named}
+            series={pullSeries}
+            stacked={false}
+            weekly={weekly}
+          />
         </Section>
         <Section title={jobs}>
-          <DayBars label={jobs} days={named} series={jobSeries} stacked weekly={weekly} />
+          <DayBars
+            summary={text('ui.flow.summary.jobs', {
+              count: jobSeries.reduce((all, { counts }) => all + counts.reduce((sum, n) => sum + n, 0), 0),
+            })}
+            label={jobs}
+            days={named}
+            series={jobSeries}
+            stacked
+            weekly={weekly}
+          />
         </Section>
         <RevertChart days={days} weekly={weekly} />
-      </SimpleGrid>
+      </Stack>
       {first > 0 && (
         <Text size="sm" c="dimmed">
           {text('ui.flow.from', { day: named[0] ?? '' })}
@@ -250,7 +279,10 @@ const BotThreads = ({ bots, roundGate }: Pick<Flow, 'bots' | 'roundGate'>): Reac
 
 // The tiles of the window, its waits breakdown when present, its charts, its review bots, and a table of each day with a count, newest
 // first.
-const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
+const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode =>
+  !flow.days.some(active) && flow.waits === undefined && flow.bots.length === 0 ? (
+    <Empty>{text('ui.chart.none')}</Empty>
+  ) : (
   <Stack gap="xl">
     <FlowTiles
       medianHours={flow.medianHours}
@@ -261,16 +293,18 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
     {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
     <Charts days={flow.days} since={since} />
     <BotThreads bots={flow.bots} roundGate={flow.roundGate} />
-    <Section title={text('ui.flow.section', { section: 'days' })}>
-      <Listing
-        columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
-        numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
-        empty={text('ui.empty')}
-        rows={flow.days.filter(active).toReversed().map(rowOf)}
-      />
-    </Section>
+    {since === '90d' && (
+      <Section title={text('ui.flow.section', { section: 'days' })}>
+        <Listing
+          columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
+          numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
+          empty={text('ui.empty')}
+          rows={flow.days.filter(active).toReversed().map(rowOf)}
+        />
+      </Section>
+    )}
   </Stack>
-);
+  );
 
 /**
  * The flow of the picked window from `cedarloom measures` and `cedarloom tasks`: time from claim to merge, owner
@@ -290,6 +324,9 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
   const scope = useMeasureQuery();
   return (
     <Stack>
+      <InNote>
+        <Text size="sm">{text('ui.note.metrics')}</Text>
+      </InNote>
       <Group align="flex-end">
         <WindowPicker value={since} choose={setSince} />
       </Group>

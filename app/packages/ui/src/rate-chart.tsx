@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { ChartFrame } from './chart-frame.tsx';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
+import { Empty } from './listing.tsx';
+import { text } from './message.ts';
 import { percentText } from './task-format.ts';
 
 /**
@@ -15,15 +17,21 @@ export const RateChart = ({
   bands,
   titles,
   rates,
+  summary,
 }: {
+  summary?: string;
   label: string;
   name: string;
   color: string;
   bands: readonly string[];
   titles: readonly string[];
   rates: readonly (number | null)[];
-}): ReactNode => (
+}): ReactNode =>
+  summary !== undefined && rates.every((rate) => rate === null) ? (
+    <Empty>{text('ui.chart.none')}</Empty>
+  ) : (
   <ChartFrame
+    summary={summary}
     label={label}
     legend={[]}
     x={{ bands: bands.map((band) => band.slice(5)) }}
@@ -36,4 +44,4 @@ export const RateChart = ({
     }))}
     marks={(place) => <ChartLine place={place} values={rates} color={color} format={percentText} />}
   />
-);
+  );

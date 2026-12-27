@@ -7,6 +7,7 @@ import {
   filterButton,
   filterOptions,
   viewWith,
+  fitsEverywhere,
   machine,
   dashboards,
   accessibleIn,
@@ -44,7 +45,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   await expect(tip).toContainText('Week of 2026-12-07');
   await bars.press('Home');
   await expect(tip).toHaveText(
-    'Week of 2026-10-19Build$2.13Review$0.98Fix$0.66Other$0.33Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
+    'Week of 2026-10-19Build$2.13Review$0.98Fix$0.66Other$0.33Median$4.10Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
   );
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
@@ -264,4 +265,17 @@ test('details pages open for scored tasks, mishaps, held starts and tool rows wi
     'https://github.com/acme/app',
   );
   await accessible(page);
+});
+
+test('Cost says its latest week in a sentence with the numbers in a table, or that there is nothing', async ({ page }) => {
+  let answer: object = cost;
+  await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
+  await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText('$4.10');
+  await fitsEverywhere(page);
+  answer = { ...cost, weeks: [] };
+  await page.reload();
+  await expect(panel).toContainText('Nothing in this time.');
+  await expect(panel.getByRole('img', { name: /per merged pull request/ })).toHaveCount(0);
 });

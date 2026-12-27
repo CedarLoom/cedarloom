@@ -11,6 +11,7 @@ import {
   inBothSchemes,
   marksStore,
   expectTips,
+  fitsEverywhere,
   recordedRead,
   kaizenAnswers,
   postsOf,
@@ -57,7 +58,10 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
     { 'GET /api/proposals': () => [200, { proposals: all() }], ...Object.fromEntries(recorded) },
     '/kaizen?tab=proposals',
   );
-  return { panel: page.getByRole('main'), sent };
+  const panel = page.getByRole('main');
+  const pane = page.getByRole('complementary', { name: 'Proposal' });
+  const openProposal = (name: string) => panel.getByRole('button', { name }).click();
+  return { panel, pane, openProposal, sent };
 };
 
 // The passed and failed runs per day, failed runs and ranked causes of the recorded scores and improvements.
@@ -82,7 +86,7 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(
     panel.getByRole('img', { name: 'Passed and failed checks of procedure-compliance per day' }),
   ).toBeVisible();
-  const table = (index: number) => panel.getByRole('table').nth(index).locator('tbody tr');
+  const table = (index: number) => panel.locator('table:not(.chart-figures)').nth(index).locator('tbody tr');
   await expect(table(0)).toHaveText(['efficiency11982%', 'procedure-compliance6467%']);
   await expect(table(1)).toHaveCount(4);
   await expect(table(1).nth(0).getByRole('link', { name: 'acme/app#42' })).toHaveAttribute(
@@ -180,25 +184,27 @@ test("kaizen proposals: the tab lists only the proposals of the filter's reposit
   const { panel } = await proposalsOn(page);
   await page.goto(new URL('/kaizen?tab=proposals&repo=acme/app', target.url).href);
   await expect(panel).toContainText('Filtered to acme/app');
-  await expect(panel.getByRole('article', { name: 'Retry the <b>flaky</b> checkout test' })).toHaveCount(0);
-  await expect(panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Retry the <b>flaky</b> checkout test' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
 });
 
 test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the issue', async ({
   page,
 }) => {
   const filed = { id: '3f9a1c0b7d2e', repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' };
-  const { panel, sent } = await proposalsOn(page, { 'POST /api/proposals/file': () => [200, filed] });
-  const card = panel.getByRole('article', { name: 'Retry the <b>flaky</b> checkout test' });
-  await expect(card.getByRole('heading')).toHaveText('Retry the <b>flaky</b> checkout test');
+  const { panel, pane: card, openProposal, sent } = await proposalsOn(page, {
+    'POST /api/proposals/file': () => [200, filed],
+  });
+  await openProposal('Retry the <b>flaky</b> checkout test');
+  await expect(card.getByRole('heading', { level: 3 })).toHaveText('Retry the <b>flaky</b> checkout test');
   await expect(card).toContainText('acme/siteFrom kaizen');
   await expect(card.locator('time')).toHaveAttribute('datetime', '2026-12-01T09:12:00.000Z');
   await expect(card).toContainText('Why: Four fix jobs this week started');
   await expect(card).toContainText('Impact: Saves about 40 minutes of fix work a week.');
   await expect(card).toContainText('Evidence: acme/site#71, acme/site#74');
-  await expect(panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' })).toContainText(
-    'Drops scope',
-  );
+  await openProposal('Drop the CSV export that no screen links to');
+  await expect(card).toContainText('Drops scope');
+  await openProposal('Retry the <b>flaky</b> checkout test');
   await accessibleInBoth(page);
   await card.getByRole('button', { name: 'File as issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'File as issue: Retry the <b>flaky</b> checkout test' });
@@ -213,8 +219,9 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(card).toContainText('Approved');
   await expect(card.getByRole('button', { name: 'File as issue' })).toBeHidden();
   await page.reload();
-  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(panel.locator('tbody tr')).toHaveCount(1);
   await panel.getByRole('checkbox', { name: 'Show resolved (1)' }).check();
+  await openProposal('Retry the <b>flaky</b> checkout test');
   await expect(card).toContainText('Approved');
   await expect(card.getByRole('button', { name: 'Restore' })).toBeHidden();
 });
@@ -231,12 +238,12 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed p
     },
   };
   let refuse = true;
-  const { panel, sent } = await proposalsOn(page, {
+  const { pane: card, openProposal, sent } = await proposalsOn(page, {
     'POST /api/proposals/dismiss': () =>
       refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
     'POST /api/proposals/restore': () => [200, { id: '8c41e2a95b07', status: 'open' }],
   });
-  const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
+  await openProposal('Drop the CSV export that no screen links to');
   await expect(card).toContainText('5d0b7e31c4a9');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
@@ -279,7 +286,7 @@ test("kaizen: the view plots each scorer's passed and failed runs per day and li
   await expectKaizenScores(page, panel);
   await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
-  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(2);
+  await expect(panel.locator('table:not(.chart-figures)').first().locator('tbody tr')).toHaveCount(2);
   expect(asked).toEqual([
     ['7d', ['acme/app']],
     ['30d', ['acme/app']],
@@ -424,10 +431,11 @@ test('kaizen cards: a score run asks once with its tokens, shows each result as 
   const card = page.getByRole('region', { name: 'Score finished tasks' });
   await expect(card).toContainText('2 tasks of the last 7 days wait for a score.About 21K input tokens');
   await card.getByRole('button', { name: 'Score 2 tasks' }).click();
-  await expect(card).toContainText('Score 2 tasks? This takes about 21K input tokens');
+  const ask = page.getByRole('complementary', { name: 'Score 2 tasks' });
+  await expect(ask).toContainText('Score 2 tasks? This takes about 21K input tokens');
   await accessibleInBoth(page);
   expect(sent).toEqual([]);
-  await card.getByRole('button', { name: 'Start' }).click();
+  await ask.getByRole('button', { name: 'Start' }).click();
   await expect(card.getByRole('status')).toHaveText('0 of 2 tasks done');
   const problems = ['acme-site-7-1: verbosity not graded: usage limit reached'];
   lines.push({ task: 'acme/site#7', rows: [checked(true), checked(false)], problems });
@@ -488,7 +496,7 @@ test('kaizen cards: finding causes runs for the picked project and reads the cau
   await expect(card.getByRole('button', { name: 'Find causes' })).toBeDisabled();
   await card.getByLabel('Project').selectOption('acme/app');
   await card.getByRole('button', { name: 'Find causes' }).click();
-  await card.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('complementary', { name: 'Find causes' }).getByRole('button', { name: 'Start' }).click();
   await expect(card.getByRole('listitem')).toHaveText(['acme/app: 3 causes found, 1 new proposal']);
   await expect(page.getByRole('row', { name: /repeated failing command acme\/app/ })).toBeVisible();
   expect(sent).toEqual([['/api/kaizen-runs/causes', { repo: 'acme/app', since: '7d' }]]);
@@ -553,4 +561,47 @@ test('kaizen auto: switching it on asks for the tokens, and its rules show only 
   await expect(page.getByText('Stopped at the limit.')).toBeVisible();
   await expect(page.getByRole('group', { name: 'What it does' })).toBeVisible();
   expect(settings).toEqual([{ path: ['kaizen', 'auto'], scope: 'user', value: { tokensPerWeek: 1_000_000 } }]);
+});
+
+test('kaizen: a mishap and a choice open in the side column with their cases', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
+  const sent: unknown[] = [];
+  await viewWith(
+    page,
+    {
+      ...kaizenAnswers,
+      ...marksStore('2026-12-14T15:10:00.000Z').answers,
+      'GET /api/choices': () => [200, { choices: choicesMade }],
+      // A level that asks nothing, so asking next time has a stricter one to set.
+      'GET /api/settings': () => [
+        200,
+        { ...settingsRead, values: { ...settingsRead.values, user: { autonomy: { level: 'full' } } } },
+      ],
+      'POST /api/settings': (request) => {
+        sent.push(request.postDataJSON());
+        return [200, settingsRead];
+      },
+    },
+    '/kaizen?tab=mishaps',
+  );
+  const panel = page.getByRole('main');
+  await panel.locator('tbody [data-opens]').first().press('Enter');
+  const mishap = page.getByRole('complementary', { name: 'Mishap' });
+  await expect(mishap.getByRole('listitem').first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+  await accessibleInBoth(page);
+  await page.keyboard.press('Escape');
+  await expect(mishap).toBeHidden();
+  await fitsEverywhere(page);
+
+  await page.goto(new URL('/kaizen?tab=choices', target.url).href);
+  await panel.getByRole('button', { name: 'merge', exact: true }).press('Enter');
+  const choice = page.getByRole('complementary', { name: 'Choice' });
+  await expect(choice).toContainText('checks passed and the change touches cedarloom.json');
+  await expect(choice.getByRole('button', { name: 'Fine' })).toBeVisible();
+  await expect(choice.getByRole('button', { name: /revert/i })).toHaveCount(0);
+  await choice.getByRole('button', { name: 'Ask me next time' }).click();
+  expect(sent).toEqual([]);
+  await choice.getByRole('button', { name: 'Change the level' }).click();
+  await expect.poll(() => sent).toEqual([{ path: ['autonomy', 'level'], scope: 'user', value: 'high' }]);
+  await accessibleInBoth(page);
 });

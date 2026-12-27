@@ -80,9 +80,17 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
     .toSorted((a, b) => b.tokens - a.tokens);
   const label = text('ui.usage.section', { section: 'tokens' });
   return (
-    <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+    <Stack gap="xl">
       <Section title={label}>
-        <DayBars label={label} days={days} series={series} stacked weekly={false} format={tokensText} />
+        <DayBars
+          summary={text('ui.usage.summary', { tokens: tokensText(sum(usage.tokens.map(({ tokens }) => tokens))) })}
+          label={label}
+          days={days}
+          series={series}
+          stacked
+          weekly={false}
+          format={tokensText}
+        />
       </Section>
       <Section title={text('ui.usage.section', { section: 'repos' })}>
         <Listing
@@ -96,7 +104,7 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
           ])}
         />
       </Section>
-    </SimpleGrid>
+    </Stack>
   );
 };
 
