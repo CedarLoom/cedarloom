@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { keepReading } from '../src/day-readings.mts';
-import { attribute, parseProcesses, type Reading } from '../src/resources.mts';
+import { attribute, keepPoll, parseProcesses, type Reading } from '../src/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -70,4 +70,12 @@ test('resources: history: each kept reading drops the lines older than 24 hours 
   for (let m = 0; m < 300; m++) keepReading(file, reading(new Date(Date.parse('2026-12-16T00:00:00.000Z') + m * 60_000).toISOString(), 'x'.repeat(4096)));
   assert.ok(statSync(file).size < 2 ** 20, String(statSync(file).size));
   assert.equal(ats().at(-1), '2026-12-16T04:59:00.000Z');
+});
+
+test('resources: history: a poll whose reading fails logs one warning and goes on', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
+  const warned: string[] = [];
+  keepPoll(file, () => { throw new Error('ps output unreadable'); }, (line) => warned.push(line));
+  assert.equal(warned.length, 1);
+  assert.match(warned[0]!, /ps output unreadable/);
 });
