@@ -8,10 +8,10 @@ Each version was at least 3 days old when it was pinned; this skill proposes the
 
 | Tool | Finds | Command | Notes |
 |---|---|---|---|
-| `knip@6.42.0` (ISC) | unused files, exports, dependencies | `knip --no-progress --reporter json` | 1 s. An export no other file imports is a candidate, not dead code: a package's public API or a script run by hand (listed in `AGENTS.md`) is a false positive. Confirm with a search for the name |
-| `jscpd@5.4.1` (MIT) | duplicated code | `jscpd src --format javascript,jsx,typescript,tsx --min-lines 8 --min-tokens 70 --reporters json` | 0.1 s. Name the code formats: without `--format` it reports JSON and schema files copied from upstream. A 4-line clone needs `--min-lines 3` |
-| `dependency-cruiser@18.6.0` (MIT) | cycles, orphans | `depcruise src --config <rules.cjs> --output-type err` | The rules file holds `forbidden: [{ name: 'no-circular', severity: 'error', from: {}, to: { circular: true } }, { name: 'no-orphans', severity: 'warn', from: { orphan: true, pathNot: ['\\.d\\.ts$'] }, to: {} }]` and `options.includeOnly` for the source folders. An entry point the tool cannot see (a script run by hand) shows as an orphan: confirm it before reporting. With `--no-config` it checks no rule and prints "no violations" |
-| `@stryker-mutator/core@10.0.0` (Apache-2.0) | tests that cannot fail | `test-audit.md` | minutes per module |
+| `knip@6.58.0` (ISC) | unused files, exports, dependencies | `knip --no-progress --reporter json` | 1 s. An export no other file imports is a candidate, not dead code: a package's public API or a script run by hand (listed in `AGENTS.md`) is a false positive. Confirm with a search for the name |
+| `jscpd@5.4.4` (MIT) | duplicated code | `jscpd src --format javascript,jsx,typescript,tsx --min-lines 8 --min-tokens 70 --reporters json` | 0.1 s. Name the code formats: without `--format` it reports JSON and schema files copied from upstream. A 4-line clone needs `--min-lines 3` |
+| `dependency-cruiser@18.9.1` (MIT) | cycles, orphans | `depcruise src --config <rules.cjs> --output-type err` | The rules file holds `forbidden: [{ name: 'no-circular', severity: 'error', from: {}, to: { circular: true } }, { name: 'no-orphans', severity: 'warn', from: { orphan: true, pathNot: ['\\.d\\.ts$'] }, to: {} }]` and `options.includeOnly` for the source folders. An entry point the tool cannot see (a script run by hand) shows as an orphan: confirm it before reporting. With `--no-config` it checks no rule and prints "no violations" |
+| `@stryker-mutator/core@10.2.0` (Apache-2.0) | tests that cannot fail | `test-audit.md` | minutes per module |
 
 ## Python and Rust
 
@@ -19,8 +19,8 @@ Not tested: install, run time and false-positive rate are not known, so every fi
 
 | Stack | Dead code | Dependencies | Cycles and layers | Mutation |
 |---|---|---|---|---|
-| Python | `vulture==2.16` (MIT) | `deptry==0.25.1` (MIT) | `import-linter==2.15` (BSD-2-Clause) | `mutmut==3.8.0` (BSD-3-Clause) or `cosmic-ray==8.7.0` (MIT) |
-| Rust | the compiler's `dead_code` and `unused` lints | `cargo-machete@0.9.2` (MIT) or `cargo-udeps@0.1.61` (MIT OR Apache-2.0) | `cargo tree --duplicates` for duplicate crates; cargo rejects cycles between crates, not between modules of one crate | `cargo-mutants@27.1.0` (MIT) |
+| Python | `vulture==2.16` (MIT) | `deptry==0.25.1` (MIT) | `import-linter==2.18` (BSD-2-Clause) | `mutmut==3.10.0` (BSD-3-Clause) or `cosmic-ray==8.9.0` (MIT) |
+| Rust | the compiler's `dead_code` and `unused` lints | `cargo-machete@0.10.1` (MIT) or `cargo-udeps@0.1.61` (MIT OR Apache-2.0) | `cargo tree --duplicates` for duplicate crates; cargo rejects cycles between crates, not between modules of one crate | `cargo-mutants@27.1.0` (MIT) |
 
 Other stacks: the language's own unused-code lint, the package manager's dependency audit, and the reference search below.
 
