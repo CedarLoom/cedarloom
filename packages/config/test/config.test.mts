@@ -525,9 +525,9 @@ void test('config: feature keys, feature set: each feature and the mode come fro
 
 void test('config: bench key: suites, k and maxTokens come from the last of the user and local config, with their defaults; a project config may not set it', () => {
   const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
-  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, retainTrials: 100 });
-  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, retainTrials: 100 });
-  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, retainTrials: 100 });
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, retainTrials: 100, regression: 20 });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, retainTrials: 100, regression: 20 });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, retainTrials: 100, regression: 20 });
   for (const [files, message] of [
     [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
