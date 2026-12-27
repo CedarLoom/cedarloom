@@ -98,7 +98,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: { level: 'emulated', note: "the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members", source: api },
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
-  rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
+  rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call of that process to the host fails at once until its `Retry-After` has passed, a minute without one' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
