@@ -112,7 +112,8 @@ const Details = ({ client, entry, entries, done, close }: RowProps & { close: ()
   </SidePane>
 );
 
-const keyOf = ({ at, command, target }: HistoryEntry): string => `${at} ${command} ${target}`;
+// The whole entry: several can share their time, command and target.
+const keyOf = (entry: HistoryEntry): string => JSON.stringify(entry);
 
 // An entry as a row: its time, actor, kind, command and target, outcome and the button of its details.
 const rowOf = (entry: HistoryEntry, show: (key: string) => void) => {

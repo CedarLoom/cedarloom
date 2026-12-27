@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, type Answers, fitsEverywhere, target, viewWith } from './fixtures.ts';
+import { accessibleInBoth, type Answers, fits, fitsEverywhere, target, viewWith } from './fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -122,3 +122,27 @@ test('history: a secret value is not shown and has no revert', async ({ page }) 
   await expect(dialog).toContainText('The value is a secret and is not shown.');
   await expect(dialog.getByRole('button', { name: 'Revert this change' })).toHaveCount(0);
 });
+
+for (const language of ['de', 'en']) {
+  test(`history: open details fit, are accessible and give the focus back (${language})`, async ({ page }) => {
+    await page.addInitScript((preferred) => {
+      Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+    }, language);
+    await viewWith(page, answers, '/history');
+    const details = page.getByRole('button', { name: /^Details config set user daysKept/ });
+    await details.press('Enter');
+    const pane = page.getByRole('complementary', { name: /^config set / });
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+      await page.setViewportSize({ width, height: 900 });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(pane).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await fits(page);
+    }
+    await accessibleInBoth(page);
+    await page.keyboard.press('Escape');
+    await expect(pane).toBeHidden();
+    await expect(details).toBeFocused();
+  });
+}

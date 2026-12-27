@@ -191,6 +191,10 @@ const TaskList = ({
   );
 };
 
+// The task of a key; a later read can hold the pull request the task had none of when the key was taken.
+const taskOf = (tasks: readonly Task[], key: string | undefined): Task | undefined =>
+  tasks.find((one) => taskKey(one) === key) ?? tasks.find((one) => taskKey({ ...one, pr: null }) === key);
+
 // Opens a task beside the list, none for none, or on its page.
 const useOpens = () => {
   const navigate = useNavigate();
@@ -228,7 +232,7 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
   const back = useLocation({ select: ({ state }) => state.task ?? null });
   const [left, setLeft] = useState(back);
   const { select, open } = useOpens();
-  const selected = tasks.find((task) => taskKey(task) === sel);
+  const selected = taskOf(tasks, sel);
   const listed = sorted(filtered(tasks, picks, period, now), order);
   return (
     <Stack>
@@ -296,9 +300,7 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
       search: (prev: ListSearch) => ({ ...prev, tab: undefined }),
       state: { task: taskId },
     });
-  // A later read of the tasks can hold the pull request the task had none of when it was opened.
-  const task =
-    tasks.find((one) => taskKey(one) === taskId) ?? tasks.find((one) => taskKey({ ...one, pr: null }) === taskId);
+  const task = taskOf(tasks, taskId);
   if (task !== undefined) {
     return (
       <TaskDetail

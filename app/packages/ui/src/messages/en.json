@@ -4400,10 +4400,12 @@
     ],
     "ui.runs.last-output-label": ["Last output of step ", ["step"]],
     "ui.runs.last-output-none": ["No output was recorded."],
+    "ui.runs.last-output-reading": ["Reading the output."],
     "ui.runs.last-output-title": ["Last output: ", ["step"]],
     "ui.runs.live-log-label": ["Live output of step ", ["step"]],
     "ui.runs.live-log-title": ["Live output: ", ["step"]],
     "ui.runs.live-log-waiting": ["Waiting for output."],
+    "ui.runs.output-failed": ["The output could not be read."],
     "ui.runs.progress": ["Progress of the step ", ["step"]],
     "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [

@@ -1070,10 +1070,12 @@ export const MESSAGE_IDS = [
   'ui.runs.freshness',
   'ui.runs.last-output-label',
   'ui.runs.last-output-none',
+  'ui.runs.last-output-reading',
   'ui.runs.last-output-title',
   'ui.runs.live-log-label',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
+  'ui.runs.output-failed',
   'ui.runs.progress',
   'ui.runs.running',
   'ui.runs.step-status',
@@ -2473,10 +2475,12 @@ export interface MessagePlaceholders {
   'ui.runs.freshness': 'current' | 'tree';
   'ui.runs.last-output-label': 'step';
   'ui.runs.last-output-none': never;
+  'ui.runs.last-output-reading': never;
   'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-label': 'step';
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
+  'ui.runs.output-failed': never;
   'ui.runs.progress': 'step';
   'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';

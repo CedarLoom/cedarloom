@@ -100,6 +100,7 @@ it('live log stream: follows log events, resets on reconnect, and closes EventSo
   const source = new FakeSource();
   const chunks: LiveLogChunk[] = [];
   let reconnects = 0;
+  let failures = 0;
   let ended = false;
   const stop = followLiveLog(
     source,
@@ -110,6 +111,9 @@ it('live log stream: follows log events, resets on reconnect, and closes EventSo
     () => {
       reconnects += 1;
     },
+    () => {
+      failures += 1;
+    },
   );
 
   source.dispatchEvent(new Event('open'));
@@ -118,10 +122,12 @@ it('live log stream: follows log events, resets on reconnect, and closes EventSo
   );
   source.dispatchEvent(new Event('open'));
   source.dispatchEvent(new MessageEvent('log', { data: 'not-json' }));
+  source.dispatchEvent(new Event('error'));
   source.dispatchEvent(new MessageEvent('end', { data: JSON.stringify({ outcome: 'done' }) }));
 
   expect(chunks).toEqual([{ step: 'build', text: 'step started\n', next: 13 }]);
   expect(reconnects).toBe(1);
+  expect(failures).toBe(1);
   expect(ended).toBe(true);
   expect(source.closed).toBe(true);
   stop();

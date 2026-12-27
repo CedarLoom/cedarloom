@@ -5532,6 +5532,14 @@ msgid "ui.runs.last-output-label"
 msgstr "Last output of step {step}"
 
 #. js-lingui-explicit-id
+msgid "ui.runs.last-output-reading"
+msgstr "Reading the output."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.output-failed"
+msgstr "The output could not be read."
+
+#. js-lingui-explicit-id
 msgid "ui.runs.last-output-none"
 msgstr "No output was recorded."
 

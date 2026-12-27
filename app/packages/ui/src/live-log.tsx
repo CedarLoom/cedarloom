@@ -73,6 +73,7 @@ export const followLiveLog = (
   onChunk: (chunk: LiveLogChunk) => void,
   onEnd: () => void,
   onReconnect: () => void = () => undefined,
+  onError: () => void = () => undefined,
 ): (() => void) => {
   let opened = false;
   const onOpen = (): void => {
@@ -91,10 +92,12 @@ export const followLiveLog = (
   source.addEventListener('open', onOpen);
   source.addEventListener('log', onLog);
   source.addEventListener('end', onEnded);
+  source.addEventListener('error', onError);
   return () => {
     source.removeEventListener('open', onOpen);
     source.removeEventListener('log', onLog);
     source.removeEventListener('end', onEnded);
+    source.removeEventListener('error', onError);
     source.close();
   };
 };
@@ -112,19 +115,33 @@ export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun 
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 
+/** How far the stream of a log has come. */
+type ReadState = 'reading' | 'done' | 'failed';
+
+// What the list says for lines it does not have: a failed read shows beside those it has.
+const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null => {
+  if (read === 'failed') return text('ui.runs.output-failed');
+  if (!empty) return null;
+  if (!ended) return text('ui.runs.live-log-waiting');
+  return text(read === 'done' ? 'ui.runs.last-output-none' : 'ui.runs.last-output-reading');
+};
+
 /** Read-only `<ol role="log">` of a running flow step's output that keeps the newest line in view while at the bottom. */
 export const LiveLogList = ({
   step,
   lines,
   ended = false,
+  read = 'reading',
 }: {
   step: string;
   lines: readonly LogLine[];
   ended?: boolean;
+  read?: ReadState;
 }): ReactNode => {
   const listRef = useRef<HTMLOListElement | null>(null);
   const followRef = useRef(true);
   const lastId = lines.at(-1)?.id;
+  const note = noteOf(read, ended, lines.length === 0);
 
   useEffect(() => {
     const el = listRef.current;
@@ -146,15 +163,12 @@ export const LiveLogList = ({
           followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX;
         }}
       >
-        {lines.length === 0 ? (
-          <li className="live-log-empty">{text(ended ? 'ui.runs.last-output-none' : 'ui.runs.live-log-waiting')}</li>
-        ) : (
-          lines.map((line) => (
-            <li key={line.id} className="live-log-line">
-              {line.text}
-            </li>
-          ))
-        )}
+        {lines.map((line) => (
+          <li key={line.id} className="live-log-line">
+            {line.text}
+          </li>
+        ))}
+        {note !== null && <li className="live-log-empty">{note}</li>}
       </ol>
     </Section>
   );
@@ -175,9 +189,11 @@ export const LiveLog = ({
     lines: [],
     nextId: 0,
   });
+  const [read, setRead] = useState<ReadState>('reading');
 
   useEffect(() => {
     setState({ step, lines: [], nextId: 0 });
+    setRead('reading');
     if (typeof EventSource === 'undefined') return undefined;
     const url = `/api/live/runs/${encodeURIComponent(runId)}/log`;
     return followLiveLog(
@@ -188,11 +204,15 @@ export const LiveLog = ({
           const next = appendLines(base, chunk.text, prev.nextId);
           return { step: chunk.step, lines: next.lines, nextId: next.nextId };
         }),
-      () => undefined,
-      () => setState((prev) => ({ ...prev, lines: [] })),
+      () => setRead('done'),
+      () => {
+        setRead('reading');
+        setState((prev) => ({ ...prev, lines: [] }));
+      },
+      () => setRead('failed'),
     );
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList step={activeStep} lines={state.lines} ended={ended} />;
+  return <LiveLogList step={activeStep} lines={state.lines} ended={ended} read={read} />;
 };
