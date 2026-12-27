@@ -98,12 +98,15 @@ test('a load of the page reads each answer once, also as the stream of events op
   await page.route('**/api/events', (route) =>
     route.fulfill({ contentType: 'text/event-stream', body: 'retry: 600000\n\n: open\n\n' }),
   );
+  // Firefox lets a page go on asking until the next one is there, so the first one ends before the count.
+  const address = page.url();
+  await page.goto('about:blank');
   const asked: string[] = [];
   page.on('request', (request) => {
     const { pathname, search } = new URL(request.url());
     if (pathname.startsWith('/api/')) asked.push(`${pathname}${search}`);
   });
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.goto(address, { waitUntil: 'networkidle' });
   expect(asked).toEqual(expect.arrayContaining(['/api/events', '/api/tasks', '/api/tasks?since=336h', '/api/journal']));
   expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted());
 });
