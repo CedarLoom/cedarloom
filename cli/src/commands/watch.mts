@@ -21,7 +21,7 @@ async function watchList(json: boolean) {
   // Where the watcher works in each, as its clones command names it, read beside the host's files.
   const folders = json ? watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names)) : undefined;
   folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
-  const pages = json ? watcherAsync<Record<string, unknown>>('pages', JSON.stringify(names)) : undefined;
+  const pages = json ? watcherAsync('pages', JSON.stringify(names)) : undefined;
   pages?.catch(() => { /* thrown where it is awaited */ });
   // A file not read ends the command.
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
