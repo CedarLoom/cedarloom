@@ -149,6 +149,8 @@ export function merge(repo: string, n: number, head: string, judged: { body: str
   let after: PullRequest;
   try {
     after = repositoryOf(repo).pullRequest(repo, n);
+    // A stack's queued answer names no head, and one queued before gives it too: the entry holds the pull request's head.
+    if (stacked && queued !== null) queued = after.headRefOid;
     if (after.autoMerge && queued === null) repositoryOf(repo).disableAutoMerge(repo, n);
   } catch (e) {
     // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.

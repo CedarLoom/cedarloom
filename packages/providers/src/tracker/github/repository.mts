@@ -524,13 +524,15 @@ export const github = (run: Run): RepositoryProvider => {
       run(['api', '-X', 'POST', open ? `repos/${repo}/stacks/${open.number}/add` : `repos/${repo}/stacks`, '-H', STACKS_API, '--input', '-'], JSON.stringify({ pull_requests: open ? [n] : [below, n] }));
     },
     // The asynchronous merge is the only call that merges a stacked pull request, with the open ones below it, or queues them where the base has
-    // a queue (merge_action default). Its result comes while pending, so it is read for a moment; one still pending is read again by the next poll
+    // a queue, which refuses merge_method, as it merges by its own (https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously);
+    // sha pins the head for both. Its result comes while pending, so it is read for a moment; one still pending is read again by the next poll
     // (a second request answers 409 with the first one's id).
     mergeStack: (repo, n, head) => {
       const at = `repos/${repo}/pulls/${n}/merge-async`;
       const read = (path: string, ...more: string[]) => JSON.parse(gh('api', path, '-H', STACKS_API, ...more)) as { status: string; details?: { message?: string; uuid?: string } };
+      const how = provider.mergeQueue(repo, n).required ? ['-f', 'merge_action=merge_queue'] : ['-f', 'merge_method=squash', '-f', 'merge_action=default'];
       let result: ReturnType<typeof read>;
-      try { result = read(at, '-X', 'PUT', '-f', `sha=${head}`, '-f', 'merge_method=squash', '-f', 'merge_action=default'); } catch (e) {
+      try { result = read(at, '-X', 'PUT', '-f', `sha=${head}`, ...how); } catch (e) {
         if (/HTTP 409/.test(String((e as { stderr?: unknown }).stderr ?? e))) return 'pending';
         throw e;
       }
