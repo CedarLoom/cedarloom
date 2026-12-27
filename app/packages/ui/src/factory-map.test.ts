@@ -1,8 +1,14 @@
+import { githubPages } from './fixtures/pages.ts';
+import { linksOf } from './github-page.ts';
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { expect, it } from 'vitest';
 import { ageText, factoryTasks, repoCodes } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
 import type { FullTask } from './task-measures.ts';
+
+const links = linksOf(
+  githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'),
+);
 
 type Schemas = components['schemas'];
 
@@ -172,7 +178,7 @@ it('places each task in one state, with its repository code', () => {
     ['acme/app', 'ap'],
     ['acme/field-notes', 'fn'],
   ]);
-  const tasks = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW });
+  const tasks = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW, links });
   expect(tasks.map(({ ref, code, state, stuck }) => [ref, code, state, stuck])).toEqual([
     ['acme/field-notes#40', 'fn', 'queued', false],
     ['acme/cedarloom#10', 'cl', 'working', true],
@@ -187,7 +193,7 @@ it('stuck: by the last output alone, by the longest silence of the jobs on one t
   const [first, second] = overview.inProgress;
   if (first === undefined || second === undefined) throw new Error('two jobs');
   const of = (change: Partial<Schemas['WatcherOverview']>) => {
-    const task = factoryTasks({ ...overview, ...change }, { stuckMinutes: 30, now: NOW }).find(
+    const task = factoryTasks({ ...overview, ...change }, { stuckMinutes: 30, now: NOW, links }).find(
       ({ ref }) => ref === 'acme/cedarloom#10',
     );
     return [task?.state, task?.stuck, task?.silence];
@@ -225,7 +231,7 @@ it('run state cell: an open run with an agent at work places its task in working
     ],
     findings: [],
   };
-  const tasks = factoryTasks(overview, { tasks: taskRecords, journal, stuckMinutes: 30, now: NOW });
+  const tasks = factoryTasks(overview, { tasks: taskRecords, journal, stuckMinutes: 30, now: NOW, links });
   expect(tasks.map(({ ref, state, stuck }) => [ref, state, stuck])).toEqual([
     ['acme/cedarloom#10', 'working', true],
     ['acme/app#22', 'working', false],
@@ -237,7 +243,7 @@ it('run state cell: an open run with an agent at work places its task in working
 });
 
 const stateOf = (journal: Schemas['RunList'] | undefined): string | undefined =>
-  factoryTasks(overview, { journal: journal ?? null, stuckMinutes: 30, now: NOW }).find(
+  factoryTasks(overview, { journal: journal ?? null, stuckMinutes: 30, now: NOW, links }).find(
     ({ ref }) => ref === 'acme/field-notes#31',
   )?.state;
 
@@ -265,7 +271,7 @@ it('run state: a running gate leaves the square in review, and a worker beside o
 it('carries the age, agent record and key of a task', () => {
   expect(ageText(45 * 60_000)).toBe('45m');
   expect(ageText(14 * 3_600_000)).toBe('14h 0m');
-  const stuck = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW }).find(
+  const stuck = factoryTasks(overview, { tasks: taskRecords, stuckMinutes: 30, now: NOW, links }).find(
     ({ ref }) => ref === 'acme/cedarloom#10',
   );
   expect([stuck?.taskId, stuck?.agent, stuck?.url]).toEqual([

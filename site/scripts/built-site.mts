@@ -17,7 +17,9 @@ export async function builtSite(port: number): Promise<{browser: Browser; url: (
     const executablePath = process.env.CHROME_PATH ?? Launcher.getFirstInstallation();
     assert.ok(executablePath, 'no Chrome: set CHROME_PATH');
     // --no-sandbox: the pages are the site's own, served from localhost.
-    const browser = await puppeteer.launch({executablePath, args: ['--no-sandbox'], defaultViewport: {width: 1000, height: 700}});
+    // Every other host is refused at once: a slow badge server must not fail a check.
+    const args = ['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'];
+    const browser = await puppeteer.launch({executablePath, args, defaultViewport: {width: 1000, height: 700}});
     return {
       browser,
       url,

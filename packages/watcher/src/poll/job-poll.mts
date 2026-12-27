@@ -15,6 +15,7 @@ import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
+import { lacksRights } from '../token-rights.mts';
 import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull } from './job-ends.mts';
@@ -42,13 +43,13 @@ function unreadJob(p: JobsPoll, job: Job): boolean {
     wait(job, 'limit', Date.now());
     writeJobs(jobs);
   }
-  // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up its repository's merge), so no
+  // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up holds those that share a file with it), so no
   // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. Past the wait limit it is
   // set aside (setAside): it holds its pull request or branch (aside) but no slot. One that `stop` ended, whose pull request merged
   // or closed, or whose continue failed (stuck) ends below by its status.
   if (job.limited && !job.stopped && !job.closed && !job.stuck) {
     if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, wall, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
-    if (job.waitedOut) aside.set(live(job), job);
+    if (job.waitedOut || lacksRights(job.repo, job.tracker)) aside.set(live(job), job);
     else hold(p, job);
     return true;
   }
@@ -117,7 +118,7 @@ function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unkno
       delete job.ended;
       running.add(live(job));
       if (s.status === 'needs-you') waiting.set(live(job), job);
-      if (job.conflict) merging.add(job.repo.toLowerCase());
+      if (job.conflict) merging.add(live(job));
       return true;
     }
     delete job.paused;
@@ -125,7 +126,7 @@ function staysPaused(p: JobsPoll, job: Job, s: Status | undefined, unread: unkno
   }
   return false;
 }
-// A regenerate job holds its pull request and its repository's merge while it runs, and is stopped past REGENERATE_MINUTES of
+// A regenerate job holds its pull request and the conflict follow-ups that share a file with it while it runs, and is stopped past REGENERATE_MINUTES of
 // active time. Its end is logged, and its push counted as the conflict follow-up at this base; a failed one leaves the conflict
 // to the next poll's worker (startRegenerate). No task event, label or usage read: it runs no agent.
 function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { regenerate: NonNullable<Job['regenerate']> }, read: Status, now: number) {
@@ -138,7 +139,7 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   }
   if (s.status === 'running') {
     running.add(live(job));
-    merging.add(job.repo.toLowerCase());
+    merging.add(live(job));
     return;
   }
   // Before the count, which can throw: a flow run takes the pushed head as its own (runs/checks-gate.mts followUpOf).
@@ -349,6 +350,11 @@ function pollJob(p: JobsPoll, job: Job) {
   const read = readStatus(p, job);
   if (takeLanded(p, job)) return;
   noteStatus(job, read.s);
+  // Its worker ended, and its end cannot be told its host before a new token: it holds its pull request or branch until then, but no slot.
+  if (read.s && read.s.status !== 'running' && read.s.status !== 'needs-you' && lacksRights(job.repo, job.tracker)) {
+    p.aside.set(live(job), job);
+    return;
+  }
   if (staysPaused(p, job, read.s, read.unread, now)) return;
   if (onPull(job) && regenerates(job)) {
     if (read.s === undefined) throw read.unread;
@@ -369,7 +375,7 @@ export function pollJobs(p: JobsPoll) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
       if (!dropped.has(job)) {
         running.add(live(job));
-        if (job.conflict || job.regenerate) merging.add(job.repo.toLowerCase());
+        if (job.conflict || job.regenerate) merging.add(live(job));
       }
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`, 'error');
     }

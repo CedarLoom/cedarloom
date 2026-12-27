@@ -31,6 +31,7 @@ import {
   TicketReady,
   TicketAdded,
   TicketUnready,
+  RepoPages,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
@@ -217,7 +218,7 @@ const WatchedClone = z.object({
   cloned: z.boolean(),
 });
 export type WatchedClone = z.infer<typeof WatchedClone>;
-export const WatchList = z.object({ repos: z.array(WatchedClone) });
+export const WatchList = z.object({ repos: z.array(WatchedClone), pages: RepoPages });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
 export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });

@@ -1,6 +1,8 @@
 import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
+import { githubPages } from './fixtures/pages.ts';
+import { LinksContext, linksOf } from './github-page.ts';
 import { api } from './api.ts';
 import type { components } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
@@ -56,7 +58,12 @@ const read = { queryKey: ['tasks', 'opened'], request: () => Promise.reject(new 
 const shown = (runs: Run[]): Promise<string> =>
   renderView(
     '/',
-    () => createElement(TaskRuns, { task, read, client: api() }),
+    () =>
+      createElement(
+        LinksContext,
+        { value: linksOf(githubPages('acme/app')) },
+        createElement(TaskRuns, { task, read, client: api() }),
+      ),
     [[taskRunsKey(task), okAnswer({ runs, findings: [] })]],
     NOW,
   );

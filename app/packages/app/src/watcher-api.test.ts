@@ -143,12 +143,20 @@ afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
   [LIST]: JSON.stringify({
     repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }],
+    pages: {},
   }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (workMode: string) =>
-  JSON.stringify({ repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }] });
-const watched = (workMode: string) => ({ repos: [{ repo: 'acme/site', workMode, clone: null }], findings: [] });
+  JSON.stringify({
+    repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }],
+    pages: {},
+  });
+const watched = (workMode: string) => ({
+  repos: [{ repo: 'acme/site', workMode, clone: null }],
+  pages: {},
+  findings: [],
+});
 const SIX_HOURS = 21_600_000;
 // The failure header of an answer whose newer read, a doctor that printed nothing, failed.
 const DOCTOR_FAILED = encodeURIComponent(
@@ -203,8 +211,8 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}]}',
-      { repos: [{ repo: 'acme/site', workMode: 'build', clone: null }], findings: [] },
+      '{"repos":[{"repo":"acme/site","workMode":"build","merge":true,"clone":"/nowhere/site","cloned":false}],"pages":{}}',
+      { repos: [{ repo: 'acme/site', workMode: 'build', clone: null }], pages: {}, findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
   ])(
@@ -451,7 +459,7 @@ describe('a request whose read a change interrupts', () => {
     ['a list a minute old', 61_000],
   ])('a read of the projects that a pause interrupts takes the list read after the pause, with %s', async (_, age) => {
     const before = Promise.withResolvers<string>();
-    const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [] })];
+    const all = [IN_APP[LIST], before.promise, JSON.stringify({ repos: [], pages: {} })];
     const lists = age === 0 ? all.slice(1) : all;
     const { send, later } = await served({
       [LIST]: lists,
@@ -940,6 +948,7 @@ describe('the watcher reads', () => {
         { repo: 'acme/site', workMode: 'build', merge: true, clone: join(docs, 'site'), cloned: true },
         { repo: 'acme/off', workMode: 'watch', merge: true, clone: docs, cloned: false },
       ],
+      pages: {},
     };
     const { send } = await served({ [LIST]: JSON.stringify(listed) });
     expect(await send('GET', '/api/watcher/repos')).toEqual([
@@ -950,6 +959,7 @@ describe('the watcher reads', () => {
           { repo: 'acme/site', workMode: 'build', clone: null },
           { repo: 'acme/off', workMode: 'watch', clone: null },
         ],
+        pages: {},
         findings: [],
       },
     ]);

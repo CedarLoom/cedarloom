@@ -562,6 +562,23 @@
               "additionalProperties": false
             }
           },
+          "pages": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "repository": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "issue": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "pullRequest": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "item": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "commit": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "rules": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] }
+              },
+              "required": ["repository", "issue", "pullRequest", "item", "commit", "rules"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -683,7 +700,7 @@
             }
           }
         },
-        "required": ["repos", "findings"],
+        "required": ["repos", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStatesInput": {
@@ -5371,8 +5388,13 @@
                   "type": "object",
                   "properties": {
                     "target": {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                        },
+                        { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                      ]
                     },
                     "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
                     "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
@@ -5428,8 +5450,13 @@
                       "type": "object",
                       "properties": {
                         "target": {
-                          "type": "string",
-                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                            },
+                            { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                          ]
                         },
                         "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
                         "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
@@ -12584,6 +12611,23 @@
               "additionalProperties": false
             }
           },
+          "pages": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "repository": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "issue": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "pullRequest": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "item": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "commit": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "rules": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] }
+              },
+              "required": ["repository", "issue", "pullRequest", "item", "commit", "rules"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -12705,7 +12749,7 @@
             }
           }
         },
-        "required": ["repos", "findings"],
+        "required": ["repos", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStates": {
@@ -17558,8 +17602,13 @@
                   "type": "object",
                   "properties": {
                     "target": {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                        },
+                        { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                      ]
                     },
                     "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
                     "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },
@@ -17615,8 +17664,13 @@
                       "type": "object",
                       "properties": {
                         "target": {
-                          "type": "string",
-                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                            },
+                            { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+                          ]
                         },
                         "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
                         "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" },

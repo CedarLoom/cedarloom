@@ -312,6 +312,11 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
     page,
     {
       ...dashboards,
+      // No work mode, so each start shows the state of the start order and not the watcher's.
+      'GET /api/watcher/repos': () => [
+        200,
+        { repos: ['acme/app', 'acme/site'].map((repo) => ({ repo, workMode: null, clone: null })), findings: [] },
+      ],
       'GET /api/models': overrides,
       'GET /api/model-choices': () => [200, overrideChoicesDoc],
       'POST /api/models': (request) => {

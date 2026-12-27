@@ -21,6 +21,7 @@ import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.m
 import { read as readTasks } from './tasks.mts';
 import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
 import { currentWords, TOOK } from './merge/comments.mts';
+import { conflictHeld } from './merge/conflicts.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
 import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
@@ -28,6 +29,7 @@ import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
+import { lacksRights } from './token-rights.mts';
 import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, runningWorkers, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 import type { Limit } from '@cedarloom/contracts/session';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -336,7 +338,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
 // A job its candidates hold, or whose old processes may still run (exit 4), waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 export function continueLimited(poll: Poll) {
-  const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j));
+  const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck && !isTaken(j) && !lacksRights(j.repo, j.tracker));
   // A job set aside past the wait limit holds no slot (setAside).
   // Nor does one take the slot of its flow run from a branch beside it that runs.
   const beside = new Set(runningWorkers(poll).filter((j) => j.flow).map(live));
@@ -374,8 +376,12 @@ export function continueLimited(poll: Poll) {
         try { held = careHeldOf(committedConfig(poll, job.repo)); } catch (e) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: the config was not read: ${message(e)}`, 'warn'); continue; }
         if (held) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${held.why}`, 'info', held.hold); continue; }
       }
-      // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
-      if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: a conflict follow-up runs in ${job.repo}`); continue; }
+      // A set-aside conflict follow-up held no other: it waits for one that runs on a pull request it shares a file with, as a new one does.
+      if (job.waitedOut && job.conflict && job.pr !== undefined && !job.causes?.some((x) => x.kind === 'checks')) {
+        let meets: string | null;
+        try { meets = conflictHeld(job.repo, job.pr, poll.lists?.get(job.repo.toLowerCase())?.prs ?? [], poll.merging, committedConfig(poll, job.repo).generated); } catch (e) { meets = `the config was not read: ${message(e)}`; }
+        if (meets) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${meets}`); continue; }
+      }
       // A continued worker keeps off every model server, as every role but a low or medium start does.
       const room = admitted({ ...poll, jobs: poll.jobs.filter((j) => !waiting.includes(j)) }, { ...role, noModelServer: true });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${room.line}`); continue; }
@@ -408,7 +414,7 @@ export function continueLimited(poll: Poll) {
       }
       // The new run counts at once, so the next waiting job finds its room taken.
       poll.running.add(live(next));
-      if (next.conflict) poll.merging.add(next.repo.toLowerCase());
+      if (next.conflict) poll.merging.add(live(next));
       poll.started[c.agent] = (poll.started[c.agent] ?? 0) + 1;
       runStarted(next, kindOf(next), poll.jobs, poll.takes);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.agent} ${c.model}${leftOf(out)}`);

@@ -16,6 +16,7 @@ import {
   kaizenAnswers,
   fitsPhone,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 import { usageAnswer } from './view-fixtures.ts';
 
 const served = appServer();
@@ -167,6 +168,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await viewWith(
     page,
     {
+      ...linked,
       'GET /api/report': () => {
         asked = 'asked';
         return [200, usageAnswer];

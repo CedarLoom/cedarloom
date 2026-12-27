@@ -21,6 +21,7 @@ import {
   fits,
   unmoved,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -291,6 +292,7 @@ const expectTabKept = async (page: Page, panel: Locator): Promise<void> => {
 
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
   const panel = await tasksView(page, {
+    ...linked,
     'GET /api/task-runs': () => [200, { runs: [RunShow.parse(recordedRead('run-show.json')).state], findings: [] }],
   });
   await panel.getByRole('button', { name: 'More filters' }).click();

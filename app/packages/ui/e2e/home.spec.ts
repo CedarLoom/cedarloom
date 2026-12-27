@@ -14,6 +14,7 @@ import {
   polled,
   postedPaths,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -125,6 +126,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     page,
     {
       ...dashboards,
+      ...linked,
       'GET /api/setup': () => [200, checksWithFixes],
       'POST /api/cli/update': () => [200, { output: 'updated cedarloom\n', restart: null }],
     },

@@ -1,7 +1,15 @@
 import type { AttentionReads, Finding } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
+import { githubPages } from './fixtures/pages.ts';
+import { linksOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
-import { attentionFix, checkFix, configRowFix, ownerStepFix, pullFix } from './row-actions.ts';
+import {
+  attentionFix as attentionFixOf,
+  checkFix as checkFixOf,
+  configRowFix,
+  ownerStepFix as ownerStepFixOf,
+  pullFix,
+} from './row-actions.ts';
 
 type Pull = components['schemas']['WatcherOverview']['pullRequests'][number];
 
@@ -22,6 +30,10 @@ const pullOf = (overrides: Partial<Pull> = {}): Pull => ({
 });
 
 const emptyReads: Pick<AttentionReads, 'overview' | 'steps'> = { overview: null, steps: null };
+const links = linksOf(githubPages('acme/site', 'acme/docs'));
+const checkFix = (check: Parameters<typeof checkFixOf>[0]) => checkFixOf(check, links);
+const ownerStepFix = (step: Parameters<typeof ownerStepFixOf>[0]) => ownerStepFixOf(step, links);
+const attentionFix = (item: Finding, reads: Parameters<typeof attentionFixOf>[1]) => attentionFixOf(item, reads, links);
 
 describe('actions cli fix', () => {
   it('maps CLI-fixable warnings and rows to allowlisted cedarloom CLI commands', () => {

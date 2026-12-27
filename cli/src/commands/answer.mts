@@ -4,7 +4,7 @@ import { dispatchedWorker } from '@cedarloom/providers/session/dispatched';
 import { entryOf } from '@cedarloom/watcher/queue';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { host, labelsFor, pluginScript, resolving } from '../plugin.mts';
+import { host, itemAt, labelsFor, pluginScript } from '../plugin.mts';
 import { run } from '../process.mts';
 import { printable } from '../values.mts';
 import { wake } from '../wake.mts';
@@ -15,20 +15,15 @@ import { wake } from '../wake.mts';
 async function answer(c: Answer) {
   if (process.env['CEDARLOOM_WORKER'] || dispatchedWorker(process.env)) throw new Error(`${c.target}: not answered: this session is a worker, and the answer is the owner's`);
   const script = pluginScript('packages/shared/src/question.mts');
-  // An outside tracker's issue goes by KEY-n or, on a tracker repository, by owner/repo#n, its key or path a providers.issueMap key; its
-  // labels are those of the repository the map names.
-  const key = c.target.includes('#') ? null : /^(.+)-(\d+)$/.exec(c.target);
-  const [target = '', n = ''] = key ? [key[1], key[2]] : c.target.split('#');
-  const mapped = Object.entries((await resolving()).issueMap ?? {}).find(([k]) => k.toLowerCase() === target.toLowerCase())?.[1].repo ?? (key ? undefined : target);
-  if (!mapped) throw new Error(`${c.target}: ${target} is not in providers.issueMap`);
-  const { needsHuman } = await labelsFor(mapped);
-  const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);
+  const { home: target, n, repo: labelled } = await itemAt(c.target), key = !c.target.includes('#');
+  const { needsHuman } = await labelsFor(labelled);
+  const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, n, needsHuman);
   if (!REPO_NAME.test(repo) && !(key && repo.toLowerCase() === target.toLowerCase())) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
   const payload = { ...read, letter: c.letter, ...(c.text === undefined ? {} : { text: c.text }), ...(c.question === undefined ? {} : { question: c.question }) };
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
   const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
-  const url = await (read.kind === 'Issue' ? host<string>('issues', 'comment', repo, repo, Number(n), result.body) : host<string>('repository', 'commentPullRequest', repo, repo, Number(n), result.body));
+  const url = await (read.kind === 'Issue' ? host<string>('issues', 'comment', repo, repo, n, result.body) : host<string>('repository', 'commentPullRequest', repo, repo, n, result.body));
   console.log(printable(`${repo}#${n}: answered ${result.letter} (${result.label})${url ? ` ${url}` : ''}`));
   wake();
 }

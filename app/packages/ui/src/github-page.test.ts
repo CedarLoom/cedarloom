@@ -1,25 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import {
-  bugReportInfo,
-  detectOs,
-  issueUrl,
-  ownerOf,
-  ownerPage,
-  pageOf,
-  referencePage,
-  releaseNotesUrl,
-  shortRepoOf,
-} from './github-page.ts';
+import { githubPages } from './fixtures/pages.ts';
+import { bugReportInfo, detectOs, issueUrl, linksOf, releaseNotesUrl } from './github-page.ts';
 
-describe('github-page URLs', () => {
-  it('builds GitHub repository, owner and issue pages', () => {
-    expect(ownerOf('acme/site')).toBe('acme');
-    expect(shortRepoOf('acme/site')).toBe('site');
-    expect(ownerPage('acme')).toBe('https://github.com/acme');
-    expect(pageOf('acme/site', null)).toBe('https://github.com/acme/site');
-    expect(pageOf('acme/site', 12)).toBe('https://github.com/acme/site/issues/12');
-    expect(referencePage('acme/site#12')).toBe('https://github.com/acme/site/issues/12');
-    expect(referencePage('not-a-repo')).toBeNull();
+const GITLAB = 'https://git.example.com/acme/tools';
+
+describe('project links', () => {
+  it('leads to the host of a project elsewhere', () => {
+    const links = linksOf({
+      'acme/tools': {
+        repository: GITLAB,
+        issue: `${GITLAB}/-/issues/{number}`,
+        pullRequest: `${GITLAB}/-/merge_requests/{number}`,
+        item: null,
+        commit: `${GITLAB}/-/commit/{sha}`,
+        rules: `${GITLAB}/-/settings/repository`,
+      },
+      PROJ: {
+        repository: null,
+        issue: 'https://jira.example.com/browse/PROJ-{number}',
+        pullRequest: null,
+        item: 'https://jira.example.com/browse/PROJ-{number}',
+        commit: null,
+        rules: null,
+      },
+    });
+    expect(links.reference('PROJ-5', 'issue')).toBe('https://jira.example.com/browse/PROJ-5');
+    expect(links.page('acme/tools', null)).toBe('https://git.example.com/acme/tools');
+    expect(links.page('Acme/Tools', 12, 'issue')).toBe('https://git.example.com/acme/tools/-/issues/12');
+    expect(links.page('acme/tools', 12, 'pullRequest')).toBe('https://git.example.com/acme/tools/-/merge_requests/12');
+    expect(links.reference('acme/tools#12')).toBeNull();
+    expect(links.owner('acme')).toBe('https://git.example.com/acme');
+    expect(links.blocker('acme/tools', 'acme/other#3')).toBe('https://git.example.com/acme/other/-/issues/3');
+  });
+
+  it('keeps the links of a project on github.com', () => {
+    const links = linksOf(githubPages('acme/site'));
+    expect(links.owner('acme')).toBe('https://github.com/acme');
+    expect(links.page('acme/site', null)).toBe('https://github.com/acme/site');
+    expect(links.reference('acme/site#12')).toBe('https://github.com/acme/site/issues/12');
+    expect(links.reference('acme/site#12', 'pullRequest')).toBe('https://github.com/acme/site/pull/12');
+    expect(links.blocker('acme/site', '#3')).toBe('https://github.com/acme/site/issues/3');
+    expect(links.blocker('acme/site', 'other/repo#3')).toBe('https://github.com/other/repo/issues/3');
+  });
+
+  it('gives no link for an unknown address', () => {
+    const links = linksOf(githubPages('acme/site'));
+    expect(links.page('other/repo', 1)).toBeNull();
+    expect(links.reference('not-a-repo')).toBeNull();
+    expect(links.reference('PROJ-5')).toBeNull();
+    expect(links.owner('other')).toBeNull();
+    expect(links.blocker('other/repo', '#1')).toBeNull();
   });
 });
 

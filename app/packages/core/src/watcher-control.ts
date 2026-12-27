@@ -39,6 +39,21 @@ const PART = String.raw`(?!\.\.?(?:\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}`;
 const REPO = String.raw`${PART}(?:\/${PART}){1,2}`;
 export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
 
+// A provider's address of a page; `{number}` and `{sha}` stand for the page's.
+const Page = z
+  .string()
+  .regex(/^https?:\/\//)
+  .nullable();
+/**
+ * The web pages of each repository and outside tracker (`providers.issueMap`), by name, as its provider names them; null
+ * where no address is known.
+ */
+export const RepoPages = z.record(
+  z.string(),
+  z.strictObject({ repository: Page, issue: Page, pullRequest: Page, item: Page, commit: Page, rules: Page }),
+);
+export type RepoPages = z.infer<typeof RepoPages>;
+
 /** When the data a read shows of each repository was read from its host, the oldest of it. */
 export const RepoReads = z.array(z.object({ repo: RepoName, at: z.iso.datetime() }));
 
@@ -70,6 +85,7 @@ export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
  */
 export const WatchedRepos = z.strictObject({
   repos: z.array(z.strictObject({ repo: RepoName, workMode: WorkMode, clone: z.string().nullable() })),
+  pages: RepoPages,
   findings: z.array(Finding),
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
@@ -438,7 +454,11 @@ export type ModelChoicesQuery = z.infer<typeof ModelChoicesQuery>;
 export type QueueMove = z.infer<typeof QueueMove>;
 
 /** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */
-export const QuestionAnswer = z.strictObject({ target: IssueRef, letter: QuestionLetter, question: QuestionId });
+export const QuestionAnswer = z.strictObject({
+  target: z.union([IssueRef, KeyRef]),
+  letter: QuestionLetter,
+  question: QuestionId,
+});
 export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */

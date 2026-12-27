@@ -15,11 +15,11 @@ import type { Hosted } from '@cedarloom/contracts/names';
 // The operations of each capability the command makes, the reads and the writes apart.
 export const OPERATIONS = {
   repository: {
-    reads: ['login', 'viewerPermission', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'commitChecks', 'pullRequestFiles', 'runHeadRepository', 'closingIssues', 'projectFacts', 'alerts'],
+    reads: ['login', 'tokenRights', 'viewerPermission', 'ownerRepositories', 'openPullRequests', 'defaultBranch', 'pullRequest', 'pullRequests', 'commitChecks', 'pullRequestFiles', 'runHeadRepository', 'closingIssues', 'projectFacts', 'alerts'],
     writes: ['mergePullRequest', 'disableAutoMerge', 'commentPullRequest', 'applyRuleChange'],
   },
   issues: {
-    reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead', 'login'],
+    reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead', 'login', 'tokenRights'],
     writes: ['addLabel', 'removeLabel', 'create', 'comment'],
   },
 } as const satisfies Record<Hosted, { reads: readonly string[]; writes: readonly string[] }>;
@@ -31,6 +31,8 @@ const isCall = (c: unknown): c is Call => typeof c === 'object' && c !== null &&
 async function answer(capability: Hosted, operation: string, calls: Call[]): Promise<({ value: unknown } | { error: string })[]> {
   const [{ resolveConfig }, { hosted, runner }] = await Promise.all([import('@cedarloom/config/config'), import('./registry.mts')]);
   const check = capability === 'issues' && (operation === 'create' || operation === 'comment') ? (await import('./tracker/issue.mts')).checkSentText : undefined;
+  // Which of the rights CedarLoom needs the token lacks. No operation of a provider: null for one whose host names no token's rights.
+  const rights = operation === 'tokenRights' ? (await import('@cedarloom/tracker-gitea/rights')).tokenRights : undefined;
   const names = new Map<string, Record<Hosted, string>>();
   const run = runner();
   return calls.map(({ repo, args }) => {
@@ -43,6 +45,7 @@ async function answer(capability: Hosted, operation: string, calls: Call[]): Pro
         const tracker = repo ? Object.entries(cfg.issueMap).find(([k]) => k.toLowerCase() === key)?.[1] : undefined;
         names.set(key, picked = tracker ? { ...cfg.providers, issues: tracker.issues } : cfg.providers);
       }
+      if (rights) { const name = picked[capability]; return { value: name === 'gitea' || name === 'forgejo' ? rights(name, capability, repo) : null }; }
       const provider = hosted(picked, run)[capability] as unknown as Record<string, (...a: unknown[]) => unknown>;
       if (operation === 'create') check?.(picked.issues, String(args[0]), null, String(args[3]), 'cedarloom issue new');
       else check?.(picked.issues, String(args[0]), Number(args[1]), String(args[2]), 'cedarloom answer');

@@ -21,12 +21,14 @@ async function watchList(json: boolean) {
   // Where the watcher works in each, as its clones command names it, read beside the host's files.
   const folders = json ? watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names)) : undefined;
   folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
+  const pages = json ? watcherAsync('pages', JSON.stringify(names)) : undefined;
+  pages?.catch(() => { /* thrown where it is awaited */ });
   // A file not read ends the command.
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
   const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg.watch, repo), merge: configIn(configs, repo).merge }));
   if (folders) {
     const at = await folders;
-    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), reads: reads() }, null, 2));
+    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), pages: await pages, reads: reads() }, null, 2));
   }
   if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));

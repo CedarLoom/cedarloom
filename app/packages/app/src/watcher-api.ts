@@ -76,7 +76,8 @@ import {
 import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
-const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
+const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
+  pages,
   repos: repos.map((entry) => ({
     repo: entry.repo,
     workMode: entry.workMode,

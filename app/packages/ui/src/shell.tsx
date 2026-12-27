@@ -35,7 +35,15 @@ import { usePaletteEntities } from './palette-entities.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { reportMetrics } from './client-metrics.ts';
 import { ClientContext, ReadOnlyContext } from './client-context.ts';
-import { APP_REPO_URL, bugReportInfo, detectOs, issueUrl, releaseNotesUrl } from './github-page.ts';
+import {
+  APP_REPO_URL,
+  bugReportInfo,
+  detectOs,
+  issueUrl,
+  LinksContext,
+  linksOf,
+  releaseNotesUrl,
+} from './github-page.ts';
 import { Outbox } from './outbox.tsx';
 import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Shown, useAnswer } from './load.tsx';
@@ -650,6 +658,8 @@ const Shell = (): ReactNode => {
   const extensions = useExtensionLinks(opened.client);
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
+  const pages = dataOf(opened.watched.answered)?.pages;
+  const links = useMemo(() => linksOf(pages ?? {}), [pages]);
   const toolbar = Toolbar !== undefined && opened.client !== null ? <Toolbar client={opened.client} /> : null;
   const sideNav = (picked?: () => void): ReactNode => (
     <Nav client={opened.client} extensions={extensions} picked={picked} />
@@ -664,19 +674,21 @@ const Shell = (): ReactNode => {
   );
   return (
     <Clock now={Date.now}>
-      <div className="shell">
-        <Skip main={main} />
-        <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
-        <LostContext value={lost !== null}>
-          <div className="column">
-            {opened.client !== null && <WatcherEvents />}
-            <SessionTopBar session={opened} palette={palette} />
-            {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
-            <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
-          </div>
-        </LostContext>
-        <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
-      </div>
+      <LinksContext value={links}>
+        <div className="shell">
+          <Skip main={main} />
+          <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
+          <LostContext value={lost !== null}>
+            <div className="column">
+              {opened.client !== null && <WatcherEvents />}
+              <SessionTopBar session={opened} palette={palette} />
+              {opened.client !== null && <FreeColumn client={opened.client} watched={opened.watched} />}
+              <Content main={main} title={title} toolbar={toolbar} offer={setOffer} opened={opened} lost={lost} />
+            </div>
+          </LostContext>
+          <ShellPalette client={opened.client} watched={opened.watched} palette={palette} />
+        </div>
+      </LinksContext>
     </Clock>
   );
 };

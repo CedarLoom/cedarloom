@@ -1,13 +1,13 @@
 import './queue.css';
-import { Anchor, Button, Group, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { Button, Group, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { blockerOf } from './board-matrix.ts';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
-import { shortRepoOf } from './github-page.ts';
+import { shortRepoOf, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { dataOf, focusedInPlace, Load, useAnswer } from './load.tsx';
 import { LockedButton } from './locked-button.tsx';
@@ -31,7 +31,7 @@ import {
 } from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
 import { type StartText, useStartText } from './start-text.ts';
-import { isOutside, ItemLink, itemOf, workText } from './starts.tsx';
+import { isOutside, ItemLink, itemOf, startKind, workText } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
 import { SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
@@ -46,10 +46,12 @@ const isSort = (column: (typeof COLUMNS)[number]): column is QueueColumn => colu
 
 const refOf = (row: QueueRow): string => row.issue ?? itemOf(row);
 
-// A GitHub issue as `#n`; an outside tracker's by its own reference, which has no page here.
+// An issue as `#n`; an outside tracker's by its own reference.
 const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
-  if (isOutside(row)) return row.issue;
-  return row.number === null ? null : <ItemLink item={itemOf(row)}>{`#${String(row.number)}`}</ItemLink>;
+  if (row.issue !== null && isOutside(row)) return <ItemLink item={row.issue} kind="issue" />;
+  return row.number === null ? null : (
+    <ItemLink item={itemOf(row)} kind={startKind(row)}>{`#${String(row.number)}`}</ItemLink>
+  );
 };
 
 // Why a start stands where it does.
@@ -134,20 +136,23 @@ const Facts = ({ row, starts }: { row: QueueRow; starts: StartText }): ReactNode
 };
 
 // What the ticket waits for and what waits for it.
-const Links = ({ row: { repo, ready } }: { row: QueueRow }): ReactNode => (
-  <>
-    {(ready?.blockers ?? []).map((blocker) => (
-      <StatusBadge key={blocker} kind="start" status="held">
-        <Anchor href={blockerOf(repo, blocker).url} c="inherit" size="sm" fw={600}>
-          {text('ui.board.blocked-by', { blocker })}
-        </Anchor>
-      </StatusBadge>
-    ))}
-    {ready !== null && (ready.blocks ?? 0) > 0 && (
-      <Text size="sm">{text('ui.board.unblocks', { count: ready.blocks })}</Text>
-    )}
-  </>
-);
+const Links = ({ row: { repo, ready } }: { row: QueueRow }): ReactNode => {
+  const links = useLinks();
+  return (
+    <>
+      {(ready?.blockers ?? []).map((blocker) => (
+        <StatusBadge key={blocker} kind="start" status="held">
+          <PageLink href={links.blocker(repo, blocker)} c="inherit" size="sm" fw={600}>
+            {text('ui.board.blocked-by', { blocker })}
+          </PageLink>
+        </StatusBadge>
+      ))}
+      {ready !== null && (ready.blocks ?? 0) > 0 && (
+        <Text size="sm">{text('ui.board.unblocks', { count: ready.blocks })}</Text>
+      )}
+    </>
+  );
+};
 
 // What a ticket can be told: hold or release, to the bottom while it is `queued`, first.
 const TicketEdits = ({ row, queued, edit }: { row: QueueRow; queued: boolean; edit: Edit }): ReactNode => {
@@ -180,7 +185,7 @@ const TicketPane = ({
     {/* The focus goes there, so Escape closes it. */}
     <div tabIndex={-1} ref={focusedInPlace}>
       <Stack gap="sm">
-        <ItemLink item={refOf(row)} />
+        <ItemLink item={refOf(row)} kind={startKind(row)} />
         <Facts row={row} starts={starts} />
         <Links row={row} />
         {row.ticket && model}

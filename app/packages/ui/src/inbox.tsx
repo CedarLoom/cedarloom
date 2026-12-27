@@ -1,6 +1,6 @@
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { Anchor, Button, Loader, Text } from '@mantine/core';
+import { Button, Loader, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -9,7 +9,8 @@ import { type AttentionLayout, GROUP_ORDER } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
-import { pageOf } from './github-page.ts';
+import { type Links, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { type Ask, inGroup, isStepRow, picksAsk } from './inbox-asks.ts';
 import { type Answers, takes, useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
@@ -51,6 +52,7 @@ const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 // What a group's rows need beyond themselves: the attention they mark, the pick for bulk marks, and the client.
 interface RowsOf {
+  links: Links;
   attention: Attention;
   picked: Picked;
   client: Api;
@@ -58,7 +60,7 @@ interface RowsOf {
 
 // The cells of a row no card answers: what waits and why, its issue or pull request, how long it waits where the read
 // gives a time, and its action and marks.
-const cellsOf = (key: string, row: InboxRow, { attention, client }: RowsOf): [string, ...ReactNode[]] => [
+const cellsOf = (key: string, row: InboxRow, { attention, client, links }: RowsOf): [string, ...ReactNode[]] => [
   key,
   <div key="what">
     <div className="inbox-ask-title">{row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}</div>
@@ -72,13 +74,13 @@ const cellsOf = (key: string, row: InboxRow, { attention, client }: RowsOf): [st
     )}
   </div>,
   row.repo === null ? null : (
-    <Anchor key="repo" href={pageOf(row.repo, row.number)} target="_blank" rel="noreferrer" data-opens>
+    <PageLink key="repo" href={links.page(row.repo, row.number)} target="_blank" rel="noreferrer" data-opens>
       <Reference item={itemOf({ repo: row.repo, number: row.number })} />
-    </Anchor>
+    </PageLink>
   ),
   row.time === null ? null : <When key="age" time={row.time} />,
   <div key="action" className="inbox-actions">
-    <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
+    <RowAction client={client} fix={attentionFix(row.item, attention.reads, links)} />
     <MarkButtons marks={attention} item={row.item} />
   </div>,
 ];
@@ -290,6 +292,7 @@ interface GroupsProps {
 // What asks for the owner first, then the problems as cards, the other groups' sections and the log's warnings where asked.
 const Groups = (props: GroupsProps): ReactNode => {
   const { attention, layout, asks, answers, picked, client, watched, journal, keep } = props;
+  const links = useLinks();
   const pick = usePicked();
   const stop = useAgentStop(client);
   const { problems, groups } = shownOf(layout, props.rows, picked);
@@ -306,7 +309,7 @@ const Groups = (props: GroupsProps): ReactNode => {
       <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
       <KeysHint shows={kept.length + groups.length > 0} />
       {picked === 'steps' && <StepsScript />}
-      <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client }} stop={stop} />
+      <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client, links }} stop={stop} />
       <Waiting
         loading={attention.loading}
         shown={kept.length + problems.length + groups.length}

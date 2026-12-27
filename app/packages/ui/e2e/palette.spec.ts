@@ -17,6 +17,7 @@ import {
   recordedRead,
   sidePane,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 import { USER_CONFIG, featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
 
 const served = appServer();
@@ -96,6 +97,7 @@ test('the command palette finds pull requests after # and opens the row of a set
   await viewWith(
     page,
     {
+      ...linked,
       'GET /api/tasks': () => [200, { tasks: [endedTask('merged', '2026-11-19T05:10:00.000Z')] }],
       'GET /api/settings': () => [200, settingsRead],
     },

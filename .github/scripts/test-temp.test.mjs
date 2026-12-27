@@ -44,3 +44,9 @@ setInterval(() => {}, 1000);`], { env: { PATH: process.env.PATH, TMPDIR: base },
     try { process.kill(left, 'SIGKILL'); } catch { /* it ended */ }
   }
 });
+
+test('a test started by a worker does not see the installed plugins its environment names', () => {
+  const base = testFolder('temp-');
+  const r = spawnSync(process.execPath, ['--import', new URL('plugin-test-env.mjs', import.meta.url).href, '-p', '[process.env.CEDARLOOM_PLUGIN_DIR, process.env.CEDARLOOM_SKILLS_DIR].join()'], { env: { PATH: process.env.PATH, TMPDIR: base, CEDARLOOM_PLUGIN_DIR: '/nowhere', CEDARLOOM_SKILLS_DIR: '/nowhere' }, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(r.stdout.trim(), ',', r.stderr);
+});

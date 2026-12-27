@@ -1,0 +1,78 @@
+// The token of a repository on a host whose CLI keeps no login: the service reads it by reference, and one that lacks a right is the
+// owner's step. The host is a server of its own process, as the watcher asks it while it blocks.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { linkGit } from '../../shared/test/ext-provider.mts';
+import { memory } from './poll-memory.mts';
+
+const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
+const root = mkdtempSync(join(tmpdir(), 'service-token-'));
+const bin = join(root, 'bin'), asked = join(root, 'asked'), port = join(root, 'port'), token = join(root, 'token');
+for (const folder of [bin, join(root, 'config', 'cedarloom'), join(root, 'state', 'cedarloom', 'watcher')]) mkdirSync(folder, { recursive: true });
+writeFileSync(token, 'planted-token\n', { mode: 0o600 });
+// Answers the login alone: every other request lacks the right write:repository, as Gitea says it.
+const server = spawn(process.execPath, ['-e', `const { appendFileSync, renameSync, writeFileSync } = require('node:fs');
+const s = require('node:http').createServer((req, res) => {
+  appendFileSync(process.argv[1], req.headers.authorization + ' ' + req.method + ' ' + req.url + '\\n');
+  const user = req.url === '/api/v1/user';
+  res.writeHead(user ? 200 : 403, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(user ? { id: 1, login: 'me' } : { message: 'token does not have at least one of required scope(s), required=[write:repository], token scope=read:user' }));
+}).listen(0, '127.0.0.1', () => { writeFileSync(process.argv[2] + '.new', String(s.address().port)); renameSync(process.argv[2] + '.new', process.argv[2]); });`, asked, port], { stdio: 'ignore' });
+after(() => { server.kill(); });
+for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
+const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
+const config = (workers: object) => {
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, watch: { repos: { 'acme/app': { workMode: 'watch' } } }, workers }));
+};
+const folders = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') };
+
+test('watcher: start names a provider\'s token the service would lack and loads nothing, and with a reference its service file holds no token', () => {
+  for (const kind of ['launchd', 'systemd']) {
+    const fakes = join(root, kind), calls = join(root, `${kind}-calls`);
+    mkdirSync(fakes);
+    const fake = (name: string, text: string) => { writeFileSync(join(fakes, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\n${text}\n`, { mode: 0o755 }); };
+    fake('launchctl', kind === 'launchd' ? 'case "$*" in "print gui/"*/*) echo "Bad request." >&2; exit 113;; esac' : 'exit 1');
+    fake('systemctl', 'case "$*" in *" show "*) echo LoadState=not-found;; esac');
+    fake('loginctl', 'echo yes');
+    // The session that runs start has the token, which the service does not get.
+    const start = () => spawnSync(process.execPath, [WATCHER, 'start'], { env: { ...folders, PATH: `${fakes}:/usr/bin:/bin`, GITEA_HOST: host, GITEA_TOKEN: 'planted-token' }, encoding: 'utf8' });
+    config({});
+    const refused = start();
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /not started: GITEA_TOKEN .*cedarloom config set workers\.tokens\.gitea /);
+    assert.doesNotMatch(readFileSync(calls, 'utf8'), /bootstrap|enable/);
+    config({ tokens: { gitea: { file: token } } });
+    const started = start();
+    assert.equal(started.status, 0, started.stderr);
+    const file = readFileSync(JSON.parse(started.stdout).service, 'utf8');
+    assert.ok(file.includes(host), file);
+    assert.doesNotMatch(file, /planted-token|GITEA_TOKEN/);
+  }
+});
+
+test('watcher: a poll reads the token by its reference, and a 403 that names a right is one step of the owner\'s, after which no poll asks the host for that repository again', async () => {
+  linkGit(bin);
+  delete process.env['GITEA_TOKEN'];
+  Object.assign(process.env, folders, { PATH: `${bin}:/usr/bin:/bin`, GITEA_HOST: host });
+  config({ tokens: { gitea: { file: token } } });
+  const { cycle } = await import('../src/poll/cycle.mts');
+  // Only the API's: another program of the machine may look at a port that opens.
+  const kept = memory(), requests = () => readFileSync(asked, 'utf8').split('\n').filter((r) => r.includes(' /api/v1/'));
+  const poll = () => {
+    const lines: string[] = [], log = console.log;
+    console.log = (line) => lines.push(String(line));
+    try { return { unread: cycle(kept).unread, steps: lines.filter((l) => l.includes('lacks the right')) }; } finally { console.log = log; }
+  };
+  const first = poll();
+  assert.equal(first.steps.filter((l) => l.includes('GITEA_TOKEN rights: the token in GITEA_TOKEN lacks the right write:repository')).length, 1, first.steps.join('\n'));
+  assert.ok(requests().length > 0 && requests().every((r) => r.startsWith('token planted-token ')), requests().join('\n'));
+  const before = requests().length;
+  assert.deepEqual([poll(), poll()], [{ unread: [], steps: [] }, { unread: [], steps: [] }]);
+  assert.equal(requests().length, before);
+});
