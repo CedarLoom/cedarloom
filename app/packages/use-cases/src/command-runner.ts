@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline';
 import { closeSync, constants, accessSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
+import { killGroup } from '@cedarloom/shared/process-group';
 
 /** What a finished command printed, and its exit code. */
 export interface Executed {
@@ -156,14 +157,100 @@ const endTree = (child: ChildProcess, kill: () => boolean = () => child.kill()):
   }
 };
 
-// execFile ends a command at its timeout or output limit with `kill`, which on Windows reaches cmd.exe alone: it ends the tree, and tells `onEnd`.
-const killTree = (child: ChildProcess, onEnd: () => void): void => {
-  const kill = child.kill.bind(child);
-  child.kill = () => {
-    onEnd();
-    endTree(child, kill);
-    return true;
+// The most of each output a command run to its end may print, and how long its group has to end before SIGKILL.
+const MAX_OUTPUT = 16 * 1024 * 1024;
+const KILL_AFTER_MS = 5000;
+const POLL_MS = 100;
+
+// The stop of each command `run` waits for: no signal of the terminal reaches a process group of its own.
+const awaited = new Set<() => void>();
+
+// The end of each running update, which no closing app stops: between two of its steps the plugin is gone or the watcher ended.
+const updates = new Set<Promise<void>>();
+
+let closing = false;
+
+/** Stops each command that runs to its end and starts no other, so that the app can close; resolves once a running update ended. */
+export const stopCommands = async (): Promise<void> => {
+  closing = true;
+  for (const stop of awaited) stop();
+  await Promise.all(updates);
+};
+
+// The groups told to stop whose SIGKILL is still due: an app that exits first sends it then, as its timers go with it.
+const ending = new Set<number>();
+process.on('exit', () => {
+  for (const pid of ending) killGroup(pid);
+});
+
+// Ends a command `run` started, with what it started: its process group, also once the command itself exited.
+const stopRun = (child: ChildProcess): void => {
+  const { pid } = child;
+  if (process.platform === 'win32') endTree(child);
+  else if (pid !== undefined) {
+    ending.add(pid);
+    let polls = KILL_AFTER_MS / POLL_MS;
+    // The system may give the ID of an ended group to another one, so the first signal that finds no group is the last.
+    const send = (signal: NodeJS.Signals | 0): void => {
+      try {
+        process.kill(-pid, signal);
+        if (signal !== 'SIGKILL') return;
+      } catch {
+        // The group already ended.
+      }
+      clearInterval(timer);
+      ending.delete(pid);
+    };
+    const timer = setInterval(() => send(--polls > 0 ? 0 : 'SIGKILL'), POLL_MS).unref();
+    send('SIGTERM');
+  }
+  // What left the group may still hold the output.
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+};
+
+// Why `run` stopped a command, as the fields `stoppedEarly` reads.
+type Stopped = { signal: 'SIGTERM' } | { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' };
+
+// Stops the command at its time limit, on an abort of `signal` or, but for an update, on `stopCommands`, until `settle`.
+const stoppable = (
+  child: ChildProcess,
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+  signal: AbortSignal | undefined,
+) => {
+  let why: Stopped | undefined;
+  const stop = (reason: Stopped = { signal: 'SIGTERM' }) => {
+    if (why !== undefined) return;
+    why = reason;
+    stopRun(child);
   };
+  const abort = () => stop();
+  const timer = setTimeout(abort, timeoutFor(command, args));
+  signal?.addEventListener('abort', abort);
+  const ended = Promise.withResolvers<void>();
+  if (command === 'cedarloom' && args[0] === 'update') updates.add(ended.promise);
+  else awaited.add(abort);
+  const settle = () => {
+    ended.resolve();
+    updates.delete(ended.promise);
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+    awaited.delete(abort);
+  };
+  return { stop, settle, why: () => why };
+};
+
+// Keeps what a stream prints, up to MAX_OUTPUT.
+const collect = (stream: ChildProcess['stdout'], full: () => void): (() => Buffer) => {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  stream?.on('data', (chunk: Buffer) => {
+    bytes += chunk.length;
+    if (bytes > MAX_OUTPUT) full();
+    else chunks.push(chunk);
+  });
+  return () => Buffer.concat(chunks);
 };
 
 const run = (
@@ -182,40 +269,39 @@ const run = (
       resolve({ exitCode: 127, stdout: Buffer.alloc(0), stderr: Buffer.from(how.refused) });
       return;
     }
-    const timeout = timeoutFor(command, args);
-    const env = envFor(command, args, process.env);
-    let ended = false;
-    const child = execFile(
-      how.file,
-      how.args,
-      {
-        windowsVerbatimArguments: how.windowsVerbatimArguments,
-        cwd,
-        timeout,
-        windowsHide: true,
-        maxBuffer: 16 * 1024 * 1024,
-        encoding: 'buffer',
-        ...(signal === undefined ? {} : { signal }),
-        ...(env === undefined ? {} : { env }),
-      },
-      (error, stdout, stderr) => {
-        // taskkill makes the command exit with a code, where a kill by signal would reject as one stopped early; a command
-        // that exited by itself as the tree ended also counts as stopped.
-        if (signal?.aborted) resolve({ exitCode: 130, stdout, stderr });
-        else if (ended) reject(Object.assign(error ?? new Error('The command was stopped'), { signal: 'SIGTERM' }));
-        else if (error === null) resolve({ exitCode: 0, stdout, stderr });
-        else if (error.code === 'ENOENT') resolve(null);
-        else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
-        else reject(error);
-      },
-    );
-    if (process.platform === 'win32') killTree(child, () => (ended = true));
-    if (child.stdin !== null) {
-      // Stdin write errors (such as EPIPE when the child exits early) are ignored; the execFile callback reports the exit status.
-      child.stdin.on('error', () => {});
-      if (input === undefined) child.stdin.end();
-      else child.stdin.end(input, 'utf8');
+    if (closing || signal?.aborted === true) {
+      resolve({ exitCode: 130, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) });
+      return;
     }
+    const env = envFor(command, args, process.env);
+    // Without its streams when the app is out of file handles: the error event then says so.
+    const child: ChildProcess = spawn(how.file, how.args, {
+      windowsVerbatimArguments: how.windowsVerbatimArguments,
+      cwd,
+      // A process group of its own, so a stop reaches what the command started; Windows ends the tree by taskkill.
+      detached: process.platform !== 'win32',
+      windowsHide: true,
+      ...(env === undefined ? {} : { env }),
+    });
+    const { stop, settle, why } = stoppable(child, command, args, signal);
+    const full = () => stop({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
+    const stdout = collect(child.stdout, full);
+    const stderr = collect(child.stderr, full);
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      settle();
+      if (error.code === 'ENOENT') resolve(null);
+      else reject(error);
+    });
+    child.on('close', (code, killedBy) => {
+      settle();
+      if (signal?.aborted === true) resolve({ exitCode: 130, stdout: stdout(), stderr: stderr() });
+      else if (why() !== undefined || code === null)
+        reject(Object.assign(new Error('The command was stopped'), why() ?? { signal: killedBy }));
+      else resolve({ exitCode: code, stdout: stdout(), stderr: stderr() });
+    });
+    // Stdin write errors (such as EPIPE when the child exits early) are ignored; the exit status reports them.
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input, 'utf8');
   });
 
 /** Runs a command from PATH in cwd as `run` does, and answers what it printed as text. */
@@ -300,7 +386,7 @@ export const sharingReads = (exec: (cwd: string) => Exec): ((cwd: string) => Exe
 
 /**
  * `exec` that runs its commands one after the other. One whose `signal` aborts while it waits never starts, and answers as a
- * stopped one. One that runs goes on to its end: a stop reaches cedarloom alone, so the script it started would run beside the next.
+ * stopped one. One that runs goes on to its end: what a stopped one started may take a moment to end, beside the next.
  */
 export const oneAtATime = (exec: Exec): Exec => {
   let last: Promise<unknown> = Promise.resolve();

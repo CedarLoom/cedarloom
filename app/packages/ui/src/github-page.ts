@@ -32,29 +32,6 @@ export const referencePage = (reference: string): string | null => {
   return repo === undefined ? null : pageOf(repo, number === undefined ? null : Number(number));
 };
 
-/** Items grouped by their repository's owner, in alphabetical owner order, with each owner's summed count. */
-export interface OwnerGroup<T> {
-  owner: string;
-  count: number;
-  items: T[];
-}
-
-export const groupByOwner = <T>(
-  items: readonly T[],
-  repoOf: (item: T) => string,
-  countOf: (item: T) => number,
-): OwnerGroup<T>[] => {
-  const groups = new Map<string, OwnerGroup<T>>();
-  for (const item of items) {
-    const owner = ownerOf(repoOf(item));
-    const entry = groups.get(owner) ?? { owner, count: 0, items: [] };
-    entry.count += countOf(item);
-    entry.items.push(item);
-    groups.set(owner, entry);
-  }
-  return [...groups.values()].toSorted((a, b) => a.owner.localeCompare(b.owner));
-};
-
 const SEMVER = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 
 /** The GitHub release notes page for the installed app version, falling back to the releases list when unknown. */

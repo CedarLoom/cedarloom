@@ -10,7 +10,7 @@ import { retryPost } from '../ends.mts';
 import { issueTrust } from '../issue-trust.mts';
 import { expired, readOverrides, storedOf } from '../overrides.mts';
 import { refOf } from '../queue.mts';
-import { branchStem, PRIORITIES, priority } from '../ready.mts';
+import { buildsOutside, PRIORITIES, priority } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { queue } from '../starts.mts';
 import { createLabels, isOverrideLabel, labelledIssues, takenIn } from './issue-reads.mts';
@@ -73,8 +73,8 @@ export function readyList(input: ReadyInput): ReadyList | null {
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   // An issue a worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
   const taken = takenIn(home);
-  // An outside tracker's issue whose worker's or trigger's pull request is open waits for it: no Closes line of the repository links the two.
-  const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:(?:feat|fix)/${branchStem(home, n)}-|cedarloom/[a-z0-9-]+/${branchStem(home, n)}$)`).test(pr.headRefName));
+  // An outside tracker's issue whose worker's or trigger's pull request is open waits for it.
+  const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && buildsOutside(home, n, pr.headRefName));
   for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${ref(q.number)}`, `held: an open pull request of ${repo} builds it`);
   const issues: ListedIssue[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number) && !building(i.number));
   const free = (i: ListedIssue) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));

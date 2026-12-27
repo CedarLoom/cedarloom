@@ -291,6 +291,7 @@ export const usageAgent = (agent: string, accounts: ReturnType<typeof usageAccou
   provider: 'signed-in',
   reader: agent,
   vendor: null,
+  signIn: null,
   listed: true,
   state: 'read',
   accounts,
@@ -379,6 +380,9 @@ export const fits = async (page: Page): Promise<void> => {
 export const sidePane = (page: Page, title: string): Locator =>
   page.getByRole('complementary', { name: title, exact: true });
 
+/** The question before a change of a setting, in the side column with its buttons in the foot. */
+export const question = (page: Page): Locator => sidePane(page, 'Confirm the change');
+
 /** Nothing in the open side column reaches past its edge, on a phone and beside the page. */
 export const paneFits = async (page: Page, pane: Locator): Promise<void> => {
   const before = page.viewportSize();
@@ -438,8 +442,8 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(page.getByRole('status').and(page.locator(':not(.feedback-line)'))).toHaveCount(0);
-    for (const width of [320, 390, 768, 1280, 1440]) {
+    await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
+    for (const width of [320, 390, 768, 1280, 1366, 1440]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
       // oxlint-disable-next-line no-await-in-loop -- as above

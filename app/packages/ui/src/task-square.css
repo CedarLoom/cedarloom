@@ -72,15 +72,3 @@
     min-height: var(--cl-size-target-coarse);
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .live-dot {
-    animation: cl-task-pulse 2.6s ease-in-out infinite;
-  }
-
-  @keyframes cl-task-pulse {
-    50% {
-      opacity: 0.5;
-    }
-  }
-}

@@ -1,5 +1,5 @@
-/* The start order: fixed columns on a wide screen, so what a row says after an edit moves no other cell. */
-@media (min-width: 56.3125em) {
+/* The start order: fixed columns in a wide box, so what a row says after an edit moves no other cell. */
+@container listing (min-width: 42.51rem) {
   .queue-list .listing {
     table-layout: fixed;
   }

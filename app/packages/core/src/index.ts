@@ -101,7 +101,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { AccountsReport, Resources, ResourcesPast, UsageResult } from './capacity.ts';
+export { AccountsReport, Resources, ResourcesPast, SignInPath, UsageResult } from './capacity.ts';
 export { AnswerIds, answerId, AnswersGiven, HeldAnswers, OwnerAnswer, TITLE_LENGTH } from './held.ts';
 export {
   ArtifactQuery,

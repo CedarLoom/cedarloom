@@ -10,11 +10,11 @@ const VENDOR_KEYS: ReadonlySet<string> = new Set(['installed', 'version', 'sourc
 // Fallback when GET /api/settings has not loaded; with the schema loaded, x-effect decides.
 const FALLBACK_SECURITY_FEATURES: ReadonlySet<string> = new Set(['rules', 'guard', 'kaizen']);
 
-/** Where a writable Config tab row writes through `cedarloom config set`. */
+/** Where a writable Suggestions tab row writes through `cedarloom config set`. */
 export type ConfigWriteTarget =
   { kind: 'feature'; feature: string; scope: ConfigScope } | { kind: 'setting'; path: string[]; scope: ConfigScope };
 
-/** The input control that fits a writable Config tab setting. */
+/** The input control that fits a writable Suggestions tab setting. */
 export type ConfigInput =
   | { kind: 'toggle' }
   | { kind: 'choice'; options: JsonValue[] }
@@ -32,7 +32,7 @@ export interface RecommendedChange {
   command: string;
 }
 
-/** One row of the Settings Config tab with its edit metadata. */
+/** One row of the Suggestions tab with its edit metadata. */
 export interface ConfigRowModel {
   row: CompareRow;
   target: ConfigWriteTarget | null;
@@ -41,7 +41,7 @@ export interface ConfigRowModel {
   recommended: RecommendedChange | null;
 }
 
-/** One agent sub-tab on the Settings Config tab with its rows and differing count. */
+/** One agent sub-tab on the Suggestions tab with its rows and differing count. */
 export interface AgentConfigTab {
   agent: string;
   differs: number;
@@ -76,7 +76,7 @@ const schemaField = (
   return node === null ? null : { node, security: (top['x-effect'] ?? []).includes('security') };
 };
 
-// Maps a scalar schema node to its Config tab input kind, or null for objects/arrays/unions.
+// Maps a scalar schema node to its Suggestions tab input kind, or null for objects/arrays/unions.
 const inputFromSchema = (node: SchemaNode): ConfigInput | null => {
   if (node.enum !== undefined && node.enum.length > 0) return { kind: 'choice', options: node.enum };
   if (node.type === 'boolean') return { kind: 'toggle' };

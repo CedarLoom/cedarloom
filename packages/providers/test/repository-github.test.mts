@@ -316,9 +316,11 @@ test('github stacks: a pull request joins the stack of the one below it, or make
 });
 
 test('github stacks: the asynchronous merge pins the head, reads a pending result and tells merged, queued, pending or failed', () => {
+  let queue = false;
   const merge = (...answers) => {
     const calls = [];
     const repo = github((args) => {
+      if (args.join(' ').includes('isMergeQueueEnabled')) return `${queue}\nfalse\nnull\n`;
       calls.push(args);
       const answer = answers.shift();
       if (answer instanceof Error) throw answer;
@@ -330,7 +332,13 @@ test('github stacks: the asynchronous merge pins the head, reads a pending resul
   assert.equal(direct.result(), 'merged');
   assert.deepEqual(direct.calls[0].slice(0, 4), ['api', 'repos/o/r/pulls/5/merge-async', '-H', 'X-GitHub-Api-Version: 2026-03-10']);
   assert.ok(direct.calls[0].join(' ').includes(`-f sha=${'a'.repeat(40)} -f merge_method=squash -f merge_action=default`));
-  assert.equal(merge({ status: 'enqueued', details: { message: 'queued' } }).result(), 'queued');
+  // A base with a merge queue takes the pinned head, but no merge method.
+  queue = true;
+  const enqueued = merge({ status: 'enqueued', details: { message: 'queued' } });
+  assert.equal(enqueued.result(), 'queued');
+  assert.deepEqual(enqueued.calls[0].slice(4), ['-X', 'PUT', '-f', `sha=${'a'.repeat(40)}`, '-f', 'merge_action=merge_queue']);
+  assert.throws(merge(Object.assign(new Error('gh failed'), { stderr: 'gh: the head moved (HTTP 422)' })).result, /gh failed/);
+  queue = false;
   const slow = merge({ status: 'pending', details: { uuid: 'u1' } }, { status: 'merged', details: { sha: 'b' } });
   assert.equal(slow.result(), 'merged');
   assert.equal(slow.calls[1][1], 'repos/o/r/pulls/5/merge-async/u1');

@@ -197,7 +197,11 @@ const usePaletteLifecycle = ({ opened, listed, clamped, listRef, navigated, rese
     if (!opened && prev) {
       reset();
       const target = navigated.current ? document.getElementById('main') : opener.current;
-      const frame = requestAnimationFrame(() => target?.focus());
+      const frame = requestAnimationFrame(() => {
+        // The view opened may have put the focus on what was picked, as a setting's row.
+        if (navigated.current && target?.contains(document.activeElement) === true) return;
+        target?.focus();
+      });
       return () => cancelAnimationFrame(frame);
     }
     return undefined;

@@ -3,12 +3,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { use } from 'react';
 import type { Api } from './api.ts';
 import { CloneContext, useConfigClone } from './config-clone.ts';
-import type { Feedback } from './feedback-line.tsx';
+import type { CallResult } from './said.tsx';
 import { type FieldErrors, fieldErrors } from './guard-draft.ts';
 import { dataOf, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { useRequest } from './request.ts';
-import { sendSetting } from './settings-form.tsx';
+import { sendSetting } from './setting-change.tsx';
 import { valueAt } from './setting-rows.ts';
 
 export type Rule = GuardList['rules'][number];
@@ -70,7 +70,7 @@ export const errorsOf = ({ data, variables }: RuleWrite): FieldErrors | null => 
 };
 
 /** What the last change came to. */
-export const feedbackOf = (write: RuleWrite): Feedback => {
+export const feedbackOf = (write: RuleWrite): CallResult => {
   const { sending, error, data, variables } = write;
   if (sending) return { tone: 'info', message: text('ui.guards.saving') };
   if (error !== null) return { tone: 'bad', message: error };

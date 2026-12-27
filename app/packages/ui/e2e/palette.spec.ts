@@ -89,7 +89,9 @@ test('the command palette offers Stop while the watcher runs and sends it only o
   expect(sent).toEqual([{ kind: 'watcher-stop' }]);
 });
 
-test('the command palette finds pull requests after # and opens Settings at a key it finds', async ({ page }) => {
+test('the command palette finds pull requests after # and opens the row of a setting it finds by name', async ({
+  page,
+}) => {
   await viewWith(
     page,
     {
@@ -108,11 +110,14 @@ test('the command palette finds pull requests after # and opens Settings at a ke
   await page.keyboard.press('Enter');
   await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://github.com/acme/app/pull/20');
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  await search.fill('logdays');
-  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^watch\.logDays/);
+  await search.fill('days to keep logs');
+  await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Days to keep logs \(watch\.logDays\)/);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/settings\?key=watch\.logDays$/);
-  await expect(page.getByRole('textbox', { name: 'Search settings' })).toHaveValue('watch.logDays');
+  const row = page.getByRole('group', { name: 'watch.logDays' });
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(row).toBeInViewport();
+  await expect(row.getByRole('heading', { name: 'Days to keep logs' })).toBeFocused();
 });
 
 test('the command palette keeps its chosen entry while Inbox rows load in front of it', async ({ page }) => {

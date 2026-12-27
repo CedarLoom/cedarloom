@@ -102,6 +102,8 @@ const JOBS = {
     'packages/contracts/src/sandbox.mts', 'packages/providers/test/devcontainer-engine.test.mts', 'packages/providers/test/container-engine.test.mts', 'packages/shared/test/git-repo.mts', 'packages/shared/src/git.mts', 'packages/shared/src/lock.mts',
     '.github/scripts/agent-files.mjs', ...INSTALL, ...SELF,
   ],
+  // What the build of this repository's own dev container image reads.
+  image: () => ['.devcontainer/', '.dockerignore', 'app/tools/uv-requirements.txt', 'ci/tools/', SETUP, ...SELF],
   // What the site in site/ renders: its own sources, the pages it publishes from the repository, the skill front matter of the
   // Skills page (skills-doc.mjs reads plugins/), the config schema of the Settings page, the steps, gates and levels of the flow picker (packages/config, packages/flow, packages/shared), the agents' names, the extension contract
   // and schemas of the extension reference (extension-docs.mjs), and the app screenshots the pages bundle.

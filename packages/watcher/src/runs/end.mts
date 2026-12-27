@@ -9,7 +9,7 @@ import { log, type Memory, message, missingJob, note, readJobs } from '../common
 import { provider } from '../starts.mts';
 import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, recordEnd, runSandbox, runStart, sideRoot } from './facts.mts';
 import { ownGit } from './places.mts';
-import { dropHandOff, handOffBranch, holdHandOff, UNLANDED } from './push.mts';
+import { dropHandOff, handOffBranch, holdHandOff, NOT_PUSHED, UNLANDED } from './push.mts';
 
 export function removeWorktree(tree: string) {
   try {
@@ -137,8 +137,12 @@ function keepCommits(state: RunState, outcome: string | null) {
 export function keptAt(state: RunState): string {
   const { clone } = runStart(state), others = state.prHead === null ? 'its commits are' : `its commits are on the branch \`${state.branch}\`, and others, which it did not push or no step took, are`;
   try {
-    const kept = clone === null ? [] : keptBranches(hookFreeGit(clone), state.runId).map((branch) => `\`${branch}\``);
-    if (kept.length) return `, and ${others} on the ${kept.length > 1 ? 'branches' : 'branch'} ${kept.join(' and ')} of the watcher's clone: check them, and once you push ${kept.length > 1 ? 'those to go on from' : 'them'} as \`${state.branch}\`, a retry goes on from there`;
+    const kept = clone === null ? [] : keptBranches(hookFreeGit(clone), state.runId), many = kept.length > 1;
+    const at = `, and ${others} on the ${many ? 'branches' : 'branch'} ${kept.map((branch) => `\`${branch}\``).join(' and ')} of the watcher's clone`;
+    const push = `${many ? 'those to go on from' : 'them'} from that clone with \`git push origin ${many ? '<branch>' : kept[0]}:${state.branch}\``;
+    // A retry would meet the same refusal, also once the branch is on origin.
+    if (kept.length && state.reason?.endsWith(NOT_PUSHED)) return `${at}. The watcher never pushes a change of a file that defines the checks, as those in \`.github/workflows/\`, or of a path no command can quote, so a retry would end the same way: check the commits, then push ${push}${state.pr === null ? ' and open the pull request yourself' : ''}`;
+    if (kept.length) return `${at}: check them, and once you push ${push}, a retry goes on from there`;
   } catch (e) { log(`${state.repo} flow run ${state.runId}: its kept branch not read: ${message(e)}`, 'warn'); }
   return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;
 }

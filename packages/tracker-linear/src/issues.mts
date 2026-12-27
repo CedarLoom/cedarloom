@@ -205,9 +205,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
     return { id: team.id, states: team.states.nodes, labels };
   };
 
-  const ensureLabels = (repo: string, names: string[], createMissing: boolean): string[] => {
-    if (!names.length) return [];
-    const team = teamInfo(repo);
+  const ensureLabels = (team: ReturnType<typeof teamInfo>, names: string[], createMissing: boolean): string[] => {
     const byLower = new Map(team.labels.map((l) => [l.name.toLowerCase(), l.id]));
     const ids: string[] = [];
     for (const name of names) {
@@ -217,8 +215,8 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         continue;
       }
       if (!createMissing) continue;
-      const created = gql<{ issueLabelCreate: { success: boolean; issueLabel: { id: string } } }>(CREATE_LABEL, { input: { teamId: team.id, name } });
-      const createdId = created?.issueLabelCreate.issueLabel.id;
+      const created = gql<{ issueLabelCreate: { success: boolean; issueLabel: { id: string } | null } }>(CREATE_LABEL, { input: { teamId: team.id, name } });
+      const createdId = created?.issueLabelCreate.issueLabel?.id;
       if (!createdId) throw new Error(`Linear: failed to create label ${name}`);
       byLower.set(name.toLowerCase(), createdId);
       ids.push(createdId);
@@ -488,16 +486,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
 
     create: (repo, title, labels, body) => {
       const team = teamInfo(repo);
-      const byLower = new Map(team.labels.map((l) => [l.name.toLowerCase(), l.id]));
-      const labelIds: string[] = [];
-      for (const name of labels) {
-        const existing = byLower.get(name.toLowerCase());
-        if (existing) labelIds.push(existing);
-        else {
-          const created = gql<{ issueLabelCreate: { issueLabel: { id: string } } }>(CREATE_LABEL, { input: { teamId: team.id, name } });
-          if (created?.issueLabelCreate.issueLabel.id) labelIds.push(created.issueLabelCreate.issueLabel.id);
-        }
-      }
+      const labelIds = ensureLabels(team, labels, true);
       const res = gql<{ issueCreate: { success: boolean; issue: { url: string } } }>(CREATE_ISSUE, {
         input: { teamId: team.id, title, description: body, ...(labelIds.length ? { labelIds } : {}) },
       });
@@ -509,8 +498,8 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       const input: Record<string, unknown> = {};
       if (title !== undefined) input['title'] = title;
       if (body !== undefined) input['description'] = body;
-      if (addLabels.length) input['addedLabelIds'] = ensureLabels(repo, addLabels, true);
-      if (removeLabels.length) input['removedLabelIds'] = ensureLabels(repo, removeLabels, false);
+      if (addLabels.length) input['addedLabelIds'] = ensureLabels(teamInfo(repo), addLabels, true);
+      if (removeLabels.length) input['removedLabelIds'] = ensureLabels(teamInfo(repo), removeLabels, false);
       if (milestone === null) input['projectMilestoneId'] = null;
       else if (milestone !== undefined) {
         const data = gql<{ projectMilestones: { nodes: { id: string; name: string }[] } }>(MILESTONES_QUERY, { key: repo });
@@ -547,7 +536,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
     canCloseAsDuplicate: () => true,
 
     addLabel: (repo, n, name) => {
-      const [labelId] = ensureLabels(repo, [name], true);
+      const [labelId] = ensureLabels(teamInfo(repo), [name], true);
       if (!labelId) throw new Error(`Linear: could not resolve label ${name}`);
       gql(ADD_LABEL, { id: issueKey(repo, n), labelId });
     },

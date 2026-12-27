@@ -17,14 +17,14 @@ import {
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
 import { type ChoiceMade, keptChoices } from './choices-kept.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { QuestionBox } from './question.tsx';
 import { SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
 import { dataOf, focused, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import { useRequest } from './request.ts';
-import { saveSetting } from './settings-form.tsx';
+import { saveSetting } from './setting-change.tsx';
 import { ItemLink } from './starts.tsx';
 import type { ChoicesSearch } from './view-search.ts';
 import { When } from './when.tsx';
@@ -78,7 +78,7 @@ const ChoiceFoot = ({
   const [refused, setRefused] = useState<string | null>(null);
   if (asking && level !== null) {
     return (
-      <ConfirmBox
+      <QuestionBox
         label={text('ui.choices.ask-next')}
         prompt={text('ui.choices.ask-next-question', { from: levelName(level), to: levelName(made.asks) })}
         sending={request.sending}
@@ -87,7 +87,7 @@ const ChoiceFoot = ({
         onCancel={() => setAsking(false)}
       >
         {null}
-      </ConfirmBox>
+      </QuestionBox>
     );
   }
   return (

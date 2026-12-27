@@ -139,7 +139,7 @@ export const MeasureTable = ({
   const { groups = [], measures = [] } = part ?? {};
   return (
     <Section title={title}>
-      <div className="bench-fit">
+      <div className="listing-scroll">
         <Table role="table" className="bench-table">
           <Head setups={setups} nameOf={nameOf} marks={marks} />
           <Table.Tbody role="rowgroup">

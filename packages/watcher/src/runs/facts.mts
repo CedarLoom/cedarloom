@@ -307,11 +307,12 @@ export const CANCELLED = 'cancelled by the owner';
 export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 // The files the issue of the run state names, as its start recorded them, which area limits count while it has no pull request.
 export const runFilesOf = (state: RunState): string[] => runStart(state).files;
-// The commit after which a run's own work starts: the head of the branch it continues, else its base. A retry's work holds the commits of the
-// run it retries too, which opened no pull request.
+// The commit after which a run's own work starts: its base, so the work holds the commits of the branch it continues too, as those of a
+// failed run that opened no pull request. A trigger's run on a pull request (no issue) starts after the head it continues, which that
+// pull request holds.
 export function ownFrom(state: RunState): string | null {
   const { base, continued } = runStart(state);
-  return state.retry ? base : continued ?? base;
+  return state.issue === null ? continued ?? base : base;
 }
 // Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit its work starts after.
 export function unbuilt(state: RunState, tree: string): boolean {

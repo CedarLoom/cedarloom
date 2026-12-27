@@ -8,7 +8,6 @@ import { InNote, SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
 import { LiveLog, openRunOf } from './live-log.tsx';
 import { focusedInPlace } from './load.tsx';
-import { useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Line, linesOf, openingOrder } from './running.ts';
@@ -28,9 +27,6 @@ type Journal = components['schemas']['RunList'];
 
 const RUN_FILTERS = ['all', 'working', 'review', 'stuck'] as const;
 type Filter = (typeof RUN_FILTERS)[number];
-
-// Where a wide window names agent and model too: from 1366 px.
-const WIDE = '(min-width: 85.375em)';
 
 // How long before a job's start its worker may be recorded.
 const SLACK_MS = 60_000;
@@ -269,22 +265,20 @@ const useOpened = (overview: Watched, stuckMinutes: number | null, now: number, 
   return { ...linesOf(opened ?? order(), overview.inProgress), renew: () => setOpened(order()) };
 };
 
-// The table of the lines, with agent and model where `wide`.
+// The table of the lines.
 const Lines = ({
   shown,
-  wide,
   empty,
   pick,
 }: {
   shown: readonly Shown[];
-  wide: boolean;
   empty: string;
   pick: (key: string) => void;
 }): ReactNode => (
   <div className="home-running">
     <Listing
       dense
-      columns={['state', 'step', 'task', 'repo', 'duration', 'tokens', ...(wide ? (['agent', 'model'] as const) : [])]}
+      columns={['state', 'step', 'task', 'repo', 'duration', 'tokens', 'agent', 'model']}
       empty={empty}
       rows={shown.map((line) => [
         line.key,
@@ -294,7 +288,8 @@ const Lines = ({
         <ProjectLinks repo={line.repo} numbers={line.numbers} />,
         line.time,
         line.tokens,
-        ...(wide ? [line.agent, line.model] : []),
+        line.agent,
+        line.model,
       ])}
     />
   </div>
@@ -311,7 +306,6 @@ export const Running = ({
   ...sources
 }: Omit<Sources, 'now'> & { keep: (ref: string) => boolean; settled: boolean }): ReactNode => {
   const now = useNow();
-  const wide = useMediaQuery(WIDE);
   const [filter, setFilter] = useState<Filter>('all');
   const [picked, setPicked] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -344,7 +338,7 @@ export const Running = ({
           choose={setFilter}
         />
       </Group>
-      <Lines shown={listed} wide={wide} empty={text('ui.home.none', { filter })} pick={setPicked} />
+      <Lines shown={listed} empty={text('ui.home.none', { filter })} pick={setPicked} />
       {open !== undefined && <RunPane key={open.key} shown={open} close={() => setPicked(null)} />}
     </Stack>
   );

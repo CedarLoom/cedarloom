@@ -57,6 +57,7 @@ export const copilot = {
   // In the home folder, as Copilot also reads the settings of the project it runs in.
   install: (ref) => ['cd ~', `copilot plugin marketplace add ${REPOSITORY}#${ref}`, `copilot plugin install ${PLUGIN_ID}`],
   repair: null,
+  signIn: { args: ['login'], also: [], state: null, app: null },
   projectFolders: false,
   marksSubagents: true,
   envVersion: () => null,

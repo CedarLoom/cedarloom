@@ -8,7 +8,8 @@
 //   in backticks in a flow template (*.flow.json), whose text workers follow,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish; cli/README.md
 //   links the folder docs/cli/, which holds a page per command,
-// - a rule table of docs/plugins/guard.md that differs from the guard's rules.
+// - a rule table of docs/plugins/guard.md that differs from the guard's rules,
+// - a version on a line that names srt, in the files the first check reads, other than the one CedarLoom accepts (SRT_VERSION).
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -31,6 +32,7 @@ const ELSEWHERE = new Set([
   '.github/mergify.yml', '.github/mergify.yaml', '.github/.kodiak.toml', '.github/renovate.json', '.github/renovate.json5', '.github/renovate.jsonc',
 ]);
 const SCANNED = /^(README\.md|cli\/README\.md|(docs|site\/docs)\/.*\.mdx?|plugins\/[^/]+\/skills\/.*\.md)$/;
+const SRT = 'packages/providers/src/sandbox/srt.mts';
 const PATH = /^(?!\.{1,2}\/)[\w@.-]+(\/[\w@.-]+)+\/?$/;
 
 function pathFindings(tracked, read) {
@@ -80,6 +82,15 @@ function commandFindings(usage, tracked, read) {
   ];
 }
 
+// A whole version with its prerelease and build, never part of a longer dotted number such as an IP address.
+const VERSION = /(?<![\d.])\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?(?!\.?\d)/gi;
+
+function srtFindings(tracked, read) {
+  const [, accepted] = /const SRT_VERSION = '([^']+)'/.exec(read(SRT));
+  return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => linesOf(read(file)).flatMap((text, i) => (/\bsrt\b|sandbox-runtime/i.test(text) ? text.match(VERSION) ?? [] : [])
+    .filter((version) => version !== accepted).map((version) => `${file}:${i + 1}: names srt ${version}, CedarLoom accepts ${accepted} (SRT_VERSION in ${SRT})`)));
+}
+
 const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 function orphanFindings(tracked, read) {
@@ -110,11 +121,12 @@ if (isMain(import.meta.url)) {
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const { usageText } = await import(pathToFileURL(join(root, 'cli/src/commands.mts')).href);
   const findings = [...pathFindings(tracked, read), ...commandFindings(await usageText(), tracked, read), ...orphanFindings(tracked, read)];
+  if (tracked.includes(SRT)) findings.push(...srtFindings(tracked, read));
   if (tracked.includes('docs/plugins/guard.md')) {
     const page = read('docs/plugins/guard.md'), { withRules } = await import('./guard-doc.mjs');
     if (await withRules(page) !== page) findings.push('docs/plugins/guard.md:1: the rule table is stale, run node .github/scripts/guard-doc.mjs');
   }
   for (const f of findings) console.log(`::error::${f}`);
-  if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');
+  if (!findings.length) console.log('docs: every backticked path, CLI command, docs page and srt version checks out');
   process.exit(findings.length ? 1 : 0);
 }

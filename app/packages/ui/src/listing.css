@@ -58,12 +58,14 @@ tr[data-row]:has([data-opens]):hover {
   white-space: normal;
 }
 
-/* By the table's own box, not the window: the sidebar and the side column take their part of it. */
-.listing-scroll:has([data-wide]) {
-  container-type: inline-size;
+/* A table is laid out by its own box, not the window: the sidebar and the side column take their part of it. */
+.listing-scroll {
+  container: listing / inline-size;
+  width: 100%;
 }
 
-@container (max-width: 66rem) {
+/* As lines, every column has its place again. */
+@container listing (min-width: 42.51rem) and (max-width: 66rem) {
   .listing [data-wide] {
     display: none;
   }
@@ -127,12 +129,8 @@ html:has(.listing-bar) {
   }
 }
 
-/* On a narrow screen each row becomes lines, each cell under its column's label. */
-@media (max-width: 56.25em) {
-  .listing-scroll .mantine-TableScrollContainer-scrollContainerInner {
-    min-width: 0;
-  }
-
+/* In a narrow box each row becomes lines, each cell under its column's label. */
+@container listing (max-width: 42.5rem) {
   /* Out of sight, not out of the table: a screen reader still hears each column head. */
   .listing thead:not(:has(button)),
   .listing thead th:not(:has(button)) {

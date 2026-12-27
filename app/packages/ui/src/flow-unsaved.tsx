@@ -1,7 +1,7 @@
 import { Modal } from '@mantine/core';
 import { useBlocker } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
-import { ConfirmBox } from './confirm-box.tsx';
+import { QuestionBox } from './question.tsx';
 import { text } from './message.ts';
 
 interface Asked {
@@ -52,7 +52,7 @@ export const UnsavedModal = ({ asked, answer }: Pick<ReturnType<typeof useUnsave
     size="md"
   >
     {asked !== null && (
-      <ConfirmBox
+      <QuestionBox
         label={text('ui.flows.unsaved.title')}
         prompt={text('ui.flows.unsaved.prompt', { names: asked.names })}
         sending={false}
@@ -62,7 +62,7 @@ export const UnsavedModal = ({ asked, answer }: Pick<ReturnType<typeof useUnsave
         onCancel={() => answer(false)}
       >
         {null}
-      </ConfirmBox>
+      </QuestionBox>
     )}
   </Modal>
 );

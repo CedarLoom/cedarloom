@@ -5,6 +5,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   use,
   useEffect,
   useEffectEvent,
@@ -214,16 +215,20 @@ export const StatusLine = ({
 };
 
 // Gives the focus back to where it was on mount, unless it has meanwhile moved outside the side pane.
-const useFocusReturn = (): void => {
+const useFocusReturn = (): RefObject<HTMLElement | null> => {
+  const pane = useRef<HTMLElement>(null);
   const [opener] = useState(() => document.activeElement);
   useLayoutEffect(
     () => () => {
       const now = document.activeElement;
       if (now !== document.body && now?.closest('.side-pane') === null) return;
+      // This runs before the pane leaves the page, and a pane it covers is not displayed until then, so takes no focus.
+      if (pane.current !== null) pane.current.hidden = true;
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     },
     [opener],
   );
+  return pane;
 };
 
 // Whether a dialog lay over the page as the last key went down. Noted before the dialog closes itself on Escape: it takes
@@ -259,11 +264,12 @@ export const SidePane = ({
   footKey?: string | null;
   children: ReactNode;
 }): ReactNode => {
-  useFocusReturn();
+  const pane = useFocusReturn();
   const overDialog = useKeyOverDialog();
   return (
     <Portal>
       <aside
+        ref={pane}
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {

@@ -56,6 +56,11 @@ export const claude = {
   agents: { file: (agent) => `claude-code/agents/${agent}.md`, tools: null },
   install: (ref) => [`claude plugin marketplace add ${REPOSITORY}#${ref}`, `claude plugin install ${PLUGIN_ID} --scope user`],
   repair: null,
+  signIn: {
+    args: ['auth', 'login'], also: [['setup-token']],
+    state: { args: ['auth', 'status', '--json'], signedIn: /"loggedIn":\s*true/, signedOut: /"loggedIn":\s*false/ },
+    app: { pages: ['claude.com', 'claude.ai', 'platform.claude.com'], code: true },
+  },
   projectFolders: true,
   marksSubagents: true,
   envVersion: (env) => /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env['AI_AGENT'] ?? '')?.slice(1).join('.') ?? null,

@@ -140,9 +140,10 @@ case "$*" in
   "pr view 10 -R o/a --json closingIssuesReferences "*) read -r closing < '${closingFile}'; echo "$closing" ;;
   *closedByPullRequestsReferences*"n=5") read -r labels < '${issueFile}'; printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"x","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z","body":"","labels":{"nodes":'"$labels"'},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo null ;;
+  *"pulls/7/merge-async "*) echo '{"status":"enqueued","details":{"message":"queued"}}' ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
-  "pr view 7 -R o/r --json number,"*) state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = refused ] && state=OPEN; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 7 -R o/r --json number,"*) [ "$head" = queue-moved ] && grep -q merge-async '${calls}' && head=other; state=OPEN; auto=null; [ "$head" = queue-preset ] && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; [ "$head" = queue-armed ] && grep -q enqueuePullRequest '${calls}' && auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = refused ] && state=OPEN; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; case "$*" in *,title,*) t='"title":"'"$title"'",' ;; *) t= ;; esac; echo '{"number":7,'"$t"'"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=r -f oid="*) case "$head" in bare) ;; status) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}'; echo '{"context":"deploy","state":"PENDING","createdAt":"2026-12-08T00:00:00Z","targetUrl":null}' ;; fork) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"name":"ci"}}}}' ;; nullid) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":null,"workflow":{"name":"ci"}}}}' ;; *) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;; esac ;;
   "pr merge 7 -R o/r --squash --match-head-commit refused") printf 'GraphQL: Repository rule violations found\\n\\nCommits must have verified signatures.\\n' >&2; exit 1 ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
@@ -246,6 +247,21 @@ test('watcher merge: merge queue enqueue: a base that requires a merge queue get
   const other = run('queue-other', true);
   assert.match(other.result, /^not queued: /);
   for (const call of ['dequeuePullRequest', 'labels[]=cl:needs-human']) assert.ok(other.gh.some((c) => c.includes(call)), other.gh.join('\n'));
+});
+
+test('watcher merge: the bottom part of a stack enters the merge queue at the judged head, and one whose head moved is taken out again and goes to the owner', () => {
+  const enqueue = (head: string) => {
+    writeFileSync(calls, '');
+    writeFileSync(headFile, `${head}\n`);
+    const result = merge('o/r', 7, head, JUDGED, 'main', true, () => false, undefined, undefined, true);
+    return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
+  };
+  const held = enqueue('queue');
+  assert.equal(held.result, 'queued queue');
+  assert.deepEqual(held.gh.filter((c) => c.includes('dequeuePullRequest')), []);
+  const moved = enqueue('queue-moved');
+  assert.match(moved.result, /^not queued: /);
+  for (const call of ['dequeuePullRequest', 'labels[]=cl:needs-human']) assert.ok(moved.gh.some((c) => c.includes(call)), moved.gh.join('\n'));
 });
 
 test('watcher merge: a queue entry that carries an auto-merge flag (a GitLab train car) keeps it: the flag is not turned off and the entry is not taken out', () => {
