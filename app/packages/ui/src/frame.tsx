@@ -263,7 +263,7 @@ export const SidePane = ({
         className="side-pane"
         aria-label={title}
         onKeyDown={(event) => {
-          // Not from a dialog the pane opened, which closes itself and lies outside it.
+          // Not from a dialog or popover opened from here: React brings its keys, though it closes on its own.
           const inPane = event.target instanceof Node && event.currentTarget.contains(event.target);
           if (event.key === 'Escape' && inPane && !overDialog.current) onClose();
         }}

@@ -1217,7 +1217,7 @@
         "state",
         "select",
         {
-          "queued": ["Start now"],
+          "queued": ["Start order"],
           "working": ["Watch"],
           "review": ["Open review"],
           "needs": ["Decide"],
@@ -1226,29 +1226,11 @@
         }
       ]
     ],
-    "ui.board.matrix.all": ["All"],
     "ui.board.matrix.details": ["Details"],
-    "ui.board.matrix.empty-cell": ["Nothing here. Click another cell."],
-    "ui.board.matrix.hint": ["Click any cell to list its tasks here."],
-    "ui.board.matrix.repo": ["Project"],
-    "ui.board.matrix.state": [
-      [
-        "state",
-        "select",
-        {
-          "queued": ["Ready"],
-          "working": ["Working"],
-          "review": ["In review"],
-          "needs": ["Needs you"],
-          "shipped": ["Merged, 24 h"],
-          "other": [["state"]]
-        }
-      ]
-    ],
-    "ui.board.matrix.table": ["Tasks by project and state"],
-    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
+    "ui.board.matrix.empty-cell": ["Nothing in this cell"],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
     "ui.board.next-label": ["Next start:"],
+    "ui.board.none": ["No project is watched."],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
       [
@@ -1260,6 +1242,7 @@
         }
       ]
     ],
+    "ui.board.stuck": ["stuck"],
     "ui.board.tokens": [
       ["cap", "select", { "null": ["Tokens ", ["used"], ", no cap"], "other": ["Tokens ", ["used"], " of ", ["cap"]] }]
     ],
@@ -1631,6 +1614,15 @@
           "host": ["At the host"],
           "cedarloom": ["CedarLoom"],
           "in_force": ["In force"],
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "new_work": ["New work"],
+          "place": ["Place"],
+          "starts": ["Starts"],
+          "why": ["Why here"],
           "other": [["column"]]
         }
       ]
@@ -2022,7 +2014,6 @@
         }
       ]
     ],
-    "ui.factory.legend": ["Task states"],
     "ui.factory.output-unknown": ["last output unknown"],
     "ui.factory.show": ["Show"],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
@@ -2431,7 +2422,22 @@
     "ui.flows.panel.settings": ["Flow settings"],
     "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
+    "ui.flows.risk": ["Risk level"],
+    "ui.flows.risk.level": [
+      [
+        "level",
+        "select",
+        { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["All steps"] }
+      ]
+    ],
     "ui.flows.running": [["count"], " running"],
+    "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
+    "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
+    "ui.flows.saved.other": ["Not saved: ", ["name"]],
+    "ui.flows.saved.window": [
+      "Not saved. This browser cannot keep the changes: they are lost when you close the window."
+    ],
+    "ui.flows.skipped": ["Skipped"],
     "ui.flows.stage": [
       [
         "stage",
@@ -2454,7 +2460,7 @@
           "gate_merged": ["waits for the merge"],
           "gate_review": ["waits for the review"],
           "gate_spec": ["waits for the spec"],
-          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " branches at the same time"] }]],
+          "parallel": [["count", "plural", { "one": ["#", " branch"], "other": ["#", " in parallel"] }]],
           "fanOut": [["count", "plural", { "one": ["#", " model"], "other": ["#", " models on one task"] }]],
           "merge": ["one result from several"],
           "end": ["ends the run"],
@@ -3615,6 +3621,12 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
+    "ui.new-work.label": ["New work in ", ["repo"]],
+    "ui.new-work.said": [
+      ["repo"],
+      ": ",
+      ["on", "select", { "true": ["new work starts"], "other": ["no new work, running tasks end"] }]
+    ],
     "ui.offline": ["No connection since ", ["since"], ". Nothing can be changed."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
@@ -4180,19 +4192,32 @@
     "ui.pull.unmet": ["Not ready to merge: ", ["rules"]],
     "ui.pull.watcher": ["The watcher: ", ["said"]],
     "ui.pulls.empty": ["You have no open pull request in the watched projects."],
-    "ui.queue.all": [["filter", "select", { "repo": ["All projects"], "other": ["All states"] }]],
-    "ui.queue.empty": ["No queued items match the filters."],
-    "ui.queue.filter": [["filter", "select", { "repo": ["Project"], "other": ["State"] }]],
-    "ui.queue.later": ["The start order shows this after the watcher's next poll."],
-    "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
-    "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
-    "ui.queue.moved": [
-      ["issue"],
-      " moves to the ",
-      ["to", "select", { "top": ["top"], "other": ["bottom"] }],
-      " of your queue."
-    ],
+    "ui.queue.all": ["All states"],
+    "ui.queue.empty": ["No ticket matches. Clear the search or pick all states."],
+    "ui.queue.filter": ["State"],
+    "ui.queue.find": ["Title, project or number"],
+    "ui.queue.move": [["to", "select", { "top": ["Put first"], "other": ["To bottom"] }]],
+    "ui.queue.none": ["No ticket is ready. A ticket gets ready when its goal and its checks are written."],
     "ui.queue.order": ["Start order"],
+    "ui.queue.reorder": ["Show in the new order"],
+    "ui.queue.said-end": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "top": ["first"], "other": ["last"] }],
+      " in your queue"
+    ],
+    "ui.queue.said-hold": [
+      ["issue"],
+      ": ",
+      ["edit", "select", { "hold": ["held"], "other": ["released"] }],
+      ", keeps its place"
+    ],
+    "ui.queue.said-many": [
+      ["count", "plural", { "one": ["#", " ticket"], "other": ["#", " tickets"] }],
+      " ",
+      ["edit", "select", { "top": ["put first"], "hold": ["held"], "release": ["released"], "other": ["put last"] }]
+    ],
+    "ui.queue.said-place": [["issue"], ": place ", ["place"], " now"],
     "ui.queue.state": [
       [
         "state",
@@ -4203,11 +4228,13 @@
           "blocked": ["Blocked"],
           "needs_owner": ["Needs you"],
           "held": ["Held"],
+          "unreached": ["Not reached yet"],
+          "off": ["New work off"],
           "other": [["state"]]
         }
       ]
     ],
-    "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.queue.why": [["why", "select", { "queue": ["In your queue"], "high": ["High priority"], "other": ["By age"] }]],
     "ui.read-only": ["This window only reads. To change something, start cedarloom-app in a terminal of your own."],
     "ui.reading": [
       [
@@ -5297,6 +5324,7 @@
     "ui.triggers.field.runs": ["Max runs"],
     "ui.triggers.field.scope": ["Scope"],
     "ui.triggers.field.skill": ["Skill"],
+    "ui.triggers.field.starts": ["Starts"],
     "ui.triggers.field.state": ["State"],
     "ui.triggers.field.states": ["Review states"],
     "ui.triggers.field.statuses": ["Statuses"],
@@ -5425,6 +5453,55 @@
     ],
     "ui.triggers.unsupported": ["Unsupported"],
     "ui.triggers.when": [["when", "select", { "schedule": ["On a schedule"], "other": ["When something happens"] }]],
+    "ui.triggers.when.event": [
+      [
+        "event",
+        "select",
+        {
+          "issue_opened": ["When an issue is opened"],
+          "issue_labeled": ["When an issue gets a label"],
+          "issue_unlabeled": ["When an issue loses a label"],
+          "issue_assigned": ["When an issue is assigned"],
+          "issue_commented": ["When an issue gets a comment"],
+          "issue_closed": ["When an issue is closed"],
+          "issue_reopened": ["When an issue is reopened"],
+          "issue_status_changed": ["When an issue changes its status"],
+          "issue_matched": ["When an issue matches the query"],
+          "pr_opened": ["When a pull request is opened"],
+          "pr_ready": ["When a draft pull request is ready for review"],
+          "pr_review_requested": ["When a review is requested"],
+          "pr_reviewed": ["When a pull request gets a review"],
+          "pr_checks_failed": ["When a pull request’s checks fail"],
+          "pr_checks_passed": ["When a pull request’s checks pass"],
+          "pr_conflicted": ["When a pull request has a conflict"],
+          "pr_needs_care": ["When a pull request needs care"],
+          "pr_merged": ["When a pull request is merged"],
+          "pr_closed": ["When a pull request is closed"],
+          "release_published": ["When a release is published"],
+          "workflow_completed": ["When a CI workflow ends"],
+          "branch_pushed": ["When a branch is pushed"],
+          "branch_red": ["When the checks of a branch fail"],
+          "alert_opened": ["When an alert is opened"],
+          "run_ended": ["When a run ends"],
+          "other": ["When ", ["event"], " happens"]
+        }
+      ]
+    ],
+    "ui.triggers.when.hours": [["hours", "plural", { "one": ["Every hour"], "other": ["Every ", "#", " hours"] }]],
+    "ui.triggers.when.merges": [
+      ["count", "plural", { "one": ["After every merge"], "other": ["After every ", "#", " merges"] }]
+    ],
+    "ui.triggers.when.month": ["On day ", ["date"], " of each month at ", ["time"]],
+    "ui.triggers.when.time": [
+      ["every", "select", { "weekdays": ["Monday to Friday at ", ["time"]], "other": ["Every day at ", ["time"]] }]
+    ],
+    "ui.triggers.when.week": [
+      [
+        "weeks",
+        "plural",
+        { "one": ["Every ", ["day"], " at ", ["time"]], "other": ["Every second ", ["day"], " at ", ["time"]] }
+      ]
+    ],
     "ui.triggers.writes": [["writes", "select", { "yes": ["Yes, in a pull request"], "other": ["No, only report"] }]],
     "ui.triggers.writes-hint": [
       [

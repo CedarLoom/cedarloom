@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterQueueRows,
+  keptOrder,
   nextSort,
-  QUEUE_COLUMNS,
+  orderedStarts,
   type QueueColumn,
   type QueueContext,
-  type QueueStart,
-  queueRepos,
   queueRows,
   sortQueueRows,
 } from './queue-table.ts';
+import type { Start } from './starts.tsx';
 
 const NOW = Date.parse('2026-12-16T12:00:00.000Z');
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
 
-const start = (overrides: Partial<QueueStart> = {}): QueueStart => ({
+const start = (overrides: Partial<Start> = {}): Start => ({
   class: 'ready',
   source: 'queue',
   repo: 'acme/app',
@@ -25,127 +25,167 @@ const start = (overrides: Partial<QueueStart> = {}): QueueStart => ({
   held: null,
   ...overrides,
 });
+// Starts of a poll that read the queue `queue`.
+const polled = (starts: readonly Start[], queue: string[] = [], unreached: string[] = []) => ({
+  starts: [...starts],
+  queue,
+  unreached,
+});
 
-const SAMPLE_STARTS: readonly QueueStart[] = [
-  start({ repo: 'acme/site', number: 20, title: 'Add export', priority: 'low', risk: 'medium', held: null }),
-  start({
-    repo: 'acme/app',
-    number: 14,
-    title: 'Sort list',
-    priority: 'high',
-    risk: 'critical',
-    held: 'not picked: blocked by acme/app#12',
-  }),
-  start({
-    repo: 'acme/docs',
-    number: 7,
-    title: 'Update guide',
-    priority: 'normal',
-    risk: 'high',
-    held: 'not picked: it waits for room under the worker cap',
-  }),
-  start({
-    repo: 'acme/app',
-    number: 30,
-    title: 'Fix release',
-    priority: 'high',
-    held: 'not picked: it waits for the owner (agent: blocked)',
-    since: ago(180),
-  }),
-  start({
-    repo: 'acme/site',
-    number: null,
-    title: 'maintain run',
-    source: 'scheduled',
-    priority: 'normal',
-    held: 'held: memory: compressor above floor',
-  }),
-];
+const ready = (number: number, risk: 'low' | 'medium' | 'high' | 'critical') => ({
+  number,
+  title: `Ticket ${String(number)}`,
+  priority: null,
+  size: null,
+  blockers: [],
+  blocks: 0,
+  blocking: [],
+  labels: null,
+  assignees: null,
+  hold: null,
+  risk,
+  goal: null,
+  done: null,
+});
 
-const SAMPLE_CONTEXT: QueueContext = {
+const SAMPLE = polled(
+  [
+    start({ source: 'follow-up', repo: 'acme/site', number: 20, issue: null, title: 'Add export' }),
+    start({ number: 14, issue: 'acme/app#14', title: 'Sort list', held: 'not picked: blocked by acme/app#12' }),
+    start({
+      source: 'label',
+      repo: 'acme/docs',
+      number: 7,
+      issue: 'acme/docs#7',
+      title: 'Update guide',
+      held: 'not picked: it waits for room under the worker cap',
+    }),
+    start({
+      source: 'label',
+      number: 30,
+      issue: 'acme/app#30',
+      title: 'Fix release',
+      held: 'not picked: it waits for the owner (agent: blocked)',
+    }),
+    start({
+      source: 'scheduled',
+      repo: 'acme/site',
+      number: null,
+      issue: null,
+      title: 'Maintain run',
+      held: 'held: memory: compressor above floor',
+    }),
+  ],
+  ['acme/app#14', 'acme/site#3'],
+  ['acme/site#3'],
+);
+
+const CONTEXT: QueueContext = {
   overview: {
     held: [{ at: 'acme/app#14', time: ago(45), reason: 'not picked: blocked by acme/app#12' }],
-    inProgress: [
-      {
-        kind: 'build',
-        repo: 'acme/site',
-        numbers: [20],
-        titles: ['Add export'],
-        sessionProvider: 'plain',
-        started: ago(15),
-        status: 'running',
-        job: 'job-20',
-        metrics: {},
-        lastOutput: null,
-      },
+    inProgress: [],
+    ready: [
+      { repo: 'acme/app', issues: [ready(14, 'high')] },
+      { repo: 'acme/docs', issues: [ready(7, 'critical')] },
+      { repo: 'acme/site', issues: [ready(3, 'low')] },
     ],
   },
 };
 
-const SAMPLE_ROWS = queueRows(SAMPLE_STARTS, SAMPLE_CONTEXT, NOW);
-
-const ids = (rows: readonly { repo: string; number: number | null; title: string }[]) =>
-  rows.map(({ repo, number, title }) => (number === null ? `${repo}:${title}` : `${repo}#${String(number)}`));
-
-const orderOf = (column: QueueColumn, direction: 'asc' | 'desc') =>
-  ids(sortQueueRows(SAMPLE_ROWS, { column, direction }));
+const ROWS = queueRows(SAMPLE, CONTEXT, NOW);
+const keys = (rows: readonly { key: string }[]) => rows.map(({ key }) => key);
 
 const SORT_CASES: readonly [QueueColumn, 'asc' | 'desc', readonly string[]][] = [
-  ['repo', 'asc', ['acme/app#14', 'acme/app#30', 'acme/docs#7', 'acme/site#20', 'acme/site:maintain run']],
-  ['repo', 'desc', ['acme/site#20', 'acme/site:maintain run', 'acme/docs#7', 'acme/app#14', 'acme/app#30']],
-  ['issue', 'asc', ['acme/docs#7', 'acme/app#14', 'acme/site#20', 'acme/app#30', 'acme/site:maintain run']],
-  ['priority', 'asc', ['acme/app#14', 'acme/app#30', 'acme/docs#7', 'acme/site:maintain run', 'acme/site#20']],
-  ['priority', 'desc', ['acme/site#20', 'acme/docs#7', 'acme/site:maintain run', 'acme/app#14', 'acme/app#30']],
-  ['risk', 'asc', ['acme/app#14', 'acme/docs#7', 'acme/site#20', 'acme/app#30', 'acme/site:maintain run']],
-  ['risk', 'desc', ['acme/site#20', 'acme/docs#7', 'acme/app#14', 'acme/app#30', 'acme/site:maintain run']],
-  ['state', 'asc', ['acme/site#20', 'acme/docs#7', 'acme/app#14', 'acme/app#30', 'acme/site:maintain run']],
-  ['age', 'asc', ['acme/site#20', 'acme/app#14', 'acme/app#30', 'acme/docs#7', 'acme/site:maintain run']],
-  ['age', 'desc', ['acme/app#30', 'acme/app#14', 'acme/site#20', 'acme/docs#7', 'acme/site:maintain run']],
+  [
+    'place',
+    'desc',
+    ['acme/site#3', 'scheduled acme/site', 'acme/app#30', 'acme/docs#7', 'acme/app#14', 'follow-up acme/site#20'],
+  ],
+  [
+    'task',
+    'asc',
+    ['follow-up acme/site#20', 'acme/app#30', 'scheduled acme/site', 'acme/app#14', 'acme/site#3', 'acme/docs#7'],
+  ],
+  [
+    'starts',
+    'asc',
+    ['follow-up acme/site#20', 'acme/docs#7', 'acme/app#14', 'acme/app#30', 'scheduled acme/site', 'acme/site#3'],
+  ],
+  [
+    'risk',
+    'asc',
+    ['acme/docs#7', 'acme/app#14', 'acme/site#3', 'follow-up acme/site#20', 'acme/app#30', 'scheduled acme/site'],
+  ],
 ];
 
 describe('queue table', () => {
-  it('defines repository, issue, priority, risk, state and age columns with state pills and ages', () => {
-    expect(QUEUE_COLUMNS).toEqual(['repo', 'issue', 'priority', 'risk', 'state', 'age']);
-    expect(
-      SAMPLE_ROWS.map(({ repo, number, priority, risk, state, ageMs }) => ({
-        repo,
-        number,
-        priority,
-        risk,
-        state,
-        ageMs,
-      })),
-    ).toEqual([
-      { repo: 'acme/site', number: 20, priority: 'low', risk: 'medium', state: 'started', ageMs: 15 * 60_000 },
-      { repo: 'acme/app', number: 14, priority: 'high', risk: 'critical', state: 'blocked', ageMs: 45 * 60_000 },
-      { repo: 'acme/docs', number: 7, priority: 'normal', risk: 'high', state: 'waiting', ageMs: null },
-      { repo: 'acme/app', number: 30, priority: 'high', risk: null, state: 'needs-owner', ageMs: 180 * 60_000 },
-      { repo: 'acme/site', number: null, priority: 'normal', risk: null, state: 'held', ageMs: null },
+  it('gives tickets their places, other work none, and lists an entry the poll did not reach last', () => {
+    expect(ROWS.map(({ key, place, state, risk, ageMs }) => [key, place, state, risk, ageMs])).toEqual([
+      ['follow-up acme/site#20', null, 'started', null, null],
+      ['acme/app#14', 1, 'blocked', 'high', 45 * 60_000],
+      ['acme/docs#7', 2, 'waiting', 'critical', null],
+      ['acme/app#30', 3, 'needs-owner', null, null],
+      ['scheduled acme/site', null, 'held', null, null],
+      ['acme/site#3', null, 'unreached', 'low', null],
+    ]);
+    expect(ROWS.at(-1)?.title).toBe('Ticket 3');
+  });
+
+  it('keeps the reference of an outside start beside the repository it works in', () => {
+    const [row] = queueRows(polled([start({ number: 7, issue: 'PROJ-5' })], ['PROJ-5']), {}, NOW);
+    expect([row?.issue, row?.repo]).toEqual(['PROJ-5', 'acme/app']);
+  });
+});
+
+const ref = (number: number, source: string) =>
+  start({ source, number, issue: `acme/app#${String(number)}`, title: String(number) });
+
+describe('the order after a queue edit', () => {
+  const STARTS = [ref(9, 'follow-up'), ref(1, 'queue'), ref(2, 'label'), ref(3, 'queue'), ref(4, 'label')];
+  const after = (...queue: number[]) =>
+    orderedStarts(
+      polled(
+        STARTS,
+        queue.map((number) => `acme/app#${String(number)}`),
+      ),
+    ).map(({ number }) => number);
+
+  it('is the one of the poll while the queue is the one it read', () => {
+    expect(after(1, 3)).toEqual([9, 1, 2, 3, 4]);
+  });
+
+  it('puts the first entry first, also a ticket that was not in the queue, and leaves other work in place', () => {
+    expect(after(3, 1)).toEqual([9, 3, 1, 2, 4]);
+    expect(after(4, 1, 3)).toEqual([9, 4, 1, 2, 3]);
+  });
+
+  it('keeps the rows of a list in place until it is sorted', () => {
+    const rows = queueRows(polled(STARTS, ['acme/app#4', 'acme/app#1', 'acme/app#3']), {}, NOW);
+    const before = keys(queueRows(polled(STARTS, ['acme/app#1', 'acme/app#3']), {}, NOW));
+    expect(keptOrder(rows, before).map(({ number, place }) => [number, place])).toEqual([
+      [9, null],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 1],
     ]);
   });
 });
 
-describe('an outside start', () => {
-  it('keeps its own issue reference beside the repository it works in', () => {
-    const [row] = queueRows([start({ repo: 'acme/app', number: 7, issue: 'PROJ-5' })], {}, NOW);
-    expect(row?.issue).toBe('PROJ-5');
-  });
-});
-
 describe('queue filter sort', () => {
-  it('filters by repository and state', () => {
-    expect(queueRepos(SAMPLE_ROWS)).toEqual(['acme/app', 'acme/docs', 'acme/site']);
-    expect(ids(filterQueueRows(SAMPLE_ROWS, { repo: 'acme/app', state: '' }))).toEqual(['acme/app#14', 'acme/app#30']);
-    expect(ids(filterQueueRows(SAMPLE_ROWS, { repo: '', state: 'blocked' }))).toEqual(['acme/app#14']);
-    expect(ids(filterQueueRows(SAMPLE_ROWS, { repo: 'acme/site', state: 'held' }))).toEqual(['acme/site:maintain run']);
+  it('filters by title, project, number and state', () => {
+    expect(keys(filterQueueRows(ROWS, { find: 'SORT', state: '' }))).toEqual(['acme/app#14']);
+    expect(keys(filterQueueRows(ROWS, { find: 'acme/app', state: '' }))).toEqual(['acme/app#14', 'acme/app#30']);
+    expect(keys(filterQueueRows(ROWS, { find: '#7', state: 'waiting' }))).toEqual(['acme/docs#7']);
+    expect(filterQueueRows(ROWS, { find: '#7', state: 'held' })).toEqual([]);
   });
 
-  it('sorts ascending and descending by every column with nulls last', () => {
+  it('sorts by every column with nulls last', () => {
     for (const [column, direction, expected] of SORT_CASES) {
-      expect(orderOf(column, direction)).toEqual(expected);
+      expect(keys(sortQueueRows(ROWS, { column, direction }))).toEqual(expected);
     }
-    expect(nextSort(null, 'age')).toEqual({ column: 'age', direction: 'asc' });
-    expect(nextSort({ column: 'age', direction: 'asc' }, 'age')).toEqual({ column: 'age', direction: 'desc' });
+    expect(nextSort({ column: 'place', direction: 'asc' }, 'risk')).toEqual({ column: 'risk', direction: 'asc' });
+    expect(nextSort({ column: 'risk', direction: 'asc' }, 'risk')).toEqual({ column: 'risk', direction: 'desc' });
   });
 });
 
@@ -154,12 +194,13 @@ describe('repo name azure in the queue', () => {
     const azure = start({
       repo: 'contoso/fabrikam/web',
       number: 12,
+      issue: 'contoso/fabrikam/web#12',
       held: 'not picked: it waits for the owner (cl:needs-human)',
     });
     const held = [
       { at: 'contoso/fabrikam/web#12', time: ago(30), reason: 'not picked: it waits for the owner (cl:needs-human)' },
     ];
-    const [row] = queueRows([azure], { overview: { held, inProgress: [] } }, NOW);
+    const [row] = queueRows(polled([azure]), { overview: { held, inProgress: [], ready: [] } }, NOW);
     expect(row?.since).toBe(ago(30));
   });
 });

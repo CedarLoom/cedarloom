@@ -1,145 +1,49 @@
 import './queue.css';
-import { Button, Group, Stack, Text, Title } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
+import { Anchor, Button, Group, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { blockerOf } from './board-matrix.ts';
 import { Choice } from './choice.tsx';
+import { useReadOnly } from './client-context.ts';
 import { WithFindings } from './findings.tsx';
-import { Listing } from './listing.tsx';
-import { ModelCell, useModelOverrides } from './model-override.tsx';
-import { dataOf, Failed, focused, Load, type Received, refusalText, useAnswer } from './load.tsx';
+import { SidePane, useLost } from './frame.tsx';
+import { shortRepoOf } from './github-page.ts';
+import { Listing, ListingSkeleton } from './listing.tsx';
+import { dataOf, focusedInPlace, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import { ModelCell, useModelOverrides } from './model-override.tsx';
 import type { components } from './openapi.d.ts';
+import { type QueueEdit, useQueueEdits } from './queue-edits.ts';
 import {
   filterQueueRows,
+  keptOrder,
   nextSort,
-  QUEUE_COLUMNS,
+  QUEUE_SORTS,
   QUEUE_STATES,
   type QueueColumn,
   type QueueFilter,
   type QueueRow,
-  type QueueSort,
-  queueRepos,
   queueRows,
   sortQueueRows,
+  START_ORDER,
 } from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
-import { isOutside, ItemLink, itemOf } from './starts.tsx';
+import { type StartText, useStartText } from './start-text.ts';
+import { isOutside, ItemLink, itemOf, workText } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
+import { SaidLine } from './undo.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 
 type Queued = components['schemas']['StartQueue'];
 type Watched = components['schemas']['WatcherOverview'];
 type TaskList = components['schemas']['TaskList'];
-type To = 'top' | 'bottom';
-type Answered = { count: number; moved: { issue: string; to: To } | { failed: string } };
 
-// To top and To bottom for an entry of the local queue, off while it is the only one. cedarloom queue --json gives no
-// queue.json position, and its start order shows a move only after the watcher's next poll, so the entries move only to
-// the top or the bottom, which need none, and only a lone entry is known to be first and last.
-const Moves = ({
-  issue,
-  alone,
-  moving,
-  move,
-}: {
-  issue: string;
-  alone: boolean;
-  moving: boolean;
-  move: (issue: string, to: To) => void;
-}): ReactNode => (
-  <Group gap="xs" wrap="nowrap">
-    {(['top', 'bottom'] as const).map((to) => (
-      <Button
-        key={to}
-        size="compact-sm"
-        variant="default"
-        aria-label={text('ui.queue.move-label', { to, issue })}
-        disabled={moving || alone}
-        onClick={() => move(issue, to)}
-      >
-        {text('ui.queue.move', { to })}
-      </Button>
-    ))}
-  </Group>
-);
+const COLUMNS = ['place', 'task', 'starts', 'why', 'risk', 'move'] as const;
+const isSort = (column: (typeof COLUMNS)[number]): column is QueueColumn => column !== 'why' && column !== 'move';
 
-// The moves with `cedarloom queue move`, one at a time; each answer's queue replaces the cached read's until the next refresh.
-const useMoves = (client: Api) => {
-  const queries = useQueryClient();
-  const [answered, setAnswered] = useState<Answered | null>(null);
-  const [moving, setMoving] = useState(false);
-  // A second click before the first re-render sees no state change yet.
-  const busy = useRef(false);
-  const answer = (outcome: Answered['moved']): void =>
-    setAnswered((last) => ({ count: (last?.count ?? 0) + 1, moved: outcome }));
-  const move = async (issue: string, to: To): Promise<void> => {
-    if (busy.current) return;
-    busy.current = true;
-    setMoving(true);
-    try {
-      const { data, error, response } = await client.POST('/api/queue/move', { body: { issue, to } });
-      if (data !== undefined) {
-        // A poll that started before the move would answer with the queue before it.
-        await queries.cancelQueries({ queryKey: ['queue'] });
-        queries.setQueryData<Received<Queued>>(['queue'], { answer: { data, response }, kept: null });
-        answer({ issue, to });
-        return;
-      }
-      answer({ failed: refusalText(error) });
-    } catch (error) {
-      answer({ failed: text('ui.unreachable') });
-      throw error;
-    } finally {
-      busy.current = false;
-      setMoving(false);
-    }
-  };
-  return { answered, moving, move: (issue: string, to: To) => void move(issue, to) };
-};
-
-// The rows render anew, the button with them, so a move's answer takes the focus; each answer mounts anew.
-const MoveAnswer = ({ moved }: { moved: Answered['moved'] }): ReactNode =>
-  'failed' in moved ? (
-    <Failed message={moved.failed} focus />
-  ) : (
-    <Text tabIndex={-1} ref={focused}>
-      {`${text('ui.queue.moved', moved)} ${text('ui.queue.later')}`}
-    </Text>
-  );
-
-// Filters for repository and state above the queue table.
-const QueueFilters = ({
-  repos,
-  filter,
-  onChange,
-}: {
-  repos: readonly string[];
-  filter: QueueFilter;
-  onChange: (next: QueueFilter) => void;
-}): ReactNode => (
-  <Group align="flex-end">
-    <Choice
-      name={text('ui.queue.filter', { filter: 'repo' })}
-      value={filter.repo}
-      values={['', ...repos]}
-      label={(repo) => repo || text('ui.queue.all', { filter: 'repo' })}
-      choose={(repo) => onChange({ ...filter, repo })}
-    />
-    <Choice
-      name={text('ui.queue.filter', { filter: 'state' })}
-      value={filter.state}
-      values={['', ...QUEUE_STATES]}
-      label={(state) =>
-        state === ''
-          ? text('ui.queue.all', { filter: 'state' })
-          : text('ui.queue.state', { state: state.replaceAll('-', '_') })
-      }
-      choose={(state) => onChange({ ...filter, state })}
-    />
-  </Group>
-);
+const refOf = (row: QueueRow): string => row.issue ?? itemOf(row);
 
 // A GitHub issue as `#n`; an outside tracker's by its own reference, which has no page here.
 const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
@@ -147,157 +51,341 @@ const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
   return row.number === null ? null : <ItemLink item={itemOf(row)}>{`#${String(row.number)}`}</ItemLink>;
 };
 
-// The issue a row starts, whose model the owner may set: a queued or ready issue's; null for another start.
-const issueOf = (row: QueueRow): string | null =>
-  row.issue ?? (row.number !== null && (row.source === 'queue' || row.source === 'label') ? itemOf(row) : null);
-
-const queueRowCells = (
-  row: QueueRow,
-  moves: (issue: string) => ReactNode,
-  model: (issue: string) => ReactNode,
-): [string, ...ReactNode[]] => {
-  const ref = row.issue ?? itemOf(row);
-  return [
-    `${ref} ${String(row.position)}`,
-    <ItemLink item={row.repo} />,
-    <span className="queue-issue">
-      <IssueLink row={row} />
-      <span>{row.title}</span>
-    </span>,
-    text('ui.priority', { priority: row.priority }),
-    row.risk === null ? null : (
-      <StatusBadge kind="risk" status={row.risk}>
-        {text('ui.choices.risk', { risk: row.risk })}
-      </StatusBadge>
-    ),
-    <span title={row.held ?? undefined}>
-      <StatusBadge kind="queue" status={row.state}>
-        {text('ui.queue.state', { state: row.state.replaceAll('-', '_') })}
-      </StatusBadge>
-    </span>,
-    row.ageMs === null || row.since === null ? null : (
-      <span title={timeText(row.since)}>{durationText(row.ageMs)}</span>
-    ),
-    issueOf(row) === null ? null : model(issueOf(row) ?? ''),
-    row.source === 'queue' ? moves(ref) : null,
-  ];
+// Why a start stands where it does.
+const whyText = ({ ticket, source, priority }: QueueRow): string => {
+  if (!ticket) return workText(source);
+  if (source === 'queue') return text('ui.queue.why', { why: 'queue' });
+  return text('ui.queue.why', { why: priority === 'high' ? 'high' : 'age' });
 };
 
-const UnreachedSection = ({
-  unreached,
-  moves,
+const Risk = ({ row }: { row: QueueRow }): ReactNode =>
+  row.risk !== null && (
+    <StatusBadge kind="risk" status={row.risk}>
+      {text('ui.choices.risk', { risk: row.risk })}
+    </StatusBadge>
+  );
+
+const Starts = ({ row, starts }: { row: QueueRow; starts: StartText }): ReactNode => (
+  <span title={row.held ?? undefined}>
+    <StatusBadge kind="queue" status={starts.status}>
+      {starts.words}
+    </StatusBadge>
+  </span>
+);
+
+type Edit = (issues: readonly string[], edit: QueueEdit) => void;
+
+// An edit's button. While it is off it keeps the focus, so an edit that turns it off does not lose it.
+const EditButton = ({
+  edit,
+  name,
+  off,
+  act,
 }: {
-  unreached: readonly string[];
-  moves: (issue: string) => ReactNode;
-}): ReactNode =>
-  unreached.length === 0 ? null : (
+  edit: QueueEdit;
+  name?: string;
+  off: boolean;
+  act: () => void;
+}): ReactNode => {
+  const locked = [useLost(), useReadOnly(), off].includes(true);
+  const hold = edit === 'hold' || edit === 'release';
+  const label = hold ? text('ui.hold.action', { action: edit }) : text('ui.queue.move', { to: edit });
+  return (
+    <Button
+      size="compact-sm"
+      variant="default"
+      aria-label={name === undefined ? undefined : `${label}: ${name}`}
+      aria-disabled={locked}
+      {...(locked && { 'data-disabled': true })}
+      onClick={() => {
+        if (!locked) act();
+      }}
+    >
+      {label}
+    </Button>
+  );
+};
+
+// Only GitHub's issues take the label that holds a start.
+const holdable = (row: QueueRow | undefined): row is QueueRow =>
+  row !== undefined && row.ticket && row.number !== null && !isOutside(row);
+
+const PutFirst = ({ row, edit }: { row: QueueRow; edit: Edit }): ReactNode => (
+  <EditButton edit="top" name={refOf(row)} off={row.place === 1} act={() => edit([refOf(row)], 'top')} />
+);
+
+// Each fact of a ticket, by the name its column has.
+const Facts = ({ row, starts }: { row: QueueRow; starts: StartText }): ReactNode => {
+  const { ready } = row;
+  const facts: [string, ReactNode][] = [
+    [text('ui.column', { column: 'place' }), row.place ?? null],
+    [text('ui.column', { column: 'starts' }), <Starts row={row} starts={starts} />],
+    [text('ui.column', { column: 'reason' }), row.held],
+    [text('ui.column', { column: 'why' }), whyText(row)],
+    [text('ui.column', { column: 'priority' }), text('ui.priority', { priority: row.priority })],
+    [text('ui.column', { column: 'risk' }), row.risk === null ? null : <Risk row={row} />],
+    [text('ui.column', { column: 'size' }), ready?.size ?? null],
+    [
+      text('ui.column', { column: 'age' }),
+      row.since === null || row.ageMs === null ? null : (
+        <span title={timeText(row.since)}>{durationText(row.ageMs)}</span>
+      ),
+    ],
+  ];
+  return (
+    <dl className="ticket-facts">
+      {facts.map(
+        ([name, fact]) =>
+          fact !== null && (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{fact}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+};
+
+// What the ticket waits for and what waits for it.
+const Links = ({ row: { repo, ready } }: { row: QueueRow }): ReactNode => (
+  <>
+    {(ready?.blockers ?? []).map((blocker) => (
+      <StatusBadge key={blocker} kind="start" status="held">
+        <Anchor href={blockerOf(repo, blocker).url} c="inherit" size="sm" fw={600}>
+          {text('ui.board.blocked-by', { blocker })}
+        </Anchor>
+      </StatusBadge>
+    ))}
+    {ready !== null && (ready.blocks ?? 0) > 0 && (
+      <Text size="sm">{text('ui.board.unblocks', { count: ready.blocks })}</Text>
+    )}
+  </>
+);
+
+// What a ticket can be told: hold or release, to the bottom while it is `queued`, first.
+const TicketEdits = ({ row, queued, edit }: { row: QueueRow; queued: boolean; edit: Edit }): ReactNode => {
+  const ref = refOf(row);
+  const hold = row.onHold ? 'release' : 'hold';
+  return (
     <>
-      <Title order={2} size="h4">
-        {text('ui.queue.unreached')}
-      </Title>
-      <Listing
-        columns={['what', 'move']}
-        rows={unreached.map((issue) => [issue, <ItemLink item={issue} />, moves(issue)])}
-      />
+      {holdable(row) && <EditButton edit={hold} name={ref} off={false} act={() => edit([ref], hold)} />}
+      {queued && <EditButton edit="bottom" name={ref} off={false} act={() => edit([ref], 'bottom')} />}
+      <PutFirst row={row} edit={edit} />
     </>
   );
+};
 
-const isQueueColumn = (column: QueueColumn | 'model' | 'move'): column is QueueColumn =>
-  column !== 'move' && column !== 'model';
+// One ticket beside the list: why it waits, its model and its edits.
+const TicketPane = ({
+  row,
+  starts,
+  model,
+  edits,
+  close,
+}: {
+  row: QueueRow;
+  starts: StartText;
+  model: ReactNode;
+  edits: ReactNode;
+  close: () => void;
+}): ReactNode => (
+  <SidePane title={row.title} onClose={close} foot={row.ticket ? edits : undefined}>
+    {/* The focus goes there, so Escape closes it. */}
+    <div tabIndex={-1} ref={focusedInPlace}>
+      <Stack gap="sm">
+        <ItemLink item={refOf(row)} />
+        <Facts row={row} starts={starts} />
+        <Links row={row} />
+        {row.ticket && model}
+      </Stack>
+    </div>
+  </SidePane>
+);
+
+// The search and the state filter, and the button that sorts the list again.
+const QueueBar = ({
+  filter,
+  choose,
+  moved,
+  reorder,
+}: {
+  filter: QueueFilter;
+  choose: (next: QueueFilter) => void;
+  moved: boolean;
+  reorder: () => void;
+}): ReactNode => (
+  <Group align="flex-end">
+    <TextInput
+      type="search"
+      label={text('ui.queue.find')}
+      value={filter.find}
+      onChange={(event) => choose({ ...filter, find: event.currentTarget.value })}
+    />
+    <Choice
+      name={text('ui.queue.filter')}
+      value={filter.state}
+      values={['', ...QUEUE_STATES]}
+      label={(state) =>
+        state === '' ? text('ui.queue.all') : text('ui.queue.state', { state: state.replaceAll('-', '_') })
+      }
+      choose={(state) => choose({ ...filter, state })}
+    />
+    <Button
+      variant="default"
+      aria-disabled={!moved}
+      {...(!moved && { 'data-disabled': true })}
+      onClick={() => {
+        if (moved) reorder();
+      }}
+    >
+      {text('ui.queue.reorder')}
+    </Button>
+  </Group>
+);
 
 interface ListedProps {
+  client: Api;
+  watched: WatchedRepos;
   queue: Queued;
-  overview: Watched | null;
-  tasks: TaskList | null;
-  keep: (ref: string) => boolean;
-  answered: Answered | null;
-  moves: (issue: string) => ReactNode;
-  model: (issue: string) => ReactNode;
+  rows: readonly QueueRow[];
+  edit: Edit;
 }
 
-// The start order table with its repository/state filters and sort controls, plus unreached local queue entries.
-const Listed = ({ queue, overview, tasks, keep, answered, moves, model }: ListedProps): ReactNode => {
-  const now = useNow();
-  const [filter, setFilter] = useState<QueueFilter>({ repo: '', state: '' });
-  const [sort, setSort] = useState<QueueSort | null>(null);
-  const allRows = queueRows(
-    queue.starts.filter(({ repo }) => keep(repo)),
-    { overview, tasks: tasks?.tasks ?? null },
-    now,
-  );
-  const repos = queueRepos(allRows);
-  const activeFilter: QueueFilter = {
-    repo: filter.repo !== '' && repos.includes(filter.repo) ? filter.repo : '',
-    state: filter.state,
+// The rows in the order a person last asked for: an edit or a poll changes only what they say.
+const useKeptOrder = (rows: readonly QueueRow[]) => {
+  const [sort, setSort] = useState(START_ORDER);
+  const [order, setOrder] = useState(() => rows.map(({ key }) => key));
+  const kept = keptOrder(rows, order);
+  const sortBy = (next: typeof sort): void => {
+    setSort(next);
+    setOrder(sortQueueRows(rows, next).map(({ key }) => key));
   };
-  const shown = sortQueueRows(filterQueueRows(allRows, activeFilter), sort);
+  const moved = sortQueueRows(rows, sort).some(({ key }, index) => key !== kept[index]?.key);
+  return { sort, sortBy, kept, moved };
+};
+
+// The edits of the ticked tickets.
+const TickedEdits = ({ rows, edit }: { rows: readonly QueueRow[]; edit: Edit }): ReactNode => (
+  <>
+    <EditButton edit="top" off={rows.length === 0} act={() => edit(rows.map(refOf), 'top')} />
+    {([false, true] as const).map((onHold) => {
+      const issues = rows.filter((row) => holdable(row) && row.onHold === onHold).map(refOf);
+      const action = onHold ? 'release' : 'hold';
+      return <EditButton key={action} edit={action} off={issues.length === 0} act={() => edit(issues, action)} />;
+    })}
+  </>
+);
+
+const Title = ({ row, open }: { row: QueueRow; open: () => void }): ReactNode => (
+  <span className="queue-task">
+    <UnstyledButton className="queue-title" data-opens onClick={open}>
+      {row.title}
+    </UnstyledButton>
+    <Text span size="sm" c="dimmed">
+      <IssueLink row={row} /> <span title={row.repo}>{shortRepoOf(row.repo)}</span>
+    </Text>
+  </span>
+);
+
+// Only a ticket takes a tick.
+const tickName = (row: QueueRow | undefined): string | null => (row?.ticket === true ? refOf(row) : null);
+
+const Listed = ({ client, watched, queue, rows, edit }: ListedProps): ReactNode => {
+  const startText = useStartText(watched);
+  const overrides = useModelOverrides(client);
+  const [filter, setFilter] = useState<QueueFilter>({ find: '', state: '' });
+  const { sort, sortBy, kept, moved } = useKeptOrder(rows);
+  const [opened, setOpened] = useState<string | null>(null);
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const open = opened === null ? undefined : byKey.get(opened);
+  const queued = queue.queue.some((issue) => issue.toLowerCase() === opened);
   return (
-    <WithFindings findings={queue.findings}>
-      <Stack gap="md">
-        {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
-        <Title order={2} size="h4">
-          {text('ui.queue.order')}
-        </Title>
-        {allRows.length > 0 && <QueueFilters repos={repos} filter={activeFilter} onChange={setFilter} />}
+    <Stack gap="md">
+      <QueueBar filter={filter} choose={setFilter} moved={moved} reorder={() => sortBy(sort)} />
+      <div className="queue-list">
         <Listing
-          columns={[...QUEUE_COLUMNS, 'model', 'move']}
-          numbers={['age']}
-          sortable={QUEUE_COLUMNS}
+          columns={COLUMNS}
+          sortable={QUEUE_SORTS}
           sort={sort}
           onSort={(column) => {
-            if (isQueueColumn(column)) setSort((current) => nextSort(current, column));
+            if (isSort(column)) sortBy(nextSort(sort, column));
           }}
-          empty={allRows.length > 0 && shown.length === 0 ? text('ui.queue.empty') : text('ui.empty')}
-          rows={shown.map((row) => queueRowCells(row, moves, model))}
+          empty={rows.length > 0 ? text('ui.queue.empty') : text('ui.queue.none')}
+          pick={{
+            name: (key) => tickName(byKey.get(key)),
+            actions: (keys) => <TickedEdits rows={keys.flatMap((key) => byKey.get(key) ?? [])} edit={edit} />,
+          }}
+          rows={filterQueueRows(kept, filter).map((row) => [
+            row.key,
+            row.place,
+            <Title row={row} open={() => setOpened(row.key)} />,
+            <Starts row={row} starts={startText(row)} />,
+            whyText(row),
+            row.risk === null ? null : <Risk row={row} />,
+            row.ticket ? <PutFirst row={row} edit={edit} /> : null,
+          ])}
         />
-        <UnreachedSection unreached={queue.unreached.filter(keep)} moves={moves} />
-      </Stack>
-    </WithFindings>
+      </div>
+      {open !== undefined && (
+        <TicketPane
+          key={open.key}
+          row={open}
+          starts={startText(open)}
+          model={<ModelCell client={client} issue={refOf(open)} read={overrides} />}
+          edits={<TicketEdits row={open} queued={queued} edit={edit} />}
+          close={() => setOpened(null)}
+        />
+      )}
+    </Stack>
   );
 };
 
-// The start order and the unreached entries of a queue answer, with To top and To bottom on each local entry.
+// The rows of a queue answer with the edits made here.
 const Ordered = ({
-  client,
-  queue,
   overview,
   tasks,
-}: {
-  client: Api;
-  queue: Queued;
+  ...props
+}: Pick<ListedProps, 'client' | 'watched' | 'queue'> & {
   overview: Watched | null;
   tasks: TaskList | null;
 }): ReactNode => {
-  const { answered, moving, move } = useMoves(client);
-  const alone = queue.starts.filter(({ source }) => source === 'queue').length + queue.unreached.length === 1;
-  const moves = (issue: string): ReactNode => <Moves issue={issue} alone={alone} moving={moving} move={move} />;
-  const overrides = useModelOverrides(client);
-  const model = (issue: string): ReactNode => <ModelCell client={client} issue={issue} read={overrides} />;
+  const { client, queue } = props;
+  const now = useNow();
+  const { said, failed, rows: withHolds, edit } = useQueueEdits(client);
+  const rows = withHolds(queueRows(queue, { overview, tasks: tasks?.tasks ?? null }, now));
   return (
-    <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
-      {(keep) => (
-        <Listed
-          queue={queue}
-          overview={overview}
-          tasks={tasks}
-          keep={keep}
-          answered={answered}
-          moves={moves}
-          model={model}
-        />
-      )}
-    </Scoped>
+    <>
+      <SaidLine said={said} failed={failed} />
+      <Scoped refs={rows.map(({ repo }) => repo)}>
+        {(keep) => (
+          <WithFindings findings={queue.findings}>
+            <Listed {...props} rows={rows.filter(({ repo }) => keep(repo))} edit={edit} />
+          </WithFindings>
+        )}
+      </Scoped>
+    </>
   );
 };
 
-/** What the watcher starts next, from every source, as a sortable, filterable table; local queue entries move. */
-export const Queue = ({ client }: { client: Api }): ReactNode => {
+/** What the watcher starts next, from every source, in a list that sorts and filters: a ticket is put first, held or released there. */
+export const Queue = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
   const tasks = useAnswer(['tasks'], () => client.GET('/api/tasks'));
   return (
-    <Load queryKey={['queue']} request={() => client.GET('/api/queue')}>
+    <Load
+      queryKey={['queue']}
+      request={() => client.GET('/api/queue')}
+      pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
+    >
       {(queue) => (
-        <Ordered client={client} queue={queue} overview={dataOf(overview.answered)} tasks={dataOf(tasks.answered)} />
+        <Ordered
+          client={client}
+          watched={watched}
+          queue={queue}
+          overview={dataOf(overview.answered)}
+          tasks={dataOf(tasks.answered)}
+        />
       )}
     </Load>
   );

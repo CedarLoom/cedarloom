@@ -1,8 +1,8 @@
 import type { SettingField } from '@cedarloom/core';
 import { Button, Group, Text } from '@mantine/core';
 import { createContext, type ReactNode, use, useId, useState } from 'react';
-import { InUndo } from './frame.tsx';
-import { focused } from './load.tsx';
+import { InNote, InUndo } from './frame.tsx';
+import { Failed, focused } from './load.tsx';
 import { text } from './message.ts';
 
 type Changed = Pick<SettingField, 'path' | 'scope'>;
@@ -64,3 +64,26 @@ export const SavedLine = ({
     </Group>
   );
 };
+
+/** What the page's last change did, with its Undo; a new `id` for each. */
+export interface Said {
+  id: number;
+  name: string;
+  words: string;
+  undo: (() => void) | null;
+}
+
+/** The page's last change, or why it `failed`, in the line under the title, so it moves nothing; without an Undo it takes the focus, which the used Undo had. */
+export const SaidLine = ({ said, failed }: { said: Said | null; failed: string | null }): ReactNode =>
+  (failed !== null || said !== null) && (
+    <InNote>
+      <div className="page-said">
+        {failed !== null && <Failed message={failed} focus={false} />}
+        {failed === null && said !== null && (
+          <SavedLine key={said.id} name={said.name} undo={said.undo} focus={said.undo === null}>
+            {said.words}
+          </SavedLine>
+        )}
+      </div>
+    </InNote>
+  );

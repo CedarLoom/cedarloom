@@ -7304,6 +7304,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/queue/add': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['QueueMoveInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StartQueue'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -7323,6 +7380,63 @@ export interface paths {
       requestBody: {
         content: {
           'application/json': components['schemas']['QueueMoveInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StartQueue'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/queue/remove': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['QueueRemoveInput'];
         };
       };
       responses: {
@@ -8987,6 +9101,7 @@ export interface components {
         priority: string;
         held: string | null;
       }[];
+      queue: string[];
       unreached: string[];
       findings: {
         /** @enum {string} */
@@ -11112,8 +11227,10 @@ export interface components {
     };
     QueueMoveInput: {
       issue: string;
-      /** @enum {string} */
-      to: 'top' | 'bottom';
+      to: ('top' | 'bottom') | number;
+    };
+    QueueRemoveInput: {
+      issue: string;
     };
     FeatureStatesInput: {
       user: string;
@@ -14429,6 +14546,7 @@ export interface components {
         priority: string;
         held: string | null;
       }[];
+      queue: string[];
       unreached: string[];
       findings: {
         /** @enum {string} */
@@ -16554,8 +16672,10 @@ export interface components {
     };
     QueueMove: {
       issue: string;
-      /** @enum {string} */
-      to: 'top' | 'bottom';
+      to: ('top' | 'bottom') | number;
+    };
+    QueueRemove: {
+      issue: string;
     };
     FeatureStates: {
       user: string;
