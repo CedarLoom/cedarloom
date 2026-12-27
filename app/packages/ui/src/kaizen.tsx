@@ -7,7 +7,8 @@ import { chartColor } from './chart-color.ts';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { InNote } from './frame.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
@@ -81,12 +82,13 @@ const PassRates = ({ scores }: { scores: Scores }): ReactNode => {
   );
 };
 
-// A run's issue, else its pull request, linked on GitHub; its repository alone without either, a local session without one.
+// A run's issue, else its pull request, linked on its host; its repository alone without either, a local session without one.
 const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | 'issue' | 'pr'>): ReactNode => {
+  const links = useLinks();
   if (repo === null) return text('ui.kaizen.local');
   const number = issue ?? pr;
   const name = number === null ? repo : `${repo}#${String(number)}`;
-  return <Anchor href={pageOf(repo, number)}>{name}</Anchor>;
+  return <PageLink href={links.page(repo, number, issue === null ? 'pullRequest' : 'issue')}>{name}</PageLink>;
 };
 
 // The failed runs, newest first, each with the judge's label, score and reason.

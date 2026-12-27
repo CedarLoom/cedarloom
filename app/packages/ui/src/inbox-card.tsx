@@ -1,4 +1,5 @@
 import { type QuestionLetter, shellLine } from '@cedarloom/core';
+import { useLinks } from './github-page.ts';
 import { Button, Code, Text, Title } from '@mantine/core';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
@@ -87,17 +88,20 @@ const Links = ({ ask: { ref, gate } }: { ask: Ask }): ReactNode => (
 );
 
 // What a step says and what does it: its command, and the control that runs it or opens its page.
-const StepBody = ({ client, ask: { row, step }, attention }: { client: Api; ask: Ask; attention: Attention }) => (
+const StepBody = ({ client, ask: { row, step }, attention }: { client: Api; ask: Ask; attention: Attention }) => {
+  const links = useLinks();
+  return (
   <>
     {step !== null && 'command' in step && <CopyLine line={shellLine(step.command)} />}
     <div>
       <RowAction
         client={client}
-        fix={step === null ? row && attentionFix(row.item, attention.reads) : ownerStepFix(step)}
+        fix={step === null ? row && attentionFix(row.item, attention.reads, links) : ownerStepFix(step, links)}
       />
     </div>
   </>
-);
+  );
+};
 
 /** What the card of an ask needs. */
 export interface CardProps {

@@ -3,6 +3,7 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { DetailHead } from './detail-head.tsx';
+import { useLinks } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -56,6 +57,7 @@ export const ToolDetailView = ({ client }: { client: Api }): ReactNode => {
   const { kind = '', name = '', agent = '', since = '7d' } = useSearch({ from: '/cost/usage/call' });
   const { history } = useRouter();
   const navigate = useNavigate();
+  const links = useLinks();
   const back = (): void => {
     if (history.canGoBack()) history.back();
     else void navigate({ to: '/cost', search: { tab: 'usage' } });
@@ -63,7 +65,7 @@ export const ToolDetailView = ({ client }: { client: Api }): ReactNode => {
   return (
     <Load queryKey={['report', { since }]} request={() => client.GET('/api/report', { params: { query: { since } } })}>
       {(usage) => {
-        const detail = toolCallDetail(usage.calls, { kind, name, agent });
+        const detail = toolCallDetail(usage.calls, { kind, name, agent }, links);
         return (
           <Stack align="flex-start">
             <DetailHead

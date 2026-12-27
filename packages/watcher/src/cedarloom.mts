@@ -39,6 +39,7 @@ const COMMANDS: Record<string, Command> = {
   logs: { takes: any, run: async (rest) => (await read()).logs(rest) },
   sensitive: { takes: one, run: async ([input = '']) => (await read()).sensitive(input) },
   clones: { takes: one, run: async ([input = '']) => (await read()).clones(input) },
+  pages: { takes: one, run: async ([input = '']) => (await read()).pages(input) },
   actions: { takes: since, run: async ([, from = '']) => (await read()).actions(from) },
   poll: { takes: none, run: async () => (await import('./commands/wake.mts')).wakeNow() },
   cap: { takes: (rest) => rest.length === 2, run: async ([entry = '', value = '']) => (await import('./commands/cap.mts')).capCommand(entry, value) },

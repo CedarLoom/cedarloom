@@ -1,5 +1,5 @@
 import { endedInQueue, failureReason, type Phase } from '@cedarloom/core';
-import { GITHUB } from './github-page.ts';
+import type { Links } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { type FullTask, hoursToMerge, phaseTokens, scoreCosts, tokensOf } from './task-measures.ts';
 
@@ -127,17 +127,12 @@ export const matchingRubricFailures = (
   );
 };
 
-/** GitHub links for a task's repository, issue and pull request. */
-export const taskGithubLinks = ({
-  repo,
-  issue,
-  pr,
-}: {
-  repo: string | null;
-  issue: number | null;
-  pr: number | null;
-}): { repo: string | null; issue: string | null; pr: string | null } => ({
-  repo: repo === null ? null : `${GITHUB}/${repo}`,
-  issue: repo !== null && issue !== null ? `${GITHUB}/${repo}/issues/${String(issue)}` : null,
-  pr: repo !== null && pr !== null ? `${GITHUB}/${repo}/pull/${String(pr)}` : null,
+/** The pages of a task's repository, issue and pull request, each null where unknown. */
+export const taskPageLinks = (
+  links: Links,
+  { repo, issue, pr }: { repo: string | null; issue: number | null; pr: number | null },
+): { repo: string | null; issue: string | null; pr: string | null } => ({
+  repo: repo === null ? null : links.page(repo, null),
+  issue: repo === null || issue === null ? null : links.page(repo, issue, 'issue'),
+  pr: repo === null || pr === null ? null : links.page(repo, pr, 'pullRequest'),
 });

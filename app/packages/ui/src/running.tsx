@@ -12,7 +12,8 @@ import type { components } from './openapi.d.ts';
 import { type Line, linesOf, openingOrder } from './running.ts';
 import { silenceText } from './silence-text.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
-import { pageOf, shortRepoOf } from './github-page.ts';
+import { shortRepoOf, useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { OpenTaskButton } from './task-actions.tsx';
@@ -143,20 +144,23 @@ const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: So
   };
 };
 
-// A project by its short name and each issue or pull request number, linked to GitHub, on one line where it fits.
-export const ProjectLinks = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => (
-  <Text span size="sm" title={repo} className="home-target">
-    <Anchor inherit href={pageOf(repo, null)}>
-      {shortRepoOf(repo)}
-    </Anchor>
-    {numbers.map((number) => (
-      <span key={number}>
-        {' '}
-        <Anchor inherit href={pageOf(repo, number)}>{`#${String(number)}`}</Anchor>
-      </span>
-    ))}
-  </Text>
-);
+// A project by its short name and each issue or pull request number, linked to its host, on one line where it fits.
+export const ProjectLinks = ({ repo, numbers }: { repo: string; numbers: readonly number[] }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Text span size="sm" title={repo} className="home-target">
+      <PageLink inherit href={links.page(repo, null)}>
+        {shortRepoOf(repo)}
+      </PageLink>
+      {numbers.map((number) => (
+        <span key={number}>
+          {' '}
+          <PageLink inherit href={links.page(repo, number)}>{`#${String(number)}`}</PageLink>
+        </span>
+      ))}
+    </Text>
+  );
+};
 
 /** The title of a row, which opens its task in the side column. */
 export const OpenTitle = ({ title, open }: { title: string; open: () => void }): ReactNode => (

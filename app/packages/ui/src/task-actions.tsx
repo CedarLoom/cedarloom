@@ -20,9 +20,11 @@ export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
       {actionLabel}
     </Button>
   ) : (
+    task.url !== null && (
     <Button size="compact-sm" variant="filled" component="a" href={task.url}>
       {actionLabel}
     </Button>
+    )
   );
 };
 
@@ -42,9 +44,11 @@ export const PanelActions = ({ task, client, stop }: { task: MatrixTask; client:
           {detailsLabel}
         </Button>
       ) : (
+        task.url !== null && (
         <Button size="compact-sm" variant="default" component="a" href={task.url}>
           {detailsLabel}
         </Button>
+        )
       )}
       <StopAgent job={task.running} stop={stop} />
     </Group>

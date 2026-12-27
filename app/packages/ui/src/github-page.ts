@@ -1,7 +1,6 @@
 import { APP_RELEASES_URL, APP_REPO_URL, type IssueInfo, issueUrl } from '@cedarloom/core';
-
-/** GitHub, where the watched repositories live. */
-export const GITHUB = 'https://github.com';
+import { createContext, use } from 'react';
+import type { components } from './openapi.d.ts';
 
 export { APP_REPO_URL, issueUrl };
 
@@ -17,20 +16,57 @@ export const shortRepoOf = (repo: string): string => {
   return slash === -1 ? repo : repo.slice(slash + 1);
 };
 
-/** An organization or user page on GitHub. */
-export const ownerPage = (owner: string): string => `${GITHUB}/${owner}`;
+/** The web pages of each repository and outside tracker, as their providers name them. */
+export type Pages = components['schemas']['WatchedRepos']['pages'];
 
-/** A repository's page, or its issue's; GitHub forwards an issue address to the pull request of that number. */
-export const pageOf = (repo: string, number: number | null): string =>
-  number === null ? `${GITHUB}/${repo}` : `${GITHUB}/${repo}/issues/${String(number)}`;
+/** What a number names: `item` is one that may be an issue or a pull request. */
+export type ItemKind = 'issue' | 'pullRequest' | 'item';
 
-const REFERENCE = /^([\w.-]+\/[\w.-]+)(?:#(\d+))?$/;
+const REFERENCE = /^([\w.-]+(?:\/[\w.-]+){1,2})(?:#(\d+))?$/;
 
-/** The page of a reference `owner/repo` or `owner/repo#12`, else null. */
-export const referencePage = (reference: string): string | null => {
-  const [, repo, number] = REFERENCE.exec(reference) ?? [];
-  return repo === undefined ? null : pageOf(repo, number === undefined ? null : Number(number));
+/** The addresses of `pages`; null where none is known, never a guess at a host. */
+export const linksOf = (pages: Pages) => {
+  const known = new Map(Object.entries(pages).map(([name, page]) => [name.toLowerCase(), page]));
+  const of = (name: string): Pages[string] | undefined => known.get(name.toLowerCase());
+  const page = (repo: string, number: number | null, kind: ItemKind = 'item'): string | null =>
+    number === null ? (of(repo)?.repository ?? null) : (of(repo)?.[kind]?.replace('{number}', String(number)) ?? null);
+  return {
+    /** A repository's page, or that of its issue or pull request. */
+    page,
+    /** The page of a reference `owner/repo` or `owner/repo#12`. */
+    reference: (reference: string, kind?: ItemKind): string | null => {
+      const [, repo, number] = REFERENCE.exec(reference) ?? [];
+      return repo === undefined ? null : page(repo, number === undefined ? null : Number(number), kind);
+    },
+    commit: (repo: string, sha: string): string | null => of(repo)?.commit?.replace('{sha}', sha) ?? null,
+    rules: (repo: string): string | null => of(repo)?.rules ?? null,
+    /** An organization or user page: what its repository's address holds before the repository. */
+    owner: (owner: string): string | null => {
+      for (const [name, { repository }] of known) {
+        if (name.startsWith(`${owner.toLowerCase()}/`) && repository?.toLowerCase().endsWith(`/${name}`) === true) {
+          return repository.slice(0, owner.length - name.length);
+        }
+      }
+      return null;
+    },
+    /** A blocker of a ticket of `from`: `#12` lies there, `owner/repo#12` in another repository of the same host. */
+    blocker: (from: string, ref: string): string | null => {
+      const [named = '', number = ''] = ref.split('#');
+      const repo = named === '' ? from : named;
+      if (of(repo) !== undefined) return page(repo, Number(number), 'issue');
+      const own = of(from)?.issue;
+      const at = own?.toLowerCase().indexOf(`/${from.toLowerCase()}/`) ?? -1;
+      return own == null || at < 0
+        ? null
+        : `${own.slice(0, at)}/${repo}${own.slice(at + from.length + 1)}`.replace('{number}', number);
+    },
+  };
 };
+
+export type Links = ReturnType<typeof linksOf>;
+
+export const LinksContext = createContext<Links>(linksOf({}));
+export const useLinks = (): Links => use(LinksContext);
 
 const SEMVER = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
 

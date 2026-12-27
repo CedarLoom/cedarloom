@@ -562,6 +562,23 @@
               "additionalProperties": false
             }
           },
+          "pages": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "repository": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "issue": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "pullRequest": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "item": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "commit": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "rules": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] }
+              },
+              "required": ["repository", "issue", "pullRequest", "item", "commit", "rules"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -683,7 +700,7 @@
             }
           }
         },
-        "required": ["repos", "findings"],
+        "required": ["repos", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStatesInput": {
@@ -12583,6 +12600,23 @@
               "additionalProperties": false
             }
           },
+          "pages": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "repository": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "issue": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "pullRequest": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "item": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "commit": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] },
+                "rules": { "anyOf": [{ "type": "string", "pattern": "^https?:\\/\\/" }, { "type": "null" }] }
+              },
+              "required": ["repository", "issue", "pullRequest", "item", "commit", "rules"],
+              "additionalProperties": false
+            }
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -12704,7 +12738,7 @@
             }
           }
         },
-        "required": ["repos", "findings"],
+        "required": ["repos", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStates": {

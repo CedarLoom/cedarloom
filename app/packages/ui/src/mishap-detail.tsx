@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router'
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { SidePane } from './frame.tsx';
+import { useLinks } from './github-page.ts';
 import { withNamesOf } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { dataOf, focused, Load, useAnswer } from './load.tsx';
@@ -160,7 +161,8 @@ export const MishapPane = ({
   const improvements = useAnswer(['improvements', { since: '90d' }], () =>
     client.GET('/api/improvements', { params: { query: { since: '90d' } } }),
   );
-  const detail = mishapDetail(causes, slug, dataOf(improvements.answered)?.causes ?? [], today);
+  const links = useLinks();
+  const detail = mishapDetail(causes, slug, dataOf(improvements.answered)?.causes ?? [], today, links);
   if (detail === null) return null;
   return (
     <SidePane title={text('ui.kaizen.pane', { kind: 'mishap' })} onClose={close} foot={foot}>
@@ -174,6 +176,7 @@ export const MishapDetailView = ({ client, watched }: { client: Api; watched: Wa
   const { slug } = useParams({ from: '/kaizen/mishaps/$slug' });
   const { history } = useRouter();
   const navigate = useNavigate();
+  const links = useLinks();
   const today = new Date(useNow()).toISOString().slice(0, 10);
   const names = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
   const improvements = useAnswer(['improvements', { since: '90d' }], () =>
@@ -191,6 +194,7 @@ export const MishapDetailView = ({ client, watched }: { client: Api; watched: Wa
           slug,
           dataOf(improvements.answered)?.causes ?? [],
           today,
+          links,
         );
         return (
           <Stack align="flex-start">

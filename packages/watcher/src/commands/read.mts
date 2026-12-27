@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { actionCounts } from '@cedarloom/guard/action-log';
+import { links } from '@cedarloom/providers/registry';
 import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
 import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
 import { readMachine } from '../capacity.mts';
 import { applied, capOf, type Caps } from '../caps.mts';
-import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, POLL_STATE, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
+import { cloneDir, DIR, HOUR, isClone, isTaken, isUp, type Job, lead, loader, message, namesOf, POLL_STATE, readDisk, readJobs, readJson, rememberAll, RESOURCES, watchEntries, type Watcher, WATCHER } from '../common.mts';
 import { waitsOn } from '../ends.mts';
 import { memory } from '../memory-use.mts';
 import { heldFiles, type OwnerLists } from '../merge/hold.mts';
@@ -146,6 +147,62 @@ export function clones(input: string): Record<string, { clone: string; cloned: b
     const path = entries.get(repo.toLowerCase())?.[1];
     return [repo, { clone: cloneDir(repo, path), cloned: isClone(repo, path) }];
   }));
+}
+
+// A provider's address of one page, the sample number or sha in it replaced by its slot; null where the provider gives none, as
+// for a host its variables do not name.
+const template = (url: () => string, sample: string, slot: string) => {
+  try {
+    const made = url(), at = made.lastIndexOf(sample);
+    return at < 0 ? null : `${made.slice(0, at)}${slot}${made.slice(at + sample.length)}`;
+  } catch { return null; }
+};
+const NUMBER = 987654321987, SHA = 'abcdef0123'.repeat(4);
+export type Pages = Record<'repository' | 'issue' | 'pullRequest' | 'item' | 'commit' | 'rules', string | null>;
+const repositoryPages = (name: string, repo: string): Pages => {
+  const forge = links(name);
+  const page = (make: () => string) => { try { return make(); } catch { return null; } };
+  const issue = template(() => forge.webUrl(repo, { kind: 'issue', number: NUMBER }), String(NUMBER), '{number}');
+  return {
+    repository: page(() => forge.cloneUrl(repo).replace(/\.git$/, '')),
+    issue,
+    // GitLab and Azure DevOps number issues and pull requests apart, so a bare number names neither.
+    item: name === 'gitlab' || name === 'azure' ? null : issue,
+    pullRequest: template(() => forge.webUrl(repo, { kind: 'pullRequest', number: NUMBER }), String(NUMBER), '{number}'),
+    commit: template(() => forge.webUrl(repo, { kind: 'commit', sha: SHA }), SHA, '{sha}'),
+    rules: page(() => forge.webUrl(repo, { kind: 'rules' })),
+  };
+};
+// An outside tracker's issue page: a forge's own, or Jira's under JIRA_URL, which its API gateway serves none under. Linear's
+// names its workspace, which no setting holds.
+const trackerIssue = (provider: string, key: string) => {
+  if (provider === 'linear') return null;
+  if (provider !== 'jira') return repositoryPages(provider, key).issue;
+  const site = (process.env['JIRA_URL'] ?? '').replace(/\/+$/, '');
+  return site === '' || site.includes('api.atlassian.com') ? null : `${site}/browse/${key}-{number}`;
+};
+
+// The web pages of each repository of the JSON list input, of each watch entry and of each tracker of providers.issueMap, by name,
+// as its provider names them: {number} and {sha} stand for the page's. It reads no host.
+export function pages(input: string): Record<string, Pages> {
+  const repos = JSON.parse(input) as unknown;
+  if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('pages: input is a JSON list of owner/repo');
+  const { watch, issueMap } = loader();
+  const all = [...new Set([...repos, ...[...watchEntries(watch).values()].map(([name]) => name)])];
+  rememberAll(all);
+  const found: Record<string, Pages> = {};
+  for (const repo of all) {
+    try {
+      const names = namesOf(repo), own = repositoryPages(names.repository, repo);
+      // Issues another provider keeps are not the repository's: their tracker's entry names them.
+      found[repo] = names.issues === names.repository ? own : { ...own, issue: null, item: null };
+    } catch { /* a repository the config refuses has no pages */ }
+  }
+  for (const [key, { issues }] of Object.entries(issueMap)) {
+    const issue = trackerIssue(issues, key);
+    found[key] = { repository: null, issue, pullRequest: null, item: issue, commit: null, rules: null };
+  }
+  return found;
 }
 
 // `resources [--since <t>]`: what CedarLoom uses now, with the readings of its polls since then.

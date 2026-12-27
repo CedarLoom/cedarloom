@@ -6,6 +6,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { ExportReport } from './export-report.tsx';
+import { type Links, useLinks } from './github-page.ts';
 import { WithFindings } from './findings.tsx';
 import { checkName } from './check-name.ts';
 import {
@@ -61,7 +62,7 @@ const checksOf = (
     ? null
     : checkList([...(cli === null ? [] : cliChecks(cli)), ...(health === null ? [] : healthChecks(health))]);
 
-const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode[]][] =>
+const checkRows = (checks: readonly Check[], client: Api, links: Links): [string, ...ReactNode[]][] =>
   checks.map(({ key, name, status, detail }) => [
     key,
     name,
@@ -69,11 +70,12 @@ const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode
       {text('ui.doctor.status', { status })}
     </StatusBadge>,
     detail,
-    <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
+    <RowAction client={client} fix={checkFix({ id: key, status, detail }, links)} />,
   ]);
 
 // The advice, which stops no work: one line for the same advice in several projects, which names them.
 const Advice = ({ checks, client }: { checks: readonly Check[]; client: Api }): ReactNode => {
+  const links = useLinks();
   const groups = adviceGroups(checks.filter(({ status }) => status === 'warn' || status === 'advice'));
   if (groups.length === 0) return null;
   return (
@@ -90,7 +92,7 @@ const Advice = ({ checks, client }: { checks: readonly Check[]; client: Api }): 
                 `${key} ${detail}`,
                 name,
                 detail,
-                <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
+                <RowAction client={client} fix={checkFix({ id: key, status, detail }, links)} />,
               ],
             ];
           const projects = [first, ...others].map((check) => check.id.split(':')[1]);
@@ -246,21 +248,24 @@ const Held = ({ flow }: { flow: Renewed<Schemas['Flow']> }): ReactNode => (
 );
 
 // Every check, the failed and warning ones first, with the passed ones and the advice folded.
-const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => (
-  <Section title={text('ui.health.section', { section: 'checks' })}>
-    <Listing
-      columns={['check', 'status', 'detail', 'action']}
-      empty={text('ui.empty')}
-      rows={checkRows(shown, client)}
-    />
-    {folded.length > 0 && (
-      <details>
-        <summary>{text('ui.health.folded', { count: folded.length })}</summary>
-        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(folded, client)} />
-      </details>
-    )}
-  </Section>
-);
+const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => {
+  const links = useLinks();
+  return (
+    <Section title={text('ui.health.section', { section: 'checks' })}>
+      <Listing
+        columns={['check', 'status', 'detail', 'action']}
+        empty={text('ui.empty')}
+        rows={checkRows(shown, client, links)}
+      />
+      {folded.length > 0 && (
+        <details>
+          <summary>{text('ui.health.folded', { count: folded.length })}</summary>
+          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(folded, client, links)} />
+        </details>
+      )}
+    </Section>
+  );
+};
 
 // Runs cedarloom doctor now, as the server keeps its checks for hours, and shows both check reads anew.
 const CheckAgain = ({ client, refresh }: { client: Api; refresh: () => void }): ReactNode => {
@@ -318,6 +323,7 @@ const Problems = ({
   failed: readonly Check[];
   client: Api;
 }): ReactNode => {
+  const links = useLinks();
   const refresh = (): void => {
     setup.refresh();
     health.refresh();
@@ -329,7 +335,7 @@ const Problems = ({
     >
       <CheckReads setup={setup} health={health} />
       {failed.length > 0 ? (
-        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client)} />
+        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client, links)} />
       ) : (
         dataOf(setup.answered) !== null && dataOf(health.answered) !== null && <Empty>{text('ui.health.none')}</Empty>
       )}

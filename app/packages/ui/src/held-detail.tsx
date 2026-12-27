@@ -3,6 +3,7 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { DetailHead } from './detail-head.tsx';
+import { useLinks } from './github-page.ts';
 import { StatusBadge } from './badge.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { dataOf, Load, useAnswer } from './load.tsx';
@@ -110,7 +111,8 @@ export const HeldDetailView = ({ client }: { client: Api }): ReactNode => {
   const search = useSearch({ from: '/health/held' });
   const { history } = useRouter();
   const navigate = useNavigate();
-  const queue = useAnswer(['queue'], () => client.GET('/api/queue'));
+  const links = useLinks();
+  const queue =useAnswer(['queue'], () => client.GET('/api/queue'));
   const logs = useAnswer(['logs', { since: '7d', level: 'info' }], () =>
     client.GET('/api/logs', { params: { query: { since: '7d', level: 'info' } } }),
   );
@@ -132,6 +134,7 @@ export const HeldDetailView = ({ client }: { client: Api }): ReactNode => {
         const detail = heldDetail(
           { overview, queue: dataOf(queue.answered), logs: dataOf(logs.answered)?.lines ?? [] },
           search,
+          links,
         );
         return (
           <Stack align="flex-start">

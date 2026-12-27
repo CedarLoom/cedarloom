@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
 import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
@@ -40,14 +40,18 @@ const Project = ({
   field,
   guards,
   project: { repo, clone, workMode },
-}: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => (
+}: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => {
+  const page = useLinks().page(repo, null);
+  return (
   <Stack>
     <Group gap="md">
       <Title order={2}>{repo}</Title>
       <WorkModeControl client={client} repo={repo} mode={workMode} done={watched.refresh} />
-      <Anchor href={pageOf(repo, null)} target="_blank" rel="noreferrer" size="sm">
-        GitHub
-      </Anchor>
+      {page !== null && (
+        <Anchor href={page} target="_blank" rel="noreferrer" size="sm">
+          GitHub
+        </Anchor>
+      )}
     </Group>
     <ViewTabs
       tabs={['overview', 'settings', 'guards']}
@@ -79,7 +83,8 @@ const Project = ({
       }}
     />
   </Stack>
-);
+  );
+};
 
 /** The page of the watched repository `repo`, as owner/repo: its work mode, then what happens in it and everything set for it. */
 export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): ReactNode => (

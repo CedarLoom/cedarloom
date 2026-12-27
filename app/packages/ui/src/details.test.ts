@@ -1,10 +1,14 @@
 import { findTaskForRef } from '@cedarloom/core';
 import { UNREAD } from '@cedarloom/core/task-samples';
 import { describe, expect, it } from 'vitest';
+import { githubPages } from './fixtures/pages.ts';
+import { linksOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { heldDetail, mishapDetail, toolCallDetail } from './row-details.ts';
-import { matchingRubricFailures, scorePartsOf, taskGithubLinks } from './score-parts.ts';
+import { matchingRubricFailures, scorePartsOf, taskPageLinks } from './score-parts.ts';
 import type { FullTask } from './task-measures.ts';
+
+const links = linksOf(githubPages('acme/app', 'acme/cedarloom', 'acme/docs', 'acme/field-notes', 'acme/site', 'acme/zebra'));
 
 const iso = (hourOffset: number): string => new Date(Date.UTC(2026, 11, 3, hourOffset)).toISOString();
 const range = (startHour: number, endHour: number) => ({ start: iso(startHour), end: iso(endHour) });
@@ -285,7 +289,7 @@ describe('details other rows', () => {
         },
       ],
       '2026-12-10',
-    );
+links);
     expect(mishap?.row.total).toBe(3);
     expect(mishap?.repos).toEqual([
       { repo: 'acme/site', url: 'https://github.com/acme/site', count: 2 },
@@ -301,13 +305,13 @@ describe('details other rows', () => {
         logs: [{ time: iso(2), level: 'info', ref: 'acme/site#14', text: 'held: blocked by acme/site#12' }],
       },
       { at: 'acme/site#14', time: iso(2), reason: 'not picked: blocked by acme/site#12' },
-    );
+links);
     expect(held.ready?.title).toBe('Sort the list');
     expect(held.ready?.blockers).toEqual([{ ref: 'acme/site#12', url: 'https://github.com/acme/site/issues/12' }]);
     expect(held.starts).toHaveLength(1);
     expect(held.logs).toHaveLength(1);
 
-    const tool = toolCallDetail(reportCalls, { kind: 'tool', name: 'Grep', agent: 'codex' });
+    const tool = toolCallDetail(reportCalls, { kind: 'tool', name: 'Grep', agent: 'codex' }, links);
     expect(tool).toMatchObject({ count: 16, errors: 4, errorRate: 0.25, sessions: 4, repeats: 2 });
     expect(tool.days).toEqual([
       { day: '2026-12-03', count: 7, errors: 1 },
@@ -318,7 +322,7 @@ describe('details other rows', () => {
 
 describe('details github link', () => {
   it('keeps GitHub links for scored tasks, mishaps, held starts and tool rows', () => {
-    expect(taskGithubLinks({ repo: 'acme/site', issue: 7, pr: 9 })).toEqual({
+    expect(taskPageLinks(links, { repo: 'acme/site', issue: 7, pr: 9 })).toEqual({
       repo: 'https://github.com/acme/site',
       issue: 'https://github.com/acme/site/issues/7',
       pr: 'https://github.com/acme/site/pull/9',
@@ -341,14 +345,14 @@ describe('details github link', () => {
         },
       ],
       '2026-12-10',
-    );
+links);
     expect(mishap?.githubUrl).toBe('https://github.com/acme/site/issues/44');
 
-    const held = heldDetail({ overview: overviewFixture, queue: null, logs: [] }, { at: 'acme/site#14' });
+    const held = heldDetail({ overview: overviewFixture, queue: null, logs: [] }, { at: 'acme/site#14' }, links);
     expect(held.githubUrl).toBe('https://github.com/acme/site/issues/14');
     expect(held.held[0]?.url).toBe('https://github.com/acme/site/issues/14');
 
-    const tool = toolCallDetail(reportCalls, { kind: 'tool', name: 'Grep', agent: 'codex' });
+    const tool = toolCallDetail(reportCalls, { kind: 'tool', name: 'Grep', agent: 'codex' }, links);
     expect(tool.githubUrl).toBe('https://github.com/acme/site');
     expect(tool.repos.map(({ url }) => url)).toEqual(['https://github.com/acme/site', 'https://github.com/acme/docs']);
   });

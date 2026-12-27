@@ -1,5 +1,6 @@
 import type { Api } from './api.ts';
 import { type BoardMatrixData, boardMatrix, partialMatrix } from './board-matrix.ts';
+import { useLinks } from './github-page.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { useOverview } from './overview-read.ts';
 import type { Task } from './task-measures.ts';
@@ -24,8 +25,9 @@ export const useBoardReads = (client: Api) => ({
 export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrixData | null => {
   const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
   const now = useNow();
+  const links = useLinks();
   const overview = dataOf(overviewRead.answered);
   const queue = dataOf(queueRead.answered);
   if (overview === null || queue === null) return null;
-  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now });
+  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now, links });
 };

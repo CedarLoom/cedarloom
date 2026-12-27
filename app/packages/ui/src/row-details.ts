@@ -1,4 +1,5 @@
-import { pageOf, referencePage } from './github-page.ts';
+import type { Links } from './github-page.ts';
+import { isTicket } from './queue-table.ts';
 import { type MishapRow, mishapRanking } from './kaizen-measures.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, type Start } from './starts.tsx';
@@ -33,11 +34,11 @@ export interface MishapDetail {
   githubUrl: string | null;
 }
 
-const mishapRepos = (places: MishapCauses[number]['places']): MishapRepo[] => {
+const mishapRepos = (places: MishapCauses[number]['places'], links: Links): MishapRepo[] => {
   const byRepo = new Map<string | null, number>();
   for (const { repo } of places) byRepo.set(repo, (byRepo.get(repo) ?? 0) + 1);
   return [...byRepo.entries()]
-    .map(([repo, count]) => ({ repo, url: repo === null ? null : pageOf(repo, null), count }))
+    .map(([repo, count]) => ({ repo, url: repo === null ? null : links.page(repo, null), count }))
     .toSorted((a, b) => b.count - a.count || (a.repo ?? '').localeCompare(b.repo ?? ''));
 };
 
@@ -47,20 +48,21 @@ export const mishapDetail = (
   slug: string,
   improvements: readonly ImprovementCause[],
   today: string,
+  links: Links,
 ): MishapDetail | null => {
   const cause = causes.find((one) => one.slug === slug);
   const ranked = cause === undefined ? undefined : mishapRanking([cause], () => true, today).rows[0];
   if (cause === undefined || ranked === undefined) return null;
-  const repos = mishapRepos(cause.places);
+  const repos = mishapRepos(cause.places, links);
   const sightings: MishapSighting[] = cause.places
-    .map(({ date, repo }) => ({ date, repo, url: repo === null ? null : pageOf(repo, null) }))
+    .map(({ date, repo }) => ({ date, repo, url: repo === null ? null : links.page(repo, null) }))
     .toSorted((a, b) => b.date.localeCompare(a.date));
   const improvement = improvements.find((one) => one.cause === slug) ?? null;
   const githubUrl = improvement?.issue?.url ?? repos.find(({ url }) => url !== null)?.url ?? null;
   return { row: ranked, repos, sightings, improvement, githubUrl };
 };
 
-/** A ready issue matching a held start, with GitHub links on its blockers. */
+/** A ready issue matching a held start, with links on its blockers. */
 export interface HeldReadyIssue {
   repo: string;
   number: number;
@@ -83,7 +85,7 @@ interface HeldEntry {
 interface HeldStart {
   start: Start;
   item: string;
-  url: string;
+  url: string | null;
 }
 
 /** Everything the CLI reports for a held start or a held-start reason class. */
@@ -111,7 +113,7 @@ const normalize = (value: string): string => value.toLowerCase().replaceAll(/[-_
 // Matches a held reason text against a reason class or full reason (normalized for spaces, dashes and underscores).
 const reasonMatches = (text: string, query: string): boolean => normalize(text).includes(normalize(query));
 
-const readyIssueOf = (overview: Overview, at: string | null): HeldReadyIssue | null => {
+const readyIssueOf = (overview: Overview, at: string | null, links: Links): HeldReadyIssue | null => {
   const parsed = at === null ? null : parseIssue(at);
   if (parsed === null) return null;
   const group = overview.ready.find(({ repo }) => repo.toLowerCase() === parsed.repo.toLowerCase());
@@ -119,7 +121,7 @@ const readyIssueOf = (overview: Overview, at: string | null): HeldReadyIssue | n
   if (group === undefined || issue === undefined) return null;
   const blockers = (issue.blockers ?? []).map((blocker) => {
     const full = blocker.startsWith('#') ? `${group.repo}${blocker}` : blocker;
-    return { ref: full, url: referencePage(full) };
+    return { ref: full, url: links.blocker(group.repo, blocker) };
   });
   return {
     repo: group.repo,
@@ -141,49 +143,64 @@ const matchingLogs = (logs: readonly LogLine[], at: string | null, reason: strin
     .toReversed()
     .slice(0, LOG_LIMIT);
 
-const matchedHeldEntries = (entries: Overview['held'], at: string | null, reason: string | null): HeldEntry[] =>
+const matchedHeldEntries = (
+  entries: Overview['held'],
+  at: string | null,
+  reason: string | null,
+  links: Links,
+): HeldEntry[] =>
   entries
     .filter((entry) =>
       at !== null
         ? entry.at.toLowerCase() === at.toLowerCase()
         : reason !== null && reasonMatches(entry.reason, reason),
     )
-    .map(({ at: item, time, reason: text }) => ({ at: item, time, reason: text, url: referencePage(item) }));
+    .map(({ at: item, time, reason: text }) => ({ at: item, time, reason: text, url: links.reference(item) }));
 
-const matchedHeldStarts = (starts: readonly Start[], at: string | null, reason: string | null): HeldStart[] =>
+const matchedHeldStarts = (
+  starts: readonly Start[],
+  at: string | null,
+  reason: string | null,
+  links: Links,
+): HeldStart[] =>
   starts
     .filter((start) => {
       if (start.held === null) return false;
       if (at !== null) return itemOf(start).toLowerCase() === at.toLowerCase();
       return reason !== null && reasonMatches(start.held, reason);
     })
-    .map((start) => ({ start, item: itemOf(start), url: pageOf(start.repo, start.number) }));
+    .map((start) => ({ start, item: itemOf(start), url: links.page(start.repo, start.number, isTicket(start) ? 'issue' : 'item') }));
 
-const heldGithubUrl = (at: string | null, held: readonly HeldEntry[], starts: readonly HeldStart[]): string | null =>
-  (at === null ? null : referencePage(at)) ?? held[0]?.url ?? starts[0]?.url ?? null;
+const heldGithubUrl = (
+  at: string | null,
+  held: readonly HeldEntry[],
+  starts: readonly HeldStart[],
+  links: Links,
+): string | null => (at === null ? null : links.reference(at)) ?? held[0]?.url ?? starts[0]?.url ?? null;
 
 /** Builds a held start's details from `cedarloom overview`, `cedarloom queue` and `cedarloom logs`. */
 export const heldDetail = (
   sources: { overview: Overview; queue: Queue | null; logs: readonly LogLine[] },
   query: { at?: string | undefined; time?: string | undefined; reason?: string | undefined },
+  links: Links,
 ): HeldDetail => {
   const at = query.at ?? null;
   const reason = query.reason ?? null;
-  const held = matchedHeldEntries(sources.overview.held, at, reason);
-  const starts = matchedHeldStarts(sources.queue?.starts ?? sources.overview.next, at, reason);
+  const held = matchedHeldEntries(sources.overview.held, at, reason, links);
+  const starts = matchedHeldStarts(sources.queue?.starts ?? sources.overview.next, at, reason, links);
   return {
     at,
     time: query.time ?? null,
     reason,
-    githubUrl: heldGithubUrl(at, held, starts),
-    ready: readyIssueOf(sources.overview, at),
+    githubUrl: heldGithubUrl(at, held, starts, links),
+    ready: readyIssueOf(sources.overview, at, links),
     held,
     starts,
     logs: matchingLogs(sources.logs, at, reason),
   };
 };
 
-/** One repository's totals for a tool, skill or subagent call, with its GitHub link when named. */
+/** One repository's totals for a tool, skill or subagent call, with its page when known. */
 interface ToolCallRepo {
   repo: string | null;
   url: string | null;
@@ -235,6 +252,7 @@ const aggregateDays = (rows: readonly ReportCall[]): ToolCallDay[] => {
 export const toolCallDetail = (
   calls: readonly ReportCall[],
   query: { kind: string; name: string; agent: string },
+  links: Links,
 ): ToolCallDetail => {
   const matched = calls.filter(
     (row) => row.kind === query.kind && row.name === query.name && row.agent === query.agent,
@@ -247,7 +265,7 @@ export const toolCallDetail = (
   const repos: ToolCallRepo[] = matched
     .map((row) => ({
       repo: row.repo,
-      url: row.repo === null ? null : pageOf(row.repo, null),
+      url: row.repo === null ? null : links.page(row.repo, null),
       count: row.count,
       errors: row.errors,
       errorRate: row.count === 0 ? null : row.errors / row.count,

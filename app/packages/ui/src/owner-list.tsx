@@ -1,7 +1,7 @@
 import './owner-list.css';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ownerOf, ownerPage } from './github-page.ts';
+import { ownerOf, useLinks } from './github-page.ts';
 import { text } from './message.ts';
 
 /** Tracks which owner sections are collapsed in a grouped repository list. */
@@ -26,10 +26,11 @@ const OwnerHeader = ({
   open: boolean;
   onToggle: () => void;
   compact?: boolean;
-  /** Beside the link to GitHub, such as a link of the view's own. */
+  /** Beside the link to the owner's page, such as a link of the view's own. */
   aside?: ReactNode;
 }): ReactNode => {
   const label = text('ui.inbox.owner', { owner });
+  const page = useLinks().owner(owner);
   return (
     <div className="owner-header">
       <button type="button" className="owner-fold" aria-expanded={open} onClick={onToggle}>
@@ -40,8 +41,9 @@ const OwnerHeader = ({
         <span className="owner-count">{String(count)}</span>
       </button>
       {aside !== undefined && <span className="owner-aside">{aside}</span>}
+      {page !== null && (
       <a
-        href={ownerPage(owner)}
+        href={page}
         target="_blank"
         rel="noreferrer"
         className={compact ? 'owner-link owner-link-icon' : 'owner-link'}
@@ -50,6 +52,7 @@ const OwnerHeader = ({
       >
         {compact ? <ExternalLink size={14} aria-hidden /> : label}
       </a>
+      )}
     </div>
   );
 };

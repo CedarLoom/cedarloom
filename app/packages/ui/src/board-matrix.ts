@@ -1,5 +1,5 @@
 import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
-import { GITHUB, pageOf, shortRepoOf } from './github-page.ts';
+import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { isTicket, orderedStarts } from './queue-table.ts';
 import { isOutside, itemOf } from './starts.tsx';
@@ -37,9 +37,9 @@ export interface MatrixTask extends FactoryTask {
   capped: boolean;
   /** Its job while an agent runs it; null for one that waits, is paused or was taken. */
   running: RunningJob | null;
-  blockers: { ref: string; url: string }[];
+  blockers: { ref: string; url: string | null }[];
   unblocks: number | null;
-  blocking: { ref: string; url: string }[];
+  blocking: { ref: string; url: string | null }[];
   priority: string | null;
   size: string | null;
   labels: string[];
@@ -90,10 +90,10 @@ export interface BoardMatrixData {
 const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
 
 /** A blocker of a ticket of `repo`: `#12` lies in that repository, `owner/repo#12` in another. */
-export const blockerOf = (repo: string, ref: string): { ref: string; url: string } => {
-  const [named = '', number = ''] = ref.split('#');
-  return { ref, url: `${GITHUB}/${named === '' ? repo : named}/issues/${number}` };
-};
+export const blockerOf = (links: Links, repo: string, ref: string): { ref: string; url: string | null } => ({
+  ref,
+  url: links.blocker(repo, ref),
+});
 
 interface JobMeta {
   tokens: Usage | null;
@@ -166,7 +166,7 @@ const nextStartOf = (
   overview: Watched,
   queue: Queued,
   readyMap: Map<string, ReadyIssue>,
-  { keep = () => true, builds = () => true }: Pick<MatrixOptions, 'keep' | 'builds'>,
+  { keep = () => true, builds = () => true, links }: Pick<MatrixOptions, 'keep' | 'builds' | 'links'>,
 ): NextStart | null => {
   const taken = new Set([
     ...overview.inProgress.flatMap(({ repo, numbers }) => numbers.map((n) => refKey(repo, n))),
@@ -181,8 +181,8 @@ const nextStartOf = (
   const start = orderedStarts(queue).find(isNext);
   if (start === undefined) return null;
   const { repo, number, issue, title } = start;
-  // An outside tracker's issue has no GitHub page.
-  return { repo, number, issue, title, url: isOutside(start) ? null : pageOf(repo, number) };
+  // An outside tracker's issue is not the repository's number.
+  return { repo, number, issue, title, url: isOutside(start) ? null : links.page(repo, number, isTicket(start) ? 'issue' : 'item') };
 };
 
 const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false, running: null };
@@ -207,6 +207,7 @@ const readyDetails = (
   task: FactoryTask,
   key: string,
   ready: Map<string, ReadyIssue>,
+  links: Links,
 ): Pick<
   MatrixTask,
   | 'blockers'
@@ -226,9 +227,9 @@ const readyDetails = (
     return { ...NO_READY, blockers: [], blocking: [], labels: [], assignees: [], hold: null, done: [] };
   }
   return {
-    blockers: (issue.blockers ?? []).map((ref) => blockerOf(task.repo, ref)),
+    blockers: (issue.blockers ?? []).map((ref) => blockerOf(links, task.repo, ref)),
     unblocks: issue.blocks,
-    blocking: (issue.blocking ?? []).map((ref) => blockerOf(task.repo, ref)),
+    blocking: (issue.blocking ?? []).map((ref) => blockerOf(links, task.repo, ref)),
     priority: issue.priority,
     size: issue.size,
     labels: issue.labels ?? [],
@@ -281,15 +282,16 @@ interface Indexes {
   ready: Map<string, ReadyIssue>;
   positions: Map<string, number>;
   runs: Map<string, OpenRun>;
+  links: Links;
 }
 
-const enrichTask = (task: FactoryTask, { jobs, pulls, ready, positions, runs }: Indexes): MatrixTask => {
+const enrichTask = (task: FactoryTask, { jobs, pulls, ready, positions, runs, links }: Indexes): MatrixTask => {
   const key = refKey(task.repo, task.number);
   const pull = pulls.get(key);
   return {
     ...task,
     ...capDetails(task, key, jobs, pulls),
-    ...readyDetails(task, key, ready),
+    ...readyDetails(task, key, ready, links),
     position: task.state === 'queued' ? (positions.get(key) ?? null) : null,
     pull: pull === undefined ? null : { checks: pull.checks, mergeState: pull.mergeState, review: pull.review },
     run: runs.get(key) ?? null,
@@ -343,6 +345,7 @@ interface MatrixOptions {
   journal?: Journal | null;
   stuckMinutes: number | null;
   now: number;
+  links: Links;
   keep?: (ref: string) => boolean;
   /** The watched projects, each a row. */
   projects?: readonly string[];
@@ -360,6 +363,7 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
     ready,
     positions: indexPositions(options.queue),
     runs: indexOpenRuns(options.journal ?? null),
+    links: options.links,
   };
   const scoped = factoryTasks(overview, {
     queue: options.queue,
@@ -367,6 +371,7 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
     journal: options.journal ?? null,
     stuckMinutes: options.stuckMinutes,
     now: options.now,
+    links: options.links,
   })
     .filter(({ repo }) => keep(repo))
     .map((task) => enrichTask(task, indexes));
@@ -393,11 +398,11 @@ export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMat
 };
 
 // The pull requests merged since `since` by the watcher's task records, newest first.
-const mergedOf = (tasks: readonly Task[], since: string): Watched['merged'] =>
+const mergedOf = (tasks: readonly Task[], since: string, links: Links): Watched['merged'] =>
   tasks
     .flatMap(({ repo, pr, title, outcome, end }) =>
       outcome === 'merged' && pr !== null && end !== null && Date.parse(end) >= Date.parse(since)
-        ? [{ repo, number: pr, title: title ?? '', url: pageOf(repo, pr), mergedAt: end }]
+        ? [{ repo, number: pr, title: title ?? '', url: links.page(repo, pr, 'pullRequest') ?? '', mergedAt: end }]
         : [],
     )
     .toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt));
@@ -407,6 +412,6 @@ const mergedOf = (tasks: readonly Task[], since: string): Watched['merged'] =>
  * records give theirs, and their total is not known yet.
  */
 export const partialMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData => {
-  const data = boardMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since) }, options);
+  const data = boardMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since, options.links) }, options);
   return { ...data, totals: { ...data.totals, shipped: null } };
 };

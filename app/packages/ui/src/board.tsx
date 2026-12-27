@@ -5,6 +5,7 @@ import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './b
 import { BOARD_COLUMNS, BoardMatrix } from './board-matrix.tsx';
 import { useBoardReads } from './board-read.ts';
 import { WithFindings } from './findings.tsx';
+import { useLinks } from './github-page.ts';
 import { InNote } from './frame.tsx';
 import { ListingSkeleton } from './listing.tsx';
 import { type Answered, dataOf, FailedAnswer, Shown } from './load.tsx';
@@ -75,8 +76,9 @@ export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos 
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const now = useNow();
   const newWork = useNewWork(client, watched);
+  const links = useLinks();
   const projects = (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo);
-  const options = { tasks, journal, stuckMinutes, now, projects, builds: (repo: string) => buildsIn(watched, repo) };
+  const options = { tasks, journal, stuckMinutes, now, links, projects, builds: (repo: string) => buildsIn(watched, repo) };
   const again = (): void => {
     overviewRead.again();
     queueRead.again();

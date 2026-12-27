@@ -6,7 +6,8 @@ import type { Api } from './api.ts';
 import { MarkButtons, MarkedList, type Marks, useHeld, WithMarks } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { SidePane } from './frame.tsx';
-import { pageOf } from './github-page.ts';
+import { useLinks } from './github-page.ts';
+import { PageLink } from './page-link.tsx';
 import { Listing } from './listing.tsx';
 import { Failed, focused, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -49,15 +50,17 @@ const Actions = ({
 );
 
 // One proposal: its title, repository, origin and age, why, impact and evidence.
-const Card = ({ proposal }: { proposal: Proposal }): ReactNode => (
+const Card = ({ proposal }: { proposal: Proposal }): ReactNode => {
+  const links = useLinks();
+  return (
   <Stack gap="xs" component="article" aria-label={proposal.title}>
     <Title order={3} size="h5" tabIndex={-1} ref={focused}>
       {proposal.title}
     </Title>
     <Group gap="xs">
-      <Anchor href={pageOf(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
+      <PageLink href={links.page(proposal.repo, null)} target="_blank" rel="noreferrer" size="sm">
         {proposal.repo}
-      </Anchor>
+      </PageLink>
       <Text size="sm" c="dimmed">
         {text('ui.proposals.origin', { origin: proposal.origin })}
       </Text>
@@ -84,7 +87,8 @@ const Card = ({ proposal }: { proposal: Proposal }): ReactNode => (
       </Text>
     ))}
   </Stack>
-);
+  );
+};
 
 // The answer of a File or Dismiss: the issue it opened, the dismissal, or why the command refused.
 const Answered = ({ done, failed }: { done: Done | undefined; failed: string | null }): ReactNode => {
