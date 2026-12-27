@@ -4,7 +4,7 @@ import type { components } from './openapi.d.ts';
 export type Run = components['schemas']['RunList']['runs'][number];
 
 /** The most runs the Runs tab names. */
-export const RECENT = 20;
+const RECENT = 20;
 
 /** The input, output and cache write tokens of the run's jobs, those of its task that started while it ran; null without any. */
 export const runTokens = (run: Run, tasks: TaskRecords): number | null => {
