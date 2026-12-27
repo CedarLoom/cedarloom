@@ -17,7 +17,7 @@ const isQueued = (pr: AzurePr) => pr.status.toLowerCase() === 'active' && pr.mer
 const THREAD_REF = /^azure:([^#]+)#([1-9]\d*):([1-9]\d*)$/;
 
 export const azureWrites = (api: AzureApi) => {
-  const { reqJson, getPr, now } = api;
+  const { reqJson, getPr, viewerId, now } = api;
   const listProjectTeamMembers = teamMembersOf(api);
 
   // A thread is closed from its start: the rest of a description asks for no answer, and an open one can block the merge.
@@ -28,7 +28,7 @@ export const azureWrites = (api: AzureApi) => {
   const describe = (repo: string, n: number, body: string) => {
     const id = validateId(n, 'pull request'), pr = getPr(repo, id), url = `${targetOf(repo).gitApi}/pullrequests/${id}`;
     const { description, rest } = cutDescription(body);
-    const old = rest !== null || isCut(pr.description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${url}/threads?api-version=${API_VERSION}`).value ?? []) : undefined;
+    const old = rest !== null || isCut(pr.description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${url}/threads?api-version=${API_VERSION}`).value ?? [], () => viewerId(repo)) : undefined;
     const comment = old && `${url}/threads/${old.thread}/comments/${old.comment}?api-version=${API_VERSION}`;
     if (rest !== null && comment) reqJson('PATCH', comment, { body: { content: rest } });
     else if (rest !== null) postRest(repo, id, rest);

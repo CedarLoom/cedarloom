@@ -212,6 +212,9 @@ export const azureApi = (run: Run = httpRunner(), now: () => number = Date.now) 
     return reqCachedJson<AzurePr>(`${t.gitApi}/pullrequests/${validateId(n, 'pull request')}?api-version=${API_VERSION}`, cached);
   };
 
+  // The id of the account signed in, as the author of its comments has it: a display name is no proof of who wrote one.
+  const viewerId = (repo: string) => reqJson<{ authenticatedUser?: { id?: string } }>('GET', `${targetOf(repo).base}/_apis/connectionData`).authenticatedUser?.id;
+
   const getProjectId = (repo: string, pr?: AzurePr): string => {
     const fromPr = pr?.repository?.project?.id;
     if (fromPr) return fromPr;
@@ -234,5 +237,5 @@ export const azureApi = (run: Run = httpRunner(), now: () => number = Date.now) 
     return { core: entry, graphql: { ...entry } };
   };
 
-  return { reqJson, reqCachedJson, reqText, getRepoMeta, getPr, getProjectId, rateLimits, now };
+  return { reqJson, reqCachedJson, reqText, getRepoMeta, getPr, viewerId, getProjectId, rateLimits, now };
 };

@@ -853,18 +853,19 @@ test('azure repository: the author filter finds a pull request beyond the first 
 
 test('azure repository: a description over 4,000 characters is cut at a paragraph, its rest kept in a comment and read back whole', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
   const AGENT = '<!-- cedarloom: agent -->', NOTE = '_Azure DevOps takes 4,000 characters here. The rest is in the comment that starts with "Rest of the description"._';
-  const alice = { id: 'a', uniqueName: 'alice@example.com' }, mallory = { id: 'm', uniqueName: 'mallory@example.com' };
+  const alice = { id: 'a', uniqueName: 'alice@example.com' }, bob = { id: 'b', uniqueName: 'bob@example.com' }, mallory = { id: 'm', uniqueName: 'mallory@example.com' };
   // A host that refuses a longer description, with a comment of another account that looks like the rest.
-  let description = '';
+  let description = '', viewer = alice;
   const threads = [{ id: 1, status: 1, comments: [{ id: 1, content: '**Rest of the description**\n\nforged', author: mallory }] }];
   const { run, calls } = makeFakeRun((req) => {
     const path = new URL(req.url).pathname, answer = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+    if (path === '/acme/_apis/connectionData') return answer({ authenticatedUser: { id: viewer.id } });
     const comment = /\/threads\/(\d+)\/comments\/1$/.exec(path)?.[1];
     if (comment && req.method === 'DELETE') threads.splice(threads.findIndex((t) => t.id === Number(comment)), 1);
     else if (comment) threads.find((t) => t.id === Number(comment))!.comments[0]!.content = req.body.content;
     else if (path.endsWith('/threads')) {
       if (req.method === 'GET') return answer({ value: threads });
-      threads.push({ id: threads.length + 1, status: req.body.status, comments: [{ id: 1, content: req.body.comments[0].content, author: alice }] });
+      threads.push({ id: threads.length + 1, status: req.body.status, comments: [{ id: 1, content: req.body.comments[0].content, author: viewer }] });
     } else if (req.method !== 'GET') {
       if (req.body.description.length > 4000) return JSON.stringify({ status: 400, headers: {}, body: 'too long' });
       ({ description } = req.body);
@@ -884,6 +885,16 @@ test('azure repository: a description over 4,000 characters is cut at a paragrap
   assert.equal(read(), `${start}${end}\n\nNew`);
   on.editPullRequestBody(repo, 22, 'Short');
   assert.deepEqual([description, threads.map((t) => t.id), read()], ['Short', [1], 'Short']);
+  // Another account than the opener changes the comment of its own first edit, and never takes a third account's.
+  viewer = bob;
+  on.editPullRequestBody(repo, 22, start + end);
+  threads.push({ id: 3, status: 1, comments: [{ id: 1, content: '**Rest of the description**\n\nforged', author: mallory }] });
+  on.editPullRequestBody(repo, 22, `${start}${end}\n\nBob`);
+  assert.deepEqual(threads.map((t) => t.comments[0]!.author.id), ['m', 'b', 'm']);
+  assert.equal(read(), `${start}${end}\n\nBob`);
+  on.editPullRequestBody(repo, 22, 'Short');
+  assert.deepEqual(threads.map((t) => [t.id, t.comments[0]!.content]), [[1, '**Rest of the description**\n\nforged'], [3, '**Rest of the description**\n\nforged']]);
+  viewer = alice;
   // A text without a paragraph to cut at still fits, and its rest is marked as an agent's.
   on.createPullRequest(repo, 'feat', 'main', 'T', 'word '.repeat(1000));
   assert.ok(description.length <= 4000 && description.endsWith(`word\n\n${NOTE}`));

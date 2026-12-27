@@ -42,7 +42,7 @@ function isResolvedThread(status?: string | number): boolean {
 }
 
 export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
-  const { reqJson, reqCachedJson, getRepoMeta, getPr } = api;
+  const { reqJson, reqCachedJson, getRepoMeta, getPr, viewerId } = api;
   const prChecksFor = checksOf(api);
 
   const getPrFiles = (repo: string, n: number): { paths: string[]; count: number } => {
@@ -89,7 +89,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
 
   const descriptionOf = (repo: string, pr: AzurePr): string => {
     const description = pr.description ?? '';
-    const rest = isCut(description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${targetOf(repo).gitApi}/pullrequests/${pr.pullRequestId}/threads?api-version=${API_VERSION}`).value ?? []) : undefined;
+    const rest = isCut(description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${targetOf(repo).gitApi}/pullrequests/${pr.pullRequestId}/threads?api-version=${API_VERSION}`).value ?? [], () => viewerId(repo)) : undefined;
     return rest ? wholeDescription(description, rest.content) : description;
   };
 
