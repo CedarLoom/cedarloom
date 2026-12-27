@@ -179,7 +179,7 @@ const WrongButton = ({ client, job, scorer }: { client: Api; job: string; scorer
   });
   return (
     <Stack gap="xs" align="flex-start">
-      <Button size="xs" variant="default" loading={wrong.sending} onClick={() => void wrong.send()}>
+      <Button miw="6rem" size="xs" variant="default" loading={wrong.sending} onClick={() => void wrong.send()}>
         {text('ui.owner-score.wrong')}
       </Button>
       <SentAnswer failed={wrong.error} />

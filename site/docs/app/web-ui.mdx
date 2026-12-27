@@ -285,34 +285,34 @@ At `/flows/runs`, from `cedarloom run list --since`: a table of each flow templa
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in five tabs; only the open tab reads.
+At `/kaizen`, in five tabs, each with a line that says what it shows; only the open tab reads. A mishap, a proposal and a choice open beside the list, on a narrow window over it.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
-- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
+- What you can do, a card each with how many wait. The two that call a model show their estimated input tokens and ask once, at the foot of the side column; a run goes on when you leave the page, one of each kind at a time, and Stop takes the place of its button.
   - Score finished tasks: the finished tasks of the last 7 days without a score, or the ones you pick, up to 50 in one run of `cedarloom score`. Each task shows its result as it ends.
   - Give your own scores: the tasks finished in the window without a score of yours, each with its Score button. Free.
   - Find causes: `cedarloom kaizen improve find` for the project you pick, which needs a clone the watcher knows and an instruction file such as `AGENTS.md`. It fills the causes below and adds local proposals; it files nothing.
   - Decide proposals: how many wait on the Proposals tab. Free.
 - Kaizen may work by itself, a switch that is off at first: nothing paid runs without a click then. Switching it on asks for the tokens it may spend in 7 days. Its rules show only while it is on: that limit, which of the two paid actions it takes, in which projects and at which hours, with the tokens it spent so far and whether it stopped at the limit. The watcher does the work ([Kaizen by itself](../../../docs/watcher/scheduled.md#kaizen-by-itself)); it never files a ticket.
-- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
+- From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, with a sentence above and the numbers in a table below, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
 - From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, issue and why it yields a proposal or not.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's projects, each named as the watcher names it:
 
 - Tiles of the Seen lines of the last 7 and 14 days, today included.
-- Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. The first 20 causes show, then Show more adds the next ones below.
+- Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. Where the table is too narrow, the all-time count, the line and the weekly rates show only in the opened cause. A cause opens with its counts, that line, each Seen line with its project, its proposal and a link to its own page. The first 20 causes show, then Show more adds the next ones below.
 - Each cause has Mark seen and Dismiss, and a box that picks it for Mark all seen and Dismiss selected. A dismissed cause leaves the list until Show resolved lists it with Restore, and comes back as new when a Seen line on a later day names it.
 
-Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status all`: each open proposal with its project, origin, age, why, impact and evidence, and Drops scope for a removal. File as issue shows the issue it would open, then runs `cedarloom proposals file`. Dismiss asks why and runs `cedarloom proposals dismiss --type`: Not worth fixing never proposes it again, Already fixed and The analysis is wrong propose it again when a later run finds it, and that proposal says which dismissed one it follows. Mark seen marks an open proposal through `cedarloom attention`. Show resolved lists the filed proposals as Approved and the dismissed ones as Dismissed; Restore on a dismissed one runs `cedarloom proposals restore`, which opens it again. Experimental.
+Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status all`: a row for each proposal with its title, why, project and state. A row opens the proposal with its project, origin, age, why, impact and evidence, and Drops scope for a removal. File as issue shows the issue it would open, then runs `cedarloom proposals file`. Dismiss asks why and runs `cedarloom proposals dismiss --type`: Not worth fixing never proposes it again, Already fixed and The analysis is wrong propose it again when a later run finds it, and that proposal says which dismissed one it follows. Mark seen marks an open proposal through `cedarloom attention`. Show resolved lists the filed proposals as Approved and the dismissed ones as Dismissed; Restore on a dismissed one runs `cedarloom proposals restore`, which opens it again. Experimental.
 
 ### Choices made for you
 
 Review the defaults CedarLoom took in place of asking you.
 
-At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the level of autonomy that took it (low, medium, high or full), its risk (low, medium, high or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its projects.
+At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows the choice with why, the task, its risk (low, medium, high or critical), the level of autonomy that took it (low, medium, high or full), when, and a link to the comment that says it; where the table is too narrow, the level and the link show only in the opened choice. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its projects.
 
-Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
+A choice opens with its reason, task, risk, level and comment. Fine approves it. Ask me next time sets your level for all projects to the loosest one that still asks about it, after you confirm; a project with a level of its own keeps that. Each row also has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
 
 While `cedarloom config show` gives `autonomy.level` `"full"`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
 
@@ -363,7 +363,7 @@ See how long changes take to merge and how often you step in.
 
 ![Metrics: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](../../../app/docs/screenshots/metrics-light.png#gh-light-mode-only)![Metrics: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](../../../app/docs/screenshots/metrics-dark.png#gh-dark-mode-only)
 
-From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
+From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days. Each chart here and on Cost and Usage report has one sentence above it and its numbers in a table below, and a period without data says so instead:
 
 - The median hours from claim to pull request, pull request to your first step, that step to merge, and claim to merge.
 - Your touches per merged change.
@@ -371,7 +371,7 @@ From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 - Where task time went, from `waits` of `cedarloom tasks`: a segmented bar of hours by cause (active, queue, owner, CI and usage limit) with a sentence of the totals, hours per UTC day (per week over 90 days) by cause, and the five tasks with the longest waits. An older `cedarloom` without `waits` renders the view without this section.
 - Charts per UTC day, per week over 90 days, from the window's first day with activity: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
 - Each review bot with threads on the merged changes: how many, and the share a later commit of the pull request changed within 3 lines of (Experimental). Threads without a file, line, commit or usable comparison (including Azure DevOps) are left out ([Task records](../../../docs/monitor.md#task-records)).
-- The days with activity, newest first.
+- Over 90 days, where the charts sum weeks, also the days with activity, newest first.
 
 ### Cost
 

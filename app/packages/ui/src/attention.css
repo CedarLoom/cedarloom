@@ -42,6 +42,15 @@
   flex-shrink: 0;
 }
 
+/* In a table of many columns the marks take a second line before the table scrolls. */
+.listing[data-dense] .attention-marks {
+  flex-wrap: wrap;
+}
+
+.listing[data-dense] .attention-marks > * {
+  flex-shrink: 1;
+}
+
 .attention-mark-slot {
   display: inline-grid;
   align-items: center;

@@ -1,6 +1,9 @@
-import { Group, Text } from '@mantine/core';
+import './listing.css';
+import './chart-figures.css';
+import { Group, Stack, Table, Text } from '@mantine/core';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
 import { ChartCard } from './chart-card.tsx';
+import { text } from './message.ts';
 
 /** A series by its name and color, as the legend and the tooltip name it, and its swatch where a square of its color is not. */
 export type Key = { name: string; color: string; swatch?: ReactNode };
@@ -221,6 +224,70 @@ const Plot = ({
   </>
 );
 
+// More value columns than this fit no page side by side.
+const MANY = 5;
+
+// A chart's numbers: a row per band or point, a column per value its tooltips name.
+const Figures = ({ label, tips }: { label: string; tips: readonly Tip[] }): ReactNode => {
+  const names = [...new Set(tips.flatMap(({ values }) => values.map(({ name }) => name)))];
+  const period = text('ui.column', { column: 'period' });
+  return (
+    <Table
+      role="table"
+      className="listing chart-figures"
+      aria-label={label}
+      data-many={names.length > MANY || undefined}
+    >
+      <Table.Thead role="rowgroup">
+        <Table.Tr role="row">
+          <Table.Th role="columnheader">{period}</Table.Th>
+          {names.map((name) => (
+            <Table.Th role="columnheader" key={name} ta="right">
+              {name}
+            </Table.Th>
+          ))}
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody role="rowgroup">
+        {tips.map(({ title, values }) => (
+          <Table.Tr role="row" key={title}>
+            <Table.Td role="cell" data-label={period}>
+              {title}
+            </Table.Td>
+            {names.map((name) => (
+              <Table.Td role="cell" key={name} data-label={name} ta="right">
+                {values.find((value) => value.name === name)?.value ?? '–'}
+              </Table.Td>
+            ))}
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+};
+
+// A chart between its sentence and its numbers, or alone where it has no sentence.
+const Summed = ({
+  summary,
+  label,
+  tips,
+  children,
+}: {
+  summary: string | undefined;
+  label: string;
+  tips: readonly Tip[];
+  children: ReactNode;
+}): ReactNode =>
+  summary === undefined ? (
+    children
+  ) : (
+    <Stack gap="xs">
+      <Text>{summary}</Text>
+      {children}
+      <Figures label={label} tips={tips} />
+    </Stack>
+  );
+
 /**
  * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the
  * ticks of a linear axis, all at the caption size whatever the width, and the marks `marks` draws. A band or point shows
@@ -235,7 +302,9 @@ export const ChartFrame = ({
   tips,
   marks,
   height = HEIGHT,
+  summary,
 }: {
+  summary?: string | undefined;
   label: string;
   legend: readonly Key[];
   legendLabel?: string;
@@ -249,7 +318,7 @@ export const ChartFrame = ({
   const id = useId();
   const place = placeOf(width, x, y, height);
   const { tip, handlers } = useTip(tips, place, 'bands' in x);
-  return (
+  const chart = (
     <ChartCard>
       {legend.length > 0 && <Legend keys={legend} label={legendLabel} />}
       <div ref={measured} className="chart">
@@ -267,5 +336,10 @@ export const ChartFrame = ({
         {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
       </div>
     </ChartCard>
+  );
+  return (
+    <Summed summary={summary} label={label} tips={tips}>
+      {chart}
+    </Summed>
   );
 };
