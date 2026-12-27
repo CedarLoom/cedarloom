@@ -270,7 +270,7 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   mkdirSync(config);
   // A path relative to the config file, as OpenCode resolves it.
   writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [relative(config, join(PLUGINS, 'cedarloom')), '-cedarloom'] }));
-  const rows = (path: string) => JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r: { agent: string }) => r.agent === 'opencode');
+  const rows = (path: string) => JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none'), OPENCODE_CONFIG_DIR: config })('config', 'compare').stdout).rows.filter((r: { agent: string }) => r.agent === 'opencode');
   assert.deepEqual(rows(join(home, 'none')).map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const found = rows(bin);
@@ -279,6 +279,16 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   assert.equal(state('version'), 'differs');
   assert.equal(state('enabled'), 'differs');
   assert.equal(state('features.guard'), 'match');
+
+  // A built folder holds its hook file as .mjs; one of another host's build has none for OpenCode.
+  const built = join(home, 'built');
+  mkdirSync(join(built, 'hooks'), { recursive: true });
+  writeFileSync(join(built, 'package.json'), '{"name":"cedarloom","version":"9.9.0"}');
+  writeFileSync(join(built, 'hooks', 'config.mjs'), `process.argv[1] = ${JSON.stringify(join(PLUGINS, 'cedarloom/hooks/config.mts'))};\nawait import(process.argv[1]);\n`);
+  writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [built] }));
+  assert.deepEqual(rows(bin).map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
+  writeFileSync(join(built, 'hooks', 'opencode.mjs'), '');
+  assert.deepEqual(rows(bin).slice(0, 3).map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'match'], ['version', 'match'], ['enabled', 'match']]);
 });
 
 test('cli: config show and config compare name each level a per-level model map sets', () => {
