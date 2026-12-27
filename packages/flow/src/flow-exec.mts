@@ -16,6 +16,7 @@ import {
   isAgentStep,
   loopOf,
   loopRounds,
+  MERGE_CHECKPOINT_ROLES,
   nextStep,
   TRANSITION_OUTCOMES,
   templateAt,
@@ -31,7 +32,6 @@ import {
   type MergeStrategy,
   type ParallelFlowStep,
   type ScriptFlowStep,
-  type StepRole,
   type TransitionOutcome,
   type ValidateFlowOptions,
   type WriteAccess,
@@ -44,7 +44,6 @@ import { WorkerLimiter } from './worker-limiter.mts';
 const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
 const FANOUT_TARGET_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
 const MERGE_PICK_SUCCESS_OUTCOMES: ReadonlySet<TransitionOutcome> = new Set(['ok', 'approved', 'findings']);
-const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'recheck', 'securityReview']);
 const MAX_SYMLINK_HOPS = 40;
 
 type StepOutcome = {
