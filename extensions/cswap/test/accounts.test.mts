@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { type Account, pick,profileFolders, read, wrap } from '../lib/accounts.mts';
+import { type Account, pick, profileFolders, read, wrap } from '../lib/accounts.mts';
 import type { Run } from '../lib/extension.mts';
 
 const HOUR = 3_600_000;

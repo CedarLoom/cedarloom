@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyLimits, remove, setLimit, turnOff,turnOn, use } from '../lib/extension.mts';
+import { applyLimits, remove, setLimit, turnOff, turnOn, use } from '../lib/extension.mts';
 import { expiringList, LIST, notSwitched, switched } from './fixtures.mts';
 
 // A cswap that answers each command line from `answers` and records it; an Error answer fails the call with its message.

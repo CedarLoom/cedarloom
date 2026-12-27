@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -26,6 +27,14 @@ const parent = (): string => {
   folders.push(path);
   return join(path, 'state');
 };
+
+it.skipIf(process.platform === 'win32')(
+  'writes the page as 0600 into a new 0700 folder (POSIX modes; Windows has the profile ACL instead)',
+  () => {
+    const { path } = writeRedirect(parent(), 'http://127.0.0.1:4000/#t=abc');
+    expect([statSync(dirname(path)).mode & 0o777, statSync(path).mode & 0o777]).toEqual([0o700, 0o600]);
+  },
+);
 
 // A folder with these files, changed at `seconds` since the epoch: 1000 is before the cut at 2000 s, 3000 after it.
 const folder = (dir: string, files: Record<string, string>, seconds: number): void => {

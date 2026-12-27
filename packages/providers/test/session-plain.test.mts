@@ -945,6 +945,20 @@ ${pluginList()}
   assert.deepEqual([readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8'), out.temp], [`${temp}\n`, temp]);
 });
 
+test('plain provider: brief-empty: a brief of whitespace only fetches nothing, starts no worker and fails with brief-empty', () => {
+  const { origin, repo, bin, brief, start } = withClaude([]);
+  // A branch only on origin: a start that fetched it would leave its remote-tracking ref.
+  execFileSync('git', ['-C', origin, 'branch', 'only-origin']);
+  // Any call of claude, the version probe first, leaves a mark.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ntouch '${join(bin, 'ran')}'\n`, { mode: 0o755 });
+  writeFileSync(brief, ' \n\t\n');
+  const r = start('--branch', 'only-origin');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /^brief-empty: /);
+  assert.equal(spawnSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/only-origin']).status, 1);
+  assert.equal(existsSync(join(bin, 'ran')), false);
+});
+
 test('plain provider: pause and resume freeze and continue a running worker process group, and stop ends a paused one', async () => {
   const { root, bin, env, start } = withClaude([]);
   const gate = join(root, 'go');
@@ -1056,6 +1070,15 @@ sleep 300 >/dev/null 2>&1 &
   assert.equal(JSON.parse(stopped.stdout || 'null')?.stopped, true, stopped.stderr + String(stopped.signal ?? stopped.status));
   for (let i = 0; i < 20 && alive(); i++) await sleep(100);
   assert.equal(alive(), false);
+});
+
+test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true, read: true });
+  assert.equal(cap('--agent', 'gemini').status, 2);
+  assert.equal(cap().status, 2);
 });
 
 test('plain provider: status names the session for Claude Code and Codex, and null for Antigravity', async () => {

@@ -153,6 +153,14 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
   assert.match(refused.stderr, /^refused start: .*sets API_KEY,/);
 }));
 
+test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true });
+  assert.equal(cap('--agent', 'gemini').status, 2);
+});
+
 // A sandboxed terminal start's world: a clone of a bare origin; on PATH a fake srt that logs its call and runs the command after its --,
 // fakes of bubblewrap's tools, a gh, and a claude that writes its token's variable and its arguments, then the result file; and the
 // user config's credentials in files only this user reads, with a key for signing. The claude renames its file into place, so the

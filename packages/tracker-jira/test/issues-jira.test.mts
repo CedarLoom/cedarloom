@@ -455,3 +455,12 @@ test('jira done is the category of a status, whatever its name', () => withEnv({
   const { run } = replay([history(move('3', '10007', 'Released'), move('10007', '10001', 'Done'), move('10001', '3', 'In Progress')), 'statuses']);
   assert.deepEqual(jiraIssues(run).events('PROJ', 1, false).map((e) => e.event), ['moved', 'closed', 'moved', 'moved', 'reopened']);
 }));
+
+test('jira create: a project without the type Task takes its first standard type, no epic or subtask', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  const project = (...issueTypes: object[]) => jiraReply({ issueTypes });
+  const epic = { id: '1', name: 'Epic', subtask: false, hierarchyLevel: 1 }, subtask = { id: '2', name: 'Subtask', subtask: true, hierarchyLevel: -1 };
+  const { run, calls } = replay([project(epic, subtask, { id: '7', name: 'Story', subtask: false, hierarchyLevel: 0 }, { id: '8', name: 'Bug', subtask: false, hierarchyLevel: 0 }), 'create']);
+  jiraIssues(run).create('PROJ', 'T', [], 'B');
+  assert.deepEqual(calls[1]!.body.fields.issuetype, { id: '7' });
+  assert.throws(() => jiraIssues(replay([project(epic, subtask)]).run).create('PROJ', 'T', [], 'B'), /no standard issue type/);
+}));

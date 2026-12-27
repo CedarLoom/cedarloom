@@ -353,6 +353,16 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(output(), '2099-12-11T13:00:00.000Z');
 });
 
+test('orca provider: capabilities reports limit true for every supported agent', () => {
+  const cap = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  for (const a of ['claude', 'codex', 'antigravity']) {
+    const out = JSON.parse(cap('--agent', a).stdout) as object;
+    fits('capabilities', out);
+    assert.deepEqual(out, { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
+  }
+  assert.equal(cap('--agent', 'opencode').status, 2);
+});
+
 test('orca provider: status reads the terminal for usage limits, distinguishes unrelated failures and missing terminals, and continues the worktree', () => {
   const { provider, orca, job, worktree } = setup();
   const status = (id = job) => provider('status', id).out;

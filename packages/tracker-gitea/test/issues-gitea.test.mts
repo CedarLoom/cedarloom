@@ -299,3 +299,8 @@ test('gitea and forgejo issues: a list by a label the host does not know, which 
     assert.deepEqual(listed('CL:Ready'), [42]);
   }
 });
+
+test('gitea issues: a timeline without entries, which the host answers with null, is empty', () => {
+  const { run } = replay([JSON.stringify({ status: 200, headers: {}, body: 'null' })]);
+  assert.deepEqual(giteaIssues(run).events('octocat/Hello-World', 42, false), []);
+});
