@@ -338,24 +338,24 @@ export const dashboards: Answers = {
 
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
-  // The page answers a new width in its next frame: the sidebar changes its markup only there.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+  // The sidebar changes its markup some frames after a new width, so what counts is the width the page settles at.
   // What scrolls, and with the page what reaches past its edge, by its text.
-  const wide = await page.getByRole('main').evaluate((main) => {
-    const { scrollWidth, clientWidth } = document.documentElement;
-    const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
-      const { display, overflowX } = getComputedStyle(box);
-      // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
-      const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
-      return (
-        (scrolls && box.scrollWidth > box.clientWidth) ||
-        (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth)
-      );
+  const wide = () =>
+    page.getByRole('main').evaluate((main) => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+        const { display, overflowX } = getComputedStyle(box);
+        // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
+        const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
+        return (
+          (scrolls && box.scrollWidth > box.clientWidth) ||
+          (scrollWidth > clientWidth && box.getBoundingClientRect().right > clientWidth)
+        );
+      });
+      const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
+      return scrollWidth > clientWidth ? ['the page', ...found] : found;
     });
-    const found = boxes.map((box) => `${box.tagName} ${box.textContent.slice(0, 80)}`);
-    return scrollWidth > clientWidth ? ['the page', ...found] : found;
-  });
-  expect(wide).toEqual([]);
+  await expect.poll(wide, { timeout: 2000 }).toEqual([]);
 };
 
 // The page fits a phone, and has its own width again afterwards.
