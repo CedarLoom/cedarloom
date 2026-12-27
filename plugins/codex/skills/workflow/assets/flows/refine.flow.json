@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin/refine",
+  "name": "Refine",
+  "description": "Refines a ticket with the refine label and without the ready label: one worker drafts the refined text, the run writes it to the ticket with a comment on what changed, sets the risk label and takes the refine label off. It builds nothing: the ready label added later starts the build.",
+  "entry": "refine",
+  "steps": [
+    {"id": "refine", "stage": "Refine", "kind": "skill", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "when": {"labels": {"has": ["@refine"]}}, "text": "Refine the ticket in the Thread block above and keep its intent. Write the whole refined ticket in `.cedarloom/draft.json` as `ticket: {title, body, risk}`, with risk its class: low, medium, high or critical. Write nothing to the tracker and split nothing: the run writes the ticket from the draft. The summary in the result file says what you changed and why, as the ticket's comment shows it.", "transitions": {"ok": "write", "fail": "failed"}},
+    {"id": "write", "stage": "File", "kind": "script", "writeAccess": "read-only", "script": "write-ticket", "when": {"labels": {"has": ["@refine"]}}, "transitions": {"ok": "done", "rejected": "waits", "fail": "failed"}},
+    {"id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done"},
+    {"id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed"},
+    {"id": "waits", "kind": "end", "writeAccess": "read-only", "outcome": "escalated"}
+  ]
+}
