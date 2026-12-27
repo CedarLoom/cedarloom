@@ -15,6 +15,7 @@ import {
   spawnIn,
   startIn,
   userConfigFile,
+  stopCommands,
 } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { opener } from './opener.ts';
@@ -92,6 +93,8 @@ export const closeOnSignal = (started: Exclude<Started, { exitCode: number }>, h
   const stop = (): void => {
     if (closing) return;
     closing = true;
+    // Before the close, which waits for the requests that wait for a command.
+    stopCommands();
     void started.close().then(host.exit);
   };
   host.once('SIGHUP', stop);
