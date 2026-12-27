@@ -142,6 +142,15 @@ const openedViewport = async (page: Page): Promise<{ viewport: Locator; placed: 
 
 const flowPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Step and flow settings' });
 
+const clean = {
+  id: 'acme/clean',
+  name: 'Clean',
+  layer: 'extension',
+  file: '/flows/Clean.flow.json',
+  planHash: HASH,
+  steps: FLOW_STEPS.map(({ id, kind }) => ({ id, kind })),
+};
+
 test("flows read-only: a built-in and an extension's flow show their steps to read, and Duplicate to edit opens a copy", async ({
   page,
 }) => {
@@ -171,14 +180,6 @@ test("flows read-only: a built-in and an extension's flow show their steps to re
   await expect(panel.getByRole('textbox', { name: 'Name' })).toBeEditable();
   await accessible(page);
 
-  const clean = {
-    id: 'acme/clean',
-    name: 'Clean',
-    layer: 'extension',
-    file: '/flows/Clean.flow.json',
-    planHash: HASH,
-    steps: FLOW_STEPS.map(({ id, kind }) => ({ id, kind })),
-  };
   await viewWith(
     page,
     {
@@ -191,6 +192,8 @@ test("flows read-only: a built-in and an extension's flow show their steps to re
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Duplicate to edit' }).click();
+  // The first copy is still unsaved, so the second asks before it replaces it.
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click();
   await expect(panel.locator('input').first()).toHaveValue('clean-copy');
 });
 
