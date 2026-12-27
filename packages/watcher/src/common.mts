@@ -526,8 +526,8 @@ const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
 };
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as const;
 // waiting: the workers that wait for an answer, by pull request; aside: the jobs set aside past the wait limit (setAside), by their key
-// (live), which hold their pull request or branch but no slot; merging: the repositories with a running conflict follow-up, which
-// holds every other there, so two do not merge the base into overlapping files at once; redWaits: the repositories whose red default
+// (live), which hold their pull request or branch but no slot; merging: the pull requests (live) with a running conflict follow-up, which
+// holds each other there that shares a changed file with it (conflictHeld); redWaits: the repositories whose red default
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; unguarded: for
 // each repository whose config this poll read, by its name in lower case, why no worker starts there (unguarded), null where each provider is guarded; started: the starts of this poll per agent, which
