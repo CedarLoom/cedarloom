@@ -103,6 +103,11 @@
   line-height: 1.25rem;
 }
 
+/* As high as its button: a line of text around it is a fraction higher and moves it off the whole pixel. */
+.undo-slot {
+  display: flex;
+}
+
 .undo-slot:empty,
 .undo-slot:not(:empty) + .undo-idle,
 .undo-slot > :not(:last-child) {

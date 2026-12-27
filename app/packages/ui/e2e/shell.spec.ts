@@ -567,9 +567,10 @@ test('a lost connection keeps the last list, says since when in the line under t
   });
   await expect(link).toBeVisible();
   await expect(status).toContainText('Nothing can be sent');
-  const again = note.getByRole('button', { name: 'Connect again' });
+  // The label cuts its words, not the button around it.
+  const again = note.getByRole('button', { name: 'Connect again' }).getByText('Connect again');
   await page.setViewportSize({ width: 320, height: 720 });
-  expect(await again.evaluate((button) => button.scrollWidth - button.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await again.evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   // The app answers again, but the page still shows the old list: a move on it is not sent.
   const sent = postsOf(page);
