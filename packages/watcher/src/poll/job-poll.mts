@@ -173,13 +173,15 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   const merges = job.regenerate.base !== undefined;
   log(`${job.repo}#${job.pr}: ${merges ? 'conflict ' : ''}follow-up: ${s.status === 'done' ? `${s.result?.summary ?? 'regenerated'}, no worker` : `${merges ? 'regenerate' : 'red CI'} job ${job.job} failed: ${job.regenerate.why}`}`);
 }
+// How long each git call for the meter may take: a slow worktree must not hold up the jobs after it.
+const METER_MS = 2000;
 // Writes the use of a running worker against caps where its session shows it: an agent with the worker settings, whose hook does
 // (worker.mts METER_HOOK), and a worktree that keeps the file out of git, as each start of a built-in session provider does.
 function showMeter(job: Job, caps: Metrics) {
   const line = meterLine(job.used ?? {}, caps);
   if (line === null || job.worktree === undefined || !job.agent || !HOSTS[job.agent].workerSettings) return;
   try {
-    hookFreeGit(job.worktree)('check-ignore', '-q', METER);
+    hookFreeGit(job.worktree, undefined, METER_MS)('check-ignore', '-q', METER);
     writeMeter(job.worktree, line);
   } catch { /* a worker without its meter still has its caps in its brief */ }
 }
@@ -227,10 +229,11 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
       const n = m === 'minutes' ? timesOf(job, now).active : all ? all[m] : job.used?.[m];
       return n === undefined ? [] : [[m, n]];
     }));
-    showMeter(job, cap);
   }
   const passed = timed ? 'minutes' : !overdue && s.status === 'running' && !job.stopped ? on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]) : undefined;
   const capped = passed !== undefined;
+  // Only once the caps let the worker go on: a stop waits for no meter.
+  if (!overdue && !capped && s.status === 'running' && !job.stopped) showMeter(job, cap);
   if (dropped.has(job)) delete job.unended;
   if (job.unended || ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.flow !== undefined && s.status === 'needs-you')))) {
     if (!job.outOfTime || job.unended) {

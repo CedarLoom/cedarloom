@@ -225,8 +225,15 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
 }
 
 // The hook of a Claude Code worker that shows METER after a tool call, once per write of it, with no turn of its own. A subagent's call,
-// which has an agent_id, leaves it to the worker's own.
-export const METER_HOOK = { matcher: '*', hooks: [{ type: 'command', command: `f="$CLAUDE_PROJECT_DIR/${METER}"; [ -f "$f" ] || exit 0; case "$(cat)" in *'"agent_id"'*) exit 0;; esac; m=$(grep -xE '${METER_LINE}' "$f" | head -n 1); rm "$f" 2>/dev/null && [ -n "$m" ] && printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}' "$m"; exit 0` }] };
+// whose event has an agent_id, leaves it to the worker's own. It takes the file by a rename first, so a line written meanwhile stays for
+// the next call. No single quote in the script: sh quotes it with them.
+const SHOW_METER = `const fs = require("node:fs"), meter = process.argv[1], mine = meter + "." + process.pid;
+if ("agent_id" in JSON.parse(fs.readFileSync(0, "utf8"))) process.exit();
+try { fs.renameSync(meter, mine); } catch { process.exit(); }
+const line = fs.readFileSync(mine, "utf8").split("\\n").find((l) => /^${METER_LINE}$/.test(l));
+fs.rmSync(mine);
+if (line) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: line } }));`;
+export const METER_HOOK = { matcher: '*', hooks: [{ type: 'command', command: `f="$CLAUDE_PROJECT_DIR/${METER}"; [ -f "$f" ] || exit 0; node -e '${SHOW_METER}' "$f"; exit 0` }] };
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // its hooks on, whatever their disableAllHooks says, METER_HOOK, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
