@@ -87,7 +87,7 @@ test('the bench view lists every run, and one opens its page: its result in word
   await expect(page).toHaveURL(new RegExp(`${RUN}$`));
   await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');
   await expect(panel.getByRole('term')).toHaveText([...NAMED, ...RUN_FACTS]);
-  await expect(panel.getByLabel('Against')).toHaveValue('20261208130000000');
+  await expect(panel.getByLabel('Against', { exact: true })).toHaveValue('20261208130000000');
   const against = panel.getByRole('table').first();
   await expect(against.getByRole('row', { name: /^claude opus/ })).toContainText('worse, −8');
   await expect(against.getByRole('row', { name: /^claude sonnet/ })).toContainText('not in that run');
@@ -141,6 +141,8 @@ test('a cell of the task grid opens its tries, and a try opens in the side colum
   await expect(side.getByRole('region', { name: 'Output of the checks' })).toContainText('9 passed');
   await expect(side.getByRole('region', { name: 'Changes' })).toContainText('+export const toCsv');
   await expect(side.getByRole('region', { name: 'Log' })).toContainText('All 9 tests pass.');
+  // From the top: scrolled to the grid, the chart's axis lies half under the bar that stays on top.
+  await panel.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
   await side.press('Escape');
@@ -168,7 +170,8 @@ test('a try says why it does not count, and that its files were deleted', async 
   await expect(
     panel.getByText('Not counted: its agent reached the usage limit or was signed out. usage limit reached'),
   ).toBeVisible();
-  await expect(panel.getByText('The files of this try were deleted', { exact: false })).toBeVisible();
+  // Once each for the output, the changes and the log.
+  await expect(panel.getByText('The files of this try were deleted', { exact: false })).toHaveCount(3);
   await accessible(page);
 });
 

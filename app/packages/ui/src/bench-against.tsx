@@ -39,24 +39,27 @@ const wayOf = (value: number, was: number, better: Measure['better'], unit: Meas
   return value > was === (better === 'high') ? 'better' : 'worse';
 };
 
-/** Whether a value got better or worse than in the run read against, and by how much; an empty line without one. */
-export const Delta = ({
-  value,
-  was,
-  better,
-  unit,
-}: {
+type Compared = {
   value: number | null;
   was: number | null | undefined;
   better: Measure['better'];
   unit: Measure['unit'];
-}): ReactNode => {
-  if (value === null || was === null || was === undefined) return <small className="bench-delta" />;
+};
+
+/** Whether a value got better or worse than in the run read against, and by how much; null without one. */
+export const deltaOf = ({ value, was, better, unit }: Compared): { way: string; said: string } | null => {
+  if (value === null || was === null || was === undefined) return null;
   const by = value - was;
   const way = wayOf(value, was, better, unit);
+  return { way, said: text('ui.bench.delta', { way, sign: by > 0 ? '+' : '−', by: valueText(Math.abs(by), unit) }) };
+};
+
+/** The line that says it; empty without one. */
+export const Delta = (compared: Compared): ReactNode => {
+  const delta = deltaOf(compared);
   return (
-    <small className="bench-delta" data-way={way}>
-      {text('ui.bench.delta', { way, sign: by > 0 ? '+' : '−', by: valueText(Math.abs(by), unit) })}
+    <small className="bench-delta" data-way={delta?.way}>
+      {delta?.said}
     </small>
   );
 };

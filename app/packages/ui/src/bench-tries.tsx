@@ -4,7 +4,7 @@ import { Anchor, Group, Stack, Table, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
-import { Delta, scoreBefore } from './bench-against.tsx';
+import { Delta, deltaOf, scoreBefore } from './bench-against.tsx';
 import { ofText, scoreText, setupText } from './bench-format.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
@@ -74,7 +74,9 @@ const GridCell = ({
     score: scoreText(cell.score),
     solved: cellText(cell),
   });
-  const link = { 'aria-label': label, ...props };
+  // The name holds every text the cell shows.
+  const delta = deltaOf({ value: cell.score, was, better: 'high', unit: 'score' });
+  const link = { 'aria-label': delta === null ? label : `${label}, ${delta.said}`, ...props };
   return more === undefined ? (
     <Link
       from="/bench/$run"
