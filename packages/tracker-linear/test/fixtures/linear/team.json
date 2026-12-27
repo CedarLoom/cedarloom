@@ -15,7 +15,7 @@
                 { "id": "st-todo", "name": "Todo", "type": "unstarted" },
                 { "id": "st-done", "name": "Done", "type": "completed" },
                 { "id": "st-canceled", "name": "Canceled", "type": "canceled" },
-                { "id": "st-dup", "name": "Duplicate", "type": "canceled" }
+                { "id": "st-dup", "name": "Duplicate", "type": "duplicate" }
               ]
             },
             "labels": {
