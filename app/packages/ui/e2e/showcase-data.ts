@@ -35,6 +35,7 @@ import {
   WatcherOverviewResult,
   WatcherRunsResult,
   BenchPlan,
+  BenchDiff,
   BenchRunList,
   BenchShow,
   BenchShowTry,
@@ -216,6 +217,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/autonomy-full': AutonomyFull.parse({ full: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench/runs': BenchRunList.parse(recordedRead('bench-runs.json')),
+  'GET /api/bench/diff': BenchDiff.parse(recordedRead('bench-diff.json')),
   [`GET /api/bench/runs/${benchRun}`]: BenchShow.parse(recordedRead('bench-show.json')),
   // The run before, which the page of a run is read against.
   'GET /api/bench/runs/20261208130000000': BenchShow.parse(recordedRead('bench-show-earlier.json')),

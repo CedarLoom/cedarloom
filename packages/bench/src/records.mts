@@ -69,7 +69,7 @@ function recorded(env: Env, now: number): Recorded[] {
 // where that is not known: the document of bench runs --json.
 export const runsOf = (env: Env, now = Date.now()): { runs: Summary[]; changed: Changed | null; regressions: Regression[] } => {
   const last = latest(env)?.latest, all = recorded(env, now);
-  // A run still under way has not ran all its tries, so it is judged once it ended.
+  // A run still under way has not run all its tries, so it is judged once it ended.
   const ended = all.filter((r) => r.summary.state !== 'running').flatMap((r) => r.lines);
   const percent = new Map<string | null, number>();
   const percentOf = (repo: string | null) => percent.get(repo) ?? percent.set(repo, configOf(repo)?.bench.regression ?? REGRESSION).get(repo)!;

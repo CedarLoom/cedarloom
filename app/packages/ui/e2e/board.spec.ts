@@ -494,7 +494,7 @@ test('each of the start order and Bench explains an empty view and what fills it
   await viewWith(page, {
     ...dashboards,
     'GET /api/queue': () => [200, { starts: [], queue: [], unreached: [], findings: [] }],
-    'GET /api/bench/runs': () => [200, { runs: [], changed: null }],
+    'GET /api/bench/runs': () => [200, { runs: [], changed: null, regressions: [] }],
   });
   const panel = page.getByRole('main');
   await page.goto(new URL('/board?tab=queue', target.url).href);
