@@ -133,13 +133,15 @@ const controlRoutes = (
 };
 
 // Whether the installed command has another version than the last one seen, also by the app before this start, and keeps it.
+// Setup checks stored without a version seen may be another command's, so the first version is new to them.
 const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean) => {
   const last = stored.of('cli', z.string());
+  const unknown = last.load() === null && stored.of('setup', z.unknown()).load() !== null;
   return ({ version }) => {
     const before = last.load()?.value;
     if (version === null || version === before) return false;
     last.begin()(version);
-    return before !== undefined;
+    return before !== undefined || unknown;
   };
 };
 
@@ -323,24 +325,30 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
 const SETUP_LASTS = 6 * 60 * 60_000;
 
 // GET /api/setup, the checks of cedarloom doctor, kept until the user config is written, for SETUP_LASTS at most, and POST
-// /api/setup/again, which reads them now and waits for that read.
+// /api/setup/again, which reads them now, once for all that ask meanwhile, and answers that read's checks or its refusal.
 const setupRoutes = (
   app: FastifyInstance,
   machine: Machine,
   log: (error: unknown) => void,
 ): Remembered<SetupChecks> => {
   const { exec, stored, version } = machine;
-  const { kept } = replies(version);
+  const { kept, refuse } = replies(version);
   const setup = lastAnswer(() => setupChecks(exec), machine, stored.of('setup', BODIES.setup), {
     version: () => String(writtenAt(machine)),
     lasts: SETUP_LASTS,
   });
+  let renewing: Promise<void> | undefined;
   app
     .withTypeProvider<ZodTypeProvider>()
     .get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()))
     .post('/api/setup/again', read(BODIES.setup), async (_req, reply) => {
-      await setup.renew(log);
-      return kept(reply, await setup());
+      renewing ??= setup.renew(log).finally(() => {
+        renewing = undefined;
+      });
+      await renewing;
+      // Waits for the read that a change meanwhile started in its place.
+      const done = await setup(0);
+      return done.failure === null ? kept(reply, done) : refuse(reply, done.failure);
     });
   return setup;
 };
@@ -443,7 +451,9 @@ export const watcherRoutes = (
   const others = [...resetPulls, projects.reset, repos.reset];
   const ended = (): void => resetPulls.forEach((reset) => reset(log));
   controlRoutes(app, machine, { repos, projects, ended }, log);
-  cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed: () => void setup.renew(log) });
+  // Pages that show the old checks read them again only once told.
+  const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
+  cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
   kaizenRunRoutes(app, machine);

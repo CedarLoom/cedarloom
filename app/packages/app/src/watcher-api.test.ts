@@ -282,6 +282,30 @@ describe('the setup checks', () => {
   });
 });
 
+describe('the setup checks read on request', () => {
+  it('refuses with the failure of the read, while the page keeps the checks before it', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, send } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = '';
+    expect(await send('POST', '/api/setup/again')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } },
+    ]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', DOCTOR_FAILED]);
+  });
+
+  it('reads checks stored without the version of their command anew', async () => {
+    const answers = {
+      'cedarloom capabilities --json': '{"version": "0.9.0"}',
+      [DOCTOR]: JSON.stringify(checks('fail')),
+    };
+    const { get } = await served(answers, {}, undefined, storeOf(new Map([['setup', checks('pass')]])));
+    await get('/api/cli/compat');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
 describe('a read of what the polls of the watcher store', () => {
   it('starts a fresh read once a poll ended and not before, and answers the age of the oldest data', async () => {
     const watcher = mkdtempSync(join(tmpdir(), 'cedarloom-store-'));

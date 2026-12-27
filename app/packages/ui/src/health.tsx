@@ -275,8 +275,10 @@ const CheckAgain = ({ client, refresh }: { client: Api; refresh: () => void }): 
       <Button
         size="compact-sm"
         variant="default"
-        loading={running.sending}
-        onClick={() => void running.send().then(refresh)}
+        // Not `loading`, which disables the button and so drops the focus.
+        aria-busy={running.sending}
+        aria-disabled={running.sending}
+        {...(running.sending ? { 'data-disabled': true } : { onClick: () => void running.send().then(refresh) })}
       >
         {text('ui.health.again')}
       </Button>

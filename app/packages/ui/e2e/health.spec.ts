@@ -276,6 +276,36 @@ test('health reads the checks anew once a fix button did its work', async ({ pag
   await expect(start).toHaveCount(0);
 });
 
+test('Check again reads the checks anew from the keyboard and keeps the focus', async ({ page }) => {
+  let status = 'fail';
+  const doctor = Promise.withResolvers<void>();
+  const answer = () => ({ checks: [{ id: 'watcher', status, text: 'watcher' }] });
+  await viewWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': () => [200, answer()],
+      'POST /api/setup/again': async () => {
+        await doctor.promise;
+        status = 'pass';
+        return [200, answer()];
+      },
+    },
+    '/health',
+  );
+  const panel = page.getByRole('main');
+  const again = panel.getByRole('button', { name: 'Check again' });
+  await expect(panel).toContainText('0 of 1 pass');
+  await again.focus();
+  await page.keyboard.press('Enter');
+  await expect(again).toHaveAttribute('aria-busy', 'true');
+  await expect(again).toBeFocused();
+  doctor.resolve();
+  await expect(panel).toContainText('1 of 1 pass');
+  await expect(again).toHaveAttribute('aria-busy', 'false');
+  await expect(again).toBeFocused();
+});
+
 test('health lists a failed check of cedarloom health with what it read and what to do', async ({ page }) => {
   const check = {
     id: 'leftover-containers',
