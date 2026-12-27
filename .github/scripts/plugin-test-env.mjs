@@ -38,6 +38,8 @@ if (existsSync(LOCK_FOLDER)) {
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder in the run folder, removed on exit.
 const dir = testFolder('t-');
 delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+// A watcher's worker has these name the installed plugins: tests read the checkout's own.
+for (const name of ['CEDARLOOM_PLUGIN_DIR', 'CEDARLOOM_SKILLS_DIR']) delete process.env[name];
 // A real-engine test, asked for with CEDARLOOM_ENGINE_TEST on its own command: the engines, and the config, data and temp folders Podman
 // finds its machine and its storage by, stay as they are. Never export it for other tests: they need the isolation below.
 const engineTest = Boolean(process.env.CEDARLOOM_ENGINE_TEST);
@@ -48,7 +50,6 @@ Object.assign(process.env, {
   CLAUDE_CONFIG_DIR: join(dir, 'claude'),
   // The cleanup of a watcher that a test starts removes old session scratch folders there.
   CLAUDE_CODE_TMPDIR: dir,
-  CEDARLOOM_SKILLS_DIR: join(dir, 'absent-skills'),
   CODEX_HOME: join(dir, 'codex'),
   COPILOT_HOME: join(dir, 'copilot'),
   ANTIGRAVITY_HOME: join(dir, 'antigravity'),
