@@ -108,6 +108,18 @@ test('health repeated failures: conflicts and moved branches, however many, do n
   assert.match(String(by['failed-runs']!.value), /: 15$/);
 });
 
+test('health repeated failures: ends of class other add up only where their raw reason is the same', () => {
+  const folder = state();
+  const ended = (job: string, text: string) => ({ event: 'ended', at: ago(1), repo: REPO, issue: 9, pr: 19, job, kind: 'build', start: ago(2), end: ago(1), outcome: 'failed', reason: { class: 'other', text } });
+  const check = (texts: string[]) => {
+    writeFileSync(join(folder, 'tasks.jsonl'), [{ event: 'claimed', at: ago(3), repo: REPO, issue: 9, pr: null }, ...texts.map((text, i) => ended(`o${i}`, text))].map((l) => JSON.stringify(l)).join('\n') + '\n');
+    const c = health({ folder, now: NOW, machine: () => null, containers: () => null, orphans: () => null, goneStyles: () => [] }).checks.find((x) => x.id === 'repeated-job-failures')!;
+    return [c.status, c.value];
+  };
+  assert.deepEqual(check(['a', 'b', 'c', 'd', 'e', 'f', 'g']), ['ok', 'other: a: 1']);
+  assert.deepEqual(check(['a', 'b', 'b', 'b', 'b']), ['warn', 'other: b: 4']);
+});
+
 test('health log errors: a corrected error passes, a lasting one still counts', () => {
   const folder = state();
   const value = (lines: string[], rounds?: string[]) => {

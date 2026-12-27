@@ -142,12 +142,17 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
 // the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
 // stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a worker that
-// asked for a rerun, a GitHub 5xx (which a build retries once), a reason that says the branch moved on under the run, a conflict worker
+// asked for a rerun, a GitHub 5xx (which a build retries once), a reason that says the branch moved on under the run, the gate's risk floor, a
+// push the merge queue refused, a fix in another pull request, a conflict worker
 // or a reason that names a merge conflict, a reason that names red or failing checks; else other.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
 // The words the briefs ask for (`the branch moved`, `the head moved`), and a worker's own for a refused push. The base branch moving is no case of it.
 const MOVED = /\bnot (as )?(a )?fast-forward\b|\bnon-fast-forward push (was )?(rejected|refused)\b(?! by\b[^.]{0,60}\brules?\b)|\b(rejected|refused) as (a )?non-fast-forward\b(?! by\b[^.]{0,60}\brules?\b)|\((non-fast-forward|fetch first)\)|(?<!\b(base|default|main) )\b(branch|head)( [^\s/]+\/\S+)?( (already|on origin|ha[sd]))* (moved|advanced)\b(?! the\b)/i;
+// The gate's own words for a change above the step's risk; a push the merge queue refused; a fix another pull request holds.
+const GATE_FLOOR = /\bbelow the floor\b|\bgate\b.{0,300}?\bneeds? the critical flow\b/is;
+const MERGE_QUEUE = /\bmerge queue\b[^.]{0,40}\brefuses\b[^.]{0,20}\bpush\b|\bpush\b[^.]{0,30}\b(refused|rejected)\b[^.]{0,80}\bmerge queue\b|\bqueued (branches cannot|for merging)\b/i;
+const FIXED_ELSEWHERE = /\bfix(es|ed)?( that)?( is)?( already)? (in|by) (another (open )?(pull request|PR)\b|(pull request |PR )?([\w.-]+\/[\w.-]+)?#\d+)/i;
 export const GONE = 'its job folder is gone';
 export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'conflict' | 'stall'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
@@ -156,6 +161,9 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
       : s.result.rerun ? 'rerun'
       : [s.result.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'github 5xx'
       : MOVED.test(text) ? 'branch moved'
+      : GATE_FLOOR.test(text) ? 'gate floor'
+      : MERGE_QUEUE.test(text) ? 'merge queue'
+      : FIXED_ELSEWHERE.test(text) ? 'fixed elsewhere'
       : job.conflict || CONFLICT.test(text) ? 'conflict'
       : CHECKS_RED.test(text) ? 'checks red' : 'other';
     return { class: by, text: by === 'rerun' && !s?.result?.reason ? `asked for a rerun: ${s?.result?.rerun ?? ''}` : text };

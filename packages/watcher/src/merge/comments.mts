@@ -67,7 +67,11 @@ export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | {
 // The files `git merge-tree --write-tree --name-only --no-messages` left conflicted, from its output: the lines after the tree.
 export const conflictedFiles = (out: string) => out.split('\n').slice(1).filter(Boolean);
 // The log line of a follow-up whose worker started: its reasons, and for a conflict the files merging the base in left conflicted.
-export const startedLine = (f: FollowUp, files: string[]) => `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}${files.length ? `; conflicted files: ${files.join(', ')}` : ''}`;
+// pictures: the jobs whose log shows picture comparisons alone (picturesOnly), which mishap.mts counts apart.
+export const startedLine = (f: FollowUp, files: string[], pictures: string[] = []) => {
+  const only = f.failed.filter((name) => pictures.includes(name));
+  return `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}${files.length ? `; conflicted files: ${files.join(', ')}` : ''}${only.length ? `; pictures only: ${only.join(', ')}` : ''}`;
+};
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.

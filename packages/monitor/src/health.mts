@@ -226,13 +226,14 @@ export function health(src: Sources = defaults()): Health {
     const errors = logged.flatMap((l) => (current.has(l.text) ? [l.text] : []));
     const worst = [...Map.groupBy(errors, (e) => e)].toSorted((a, b) => b[1].length - a[1].length)[0];
     // A conflict and a moved branch come from the base or the branch moving on, so they repeat without a fault; failed-runs still counts their jobs.
-    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !MOVED_ON.has(j.reason.class) && !settled(j)), (j) => j.reason!.class);
+    // other is no one cause, so its ends add up only where their raw reason is the same.
+    const failures = Map.groupBy((week ?? []).flatMap((t) => t.jobs).filter((j) => j.reason && !MOVED_ON.has(j.reason.class) && !settled(j)), (j) => (j.reason!.class === 'other' ? `other: ${j.reason!.text.replace(/\s+/g, ' ')}` : j.reason!.class));
     const repeated = [...failures].toSorted((a, b) => b[1].length - a[1].length)[0];
     const noisy = over(worst ? worst[1].length : 0, LIMITS.logErrors);
     return [
       one('log-errors', 'bugs', noisy, named(noisy, worst?.[0].slice(0, 80), worst ? worst[1].length : 0), `${LIMITS.logErrors[0]} of one pattern in 24 hours`, 'cedarloom logs --level error --since 24h'),
       // Without the task history no failure is known, which is no zero.
-      one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0]}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
+      one('repeated-job-failures', 'bugs', week === null ? 'unknown' : over(repeated ? repeated[1].length : 0, LIMITS.repeatedFailures), week === null ? null : repeated ? `${repeated[0].slice(0, 80)}: ${repeated[1].length}` : 0, `${LIMITS.repeatedFailures[0]} of one reason in 7 days`, 'cedarloom tasks --since 7d'),
     ];
   });
 
