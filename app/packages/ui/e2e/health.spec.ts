@@ -22,8 +22,8 @@ import {
   fitsPhone,
   tasksView,
   machine,
-  linked,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

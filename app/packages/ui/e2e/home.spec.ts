@@ -13,8 +13,8 @@ import {
   homeTasks,
   polled,
   postedPaths,
-  linked,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

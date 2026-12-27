@@ -18,8 +18,8 @@ import {
   sidePane,
   unmoved,
   viewLink,
-  linked,
 } from './fixtures.ts';
+import { linked } from './page-fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
