@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { target, viewWith, accessibleInBoth, expectTips, flow, fitsEverywhere } from './fixtures.ts';
 
@@ -6,6 +6,30 @@ const served = appServer();
 test.beforeAll(() => {
   target.url = served();
 });
+
+const expectDailyTips = async (panel: Locator): Promise<void> => {
+  const page = panel.page();
+  // The charts start at the window's first day with activity.
+  await expectTips(page, panel.getByRole('img', { name: 'Pull requests per day' }), [
+    '2026-11-30Opened1Merged0',
+    '2026-12-01Opened0Merged1',
+    '2026-12-02Opened0Merged0',
+    '2026-12-03Opened0Merged0',
+  ]);
+  await expectTips(page, panel.getByRole('img', { name: 'Jobs per day by kind' }), [
+    '2026-11-30Build1Fix0Follow-up0Conflict0',
+    '2026-12-01Build0Fix0Follow-up1Conflict0',
+    '2026-12-02Build1Fix0Follow-up0Conflict0',
+    '2026-12-03Build0Fix0Follow-up0Conflict0',
+  ]);
+  // None on a day without a merged change.
+  await expectTips(page, panel.getByRole('img', { name: 'Revert rate per day' }), [
+    '2026-11-30Revertednone',
+    '2026-12-01Reverted0%',
+    '2026-12-02Revertednone',
+    '2026-12-03Revertednone',
+  ]);
+};
 
 test('the Metrics view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
   const asked: (string | null)[] = [];
@@ -30,19 +54,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     'Fixed after merge25%',
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
-  // The charts start at the window's first day with activity.
-  await expectTips(page, panel.getByRole('img', { name: 'Pull requests per day' }), [
-    '2026-11-30Opened1Merged0',
-    '2026-12-01Opened0Merged1',
-    '2026-12-02Opened0Merged0',
-    '2026-12-03Opened0Merged0',
-  ]);
-  await expectTips(page, panel.getByRole('img', { name: 'Jobs per day by kind' }), [
-    '2026-11-30Build1Fix0Follow-up0Conflict0',
-    '2026-12-01Build0Fix0Follow-up1Conflict0',
-    '2026-12-02Build1Fix0Follow-up0Conflict0',
-    '2026-12-03Build0Fix0Follow-up0Conflict0',
-  ]);
+  await expectDailyTips(panel);
   await expect(panel.locator('table:not(.chart-figures)').locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
   await expect(panel).toContainText('Pull requests in this time: 1 opened, 1 merged.');
   await expect(panel.getByRole('table', { name: 'Pull requests per day' }).locator('tbody tr')).toHaveText([
@@ -57,16 +69,6 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.Try again',
   );
   expect(asked).toEqual(['7d', '30d']);
-});
-
-test('the Metrics view shows the revert rate per day, none on a day without a merged change', async ({ page }) => {
-  await viewWith(page, { 'GET /api/metrics': () => [200, flow] }, '/metrics');
-  await expectTips(page, page.getByRole('main').getByRole('img', { name: 'Revert rate per day' }), [
-    '2026-11-30Revertednone',
-    '2026-12-01Reverted0%',
-    '2026-12-02Revertednone',
-    '2026-12-03Revertednone',
-  ]);
 });
 
 test('the Metrics view shows where task time went when waits are present', async ({ page }) => {

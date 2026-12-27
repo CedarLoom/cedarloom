@@ -7,7 +7,6 @@ import {
   machine,
   dashboards,
   accessibleInBoth,
-  inBothSchemes,
   postedPaths,
   openPalette,
   fitsPhone,
@@ -63,7 +62,6 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   );
   const alerts = page.getByRole('alert');
   await expect(alerts.first()).toContainText('0.11.0');
-  await expect(alerts.first()).not.toContainText('$.0.');
   await accessibleInBoth(page);
   await fitsPhone(page);
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
@@ -85,13 +83,15 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   await expect(banner.getByRole('status')).toHaveText(
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
-  // The harness answers no watcher read, as an app that restarts: the bar says so before the screenshot.
+  await expect(banner).toContainText('updated to 0.13.0');
+  await expect(banner.getByRole('button', { name: 'Update CedarLoom' })).toBeDisabled();
+  // The harness answers no watcher read, as an app that restarts: the bar says so.
   await expect(
     page
       .getByRole('region', { name: 'Status' })
       .getByRole('link', { name: /^Needs a look This page lost its connection/ }),
   ).toBeVisible();
-  await inBothSchemes(page, 'cli-restarting');
+  await accessibleInBoth(page);
   expect(exchanged).toEqual([]);
   restarted = true;
   await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);

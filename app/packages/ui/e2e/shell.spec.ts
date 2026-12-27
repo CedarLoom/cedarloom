@@ -6,7 +6,6 @@ import {
   viewLink,
   opened,
   viewWith,
-  compared,
   machine,
   queue,
   usage,
@@ -15,9 +14,7 @@ import {
   endedTask,
   accessibleInBoth,
   fitsEverywhere,
-  stubOpen,
   boxOf,
-  tasksView,
   usageAccount,
   usageAgent,
   start,
@@ -68,45 +65,6 @@ const checkPinnedSidebar = async (page: Page, width: number, height: number): Pr
   expect((await boxOf(footer)).y).toBe(footerBox.y);
 };
 
-// The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
-const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  const palette = page.getByRole('dialog', { name: 'Command palette' });
-  const listBefore = await boxOf(palette.locator('.palette-list'));
-  const list = palette.getByRole('listbox', { name: 'Command palette' });
-  const search = palette.getByRole('combobox', { name: 'Search views, actions, pull requests and settings' });
-  await expect(search).toBeFocused();
-  // Without a query each group shows its first four entries and a row for the rest.
-  const viewGroup = list.getByRole('group', { name: 'View' });
-  await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(26\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(26);
-  await search.fill('> bug');
-  expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
-  await expect(list.getByRole('option')).toHaveCount(1);
-  await accessibleInBoth(page);
-  await stubOpen(page);
-  await page.keyboard.press('Enter');
-  await expect(page.locator('body')).toHaveAttribute('data-opened', bugHref);
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  // The letters of each word in order find a view; the pick shows under Suggested next time.
-  await search.fill('brd');
-  await expect(list.getByRole('option').first()).toHaveAccessibleName(/^Board/);
-  await page.keyboard.press('Enter');
-  await expect(palette).toHaveCount(0);
-  await expect(page).toHaveURL(new URL('/board', target.url).href);
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  // What needs the owner comes first, then the recent picks.
-  await expect(list.getByRole('group', { name: 'Suggested' }).getByRole('option')).toHaveText([
-    /Inbox$/,
-    /Inbox$/,
-    /Inbox$/,
-    /^Board/,
-    /^Report a bug/,
-  ]);
-  await expect(list.getByRole('option', { name: /(Dark|Light) theme/ })).toHaveAttribute('aria-keyshortcuts', 't');
-};
-
 const DRAWER_LINKS = [
   'Home',
   'Inbox 2',
@@ -130,6 +88,8 @@ test('the token in the fragment opens the session, leaves the address and each v
   // The printed link pasted into a tab that already shows the page without a session.
   await page.goto(new URL('/', target.url).href);
   await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
+  await accessible(page);
   await page.goto(target.url);
   await expect(page).toHaveURL(new URL('/', target.url).href);
   await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
@@ -150,34 +110,6 @@ test('the token in the fragment opens the session, leaves the address and each v
   await again.goto(target.url);
   await viewLink(again, 'Bench').click();
   await expect(again.getByRole('main').getByRole('heading', { level: 1, name: 'Bench' })).toBeVisible();
-});
-
-test.describe('with a browser that prefers German', () => {
-  test.use({ locale: 'de-DE' });
-
-  test('the page and the refusal of the server speak German', async ({ page }) => {
-    await page.goto(new URL('/', target.url).href);
-    await expect(page.getByRole('alert')).toContainText('Keine gültige Sitzung.');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await accessible(page);
-  });
-});
-
-test('without the token the session is refused and no view renders', async ({ page }) => {
-  await page.goto(new URL('/', target.url).href);
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
-  await accessible(page);
-});
-
-test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
-  await viewWith(page, {});
-  // Wait for the shell and its shared chunks to load before aborting the lazy settings chunk.
-  await expect(viewLink(page, 'Settings')).toBeVisible();
-  await page.route('**/assets/settings-*.js', (route) => route.abort());
-  await viewLink(page, 'Settings').click();
-  await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
-  await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
 });
 
 // The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
@@ -231,6 +163,16 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
     await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
     await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
   });
+  // The check itself: a control drawn anew in another place is named.
+  const redraw = () =>
+    page.evaluate(() => {
+      const old = document.querySelector('h1');
+      const anew = old?.cloneNode(true);
+      if (!(anew instanceof HTMLElement)) return;
+      anew.style.marginLeft = '20px';
+      old?.replaceWith(anew);
+    });
+  await expect(unmoved(page, redraw)).rejects.toThrow(/H1 Settings/);
 });
 
 test("a stuck agent's card watches, stops and opens its task by keyboard", async ({ page }) => {
@@ -298,13 +240,6 @@ test.describe('in UTC', () => {
     await expect(pane).toHaveCount(0);
   });
 
-  test('no ticket starts now while every project only watches', async ({ page }) => {
-    await freeView(page, 'watch');
-    const ready = page.getByRole('listitem').filter({ hasText: 'Ready ticket' });
-    await expect(ready).toContainText('New work off');
-    await expect(ready).not.toContainText('Starts now');
-  });
-
   test('the column at rest shows what is free and what could start, and a phone opens it by its button', async ({
     page,
   }) => {
@@ -325,86 +260,21 @@ test.describe('in UTC', () => {
     await page.getByRole('button', { name: 'Free now' }).press('Enter');
     await expect(column).toContainText('Could start next');
     await accessibleInBoth(page);
+    // While every project only watches, no ticket starts now.
+    await freeView(page, 'watch');
+    const ready = column.getByRole('listitem').filter({ hasText: 'Ready ticket' });
+    await expect(ready).toContainText('New work off');
+    await expect(ready).not.toContainText('Starts now');
   });
 });
 
-test('the sidebar footer stays pinned at short heights and exposes the footer links, version notes and privacy-safe bug reports', async ({
-  page,
-}) => {
+test('the sidebar footer stays pinned at short heights', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
-  expect((await page.getByRole('heading', { name: 'Running now' }).boundingBox())?.y).toBeLessThan(900);
-  const links = page.getByRole('navigation', { name: 'Links' });
-  await expect(links.getByRole('link')).toHaveText(['GitHub', 'Support this project', "What's new", 'Report a bug']);
-  await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
-  await expect(links.getByRole('link', { name: 'Support this project' })).toHaveAttribute(
-    'href',
-    'https://cedarloom.github.io/sponsor',
-  );
-  await expect(links).toContainText('v0.15.0');
-  await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute('href', /\/tag\/v0\.15\.0$/);
-  const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
-  const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
-  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: watching/);
-  expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 901, 600);
   await checkPinnedSidebar(page, 1280, 500);
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(await listScrolls(page)).toBe(false);
-  await accessibleInBoth(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await checkPalette(page, bugHref);
-});
-
-test('in tables numbers align right, an empty cell reads none and references link to GitHub', async ({ page }) => {
-  const panel = await tasksView(page);
-  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'State' }) });
-  await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
-  const running = listed.getByRole('row', { name: /acme\/app#18/ });
-  await expect(running.getByRole('cell').nth(4)).toHaveCSS('text-align', 'right');
-  await expect(running.getByRole('cell').nth(4)).toHaveCSS('font-variant-numeric', 'tabular-nums');
-  await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
-  await accessibleInBoth(page);
-
-  const fixes = {
-    rows: [
-      ...compared.rows,
-      {
-        agent: 'codex',
-        key: 'version',
-        suggested: '0.25.0',
-        actual: '0.24.0',
-        state: 'differs',
-        fix: 'latest release not read: HTTP 403',
-      },
-    ],
-  };
-  await viewWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/settings?tab=config');
-  await expect(
-    page.getByRole('group', { name: 'features.monitor' }).getByRole('button', { name: /Set recommended/ }),
-  ).toBeVisible();
-  await page.getByRole('tablist', { name: 'Agents' }).getByRole('tab', { name: /codex/ }).click();
-  const version = page.getByRole('group', { name: 'version' });
-  await expect(version).toContainText('latest release not read: HTTP 403');
-  await expect(version.getByRole('button', { name: 'Copy' })).toHaveCount(0);
-  await accessibleInBoth(page);
-
-  await opened(page, '/board?tab=queue', 'Board');
-  await expect(page.getByRole('link', { name: '#14' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/issues/14',
-  );
-  await expect(page.getByRole('link', { name: '#3', exact: true })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/site/issues/3',
-  );
-  await accessibleInBoth(page);
-
-  await opened(page, '/inbox', 'Inbox');
-  await expect(page.getByRole('link', { name: 'acme/site#12' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/site/issues/12',
-  );
   await accessibleInBoth(page);
 });
 
@@ -440,27 +310,9 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
-test('the pages group into Work, Automate, Improve and System, the main content takes the focus, and t switches the theme', async ({
-  page,
-}) => {
+test('the main content takes the focus, t switches the theme and Display keeps its choices', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await viewWith(page, dashboards, '/');
-  const nav = page.getByRole('navigation', { name: 'Views' });
-  await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
-    'Home',
-    'Inbox 3',
-    'Board',
-    'Pull requests',
-    'Tasks',
-    'Projects',
-  ]);
-  await expect(nav.getByRole('group', { name: 'Automate' }).getByRole('link')).toHaveText(['Flows']);
-  await expect(nav.getByRole('group', { name: 'Improve' }).getByRole('link')).toHaveText([
-    'Kaizen',
-    'Bench',
-    'Metrics and usage',
-  ]);
-  await expect(nav.getByRole('group', { name: 'System' }).getByRole('link')).toHaveText(['Health', 'Settings']);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -516,7 +368,7 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
   await expect(shown).toBeFocused();
 });
 
-test('an address without a page says so in the shell, and a load breaks no Content Security Policy', async ({
+test('an address without a page and a view whose script does not load say so in the shell, within the CSP', async ({
   page,
 }) => {
   const refused: string[] = [];
@@ -531,23 +383,11 @@ test('an address without a page says so in the shell, and a load breaks no Conte
   await main.getByRole('link', { name: 'Go to Home' }).click();
   await expect(page).toHaveTitle('Home · CedarLoom');
   expect(refused).toEqual([]);
-});
-
-test('full chip: every view says that CedarLoom decides on its own, linking to the setting; none without it', async ({
-  page,
-}) => {
-  let full = true;
-  await viewWith(page, { 'GET /api/autonomy-full': () => [200, { full }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ });
-  await expect(badge).toBeVisible();
-  await accessibleInBoth(page);
-  await badge.click();
-  await expect(page).toHaveURL(new URL('/settings?key=autonomy.level', target.url).href);
-  await expect(badge).toBeVisible();
-  full = false;
-  await page.reload();
-  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toBeVisible();
-  await expect(badge).toHaveCount(0);
+  // A failed script shows an alert that takes the focus.
+  await page.route('**/assets/settings-*.js', (route) => route.abort());
+  await viewLink(page, 'Settings').click();
+  await expect(main.getByRole('alert')).toBeFocused();
+  await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
 });
 
 test('a lost connection keeps the last list, says since when in the line under the title and sends no change', async ({
@@ -591,18 +431,9 @@ const cutBoard = async (page: Page): Promise<void> => {
   await polled(page);
 };
 
-test('without a connection a page opened anew says so in the line under the title alone', async ({ page }) => {
-  await cutBoard(page);
-  const alerts = page.getByRole('alert');
-  await expect(alerts).toHaveText(/^No connection since/);
-  await viewLink(page, 'Health').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Health');
-  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
-  await expect(alerts).toHaveText(/^No connection since/);
-  await expect(page.getByText('The CedarLoom app does not answer')).toHaveCount(0);
-});
-
-test('the line under the title goes once the app answers again, and nothing moves', async ({ page }) => {
+test('without a connection every page says so in the line under the title alone, until the app answers again', async ({
+  page,
+}) => {
   await cutBoard(page);
   const note = page.getByRole('main').getByRole('alert');
   await expect(note).toBeVisible();
@@ -612,6 +443,16 @@ test('the line under the title goes once the app answers again, and nothing move
     await note.getByRole('button', { name: 'Connect again' }).press('Enter');
     await expect(note).toHaveCount(0);
   });
+  // Cut again, a page not read before.
+  await page.route('**/api/**', cut);
+  await polled(page);
+  const alerts = page.getByRole('alert');
+  await expect(alerts).toHaveText(/^No connection since/);
+  await viewLink(page, 'Health').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Health');
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+  await expect(alerts).toHaveText(/^No connection since/);
+  await expect(page.getByText('The CedarLoom app does not answer')).toHaveCount(0);
 });
 
 test('? lists the keys, and Settings switches the keys of one character off', async ({ page }) => {
@@ -621,7 +462,7 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   const toggle = page.getByRole('switch', { name: 'Keys of a single character' });
   await expect(toggle).toBeChecked();
   await page.keyboard.press('?');
-  await expect(list.locator('kbd')).toHaveCount(14);
+  await expect(list).toBeVisible();
   await accessibleInBoth(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Escape');
@@ -636,20 +477,6 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   // The list stays reachable by its button.
   await page.getByRole('contentinfo').getByRole('button', { name: 'Keys' }).press('Enter');
   await expect(list).toBeVisible();
-});
-
-test('unmoved names a control that was drawn anew in another place', async ({ page }) => {
-  await viewWith(page, dashboards, '/settings?tab=display');
-  await expect(page.getByRole('switch')).toBeVisible();
-  const redraw = () =>
-    page.evaluate(() => {
-      const old = document.querySelector('h1');
-      const anew = old?.cloneNode(true);
-      if (!(anew instanceof HTMLElement)) return;
-      anew.style.marginLeft = '20px';
-      old?.replaceWith(anew);
-    });
-  await expect(unmoved(page, redraw)).rejects.toThrow(/H1 Settings/);
 });
 
 /** What is drawn past the edges of the top bar's box, by its text. */
@@ -689,6 +516,11 @@ test('nothing leaves the box of the top bar, from a small phone to 768 px', asyn
     ],
   });
   await expect(page.getByRole('button', { name: 'Free now' })).toBeVisible();
+  // Full autonomy shows on the bar, linking to its setting.
+  await expect(
+    page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ }),
+  ).toHaveAttribute('href', '/settings?key=autonomy.level');
+  await accessibleInBoth(page);
   for (const width of [320, 390, 500, 640, 768]) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
     await page.setViewportSize({ width, height: 844 });

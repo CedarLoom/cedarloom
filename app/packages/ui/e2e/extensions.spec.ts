@@ -7,7 +7,6 @@ import {
   machine,
   dashboards,
   accessibleInBoth,
-  inBothSchemes,
   tasksView,
   postsOf,
   fitsEverywhere,
@@ -316,28 +315,36 @@ test('extension views: one Extensions group links the approved views, each kind 
     '5-hour limit',
   ]);
   await expect(main.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', 'Yes', '62%', '41%', 'uses global']);
-  await inBothSchemes(page, 'extension-table');
+  await accessibleInBoth(page);
   await fitsEverywhere(page);
 
   await nav.getByRole('link', { name: 'usage cswap' }).click();
   await expect(main).toBeFocused();
   // An extension's view keeps its own name beside the app's views of the same name.
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('usage');
-  await expect(main.getByRole('list', { name: 'Key numbers' }).getByRole('listitem')).toHaveCount(3);
-  await expect(main).toContainText('5-hour usage62%global limit 90%');
-  await inBothSchemes(page, 'extension-stat');
+  await expect(main.getByRole('list', { name: 'Key numbers' }).getByRole('listitem')).toHaveText([
+    'Active account1since 09:40',
+    '5-hour usage62%global limit 90%',
+    'Weekly usage41%global limit 95%',
+  ]);
+  await accessibleInBoth(page);
 
   await nav.getByRole('link', { name: 'switches cswap' }).click();
-  await expect(main.getByRole('listitem')).toHaveCount(3);
+  await expect(main.getByRole('listitem')).toHaveText([
+    /Switched to account 1.*reached its 5-hour limit/,
+    /Switched to account 3.*reached its weekly limit/,
+    /for account 2.*yesterday 18:05/,
+  ]);
   // Markup an extension prints stays its text.
   await expect(main.getByText('<b>Login</b> for account 2')).toBeVisible();
   await expect(main.locator('b')).toHaveCount(0);
-  await inBothSchemes(page, 'extension-list');
+  await accessibleInBoth(page);
 
   await nav.getByRole('link', { name: 'usage-trend cswap' }).click();
   await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
   await expect(main).toContainText('Account 1');
-  await inBothSchemes(page, 'extension-chart');
+  await expect(main).toContainText('Account 2');
+  await accessibleInBoth(page);
   await fitsEverywhere(page);
 });
 
@@ -362,7 +369,10 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   const main = page.getByRole('main');
   await expect(main.getByRole('article')).toHaveCount(2);
   const project = main.getByRole('article', { name: 'acme/app' });
+  await expect(project).toContainText('2 shortcuts, oldest 2026-03-02');
   await expect(project).toContainText('Shortcuts2Sessions1,250');
+  await expect(project).toContainText('first 100 rows');
+  await expect(main.getByRole('button', { name: 'Copy path' })).toBeVisible();
   await expect(project.getByRole('link', { name: 'src/cache.ts:12' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
@@ -373,7 +383,7 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   // The action a card runs is not listed again under the view; the one no card names is.
   await expect(main.getByRole('button', { name: 'open-board' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
-  await inBothSchemes(page, 'extension-cards');
+  await accessibleInBoth(page);
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
   const dialog = page.getByRole('complementary', { name: 'open-board of the extension tidy' });
   await expect(dialog).toContainText('cedarloom ext run tidy open-board --confirm --json');
@@ -416,19 +426,6 @@ test('extension cards: a granted card action runs on a click without its dialog,
   ]);
 });
 
-test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
-  const refused = { code: 'extension.kind', params: { id: 'cswap', view: 'accounts', kind: 'map' } };
-  await viewWith(
-    page,
-    { ...extensions, 'GET /api/extensions/cswap/views/accounts': () => [502, refused] },
-    '/x/cswap/accounts',
-  );
-  const main = page.getByRole('main');
-  await expect(main.getByRole('alert')).toBeVisible();
-  await expect(main.getByRole('table')).toHaveCount(0);
-  await accessibleInBoth(page);
-});
-
 test('extension action asks first: Run sends the confirmed action, Cancel sends nothing, the view reads again', async ({
   page,
 }) => {
@@ -456,7 +453,7 @@ test('extension action asks first: Run sends the confirmed action, Cancel sends 
   await page.getByRole('button', { name: 'switch-next' }).click();
   await expect(actions).toBeVisible();
   await expect(actions).toContainText('cedarloom ext run cswap switch-next --confirm --json');
-  await inBothSchemes(page, 'extension-action');
+  await accessibleInBoth(page);
   await actions.getByRole('button', { name: 'Cancel' }).click();
   await expect(actions).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'switch-next' })).toBeFocused();
@@ -485,12 +482,14 @@ test('extension row action asks first: each row runs it for its own key, with th
   await main.getByRole('button', { name: 'use for 2' }).click();
   await use.getByRole('button', { name: 'Run' }).click();
   await expect(main.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('2');
+  // The answer stays on the row of its key, which moved.
+  await expect(main.getByRole('row').nth(1)).toContainText('"active": "2"');
   await main.getByRole('button', { name: 'set-limit for 3' }).click();
   const limit = page.getByRole('complementary', { name: 'Confirm the action set-limit for 3' });
   await expect(limit.getByRole('button', { name: 'Run' })).toBeDisabled();
   await limit.getByRole('spinbutton', { name: 'set-limit' }).fill('80');
   await expect(limit).toContainText(`cedarloom ext run cswap set-limit --row '"3"' --input '80' --confirm --json`);
-  await inBothSchemes(page, 'extension-row-action');
+  await accessibleInBoth(page);
   await limit.getByRole('button', { name: 'Run' }).click();
   await expect(main.locator(':focus')).toContainText('"limit": 80');
   expect(sent).toEqual([
@@ -664,9 +663,10 @@ test('extension settings form: each setting by its schema, a change goes through
   // The per-account limits edit as one row per account.
   const limits = cswap.getByRole('group', { name: 'account-thresholds' });
   await expect(limits.getByRole('spinbutton', { name: 'Value of 2 in account-thresholds' })).toHaveValue('85');
+  await expect(limits.getByRole('button', { name: 'Remove' })).toBeVisible();
   // The extension without settings has no section.
   await expect(page.getByRole('group', { name: 'standup' })).toHaveCount(0);
-  await inBothSchemes(page, 'extension-settings');
+  await accessibleInBoth(page);
   await threshold.fill('85');
   await threshold.press('Enter');
   await expect(page.getByRole('status')).toHaveText('Saved threshold. It holds from now on.');
@@ -685,7 +685,7 @@ test('extension settings form: each setting by its schema, a change goes through
   ]);
 });
 
-test('an extension that fails says so in its place on Home, and the rest of the page stays', async ({ page }) => {
+test('an extension that fails says so in its place, on Home and in its own view', async ({ page }) => {
   const failing = { code: 'extension.kind', params: { id: 'pulse', view: 'today', kind: 'map' } };
   const two = slottedList.map((one) => Object.assign({}, one, { approved: true }));
   await viewWith(
@@ -705,4 +705,14 @@ test('an extension that fails says so in its place on Home, and the rest of the 
   await expect(main.getByRole('list', { name: 'Key numbers' }).last()).toContainText('Waiting');
   await accessibleInBoth(page);
   await fitsPhone(page);
+
+  const refused = { code: 'extension.kind', params: { id: 'cswap', view: 'accounts', kind: 'map' } };
+  await viewWith(
+    page,
+    { ...extensions, 'GET /api/extensions/cswap/views/accounts': () => [502, refused] },
+    '/x/cswap/accounts',
+  );
+  await expect(main.getByRole('alert')).toBeVisible();
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await accessibleInBoth(page);
 });

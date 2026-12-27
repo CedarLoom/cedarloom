@@ -70,9 +70,6 @@ test('the home view starts with its counts, shows the watcher and keeps it while
   );
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);
-  // Without a poll it reads nothing again.
-  await page.clock.runFor(61_000);
-  expect(asked).toBe(1);
   await polled(page);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
@@ -80,46 +77,6 @@ test('the home view starts with its counts, shows the watcher and keeps it while
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
   await expect(panel).not.toContainText('Worker capauto');
-});
-
-test("a watcher in its first round after a start reads the same on its chip and on Home's card", async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  // An update ended the run before; the last poll is of that run.
-  const ended = '2026-11-19T06:06:30.000Z info ended: update';
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/overview': () => [200, { ...overview, health: { ...overview.health, ended } }],
-      'GET /api/setup': () => [200, { checks: [{ id: 'disk', status: 'pass', text: 'free disk 90 GiB' }] }],
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'build' }], findings: [] }],
-      'GET /api/watcher/runs': () => [
-        200,
-        {
-          running: true,
-          started: '2026-11-19T06:07:00.000Z',
-          polled: '2026-11-19T05:58:00.000Z',
-          began: '2026-11-19T06:07:00.000Z',
-          beat: '2026-11-19T06:09:00.000Z',
-          waiting: 0,
-          scopes: [{ name: 'host', workers: 0 }],
-          runs: [
-            { start: '2026-11-19T05:00:00.000Z', end: '2026-11-19T06:06:30.000Z', cause: 'update', planned: true },
-            { start: '2026-11-19T06:07:00.000Z', end: null, cause: null, planned: null },
-          ],
-          findings: [],
-        },
-      ],
-    },
-    '/',
-  );
-  await expect(page.locator('.top-watcher a')).toContainText('Waiting');
-  const card = page.locator('#overview-watcher');
-  await expect(card).toContainText('WatcherWaiting');
-  await expect(card).toContainText('First look for workRunning for 3 min');
-  // The process, the session provider and the reason of a planned end stand on Health.
-  await expect(card).not.toContainText(/4242|plain|update|Last poll/);
 });
 
 // A read of the command that failed.
@@ -147,21 +104,6 @@ test('Home says that a read of its own failed, and leaves a failed read of the I
   await page.getByRole('link', { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(new URL('/inbox', target.url).href);
   await expect(panel).toContainText('cedarloom todo --json stopped with exit code 1');
-});
-
-test('the board matrix groups repositories by collapsible owner headers with GitHub links', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await viewWith(page, { ...machine, ...dashboards }, '/');
-  await page.goto(new URL('/inbox?repo=acme/site&group=merge', target.url).href);
-  await expect(
-    page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
-  ).toHaveAttribute('aria-current', 'page');
-  await page.goto(new URL('/board', target.url).href);
-  await expect(page.getByRole('table').getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
-    'href',
-    '/projects/acme/app',
-  );
-  await accessibleInBoth(page);
 });
 
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({

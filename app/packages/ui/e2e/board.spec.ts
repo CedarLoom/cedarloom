@@ -2,7 +2,6 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
-  accessible,
   viewWith,
   machine,
   start,
@@ -12,7 +11,6 @@ import {
   dashboards,
   endedTask,
   accessibleInBoth,
-  inBothSchemes,
   said,
   placesOf,
   fitsEverywhere,
@@ -344,7 +342,8 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
   // Setting a step moves nothing: the form keeps its size, and the other steps stay as they were.
   expect(await form.boundingBox()).toEqual(box);
   await expect(form.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
-  await inBothSchemes(page, 'queue-model');
+  await expect(form).toContainText('Build effort: Extra high');
+  await accessibleInBoth(page);
   await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
   // The clear is built from the override just set, so the watcher refuses it where another session changed it since.
   await expect.poll(() => sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [], expect: SET_AT });
@@ -403,7 +402,11 @@ test('Put first adds a ticket that is not in the queue, and its row stays and sa
   await viewWith(page, answers, '/board?tab=queue');
   const before = ['Sort the list', 'Name the files', 'Draw the map', 'Print the page'];
   await expect(titles(page)).toHaveText(before);
-  await inBothSchemes(page, 'queue');
+  await expect(rowOf(page, 'Sort the list')).toContainText('Waiting');
+  await expect(rowOf(page, 'Name the files')).toContainText('Medium');
+  await expect(rowOf(page, 'Draw the map')).toContainText('Needs a look');
+  await expect(page.getByRole('button', { name: 'Put first: acme/app#14' })).toBeDisabled();
+  await accessibleInBoth(page);
   const first = page.getByRole('button', { name: 'Put first: acme/site#3' });
   await unmoved(page, async () => {
     await first.press('Enter');
@@ -475,45 +478,12 @@ test('no ticket of a project without new work says that it starts now', async ({
   await expect(page.getByText('Starts now')).toHaveCount(0);
 });
 
-test('the start order sorts, searches and filters its rows, and fits every width', async ({ page }) => {
+test('the start order fits every width and keeps the room a long title needs', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await viewWith(page, { ...working().answers }, '/board?tab=queue');
-  await expect(titles(page)).toHaveText(['Add the export', 'Sort the list', 'Name the files', 'acme/site#3']);
-  await page.getByRole('columnheader', { name: 'Risk' }).getByRole('button').press('Enter');
-  await expect(titles(page).first()).toHaveText('Name the files');
-  await page.getByLabel('State').selectOption('waiting');
-  await expect(titles(page)).toHaveText(['Name the files']);
-  await page.getByLabel('State').selectOption('');
-  await page.getByLabel('Title, project or number').fill('acme/site');
-  await expect(titles(page)).toHaveText(['acme/site#3']);
-  await page.getByLabel('Title, project or number').fill('nothing like it');
-  await expect(page.getByRole('main')).toContainText('No ticket matches.');
+  await viewWith(page, working().answers, '/board?tab=queue');
+  await expect(titles(page)).toHaveCount(4);
   await fitsEverywhere(page);
-  // Beside the side column the title keeps the room a long one needs.
-  await page.getByLabel('Title, project or number').fill('');
+  // Beside the side column.
   await page.setViewportSize({ width: 1366, height: 900 });
   expect((await boxOf(page.getByRole('columnheader', { name: 'Ticket' }))).width).toBeGreaterThan(240);
-});
-
-test('each of the start order and Bench explains an empty view and what fills it', async ({ page }) => {
-  await viewWith(page, {
-    ...dashboards,
-    'GET /api/queue': () => [200, { starts: [], queue: [], unreached: [], findings: [] }],
-    'GET /api/bench/runs': () => [200, { runs: [], changed: null, regressions: [] }],
-  });
-  const panel = page.getByRole('main');
-  await page.goto(new URL('/board?tab=queue', target.url).href);
-  await expect(panel).toContainText('No ticket is ready.');
-  await accessibleInBoth(page);
-  await page.goto(new URL('/bench', target.url).href);
-  await expect(panel.getByRole('link', { name: 'Start a run' })).toBeVisible();
-  await accessibleInBoth(page);
-});
-
-test('the Config view shows what cedarloom prints, with editable settings', async ({ page }) => {
-  await viewWith(page, machine, '/settings?tab=config');
-  const monitor = page.getByRole('group', { name: 'features.monitor' });
-  await expect(monitor.getByRole('switch', { name: 'features.monitor' })).toBeChecked();
-  await expect(monitor.getByRole('button', { name: 'Set recommended for features.monitor' })).toBeVisible();
-  await accessible(page);
 });

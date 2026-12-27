@@ -10,6 +10,7 @@ import {
   dashboards,
   endedTask,
   stubOpen,
+  boxOf,
   openPalette,
   fitsPhone,
   machine,
@@ -102,9 +103,14 @@ test('the command palette finds pull requests after # and opens the row of a set
   );
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
   const { palette, search } = await openPalette(page);
+  await expect(search).toBeFocused();
+  const height = async () => (await boxOf(palette.locator('.palette-list'))).height;
+  const unfiltered = await height();
   await search.fill('#');
   await expect(palette.getByRole('group', { name: 'Pull requests' }).getByRole('option')).toHaveText([/^acme\/app#20/]);
   await expect(palette.getByRole('option')).toHaveCount(1);
+  // Fewer results leave the list its height.
+  expect(await height()).toBe(unfiltered);
   await accessible(page);
   await stubOpen(page);
   await page.keyboard.press('Enter');
@@ -140,7 +146,7 @@ test('the command palette keeps its chosen entry while Inbox rows load in front 
   await expect(chosen).toHaveText(before ?? '');
 });
 
-test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
+test('palette: opens a watched project and a guard rule by their names', async ({ page }) => {
   await viewWith(page, projectAnswers, '/');
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
   const { palette, search } = await openPalette(page);
@@ -156,9 +162,7 @@ test('palette: lists watched projects in a Projects group and opens a searched p
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/site', target.url).href);
   await expect(page.getByRole('heading', { name: 'acme/site', level: 2 })).toBeVisible();
-});
 
-test('palette: finds a guard rule by its name and opens it', async ({ page }) => {
   const answers: Answers = {
     ...dashboards,
     ...machine,
@@ -167,7 +171,7 @@ test('palette: finds a guard rule by its name and opens it', async ({ page }) =>
   };
   await viewWith(page, answers, '/');
   await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
-  const { palette, search } = await openPalette(page);
+  await openPalette(page);
   await search.fill('github-merge');
   await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^github-merge: .*Guard rules$/);
   await page.keyboard.press('Enter');

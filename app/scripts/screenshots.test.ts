@@ -6,12 +6,6 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { baselineOf, codeChangedSince, importsOf } from './screenshots.ts';
 
 describe('baselineOf', () => {
-  it('maps a view screenshot to its baseline of project and platform', () => {
-    expect(
-      baselineOf('packages/ui/test-results/board-the-queue-view-in-both-schemes-chromium/queue-dark-actual.png'),
-    ).toBe('packages/ui/e2e/board.spec.ts-snapshots/queue-dark-chromium-linux.png');
-  });
-
   it('maps a showcase screenshot to the docs folder', () => {
     expect(
       baselineOf(
@@ -21,25 +15,21 @@ describe('baselineOf', () => {
   });
 
   it('refuses a file outside the test results', () => {
-    expect(() => baselineOf('packages/ui/e2e/board.spec.ts-snapshots/queue-dark-chromium-linux.png')).toThrow();
+    expect(() => baselineOf('docs/screenshots/board-filtered-light.png')).toThrow();
   });
 });
 
 describe('importsOf', () => {
-  const lacking = new Set([
-    'packages/ui/e2e/board.spec.ts-snapshots/new-view-chromium-linux.png',
-    'docs/screenshots/new.png',
-  ]);
+  const lacking = new Set(['docs/screenshots/new.png']);
   const exists = (baseline: string) => !lacking.has(baseline);
+  const results = 'e2e-screenshots-1/packages/ui/test-results/showcase-board-in-the-dark-scheme-showcase';
 
-  it('takes each -actual.png and each baseline the checkout lacks, nothing else', () => {
+  it('takes each -actual.png and each picture the checkout lacks, nothing else', () => {
     expect(
       importsOf(
         [
-          'e2e-screenshots-1/packages/ui/test-results/board-the-queue-view-chromium/queue-dark-actual.png',
-          'e2e-screenshots-1/packages/ui/test-results/board-the-queue-view-chromium/queue-dark-diff.png',
-          'e2e-screenshots-1/packages/ui/e2e/board.spec.ts-snapshots/new-view-chromium-linux.png',
-          'e2e-screenshots-1/packages/ui/e2e/board.spec.ts-snapshots/queue-dark-chromium-linux.png',
+          `${results}/board-dark-actual.png`,
+          `${results}/board-dark-diff.png`,
           'e2e-screenshots/docs/screenshots/new.png',
           'e2e-screenshots/docs/screenshots/board-light.png',
           'e2e-screenshots/packages/ui/e2e/other/new.png',
@@ -47,14 +37,7 @@ describe('importsOf', () => {
         exists,
       ),
     ).toEqual([
-      [
-        'e2e-screenshots-1/packages/ui/test-results/board-the-queue-view-chromium/queue-dark-actual.png',
-        'packages/ui/e2e/board.spec.ts-snapshots/queue-dark-chromium-linux.png',
-      ],
-      [
-        'e2e-screenshots-1/packages/ui/e2e/board.spec.ts-snapshots/new-view-chromium-linux.png',
-        'packages/ui/e2e/board.spec.ts-snapshots/new-view-chromium-linux.png',
-      ],
+      [`${results}/board-dark-actual.png`, 'docs/screenshots/board-dark.png'],
       ['e2e-screenshots/docs/screenshots/new.png', 'docs/screenshots/new.png'],
     ]);
   });
@@ -86,7 +69,7 @@ describe('codeChangedSince', () => {
     const app = join(root, 'app');
 
     write('app/docs/screenshots/home-dark.png', 'after');
-    write('app/packages/ui/e2e/board.spec.ts-snapshots/new-chromium-linux.png', 'new');
+    write('app/docs/screenshots/new-dark.png', 'new');
     expect(codeChangedSince(commit, app)).toEqual([]);
 
     write('app/a.css', 'after');

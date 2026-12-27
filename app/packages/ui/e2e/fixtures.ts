@@ -543,7 +543,7 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
 };
 
 // The page in a color scheme passes axe.
-export const accessibleIn = async (page: Page, colorScheme: 'light' | 'dark'): Promise<void> => {
+const accessibleIn = async (page: Page, colorScheme: 'light' | 'dark'): Promise<void> => {
   await page.emulateMedia({ colorScheme });
   // Mantine's colors follow its attribute once its listener sets the scheme, the brand tokens data-theme after it.
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
@@ -554,18 +554,6 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
-// The page in a color scheme passes axe, and its view matches its screenshot (compared in CI only): the shell around it is on
-// the showcase's.
-const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
-  await accessibleIn(page, colorScheme);
-  // Soft: one run renders every missing or changed screenshot, light and dark.
-  await expect.soft(page.locator('main')).toHaveScreenshot(`${name}-${colorScheme}.png`);
-};
-export const inBothSchemes = async (page: Page, name: string): Promise<void> => {
-  await inScheme(page, name, 'light');
-  await inScheme(page, name, 'dark');
-};
-
 export const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;

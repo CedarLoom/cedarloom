@@ -29,8 +29,8 @@ test('e2e affected: a screen file runs its specs and the specs of every screen, 
   assert.equal(hit('app/packages/ui/e2e/fixtures.ts'), 'all');
 });
 
-test('e2e affected: a spec and its baselines run that spec, tests and prose none', () => {
-  assert.deepEqual(hit('app/packages/ui/e2e/flows.spec.ts-snapshots/a-chromium-linux.png'), ['flows.spec.ts']);
+test('e2e affected: a spec runs that spec, tests and prose none', () => {
+  assert.deepEqual(hit('app/packages/ui/e2e/home.spec.ts'), ['home.spec.ts']);
   assert.deepEqual(hit('app/packages/ui/e2e/new.spec.ts'), 'all');
   assert.equal(hit(`${S}canvas.test.ts`, 'app/docs/agents/ui-tests.md'), 'none');
 });
