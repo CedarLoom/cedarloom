@@ -131,8 +131,8 @@
 .flows-inspector {
   /* Beside a tall diagram it stays in view: one height, so selecting a step moves nothing on the page. */
   position: sticky;
-  top: 3.5rem;
-  height: clamp(440px, calc(100dvh - 7.5rem), 760px);
+  top: calc(var(--top-bar) + 0.75rem);
+  height: clamp(440px, calc(100dvh - var(--top-bar) - 4.75rem), 760px);
   overflow: auto;
 }
 
@@ -676,7 +676,7 @@ button.flows-overview-card {
 
 .flows-controls {
   position: sticky;
-  top: 3.5rem;
+  top: calc(var(--top-bar) + 0.75rem);
   z-index: 2;
   display: flex;
   flex-direction: column;

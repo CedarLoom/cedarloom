@@ -463,8 +463,6 @@ const useScrolledTo = (box: RefObject<HTMLElement | null>, left: number): void =
     box.current?.scrollTo({ left });
   }, [box, left]);
 
-// The height of the sticky top bar, which covers what is scrolled under it.
-const TOP_BAR = 44;
 const STATUS_LINE = 40;
 
 // A step selected before the canvas opened, in the overview or by the address, is scrolled into view once; one that is in view
@@ -477,7 +475,9 @@ const useOpenedAt = (box: RefObject<HTMLElement | null>, stepId: string | undefi
     const frame = requestAnimationFrame(() => {
       const card = box.current?.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
       const at = card?.getBoundingClientRect();
-      if (at !== undefined && (at.top < TOP_BAR || at.bottom > innerHeight - STATUS_LINE))
+      // Where the page's own scroll padding ends, below the sticky top bar.
+      const top = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+      if (at !== undefined && (at.top < top || at.bottom > innerHeight - STATUS_LINE))
         card?.scrollIntoView({ block: 'center' });
     });
     return () => cancelAnimationFrame(frame);

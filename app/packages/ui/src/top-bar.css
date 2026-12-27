@@ -211,7 +211,29 @@
   }
 }
 
+/* So all fits on one line: full autonomy keeps its mark and tooltip, the palette its name. */
+@media (min-width: 78em) and (max-width: 95em) {
+  .top-bar > .top-chip .top-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .top-kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 85.3125em) {
+  .way kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 77.9375em) {
   .ways {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -225,10 +247,6 @@
     line-height: 1.1;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  .way kbd {
-    display: none;
   }
 
   .top-free {

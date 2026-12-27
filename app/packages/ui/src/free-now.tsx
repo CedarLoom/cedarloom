@@ -252,9 +252,17 @@ const FreeNow = ({ client, watched }: FreeProps): ReactNode => (
   </div>
 );
 
+// Whether the column stands beside the page. A flow needs the width for its drawing and its own panel, so there the button
+// opens it.
+const useBeside = (): boolean => {
+  const wide = useMediaQuery(BESIDE);
+  const flow = useLocation({ select: ({ pathname }) => pathname === '/flows' });
+  return wide && !flow;
+};
+
 /** The side column at rest, on a wide window: what is free and what could start next. The Inbox has its card there. */
 export const FreeColumn = ({ client, watched }: FreeProps): ReactNode => {
-  const beside = useMediaQuery(BESIDE);
+  const beside = useBeside();
   const inbox = useLocation({ select: ({ pathname }) => pathname === '/inbox' });
   if (!beside || inbox) return null;
   return (
@@ -267,9 +275,9 @@ export const FreeColumn = ({ client, watched }: FreeProps): ReactNode => {
   );
 };
 
-/** On a narrower window, the button that opens that column. */
+/** Where the column does not stand beside the page, the button that opens it. */
 export const FreeButton = ({ client, watched }: FreeProps): ReactNode => {
-  const beside = useMediaQuery(BESIDE);
+  const beside = useBeside();
   const [open, setOpen] = useState(false);
   if (beside) return null;
   return (

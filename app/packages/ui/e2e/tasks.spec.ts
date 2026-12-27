@@ -545,7 +545,7 @@ for (const [locale, open] of [
         await accessibleInBoth(page);
         for (const name of [open.stop, open.limit]) {
           // The question before a stop stands in the side column, the token limit in a dialog.
-          const dialog = page.getByRole(name === open.stop ? 'complementary' : 'dialog').last();
+          const dialog = name === open.stop ? page.locator('.side-pane') : page.getByRole('dialog').last();
           // oxlint-disable-next-line no-await-in-loop -- one page shows the dialogs in turn
           await panel.getByRole('button', { name }).click();
           if (name === open.stop) {

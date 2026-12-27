@@ -4,7 +4,6 @@ import {
   target,
   accessible,
   viewWith,
-  viewLink,
   machine,
   overview,
   dashboards,
@@ -143,7 +142,7 @@ test('Home says that a read of its own failed, and leaves a failed read of the I
   const panel = page.getByRole('main');
   await expect(panel).toContainText('cedarloom tasks --json stopped with exit code 1');
   await expect(panel).not.toContainText('cedarloom todo --json');
-  await viewLink(page, 'Inbox').click();
+  await page.getByRole('link', { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(new URL('/inbox', target.url).href);
   await expect(panel).toContainText('cedarloom todo --json stopped with exit code 1');
 });

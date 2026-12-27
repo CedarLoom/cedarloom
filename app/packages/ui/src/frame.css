@@ -238,7 +238,7 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
 }
 
 /* Below this the four ways of the top bar take a line of their own. */
-@media (max-width: 85.3125em) {
+@media (max-width: 77.9375em) {
   :root {
     --top-bar: 6.5rem;
   }
