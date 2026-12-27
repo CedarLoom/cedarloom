@@ -38,7 +38,7 @@
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks-measured.spec.ts": "all",
-    "tasks.spec.ts": ["board-tabs.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
+    "tasks.spec.ts": ["board-tabs.tsx", "history.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
     "triggers.spec.ts": ["triggers.tsx"],
     "update.spec.ts": "all"
   },
