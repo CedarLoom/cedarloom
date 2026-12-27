@@ -2953,7 +2953,7 @@ msgstr "Its checks and history"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.fact"
-msgstr "{fact, select, risk {Risk} commit {Commit} checks {Checks} review {Review} other {Cost so far}}"
+msgstr "{fact, select, risk {Risk} commit {Commit} checks {Checks} review {Review} size {Size} merge {Merge} other {Cost so far}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.checks"
@@ -3213,7 +3213,7 @@ msgstr "{part, select, needs {Needs you} running {Running now} queued {In the qu
 
 #. js-lingui-explicit-id
 msgid "ui.project.fact"
-msgstr "{fact, select, main {Main branch} release {Last release} other {Local copy}}"
+msgstr "{fact, select, main {Main branch} release {Last release} cost {Median cost per merged pull request} other {Local copy}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"
@@ -5574,3 +5574,31 @@ msgstr "Clear ticks"
 #. js-lingui-explicit-id
 msgid "ui.show-more"
 msgstr "Show {step} more of {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.organization.note"
+msgstr "These settings hold for all its projects. What a project sets itself goes first."
+
+#. js-lingui-explicit-id
+msgid "ui.pull.files"
+msgstr "{count, plural, one {# changed path} other {# changed paths}}"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.filter"
+msgstr "Which pull requests"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.none"
+msgstr "No pull request is in this state."
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.open"
+msgstr "Open"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.pane"
+msgstr "Pull request"
+
+#. js-lingui-explicit-id
+msgid "ui.pulls.state"
+msgstr "{state, select, all {All} needs {Needs you} failed {Blocked} working {Checks run} review {In review} other {{state}}}"

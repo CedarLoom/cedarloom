@@ -2114,6 +2114,9 @@
           "status": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
           "unmet": { "type": ["string", "null"] },
           "head": { "type": "string" },
+          "changedPaths": {
+            "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+          },
           "runs": {
             "type": "array",
             "items": {
@@ -2160,10 +2163,11 @@
                   "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "outcome": { "type": ["string", "null"] },
+                  "risk": { "type": ["string", "null"] },
                   "score": { "type": ["number", "null"] },
                   "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                 },
-                "required": ["issue", "tracker", "title", "outcome", "score", "cost_usd"]
+                "required": ["issue", "tracker", "title", "outcome", "risk", "score", "cost_usd"]
               },
               { "type": "null" }
             ]
@@ -2551,6 +2555,7 @@
           "status",
           "unmet",
           "head",
+          "changedPaths",
           "runs",
           "botRuns",
           "task",
@@ -13157,6 +13162,9 @@
           "status": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
           "unmet": { "type": ["string", "null"] },
           "head": { "type": "string" },
+          "changedPaths": {
+            "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+          },
           "runs": {
             "type": "array",
             "items": {
@@ -13205,10 +13213,11 @@
                   "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "outcome": { "type": ["string", "null"] },
+                  "risk": { "type": ["string", "null"] },
                   "score": { "type": ["number", "null"] },
                   "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                 },
-                "required": ["issue", "tracker", "title", "outcome", "score", "cost_usd"],
+                "required": ["issue", "tracker", "title", "outcome", "risk", "score", "cost_usd"],
                 "additionalProperties": false
               },
               { "type": "null" }
@@ -13609,6 +13618,7 @@
           "status",
           "unmet",
           "head",
+          "changedPaths",
           "runs",
           "botRuns",
           "task",

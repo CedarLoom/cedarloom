@@ -11,6 +11,7 @@
   "cap": null,
   "mergeState": "blocked",
   "unmet": "blocked: required_status_checks: acme/app#22: unit-tests is not green",
+  "changedPaths": 4,
   "head": "9f1c2b7e4d8a6053c1e2f3a4b5c6d7e8f9a0b1c2",
   "checks": "failure",
   "runs": [
@@ -70,6 +71,7 @@
     "tracker": null,
     "title": "Show the size of each file",
     "outcome": null,
+    "risk": "medium",
     "score": null,
     "cost_usd": 1.0
   },

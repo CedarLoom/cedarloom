@@ -8766,6 +8766,7 @@ export interface components {
       status: 'open' | 'draft' | 'merged' | 'closed';
       unmet: string | null;
       head: string;
+      changedPaths: number | null;
       runs: {
         name: string;
         workflow: string | null;
@@ -8789,6 +8790,7 @@ export interface components {
         tracker: string | null;
         title: string | null;
         outcome: string | null;
+        risk: string | null;
         score: number | null;
         cost_usd: number | null;
       } | null;
@@ -14207,6 +14209,7 @@ export interface components {
       status: 'open' | 'draft' | 'merged' | 'closed';
       unmet: string | null;
       head: string;
+      changedPaths: number | null;
       runs: {
         name: string;
         workflow: string | null;
@@ -14230,6 +14233,7 @@ export interface components {
         tracker: string | null;
         title: string | null;
         outcome: string | null;
+        risk: string | null;
         score: number | null;
         cost_usd: number | null;
       } | null;

@@ -62,6 +62,12 @@ const LOOKS = {
     merged: S.merged,
     closed: ['neutral', CircleSlash],
   },
+  pulls: {
+    needs: S.needs,
+    failed: S.failed,
+    working: S.working,
+    review: S.review,
+  },
   project: {
     needs: S.needs,
     failing: S.failed,

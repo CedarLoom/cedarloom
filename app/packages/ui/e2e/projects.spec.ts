@@ -4,8 +4,7 @@ import { appServer } from './app-server.ts';
 import {
   accessibleInBoth,
   type Answers,
-  fits,
-  fitsPhone,
+  fitsEverywhere,
   recordedRead,
   target,
   viewLink,
@@ -52,7 +51,7 @@ test('projects: each repository shows its work mode, its one state and its open 
     '/projects/acme',
   );
   await accessibleInBoth(page);
-  await fitsPhone(page);
+  await fitsEverywhere(page);
   await acme.getByRole('link', { name: 'app', exact: true }).press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/app', target.url).href);
   await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
@@ -175,28 +174,56 @@ const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
   };
 };
 
-test('project: the overview counts what is open, opens each list and leads to History and Cost of the project', async ({
+test('project: the overview holds its mode, facts, cost and open work and leads to History and Cost', async ({
   page,
 }) => {
-  await viewWith(page, pageAnswers().answers, '/projects/acme/app');
+  const figures = { merges: 2, median: 1.5, parts: { build: 1.5, review: 0, fix: 0, other: 0 } };
+  const unit = { ...figures, tenth: null, unmerged: 0, unknown: 0 };
+  const units = { usd: unit, tokens: unit };
+  const week = { since: '2026-11-16T00:00:00.000Z', changes: [], unsized: 0 };
+  await viewWith(
+    page,
+    {
+      ...pageAnswers().answers,
+      'GET /api/cost': () => [
+        200,
+        { weeks: [{ ...week, sizes: { all: units, small: units, large: units } }], repos: ['acme/app'] },
+      ],
+    },
+    '/projects/acme/app',
+  );
   await expect(page.getByRole('link', { name: 'All projects' })).toBeFocused();
   const main = page.getByRole('main');
-  await expect(main.getByRole('button', { name: /Needs you$/ })).toHaveText(/^0/);
-  await expect(main.getByRole('button', { name: /Running now$/ })).toHaveText(/^1/);
-  await expect(main.getByRole('button', { name: /In the queue$/ })).toHaveText(/^1/);
+  await expect(main.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+    'acme/app',
+    'Needs you',
+    'In progress',
+    'In the queue',
+    'Open pull requests',
+    'Findings',
+  ]);
+  await expect(main.getByText('Name the files')).toBeVisible();
+  await expect(main.getByText('Add the export').first()).toBeVisible();
+  await expect(main.getByText('$1.50')).toBeVisible();
   await expect(main.getByText('6 unreleased commits')).toBeVisible();
   await expect(main.getByRole('link', { name: 'v1.4.0' })).toHaveAttribute('href', projectRelease.url);
   await expect(main.getByRole('link', { name: 'History' })).toHaveAttribute(
     'href',
     /^\/history\?repo=acme(%2F|\/)app$/,
   );
-  await expect(main.getByRole('link', { name: 'Cost' })).toHaveAttribute('href', /^\/cost\?repo=acme(%2F|\/)app$/);
-  await main.getByRole('button', { name: /In the queue$/ }).press('Enter');
-  await expect(main.getByText('Name the files')).toBeVisible();
-  await main.getByRole('button', { name: /Open pull requests$/ }).press('Enter');
-  await expect(main.getByText('Add the export')).toBeVisible();
-  await expect(main.getByText('Name the files')).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Cost', exact: true })).toHaveAttribute(
+    'href',
+    /^\/cost\?repo=acme(%2F|\/)app$/,
+  );
+  await fitsEverywhere(page);
   await accessibleInBoth(page);
+});
+
+test('project: one the watcher does not watch says so', async ({ page }) => {
+  await viewWith(page, pageAnswers().answers, '/projects/acme/other');
+  await expect(page.getByRole('main')).toContainText('acme/other');
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(0);
 });
 
 // The keys the page offers a change of, with every group open.
@@ -346,32 +373,21 @@ test('organization: the actions of autonomy have their table and are written to 
   ]);
 });
 
-for (const locale of ['en-US', 'de-DE']) {
-  test.describe(`the pages in ${locale}`, () => {
-    test.use({ locale });
-    for (const path of [
-      '/projects',
-      '/projects/acme/app',
-      '/projects/acme/app?tab=settings',
-      '/projects/acme?tab=guards&rule=github-merge',
-      '/projects/acme',
-    ]) {
-      test(`${path} fits a phone, a laptop and a wide screen`, async ({ page }) => {
-        const rules: Answers = {
-          'GET /api/guard': () => [200, recordedRead('guard-list.json')],
-          'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-          'GET /api/branch-rules': () => [200, { read: null }],
-        };
-        await viewWith(page, { ...pageAnswers().answers, ...rules }, path);
-        await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
-        await expect(page.getByRole('status')).toHaveCount(0);
-        await page.setViewportSize({ width: 360, height: 900 });
-        await fits(page);
-        await page.setViewportSize({ width: 1000, height: 900 });
-        await fits(page);
-        await page.setViewportSize({ width: 1600, height: 900 });
-        await fits(page);
-      });
-    }
+for (const path of [
+  '/projects',
+  '/projects/acme/app',
+  '/projects/acme/app?tab=settings',
+  '/projects/acme?tab=guards&rule=github-merge',
+  '/projects/acme',
+]) {
+  test(`${path} fits from a phone to a wide screen, in English and German`, async ({ page }) => {
+    const rules: Answers = {
+      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+      'GET /api/branch-rules': () => [200, { read: null }],
+    };
+    await viewWith(page, { ...pageAnswers().answers, ...rules }, path);
+    await expect(page.getByRole('main').getByText('acme').first()).toBeVisible();
+    await fitsEverywhere(page);
   });
 }

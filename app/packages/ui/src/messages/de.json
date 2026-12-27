@@ -3192,6 +3192,8 @@
           "commit": ["Commit"],
           "checks": ["Checks"],
           "review": ["Review"],
+          "size": ["Umfang"],
+          "merge": ["Merge"],
           "other": ["Kosten bisher"]
         }
       ]
@@ -3856,6 +3858,7 @@
     "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nichts lässt sich ändern."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
+    "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
     "ui.overview.health": [
       [
         "item",
@@ -4139,7 +4142,16 @@
       ]
     ],
     "ui.project.fact": [
-      ["fact", "select", { "main": ["Hauptbranch"], "release": ["Letztes Release"], "other": ["Lokale Kopie"] }]
+      [
+        "fact",
+        "select",
+        {
+          "main": ["Hauptbranch"],
+          "release": ["Letztes Release"],
+          "cost": ["Mittlere Kosten je gemergtem Pull Request"],
+          "other": ["Lokale Kopie"]
+        }
+      ]
     ],
     "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
     "ui.project.group": [
@@ -4363,6 +4375,7 @@
         }
       ]
     ],
+    "ui.pull.files": [["count", "plural", { "one": ["#", " geänderter Pfad"], "other": ["#", " geänderte Pfade"] }]],
     "ui.pull.findings": [["blocking"], " blockierend, ", ["important"], " wichtig, ", ["minor"], " gering"],
     "ui.pull.needs-you": ["Wartet auf Sie"],
     "ui.pull.page": ["Seite des Pull Requests"],
@@ -4427,6 +4440,24 @@
     "ui.pull.unmet": ["Nicht bereit zum Merge: ", ["rules"]],
     "ui.pull.watcher": ["Der Watcher: ", ["said"]],
     "ui.pulls.empty": ["Sie haben keinen offenen Pull Request in den beobachteten Projekten."],
+    "ui.pulls.filter": ["Welche Pull Requests"],
+    "ui.pulls.none": ["Kein Pull Request hat diesen Zustand."],
+    "ui.pulls.open": ["Öffnen"],
+    "ui.pulls.pane": ["Pull Request"],
+    "ui.pulls.state": [
+      [
+        "state",
+        "select",
+        {
+          "all": ["Alle"],
+          "needs": ["Braucht Sie"],
+          "failed": ["Blockiert"],
+          "working": ["Checks laufen"],
+          "review": ["Im Review"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.queue.all": [["filter", "select", { "repo": ["Alle Projekte"], "other": ["Alle Status"] }]],
     "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
     "ui.queue.filter": [["filter", "select", { "repo": ["Projekt"], "other": ["Status"] }]],
