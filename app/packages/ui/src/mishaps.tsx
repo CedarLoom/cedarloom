@@ -1,7 +1,6 @@
 import { type AttentionMarks, mishapEntry } from '@cedarloom/core';
 import { Anchor, Stack } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import {
   MarkButtons,
@@ -16,6 +15,7 @@ import { type MishapRow, mishapRanking, withNamesOf } from './kaizen-measures.ts
 import { Listing } from './listing.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
+import { MishapPane } from './mishap-detail.tsx';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
@@ -28,29 +28,24 @@ import { useNow } from './when.tsx';
 
 type Causes = components['schemas']['MishapLog']['causes'];
 
-const COLUMNS = [
-  'pick',
-  'cause',
-  'kind',
-  'status',
-  'days_7',
-  'days_14',
-  'seen',
-  'trend',
-  'before',
-  'after',
-  'action',
-] as const;
+const TABLE = {
+  dense: true,
+  columns: ['pick', 'cause', 'kind', 'status', 'days_7', 'days_14', 'seen', 'trend', 'before', 'after', 'action'],
+  numbers: ['days_7', 'days_14', 'seen', 'before', 'after'],
+  wide: ['seen', 'trend', 'before', 'after'],
+} as const;
 
 // The causes a long log shows before Show all.
 const SHOWN = 20;
 
-const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked) => {
+const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked, open: (slug: string) => void) => {
   const { slug, kind, status, date, week, fortnight, total, days, before, after } = row;
   return [
     slug,
     <PickBox marks={marks} item={row} picked={picked} />,
-    <Anchor renderRoot={(props) => <Link to="/kaizen/mishaps/$slug" params={{ slug }} {...props} />}>{slug}</Anchor>,
+    <Anchor component="button" type="button" data-opens ta="left" onClick={() => open(slug)}>
+      {slug}
+    </Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
     date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date }),
     String(week),
@@ -83,21 +78,29 @@ const MishapList = ({
     nameOf: ({ slug }) => slug,
     approves: false,
   });
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = rows.find(({ slug }) => slug === open);
   return (
-    <MarkedList marks={marks} items={rows} approves={false}>
-      {(listed, picked) => (
-        <ShowMore items={listed} count={SHOWN}>
-          {(shown) => (
-            <Listing
-              columns={COLUMNS}
-              numbers={['days_7', 'days_14', 'seen', 'before', 'after']}
-              empty={empty}
-              rows={shown.map((row) => rowOf(row, marks, picked))}
-            />
-          )}
-        </ShowMore>
+    <>
+      <MarkedList marks={marks} items={rows} approves={false}>
+        {(listed, picked) => (
+          <ShowMore items={listed} count={SHOWN}>
+            {(shown) => (
+              <Listing {...TABLE} empty={empty} rows={shown.map((row) => rowOf(row, marks, picked, setOpen))} />
+            )}
+          </ShowMore>
+        )}
+      </MarkedList>
+      {opened !== undefined && (
+        <MishapPane
+          client={client}
+          causes={causes}
+          slug={opened.slug}
+          foot={<MarkButtons marks={marks} item={opened} />}
+          close={() => setOpen(null)}
+        />
       )}
-    </MarkedList>
+    </>
   );
 };
 

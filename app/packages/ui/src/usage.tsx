@@ -80,9 +80,17 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
     .toSorted((a, b) => b.tokens - a.tokens);
   const label = text('ui.usage.section', { section: 'tokens' });
   return (
-    <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+    <Stack gap="xl">
       <Section title={label}>
-        <DayBars label={label} days={days} series={series} stacked weekly={false} format={tokensText} />
+        <DayBars
+          summary={text('ui.usage.summary', { tokens: tokensText(sum(usage.tokens.map(({ tokens }) => tokens))) })}
+          label={label}
+          days={days}
+          series={series}
+          stacked
+          weekly={false}
+          format={tokensText}
+        />
       </Section>
       <Section title={text('ui.usage.section', { section: 'repos' })}>
         <Listing
@@ -96,7 +104,7 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
           ])}
         />
       </Section>
-    </SimpleGrid>
+    </Stack>
   );
 };
 
@@ -116,6 +124,7 @@ const Calls = ({ calls, since }: { calls: readonly Call[]; since: MeasureWindow 
         />
       </Group>
       <Listing
+        dense
         columns={['kind', 'name', 'agent', 'calls', 'errors', 'error_rate', 'tokens', 'sessions', 'last_used']}
         numbers={['calls', 'errors', 'error_rate', 'tokens', 'sessions']}
         empty={text('ui.empty')}
@@ -188,7 +197,7 @@ const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
 
 // The held starts and the mishaps seen most in the window, which name no repository.
 const Unscoped = ({ held, mishaps }: Pick<Usage, 'held' | 'mishaps'>): ReactNode => (
-  <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+  <SimpleGrid type="container" cols={{ base: 1, '62rem': 2 }} spacing="xl">
     <Section title={text('ui.usage.section', { section: 'held' })}>
       <Listing
         columns={['reason', 'count']}

@@ -6,6 +6,7 @@ import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
+import { InNote } from './frame.tsx';
 import { pageOf } from './github-page.ts';
 import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
@@ -39,6 +40,11 @@ const ScorerChart = ({ days, timeline }: { days: string[]; timeline: Timeline })
     <Stack gap={4}>
       <Text fw={600}>{timeline.scorer}</Text>
       <DayBars
+        summary={text('ui.kaizen.summary', {
+          scorer: timeline.scorer,
+          passed: timeline.passed,
+          graded: timeline.graded,
+        })}
         label={text('ui.kaizen.chart', { scorer: timeline.scorer })}
         days={days}
         series={series}
@@ -55,7 +61,7 @@ const PassRates = ({ scores }: { scores: Scores }): ReactNode => {
   if (timelines.length === 0) return <Empty>{text('ui.kaizen.empty', { section: 'rates' })}</Empty>;
   return (
     <Stack>
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+      <SimpleGrid cols={{ base: 1, xl: 2 }}>
         {timelines.map((timeline) => (
           <ScorerChart key={timeline.scorer} days={days} timeline={timeline} />
         ))}
@@ -86,6 +92,7 @@ const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | '
 // The failed runs, newest first, each with the judge's label, score and reason.
 const FailedRuns = ({ client, failed }: { client: Api; failed: Scores['failed'] }): ReactNode => (
   <Listing
+    dense
     columns={['time', 'scorer', 'task', 'label', 'score', 'reason', 'action']}
     numbers={['score']}
     empty={text('ui.kaizen.empty', { section: 'failed' })}
@@ -131,6 +138,7 @@ const Causes = ({ report }: { report: Improvements }): ReactNode => {
         }))}
       />
       <Listing
+        dense
         columns={['cause', 'repo', 'surface', 'runs', 'score', 'issue', 'reason']}
         numbers={['runs', 'score']}
         empty={text('ui.kaizen.empty', { section: 'causes' })}
@@ -239,17 +247,25 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
  * the defaults CedarLoom took in place of asking the owner. Triage: each repository's last triage of its open tickets. Only
  * the open tab reads.
  */
-export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
-  <ViewTabs
-    tabs={['scores', 'mishaps', 'proposals', 'choices', 'triage']}
-    tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
-    name={(tab) => text('ui.kaizen.tab', { tab })}
-    panels={{
-      scores: <Scores client={client} watched={watched} />,
-      mishaps: <Mishaps client={client} watched={watched} />,
-      proposals: <ProposalsView client={client} />,
-      choices: <ChoicesView client={client} />,
-      triage: <TriageView client={client} watched={watched} />,
-    }}
-  />
-);
+export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const tab = useSearch({ from: '/kaizen', select: (search) => search.tab });
+  return (
+    <>
+      <InNote>
+        <Text size="sm">{text('ui.note.kaizen', { tab: tab ?? 'scores' })}</Text>
+      </InNote>
+      <ViewTabs
+        tabs={['scores', 'mishaps', 'proposals', 'choices', 'triage']}
+        tab={tab}
+        name={(one) => text('ui.kaizen.tab', { tab: one })}
+        panels={{
+          scores: <Scores client={client} watched={watched} />,
+          mishaps: <Mishaps client={client} watched={watched} />,
+          proposals: <ProposalsView client={client} />,
+          choices: <ChoicesView client={client} />,
+          triage: <TriageView client={client} watched={watched} />,
+        }}
+      />
+    </>
+  );
+};

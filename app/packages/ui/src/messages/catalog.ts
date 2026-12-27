@@ -268,12 +268,18 @@ export const MESSAGE_IDS = [
   'ui.cap.open-task',
   'ui.cap.step',
   'ui.cap.tokens',
+  'ui.chart.none',
   'ui.chart.week',
   'ui.check.many',
   'ui.check.name',
   'ui.checks',
   'ui.checks.bots',
+  'ui.choices.ask-next',
+  'ui.choices.ask-next-confirm',
+  'ui.choices.ask-next-question',
+  'ui.choices.asks-already',
   'ui.choices.filter',
+  'ui.choices.fine',
   'ui.choices.level',
   'ui.choices.link',
   'ui.choices.none',
@@ -319,6 +325,7 @@ export const MESSAGE_IDS = [
   'ui.cost.lines',
   'ui.cost.part',
   'ui.cost.size',
+  'ui.cost.summary',
   'ui.cost.switch',
   'ui.cost.title',
   'ui.cost.unit',
@@ -439,6 +446,10 @@ export const MESSAGE_IDS = [
   'ui.flow.from',
   'ui.flow.round-gate',
   'ui.flow.section',
+  'ui.flow.summary.jobs',
+  'ui.flow.summary.pulls',
+  'ui.flow.summary.reverts',
+  'ui.flow.summary.waits',
   'ui.flow.tile',
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
@@ -801,6 +812,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.auto-save',
   'ui.kaizen.auto-spent',
   'ui.kaizen.card',
+  'ui.kaizen.cause-page',
   'ui.kaizen.chart',
   'ui.kaizen.confirm',
   'ui.kaizen.cost',
@@ -810,6 +822,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.kind',
   'ui.kaizen.local',
   'ui.kaizen.no-failures',
+  'ui.kaizen.pane',
   'ui.kaizen.pick',
   'ui.kaizen.progress',
   'ui.kaizen.project',
@@ -823,6 +836,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.step',
   'ui.kaizen.stop',
   'ui.kaizen.stopped',
+  'ui.kaizen.summary',
   'ui.kaizen.tab',
   'ui.kaizen.tasks',
   'ui.kaizen.tile',
@@ -885,6 +899,8 @@ export const MESSAGE_IDS = [
   'ui.nav.open',
   'ui.new-work.label',
   'ui.new-work.said',
+  'ui.note.kaizen',
+  'ui.note.metrics',
   'ui.offline',
   'ui.offline.again',
   'ui.organization.link',
@@ -997,6 +1013,7 @@ export const MESSAGE_IDS = [
   'ui.proposals.recurs',
   'ui.proposals.removal',
   'ui.proposals.removal-note',
+  'ui.proposals.status',
   'ui.pull.author',
   'ui.pull.back',
   'ui.pull.bot-note',
@@ -1398,6 +1415,7 @@ export const MESSAGE_IDS = [
   'ui.usage.since',
   'ui.usage.stop',
   'ui.usage.stop-tip',
+  'ui.usage.summary',
   'ui.usage.switch',
   'ui.usage.tile',
   'ui.usage.title',
@@ -1687,12 +1705,18 @@ export interface MessagePlaceholders {
   'ui.cap.open-task': 'action' | 'task';
   'ui.cap.step': 'step';
   'ui.cap.tokens': never;
+  'ui.chart.none': never;
   'ui.chart.week': 'week';
   'ui.check.many': 'count' | 'name';
   'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
   'ui.checks.bots': 'checks';
+  'ui.choices.ask-next': never;
+  'ui.choices.ask-next-confirm': never;
+  'ui.choices.ask-next-question': 'from' | 'to';
+  'ui.choices.asks-already': never;
   'ui.choices.filter': 'filter';
+  'ui.choices.fine': never;
   'ui.choices.level': 'level';
   'ui.choices.link': never;
   'ui.choices.none': never;
@@ -1738,6 +1762,7 @@ export interface MessagePlaceholders {
   'ui.cost.lines': never;
   'ui.cost.part': 'part';
   'ui.cost.size': 'size';
+  'ui.cost.summary': 'value' | 'week';
   'ui.cost.switch': 'of';
   'ui.cost.title': never;
   'ui.cost.unit': 'unit';
@@ -1858,6 +1883,10 @@ export interface MessagePlaceholders {
   'ui.flow.from': 'day';
   'ui.flow.round-gate': 'share' | 'threads';
   'ui.flow.section': 'section';
+  'ui.flow.summary.jobs': 'count';
+  'ui.flow.summary.pulls': 'merged' | 'opened';
+  'ui.flow.summary.reverts': 'rate';
+  'ui.flow.summary.waits': 'total';
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
@@ -2220,6 +2249,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.auto-save': 'on';
   'ui.kaizen.auto-spent': 'limit' | 'spent';
   'ui.kaizen.card': 'card';
+  'ui.kaizen.cause-page': never;
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.confirm': never;
   'ui.kaizen.cost': 'paid' | 'tokens';
@@ -2229,6 +2259,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.kind': 'kind';
   'ui.kaizen.local': never;
   'ui.kaizen.no-failures': never;
+  'ui.kaizen.pane': 'kind';
   'ui.kaizen.pick': 'task';
   'ui.kaizen.progress': 'done' | 'total';
   'ui.kaizen.project': never;
@@ -2242,6 +2273,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.step': 'causes' | 'failures' | 'proposals' | 'repo' | 'step';
   'ui.kaizen.stop': never;
   'ui.kaizen.stopped': 'kind';
+  'ui.kaizen.summary': 'graded' | 'passed' | 'scorer';
   'ui.kaizen.tab': 'tab';
   'ui.kaizen.tasks': 'card';
   'ui.kaizen.tile': 'tile';
@@ -2304,6 +2336,8 @@ export interface MessagePlaceholders {
   'ui.nav.open': never;
   'ui.new-work.label': 'repo';
   'ui.new-work.said': 'on' | 'repo';
+  'ui.note.kaizen': 'tab';
+  'ui.note.metrics': never;
   'ui.offline': 'since';
   'ui.offline.again': never;
   'ui.organization.link': 'owner';
@@ -2416,6 +2450,7 @@ export interface MessagePlaceholders {
   'ui.proposals.recurs': 'id';
   'ui.proposals.removal': never;
   'ui.proposals.removal-note': never;
+  'ui.proposals.status': 'status';
   'ui.pull.author': 'author';
   'ui.pull.back': never;
   'ui.pull.bot-note': never;
@@ -2817,6 +2852,7 @@ export interface MessagePlaceholders {
   'ui.usage.since': never;
   'ui.usage.stop': 'line';
   'ui.usage.stop-tip': 'end' | 'line';
+  'ui.usage.summary': 'tokens';
   'ui.usage.switch': never;
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;

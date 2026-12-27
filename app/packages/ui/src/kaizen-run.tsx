@@ -1,9 +1,9 @@
-import { Button, List, Stack, Text } from '@mantine/core';
+import { Button, Group, List, Stack, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import { ConfirmBox } from './confirm-box.tsx';
+import { SidePane } from './frame.tsx';
 import { type Answer, focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -127,20 +127,8 @@ const Ask = ({
   step: Step;
   setStep: (step: Step) => void;
   confirm: () => void;
-}): ReactNode =>
-  step === 'asking' ? (
-    <ConfirmBox
-      label={label}
-      prompt={question}
-      sending={sending}
-      disabled={disabled}
-      confirmLabel={text('ui.kaizen.confirm')}
-      onConfirm={confirm}
-      onCancel={() => setStep('cancelled')}
-    >
-      {null}
-    </ConfirmBox>
-  ) : (
+}): ReactNode => (
+  <>
     <Button
       size="sm"
       disabled={disabled}
@@ -149,7 +137,28 @@ const Ask = ({
     >
       {label}
     </Button>
-  );
+    {step === 'asking' && (
+      <SidePane
+        title={label}
+        onClose={() => setStep('cancelled')}
+        foot={
+          <Group gap="xs">
+            <Button size="xs" loading={sending} disabled={disabled} onClick={confirm}>
+              {text('ui.kaizen.confirm')}
+            </Button>
+            <Button size="xs" variant="default" disabled={sending} onClick={() => setStep('cancelled')}>
+              {text('ui.feature.cancel')}
+            </Button>
+          </Group>
+        }
+      >
+        <Text size="sm" tabIndex={-1} ref={focused}>
+          {question}
+        </Text>
+      </SidePane>
+    )}
+  </>
+);
 
 /** What a card asks before its run: the button, the question with the estimated tokens, and the request that starts it. */
 export interface Asked {

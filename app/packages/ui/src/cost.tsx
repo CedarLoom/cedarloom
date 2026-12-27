@@ -14,6 +14,8 @@ import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
 import { ChartFrame, type Place, type Tip } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
+import { InNote } from './frame.tsx';
+import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
@@ -35,7 +37,7 @@ const keys = () =>
 const NO_SWATCH = <span style={{ width: 10, flex: 'none' }} />;
 
 const plain = (name: string, value: string): Tip['values'][number] => ({ name, value, color: '', swatch: NO_SWATCH });
-const factName = (fact: 'merges' | 'tenth' | 'unmerged' | 'unknown' | 'setting' | 'version'): string =>
+const factName = (fact: 'median' | 'merges' | 'tenth' | 'unmerged' | 'unknown' | 'setting' | 'version'): string =>
   text('ui.cost.fact', { fact });
 
 // The changes of a kind in a week: the name of a single one, else how many different ones.
@@ -52,6 +54,7 @@ const tipOf = ({ day, changes, figures }: Bar, x: number, valueText: (value: num
   y: figures.median ?? 0,
   values: [
     ...keys().map(({ part, name, color }) => ({ name, color, value: valueText(figures.parts[part]) })),
+    plain(factName('median'), valueText(figures.median)),
     plain(factName('merges'), numberText(figures.merges)),
     plain(factName('tenth'), valueText(figures.tenth)),
     plain(factName('unmerged'), valueText(figures.unmerged)),
@@ -116,8 +119,11 @@ const Marker = ({ changes, at, place }: { changes: readonly Change[]; at: number
 
 const Chart = ({ bars, unit }: { bars: readonly Bar[]; unit: CostUnit }): ReactNode => {
   const valueText = unit === 'usd' ? costText : tokensText;
+  const latest = bars.findLast(({ figures }) => figures.median !== null);
+  if (latest === undefined) return <Empty>{text('ui.chart.none')}</Empty>;
   return (
     <ChartFrame
+      summary={text('ui.cost.summary', { week: latest.day, value: valueText(latest.figures.median) })}
       label={text('ui.cost.chart', { unit })}
       legend={keys()}
       legendLabel={text('ui.cost.legend')}
@@ -236,7 +242,9 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
         </Group>
       }
     >
-      <Text c="dimmed">{text('ui.cost.basis', { unit })}</Text>
+      <InNote>
+        <Text size="sm">{text('ui.cost.basis', { unit })}</Text>
+      </InNote>
       <Load
         key={JSON.stringify(scope)}
         queryKey={['cost', scope]}
