@@ -124,7 +124,7 @@ export function countOpen(repo: string, prs: Pr[], poll: Poll): Scoped {
 // The host's rules of a base branch, read again with recent where the kept ones are over an hour old; the setting's beside them, with those a refused merge named; whether both ask for signed commits; tellRules, which notes for the owner what the default branch's rules lack or do not say;
 // learn, which keeps the rules of a refusal and names those not known before; and the message for the watcher's merge of the base into a
 // pull request where the usual one breaks a rule on messages.
-type BranchReads = { mergeMessage: (pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => string | undefined; rulesOf: (branch: string, recent?: boolean) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; tellRules: () => void; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
+type BranchReads = { mergeMessage: (pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'title'>) => string | undefined; fixMessage: (pr: Pick<Pr, 'baseRefName' | 'title'>) => string | undefined; rulesOf: (branch: string, recent?: boolean) => BranchRules; ownOf: (branch: string) => OwnBranchRules; signs: (branch: string) => boolean; tellRules: () => void; learn: (branch: string, refused: RuleSet) => BranchRuleName[] };
 export function branchReads(repo: string, poll: Poll, { cfg, base }: { cfg: Pick<RepoRead['cfg'], 'branchRules' | 'merge'>; base: string }): BranchReads {
   // Each base branch's rules, kept a day (branch-rules.mts) and asked once per poll, only for a decision that needs them; a failed read
   // throws each time it is asked.
@@ -181,5 +181,13 @@ export function branchReads(repo: string, poll: Poll, { cfg, base }: { cfg: Pick
     // shortcut: where neither text fits, the usual message stands and the next poll starts its rewrite; ask for a message in the setting once a project needs one.
     return fits(patterns, `Merge branch '${baseRefName}' into ${headRefName}`) ? undefined : [`chore: merge ${baseRefName}`, title].find((text) => !text.includes('`') && fits(patterns, text));
   };
-  return { rulesOf, ownOf, signs, tellRules, learn, mergeMessage };
+  // The message of the commit of what the red CI command changed; undefined where the rules take neither text.
+  const fixMessage = ({ baseRefName, title }: Pick<Pr, 'baseRefName' | 'title'>) => {
+    const texts = ['chore: apply the red CI command', title];
+    try {
+      const patterns = inForce(rulesOf(baseRefName), ownOf(baseRefName)).commitPattern;
+      return texts.find((text) => fits(patterns, text));
+    } catch { return texts[0]; }
+  };
+  return { rulesOf, ownOf, signs, tellRules, learn, mergeMessage, fixMessage };
 }

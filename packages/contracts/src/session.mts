@@ -56,7 +56,12 @@ export type Kept = { job: string; removed: false; reason?: string; dryRun?: true
 // The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
 // them and the gate (the project config's flow.points.followUp.conflict), the base's branch name, the head the watcher checked, the dev container config
 // the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
-export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
+type ContainerSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
+// The job of the owner's own commands (flow.points.followUp.redCiFix and conflictFix), which run on this machine: files as above, none
+// for red checks, where nothing is merged; run, each command as a program and its arguments; input, the JSON each reads on stdin;
+// message, its commit's; signed: the commit must be signed.
+type FixSpec = { files: string[]; run: string[][]; input: Record<string, unknown>; message: string; signed: boolean; head: string };
+export type RegenerateSpec = ContainerSpec | FixSpec;
 
 // The worker host of a session provider: what the watcher asks of one provider's workers in its own process (registry.mts
 // workerHost). alive: whether a job's worker still runs, null where the provider cannot tell from this machine; it throws where the

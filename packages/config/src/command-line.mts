@@ -232,7 +232,7 @@ function main() {
       : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`]
       : name === 'merge.before' ? p.merge.before.map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`}, atNever ${s.atNever} (${s.layer})`)
       : name === 'followUp.conflict' ? []
-      : ({ 'ready.before': p.ready.before, 'followUp.redCi': p.followUp.redCi, 'review.before': p.review.before, 'review.findings': p.review.findings, 'pr.before': p.pr.before })[name].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`);
+      : ({ 'ready.before': p.ready.before, 'followUp.redCi': p.followUp.redCi, 'followUp.redCiFix': p.followUp.redCiFix, 'followUp.conflictFix': p.followUp.conflictFix, 'review.before': p.review.before, 'review.findings': p.review.findings, 'pr.before': p.pr.before })[name].map((s) => `${'run' in s ? `run ${s.run.map(shown).join(' ')}` : `ext ${s.ext}`} (${s.layer})`);
     console.log(`flow.points.${name}: ${steps.length ? steps.join('; ') : 'none'}`);
   }
   console.log(`guard.rules: ${list(Object.entries(result.guard.rules).map(([id, { enabled, action, reason, layers }]) => `${id} ${[enabled === undefined ? [] : `${enabled ? 'on' : 'off'} (${layers.enabled})`, action === undefined ? [] : `${action} (${layers.action})`, reason === undefined ? [] : `reason ${JSON.stringify(shown(reason))} (${layers.reason})`].flat().join(', ')}`).concat(result.guard.own.map(({ id, enabled, action, layer }) => `${id} ${enabled ? action : 'off'} (${layer})`)))}`);

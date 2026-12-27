@@ -16,7 +16,7 @@ import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld,
 import { heldThreads } from '../watch.mts';
 import { reviewBrief } from './brief.mts';
 import { reruns, type WorkflowRun } from './failed-runs.mts';
-import { cappedRun, counted, countJob, startFollowUp, startRegenerate } from './follow-up.mts';
+import { cappedRun, counted, countJob, startFollowUp, startRedFix, startRegenerate } from './follow-up.mts';
 
 // The base merged into a conflicted head in code, and the line that says so; else the files that conflict, none where the merge failed.
 export function mergedInCode(a: PullAct, f: On<'follow-up'>): string | string[] {
@@ -81,7 +81,7 @@ function heldCare({ r: { poll }, pr, at, careHeld }: PullAct, needs: string): bo
 type HoldStart = Parameters<Parameters<typeof queue>[2]>[0];
 // Starts the follow-up's worker, or the job that regenerates its conflicted files, where there is room for it.
 function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], conflicts: string[], hold: HoldStart) {
-  const { r: { repo, poll, cfg, names, base, prs, clone, redFixes, signs, mergeMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
+  const { r: { repo, poll, cfg, names, base, prs, clone, redFixes, signs, mergeMessage, fixMessage }, pr, at, flowRuns, labelledCritical, reviewAfter, noReviews, waiting, all, takenNow, fence } = a;
   // The start order runs this later in the poll: a take that landed since holds it.
   if (takenNow()) return hold('skip: taken');
   // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
@@ -108,15 +108,16 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
     if (said) comment(repo, pr.number, said);
     return hold(`follow-up held: ${why}`);
   }
-  // A conflict in generated files alone goes to a regenerate job; one that does not start leaves it to the worker.
+  // A conflict in generated files alone goes to a regenerate job, and red checks alone to the followUp.redCiFix commands; a job that does
+  // not start leaves its cause to the worker.
   let regenerating: Job | null = null;
-  // Its commit has the usual message, so a worker takes a merge that needs another.
   const mergeText = merges ? mergeMessage(pr) : undefined;
-  if (merges && mergeText === undefined) {
-    try { regenerating = startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), fence); } catch (e) {
-      if (e instanceof NextPoll) return hold(e.message);
-      note(poll, `${at} regenerate`, `not started, a worker resolves the conflict: ${message(e)}`, 'warn');
-    }
+  try {
+    regenerating = merges ? startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), mergeText, fence)
+      : cfg.flow.points.followUp.redCiFix.length ? startRedFix(repo, clone(), pr, f, runs, () => failedLogs(withLogs(repo, runs)), cfg, poll, signs(pr.baseRefName), fixMessage(pr), fence) : null;
+  } catch (e) {
+    if (e instanceof NextPoll) return hold(e.message);
+    note(poll, `${at} regenerate`, `not started, a worker ${merges ? 'resolves the conflict' : 'takes the red checks'}: ${message(e)}`, 'warn');
   }
   const resolvedRoom = regenerating ? null : resolveRoomBeforeStart(poll, room, prRole);
   if (!regenerating && takenNow()) return hold('skip: taken');
@@ -139,7 +140,7 @@ function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], confli
   if (f.resume) pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
   poll.running.add(key(repo, pr.number));
   if (merges) poll.merging.add(key(repo, pr.number));
-  note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
+  note(poll, at, regenerating ? (merges ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : `follow-up: red CI job ${regenerating.job} started: ${f.reasons.join('; ')}, no worker`) : startedLine(f, conflicts));
 }
 // A review follow-up: the merge waits for the verdicts it gives, with no label; the start order logs the line, once per state.
 export function reviewPull(a: PullAct, d: On<'review'>) {

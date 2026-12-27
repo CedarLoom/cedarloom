@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { baselineOf, codeChangedSince, importsOf } from './screenshots.ts';
+import { baselineOf, codeChangedSince, importsOf, onlyPictures, redShards } from './screenshots.ts';
 
 describe('baselineOf', () => {
   it('maps a view screenshot to its baseline of project and platform', () => {
@@ -94,5 +94,37 @@ describe('codeChangedSince', () => {
     write('packages/c.mts', 'after');
     write('cli/new.mts', 'new');
     expect(codeChangedSince(commit, app)).toEqual(['app/a.css', 'packages/c.mts', 'cli/new.mts']);
+  });
+});
+
+describe('redShards', () => {
+  const red = { repo: 'o/a', failed: ['app-e2e (2)', 'check'], runs: [{ id: 7, name: 'ci' }] };
+
+  it('gives the run and its red e2e shards', () => {
+    expect(redShards(red)).toEqual({ runId: '7', shards: ['2'] });
+  });
+
+  it('refuses any other red check, one left out of the list, and a second failed run', () => {
+    expect(() => redShards({ ...red, failed: [...red.failed, 'app'] })).toThrow('other checks failed: app');
+    expect(() => redShards({ ...red, failedLeftOut: 1 })).toThrow('other checks failed');
+    expect(() => redShards({ ...red, runs: [...red.runs, { id: 8, name: 'site' }] })).toThrow('not one failed run');
+  });
+});
+
+const context = (...errors: string[]) =>
+  `# Test info\n\n- Name: board.spec.ts >> the queue\n\n# Error details\n${errors.map((error) => `\n\`\`\`\n${error}\n\`\`\`\n`).join('')}\n# Page snapshot\n\n\`\`\`yaml\n- main\n\`\`\``;
+
+describe('onlyPictures', () => {
+  const picture =
+    'Error: expect(page).toHaveScreenshot(expected) failed\n\n  812 pixels (ratio 0.01 of all image pixels) are different.\n\n  Snapshot: queue-dark.png\n\nCall log:\n  - Expect "toHaveScreenshot(queue-dark.png)" with timeout 5000ms\n';
+
+  it('holds for changed pictures alone', () => {
+    expect(onlyPictures(context(picture, picture))).toBe(true);
+  });
+
+  it('fails for another error beside the picture, a picture that never held still, and no error at all', () => {
+    expect(onlyPictures(context(picture, 'Error: expect(locator).toBeVisible() failed'))).toBe(false);
+    expect(onlyPictures(context(picture.replace('failed\n', 'failed\n\nTimeout: 5000ms\n')))).toBe(false);
+    expect(onlyPictures('# Test info\n')).toBe(false);
   });
 });

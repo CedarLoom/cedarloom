@@ -7441,6 +7441,70 @@
                             ]
                           },
                           "description": "Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged."
+                        },
+                        "redCiFix": {
+                          "title": "Commands that fix red CI",
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "run": {
+                                "type": "array",
+                                "minItems": 1,
+                                "prefixItems": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                                    "description": "A program's name on PATH."
+                                  }
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                              }
+                            },
+                            "description": "A run step.",
+                            "required": ["run"]
+                          },
+                          "description": "Commands the watcher runs before the agent where red checks are the only reason for a follow-up. Where each exits 0 and files changed, it commits and pushes them, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+                        },
+                        "conflictFix": {
+                          "title": "Commands that solve a conflict",
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "run": {
+                                "type": "array",
+                                "minItems": 1,
+                                "prefixItems": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                                    "description": "A program's name on PATH."
+                                  }
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                              }
+                            },
+                            "description": "A run step.",
+                            "required": ["run"]
+                          },
+                          "description": "Commands the watcher runs before the agent where a merge conflicts only in generated files, on the default branch's side of each. Where each exits 0 and changed only those files, it pushes the merge, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
                         }
                       },
                       "description": "The follow-up step's points; conflict is the project config's alone."
@@ -11321,6 +11385,70 @@
                             ]
                           },
                           "description": "Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged."
+                        },
+                        "redCiFix": {
+                          "title": "Commands that fix red CI",
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "run": {
+                                "type": "array",
+                                "minItems": 1,
+                                "prefixItems": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                                    "description": "A program's name on PATH."
+                                  }
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                              }
+                            },
+                            "description": "A run step.",
+                            "required": ["run"]
+                          },
+                          "description": "Commands the watcher runs before the agent where red checks are the only reason for a follow-up. Where each exits 0 and files changed, it commits and pushes them, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+                        },
+                        "conflictFix": {
+                          "title": "Commands that solve a conflict",
+                          "type": "array",
+                          "maxItems": 5,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "patternProperties": {
+                              "^//": {}
+                            },
+                            "properties": {
+                              "run": {
+                                "type": "array",
+                                "minItems": 1,
+                                "prefixItems": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                                    "description": "A program's name on PATH."
+                                  }
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                              }
+                            },
+                            "description": "A run step.",
+                            "required": ["run"]
+                          },
+                          "description": "Commands the watcher runs before the agent where a merge conflicts only in generated files, on the default branch's side of each. Where each exits 0 and changed only those files, it pushes the merge, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
                         }
                       },
                       "description": "The follow-up step's points; conflict is the project config's alone."
@@ -16594,6 +16722,70 @@
                     ]
                   },
                   "description": "Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged."
+                },
+                "redCiFix": {
+                  "title": "Commands that fix red CI",
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "run": {
+                        "type": "array",
+                        "minItems": 1,
+                        "prefixItems": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                            "description": "A program's name on PATH."
+                          }
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                      }
+                    },
+                    "description": "A run step.",
+                    "required": ["run"]
+                  },
+                  "description": "Commands the watcher runs before the agent where red checks are the only reason for a follow-up. Where each exits 0 and files changed, it commits and pushes them, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+                },
+                "conflictFix": {
+                  "title": "Commands that solve a conflict",
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^//": {}
+                    },
+                    "properties": {
+                      "run": {
+                        "type": "array",
+                        "minItems": 1,
+                        "prefixItems": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$",
+                            "description": "A program's name on PATH."
+                          }
+                        ],
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+                      }
+                    },
+                    "description": "A run step.",
+                    "required": ["run"]
+                  },
+                  "description": "Commands the watcher runs before the agent where a merge conflicts only in generated files, on the default branch's side of each. Where each exits 0 and changed only those files, it pushes the merge, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
                 }
               },
               "description": "The follow-up step's points; conflict is the project config's alone."

@@ -51,7 +51,7 @@ export { accountsMap } from './settings-accounts.mts';
 export { approvingApp, sandboxSessionWhy } from './settings-session.mts';
 export { SUITE_NAME } from './settings-monitor.mts';
 export { isNotifyCommand, isNotifyProviders, secretUrl } from './settings-alerts.mts';
-export { containerLine } from './settings-flow.mts';
+export { containerLine, programLine } from './settings-flow.mts';
 export { organizationRules } from './settings-rules.mts';
 export { LOGIN, MAX_WORKERS } from './settings-watch.mts';
 if (isMain()) runCommand();

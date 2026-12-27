@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -99,6 +99,71 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'ci-notes.json'), 'utf8')), { point: 'followUp.redCi', repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed: ['unit'], logs: [] });
   const artifacts = readJournal('job-10').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.name, e.kind, e.step]);
   assert.deepEqual(artifacts, [['followUp.redCi.1.json', 'point', 'follow-up'], ['followUp.redCi.2.json', 'point', 'follow-up']]);
+});
+
+// One cycle over #10 with the followUp.redCiFix command name; its log lines on the pull request.
+const fixCycle = (name: string) => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, repos: { 'o/a': { flow: { points: { followUp: { redCiFix: [{ run: [name, '--red-ci'] }] } } } } } }));
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory()); } finally { console.log = log; }
+  return lines.filter((l) => l.startsWith('o/a#10'));
+};
+// The job the cycle started before the agent, once its process ended (a deadline of a minute).
+const fixJob = async () => {
+  const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+  const folder = join(root, 'state', 'cedarloom', 'session', 'plain', job.job);
+  const { pid } = JSON.parse(readFileSync(join(folder, 'job.json'), 'utf8'));
+  const alive = () => (spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()[0] ?? 'Z') !== 'Z';
+  for (const end = Date.now() + 60_000; (alive() || !existsSync(join(folder, '.cedarloom', 'result.json'))) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  return { job, log: readFileSync(join(folder, 'regenerate.log'), 'utf8') };
+};
+
+test('followUp.redCiFix: what the command changed is committed and pushed, and no agent starts', async () => {
+  writeFileSync(join(bin, 'take-pictures'), `#!/bin/sh\ncat > '${join(root, 'take-pictures.json')}'\necho new > view.png\necho 3 > a.txt\n`, { mode: 0o755 });
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const before = readFileSync(starts, 'utf8');
+  const lines = fixCycle('take-pictures');
+  const { job, log } = await fixJob();
+  assert.deepEqual(lines, [`o/a#10: follow-up: red CI job ${job.job} started: CI red: unit, no worker`]);
+  const pushed = git(origin, 'rev-parse', 'refs/heads/feat/10-x');
+  try {
+    assert.equal(git(origin, 'log', '-1', '--format=%P %s', pushed), `${HEAD} chore: apply the red CI command`, log);
+    assert.equal(git(origin, 'diff', '--name-only', HEAD, pushed), 'a.txt\nview.png');
+    const { point, pr: number, head, failed, runs } = JSON.parse(readFileSync(join(root, 'take-pictures.json'), 'utf8'));
+    assert.deepEqual({ point, number, head, failed, runs }, { point: 'followUp.redCiFix', number: 10, head: HEAD, failed: ['unit'], runs: [] });
+    writeFileSync(prs, '[]');
+    const next = fixCycle('take-pictures');
+    assert.ok(next.includes(`o/a#10: follow-up: take-pictures --red-ci changed a.txt, view.png, pushed ${pushed}, no worker`), next.join('\n'));
+    assert.equal(readFileSync(starts, 'utf8'), before);
+  } finally {
+    writeFileSync(prs, JSON.stringify([pr]));
+    git(origin, 'update-ref', 'refs/heads/feat/10-x', HEAD);
+  }
+});
+
+test('followUp.redCiFix: a command that fails, or changes nothing, pushes nothing, and the agent starts with why in its brief', async () => {
+  for (const [name, body, why] of [
+    ['other-failed', "echo 3 > a.txt\necho 'a test failed for more than its picture: board' >&2\nexit 1", 'other-failed --red-ci: exit 1: a test failed for more than its picture: board'],
+    ['no-change', 'exit 0', 'no-change --red-ci changed no file'],
+    ['own-commit', 'echo 3 > a.txt\ngit add a.txt', 'own-commit --red-ci committed or staged files itself'],
+  ] as const) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    writeFileSync(join(dir, 'jobs.json'), '[]');
+    writeFileSync(starts, '');
+    fixCycle(name);
+    const { job, log } = await fixJob();
+    assert.equal(readFileSync(starts, 'utf8'), '', name);
+    const next = fixCycle(name);
+    assert.equal(git(origin, 'rev-parse', 'refs/heads/feat/10-x'), HEAD, log);
+    assert.ok(next.includes(`o/a#10: follow-up: red CI job ${job.job} failed: ${why}`), next.join('\n'));
+    assert.ok(next.includes('o/a#10: follow-up 1 started: CI red: unit'), next.join('\n'));
+    const briefs = readFileSync(starts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(briefs.length, 1);
+    assert.ok(briefs[0].includes(`> ${why}`), briefs[0]);
+  }
 });
 
 test('follow-up: a pull request whose branch a lead works on in a worktree of the clone gets no follow-up, and the hold names that worktree', async () => {
