@@ -24,7 +24,7 @@ const STREAM = z
   })
   .meta({
     description:
-      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, `answers.changed` with `{}` when this app read a kept answer anew, `held.changed` with `{}` when the answers it holds back did.',
+      'Server-sent events: `run.changed` with `{"runId"}` when a run of the watcher changed, `proposals.changed` with `{}` when its local proposals did, `choices.changed` with `{}` when it recorded a decision, `store.changed` with `{}` when a poll stored its data, `settings.changed` with `{}` when a config file or host.json changed, or the setup checks were read anew for another version of the installed command, `answers.changed` with `{}` when this app read a kept answer anew, `held.changed` with `{}` when the answers it holds back did.',
   });
 const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
 
@@ -62,9 +62,9 @@ export const eventRoutes = (
     if (stop === null) endLater();
     const changed = (): void => send({ type: 'settings.changed' });
     const stopConfigs = watchConfigs({ userConfig, clones: () => clonesOf(exec) }, changed, log);
-    answered.on('read', renewed).on('held', held);
+    answered.on('read', renewed).on('held', held).on('installed', changed);
     reply.raw.once('close', () => {
-      answered.off('read', renewed).off('held', held);
+      answered.off('read', renewed).off('held', held).off('installed', changed);
       clearTimeout(retry);
       stop?.();
       stopConfigs();

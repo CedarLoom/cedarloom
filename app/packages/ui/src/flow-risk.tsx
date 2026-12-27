@@ -5,7 +5,7 @@ import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import type { FlowTemplate } from './flow-draft.ts';
 import { type Gate, RISK_LEVELS, type RiskLevel, skippedAt } from './flow-skips.ts';
-import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
+import { dataOf, Failed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { effectiveAt } from './setting-rows.ts';
 
@@ -22,7 +22,8 @@ export const useRiskSkips = (client: Api, clone: string | undefined, template: F
     risk === '' ? null : () => client.GET('/api/settings', { params: { query: cloneQuery(clone) } }),
   );
   const settings = dataOf(answered);
-  const failed = risk === '' ? null : failureOf(answered);
+  const failure = useFailureOf()(answered);
+  const failed = risk === '' ? null : failure;
   const skippedOf = (): ReadonlySet<string> => {
     if (risk === '' || settings === null) return NONE;
     const own = isRecord(template['gates']) ? template['gates'][risk] : undefined;

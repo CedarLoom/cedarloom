@@ -22,6 +22,16 @@ test('issue trust: in a repository\'s own tracker the author and every editor ne
   }
 });
 
+test('issue trust: an edit by an account its host says may write, but does not name, counts in the repository\'s own tracker alone', () => {
+  const edited = (author: string) => item(by(author), [by(null, 'COLLABORATOR')]);
+  for (const issues of ['gitea', 'forgejo']) {
+    // edits alone accepts a plan a stranger filed (plan.mts), whose unnamed editor may be that stranger.
+    assert.deepEqual(['listed', 'stranger'].map((a) => rule({ issues }).edits(edited(a))), [true, false], issues);
+    assert.equal(rule({ issues }).counts(edited('listed')), true, issues);
+    for (const outside of [rule({ issues, repository: 'github' }), rule({ issues, home: 'o/tracker' })]) assert.equal(outside.counts(edited('listed')), false, issues);
+  }
+});
+
 test('issue trust: an answer needs an author with write access and every editor\'s text to count, and the App\'s bot gives none', () => {
   const { answers } = rule();
   assert.equal(answers(item(by('writer', 'COLLABORATOR'))), true);

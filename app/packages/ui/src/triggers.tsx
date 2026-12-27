@@ -10,7 +10,7 @@ import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
 import { QuestionBox } from './question.tsx';
 import { type CallResult, ResultLine } from './said.tsx';
-import { dataOf, Failed, failureOf, Load, useAnswer } from './load.tsx';
+import { dataOf, Failed, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { ScopePick } from './scope-pick.tsx';
 import {
@@ -717,7 +717,7 @@ const useSets = (client: Api, clone: string | undefined) => {
     const project = triggerOverride(values.project, name);
     return user && owner && local && project ? { user, owner, local, project } : null;
   };
-  return { setsOf, failed: failureOf(answered) };
+  return { setsOf, failed: useFailureOf()(answered) };
 };
 
 // The result shown above the list, and `tell`, which shows one and moves the focus to it.

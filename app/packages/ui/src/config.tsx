@@ -24,7 +24,7 @@ import { Question } from './question.tsx';
 import { Refused, useRequest } from './request.ts';
 import { RowAction } from './row-action.tsx';
 import { configRowFix } from './row-actions.ts';
-import { RefusedLine, SavedLine, useLastChange } from './said.tsx';
+import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { draftOf, draftValue } from './setting-draft.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { ChangedUnder, holdsFrom, useFocusBack } from './setting-change.tsx';
@@ -226,15 +226,44 @@ interface Made {
   security: boolean;
 }
 
-// The last write a control made, whether it is the page's last change, and `say`, which tells of one of `name`.
-const useMade = (name: string) => {
+// Whether an Undo brings a value back that affects security, so it asks first.
+const undoLoosens = (replaced: readonly Replaced[], security: boolean): boolean =>
+  replaced.some(({ target, before }) => needsConfigConfirm({ target, security }, before));
+
+// A write as the next page says it, whose Undo itself checks that nothing changed since.
+const carriedOf = (name: string, { words, findings, replaced, security }: Made, writer: ConfigWriter): Carried => ({
+  name,
+  words,
+  findings,
+  undo: replaced && {
+    run: async () => {
+      const result = await writer.takeBack(replaced);
+      return result.ok ? null : result.message;
+    },
+    ask: undoLoosens(replaced, security)
+      ? (confirm, cancel) => (
+          <UndoQuestion name={name} replaced={replaced} sending={false} confirm={confirm} cancel={cancel} />
+        )
+      : null,
+  },
+});
+
+// The last write a control made, whether it is the page's last change, `say`, which tells of one of `name`, and `failed`,
+// which tells why one was not made. A page that is left hands either to the next.
+const useMade = (name: string, writer: ConfigWriter) => {
   const { isLast, mark } = useLastChange();
   const [made, setMade] = useState<(Made & { count: number; undone: boolean }) | null>(null);
+  const carry = useCarry(made !== null && isLast && !made.undone ? carriedOf(name, made, writer) : null);
   const say = (next: Made, undone = false): void => {
     mark({ path: [name], scope: 'user' });
+    carry(carriedOf(name, next, writer));
     setMade((now) => ({ ...next, undone, count: (now?.count ?? 0) + 1 }));
   };
-  return { made: isLast ? made : null, say };
+  const failed = (why: string): Refused => {
+    carry({ name, words: `${name}: ${why}`, failed: true, undo: null });
+    return new Refused(why);
+  };
+  return { made: isLast ? made : null, say, failed };
 };
 
 // The question before an Undo whose values affect security, with the commands it runs.
@@ -273,19 +302,19 @@ const UndoQuestion = ({
 );
 
 // The Undo of the last write, which asks first where a value it brings back affects security.
-const useTakeBack = (name: string, writer: ConfigWriter, { made, say }: ReturnType<typeof useMade>) => {
+const useTakeBack = (name: string, writer: ConfigWriter, { made, say, failed }: ReturnType<typeof useMade>) => {
   const [asks, setAsks] = useState(false);
   const undoing = useRequest(async (replaced: readonly Replaced[]) => {
     const result = await writer.takeBack(replaced);
     setAsks(false);
-    if (!result.ok) throw new Refused(result.message);
+    if (!result.ok) throw failed(result.message);
     const words = text('ui.settings.undone', { key: name });
     say({ words, findings: result.findings, replaced: null, security: false }, true);
   });
   if (made === null || made.replaced === null) return { undoing, asked: null, undo: null };
   const { replaced, security } = made;
   const takeBack = (): void => void undoing.send(replaced);
-  const loosens = replaced.some(({ target, before }) => needsConfigConfirm({ target, security }, before));
+  const loosens = undoLoosens(replaced, security);
   return {
     undoing,
     asked: asks ? { replaced, confirm: takeBack, cancel: () => setAsks(false) } : null,
@@ -326,10 +355,10 @@ const Outcome = ({
 const useRowWrite = (model: ConfigRowModel, writer: ConfigWriter) => {
   const [confirming, setConfirming] = useState<PendingWrite | null>(null);
   const { key } = model.row;
-  const tell = useMade(key);
+  const tell = useMade(key, writer);
   const writing = useRequest(async ({ target, value }: PendingWrite) => {
     const result = await writer.applyOne(target, value);
-    if (!result.ok) throw new Refused(result.message);
+    if (!result.ok) throw tell.failed(result.message);
     tell.say({
       words: `${text('ui.config.saved', { key, value: shown(value) })} ${holdsFrom(key.split('.'))}`,
       findings: result.findings,
@@ -511,7 +540,7 @@ const SetAllQuestion = ({
 // The write of all suggestions of an agent, asked about first.
 const useBatchWrite = ({ agent, rows, recommended }: AgentConfigTab, writer: ConfigWriter) => {
   const [confirming, setConfirming] = useState(false);
-  const tell = useMade(agent);
+  const tell = useMade(agent, writer);
   const secured = new Set(rows.filter(({ security }) => security).map(({ row }) => row.key));
   const writing = useRequest(async () => {
     const { applied, findings, failed, replaced } = await writer.applyAll(recommended);
@@ -522,7 +551,7 @@ const useBatchWrite = ({ agent, rows, recommended }: AgentConfigTab, writer: Con
         replaced,
         security: recommended.slice(0, applied).some(({ key }) => secured.has(key)),
       });
-    if (failed !== null) throw new Refused(failed.message);
+    if (failed !== null) throw tell.failed(failed.message);
   });
   const keepFocus = useFocusBack(confirming || writing.sending);
   return {

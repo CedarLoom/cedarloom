@@ -1865,7 +1865,7 @@ msgstr "Problem"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem"
-msgstr "{code, select, watcher_stopped {Watcher stopped} poll_stale {Watcher poll overdue} task_gave_up {Task gave up} check_failed {Setup check failed} choices_critical {Critical choices made for you} other {Problem}}"
+msgstr "{code, select, watcher_stopped {Watcher stopped} poll_stale {Watcher poll overdue} task_gave_up {Task gave up} agent_stuck {Agent stuck} check_failed {Setup check failed} choices_critical {Critical choices made for you} other {Problem}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.check"
@@ -1942,6 +1942,10 @@ msgstr "Save this file"
 #. js-lingui-explicit-id
 msgid "ui.health.section"
 msgstr "{section, select, problems {Failed checks} advice {Advice} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} actions {Outward actions per day} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.again"
+msgstr "Check again"
 
 #. js-lingui-explicit-id
 msgid "ui.health.none"
@@ -5469,7 +5473,7 @@ msgstr "To fix: {name}{more, plural, =0 {} other {, and # more}}"
 
 #. js-lingui-explicit-id
 msgid "ui.check.name"
-msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} accounts {Agent accounts} disk {Free disk space} claude_code {Version of Claude Code} config {Your settings} usage_lines {Usage limits} otel {Telemetry} agents {Agents in use} providers {Services CedarLoom works with} sandbox {Sandbox} watcher {CedarLoom runs in the background} hooks {Hooks of the agent} guard {Guard against risky commands} guard_lock {Lock on the guard} heartbeat {Sign of life to your monitor} leftovers {Leftover files} memory_use {Memory use} extension {Extension} skills_missing_bundle {Skills plugin is missing} ruleset {Protection of the default branch} ruleset_tag {Release tags are not protected} ruleset_stable {The stable branch is not protected} required_check {Merges need no passing check} alerts {Security alerts were not read} alerts_dependabot {Dependency alerts are off or unread} alerts_code_scanning {Code scanning alerts are off or unread} alerts_secret_scanning {Secret scanning alerts are off or unread} watcher_alive {CedarLoom runs} watcher_poll_age {Time since the last look for work} watcher_poll_duration {Time a look for work takes} merges_per_day {Merged tasks} ready_to_merge_hours {Time from start to merge} follow_up_rounds {Rounds of rework} failed_runs {Failed runs} oldest_ready_wait {Wait of the oldest ready ticket} stale_claims {Old claims} branch_red {Checks on the default branch} release_pr {Release} cpu_busy {Processor use} free_memory {Free memory} leftover_containers {Leftover containers} orphan_processes {Leftover processes} log_errors {Errors in the log} repeated_job_failures {Repeated failures of workers} tokens_per_task {Tokens per task} app_startup {Start of the app} app_render_p95 {Speed of the pages} app_route_p95 {Speed of the answers} app_client_errors {Errors in the pages} short_answers {Answer style} other {{id}}}"
+msgstr "{key, select, plugin {CedarLoom plugin} login {Login to the code host} accounts {Agent accounts} disk {Free disk space} claude_code {Version of Claude Code} node {Node.js} config {Your settings} usage_lines {Usage limits} otel {Telemetry} agents {Agents in use} providers {Services CedarLoom works with} sandbox {Sandbox} watcher {CedarLoom runs in the background} hooks {Hooks of the agent} guard {Guard against risky commands} guard_lock {Lock on the guard} heartbeat {Sign of life to your monitor} leftovers {Leftover files} memory_use {Memory use} extension {Extension} skills_missing_bundle {Skills plugin is missing} ruleset {Protection of the default branch} ruleset_tag {Release tags are not protected} ruleset_stable {The stable branch is not protected} required_check {Merges need no passing check} alerts {Security alerts were not read} alerts_dependabot {Dependency alerts are off or unread} alerts_code_scanning {Code scanning alerts are off or unread} alerts_secret_scanning {Secret scanning alerts are off or unread} watcher_alive {CedarLoom runs} watcher_poll_age {Time since the last look for work} watcher_poll_duration {Time a look for work takes} merges_per_day {Merged tasks} ready_to_merge_hours {Time from start to merge} follow_up_rounds {Rounds of rework} failed_runs {Failed runs} oldest_ready_wait {Wait of the oldest ready ticket} stale_claims {Old claims} branch_red {Checks on the default branch} release_pr {Release} cpu_busy {Processor use} free_memory {Free memory} leftover_containers {Leftover containers} orphan_processes {Leftover processes} log_errors {Errors in the log} repeated_job_failures {Repeated failures of workers} tokens_per_task {Tokens per task} app_startup {Start of the app} app_render_p95 {Speed of the pages} app_route_p95 {Speed of the answers} app_client_errors {Errors in the pages} short_answers {Answer style} other {{id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.check.many"

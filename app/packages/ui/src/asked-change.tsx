@@ -28,11 +28,11 @@ export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn
   const [over, setOver] = useState(field.value);
   const change = useSettingChange(
     field,
-    async (value) => {
+    async (value, made) => {
       const { data, error } = await client.GET('/api/settings', { params: { query: cloneQuery(clone) } });
       if (data === undefined) return refusalText(error);
       const now = heldIn(data.values);
-      if (!sameSaved(over, now)) {
+      if (!sameSaved(made ?? over, now)) {
         void queries.invalidateQueries({ queryKey: ['settings'] });
         return text('ui.autonomy.stale');
       }

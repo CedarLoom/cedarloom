@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { TickBox } from './listing.tsx';
-import { dataOf, Failed, failureOf, Pending, refusalText, type Renewed, useAnswer } from './load.tsx';
+import { dataOf, Failed, Pending, refusalText, type Renewed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { Refused, useRequest } from './request.ts';
 
@@ -308,7 +308,7 @@ export const WithMarks = ({
 }): ReactNode => {
   const { answered, again } = useMarksAnswer(client);
   if (answered === null) return <Pending reads={undefined} />;
-  const failed = failureOf(answered);
+  const failed = useFailureOf()(answered);
   return (
     <Stack gap="sm">
       {failed !== null && <Failed message={failed} focus={false} again={again} />}

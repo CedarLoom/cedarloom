@@ -9,7 +9,7 @@ import {
   sameSaved,
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Switch, Text, Title } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
@@ -44,6 +44,9 @@ import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
   worded,
   AskWrite,
+  type Save,
+  type Wording,
+  whileHeld,
   saveSetting,
   inOrder,
   ChangedUnder,
@@ -299,9 +302,9 @@ const typedState = (field: SettingField, typed: Typed | null, value: JsonValue |
  * what the scope holds.
  */
 export const useSettingEdit = (
-  field: SettingField,
+  field: SettingField & Wording,
   shown: SettingField,
-  save: (value: JsonValue) => Promise<string | null>,
+  save: Save,
   made: () => void = () => undefined,
 ) => {
   const [typed, setTyped] = useState<Typed | null>(null);
@@ -393,13 +396,21 @@ interface SettingProps {
   current: boolean;
 }
 
+// Saves a setting of the user config or of host.json.
+const saveOf =
+  (client: Api, queries: QueryClient, { read, field, scope }: Omit<SettingProps, 'client' | 'current'>): Save =>
+  (value, over) =>
+    whileHeld(client, { path: field.path, scope, clone: undefined }, over, () =>
+      inOrder(settingWrites(read, scope, { ...field, value: over ?? field.value }, value), (one) =>
+        saveSetting(client, queries, { ...one, scope }),
+      ),
+    );
+
 // A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
 const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const write = (value: JsonValue) => settingWrite(read, scope, field, value);
-  const { control, ...change } = useSettingEdit(field, field, (value) =>
-    inOrder(settingWrites(read, scope, field, value), (one) => saveSetting(client, queries, { ...one, scope })),
-  );
+  const { control, ...change } = useSettingEdit(field, field, saveOf(client, queries, { read, field, scope }));
   const { asked, saving, start, confirm, cancel } = change;
   const id = useId();
   const key = field.path.join('.');

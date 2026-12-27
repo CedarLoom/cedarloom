@@ -5,16 +5,16 @@ import { type ReactNode, type RefObject, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
-import { useBoardMatrix } from './board.tsx';
+import { useBoardMatrix } from './board-read.ts';
 import { type BoardMatrixData, type MatrixTask, matrixTaskOf, type RunningJob } from './board-matrix.ts';
-import { TaskAction } from './board-matrix.tsx';
+import { TaskAction } from './task-actions.tsx';
 import { HoldTask } from './hold-task.tsx';
 import { ModelOverride } from './model-override.tsx';
 import { CapChange } from './cap-change.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
+import { dataOf, Failed, focused, useAnswer, useFailureOf } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerScoreMenu, scoredRef, useRecentScores } from './owner-score.tsx';
@@ -401,7 +401,7 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
   const last = useRef(read);
   const starts = read ?? last.current;
   last.current = starts;
-  const failure = failureOf(answered);
+  const failure = useFailureOf()(answered);
   if (failure !== null && starts === undefined) return <Failed message={failure} focus={false} />;
   if (starts === undefined)
     return (

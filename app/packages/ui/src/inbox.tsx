@@ -4,7 +4,7 @@ import { Anchor, Button, Loader, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { type Attention, AttentionFailures, isWayProblem, ItemText, Problems, useAttention } from './attention.tsx';
+import { type Attention, AttentionFailures, ItemText, Problems, useAttention } from './attention.tsx';
 import { type AttentionLayout, GROUP_ORDER } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
@@ -26,7 +26,7 @@ import {
 import { LatestLogLines } from './latest-logs.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { FailedAnswer } from './load.tsx';
+import { FailedAnswer, focusedInPlace } from './load.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
@@ -36,6 +36,7 @@ import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
 import { useAsks } from './use-asks.ts';
 import { Section } from './section.tsx';
+import { type AgentStop, useAgentStop } from './stop-agent.tsx';
 import { itemOf } from './starts.tsx';
 import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { When } from './when.tsx';
@@ -117,18 +118,13 @@ const Notices = ({ groups, of }: { groups: ReturnType<typeof shownOf>['groups'];
 };
 
 // The groups as filters in one line, each with its count, the current one marked; keeps any active repository scope.
-const GroupList = ({
-  picked,
-  counts,
-}: {
-  picked: InboxPick | undefined;
-  counts: readonly (readonly [InboxPick | undefined, number | null])[];
-}): ReactNode => (
+const GroupList = ({ counts }: { counts: readonly (readonly [InboxPick | undefined, number | null])[] }): ReactNode => (
   <nav className="inbox-groups" aria-label={text('ui.inbox.groups')}>
     <ul>
       {counts.map(([group, count]) => (
         <li key={group ?? 'all'}>
-          <Link to="/inbox" search={{ group }} aria-current={picked === group ? 'page' : undefined}>
+          {/* Without it the link of no group also counts as current beside every group. */}
+          <Link to="/inbox" search={{ group }} activeOptions={{ explicitUndefined: true }}>
             <span>{group === undefined ? text('ui.inbox.all') : groupText(group)}</span>{' '}
             {/* A new box for each number, as one of another width would move in its own. */}
             <span key={count} className="inbox-count">
@@ -182,11 +178,16 @@ const Waiting = ({
 };
 
 // The problems as cards, then the other groups' rows.
-const Sections = ({ problems, groups, of }: ReturnType<typeof shownOf> & { of: RowsOf }): ReactNode => (
+const Sections = ({
+  problems,
+  groups,
+  of,
+  stop,
+}: ReturnType<typeof shownOf> & { of: RowsOf; stop: AgentStop }): ReactNode => (
   <>
     {problems.length > 0 && (
       <Section title={groupText('problems')}>
-        <Problems items={problems} {...of} />
+        <Problems items={problems} stop={stop} {...of} />
       </Section>
     )}
     <Notices groups={groups} of={of} />
@@ -239,7 +240,11 @@ const ApprovePicked = ({
       size="compact-sm"
       variant="default"
       disabled={chosen.length === 0}
-      onClick={() => void answers.give(chosen, 'approve').then((given) => given !== null && pick.clear())}
+      onClick={({ currentTarget }) => {
+        // The button switches off, so the focus waits in the main content.
+        focusedInPlace(currentTarget.closest('main'));
+        void answers.give(chosen, 'approve').then((given) => given !== null && pick.clear());
+      }}
     >
       {text('ui.attention.resolve-picked', { count: String(chosen.length), approve: 'true' })}
     </Button>
@@ -286,11 +291,14 @@ interface GroupsProps {
 const Groups = (props: GroupsProps): ReactNode => {
   const { attention, layout, asks, answers, picked, client, watched, journal, keep } = props;
   const pick = usePicked();
+  const stop = useAgentStop(client);
   // The rows below wait for the asks above them, so those never push them down.
   const { problems, groups } = shownOf(layout, asks === null ? [] : props.rows, picked);
   const kept = asks?.filter(({ repo }) => keep(repo)) ?? [];
   return (
-    <div className="inbox-rows">
+    // Takes the focus once a stopped agent's button is gone.
+    <div className="inbox-rows" tabIndex={-1} ref={(node) => void (stop.home.current = node)}>
+      {stop.dialog}
       {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
       <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked}>
         <ApprovePicked asks={kept} answers={answers} pick={pick} picked={picked} />
@@ -301,7 +309,7 @@ const Groups = (props: GroupsProps): ReactNode => {
       )}
       <KeysHint shows={kept.length + groups.length > 0} />
       {picked === 'steps' && <StepsScript />}
-      <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client }} />
+      <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client }} stop={stop} />
       <Waiting
         loading={attention.loading || asks === null}
         shown={kept.length + problems.length + groups.length}
@@ -356,8 +364,7 @@ export const InboxView = ({
 }: Pick<GroupsProps, 'client' | 'watched' | 'picked'>): ReactNode => {
   const attention = useAttention(client, true);
   const resolves = picked === 'dismissed';
-  // Failed tasks and a stopped watcher stand under Problems in the top bar; only Dismissed has them, to restore them.
-  const listedAll = inboxRows(attention.listed, attention.reads).filter(({ item }) => !isWayProblem(item));
+  const listedAll = inboxRows(attention.listed, attention.reads);
   const dismissedAll = inboxRows(attention.resolved, attention.reads);
   const journal = useInboxJournal(client);
   const answers = useSentAnswers(client);
@@ -373,7 +380,6 @@ export const InboxView = ({
         return (
           <div className="inbox">
             <GroupList
-              picked={picked}
               counts={countsOf({
                 listed,
                 waiting: asked.read ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,

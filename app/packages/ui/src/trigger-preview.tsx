@@ -2,7 +2,7 @@ import { Anchor, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
+import { dataOf, Failed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { timeText } from './task-format.ts';
 import { previewBody, type TriggerDraft, type TriggerPreview } from './trigger-draft.ts';
@@ -60,7 +60,7 @@ const useDraftPreview = (client: Api, clone: string | undefined, body: string | 
 };
 
 const PreviewBody = ({ answered }: { answered: Parameters<typeof dataOf<TriggerPreview>>[0] }): ReactNode => {
-  const failed = failureOf(answered);
+  const failed = useFailureOf()(answered);
   const found = dataOf(answered);
   if (failed !== null) return <Failed message={failed} focus={false} />;
   return found === null ? <Loader size="xs" /> : <Matches found={found} />;

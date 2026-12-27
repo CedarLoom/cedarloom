@@ -2565,6 +2565,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/setup/again': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SetupChecks'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tasks': {
     parameters: {
       query?: never;
@@ -8385,6 +8438,7 @@ export interface components {
         | 'api.internal'
         | 'api.not-found'
         | 'artifact.unknown'
+        | 'attention.agent-stuck'
         | 'attention.bench-regression'
         | 'attention.check-failed'
         | 'attention.check-warned'
@@ -8606,6 +8660,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -8713,6 +8768,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -8837,6 +8893,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9199,6 +9256,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9356,6 +9414,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9616,6 +9675,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -9729,6 +9789,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -10608,6 +10669,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -10821,6 +10883,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -10976,6 +11039,7 @@ export interface components {
             | 'api.internal'
             | 'api.not-found'
             | 'artifact.unknown'
+            | 'attention.agent-stuck'
             | 'attention.bench-regression'
             | 'attention.check-failed'
             | 'attention.check-warned'
@@ -11177,6 +11241,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12047,6 +12112,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12225,6 +12291,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12366,6 +12433,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12492,6 +12560,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -12817,6 +12886,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -13333,6 +13403,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14006,6 +14077,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14303,6 +14375,7 @@ export interface components {
         | 'api.internal'
         | 'api.not-found'
         | 'artifact.unknown'
+        | 'attention.agent-stuck'
         | 'attention.bench-regression'
         | 'attention.check-failed'
         | 'attention.check-warned'
@@ -14524,6 +14597,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14631,6 +14705,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -14755,6 +14830,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15117,6 +15193,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15274,6 +15351,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15534,6 +15612,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -15647,6 +15726,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -16526,6 +16606,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -16739,6 +16820,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -16894,6 +16976,7 @@ export interface components {
             | 'api.internal'
             | 'api.not-found'
             | 'artifact.unknown'
+            | 'attention.agent-stuck'
             | 'attention.bench-regression'
             | 'attention.check-failed'
             | 'attention.check-warned'
@@ -17095,6 +17178,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -17965,6 +18049,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -18153,6 +18238,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -18294,6 +18380,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -18420,6 +18507,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -18745,6 +18833,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -19261,6 +19350,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'
@@ -19934,6 +20024,7 @@ export interface components {
           | 'api.internal'
           | 'api.not-found'
           | 'artifact.unknown'
+          | 'attention.agent-stuck'
           | 'attention.bench-regression'
           | 'attention.check-failed'
           | 'attention.check-warned'

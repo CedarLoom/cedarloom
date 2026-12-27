@@ -18,7 +18,7 @@ import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery } from './config-clone.ts';
 import { QuestionBox } from './question.tsx';
-import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
+import { dataOf, Failed, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import {
   type DraftField,
@@ -241,6 +241,7 @@ const SkillField = ({ data, draft, busy, patch, error }: StepFieldProps & { data
   const { answered } = useAnswer(['flows', 'catalog', clone ?? null], () =>
     client.GET('/api/flows/catalog', { params: { query: cloneQuery(clone) } }),
   );
+  const failure = useFailureOf()(answered);
   const skills = dataOf(answered)?.skills.map((s) => s.name) ?? [];
   return (
     <Select
@@ -250,7 +251,7 @@ const SkillField = ({ data, draft, busy, patch, error }: StepFieldProps & { data
       searchable
       required
       allowDeselect={false}
-      error={error ?? failureOf(answered)}
+      error={error ?? failure}
       disabled={busy}
       onChange={(v) => patch({ skill: v ?? '' })}
     />
@@ -520,7 +521,7 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
   const catalog = chosen(dataOf(answered), draft.trigger);
   const { clock } = catalog;
   const isProject = draft.scope === 'project';
-  const head = <FormHead {...props} fields={fields} failed={failureOf(answered)} />;
+  const head = <FormHead {...props} fields={fields} failed={useFailureOf()(answered)} />;
   return (
     <Stack gap="sm">
       {isProject ? (

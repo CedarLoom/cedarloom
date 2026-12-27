@@ -5,6 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
+import { nodeAdvice } from '../src/doctor/node.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
 import { CLI, codexPlugin, fakeHost, parses, PLUGINS, setup, VERSION } from './fixtures.mts';
@@ -526,4 +527,10 @@ test('cli: doctor notes that no project is watched, and fails nothing for the wa
   const { cli } = setup('{}');
   const watcher = JSON.parse(cli('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'watcher');
   assert.deepEqual([watcher.status, watcher.text], ['advice', 'no project is watched; to watch one: cedarloom watch add <owner/repo> <path>']);
+});
+
+test('cli: doctor advises against the Node.js of Homebrew, and says nothing of another', () => {
+  const said = (node: string) => nodeAdvice(node).map(({ id, status }) => [id, status]);
+  for (const node of ['/opt/homebrew/Cellar/node/26.14.0/bin/node', '/usr/local/Cellar/node@24/24.11.1/bin/node']) assert.deepEqual(said(node), [['node', 'advice']], node);
+  assert.deepEqual(said('/usr/local/bin/node'), []);
 });

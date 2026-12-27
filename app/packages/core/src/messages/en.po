@@ -272,6 +272,10 @@ msgid "attention.task-gave-up"
 msgstr "{task} gave up: {outcome}."
 
 #. js-lingui-explicit-id
+msgid "attention.agent-stuck"
+msgstr "{task} is stuck, silent {minutes} min."
+
+#. js-lingui-explicit-id
 msgid "attention.bench-regression"
 msgstr "Bench regression in {setup}, {risk} risk, on its unchanged tasks: {measure, select, solved {lower solve rate} tokensPerSolved {more tokens per solved task} other {higher cost per solved task}}. All tasks both runs ran: cedarloom bench diff {before} {after}"
 

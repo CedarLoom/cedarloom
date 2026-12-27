@@ -41,9 +41,20 @@ import {
   useMarksAnswer,
 } from './attention-marks.tsx';
 import { useChoices } from './choices.tsx';
+import { ProblemWork } from './problem-work.tsx';
+import type { AgentStop } from './stop-agent.tsx';
 import { referencePage } from './github-page.ts';
 import { useInboxJournal } from './inbox-gates.tsx';
-import { type Answered, type Asked, dataOf, Failed, failureOf, refusalOf, type Renewed, useAnswer } from './load.tsx';
+import {
+  type Answered,
+  type Asked,
+  dataOf,
+  Failed,
+  refusalOf,
+  type Renewed,
+  useAnswer,
+  useFailureOf,
+} from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { GuideButton, RowAction } from './row-action.tsx';
@@ -152,9 +163,45 @@ const problemText = (item: Finding): { title: string; detail: string } =>
         detail: isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params),
       };
 
-const WAY_PROBLEMS: ReadonlySet<Finding['code']> = new Set(['attention.task-gave-up', 'attention.watcher-stopped']);
-/** Whether an item is a problem of the top bar, a failed task or a stopped watcher, which the Inbox leaves out. */
-export const isWayProblem = ({ code }: Finding): boolean => WAY_PROBLEMS.has(code);
+// The problems about a task or its agent, whose cards have that task's buttons.
+const WORK_PROBLEMS: ReadonlySet<Finding['code']> = new Set(['attention.agent-stuck', 'attention.task-gave-up']);
+
+// A card's buttons: its link or its task's buttons, the raw output of a check, its fix and its marks.
+const ProblemButtons = ({
+  item,
+  attention,
+  client,
+  stop,
+}: {
+  item: Finding;
+  attention: Attention;
+  client: Api;
+  stop: AgentStop;
+}): ReactNode => {
+  const fix = attentionFix(item, attention.reads);
+  const target = targetOf(item);
+  const open = target !== null && <OpenButton target={target} />;
+  return (
+    <Group gap="xs" align="flex-start" className="problem-actions">
+      {WORK_PROBLEMS.has(item.code) ? (
+        <ProblemWork
+          name={String(item.params['task'])}
+          job={typeof item.params['job'] === 'string' ? item.params['job'] : null}
+          client={client}
+          stop={stop}
+          fallback={open}
+        />
+      ) : (
+        open
+      )}
+      {isCheck(item) && fix?.kind !== 'guide' && (
+        <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
+      )}
+      <RowAction client={client} fix={fix} />
+      <MarkButtons marks={attention} item={item} />
+    </Group>
+  );
+};
 
 /**
  * The problems as cards: a box that picks each for a bulk action, icon, short title, readable message, any failure
@@ -164,17 +211,17 @@ export const Problems = ({
   items,
   attention,
   client,
+  stop,
   picked,
 }: {
   items: readonly Finding[];
   attention: Attention;
   client: Api;
+  stop: AgentStop;
   picked?: Picked;
 }): ReactNode => (
   <ul className="problem-cards">
     {items.map((item, index) => {
-      const fix = attentionFix(item, attention.reads);
-      const target = targetOf(item);
       const key = attention.keyOf(item);
       const { title, detail } = problemText(item);
       // Keyed by the entry, so an open Details stays with its card when a refresh reorders them or changes their text;
@@ -192,14 +239,7 @@ export const Problems = ({
               {detail}
             </Text>
             <ItemReason item={item} />
-            <Group gap="xs" align="flex-start" className="problem-actions">
-              {target !== null && <OpenButton target={target} />}
-              {isCheck(item) && fix?.kind !== 'guide' && (
-                <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
-              )}
-              <RowAction client={client} fix={fix} />
-              <MarkButtons marks={attention} item={item} />
-            </Group>
+            <ProblemButtons item={item} attention={attention} client={client} stop={stop} />
           </Stack>
         </li>
       );
@@ -230,8 +270,8 @@ export const useAttentionAnswers = (
 });
 
 // Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
-const problemOf = <T,>(answered: Answered<T>): string | null =>
-  failureOf(answered) ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
+const problemOf = (answered: Answered<unknown>, failure: string | null): string | null =>
+  failure ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
 
 // The data of each answer that arrived without a refusal.
 const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionReads => {
@@ -256,11 +296,13 @@ const readsOf = (answers: AttentionAnswers, usageShows: UsageShows): AttentionRe
 // Reads that failed for one cause say it once, with its refusal; Try again asks each failed read again.
 const failuresOf = (
   asked: readonly Asked<unknown>[],
+  failureIn: ReturnType<typeof useFailureOf>,
 ): Map<string, { refusal: Refusal | null; asks: (() => void)[] }> => {
   const failures = new Map<string, { refusal: Refusal | null; asks: (() => void)[] }>();
   for (const { answered, again } of asked) {
-    const failure = problemOf(answered);
-    const asks = failureOf(answered) === null ? [] : [again];
+    const own = failureIn(answered);
+    const failure = problemOf(answered, own);
+    const asks = own === null ? [] : [again];
     if (failure !== null)
       failures.set(failure, { refusal: refusalOf(answered), asks: [...(failures.get(failure)?.asks ?? []), ...asks] });
   }
@@ -350,13 +392,12 @@ export const useAttention = (client: Api, lists: boolean): Attention => {
 export const useAttentionCount = (client: Api): number => {
   const { layout } = useAttention(client, false);
   const { gates } = useInboxJournal(client);
-  const problems = layout.problems.filter((item) => !isWayProblem(item)).length;
-  return layout.groups.reduce((sum, { rows }) => sum + rows.length, problems) + gates.length;
+  return layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + gates.length;
 };
 
 /** Why a read failed, each cause once, with Try again. */
 export const AttentionFailures = ({ asked }: { asked: readonly Asked<unknown>[] }): ReactNode =>
-  [...failuresOf(asked)].map(([message, { refusal, asks }]) => (
+  [...failuresOf(asked, useFailureOf())].map(([message, { refusal, asks }]) => (
     <Failed
       key={message}
       message={message}

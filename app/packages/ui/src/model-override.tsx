@@ -2,7 +2,7 @@ import { Button, Group, Popover, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { dataOf, Failed, failureOf, received, refusalText, useAnswer } from './load.tsx';
+import { dataOf, Failed, received, refusalText, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { Refused, useRequest } from './request.ts';
 import type { components } from './openapi.d.ts';
@@ -35,7 +35,7 @@ export const useModelOverrides = (client: Api): OverridesRead => {
   // A failed refetch keeps the last read, so a form with unsent picks stays mounted.
   const last = useRef<Overrides | null>(null);
   last.current = dataOf(answered) ?? last.current;
-  return { overrides: last.current, failure: failureOf(answered) };
+  return { overrides: last.current, failure: useFailureOf()(answered) };
 };
 
 // The stored override of issue, ignoring case as the watcher matches it; null while the overrides are not read.
@@ -478,7 +478,8 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
     client.GET('/api/model-choices', { params: { query: { issue } } }),
   );
   const data = dataOf(listed.answered);
-  const choices = data?.choices ?? failureOf(listed.answered);
+  const failure = useFailureOf()(listed.answered);
+  const choices = data?.choices ?? failure;
   const grades = data?.grades ?? gradesOf(read.overrides?.grades, issue);
   const at = override?.at ?? 'none';
   const [picked, setPicked] = useState<Record<string, Draft>>({});
