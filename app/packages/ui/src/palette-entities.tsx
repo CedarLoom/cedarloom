@@ -18,6 +18,7 @@ import { type Links, ownerOf, shortRepoOf, useLinks } from './github-page.ts';
 import { type InboxPick, inboxRows } from './inbox-rows.ts';
 import { keyOf, layerOf } from './guard-pane.tsx';
 import { dataOf, useAnswer } from './load.tsx';
+import { jobKind } from './starts.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
 import { attentionFix } from './row-actions.ts';
@@ -62,7 +63,8 @@ const taskEntries = (tasks: TaskNames['tasks'], jobs: Jobs, links: Links): Palet
 
 // Each running job by its title, found by its id, repository and status too; it opens its pull request or issue.
 const jobEntries = (jobs: Jobs, links: Links): PaletteCommand[] =>
-  jobs.flatMap(({ job, repo, numbers, titles, status }) => {
+  jobs.flatMap((running) => {
+    const { job, repo, numbers, titles, status } = running;
     const [number] = numbers;
     if (number === undefined) return [];
     return [
@@ -73,7 +75,7 @@ const jobEntries = (jobs: Jobs, links: Links): PaletteCommand[] =>
         kind: 'item' as const,
         keywords: `${job} ${status}`,
         icon: <Workflow size={16} aria-hidden />,
-        href: links.page(repo, number) ?? undefined,
+        href: links.page(repo, number, jobKind(running, 0)) ?? undefined,
       },
     ];
   });

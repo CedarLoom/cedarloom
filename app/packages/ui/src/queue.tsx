@@ -31,7 +31,7 @@ import {
 } from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
 import { type StartText, useStartText } from './start-text.ts';
-import { isOutside, isTicket, ItemLink, itemOf, workText } from './starts.tsx';
+import { isOutside, ItemLink, itemOf, startKind, workText } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
 import { SaidLine } from './said.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
@@ -46,11 +46,11 @@ const isSort = (column: (typeof COLUMNS)[number]): column is QueueColumn => colu
 
 const refOf = (row: QueueRow): string => row.issue ?? itemOf(row);
 
-// An issue as `#n`; an outside tracker's by its own reference, which has no page here.
+// An issue as `#n`; an outside tracker's by its own reference.
 const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
-  if (isOutside(row)) return row.issue;
+  if (row.issue !== null && isOutside(row)) return <ItemLink item={row.issue} kind="issue" />;
   return row.number === null ? null : (
-    <ItemLink item={itemOf(row)} kind={isTicket(row) ? 'issue' : 'item'}>{`#${String(row.number)}`}</ItemLink>
+    <ItemLink item={itemOf(row)} kind={startKind(row)}>{`#${String(row.number)}`}</ItemLink>
   );
 };
 
@@ -185,7 +185,7 @@ const TicketPane = ({
     {/* The focus goes there, so Escape closes it. */}
     <div tabIndex={-1} ref={focusedInPlace}>
       <Stack gap="sm">
-        <ItemLink item={refOf(row)} />
+        <ItemLink item={refOf(row)} kind={startKind(row)} />
         <Facts row={row} starts={starts} />
         <Links row={row} />
         {row.ticket && model}

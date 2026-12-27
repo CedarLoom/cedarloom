@@ -110,7 +110,8 @@ const titleOf = ({ title, repo, issue, pr }: Task): string => title ?? itemOf({ 
 
 const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
   const number = pr ?? issue;
-  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} />;
+  const kind = pr === null ? 'issue' : 'pullRequest';
+  return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} kindAt={() => kind} />;
 };
 
 // The tasks that ended, newest first; a row opens its task in the side column.

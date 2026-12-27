@@ -2,8 +2,7 @@ import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './f
 import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { orderedStarts } from './queue-table.ts';
-import { isTicket } from './starts.tsx';
-import { isOutside, itemOf } from './starts.tsx';
+import { isOutside, isTicket, itemOf, startKind } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
 
@@ -183,13 +182,9 @@ const nextStartOf = (
   if (start === undefined) return null;
   const { repo, number, issue, title } = start;
   // An outside tracker's issue is not the repository's number.
-  return {
-    repo,
-    number,
-    issue,
-    title,
-    url: isOutside(start) ? null : links.page(repo, number, isTicket(start) ? 'issue' : 'item'),
-  };
+  const url =
+    issue !== null && isOutside(start) ? links.reference(issue, 'issue') : links.page(repo, number, startKind(start));
+  return { repo, number, issue, title, url };
 };
 
 const EMPTY_CAP = { tokens: null, capTask: null, jobLabel: null, capped: false, running: null };

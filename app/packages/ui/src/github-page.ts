@@ -23,6 +23,8 @@ export type Pages = components['schemas']['WatchedRepos']['pages'];
 export type ItemKind = 'issue' | 'pullRequest' | 'item';
 
 const REFERENCE = /^([\w.-]+(?:\/[\w.-]+){1,2})(?:#(\d+))?$/;
+// An outside tracker's issue, as Jira's PROJ-12.
+const KEYED = /^([\w-]+)-(\d+)$/;
 
 /** The addresses of `pages`; null where none is known, never a guess at a host. */
 export const linksOf = (pages: Pages) => {
@@ -33,8 +35,10 @@ export const linksOf = (pages: Pages) => {
   return {
     /** A repository's page, or that of its issue or pull request. */
     page,
-    /** The page of a reference `owner/repo` or `owner/repo#12`. */
+    /** The page of a reference `owner/repo`, `owner/repo#12` or, in an outside tracker, `KEY-12`. */
     reference: (reference: string, kind?: ItemKind): string | null => {
+      const [, key, id] = KEYED.exec(reference) ?? [];
+      if (key !== undefined) return page(key, Number(id), 'issue');
       const [, repo, number] = REFERENCE.exec(reference) ?? [];
       return repo === undefined ? null : page(repo, number === undefined ? null : Number(number), kind);
     },

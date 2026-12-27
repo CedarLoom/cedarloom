@@ -1,8 +1,7 @@
 import type { Links } from './github-page.ts';
-import { isTicket } from './starts.tsx';
 import { type MishapRow, mishapRanking } from './kaizen-measures.ts';
 import type { components } from './openapi.d.ts';
-import { itemOf, type Start } from './starts.tsx';
+import { itemOf, type Start, startKind } from './starts.tsx';
 
 type MishapCauses = components['schemas']['MishapLog']['causes'];
 type ImprovementCause = components['schemas']['Improvements']['causes'][number];
@@ -171,7 +170,7 @@ const matchedHeldStarts = (
     .map((start) => ({
       start,
       item: itemOf(start),
-      url: links.page(start.repo, start.number, isTicket(start) ? 'issue' : 'item'),
+      url: links.page(start.repo, start.number, startKind(start)),
     }));
 
 const heldGithubUrl = (

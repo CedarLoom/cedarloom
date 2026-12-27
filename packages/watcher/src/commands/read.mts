@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
 import { actionCounts } from '@cedarloom/guard/action-log';
-import { links } from '@cedarloom/providers/registry';
+import { jiraSite, links } from '@cedarloom/providers/registry';
 import { type Level, LEVELS, logLines, readLog } from '@cedarloom/shared/log';
 import { CAPS as DEFAULT_CAPS, type Metric, onOf } from '@cedarloom/shared/metrics';
 import { readMachine } from '../capacity.mts';
@@ -173,13 +173,14 @@ const repositoryPages = (name: string, repo: string): Pages => {
     rules: page(() => forge.webUrl(repo, { kind: 'rules' })),
   };
 };
-// An outside tracker's issue page: a forge's own, or Jira's under JIRA_URL, which its API gateway serves none under. Linear's
-// names its workspace, which no setting holds.
+// The issue page of a tracker, by its key or path: a forge's own, or Jira's. Linear's names its workspace, which no setting holds.
 const trackerIssue = (provider: string, key: string) => {
-  if (provider === 'linear') return null;
-  if (provider !== 'jira') return repositoryPages(provider, key).issue;
-  const site = (process.env['JIRA_URL'] ?? '').replace(/\/+$/, '');
-  return site === '' || site.includes('api.atlassian.com') ? null : `${site}/browse/${key}-{number}`;
+  try {
+    if (provider === 'linear') return null;
+    if (provider !== 'jira') return repositoryPages(provider, key).issue;
+    const site = jiraSite();
+    return site === null ? null : `${site}/browse/${key}-{number}`;
+  } catch { return null; }
 };
 
 // The web pages of each repository of the JSON list input, of each watch entry and of each tracker of providers.issueMap, by name,
@@ -194,11 +195,14 @@ export function pages(input: string): Record<string, Pages> {
   for (const repo of all) {
     try {
       const names = namesOf(repo), own = repositoryPages(names.repository, repo);
-      // Issues another provider keeps are not the repository's: their tracker's entry names them.
-      found[repo] = names.issues === names.repository ? own : { ...own, issue: null, item: null };
+      // Where another provider keeps the issues, a bare number names neither an issue nor a pull request.
+      found[repo] = names.issues === names.repository ? own : { ...own, issue: trackerIssue(names.issues, repo), item: null };
     } catch { /* a repository the config refuses has no pages */ }
   }
+  // A watched repository keeps its own pages, also where providers.issueMap holds its name as a key.
+  const own = new Set(all.map((repo) => repo.toLowerCase()));
   for (const [key, { issues }] of Object.entries(issueMap)) {
+    if (own.has(key.toLowerCase())) continue;
     const issue = trackerIssue(issues, key);
     found[key] = { repository: null, issue, pullRequest: null, item: issue, commit: null, rules: null };
   }

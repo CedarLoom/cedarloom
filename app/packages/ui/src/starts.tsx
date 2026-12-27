@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type ItemKind, useLinks } from './github-page.ts';
-import { PageLink } from './page-link.tsx';
-
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { PageLink } from './page-link.tsx';
 
 /** A start of the watcher's start order. */
 export type Start = components['schemas']['StartQueue']['starts'][number];
@@ -23,11 +22,26 @@ export const itemOf = ({ repo, number }: { repo: string; number: number | null }
 /** Whether a start is a ticket, which a person orders and only a project with new work starts. */
 export const isTicket = ({ source }: Pick<Start, 'source'>): boolean => source === 'queue' || source === 'label';
 
+/** What a start's number names. */
+export const startKind = (start: Pick<Start, 'source'>): ItemKind => {
+  if (isTicket(start)) return 'issue';
+  return start.source === 'follow-up' ? 'pullRequest' : 'item';
+};
+
+/** What the number at `index` of a running job names: its issue goes before its pull request, and a follow-up has the latter alone. */
+export const jobKind = (
+  { kind, numbers }: Pick<components['schemas']['WatcherOverview']['inProgress'][number], 'kind' | 'numbers'>,
+  index: number,
+): ItemKind => {
+  if (numbers.length > 1) return index === 0 ? 'issue' : 'pullRequest';
+  return kind === 'follow-up' ? 'pullRequest' : 'item';
+};
+
 /** Whether a start is an outside tracker's: its issue reference is not the repository and number it works in. */
 export const isOutside = (start: { repo: string; number: number | null; issue: string | null }): boolean =>
   start.issue !== null && start.issue.toLowerCase() !== itemOf(start).toLowerCase();
 
-/** A reference `owner/repo#12` or a repository as a link to its page on its host, its text `children` or itself; other text as itself. */
+/** A reference `owner/repo#12` or `KEY-12`, or a repository, as a link to its page on its host, its text `children` or itself; other text as itself. */
 export const ItemLink = ({
   item,
   kind,
@@ -42,7 +56,7 @@ export const ItemLink = ({
 export const START_COLUMNS = ['position', 'what', 'title', 'class', 'source', 'priority', 'note'] as const;
 export const startCells = (start: Start, index: number): ReactNode[] => [
   String(index + 1),
-  <ItemLink item={itemOf(start)} kind={isTicket(start) ? 'issue' : 'item'} />,
+  <ItemLink item={itemOf(start)} kind={startKind(start)} />,
   start.title,
   workText(start.class),
   workText(start.source),

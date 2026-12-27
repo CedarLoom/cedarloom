@@ -73,6 +73,12 @@ export const links = (name: string): RepositoryLinks => {
   if (!found) throw new Error(`repository: ${name} has no links`);
   return found();
 };
+// The address of the Jira site JIRA_URL names; null without the variable, or where it names Atlassian's gateway, which serves no page.
+export const jiraSite = (): string | null => {
+  if (!process.env['JIRA_URL']) return null;
+  const { base, gateway } = jira().config();
+  return gateway ? null : new URL(base).href.replace(/\/+$/, '');
+};
 // The CLI program of a repository or issue provider by its name, undefined where it is in no absolute folder of PATH.
 export const hostProgram = (capability: Hosted, name: string): string | undefined => {
   status(capability, name);

@@ -5,7 +5,6 @@ import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './b
 import { BOARD_COLUMNS, BoardMatrix } from './board-matrix.tsx';
 import { useBoardReads } from './board-read.ts';
 import { WithFindings } from './findings.tsx';
-
 import { InNote } from './frame.tsx';
 import { ListingSkeleton } from './listing.tsx';
 import { type Answered, dataOf, FailedAnswer, Shown } from './load.tsx';

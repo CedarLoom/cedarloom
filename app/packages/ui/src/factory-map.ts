@@ -1,8 +1,7 @@
 import { type Links, shortRepoOf } from './github-page.ts';
-import { isTicket } from './starts.tsx';
 import type { components } from './openapi.d.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
-import { itemOf } from './starts.tsx';
+import { itemOf, jobKind, startKind } from './starts.tsx';
 import { type Task, taskKey } from './task-measures.ts';
 import { recentDone } from './work-board.ts';
 
@@ -243,7 +242,7 @@ const collectWorking = (overview: Watched, collector: Collector): void => {
         agent: null,
         ageMs,
         detail: null,
-        url: collector.links.page(job.repo, number),
+        url: collector.links.page(job.repo, number, jobKind(job, index)),
       });
     }
   }
@@ -287,7 +286,7 @@ const collectQueued = (overview: Watched, queue: Queued | null, collector: Colle
         agent: null,
         ageMs: null,
         detail: start.held,
-        url: collector.links.page(start.repo, start.number, isTicket(start) ? 'issue' : 'item'),
+        url: collector.links.page(start.repo, start.number, startKind(start)),
       });
     }
   }

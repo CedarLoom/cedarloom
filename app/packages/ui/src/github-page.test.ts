@@ -15,7 +15,16 @@ describe('project links', () => {
         commit: `${GITLAB}/-/commit/{sha}`,
         rules: `${GITLAB}/-/settings/repository`,
       },
+      PROJ: {
+        repository: null,
+        issue: 'https://jira.example.com/browse/PROJ-{number}',
+        pullRequest: null,
+        item: 'https://jira.example.com/browse/PROJ-{number}',
+        commit: null,
+        rules: null,
+      },
     });
+    expect(links.reference('PROJ-5', 'issue')).toBe('https://jira.example.com/browse/PROJ-5');
     expect(links.page('acme/tools', null)).toBe('https://git.example.com/acme/tools');
     expect(links.page('Acme/Tools', 12, 'issue')).toBe('https://git.example.com/acme/tools/-/issues/12');
     expect(links.page('acme/tools', 12, 'pullRequest')).toBe('https://git.example.com/acme/tools/-/merge_requests/12');
@@ -38,6 +47,7 @@ describe('project links', () => {
     const links = linksOf(githubPages('acme/site'));
     expect(links.page('other/repo', 1)).toBeNull();
     expect(links.reference('not-a-repo')).toBeNull();
+    expect(links.reference('PROJ-5')).toBeNull();
     expect(links.owner('other')).toBeNull();
     expect(links.blocker('other/repo', '#1')).toBeNull();
   });
