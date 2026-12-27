@@ -190,6 +190,8 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         q.set('created_by', parsed.author);
       }
       let items = getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, needLocal ? undefined : limit);
+      // Both hosts drop a label they do not know from the query and list every issue.
+      if (label !== undefined) items = items.filter((i) => i.labels?.some((l) => l.name.toLowerCase() === label.toLowerCase()));
       if (needLocal && parsed?.text) {
         const needle = parsed.text.toLowerCase();
         items = items.filter((i) =>

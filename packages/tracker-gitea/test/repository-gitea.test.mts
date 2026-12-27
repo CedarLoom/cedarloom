@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Page, RepositoryProvider } from '@cedarloom/contracts/tracker';
+import { trusts, writers } from '@cedarloom/shared/precheck';
 import { coversTag } from '../src/repository-rules.mts';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../src/repository.mts';
 // A branch without rules, as branchRules reads it.
@@ -220,12 +221,12 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['commitVerifications', ['acme/app', 12], ['false', 'true']],
     ['requestedReviewers', ['acme/app', 12], { users: ['bob'], teams: ['core'] }],
     ['reviewersAt', ['acme/app', 12, SHA], ['bob']],
-    ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', editors: [], state: 'APPROVED' }]],
+    ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'COLLABORATOR', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', editors: [], state: 'APPROVED' }]],
     ['reviewComments', ['acme/app', 12, false], [
-      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', editors: [], thread: '201', bot: false, path: 'src/app.ts', line: 10, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
-      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', editors: [{ author: null, association: 'NONE' }], thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+      { author: 'bob', association: 'COLLABORATOR', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', editors: [], thread: '201', bot: false, path: 'src/app.ts', line: 10, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
+      { author: 'alice', association: 'COLLABORATOR', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', editors: [{ author: null, association: 'NONE' }], thread: '202', bot: false, path: 'src/old.ts', line: 4, commit: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222' },
     ]],
-    ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'NONE', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900', editors: [] }]],
+    ['pullRequestComments', ['acme/app', 12, false], [{ author: 'developer_joe', association: 'COLLABORATOR', body: 'Reproduced on main.', at: '2026-06-05T12:00:00Z', url: 'https://code.example.org/octocat/Hello-World/issues/42#issuecomment-900', editors: [] }]],
     ['pullRequestLabelEvents', ['acme/app', 12, false], [{ event: 'labeled', label: 'cl:ready', at: '2026-06-05T09:00:00Z', by: 'octocat' }, { event: 'unlabeled', label: 'kind/bug', at: '2026-06-05T10:00:00Z', by: 'octocat' }]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],
@@ -431,6 +432,33 @@ test('gitea review editors: a review whose timeline entry changed, or that has n
   assert.deepEqual(on.reviews('acme/app', 12, false).map((r) => r.editors), [[], unknown, unknown, []]);
 });
 
+test('gitea and forgejo trust: a change request, a comment and a review comment count from an account with write access alone', () => {
+  const json = (body: unknown): Reply => ({ status: 200, headers: {}, body: JSON.stringify(body) });
+  const by = (...logins: string[]) => logins.map((login, i) => ({ id: i + 1, user: { login }, body: 'Please change this', state: 'REQUEST_CHANGES', commit_id: SHA, submitted_at: '2026-12-15T10:00:00Z', created_at: '2026-12-15T10:00:00Z', updated_at: '2026-12-15T10:00:00Z', html_url: 'u' }));
+  // alice may write, mallory only read, ghost is gone, and the host refuses to tell of hidden.
+  const authors = ['alice', 'mallory', 'ghost', 'hidden'];
+  for (const flavor of ['gitea', 'forgejo']) {
+    const { on } = makeProvider({
+      'GET /repos/acme/app/collaborators/mallory/permission': json({ permission: 'read' }),
+      'GET /repos/acme/app/collaborators/ghost/permission': 'not-found',
+      'GET /repos/acme/app/collaborators/hidden/permission': { status: 403, headers: {}, body: '{}' },
+      'GET /repos/acme/app/pulls/12/reviews': json(by(...authors)),
+      ...Object.fromEntries(authors.map((login, i) => [`GET /repos/acme/app/pulls/12/reviews/${i + 1}/comments`, json(by(login))])),
+      'GET /repos/acme/app/issues/12/comments': json(by(...authors)),
+    }, flavor);
+    const counts = trusts({}, writers((login) => on.permission('acme/app', login)));
+    for (const op of ['reviews', 'pullRequestComments', 'reviewComments'] as const) assert.deepEqual(on[op]('acme/app', 12, false).filter(counts).map((p) => p.author), ['alice'], `${flavor} ${op}`);
+  }
+});
+
+test('gitea and forgejo owner: a refused organization read is a user, a failed one throws', () => {
+  for (const flavor of ['gitea', 'forgejo']) {
+    const account = (status: number) => makeProvider({ 'GET /repos/acme/app': { status: 200, headers: {}, body: '{"full_name":"acme/app","owner":{"id":10,"login":"acme"}}' }, 'GET /orgs/acme': { status, headers: {}, body: '{}' } }, flavor).on.ownerAccount('acme/app').type;
+    assert.equal(account(403), 'User');
+    assert.throws(() => account(500), /HTTP 500/);
+  }
+});
+
 test('gitea edge cases: owner permission, @me author filter, stale change requests, empty repo 409, slash branches, and unsafe closingIssues', () => {
   const pr = JSON.parse(load('repo-pr').body);
   const { on, calls } = makeProvider({
@@ -469,20 +497,36 @@ test('gitea edge cases: owner permission, @me author filter, stale change reques
 test('gitea and forgejo trigger events: a conflict by mergeable_state, else by a rested mergeable false; Forgejo runs by their own fields', () => {
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   const json = (body: unknown): Reply => ({ status: 200, headers: {}, body: JSON.stringify(body) });
-  const pull = (number: number, fields: object) => ({ number, title: 't', html_url: 'u', mergeable: false, head: { sha: `h${number}` }, base: { ref: 'main', sha: 'b1' }, updated_at: ago(60), ...fields });
+  const pull = (number: number, fields: object) => ({ number, title: 't', html_url: 'u', mergeable: false, head: { sha: `h${number}` }, base: { ref: 'main', sha: 'b1' }, state: 'open', updated_at: ago(60), ...fields });
   const keys = (p: RepositoryProvider, event: 'pr.conflicted' | 'workflow.completed', filter = {}) => p.triggerEvents('acme/app', event, filter, '2026-01-01T00:00:00Z').map((m) => m.key);
   // 1 rested, 2 a draft, 3 just pushed, 4 untouched for 8 days, 5 mergeable, 6 on a base that just moved.
   const pulls = [pull(1, {}), pull(2, { draft: true }), pull(3, { updated_at: ago(1) }), pull(4, { updated_at: ago(8 * 1440) }), pull(5, { mergeable: true }), pull(6, { base: { ref: 'dev', sha: 'd1' } })];
-  const conflicted = (flavor: string, states: Record<number, string> = {}) => keys(makeProvider({
+  const host = (flavor: string, states: Record<number, string> = {}) => makeProvider({
+    'GET /repos/acme/app/branches/main': 'not-found',
     'GET /repos/acme/app/pulls': json(pulls),
-    ...Object.fromEntries(pulls.map((p) => [`GET /repos/acme/app/pulls/${p.number}`, json({ ...p, mergeable_state: states[p.number] })])),
+    ...Object.fromEntries(pulls.flatMap((p) => [
+      [`GET /repos/acme/app/pulls/${p.number}`, json({ ...p, mergeable_state: states[p.number] })],
+      [`GET /repos/acme/app/pulls/${p.number}/reviews`, json([])], [`GET /repos/acme/app/commits/h${p.number}/statuses`, json([])],
+    ])),
     'GET /repos/acme/app/git/commits/b1': json({ commit: { committer: { date: ago(60) } } }),
     'GET /repos/acme/app/git/commits/d1': json({ commit: { committer: { date: ago(1) } } }),
-  }, flavor).on, 'pr.conflicted');
+  }, flavor).on;
+  const conflicted = (flavor: string, states: Record<number, string> = {}) => keys(host(flavor, states), 'pr.conflicted');
 
   assert.deepEqual(conflicted('gitea'), ['pr:1:h1']);
   assert.deepEqual(conflicted('gitea', { 1: 'unknown', 2: 'dirty', 3: 'blocked', 4: 'unknown', 6: 'dirty' }), ['pr:6:h6']);
   assert.deepEqual(conflicted('forgejo'), ['pr:1:h1', 'pr:4:h4']);
+
+  // The list and the single read tell the same: a conflict, or that it is not known yet.
+  const states = (on: RepositoryProvider) => {
+    const listed = on.openPullRequests([{ repo: 'acme/app', list: 10 }])[0]!.prs!;
+    assert.deepEqual(pulls.map((p) => on.pullRequest('acme/app', p.number).mergeStateStatus), listed.map((p) => p.mergeStateStatus));
+    return listed.map((p) => `${p.mergeable} ${p.mergeStateStatus}`);
+  };
+  const real = 'CONFLICTING DIRTY', open = 'UNKNOWN UNKNOWN', draft = 'UNKNOWN DRAFT', clean = 'MERGEABLE CLEAN';
+  assert.deepEqual(states(host('gitea')), [real, draft, open, open, clean, open]);
+  assert.deepEqual(states(host('gitea', { 1: 'unknown', 2: 'dirty', 3: 'blocked', 4: 'unknown', 6: 'dirty' })), [open, draft, open, open, clean, real]);
+  assert.deepEqual(states(host('forgejo')), [real, draft, open, real, clean, open]);
 
   const run = (id: number, fields: object) => ({ id, workflow_id: 'ci.yml', status: 'failure', prettyref: 'main', updated: '2026-12-12T00:00:00Z', stopped: '2026-12-12T00:00:00Z', index_in_repo: id, html_url: 'r', is_fork_pull_request: false, ...fields });
   const payload = (ref: string) => JSON.stringify({ pull_request: { head: { ref } } });
