@@ -1,7 +1,7 @@
 import { ChoiceRisk, FlowShow, type JsonValue } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { type FlowStep, transitionsOf } from './flow-step.ts';
+import { type FlowStep, freeOutcomes, stepField, transitionsOf } from './flow-step.ts';
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -160,21 +160,33 @@ export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, copyName
   };
 };
 
-/** Creates a minimal valid new draft with `expect: 'none'`. */
-export const newDraft = (scope: FlowScope, name: string, id = 'custom-flow'): FlowDraft => ({
-  template: {
-    schemaVersion: 1,
-    id,
-    name,
-    description: '',
-    entry: 'start',
-    steps: [{ id: 'start', kind: 'end', writeAccess: 'read-only', outcome: 'done' }],
-  },
-  scope,
-  expect: 'none',
-  readOnly: false,
-  dirty: true,
-});
+/** A new draft with `expect: 'none'` that is valid as it is: a work step, then the end, under an id `taken` does not have. */
+export const newDraft = (
+  scope: FlowScope,
+  name: string,
+  description: string,
+  taken: readonly string[] = [],
+): FlowDraft => {
+  let id = 'custom-flow';
+  for (let n = 2; taken.includes(id); n += 1) id = `custom-flow-${String(n)}`;
+  return {
+    template: {
+      schemaVersion: 1,
+      id,
+      name,
+      description,
+      entry: 'work',
+      steps: [
+        { id: 'work', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    },
+    scope,
+    expect: 'none',
+    readOnly: false,
+    dirty: true,
+  };
+};
 
 const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep => {
   const raw = step['transitions'];
@@ -278,6 +290,7 @@ export const patchItem = (
 // The fields a step of each kind starts with; a fanOut step's targets wait for the user's agent and model.
 const KIND_DEFAULTS: Record<string, () => Record<string, unknown>> = {
   skill: () => ({ skill: 'workflow' }),
+  gate: () => ({ gateKind: 'owner' }),
   end: () => ({ outcome: 'done' }),
   parallel: () => ({ branches: [branchOf('branch-1'), branchOf('branch-2')] }),
   fanOut: () => ({ targets: [{}, {}] }),
@@ -365,6 +378,57 @@ export const addStep = (template: FlowTemplate, id: string, kind: string, stage?
     pruneKindFields({ id, kind, writeAccess: 'read-only', ...(stage !== undefined && { stage }) }, kind),
   ],
 });
+
+// The step a new one goes after: the picked one, else the last one before an end on the way from the entry.
+const anchorOf = (template: FlowTemplate, picked: string | undefined): FlowStep | undefined => {
+  const byId = new Map<string, FlowStep>(template.steps.map((s) => [s.id, s]));
+  const chosen = byId.get(picked ?? '');
+  if (chosen !== undefined && chosen.kind !== 'end') return chosen;
+  const seen = new Set<string>();
+  let last: FlowStep | undefined;
+  let at = byId.get(template.entry);
+  while (at !== undefined && at.kind !== 'end' && !seen.has(at.id)) {
+    seen.add(at.id);
+    last = at;
+    const to = Object.fromEntries(transitionsOf(at));
+    at = byId.get(to['ok'] ?? to['approved'] ?? '');
+  }
+  return last;
+};
+
+const passOf = (kind: string): 'ok' | 'approved' => (kind === 'gate' ? 'approved' : 'ok');
+
+// Leads a way of the step that is free and does not pass to the end step `id`: its way of failing first.
+const failInto = (template: FlowTemplate, from: FlowStep, id: string): FlowTemplate => {
+  const free = freeOutcomes(from).filter((outcome) => outcome !== 'ok' && outcome !== 'approved');
+  const failing = from.kind === 'gate' ? 'rejected' : 'fail';
+  const way = free.includes(failing) ? failing : free[0];
+  return way === undefined
+    ? template
+    : setTransition(updateStep(template, id, { outcome: 'failed' }), from.id, way, id);
+};
+
+/**
+ * Adds a step of `kind` connected after `picked`, in its stage: it takes over where that step went on. A new end step
+ * takes a free way of that step that does not pass, its failing first.
+ */
+export const insertStep = (
+  template: FlowTemplate,
+  id: string,
+  kind: string,
+  picked: string | undefined,
+): FlowTemplate => {
+  const anchor = anchorOf(template, picked);
+  if (anchor === undefined) return addStep(template, id, kind);
+  const added = addStep(template, id, kind, stepField(anchor, 'stage'));
+  const to = Object.fromEntries(transitionsOf(anchor));
+  if (kind === 'end') return failInto(added, anchor, id);
+  const pass = passOf(anchor.kind);
+  const next = to[pass] ?? to['ok'] ?? to['approved'] ?? template.steps.find((s) => s.kind === 'end')?.id;
+  const moved = [pass, ...['ok', 'approved'].filter((outcome) => next !== undefined && to[outcome] === next)];
+  const connected = moved.reduce((t, outcome) => setTransition(t, anchor.id, outcome, id), added);
+  return next === undefined ? connected : setTransition(connected, id, passOf(kind), next);
+};
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
   const raw = step['transitions'];
@@ -463,7 +527,8 @@ const toBodyTemplate = (template: object): Record<string, JsonValue> => {
   return out;
 };
 
-type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; step?: string };
+type ApiOutcome<T> =
+  { ok: true; data: T } | { ok: false; error: string; code?: string; step?: string; reason?: string };
 type FlowValidation = components['schemas']['FlowValidateResult'];
 
 /** Minimal POST surface needed by `validateFlow`, `previewFlow`, `saveFlow` and `deleteFlow`. */
@@ -479,6 +544,7 @@ const unwrap = <T>(
         error: refusalText(res.error),
         code: res.error.code,
         ...(typeof res.error.params['step'] === 'string' && { step: res.error.params['step'] }),
+        ...(typeof res.error.params['reason'] === 'string' && { reason: res.error.params['reason'] }),
       };
 
 const callFlow = async <T>(

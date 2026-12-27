@@ -74,6 +74,7 @@ export const MESSAGE_IDS = [
   'history.not-revertable',
   'journal.unreadable',
   'kaizen.running',
+  'login.missing',
   'node.version-unsupported',
   'project.clone-unknown',
   'rule-text.unknown',
@@ -169,6 +170,7 @@ export interface MessagePlaceholders {
   'history.not-revertable': 'target';
   'journal.unreadable': 'count';
   'kaizen.running': 'kind';
+  'login.missing': 'command';
   'node.version-unsupported': 'found' | 'required';
   'project.clone-unknown': 'clone';
   'rule-text.unknown': 'name';

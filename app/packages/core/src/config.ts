@@ -93,11 +93,11 @@ const FeatureStateSchema = z.strictObject({
 });
 
 /**
- * Each feature switch cedarloom knows, with its state, the path of the user config and the watched repository whose clone
- * the read ran in, whose owner, local and project configs `--scope` writes (null without one).
+ * Each feature switch cedarloom knows, with its state, the path of the user config (null without one) and the watched
+ * repository whose clone the read ran in, whose owner, local and project configs `--scope` writes (null without one).
  */
 export const FeatureStates = z.strictObject({
-  user: z.string(),
+  user: z.string().nullable(),
   repo: z.string().nullable(),
   features: z.record(FeatureName, FeatureStateSchema),
 });
@@ -105,17 +105,17 @@ export type FeatureStates = z.infer<typeof FeatureStates>;
 type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'on' | 'layer' | 'model' | 'scopes' | 'project' | 'offWins'>;
 
 /** A feature a view shows a notice for while it is off. */
-export const ShownFeature = z.enum(['bench']);
+export const ShownFeature = z.enum(['bench', 'kaizen']);
 export type ShownFeature = z.infer<typeof ShownFeature>;
 
 /**
  * The features of `cedarloom config show --json`, whose featureDetails gives each feature's config key,
  * value, default, the layer that set it, whether it calls a model, its allowed scopes, any project direction rule and its parts,
- * and the repository of the local layer.
+ * the repository of the local layer, and the user config's path only where the file exists.
  */
 export const ConfigFeatures = z
   .object({
-    files: z.object({ user: z.string() }),
+    files: z.object({ user: z.string().optional() }),
     featureDetails: z.record(
       FeatureName,
       z.object({
@@ -128,7 +128,7 @@ export const ConfigFeatures = z
     repo: z.string().nullable(),
   })
   .transform(({ files, featureDetails, repo }) => ({
-    user: files.user,
+    user: files.user ?? null,
     repo,
     features: Object.fromEntries(
       Object.entries(featureDetails).map(([name, { value, parts, ...state }]) => [

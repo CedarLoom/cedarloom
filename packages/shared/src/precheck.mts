@@ -3,7 +3,7 @@
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
 
-// Safe author identifier: a plain or dotted username (GitHub, GitLab, Gitea, Jira) or an email-shaped identifier (Linear, Jira Cloud, Azure DevOps).
+// Safe author identifier: a plain or dotted username (GitHub, GitLab, Gitea, Jira Data Center) or an email-shaped identifier (Linear, Azure DevOps).
 // Rejects empty strings, leading `-` or `.`, trailing `.`, consecutive dots (`..`), whitespace, slashes, backslashes, `?`, `#`, `%`, brackets, and non-ASCII or control/format characters.
 const USERNAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
 const EMAIL = /^[A-Za-z0-9_][A-Za-z0-9_+-]*(?:\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/;

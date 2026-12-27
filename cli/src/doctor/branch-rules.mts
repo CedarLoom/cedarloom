@@ -103,6 +103,23 @@ const TRACKER_RULES = {
   jira: 'Jira: not read whether only administrators delete work items: check the permission "Delete work items" of the project, where the plan allows a change',
   linear: "Linear: not read whether the agents' key is limited to their teams and without administrator rights: check it in Linear's API settings",
 };
+// A line per email in trustedAuthors of a config that takes issues from Jira Cloud, which names an account by its id alone, unless the id is
+// listed too. The email may stay for a tracker that names accounts by it, as Linear does.
+async function jiraEmails(configs: Resolved[]): Promise<Check[]> {
+  const authors = configs.filter((c) => [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)].includes('jira')).flatMap((c) => c.trustedAuthors);
+  const emails = [...new Set(authors.filter((a) => a.includes('@')).map((a) => a.toLowerCase()))];
+  if (!emails.length) return [];
+  const out = await started(process.execPath, [pluginScript('packages/tracker-jira/src/accounts.mts'), ...emails], { timeout: 120_000, killSignal: 'SIGKILL' });
+  let ids: Record<string, string | null> | null | undefined;
+  try { ids = JSON.parse(out.stdout); } catch { /* the failure below */ }
+  if (ids === null) return [];
+  return emails.flatMap((email): Check[] => {
+    const id = ids?.[email];
+    if (id && authors.some((a) => same(a, id))) return [];
+    const use = id ? `add its id ${id}` : `add its id, the last part of the address of the person's Jira profile (${ids ? 'Jira shows this login no account with that email' : `not read: ${out.stderr.trim().split('\n')[0] || 'no answer'}`})`;
+    return [{ id: `trusted-authors:${email}`, status: 'warn', text: escaped(`trustedAuthors names ${email}, but Jira Cloud names an account by its id, so this one does not count there: ${use}, and remove the email unless another tracker needs it`) }];
+  });
+}
 async function checks(resolved: Resolved): Promise<Check[]> {
   const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
   const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && modeOf(resolved.watch, r) !== 'off')].filter((r) => !r.startsWith('//')))];
@@ -120,11 +137,13 @@ async function checks(resolved: Resolved): Promise<Check[]> {
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
   // One line for all: merge is on, and the merge row asks at every risk, so each merge waits for the owner.
   const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && mergeWaits(config) ? [repo] : []));
+  const configs = [resolved, ...rest.flatMap(({ config }) => (config instanceof Error ? [] : [config]))];
   // The issue hosts whose own rule on deleting work items no read here shows.
-  const trackers = new Set([resolved, ...rest.map(({ config }) => config)].flatMap((c) => (c instanceof Error ? [] : [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)])));
+  const trackers = new Set(configs.flatMap((c) => [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)]));
   const deletion = Object.entries(TRACKER_RULES).filter(([name]) => trackers.has(name)).map(([name, text]): Check => ({ id: `issue-rules:${name}`, status: 'advice', text }));
   return [
     ...deletion,
+    ...await jiraEmails(configs),
     ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: mergeWaitsText(waiting) }] : []),
     ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
   ];

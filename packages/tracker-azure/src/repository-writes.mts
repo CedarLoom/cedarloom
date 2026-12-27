@@ -4,22 +4,45 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
+import { cutDescription, isCut, restOf } from './description.mts';
 import { azureLinks, originFromCwd } from './links.mts';
 import { API_VERSION, type AzureApi, type AzurePr, type AzureThread, enc, isSystemComment, NIL_GUID, targetOf, validateId, validateSha } from './repository-api.mts';
 import { teamMembersOf } from './repository-rules.mts';
 
+// How long a merge the host has queued is read again, and the wait between two reads.
+const MERGE_WAIT = 15_000;
+const MERGE_PAUSE = 500;
+const isQueued = (pr: AzurePr) => pr.status.toLowerCase() === 'active' && pr.mergeStatus?.toLowerCase() === 'queued';
+
 const THREAD_REF = /^azure:([^#]+)#([1-9]\d*):([1-9]\d*)$/;
 
 export const azureWrites = (api: AzureApi) => {
-  const { reqJson, getPr } = api;
+  const { reqJson, getPr, now } = api;
   const listProjectTeamMembers = teamMembersOf(api);
+
+  // A thread is closed from its start: the rest of a description asks for no answer, and an open one can block the merge.
+  const postRest = (repo: string, id: number, content: string) => {
+    reqJson('POST', `${targetOf(repo).gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, { body: { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: 4 } });
+  };
+  // Sets the description of pull request n, with the comment of its rest written, changed or removed to match.
+  const describe = (repo: string, n: number, body: string) => {
+    const id = validateId(n, 'pull request'), pr = getPr(repo, id), url = `${targetOf(repo).gitApi}/pullrequests/${id}`;
+    const { description, rest } = cutDescription(body);
+    const old = rest !== null || isCut(pr.description) ? restOf(pr, reqJson<{ value?: AzureThread[] }>('GET', `${url}/threads?api-version=${API_VERSION}`).value ?? []) : undefined;
+    const comment = old && `${url}/threads/${old.thread}/comments/${old.comment}?api-version=${API_VERSION}`;
+    if (rest !== null && comment) reqJson('PATCH', comment, { body: { content: rest } });
+    else if (rest !== null) postRest(repo, id, rest);
+    reqJson('PATCH', `${url}?api-version=${API_VERSION}`, { body: { description } });
+    if (rest === null && comment) reqJson('DELETE', comment);
+  };
 
   return {
     createPullRequest: (repo, head, base, title, body) => {
-      const t = targetOf(repo);
+      const t = targetOf(repo), { description, rest } = cutDescription(body);
       const created = reqJson<AzurePr>('POST', `${t.gitApi}/pullrequests?api-version=${API_VERSION}`, {
-        body: { sourceRefName: `refs/heads/${head}`, targetRefName: `refs/heads/${base}`, title, description: body },
+        body: { sourceRefName: `refs/heads/${head}`, targetRefName: `refs/heads/${base}`, title, description },
       });
+      if (rest !== null) postRest(repo, created.pullRequestId, rest);
       return azureLinks.webUrl(repo, { kind: 'pullRequest', number: created.pullRequestId });
     },
 
@@ -29,19 +52,14 @@ export const azureWrites = (api: AzureApi) => {
       const t = targetOf(repo), pr = `${t.gitApi}/pullrequests/${validateId(n, 'pull request')}`;
       uploadImages(bodyFile, files,
         (file) => uploadBelow(t.base, reqJson<{ url?: string }>('POST', `${pr}/attachments/${enc(`${randomUUID()}-${basename(file)}`)}?api-version=${API_VERSION}`, { headers: { 'Content-Type': 'application/octet-stream' }, body: readFileSync(file) }).url),
-        (body) => { reqJson('PATCH', `${pr}?api-version=${API_VERSION}`, { body: { description: body } }); });
+        (body) => describe(repo, n, body));
     },
     stackPullRequest: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
     pageReads: () => { throw new Error('the Azure DevOps provider reads no page data in one call'); },
     projectFacts: () => { throw new Error('the Azure DevOps provider reads no project facts'); },
     mergeStack: () => { throw new Error('Azure DevOps has no stacked pull requests'); },
 
-    editPullRequestBody: (repo, n, body) => {
-      const t = targetOf(repo);
-      reqJson('PATCH', `${t.gitApi}/pullrequests/${validateId(n, 'pull request')}?api-version=${API_VERSION}`, {
-        body: { description: body },
-      });
-    },
+    editPullRequestBody: describe,
 
     mergePullRequest: (repo, n, head) => {
       const t = targetOf(repo);
@@ -62,10 +80,12 @@ export const azureWrites = (api: AzureApi) => {
           completionOptions: { mergeStrategy: 'squash' },
         },
       });
-      const after = getPr(repo, id);
+      // Azure DevOps completes a pull request after its answer.
+      let after = getPr(repo, id);
+      for (const end = now() + MERGE_WAIT; isQueued(after) && now() < end; after = getPr(repo, id)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, MERGE_PAUSE);
       const afterHead = after.lastMergeSourceCommit?.commitId ?? '';
       if (after.status.toLowerCase() !== 'completed' || afterHead.toLowerCase() !== expected.toLowerCase()) {
-        throw new Error(`Pull request #${id} completion check failed: status=${after.status}, head=${afterHead}`);
+        throw new Error(`Pull request #${id} completion check failed: status=${after.status}, merge=${after.mergeStatus ?? 'unknown'}, head=${afterHead}`);
       }
     },
 

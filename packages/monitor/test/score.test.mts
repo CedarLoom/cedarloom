@@ -340,6 +340,21 @@ test('score many: several tasks give each its due jobs, and --unscored picks the
   assert.deepEqual(jobs(run('--unscored', '--since', '2026-01-01', '--repo', 'acme/other', '--dry-run')), []);
 });
 
+test('score many: a run grades every task by the tasks and config as it began, read once', () => {
+  const m = machine({ features: { judge: true }, models: { judge: [CLAUDE] }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'], { issue: 7 }), ended('job-b', ['s-clean'], { issue: 9, pr: 10 })]);
+  const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
+  // The first judge call empties the task records and turns the judge off.
+  writeFileSync(join(bin, 'claude'), `#!${process.execPath}
+const { writeFileSync } = require('node:fs');
+writeFileSync(${JSON.stringify(join(dirname(m.scores), 'watcher', 'tasks.jsonl'))}, '');
+writeFileSync(${JSON.stringify(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'))}, '{}');
+console.log(JSON.stringify({ type: 'result', result: '{"label":"concise","reason":"First."}' }));
+`, { mode: 0o755 });
+  const out = spawnSync(process.execPath, [SCORE, '--unscored', '--since', '2026-01-01', '--jsonl'], { env: { ...m.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(out.stdout.trim().split('\n').map((l) => JSON.parse(l)).map((t) => [t.task, t.rows?.map((r: { job: string }) => r.job)]), [['acme/app#7', ['job-a']], ['acme/app#9', ['job-b']]]);
+});
+
 test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their own transcripts, and a dry run names the jobs whose transcript cannot be read', () => {
   const on = (agent: string, sessions: string[] | 'unreadable') => ({ ...ended(`job-${agent}`, []), agent, sessions });
   const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run', 'verbosity'] } }, [on('codex', ['c-1']), on('antigravity', ['a-1']), on('opencode', ['o-1']), on('copilot', ['p-1']), { ...on('codex', 'unreadable'), job: 'job-none' }, { ...on('opencode', ['o-2']), job: 'job-gone' }]);

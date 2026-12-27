@@ -524,6 +524,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.changed',
   'ui.flows.edit.command-project',
   'ui.flows.edit.copy-name',
+  'ui.flows.edit.custom-description',
   'ui.flows.edit.custom-name',
   'ui.flows.edit.delete',
   'ui.flows.edit.delete-confirm',
@@ -631,14 +632,27 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.duplicate',
   'ui.flows.panel.go-to',
   'ui.flows.panel.settings',
+  'ui.flows.reason.id',
+  'ui.flows.reason.instruction',
+  'ui.flows.reason.length',
+  'ui.flows.reason.missing',
+  'ui.flows.reason.no-end',
+  'ui.flows.reason.no-outcome',
+  'ui.flows.reason.program',
+  'ui.flows.reason.script',
+  'ui.flows.reason.step',
+  'ui.flows.reason.unchecked',
+  'ui.flows.reason.unreachable',
   'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
   'ui.flows.risk',
   'ui.flows.risk.level',
   'ui.flows.running',
   'ui.flows.saved.all',
+  'ui.flows.saved.done',
   'ui.flows.saved.not',
   'ui.flows.saved.other',
+  'ui.flows.saved.waits',
   'ui.flows.saved.window',
   'ui.flows.skipped',
   'ui.flows.stage',
@@ -2006,6 +2020,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.changed': never;
   'ui.flows.edit.command-project': never;
   'ui.flows.edit.copy-name': 'name';
+  'ui.flows.edit.custom-description': never;
   'ui.flows.edit.custom-name': never;
   'ui.flows.edit.delete': never;
   'ui.flows.edit.delete-confirm': 'id' | 'scope';
@@ -2113,14 +2128,27 @@ export interface MessagePlaceholders {
   'ui.flows.panel.duplicate': never;
   'ui.flows.panel.go-to': 'id';
   'ui.flows.panel.settings': never;
+  'ui.flows.reason.id': never;
+  'ui.flows.reason.instruction': never;
+  'ui.flows.reason.length': 'max';
+  'ui.flows.reason.missing': never;
+  'ui.flows.reason.no-end': never;
+  'ui.flows.reason.no-outcome': never;
+  'ui.flows.reason.program': never;
+  'ui.flows.reason.script': never;
+  'ui.flows.reason.step': 'name';
+  'ui.flows.reason.unchecked': 'check';
+  'ui.flows.reason.unreachable': never;
   'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
   'ui.flows.risk': never;
   'ui.flows.risk.level': 'level';
   'ui.flows.running': 'count';
   'ui.flows.saved.all': never;
+  'ui.flows.saved.done': 'name';
   'ui.flows.saved.not': never;
   'ui.flows.saved.other': 'name';
+  'ui.flows.saved.waits': 'reason';
   'ui.flows.saved.window': never;
   'ui.flows.skipped': never;
   'ui.flows.stage': 'stage';

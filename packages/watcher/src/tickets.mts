@@ -7,12 +7,13 @@ import { parseArgs } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { ListedIssue } from '@cedarloom/contracts/tracker';
 import { escaped, printableJson } from '@cedarloom/shared/child';
+import { budget } from '@cedarloom/providers/registry';
 import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { ready } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
-import { labelsOf, logAt, message, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
+import { labelsOf, logAt, message, namesOf, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
 import { buildsOutside, priority, tier } from './ready.mts';
 import { LABEL_RUNS, openBlockers, takenIn } from './select/issue-reads.mts';
 import { lastTriage, thinStill } from './triage-open.mts';
@@ -34,22 +35,35 @@ function placed(home: string, i: ListedIssue, { taken, pulls, missing }: { taken
   return refine.length ? { state: 'refine', reasons: refine } : { state: 'unmarked', reasons: [`only the ready label is missing (${names.ready})`] };
 }
 
-// The open tickets of repo and of the outside trackers whose issues build there, the oldest first in each.
+// The repositories of a repo's tickets: its own and the outside trackers whose issues build there.
+const homesOf = (repo: string) => [repo, ...trackersOf(repo).map(([tracker]) => tracker)];
+// The open tickets of repo and of its outside trackers, the oldest first in each, each placed as it is called: that can read its blockers.
 // shortcut: the newest 1000 tickets and pull requests of each; page on once a repository keeps more open.
-export function openTickets(repo: string): Ticket[] {
+function openTickets(repo: string): (() => Ticket)[] {
   const triaged = lastTriage(repo)?.tickets ?? [];
-  const pulls = repositoryOf(repo).pullRequests(repo, { state: 'open', limit: 1000 });
-  const closing = pulls.map((p) => ({ n: p.number, issues: repositoryOf(repo).closingIssues(repo, p.number) }));
-  return [repo, ...trackersOf(repo).map(([tracker]) => tracker)].flatMap((home) => {
+  const pulls = repositoryOf(repo).pullRequests(repo, { state: 'open', limit: 1000, closes: true });
+  const closing = pulls.map((p) => ({ n: p.number, issues: p.closes ?? repositoryOf(repo).closingIssues(repo, p.number) }));
+  return homesOf(repo).flatMap((home) => {
     const taken = takenIn(home);
     const building = (n: number) => (sameRepo(home, repo) ? closing.filter((c) => c.issues.some((i) => i.number === n && sameRepo(i.repo, repo))).map((c) => c.n)
       : pulls.filter((p) => !p.isCrossRepository && buildsOutside(home, n, p.headRefName)).map((p) => p.number));
-    return trackerOf(home).list(home, { state: 'open', limit: 1000 }).sort((a, b) => a.number - b.number).map((i) => ({
+    return trackerOf(home).list(home, { state: 'open', limit: 1000 }).sort((a, b) => a.number - b.number).map((i) => () => ({
       repo: home, number: i.number, title: i.title, url: i.url, priority: priority(i.labels),
       ...placed(home, i, { taken: taken.has(i.number), pulls: building(i.number), missing: thinStill(triaged, home, i) }),
     }));
   });
 }
+
+// Makes the reads of repos that are on GitHub for four of them at once, before each repository's turn, which meets a failed read again.
+// shortcut: GitHub alone; the others read in their turns until their providers' calls go through one gate too.
+function readAhead(repos: string[]) {
+  const onGithub = (repo: string) => { try { return homesOf(repo).every((home) => Object.values(namesOf(home)).every((name) => name === 'github')); } catch { return false; } };
+  const asks = repos.filter(onGithub).map((repo) => ({ repo, reads: () => { for (const placing of openTickets(repo)) try { placing(); } catch { /* read next, or met again */ } } }));
+  // One repository alone has nothing to read beside.
+  if (asks.length > 1) try { budget.ahead.read(asks); } catch { budget.ahead.clear(); }
+}
+// The repositories read ahead before their turns come: few, so an answer is still fresh in its turn.
+const GROUP = 8;
 
 // Its place by priority, as in the start order (ready.mts tier).
 const tierOf = ({ priority: p }: Ticket) => tier({ labels: p === null ? [] : [{ name: p }] });
@@ -64,7 +78,7 @@ function main(argv: string[]) {
   // stdout holds the answer alone.
   logAt('info', (line) => console.error(line));
   const unread: string[] = [];
-  const all = repos.flatMap((repo) => { try { return openTickets(repo); } catch (e) { unread.push(`${repo}: tickets not read: ${message(e)}`); return []; } });
+  const all = repos.flatMap((repo, i) => { if (i % GROUP === 0) readAhead(repos.slice(i, i + GROUP)); try { return openTickets(repo).map((placing) => placing()); } catch (e) { unread.push(`${repo}: tickets not read: ${message(e)}`); return []; } });
   if (unread.length && unread.length === repos.length) throw new Error(unread.join('; '));
   for (const line of unread) console.error(escaped(`warning: ${line}`));
   if (unread.length) process.exitCode = 1;

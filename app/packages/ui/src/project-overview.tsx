@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { type Answered, dataOf, Failed, FailedAnswer, failureOf, Pending, type Renewed, useAnswer } from './load.tsx';
+import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { InProgress, pullCells, PullRequests } from './open-work.tsx';
 import type { components } from './openapi.d.ts';
@@ -78,10 +78,9 @@ export const ProjectOverview = ({
   return (
     <WithFindings findings={[...(shown?.findings ?? []), ...(listed?.findings ?? [])]}>
       <Stack gap="lg">
-        {read.map(({ answered, again }, index) => {
-          const message = failureOf(answered);
-          return message === null ? null : <Failed key={String(index)} message={message} focus={false} again={again} />;
-        })}
+        {read.map(({ answered, again }, index) => (
+          <FailedAnswer key={String(index)} answered={answered} again={again} />
+        ))}
         {state !== undefined && <ProjectFacts state={state} path={path} cost={costOf(costs.answered)} />}
         <Group gap="md">
           <Anchor renderRoot={(props) => <Link to="/history" search={{ repo }} {...props} />}>

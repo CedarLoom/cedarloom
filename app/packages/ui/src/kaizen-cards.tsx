@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithMarks } from './attention-marks.tsx';
+import { FeatureGate } from './feature-notice.tsx';
 import { type Asked, PaidRun } from './kaizen-run.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
@@ -369,7 +370,9 @@ export const KaizenCards = ({ client, since }: { client: Api; since: MeasureWind
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         <ScoreCard client={client} />
         <OwnCard client={client} since={since} />
-        <CausesCard key={since} client={client} since={since} />
+        <FeatureGate client={client} feature="kaizen">
+          <CausesCard key={since} client={client} since={since} />
+        </FeatureGate>
         <DecideCard client={client} />
       </SimpleGrid>
     </Section>

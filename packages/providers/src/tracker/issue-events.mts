@@ -4,7 +4,7 @@
 // shortcut: one history or comment read per updated issue (GitLab: its label, state and system note lists), of the UPDATED newest updated;
 // read them in bulk where the API offers it (Jira's bulk changelog) once a tracker updates more issues between two polls.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
-import type { IssueProvider, UpdatedIssue } from '@cedarloom/contracts/tracker';
+import type { IssueEvent, IssueProvider, UpdatedIssue } from '@cedarloom/contracts/tracker';
 
 const UPDATED = 30;
 
@@ -21,6 +21,11 @@ export function carriers(list: IssueProvider['list'], repo: string, asks: { labe
   }
   return [...found.values()];
 }
+
+// The labels an issue carries that no event of its whole history names, as actor's additions at its creation: Jira and Linear record none
+// set while an issue is created.
+export const createdWith = (labels: string[], events: IssueEvent[], at: string, actor: string | null): IssueEvent[] =>
+  labels.filter((label) => !events.some((e) => e.label === label)).map((label) => ({ event: 'labeled', label, actor, at }));
 
 // The history events a catalog event is, by their IssueEvent name.
 const HISTORY: Partial<Record<TriggerEvent, string>> = {

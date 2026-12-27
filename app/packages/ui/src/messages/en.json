@@ -2095,9 +2095,15 @@
         "scope",
         "select",
         {
-          "user": ["your user config, ", ["file"], ","],
-          "owner": ["the entry of the repository's owner in your user config, ", ["file"], ","],
-          "local": ["the entry of the repository here in your user config, ", ["file"], ","],
+          "user": ["your user config", ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]],
+          "owner": [
+            "the entry of the repository's owner in your user config",
+            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
+          ],
+          "local": [
+            "the entry of the repository here in your user config",
+            ["file", "select", { "null": [], "other": [", ", ["file"], ","] }]
+          ],
           "other": ["the repository's cedarloom.json"]
         }
       ],
@@ -2110,6 +2116,9 @@
         {
           "bench": [
             "With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage."
+          ],
+          "kaizen": [
+            "With it on, a model finds the causes of your projects' failures and proposes changes. Its runs spend this machine's usage."
           ],
           "other": [["feature"]]
         }
@@ -2348,6 +2357,7 @@
     "ui.flows.edit.changed": ["Changed"],
     "ui.flows.edit.command-project": ["A flow of a project runs no command: a cloned repository would choose it."],
     "ui.flows.edit.copy-name": [["name"], " (copy)"],
+    "ui.flows.edit.custom-description": ["One work step, then the end."],
     "ui.flows.edit.custom-name": ["Custom flow"],
     "ui.flows.edit.delete": ["Delete"],
     "ui.flows.edit.delete-confirm": [
@@ -2435,7 +2445,7 @@
     "ui.flows.invalid": ["Invalid"],
     "ui.flows.keys.delete": ["Remove the selected step or outcome (also Backspace)"],
     "ui.flows.keys.escape": ["Clear the selection and show the flow settings"],
-    "ui.flows.keys.palette": ["On a palette entry: add that step to the stage of the selected one"],
+    "ui.flows.keys.palette": ["On a palette entry: add that step after the selected one"],
     "ui.flows.keys.redo": ["Redo the undone change"],
     "ui.flows.keys.rename": ["Rename the selected step (also a double-click on it)"],
     "ui.flows.keys.select": ["Select the focused step or outcome"],
@@ -2491,6 +2501,21 @@
     "ui.flows.panel.duplicate": ["Duplicate to edit"],
     "ui.flows.panel.go-to": ["Go to step ", ["id"]],
     "ui.flows.panel.settings": ["Flow settings"],
+    "ui.flows.reason.id": ["needs lowercase letters, digits and -, starting with a letter"],
+    "ui.flows.reason.instruction": ["needs a text or an instruction file"],
+    "ui.flows.reason.length": ["needs 1 to ", ["max"], " characters"],
+    "ui.flows.reason.missing": ["is missing"],
+    "ui.flows.reason.no-end": ["no way from it leads to an end"],
+    "ui.flows.reason.no-outcome": ["needs at least one outcome"],
+    "ui.flows.reason.program": ["needs the name of a program on PATH"],
+    "ui.flows.reason.script": ["needs a script or a command"],
+    "ui.flows.reason.step": ["Step ", ["name"]],
+    "ui.flows.reason.unchecked": [
+      "it writes code, so a ",
+      ["check", "select", { "gate": ["gate"], "review": ["review"], "other": ["security review"] }],
+      " must pass before the end"
+    ],
+    "ui.flows.reason.unreachable": ["no outcome leads to it"],
     "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
     "ui.flows.risk": ["Risk level"],
@@ -2503,8 +2528,10 @@
     ],
     "ui.flows.running": [["count"], " running"],
     "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
+    "ui.flows.saved.done": ["Saved ", ["name"]],
     "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
     "ui.flows.saved.other": ["Not saved: ", ["name"]],
+    "ui.flows.saved.waits": ["Save waits: ", ["reason"]],
     "ui.flows.saved.window": [
       "Not saved. This browser cannot keep the changes: they are lost when you close the window."
     ],
@@ -4186,7 +4213,9 @@
       ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
-    "ui.projects.empty": ["The watcher watches no project yet."],
+    "ui.projects.empty": [
+      "The watcher watches no project yet. Name a repository and the folder of its clone in this command and run it in a terminal:"
+    ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.sync": [
       [
@@ -4822,7 +4851,11 @@
       ["file"],
       " by hand, and its settings show here again."
     ],
-    "ui.settings.intro": ["A switch holds at once, for every project on this computer. It is kept in ", ["file"], "."],
+    "ui.settings.intro": [
+      "A switch holds at once, for every project on this computer. It is kept in ",
+      ["file", "select", { "null": ["your user config"], "other": [["file"]] }],
+      "."
+    ],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],
