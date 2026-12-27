@@ -107,7 +107,9 @@ const answersHeld = (machine: Machine, sending: Sending) => {
     list: (): HeldAnswers => listOf(all, machine.now()),
     give: async ({ answers, now }: AnswersGiven): Promise<void> => {
       presses += 1;
-      const given = answers.flatMap(hold);
+      // Only the last answer to one gate or question counts: an earlier one would leave with no way to take it back.
+      const last = new Map(answers.map((answer) => [answerId(answer), answer]));
+      const given = [...last.values()].flatMap(hold);
       if (now) await Promise.all(given.map(send));
       else if (!closed) for (const held of given) held.timer = setTimeout(() => void send(held), HOLD_MS);
       changed();

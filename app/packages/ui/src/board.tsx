@@ -3,28 +3,23 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { type BoardMatrixData, boardMatrix, boardRefs, partialMatrix } from './board-matrix.ts';
 import { BOARD_COLUMNS, BoardMatrix } from './board-matrix.tsx';
+import { useBoardReads } from './board-read.ts';
 import { WithFindings } from './findings.tsx';
 import { InNote } from './frame.tsx';
 import { ListingSkeleton } from './listing.tsx';
-import { type Answered, dataOf, FailedAnswer, Shown, useAnswer } from './load.tsx';
+import { type Answered, dataOf, FailedAnswer, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { useNewWork } from './new-work.tsx';
 import type { components } from './openapi.d.ts';
-import { useOverview } from './overview-read.ts';
 import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
 import { hostRoom } from './health-measures.ts';
 import { RoomLine } from './room-line.tsx';
 import { useRecentTasks } from './task-reads.ts';
-import type { Task } from './task-measures.ts';
-import { useStuckMinutes } from './use-stuck-minutes.ts';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
-
-// How often the board reads the watcher's run journal, which the store does not hold.
-const REFRESH_MS = 60_000;
 
 // The host's workers against its cap, and the next start.
 const Slots = ({ data, room }: { data: BoardMatrixData; room: ReturnType<typeof hostRoom> }): ReactNode => (
@@ -65,28 +60,6 @@ const joined = (
     answer: { response: overview.answer.response, data: { overview: overview.answer.data, queue: queue.answer.data } },
     kept: overview.kept,
   };
-};
-
-// The reads the board's tasks are built from beside the task records. Home and Health read the overview, Queue the start
-// order: the board and a task's page share their answers.
-const useBoardReads = (client: Api) => ({
-  overviewRead: useOverview(client),
-  queueRead: useAnswer(['queue'], () => client.GET('/api/queue')),
-  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
-  stuckMinutes: useStuckMinutes(client),
-});
-
-/**
- * The board's data across every watched repository with `tasks`, the task records the caller read, refreshed with the
- * watcher's poll; null until the overview and the start order are read.
- */
-export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrixData | null => {
-  const { overviewRead, queueRead, journal, stuckMinutes } = useBoardReads(client);
-  const now = useNow();
-  const overview = dataOf(overviewRead.answered);
-  const queue = dataOf(queueRead.answered);
-  if (overview === null || queue === null) return null;
-  return (overviewRead.partial ? partialMatrix : boardMatrix)(overview, { queue, tasks, journal, stuckMinutes, now });
 };
 
 // Whether a project takes new work, also while the list of the watched ones is not read.

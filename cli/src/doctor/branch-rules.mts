@@ -33,7 +33,7 @@ type Read = Compared | { why: string };
 // A line of the script's output; undefined for one of another form, as a plugin of another version prints.
 const readOf = (text: string): Read & { repo: string } | undefined => { try { return JSON.parse(text); } catch { return undefined; } };
 // The rules of each repository, read by four runs of the script at once, each with its share of them. Past 40 repositories one run reads
-// them all: about 22 calls each, four runs would pass the 900 a minute GitHub allows
+// them all: about 20 calls each, four runs would pass the 900 a minute GitHub allows
 // (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits).
 // offers: with the request that sets each missing rule, for cedarloom setup.
 export async function hostRules(repos: string[], offers = false): Promise<Map<string, Read>> {

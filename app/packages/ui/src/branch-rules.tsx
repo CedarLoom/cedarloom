@@ -7,7 +7,7 @@ import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
 import { Listing } from './listing.tsx';
-import { dataOf, failureOf, received, useAnswer } from './load.tsx';
+import { dataOf, received, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { When } from './when.tsx';
@@ -146,13 +146,14 @@ const Table = ({ client, repo, cloned }: { client: Api; repo: string; cloned: bo
     queries.setQueryData(queryKey, received(answer));
   });
   const read = dataOf(answered)?.read ?? null;
+  const failure = useFailureOf()(answered);
   return (
     <>
       <Group gap="md">
         <Button size="xs" variant="default" loading={sending} onClick={() => void send()}>
           {text('ui.branch-rules.ask')}
         </Button>
-        <ReadLine read={read} failed={error ?? failureOf(answered)} />
+        <ReadLine read={read} failed={error ?? failure} />
         <OwnLink repo={repo} cloned={cloned} />
       </Group>
       <div className="branch-rules" tabIndex={0} role="group" aria-label={text('ui.branch-rules.table', { repo })}>

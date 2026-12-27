@@ -27,7 +27,7 @@ Every view reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, 
 npm install --global @cedarloom/cli
 ```
 
-The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
+The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview`, `pr` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute. `doctor`, the slowest, runs again only once your user config or the version of the installed `cedarloom` changed, after 6 hours, a minute or more after a run that failed, or at once, without that minute's wait, when you press Check again on Health or pick Run the doctor in the command palette. An app that an agent's session started refuses those two, as it changes nothing.
 
 The app imports no plugin code, and these views change files only through eight kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
 
@@ -66,7 +66,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 
 The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
 
-Every page stands in one frame. The browser tab names the page, and an address without a page says so and leads to Home. Messages of a page show on the line under its title, and the status line at the bottom holds Undo of the last change and says whether everything is sent, or in how many seconds your next answer goes out; a click there opens [Not sent yet](#inbox). A question before Stop opens in the column at the right, with its buttons at its foot. When the app does not answer, the page keeps what it showed, says since when and keeps the answers you give in the Inbox. `?` lists the keys; Settings, Display switches the keys of a single character off.
+Every page stands in one frame. The browser tab names the page, and an address without a page says so and leads to Home. Messages of a page show on the line under its title, and the status line at the bottom holds Undo of the last change and says whether everything is sent, how many changes and answers are on their way, or in how many seconds your next answer goes out; a click there opens [Not sent yet](#inbox). A question before Stop opens in the column at the right, with its buttons at its foot. When the app does not answer, the page keeps what it showed, says once under its title since when, and keeps the answers you give in the Inbox. Up to 900 px wide, a pane fills the screen and Back closes it. `?` lists the keys; Settings, Display switches the keys of a single character off.
 
 Approved extensions add to built-in views through [UI slots](../extensions/where-to-hook-in.mdx#slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons in the heading row of an agent on Accounts, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in the side column with the command it runs, unless you [granted it](../extensions/publish-and-update.mdx#stop-the-app-from-asking-each-time). An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the filter keeps that one project.
 
@@ -93,7 +93,7 @@ Four buttons in the top bar of every page count what waits for you. Each, or its
 - Questions, `q`: what an agent asks you.
 - Approvals, `n`: the open owner gates, and how many of them are critical.
 - Your steps, `s`: what only you can do.
-- Problems, `p`: tasks that gave up, running tasks that are stuck, and a stopped watcher.
+- Problems, `p`: the [problems](#inbox) of the Inbox.
 
 Beside the page, on every page but the Inbox and Flows, "Free now" shows how many agents run of how many may at once, how much of this computer's CPU, memory and disk is free, what could start next, and each account's usage by its window with the least left. "Starts now" stands only at a ticket the running watcher starts. On the Inbox and Flows, and in a window narrower than 1366 px, the button Free now in the top bar opens it.
 
@@ -130,13 +130,16 @@ Only the approval of a critical change, or of one of no known risk, asks a secon
 
 While Kaizen does nothing by itself and finished tasks or failures wait for it, one row says how many; dismissed, it comes back the next Monday if some still wait.
 
-The problems, in red:
+The problems, in red, are one list under the filter Problems and behind the top bar's button:
 
+- The watcher is stopped.
+- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves Problems.
+- A running agent put nothing out for `app.stuckMinutes`.
 - The watcher gave no sign of life for `app.stalePollMinutes` (default 10). A round that goes on gives one at each step, so a long round alone is no problem.
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
 
-A stopped watcher and a task that gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24) stand under Problems in the top bar instead; here only Dismissed lists them, to restore them. The task's outcome counts, not each job's: once the watcher retries it, the task leaves Problems.
+The card of a stuck agent or a failed task has the buttons the Board has for it, such as Watch, Stop and Details, or where the Board does not hold the task, the way to its page.
 
 Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the low, medium or high choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day, and each bench setup whose newest run did worse than the one before. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
@@ -432,7 +435,7 @@ See whether the watcher runs, where it hits its limits and which checks fail.
 
 ![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](../../../app/docs/screenshots/health-dark.png#gh-dark-mode-only)
 
-At `/health`, the failed checks show as soon as they are read and the rest once the checks and the overview answered, so nothing moves: one sentence on whether CedarLoom works, then the failed checks, then the advice, with one line for the same advice in several projects, then tiles for the watcher with its process and session provider, its last poll and how many checks pass, with the count of failed and warning checks. Each chart of Health has its numbers in a table folded under it, as does each chart an extension draws. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do.
+At `/health`, the failed checks show as soon as they are read and the rest once the checks and the overview answered, so nothing moves: one sentence on whether CedarLoom works, then the failed checks, then the advice, with one line for the same advice in several projects, then tiles for the watcher with its process and session provider, its last poll and how many checks pass, with the count of failed and warning checks. Each chart of Health has its numbers in a table folded under it, as does each chart an extension draws. The checks are those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do. Check again runs `cedarloom doctor` now, as does Run the doctor in the command palette, which lists the checks there; until then the page shows its last checks with how old they are.
 
 From `cedarloom overview`, read again as each poll of the watcher ends: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
@@ -452,7 +455,7 @@ The Logs tab, at `/health?tab=logs`, shows the watcher's log lines from `cedarlo
 
 Change your user config, which holds for every project on this machine, and the limits of this computer without a terminal. What one project or organization sets itself is on its page in [Projects](#projects); a setting that some of them set names each below it, with a link there. Each setting is headed by its name, with its key beside it, or below it where there is no room; a click on the key copies it. Every search over settings finds both, and the command palette opens the row of the one you pick.
 
-A setting is one row: its name and what it does, its control, and where its value comes from, with the link back to what applies without it. The line under the page's title says that a change is saved and from when it holds: from now on, or for tasks that start from now on. **Undo** in the status line brings the value before back. A change that affects security or merging asks first, in the side column with its buttons in the foot, so nothing on the page moves; only a picked autonomy level asks under the levels.
+A setting is one row: its name and what it does, its control, and where its value comes from, with the link back to what applies without it. The line under the page's title says that a change is saved and from when it holds: from now on, or for tasks that start from now on. **Undo** in the status line brings the value before back. Both stay for the next page you open, so a value you type and leave by a click on another page is saved there with its message and its Undo. A change that affects security or merging asks first, in the side column with its buttons in the foot, so nothing on the page moves; only a picked autonomy level asks under the levels.
 
 An open page shows a change of a config file or of `host.json` within a few seconds, whether the command line, an editor or another tab made it. What you type and have not saved stays, with a line that names the new saved value, and Undo gives way to such a line once the value changed since. A config file that is half written or refused leaves the values on the page, under its error.
 

@@ -5,7 +5,7 @@ import type { Api } from './api.ts';
 import { actionLabel, ExtensionActionMenu, ExtensionActions, ExtensionColumnAction } from './extension-actions.tsx';
 import { ListedSetting } from './extension-settings.tsx';
 import { ViewWithActions } from './extension-view.tsx';
-import { dataOf, failureOf, Load, useAnswer } from './load.tsx';
+import { dataOf, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { useScopedRepo } from './repo-scope.tsx';
@@ -77,7 +77,7 @@ export const ExtensionSlotSection = (props: SlotProps): ReactNode => {
 // with the refusal as its title where it fails.
 const StatLine = ({ client, id, view }: { client: Api; id: string; view: View }): ReactNode => {
   const { answered } = useAnswer(['extensions', id, view.name], viewRead(client, id, view.name));
-  const failure = failureOf(answered);
+  const failure = useFailureOf()(answered);
   if (failure !== null)
     return (
       <Text size="sm" c="dimmed" title={failure}>

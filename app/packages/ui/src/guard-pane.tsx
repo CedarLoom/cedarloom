@@ -81,7 +81,7 @@ export const GuardPane = ({
   footKey?: string | null;
   children: ReactNode;
 }): ReactNode => (
-  <SidePane title={title} onClose={close} foot={foot} footKey={footKey ?? null}>
+  <SidePane title={title} onClose={close} foot={foot} footKey={footKey ?? null} linked>
     <div className="guard-pane" tabIndex={-1} ref={focusedInPlace}>
       {children}
     </div>

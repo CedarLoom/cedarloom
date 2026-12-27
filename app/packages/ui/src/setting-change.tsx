@@ -8,10 +8,11 @@ import { cloneQuery, configKey } from './config-clone.ts';
 import { inTurn } from './in-turn.ts';
 import { type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { Refused, useRequest } from './request.ts';
+import { errorText, Refused, useRequest } from './request.ts';
 import { settingWrite } from './setting-map.ts';
 import { Question } from './question.tsx';
-import { RefusedLine, SavedLine, useLastChange } from './said.tsx';
+import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
+import { valueAt } from './setting-rows.ts';
 
 /** A switch as the messages choose its word, any other value as a reader reads it. */
 export const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
@@ -128,11 +129,52 @@ const READ_AT_START: ReadonlySet<string> = new Set(['models', 'grades', 'workers
 export const holdsFrom = ([top = '']: readonly string[]): string =>
   text('ui.settings.holds', { from: READ_AT_START.has(top) ? 'tasks' : 'now' });
 
+/**
+ * Makes a change of a setting by its `save`, which gives its refusal or null once made. With `over`, the setting must hold
+ * that still, as for an Undo on another page, which no longer follows what the setting holds.
+ */
+export type Save = (value: JsonValue, over?: JsonValue) => Promise<string | null>;
+
+/** Why an Undo that would write over `over` is none, as the setting `key` holds `held` by now; null where it is one. */
+export const changedSince = (key: string, held: JsonValue | undefined, over: JsonValue): string | null =>
+  sameSaved(held, over)
+    ? null
+    : text('ui.settings.undo-changed', { key, removed: String(held === undefined), value: worded(held ?? null) });
+
+/** Runs `write` where the config still holds `over` at `path`, asked anew; at once without `over`. */
+export const whileHeld = async (
+  client: Api,
+  { path, scope, clone }: { path: readonly string[]; scope: SettingScope; clone: string | undefined },
+  over: JsonValue | undefined,
+  write: () => Promise<string | null>,
+): Promise<string | null> => {
+  if (over === undefined) return write();
+  const { data, error } = await client.GET('/api/settings', { params: { query: cloneQuery(clone) } });
+  if (data === undefined) return refusalText(error);
+  const held = valueAt(scope === 'host' ? data.host.values : data.values[scope], path);
+  return changedSince(path.join('.'), held, over) ?? write();
+};
+
+/** What the lines call a setting, its key without one, and what says that a value is saved, in place of the config it is saved in. */
+export interface Wording {
+  name?: string;
+  words?: string;
+}
+
+// That the setting is saved with `value`, or removed, and from when that holds.
+const savedText = (
+  { path, scope }: Pick<SettingField, 'path' | 'scope'>,
+  value: JsonValue,
+  { name, words }: Wording,
+): string => {
+  const key = name ?? path.join('.');
+  const saved = words ?? text('ui.settings.saved', { key, scope: scope ?? 'user', removed: `${value === null}` });
+  return `${saved} ${holdsFrom(path)}`;
+};
+
 /** The refusal of the last change, and that the page's last one is made and from when it holds, with Undo, both in the line under the title. */
 export const Outcome = ({
   change: { saving, last, isLast, undo, moved, ...question },
-  name,
-  words,
   field,
   scope,
 }: {
@@ -140,22 +182,17 @@ export const Outcome = ({
     ReturnType<typeof useSettingChange>,
     'saving' | 'last' | 'isLast' | 'undo' | 'moved' | 'cancelled' | 'undoCancelled'
   >;
-  /** What the lines call the setting, its key without one. */
-  name?: string;
-  /** What says that a value is saved, in place of the config it is saved in. */
-  words?: string;
-  field: Pick<SettingField, 'path'>;
+  field: Pick<SettingField, 'path'> & Wording;
   scope: SettingScope;
 }): ReactNode => {
   const { error, sending } = saving;
   if (sending) return null;
-  const key = name ?? field.path.join('.');
+  const key = field.name ?? field.path.join('.');
   const line = (): string => {
     if (last === null) return '';
     if (moved !== null) return text('ui.settings.undo-changed', { key, ...moved });
     if (last.undo) return text('ui.settings.undone', { key });
-    const saved = words ?? text('ui.settings.saved', { key, scope, removed: `${last.value === null}` });
-    return `${saved} ${holdsFrom(field.path)}`;
+    return savedText({ path: field.path, scope }, last.value, field);
   };
   return (
     <>
@@ -177,20 +214,56 @@ const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: Js
   return { before: undefined, moved: { removed: String(held === undefined), value: worded(held ?? null) } };
 };
 
+// A setting that changes, and what the lines about it say.
+type Changing = Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'> & Wording;
+
+// Whether a change took the one before it back, as by an Undo that writes what its field already names as the value.
+const isBack = ({ undo, value }: SettingChange, before: JsonValue | undefined): boolean =>
+  undo || (before !== undefined && sameSaved(before, value));
+
+// The change of `field` to `value` as the next page says it, with an Undo that asks as one by hand does.
+const carriedOf = (field: Changing, change: SettingChange, before: JsonValue | undefined, save: Save): Carried => {
+  const { path, scope = 'user', effects, name = path.join('.') } = field;
+  if (isBack(change, before)) return { name, words: text('ui.settings.undone', { key: name }), undo: null };
+  return {
+    name,
+    words: savedText(field, change.value, field),
+    undo:
+      before === undefined
+        ? null
+        : {
+            run: () => save(before, change.value),
+            ask:
+              effects.length === 0
+                ? null
+                : (send, cancel) => <Ask field={field} scope={scope} value={before} send={send} cancel={cancel} />,
+          },
+  };
+};
+
 // Sends a change through `save`, and keeps the last one made with what the scope held before it, and whether it is the
-// page's last one.
-const useSentChange = (
-  { path, scope, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'value' | 'hidden'>,
-  save: (value: JsonValue) => Promise<string | null>,
-) => {
+// page's last one. A page that is left hands it, or why it failed, to the next.
+const useSentChange = (field: Changing, save: Save) => {
+  const { path, scope, value: held, hidden, name = path.join('.') } = field;
   const { isLast, mark } = useLastChange();
   // The last change made, which a later one that is refused or cancelled leaves, and what the scope held before it.
   const [last, setLast] = useState<(SettingChange & { before: JsonValue | undefined; count: number }) | null>(null);
+  const carry = useCarry(
+    last !== null && isLast && !isBack(last, last.before) ? carriedOf(field, last, last.before, save) : null,
+  );
+  const fail = (why: string): void => carry({ name, words: `${name}: ${why}`, failed: true, undo: null });
   const saving = useRequest(async (change: SettingChange) => {
-    const failed = await save(change.value);
-    if (failed !== null) throw new Refused(failed);
+    const failed = await save(change.value).catch((error: unknown) => {
+      fail(error instanceof Error ? errorText(error) : refusalText(undefined));
+      throw error;
+    });
+    if (failed !== null) {
+      fail(failed);
+      throw new Refused(failed);
+    }
     mark({ path, scope });
     const before = hidden ? undefined : (held ?? null);
+    carry(carriedOf(field, change, before, save));
     setLast((now) => ({ ...change, before, count: (now?.count ?? 0) + 1 }));
     return change;
   });
@@ -198,20 +271,17 @@ const useSentChange = (
 };
 
 /**
- * A change of a setting through `save`, which gives its refusal or null once made: `start` sends a value, or null to remove
+ * A change of a setting through `save`: `start` sends a value, or null to remove
  * the setting, and asks first where the setting affects security or merging; `made` runs after each change made, `last`. `undo`
  * writes what the field held before the page's last change, or removes it where it held nothing; null for another change and
  * for a secret, whose value the page never gets, and once the value changed since, which `moved` then words. `cancelled`: a question was, so the button it came from takes the focus back.
  */
-export const useSettingChange = (
-  { path, scope, effects, value: held, hidden }: Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'>,
-  save: (value: JsonValue) => Promise<string | null>,
-  made: (value: JsonValue) => void,
-) => {
+export const useSettingChange = (field: Changing, save: Save, made: (value: JsonValue) => void) => {
+  const { effects, value: held } = field;
   // The change that affects security or merging and is asked about before it is sent.
   const [asked, setAsked] = useState<SettingChange | null>(null);
   const [cancelled, setCancelled] = useState<SettingChange | null>(null);
-  const { isLast, last, saving } = useSentChange({ path, scope, value: held, hidden }, save);
+  const { isLast, last, saving } = useSentChange(field, save);
   const send = async (change: SettingChange): Promise<void> => {
     setAsked(null);
     if (await saving.send(change)) made(change.value);

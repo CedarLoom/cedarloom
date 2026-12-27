@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
@@ -149,6 +149,11 @@ const IN_APP = {
 const watching = (workMode: string) =>
   JSON.stringify({ repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }] });
 const watched = (workMode: string) => ({ repos: [{ repo: 'acme/site', workMode, clone: null }], findings: [] });
+const SIX_HOURS = 21_600_000;
+// The failure header of an answer whose newer read, a doctor that printed nothing, failed.
+const DOCTOR_FAILED = encodeURIComponent(
+  JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
+);
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
 describe('the last answer of a slow read', () => {
@@ -157,10 +162,10 @@ describe('the last answer of a slow read', () => {
     const { get, later } = await served(answers);
     expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', undefined]);
     answers[DOCTOR] = new Promise<string>(() => undefined);
-    later(61_500);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '61', undefined]);
+    later(SIX_HOURS + 1500);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21601', undefined]);
     later(1000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '62', undefined]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21602', undefined]);
   });
 
   it('answers with its last answer after a failed read, and the failure', async () => {
@@ -169,14 +174,11 @@ describe('the last answer of a slow read', () => {
     await get('/api/setup');
     const failing = Promise.withResolvers<string>();
     answers[DOCTOR] = failing.promise;
-    later(65_000);
+    later(SIX_HOURS);
     await get('/api/setup');
     failing.resolve('');
     answers[DOCTOR] = new Promise<string>(() => undefined);
-    const failure = encodeURIComponent(
-      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
-    );
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', DOCTOR_FAILED]);
   });
 
   it('throws the error of a read that threw once, then answers with its last answer and the failure', async () => {
@@ -185,13 +187,13 @@ describe('the last answer of a slow read', () => {
     await get('/api/setup');
     const throwing = Promise.withResolvers<string>();
     answers[DOCTOR] = throwing.promise;
-    later(65_000);
+    later(SIX_HOURS);
     await get('/api/setup');
     throwing.reject(new Error('killed by its timeout'));
     answers[DOCTOR] = new Promise<string>(() => undefined);
     await expect.poll(async () => (await get('/api/setup'))[0]).toBe(500);
     const failure = encodeURIComponent(JSON.stringify({ code: 'api.internal', params: {} }));
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21600', failure]);
   });
 });
 
@@ -217,23 +219,89 @@ describe('the reads that crawl GitHub', () => {
     },
   );
 
-  it('starts a fresh read at most once a minute, also after a failed read', async () => {
+  it('starts a fresh read at most once a minute after a failed read', async () => {
     const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
     const { get, later } = await served(answers);
     await get('/api/setup');
     answers[DOCTOR] = '';
-    later(60_000);
+    later(SIX_HOURS);
     await get('/api/setup');
-    const failure = encodeURIComponent(
-      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
-    );
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '60', failure]);
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '21600', DOCTOR_FAILED]);
     answers[DOCTOR] = JSON.stringify(checks('fail'));
     later(59_000);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', DOCTOR_FAILED]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '21659', DOCTOR_FAILED]);
     later(1000);
     await get('/api/setup');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
+describe('the setup checks', () => {
+  it('runs doctor once for the pages of six hours, and at once on Check again and after a change of the user config', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cedarloom-config-'));
+    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+    const userConfig = join(folder, 'cedarloom.json');
+    writeFileSync(userConfig, '{}');
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, send, later, ran } = await served(answers, {}, undefined, { userConfig });
+    await get('/api/setup');
+    later(3_600_000);
+    await get('/api/setup');
+    later(SIX_HOURS - 3_601_000);
+    await get('/api/setup');
+    expect(ran).toEqual([DOCTOR]);
+    answers[DOCTOR] = JSON.stringify(checks('warn'));
+    expect(await send('POST', '/api/setup/again')).toEqual([200, checks('warn')]);
+    expect(ran).toEqual([DOCTOR, DOCTOR]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    utimesSync(userConfig, 1, 1);
+    await get('/api/setup');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+    expect(ran).toEqual([DOCTOR, DOCTOR, DOCTOR]);
+  });
+
+  it('keeps the checks over a restart, until the installed command has another version', async () => {
+    const kept = new Map<string, unknown>([
+      ['setup', checks('pass')],
+      ['cli', '0.9.0'],
+    ]);
+    const capabilities = 'cedarloom capabilities --json';
+    const answers = {
+      [capabilities]: ['{"version": "0.9.0"}', '{"version": "0.10.0"}', '{"version": "0.10.0"}'],
+      [DOCTOR]: JSON.stringify(checks('fail')),
+    };
+    const { get, ran } = await served(answers, {}, undefined, storeOf(kept));
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '3600', undefined]);
+    await get('/api/cli/compat');
+    expect(ran).toEqual([capabilities]);
+    await get('/api/cli/compat');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+    await get('/api/cli/compat');
+    expect(ran.filter((line) => line === DOCTOR)).toEqual([DOCTOR]);
+  });
+});
+
+describe('the setup checks read on request', () => {
+  it('refuses with the failure of the read, while the page keeps the checks before it', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, send } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = '';
+    expect(await send('POST', '/api/setup/again')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } },
+    ]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '0', DOCTOR_FAILED]);
+  });
+
+  it('reads checks stored without the version of their command anew', async () => {
+    const answers = {
+      'cedarloom capabilities --json': '{"version": "0.9.0"}',
+      [DOCTOR]: JSON.stringify(checks('fail')),
+    };
+    const { get } = await served(answers, {}, undefined, storeOf(new Map([['setup', checks('pass')]])));
+    await get('/api/cli/compat');
     await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
   });
 });
@@ -290,21 +358,27 @@ const storeOf = (kept: Map<string, unknown>): Pick<Machine, 'stored'> => ({
   },
 });
 
+const steps = (reason: string) => ({
+  steps: [{ kind: 'merge', target: 'acme/app#12', reason, command: ['cedarloom', 'merge'] }],
+  reads: [],
+  findings: [],
+});
+
 describe('the answer stored before a start', () => {
   it('answers the first request at once with its age and says that a newer one is being read, then stores that one', async () => {
-    const kept = new Map<string, unknown>([['setup', checks('pass')]]);
+    const kept = new Map<string, unknown>([['todo', steps('green')]]);
     const reading = Promise.withResolvers<string>();
-    const { raw, get } = await served({ [DOCTOR]: reading.promise }, {}, undefined, storeOf(kept));
-    const first = await raw('/api/setup');
+    const { raw, get } = await served({ 'cedarloom todo --json': reading.promise }, {}, undefined, storeOf(kept));
+    const first = await raw('/api/todo');
     expect([first.json(), first.headers['age'], first.headers['cedarloom-reading']]).toEqual([
-      checks('pass'),
+      steps('green'),
       '3600',
       '1',
     ]);
-    reading.resolve(JSON.stringify(checks('fail')));
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
-    expect((await raw('/api/setup')).headers['cedarloom-reading']).toBeUndefined();
-    expect(kept.get('setup')).toEqual(checks('fail'));
+    reading.resolve(JSON.stringify({ steps: steps('clean').steps, reads: [] }));
+    await expect.poll(() => get('/api/todo')).toEqual([200, steps('clean'), '0', undefined]);
+    expect((await raw('/api/todo')).headers['cedarloom-reading']).toBeUndefined();
+    expect(kept.get('todo')).toEqual(steps('clean'));
   });
 
   it('starts no work in a clone only the stored watch list names', async () => {
@@ -341,6 +415,8 @@ describe('a read that a failure or a change ends', () => {
     const kept = new Map<string, unknown>([['setup', checks('pass')]]);
     const reading = Promise.withResolvers<string>();
     const { raw, ran, later } = await served({ [DOCTOR]: reading.promise }, {}, undefined, storeOf(kept));
+    await raw('/api/setup');
+    later(SIX_HOURS);
     await raw('/api/setup');
     later(70_000);
     reading.resolve('');
@@ -589,7 +665,7 @@ describe('CLI update cache reset under in-flight reads and deferred errors', () 
     const { send, get, later, logged } = await served(answers);
     await get('/api/setup');
     answers[DOCTOR] = throwing.promise;
-    later(65_000);
+    later(SIX_HOURS);
     await get('/api/setup');
     throwing.reject(new Error('pre-update timeout'));
     await throwing.promise.catch(() => undefined);
@@ -1318,6 +1394,21 @@ describe('a change of the held answers', () => {
     expect(ran).toEqual([REJECT]);
   });
 
+  it('holds and sends only the last of two answers to one gate in one request, and none once taken back', async () => {
+    const { send, ran, pass, states } = await holding({ [REJECT]: decided('rejected') });
+    const both = [GATE, { ...GATE, decision: 'reject' }];
+    await send('POST', '/api/held', held(both));
+    expect(await states()).toEqual([[GATE_ID, 'held', 10_000]]);
+    await send('POST', '/api/held/take-back', { ids: [GATE_ID] });
+    await pass(20_000);
+    expect(ran).toEqual([]);
+    await send('POST', '/api/held', held(both));
+    await pass(10_000);
+    expect(ran).toEqual([REJECT]);
+  });
+});
+
+describe('sending held answers', () => {
   it('sends an answer that was taken once, also where a browser gives it again', async () => {
     const { send, ran, pass, states } = await holding({ [APPROVE]: decided('approved') });
     await send('POST', '/api/held', held([GATE], true));

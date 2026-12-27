@@ -10,7 +10,7 @@ import { EVERY_MS, ofText, scoreText, setupText } from './bench-format.ts';
 import { TryState } from './bench-tries.tsx';
 import { SidePane } from './frame.tsx';
 import { Empty } from './listing.tsx';
-import { dataOf, failureOf, focusedInPlace, Load, useAnswer } from './load.tsx';
+import { dataOf, focusedInPlace, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { costText, durationText, numberText, tokensText } from './task-format.ts';
@@ -136,7 +136,7 @@ const Beside = ({ client, run, one }: { client: Api; run: string; one: Try }): R
     () => client.GET('/api/bench/runs/{run}', { params: { path: { run } } }),
     EVERY_MS,
   );
-  const failure = failureOf(read.answered);
+  const failure = useFailureOf()(read.answered);
   const show = dataOf(read.answered);
   const others = (show?.tries ?? []).filter((other) => other.task === one.task && other.try !== one.try);
   return (
@@ -223,7 +223,7 @@ export const BenchTryPane = ({ client, run, number }: { client: Api; run: string
   const close = (): void =>
     void navigate({ to: '/bench/$run', params: { run }, search: (prev) => prev, resetScroll: false });
   return (
-    <SidePane title={text('ui.bench.try', { number: Number(number) })} onClose={close}>
+    <SidePane title={text('ui.bench.try', { number: Number(number) })} onClose={close} linked>
       {/* The focus goes there, so Escape closes it. */}
       <div key={number} tabIndex={-1} ref={focusedInPlace} className="bench-try">
         <Load

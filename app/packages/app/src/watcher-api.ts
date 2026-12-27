@@ -1,10 +1,12 @@
 import { statSync } from 'node:fs';
 import {
+  type CliCompat,
   extractCliVersion,
   LogQuery,
   ProjectStates,
   PullQuery,
   RepoName,
+  type SetupChecks,
   TaskQuery,
   TaskWindow,
   WatchedRepos,
@@ -130,7 +132,20 @@ const controlRoutes = (
   });
 };
 
-// GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's
+// Whether the installed command has another version than the last one seen, also by the app before this start, and keeps it.
+// Setup checks stored without a version seen may be another command's, so the first version is new to them.
+const newVersion = (stored: Machine['stored']): ((compat: CliCompat) => boolean) => {
+  const last = stored.of('cli', z.string());
+  const unknown = last.load() === null && stored.of('setup', z.unknown()).load() !== null;
+  return ({ version }) => {
+    const before = last.load()?.value;
+    if (version === null || version === before) return false;
+    last.begin()(version);
+    return before !== undefined || unknown;
+  };
+};
+
+// GET /api/cli/compat: the installed command's version against the app's, whose change calls `renewed`. POST /api/cli/update and /api/fix: the CLI's
 // update, the only route that runs it, and its allowlisted fix actions; a successful update drops the kept answers that name
 // what is installed (`installed`), a watcher start or stop every one and a config fix those `stale` drops, so the next read is fresh.
 const cliRoutes = (
@@ -141,14 +156,20 @@ const cliRoutes = (
     installed,
     others,
     stale,
-  }: { log: (error: unknown) => void; stale: () => void } & Record<
+    renewed,
+  }: { log: (error: unknown) => void; stale: () => void; renewed: () => void } & Record<
     'installed' | 'others',
     Remembered<unknown>['reset'][]
   >,
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { output, refuse } = replies(version);
-  routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
+  const isNew = newVersion(stored);
+  routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => {
+    const compat = await cliCompatibility(exec, version);
+    if (isNew(compat)) renewed();
+    return compat;
+  });
   const forgetAnswers = (): void => {
     for (const reset of [...installed, ...others]) reset(log);
     // Also the stored answers of a window, scope or clone this app was not asked for yet.
@@ -161,6 +182,8 @@ const cliRoutes = (
     if (!done.ok) return refuse(reply, done.refusal);
     for (const reset of installed) reset(log);
     const compat = await cliCompatibility(exec, version);
+    // The answers dropped above are read anew once, not again for the version.
+    isNew(compat);
     const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
     const planned = target === null ? null : await restart(target);
     if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
@@ -212,7 +235,7 @@ const projectRoute = (
     },
     machine,
     stored.of('projects', BODIES.projects),
-    ofStore(machine),
+    { version: ofStore(machine) },
   );
   const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -230,19 +253,22 @@ const projectRoute = (
   return projects;
 };
 
+// When the user config was last written, undefined without one.
+const writtenAt = ({ userConfig }: Machine): number | undefined =>
+  statSync(userConfig, { throwIfNoEntry: false })?.mtimeMs;
+
 // GET /api/config, the comparison of the user config, kept until that config is written; answers its reset.
 const configRoute = (
   app: FastifyInstance,
   machine: Machine,
   log: (error: unknown) => void,
 ): Remembered<unknown>['reset'] => {
-  const { exec, stored, version, userConfig } = machine;
-  const written = (): number | undefined => statSync(userConfig, { throwIfNoEntry: false })?.mtimeMs;
-  let seen = written();
+  const { exec, stored, version } = machine;
+  let seen = writtenAt(machine);
   const { kept } = replies(version);
   const compare = lastAnswer(() => configCompare(exec), machine, stored.of('config', BODIES.config));
   app.withTypeProvider<ZodTypeProvider>().get('/api/config', read(BODIES.config), async (_req, reply) => {
-    const now = written();
+    const now = writtenAt(machine);
     // A config that is gone leaves the kept one, as the page keeps what it showed.
     if (now !== undefined && now !== seen) {
       seen = now;
@@ -257,13 +283,12 @@ const configRoute = (
 const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'][] => {
   const { exec, stored, version } = machine;
   const { answer, kept } = replies(version);
-  const overview = lastAnswer(
-    () => watcherOverview(exec),
-    machine,
-    stored.of('overview', BODIES.overview),
-    ofStore(machine),
-  );
-  const pulls = lastAnswer(() => pullList(exec), machine, stored.of('pulls', BODIES.pulls), ofStore(machine));
+  const overview = lastAnswer(() => watcherOverview(exec), machine, stored.of('overview', BODIES.overview), {
+    version: ofStore(machine),
+  });
+  const pulls = lastAnswer(() => pullList(exec), machine, stored.of('pulls', BODIES.pulls), {
+    version: ofStore(machine),
+  });
   // Only a checked reference reaches the command line.
   const view = { schema: { querystring: PullQuery, response: { 200: BODIES.pull, ...ERRORS } } };
   app
@@ -284,7 +309,9 @@ const pullRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>
 const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown>['reset'] => {
   const { exec, stored, version } = machine;
   const { kept } = replies(version);
-  const todo = lastAnswer(() => ownerSteps(exec), machine, stored.of('todo', BODIES.steps), ofStore(machine));
+  const todo = lastAnswer(() => ownerSteps(exec), machine, stored.of('todo', BODIES.steps), {
+    version: ofStore(machine),
+  });
   app
     .withTypeProvider<ZodTypeProvider>()
     .get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()))
@@ -292,6 +319,38 @@ const stepsRoutes = (app: FastifyInstance, machine: Machine): Remembered<unknown
       kept(reply, await todo.orRows(() => ownerSteps(exec, true))),
     );
   return todo.reset;
+};
+
+// How long the setup checks last: cedarloom doctor starts hundreds of processes and reads each repository's settings at GitHub.
+const SETUP_LASTS = 6 * 60 * 60_000;
+
+// GET /api/setup, the checks of cedarloom doctor, kept until the user config is written, for SETUP_LASTS at most, and POST
+// /api/setup/again, which reads them now, once for all that ask meanwhile, and answers that read's checks or its refusal.
+const setupRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  log: (error: unknown) => void,
+): Remembered<SetupChecks> => {
+  const { exec, stored, version } = machine;
+  const { kept, refuse } = replies(version);
+  const setup = lastAnswer(() => setupChecks(exec), machine, stored.of('setup', BODIES.setup), {
+    version: () => String(writtenAt(machine)),
+    lasts: SETUP_LASTS,
+  });
+  let renewing: Promise<void> | undefined;
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()))
+    .post('/api/setup/again', read(BODIES.setup), async (_req, reply) => {
+      renewing ??= setup.renew(log).finally(() => {
+        renewing = undefined;
+      });
+      await renewing;
+      // Waits for the read that a change meanwhile started in its place.
+      const done = await setup(0);
+      return done.failure === null ? kept(reply, done) : refuse(reply, done.failure);
+    });
+  return setup;
 };
 
 // What drops `kept` answers, so their next read is fresh.
@@ -345,6 +404,7 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * The config, todo, repos, overview, pulls, projects, setup, cost and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer, after a start with the one stored before it, and start a fresh read at most once a minute.
  * The overview, pulls, todo and projects reads take what the watcher's polls store, and start one as that changes, not before.
+ * The setup read starts one as the user config or the installed command's version changes, after 6 hours and at POST /api/setup/again.
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
@@ -366,7 +426,7 @@ export const watcherRoutes = (
 ): (() => void) => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
-  const { answer, kept } = replies(machine.version);
+  const { answer } = replies(machine.version);
   const lists = watchLists(machine, repos);
   const clones = inClones(machine, lists);
   const resetCompare = configRoute(app, machine, log);
@@ -381,8 +441,7 @@ export const watcherRoutes = (
   // The projects are read from the watch list.
   const staleRepos = dropping(log, [repos, projects]);
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
-  const setup = lastAnswer(() => setupChecks(exec), machine, machine.stored.of('setup', BODIES.setup));
-  routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
+  const setup = setupRoutes(app, machine, log);
   taskRoutes(app, machine);
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
@@ -392,7 +451,9 @@ export const watcherRoutes = (
   const others = [...resetPulls, projects.reset, repos.reset];
   const ended = (): void => resetPulls.forEach((reset) => reset(log));
   controlRoutes(app, machine, { repos, projects, ended }, log);
-  cliRoutes(app, machine, { log, stale: staleConfig, installed, others });
+  // Pages that show the old checks read them again only once told.
+  const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
+  cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
   kaizenRunRoutes(app, machine);

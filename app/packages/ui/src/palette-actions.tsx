@@ -11,7 +11,6 @@ import {
   WorkMode,
 } from '@cedarloom/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
 import { FolderGit2, Play, RefreshCw, Square, Stethoscope, ToggleLeft, UserCheck } from 'lucide-react';
 import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
@@ -60,8 +59,8 @@ const startStopAction = (client: Api, runs: WatcherRuns | null, queries: QueryCl
   ];
 };
 
-// Poll now, and Run the doctor, which opens Health where the doctor's checks show.
-const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
+// Poll now, and Run the doctor, which shows the checks it read anew.
+const watcherActions = (client: Api, queries: QueryClient): PaletteCommand[] => [
   {
     id: 'action:poll',
     label: text('ui.palette.command', { command: 'poll' }),
@@ -84,8 +83,18 @@ const watcherActions = (client: Api, doctor: () => void): PaletteCommand[] => [
     kind: 'action',
     keywords: text('ui.palette.keywords', { link: 'doctor' }),
     icon: <Stethoscope size={16} aria-hidden />,
-    navigates: true,
-    run: doctor,
+    send: {
+      ask: null,
+      run: async (): Promise<Outcome> => {
+        const outcome = await outcomeOf(
+          () => client.POST('/api/setup/again'),
+          ({ checks }) =>
+            checks.map((check) => `${text('ui.doctor.status', { status: check.status })}: ${check.text}`).join('\n'),
+        );
+        await queries.invalidateQueries({ queryKey: ['setup'] });
+        return outcome;
+      },
+    },
   },
 ];
 
@@ -207,7 +216,6 @@ export const usePaletteActions = (
   path: string,
 ): { actions: PaletteCommand[]; fitting: PaletteCommand[] } => {
   const queries = useQueryClient();
-  const navigate = useNavigate();
   const switchFeature = useFeatureSwitch(client);
   const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
   const features = dataOf(
@@ -216,13 +224,9 @@ export const usePaletteActions = (
   const settings = dataOf(
     useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
-  const doctor = (): void => {
-    void queries.invalidateQueries({ queryKey: ['doctor'] });
-    void navigate({ to: '/health' });
-  };
   const actions = [
     ...startStopAction(client, runs, queries),
-    ...watcherActions(client, doctor),
+    ...watcherActions(client, queries),
     ...repoActions(client, watched),
     ...featureActions(features, switchFeature),
     ...levelActions(client, settings, queries),
