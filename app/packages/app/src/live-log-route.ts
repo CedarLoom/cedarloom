@@ -150,18 +150,21 @@ interface StartTailOptions {
   log: (error: unknown) => void;
 }
 
-// Reads the log first, and the run state only when that returns nothing new or the run is already known to have ended.
-const runTick = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
-  if ((known?.endedAt ?? null) === null) {
-    const status = await tailChunk(ctx);
-    if (status === 'stop') return ctx.stop(retryFrame);
-    if (status === 'more') return schedule();
-  }
+const endIfRunEnded = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
   const state = known ?? (await fetchState(ctx));
   if (state === null || ctx.closed()) return;
   if (state.endedAt === null) return schedule();
   const drained = await drainFinal(ctx);
   ctx.stop(drained === 'ok' ? endFrame(state.outcome) : retryFrame);
+};
+
+// Reads the log first, and the run state only when that returns nothing new or the run is already known to have ended.
+const runTick = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
+  const ended = known !== undefined && known.endedAt !== null;
+  const status = ended ? 'idle' : await tailChunk(ctx);
+  if (status === 'stop') ctx.stop(retryFrame);
+  else if (status === 'more') schedule();
+  else await endIfRunEnded(ctx, schedule, known);
 };
 
 const startTail = ({
