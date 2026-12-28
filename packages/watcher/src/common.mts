@@ -164,8 +164,8 @@ export const outsideSandbox = (job: Job) => !job.regenerate && (job.sandbox ?? '
 export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), UNCUT = join(DIR, 'uncut.json'), ALERTS = join(DIR, 'alerts.json'), TASKS = join(DIR, 'tasks.jsonl'), POLL_STATE = join(DIR, 'poll.json'), CHOICES = join(DIR, 'choices.jsonl'), ACTIONS = join(DIR, 'actions.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
-// The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the commands log
-// nothing of their own.
+// The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the lines of the
+// other commands go to stderr (cedarloom.mts).
 let logLine = logger('info', (line) => console.log(line));
 // Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does. write: where a script whose stdout
 // is its answer sends the lines.

@@ -236,9 +236,19 @@ function unnamedAgent(): PluginAgent {
 export function pluginAgent(): PluginAgent {
   if (process.env[NAMED]) return 'claude';
   const file = userFile();
-  const doc = readConfig(file);
-  return doc === undefined ? unnamedAgent() : agentIn(doc, file);
+  try {
+    const doc = readConfig(file);
+    return doc === undefined ? unnamedAgent() : agentIn(doc, file);
+  } catch (e) {
+    if (brokenConfig === undefined) throw e;
+    if (!brokenConfig) console.error(`warning: ${(e as Error).message}`);
+    brokenConfig = true;
+    return unnamedAgent();
+  }
 }
+// stop, the kill switch, also runs where the user config names no agent: it warns once (true: it did) and takes unnamedAgent.
+let brokenConfig: boolean | undefined;
+export const allowBrokenConfig = () => { brokenConfig = false; };
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);

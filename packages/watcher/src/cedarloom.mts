@@ -11,7 +11,7 @@ import type { LogLevel } from '@cedarloom/shared/log';
 
 // Each subcommand loads its own module alone, compiled code from the cache: one that only reads loads nothing of the poll (poll/).
 await import('@cedarloom/shared/compile-cache').catch(() => {});
-const { loader, log, message } = await import('./common.mts');
+const { loader, log, logAt, message } = await import('./common.mts');
 const { LEVELS } = await import('@cedarloom/shared/log');
 const { onRateLimit } = await import('@cedarloom/providers/registry');
 onRateLimit((line) => log(line, 'warn'));
@@ -60,6 +60,8 @@ try {
   if (!command?.takes(rest)) throw new Error((await import('./commands/usage.mts')).USAGE);
   // A log line that a full disk or a closed pipe takes no more is lost, and the watcher and its supervisor go on.
   if (name === 'run' || name === 'supervise') process.stdout.on('error', () => {});
+  // Any other command's stdout is its JSON answer.
+  else logAt('info', (line) => console.error(line));
   const out = await command.run(rest);
   if (out !== undefined) console.log(JSON.stringify(out));
 } catch (e) {

@@ -18,7 +18,9 @@ type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Component =
   | Use & { id: 'workers'; children: (Use & Omit<JobOf, 'worktree'>)[] }
   | Use & { id: 'watcher'; children: (Use & { id: 'supervisor' | 'run' | 'children' })[] }
-  | Use & { id: 'app' | 'other'; children: [] }
+  | Use & { id: 'app'; children: [] }
+  // orphans: its processes whose parent has ended; the others belong to a session, a terminal or a script that still runs.
+  | Use & { id: 'other'; orphans: number; children: [] }
   | Use & { id: 'sandbox'; vmBytes: number | null; shared: boolean | null; children: [] };
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
@@ -43,7 +45,7 @@ const script = (command: string) => {
 const isVm = (command: string) => (['vfkit', 'krunkit', 'gvproxy'].includes(name(command)) || name(command).startsWith('qemu-system-')) && command.includes('podman');
 // The process of macOS' Virtualization framework that holds a vfkit VM's memory; launchd starts it, so no parent links it to vfkit.
 const isVmService = (command: string) => name(command) === 'com.apple.Virtualization.VirtualMachine';
-const isApp = (command: string) => /^(\S*\/)?cedarloom-app(\s|$)|^\S*\/@cedarloom\/app\//.test(script(command));
+const isApp = (command: string) => /^(\S*\/)?cedarloom-app(\.js)?(\s|$)|^\S*\/@cedarloom\/app\//.test(script(command));
 // The folder of the packages: in a built plugin inside the plugin's folder, in a checkout beside plugins/.
 const PACKAGES = fileURLToPath(new URL('../../', import.meta.url));
 // A CedarLoom process outside the other components: a script of this plugin (plugin: its folder, ending in a separator) or its packages, or the cedarloom command.
@@ -97,13 +99,16 @@ export function attribute(rows: Row[], c: { jobs: (JobOf & { real?: string | nul
   const services = rows.filter((r) => isVmService(r.command));
   const monitors = rows.filter((r) => name(r.command) === 'conmon' && (c.containers?.ids ?? []).some((id) => r.command.includes(id)));
   const sandbox = claim([...vm, ...(vm.some((r) => name(r.command) === 'vfkit') && services.length === 1 ? services : []), ...monitors]);
+  // The init process, or the user's systemd on Linux, takes over a process whose parent ended.
+  const managers = new Set([1, ...rows.filter((r) => name(r.command) === 'systemd').map((r) => r.pid)]);
+  const adopted = (r: Row) => managers.has(r.ppid);
   const other = claim(rows.filter((r) => isOther(r.command, c.plugin)));
   return [
     { id: 'workers', ...total(workers), children: workers },
     { id: 'watcher', ...total(watcher), children: watcher },
     { id: 'app', ...sum(app), children: [] },
     { id: 'sandbox', ...sum(sandbox), vmBytes: vm.map((r) => vmBytes(r.command)).find((b) => b !== null) ?? null, shared: sandbox.length ? c.containers?.shared ?? null : null, children: [] },
-    { id: 'other', ...sum(other), children: [] },
+    { id: 'other', ...sum(other), orphans: other.filter(adopted).length, children: [] },
   ];
 }
 
