@@ -33,6 +33,8 @@ Each path with what it holds and how it reaches a session.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
 - [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the rules of the workers the watcher starts for a flow run's steps.
   - Added by the watcher at the end of each step's brief (`packages/watcher/src/runs/briefs.mts`); no setup installs it as a rule file.
+- [plugins/cedarloom/instructions/worker-files.md](../plugins/cedarloom/instructions/worker-files.md): the formats of the files those workers write.
+  - Named in each step's brief, which the worker reads it from; no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins/rules.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex, Antigravity and Copilot CLI, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).

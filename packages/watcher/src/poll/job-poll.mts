@@ -2,10 +2,11 @@
 import { isAbsolute } from 'node:path';
 import { notice } from '@cedarloom/contracts/notify';
 import type { Status } from '@cedarloom/contracts/session';
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
-import { measure as usageOf } from '@cedarloom/shared/metrics';
+import { measure as usageOf, meterLine, type Metrics } from '@cedarloom/shared/metrics';
 import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
 import { loginAt } from '../branch-rules.mts';
 import { applied, capOf, overrides } from '../caps.mts';
@@ -20,7 +21,7 @@ import { labelComment } from '../watch.mts';
 import { cappedStep, endStep, isCappedStep, isIssueStep, issueStep } from './flow-job-ends.mts';
 import { endOutOfTime, endPull } from './job-ends.mts';
 import { gone, hold, inFlow, type JobsPoll, onPull, outcomeOf, pastWaits, polledStatus, type PullJob, REGENERATE_MINUTES, regenerates, takeLanded } from './jobs.mts';
-const { result: RESULT } = workerTools;
+const { result: RESULT, meter: METER, writeMeter } = workerTools;
 
 // Whether the job is not read this poll: a person has it, or it waits for its usage limit or set aside.
 function unreadJob(p: JobsPoll, job: Job): boolean {
@@ -172,6 +173,18 @@ function regenerateJob({ jobs, running, merging }: JobsPoll, job: PullJob & { re
   const merges = job.regenerate.base !== undefined;
   log(`${job.repo}#${job.pr}: ${merges ? 'conflict ' : ''}follow-up: ${s.status === 'done' ? `${s.result?.summary ?? 'regenerated'}, no worker` : `${merges ? 'regenerate' : 'red CI'} job ${job.job} failed: ${job.regenerate.why}`}`);
 }
+// How long each git call for the meter may take: a slow worktree must not hold up the jobs after it.
+const METER_MS = 2000;
+// Writes the use of a running worker against caps where its session shows it: an agent with the worker settings, whose hook does
+// (worker.mts METER_HOOK), and a worktree that keeps the file out of git, as each start of a built-in session provider does.
+function showMeter(job: Job, caps: Metrics) {
+  const line = meterLine(job.used ?? {}, caps);
+  if (line === null || job.worktree === undefined || !job.agent || !HOSTS[job.agent].workerSettings) return;
+  try {
+    hookFreeGit(job.worktree, undefined, METER_MS)('check-ignore', '-q', METER);
+    writeMeter(job.worktree, line);
+  } catch { /* a worker without its meter still has its caps in its brief */ }
+}
 // Stops the job past its time limit, its usage cap or its progress, and nudges one at its prompt: its status after it, or null when a
 // take landed meanwhile.
 // A worker that stalled or passed a cap is stopped and ends below as out of time, also when its status or
@@ -219,6 +232,8 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
   }
   const passed = timed ? 'minutes' : !overdue && s.status === 'running' && !job.stopped ? on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]) : undefined;
   const capped = passed !== undefined;
+  // Only once the caps let the worker go on: a stop waits for no meter.
+  if (!overdue && !capped && s.status === 'running' && !job.stopped) showMeter(job, cap);
   if (dropped.has(job)) delete job.unended;
   if (job.unended || ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.flow !== undefined && s.status === 'needs-you')))) {
     if (!job.outOfTime || job.unended) {

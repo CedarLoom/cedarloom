@@ -95,9 +95,8 @@ async function looped(polled: boolean) {
   let fixes = 0;
   const fixed = async (answers: Answer[], commits = true) => { if (commits) commit(`x\ny${++fixes}\n`); await ends('fix', { answers }); };
   commit('x\ny\n');
-  const build = await briefOf('build');
   await ends('build');
-  return { runId, build, briefOf, reviews, fixed };
+  return { runId, briefOf, reviews, fixed };
 }
 
 test('review loop: a public pull request gets the findings as one review, a security one without its details, and the answers in the threads; the next round knows the rejected finding, a person\'s rejected thread stays open, and what one wrote while the fix worked reaches the next fix', async () => {

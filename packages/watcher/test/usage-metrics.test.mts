@@ -35,8 +35,8 @@ test('metrics off: an off metric gets no cap, stops no job under the owner\'s ca
   assert.deepEqual(applied({ at: '2026-12-01T10:00:00Z', tokens: 5000 }, { tokens: 30_000, outputTokens: 800 }, ['outputTokens']), { outputTokens: 800 });
   assert.doesNotMatch(limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), {}), /Usage cap/);
   const block = limitsBlock({}, Date.parse('2026-12-01T10:00:00Z'), { outputTokens: 800 });
-  assert.match(block, /Usage cap, output tokens: .* pass 800,/);
-  assert.doesNotMatch(block, /Usage cap, tokens/);
+  assert.match(block, /Usage cap: 800 output tokens/);
+  assert.doesNotMatch(block, /weighed by price/);
 });
 
 test('smooth cap: a computed cap rounds up to 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten', () => {

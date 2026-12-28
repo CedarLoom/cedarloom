@@ -101,6 +101,8 @@ export type Config = { files: { user?: string }; workers: Resolved['workers']; s
 export const HOUR = 60 * 60_000;
 // The rules that end each step's brief (ready.mts workerRules).
 export const WORKER = join(PLUGIN, 'instructions/worker.md');
+// The formats of the files a step's worker writes, which its brief names.
+export const WORKER_FILES = join(PLUGIN, 'instructions/worker-files.md');
 export const MISHAP = fileURLToPath(new URL('../../monitor/src/mishap.mts', import.meta.url));
 export const KAIZEN = fileURLToPath(new URL('../../monitor/src/kaizen.mts', import.meta.url));
 export const HEALTH = fileURLToPath(new URL('../../monitor/src/health.mts', import.meta.url));

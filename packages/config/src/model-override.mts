@@ -161,6 +161,9 @@ const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
 };
 // The highest grade whose row on c's agent names c's model, -1 for none.
 const gradeIndex = (table: Table, c: Candidate) => GRADE_ORDER.reduce((best, g, i) => (rowsOf(table, c.agent, g).some((r) => r.model.toLowerCase() === c.model.toLowerCase()) ? i : best), -1);
+// The grade of c's model on its agent, the highest whose row names it; null for a model no row names, and for each of an agent whose
+// grades list open models, whose names there are not the ones it runs.
+export const gradeOf = (table: Table, c: Candidate): Grade | null => GRADE_ORDER[gradeIndex(table, c)] ?? null;
 const effortIndex = (c: { effort?: string | undefined }) => rankOf(c.effort ?? '', EFFORT_ORDER);
 // Whether an agent's candidates carry an effort of their own: Antigravity's and OpenCode's carry it in the model name.
 const takesEffort = (agent: Agent) => HOSTS[agent].efforts !== null;

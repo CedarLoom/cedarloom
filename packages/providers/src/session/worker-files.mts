@@ -1,7 +1,7 @@
 // The files a session worker reads and writes in its worktree: the brief and its prompt, the result the provider's status reads, the
 // pull request fields of a flow run, and the paths a job keeps out of git.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { parseQuestion, type Question } from '@cedarloom/shared/question';
 import { originMatch } from '../registry.mts';
 import { REVIEW_ANSWER, VERDICTS } from '@cedarloom/config/verdict';
@@ -18,6 +18,10 @@ export const RESULT = '.cedarloom/result.json';
 export const PR_FIELDS = '.cedarloom/pull-request.json';
 // The folder of the pictures those fields name, which the watcher uploads with the pull request.
 export const SCREENSHOTS = '.cedarloom/screenshots/';
+// The worker's use against its caps (meterLine), which the watcher writes on a poll and the worker's session shows once and removes (worker.mts METER_HOOK).
+export const METER = '.cedarloom/meter';
+// The meter while the watcher writes it or a hook reads it, under names of their own.
+const METER_PARTS = `${METER}.*`;
 // The shared draft a flow run passes between agent steps (packages/watcher/src/flow-runner.mts).
 export const FLOW_DRAFT = '.cedarloom/draft.json';
 // The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
@@ -83,7 +87,7 @@ export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out;
 // with the local folders the maintain and backlog skills keep, which they then add no line for.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, REVIEW_ANSWER, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, REVIEW_ANSWER, POINT_FILES, GATE_LOG, GATE_RUN, PR_FIELDS, SCREENSHOTS, FLOW_DRAFT, METER, METER_PARTS, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');
@@ -99,14 +103,29 @@ export function writeBrief(worktree: string, brief: string) {
   if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
   writeFileSync(join(worktree, BRIEF), brief, { flag: 'wx' });
 }
-// The brief and result files an earlier job left in worktree, which writeBrief would refuse and status would read as the next job's: they
+// Writes line to METER in the worktree whole, by a rename, in a real .cedarloom folder alone and through no link, as the worker can write
+// both. It works from inside the folder it checked: a link the worker puts in the folder's place meanwhile moves no write elsewhere.
+export function writeMeter(worktree: string, line: string) {
+  const folder = join(worktree, '.cedarloom'), checked = lstatSync(folder), back = process.cwd();
+  if (!checked.isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
+  process.chdir(folder);
+  try {
+    const here = statSync('.');
+    if (here.dev !== checked.dev || here.ino !== checked.ino) throw new Error('.cedarloom in the worktree changed');
+    const name = basename(METER), part = `${name}.new`;
+    rmSync(part, { force: true });
+    writeFileSync(part, `${line}\n`, { flag: 'wx' });
+    renameSync(part, name);
+  } finally { process.chdir(back); }
+}
+// The brief, result and meter files an earlier job left in worktree, which writeBrief would refuse and status would read as the next job's: they
 // go only inside a real .cedarloom folder, so a link there sends no removal elsewhere.
 export function clearRun(worktree: string) {
   let folder = false;
   try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
-  if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
+  if (folder) for (const file of [BRIEF, RESULT, METER]) rmSync(join(worktree, file), { force: true });
 }
-// Moves an earlier run's brief, result and review command's answer aside in worktree, for a continued job's launch: restore puts them back
+// Moves an earlier run's brief, result, review command's answer and meter aside in worktree, for a continued job's launch: restore puts them back
 // where it fails, drop removes them once it ran and gives why one stays. Only inside a real .cedarloom folder: a link there must not send
 // the move elsewhere (writeBrief refuses any other .cedarloom). A rename moves a link itself, never its target.
 export function setAside(worktree: string): { restore: () => void; drop: () => string[] } {
@@ -116,7 +135,7 @@ export function setAside(worktree: string): { restore: () => void; drop: () => s
   let folder = false;
   try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
   try {
-    for (const file of folder ? [BRIEF, RESULT, REVIEW_ANSWER] : []) {
+    for (const file of folder ? [BRIEF, RESULT, REVIEW_ANSWER, METER] : []) {
       try { renameSync(join(worktree, file), aside(file)); moved.push(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     }
   } catch (e) { restore(); throw e; }

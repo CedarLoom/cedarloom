@@ -15,12 +15,13 @@ import { escaped, REPO_VARS } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { leftovers, reap } from '@cedarloom/shared/leftovers';
 import { requireProgram } from '@cedarloom/shared/lock';
+import { METER_LINE } from '@cedarloom/shared/metrics';
 import { lastWrite, stateFolder, userFolder } from '@cedarloom/shared/state';
 import { accountsProvider } from '../accounts/registry.mts';
 import { telemetrySettings } from './otel.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { JOB_ID, readJob } from './process.mts';
-import { BRIEF, readBrief, RESULT } from './worker-files.mts';
+import { BRIEF, METER, readBrief, RESULT } from './worker-files.mts';
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
@@ -223,8 +224,19 @@ function pluginList(worktree: string, ms: number, account?: WorkerAccount, args:
   return listed as Listed[];
 }
 
+// The hook of a Claude Code worker that shows METER after a tool call, once per write of it, with no turn of its own. A subagent's call,
+// whose event has an agent_id, leaves it to the worker's own. It takes the file by a rename first, so a line written meanwhile stays for
+// the next call. No single quote in the script: sh quotes it with them.
+const SHOW_METER = `const fs = require("node:fs"), meter = process.argv[1], mine = meter + "." + process.pid;
+if ("agent_id" in JSON.parse(fs.readFileSync(0, "utf8"))) process.exit();
+try { fs.renameSync(meter, mine); } catch { process.exit(); }
+const line = fs.readFileSync(mine, "utf8").split("\\n").find((l) => /^${METER_LINE}$/.test(l));
+fs.rmSync(mine);
+if (line) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: line } }));`;
+export const METER_HOOK = { matcher: '*', hooks: [{ type: 'command', command: `f="$CLAUDE_PROJECT_DIR/${METER}"; [ -f "$f" ] || exit 0; node -e '${SHOW_METER}' "$f"; exit 0` }] };
+
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
-// its hooks on, whatever their disableAllHooks says, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
+// its hooks on, whatever their disableAllHooks says, METER_HOOK, and each plugin claude plugin list knows in worktree switched off but CedarLoom, its dependencies and any extraEnabled ids bench passes.
 // On an account every plugin of its profile is off, because CedarLoom, its dependencies and extension agent plugins load via --plugin-dir
 // (pluginFolders). Claude Code's own plugins (@builtin) stay as they are.
 // reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
@@ -232,7 +244,7 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
   const listed = pluginList(worktree, ms, account);
   const off = listed.map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...dependencies(listed), ...extraEnabled];
-  return { disableAllHooks: false, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { disableAllHooks: false, hooks: { PostToolUse: [METER_HOOK] }, ...telemetrySettings(), permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 // Claude Code's setting for short answers, for a worker's settings beside workerSettings: empty where the user or the project set their own.
