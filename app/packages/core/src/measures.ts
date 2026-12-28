@@ -28,6 +28,8 @@ export const TaskRecords = z.array(
     repo: RepoName,
     issue: z.int().positive().nullable(),
     pr: z.int().positive().nullable(),
+    // The project of an issue tracker outside the repository, whose issue `issue` is; null for the repository's own.
+    tracker: z.string().nullable(),
     // What the issue tracker says of it, null while the watcher has not read it; an author of a group without a name is a deleted account.
     title: z.string().nullable(),
     author: z.string().nullable(),

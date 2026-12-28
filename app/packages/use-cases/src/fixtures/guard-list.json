@@ -678,6 +678,34 @@
       }
     },
     {
+      "id": "cedarloom-retry",
+      "provider": "cedarloom",
+      "description": "cedarloom retry, the user's restart of a failed ticket or of a pull request whose follow-ups stopped",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom retry"
+        }
+      ],
+      "action": "refuse",
+      "ships": "refuse",
+      "row": null,
+      "reason": "The user retries with `cedarloom retry <owner/repo#n>` or in the app: tell them which task needs it and why.",
+      "logs": null,
+      "origin": null,
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom retry o/r#5"],
+        "passes": ["cedarloom retry --help"],
+        "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
       "id": "cedarloom-ext-approve",
       "provider": "cedarloom",
       "description": "cedarloom ext approve, ext grant or ext run --confirm, the owner's approval of outside extension code or of running an extension's action without asking",

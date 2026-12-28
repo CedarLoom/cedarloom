@@ -528,6 +528,70 @@ test('the task page sends a note to the agent, keeps a refused one in its field,
   ]);
 });
 
+// acme/app#12, whose last job failed, on its page.
+const FAILED = { ...RUNNING, outcome: 'failed', end: '2026-11-19T05:40:00.000Z' };
+const RETRY = 'Retry acme/app#12';
+const failedView = (over: object = {}): Answers => ({
+  'GET /api/tasks': () => [200, { tasks: [{ ...FAILED, ...over }] }],
+  'GET /api/overview': () => [200, { ...overview, inProgress: [] }],
+});
+
+test('the task page retries a failed task with a note, from its commits or fresh, and keeps a refused note', async ({
+  page,
+}) => {
+  const refusal = 'acme/app#12: nothing pushed: push the kept branch yourself';
+  const refused: Reply = [
+    502,
+    { code: 'command.failed', params: { command: 'cedarloom retry acme/app#12', exitCode: 1, message: refusal } },
+  ];
+  const replies: Reply[] = [refused, [200, { output: 'acme/app#12: starts again from the start' }]];
+  const panel = await runningView(page, {
+    ...failedView(),
+    'POST /api/watcher/retry': () => replies.shift() ?? [500, {}],
+  });
+  const sent = postsOf(page);
+  await panel.getByRole('button', { name: RETRY }).press('Enter');
+  const pane = page.getByRole('complementary', { name: 'Retry' });
+  const note = pane.getByLabel('Note for the agent (optional)');
+  const send = pane.getByRole('button', { name: 'Retry' });
+  await expect(note).toBeFocused();
+  await note.fill('The lockfile was stale.');
+  await accessibleInBoth(page);
+  await send.press('Enter');
+  await expect(pane.getByRole('alert')).toContainText('push the kept branch yourself');
+  await expect(note).toHaveValue('The lockfile was stale.');
+  await note.fill('');
+  await pane.getByRole('checkbox', { name: 'Start from the beginning' }).check();
+  await send.press('Enter');
+  await expect(pane.getByText('starts again from the start')).toBeFocused();
+  expect(sent).toEqual([
+    ['/api/watcher/retry', { task: 'acme/app#12', fresh: false, note: 'The lockfile was stale.' }],
+    ['/api/watcher/retry', { task: 'acme/app#12', fresh: true }],
+  ]);
+});
+
+test('a task at work, one of an outside tracker and an app that only reads have no Retry, and a pull request no fresh start', async ({
+  page,
+}) => {
+  for (const answers of [
+    {},
+    failedView({ tracker: 'acme/planning' }),
+    { ...failedView(), 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
+  ] satisfies Answers[]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
+    const panel = await runningView(page, answers);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('button', { name: RETRY })).toHaveCount(0);
+  }
+  const panel = await runningView(page, failedView({ pr: 20 }), RUNNING_PATH.replace('null', '20'));
+  await panel.getByRole('button', { name: RETRY }).click();
+  const pane = page.getByRole('complementary', { name: 'Retry' });
+  await expect(pane.getByText('gets one more follow-up')).toBeVisible();
+  await expect(pane.getByRole('checkbox')).toHaveCount(0);
+});
+
 test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
   let running = true;
   const panel = await runningView(

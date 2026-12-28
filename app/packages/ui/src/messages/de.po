@@ -5584,6 +5584,30 @@ msgid "ui.tell.confirm"
 msgstr "Anhalten und senden"
 
 #. js-lingui-explicit-id
+msgid "ui.retry.action"
+msgstr "Erneut versuchen"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.action-task"
+msgstr "Erneut versuchen: {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.about"
+msgstr "{pull, select, true {Der Pull Request von {task} bekommt eine weitere Nacharbeit. Prüfungen, Review und Freigaben gelten wie bisher.} other {{task} startet erneut mit den Commits des letzten Laufs. Prüfungen, Review und Freigaben gelten wie bisher.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.fresh"
+msgstr "Von vorn beginnen"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.fresh-about"
+msgstr "Die behaltenen Commits bleiben, wo sie sind, und die Arbeit bekommt einen neuen Branch."
+
+#. js-lingui-explicit-id
+msgid "ui.retry.note"
+msgstr "Hinweis für den Agenten (optional)"
+
+#. js-lingui-explicit-id
 msgid "ui.offline"
 msgstr "Seit {since} keine Verbindung. Nur Ihre Antworten bleiben hier."
 

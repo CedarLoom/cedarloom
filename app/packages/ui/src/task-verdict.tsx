@@ -9,7 +9,8 @@ import { LoadRuns } from './task-runs.tsx';
 import { numberText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 
-const failed = ({ outcome }: Task): boolean => outcome !== null && outcome !== 'merged' && outcome !== 'closed';
+/** Whether the task's last job ended without success and nothing merged or closed the task since. */
+export const failed = ({ outcome }: Task): boolean => outcome !== null && outcome !== 'merged' && outcome !== 'closed';
 
 const verdictOf = (task: Task): string | null => {
   if (task.outcome === 'merged') return text('ui.tasks.verdict', { why: 'merged', reason: '' });

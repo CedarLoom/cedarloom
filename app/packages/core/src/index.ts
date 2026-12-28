@@ -177,6 +177,7 @@ export {
   HoldChange,
   JobStop,
   JobTell,
+  TaskRetry,
   MAX_NOTE,
   AttentionMark,
   AttentionMarks,

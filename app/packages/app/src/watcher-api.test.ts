@@ -2802,3 +2802,19 @@ describe('the note route', () => {
     expect(ran.filter((line) => line.startsWith('cedarloom tell'))).toEqual([command]);
   });
 });
+
+describe('the retry route', () => {
+  it('gives cedarloom retry the note as the value of --note, also one that starts with a dash, and --fresh only when lines', async () => {
+    const lines = ['cedarloom retry acme/site#12 --note --fresh is wrong', 'cedarloom retry acme/site#12 --fresh'];
+    const { send, ran } = await served(Object.fromEntries(lines.map((command) => [command, 'done\n'])));
+    const task = 'acme/site#12';
+    const answers = [
+      await send('POST', '/api/watcher/retry', { task, fresh: false, note: '--fresh is wrong' }),
+      await send('POST', '/api/watcher/retry', { task, fresh: true }),
+      await send('POST', '/api/watcher/retry', { task, fresh: false, note: ' ' }),
+      await send('POST', '/api/watcher/retry', { task: '--fresh', fresh: false }),
+    ];
+    expect(answers.map(([status]) => status)).toEqual([200, 200, 400, 400]);
+    expect(ran.filter((line) => line.startsWith('cedarloom retry'))).toEqual(lines);
+  });
+});

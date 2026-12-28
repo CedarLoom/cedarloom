@@ -3563,6 +3563,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TaskRetryInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cli/compat': {
     parameters: {
       query?: never;
@@ -10176,6 +10233,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -10277,6 +10335,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -12748,6 +12807,11 @@ export interface components {
       task: string;
       job: string;
       note: string;
+    };
+    TaskRetryInput: {
+      task: string;
+      fresh: boolean;
+      note?: string;
     };
     ModelOverridesInput: {
       grades: {
@@ -16135,6 +16199,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16236,6 +16301,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -18717,6 +18783,11 @@ export interface components {
       task: string;
       job: string;
       note: string;
+    };
+    TaskRetry: {
+      task: string;
+      fresh: boolean;
+      note?: string;
     };
     ModelOverrides: {
       grades: {

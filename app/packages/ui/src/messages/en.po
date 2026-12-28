@@ -5584,6 +5584,30 @@ msgid "ui.tell.confirm"
 msgstr "Stop and send"
 
 #. js-lingui-explicit-id
+msgid "ui.retry.action"
+msgstr "Retry"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.action-task"
+msgstr "Retry {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.about"
+msgstr "{pull, select, true {The pull request of {task} gets one more follow-up. Checks, review and approvals apply as before.} other {{task} starts again from the commits its last run kept. Checks, review and approvals apply as before.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.fresh"
+msgstr "Start from the beginning"
+
+#. js-lingui-explicit-id
+msgid "ui.retry.fresh-about"
+msgstr "The kept commits stay where they are, and the work gets a new branch."
+
+#. js-lingui-explicit-id
+msgid "ui.retry.note"
+msgstr "Note for the agent (optional)"
+
+#. js-lingui-explicit-id
 msgid "ui.offline"
 msgstr "No connection since {since}. Only your answers are kept here."
 

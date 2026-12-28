@@ -15,8 +15,9 @@ export const QUIET_COUNTS: TaskRecord['counts'] = {
 /** For tests: the waits of a task that waited on nothing. */
 export const NO_WAITS: TaskRecord['waits'] = { queue: 0, owner: 0, ci: 0, limit: 0 };
 
-/** For tests: what a task record holds when no read gave its title, author, class or flow. */
+/** For tests: what a task record of a repository's own issue holds when no read gave its title, author, class or flow. */
 export const UNREAD = {
+  tracker: null,
   title: null,
   author: null,
   authorGroup: null,

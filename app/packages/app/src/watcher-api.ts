@@ -22,6 +22,7 @@ import {
   ticketUnready,
   stopJob,
   tellJob,
+  retryTask,
   cliCompatibility,
   cliUpdate,
   configCompare,
@@ -88,14 +89,40 @@ const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
   findings,
 });
 
+// POST /api/watcher/stop: ends one job of a task; /api/watcher/tell ends it too, and the watcher continues it with the note.
+// `ended` then drops the answers that show it at work. POST /api/watcher/retry: has the watcher go on with a failed ticket or a
+// stopped pull request, whose old state `ended` drops too.
+const taskWorkRoutes = (app: FastifyInstance, { exec, version }: Machine, ended: () => void): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { output } = replies(version);
+  // A stopped step is lost: only a checked task and job id reach the command line, and the command ends that job or none.
+  const stop = { schema: { body: BODIES.stop, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
+    const done = await stopJob(exec, body);
+    // A refusal says the page was behind too.
+    ended();
+    return output(reply, done);
+  });
+  const tell = { schema: { body: BODIES.tell, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/tell', tell, async ({ body }, reply) => {
+    const done = await tellJob(exec, body);
+    ended();
+    return output(reply, done);
+  });
+  const retry = { schema: { body: BODIES.retry, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/retry', retry, async ({ body }, reply) => {
+    const done = await retryTask(exec, body);
+    ended();
+    return output(reply, done);
+  });
+};
+
 // GET /api/watcher/repos: the watcher's repositories.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-// POST /api/watcher/stop: ends one job of a task; /api/watcher/tell ends it too, and the watcher continues it with the note.
-// `ended` then drops the answers that show it at work.
 const controlRoutes = (
   app: FastifyInstance,
-  { exec, version }: Machine,
+  machine: Machine,
   {
     repos,
     projects,
@@ -103,6 +130,7 @@ const controlRoutes = (
   }: { repos: Remembered<WatchedClones>; projects: Remembered<ProjectStates>; ended: () => void },
   log: (error: unknown) => void,
 ): void => {
+  const { exec, version } = machine;
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { output, kept } = replies(version);
   routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => {
@@ -128,20 +156,7 @@ const controlRoutes = (
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
-  // A stopped step is lost: only a checked task and job id reach the command line, and the command ends that job or none.
-  const stop = { schema: { body: BODIES.stop, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
-    const done = await stopJob(exec, body);
-    // A refusal says the page was behind too.
-    ended();
-    return output(reply, done);
-  });
-  const tell = { schema: { body: BODIES.tell, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/watcher/tell', tell, async ({ body }, reply) => {
-    const done = await tellJob(exec, body);
-    ended();
-    return output(reply, done);
-  });
+  taskWorkRoutes(app, machine, ended);
 };
 
 // Whether the installed command has another version than the last one seen, also by the app before this start, and keeps it.
@@ -460,7 +475,8 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * GET /api/tickets, /api/tickets/view and POST /api/tickets/ready and /api/tickets/unready: the open tickets, one of them,
  * and the ready label on and off (ticketRoutes).
  * POST /api/watcher/stop: ends one job of a task, whose running step is lost. POST /api/watcher/tell: stops one and has the
- * watcher continue it with the user's note.
+ * watcher continue it with the user's note. POST /api/watcher/retry: starts a failed ticket again or gives a stopped pull
+ * request one more follow-up.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/add, move and remove: the commands that change only
  * the local watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a

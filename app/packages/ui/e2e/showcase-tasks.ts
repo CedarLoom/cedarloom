@@ -438,6 +438,19 @@ const spanHours = (spans: (Open | null)[]): number =>
       100,
   ) / 100;
 
+const jobsOf = (story: Story): Task['jobs'] =>
+  story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
+    kind,
+    step: kind,
+    start: story.start,
+    agent,
+    outcome: null,
+    tokens: tokensOf(model, tokens),
+    calls: null,
+    reason,
+    ownerWaits: [],
+  }));
+
 export const taskOf = (story: Story): Task => {
   const phases = phasesOf(story);
   const last = [phases.merge, ...phases.owner, ...phases.fix, ...phases.ci, phases.push, phases.build].find(
@@ -448,6 +461,7 @@ export const taskOf = (story: Story): Task => {
     repo: story.repo,
     issue: story.issue,
     pr: story.pr,
+    tracker: null,
     title: story.title,
     author: story.by,
     authorGroup: GROUPS[story.by],
@@ -467,17 +481,7 @@ export const taskOf = (story: Story): Task => {
       conflicts: story.jobs.filter(({ kind }) => kind === 'conflict').length,
       questions: 0,
     },
-    jobs: story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
-      kind,
-      step: kind,
-      start: story.start,
-      agent,
-      outcome: null,
-      tokens: tokensOf(model, tokens),
-      calls: null,
-      reason,
-      ownerWaits: [],
-    })),
+    jobs: jobsOf(story),
     score: story.score,
     shares: sharesOf(phases, story.start, end ?? NOW.toISOString(), story.jobs),
     waits: {

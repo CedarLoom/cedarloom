@@ -160,7 +160,7 @@ New work is the project's work mode as one switch: on is Build, off is Fix, in w
 
 A line below shows the workers against their cap and the next start.
 
-Beside a cell's number, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
+Beside a cell's number, and on a task's page, a task whose agent runs has Stop. It asks once, as the running step is lost, then runs `cedarloom cancel` for that one job; the other agents go on, and a refusal of the command shows in the question. An app that an agent's session started only reads and has no Stop. The page of a task that did not work, or whose pull request waits for you, has Retry: it runs `cedarloom retry` with your optional note, for a ticket from the commits its last run kept or from the beginning, and a refusal says what to do instead. Change cap opens the token limit of the task: it takes only a limit above what the job used, and says after how many more tokens the job stops.
 
 Narrow the Board, or any view the Filter covers, to the projects you care about.
 

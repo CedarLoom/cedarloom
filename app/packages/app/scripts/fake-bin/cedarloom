@@ -66,6 +66,7 @@ const answers = {
   'flow catalog --json': () => recorded('flow-catalog.json'),
   // tell --job <id> -- <task> <note>.
   tell: () => `${args[4]}: job ${args[2]} stopped\n`,
+  retry: () => `${args[1]}: starts again\n`,
   poll: () => 'watcher: woken\n',
   start: () => 'watcher: started\n',
   stop: () => 'watcher: stopped\n',

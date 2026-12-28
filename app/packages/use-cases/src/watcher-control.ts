@@ -5,6 +5,7 @@ import {
   HoldDone,
   type JobStop,
   type JobTell,
+  type TaskRetry,
   type ModelChange,
   ModelChoices,
   ModelOverrides,
@@ -215,6 +216,15 @@ export const stopJob = (exec: Exec, { task, job }: JobStop): Promise<Opened<stri
 /** Stops one job of a task with `cedarloom tell`, whose worker the watcher continues with the note; a note may start with a dash. */
 export const tellJob = (exec: Exec, { task, job, note }: JobTell): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['tell', '--job', job, '--', task, note]);
+
+/** Has the watcher go on with a failed ticket or a stopped pull request with `cedarloom retry`; a note may start with a dash. */
+export const retryTask = (exec: Exec, { task, fresh, note }: TaskRetry): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', [
+    'retry',
+    task,
+    ...(fresh ? ['--fresh'] : []),
+    ...(note === undefined ? [] : ['--note', note]),
+  ]);
 
 const WatchedClone = z.object({
   repo: RepoName,
