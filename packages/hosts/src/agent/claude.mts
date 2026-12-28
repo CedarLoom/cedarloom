@@ -102,11 +102,13 @@ function said(event: Record<string, unknown>): string[] {
   return (Array.isArray(content) ? content : []).filter(isObject).flatMap((b) => (b['type'] === 'text' ? [text(b['text'])] : b['type'] === 'tool_use' ? [toolCall(b['name'], b['input'])] : []));
 }
 
+const args: WorkerProvider['args'] = (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'stream-json', '--verbose'] : []), ...flags(w), ...extra, text];
+
 export const claude = {
   program: host.program,
   token: host.token,
   flags,
-  args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'stream-json', '--verbose'] : []), ...flags(w), ...extra, text],
+  args,
   // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover. --add-dir alone
   // would load the checkout's skills, so only the user's settings count. --add-dir takes every word up to the next option.
   reviewRun: (model, effort, checkout) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', ...(checkout === undefined ? [] : ['--setting-sources', 'user', '--add-dir', checkout]), ...flags({ agent: 'claude', model, ...(effort === undefined ? {} : { effort }) })],
@@ -128,5 +130,5 @@ export const claude = {
   refuseBranchHooks: () => {},
   session: { id: (output) => turns(output).findLast((r) => r.session !== null)?.session ?? null, open: (id) => ['--resume', id], container: true },
   turns,
-  resume: (session) => ['--resume', session, '--allow-account-switch'],
+  resume: (w, session, text, extra = []) => args(w, 'print', text, [...extra, '--resume', session, '--allow-account-switch']),
 } satisfies WorkerProvider;

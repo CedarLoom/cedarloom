@@ -23,7 +23,7 @@ import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { startShortAnswers } from '../short-answers.mts';
-import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, toolCall, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, sessions, text, TEXT_PREFIX, nextClock, toolCall, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
@@ -357,6 +357,9 @@ function said(event: Record<string, unknown>): string[] {
   return [];
 }
 
+// Each run's thread.started event names its thread, a resumed run's the same one again.
+const thread = (v: Record<string, unknown>) => (v['type'] === 'thread.started' ? v['thread_id'] : undefined);
+
 export const codex = {
   program: host.program,
   token: host.token,
@@ -381,7 +384,10 @@ export const codex = {
   readUsage,
   // The thread of its thread.started event. A container worker's session and key are in the container's CODEX_HOME, which Codex on this
   // machine cannot resume.
-  session: { id: (output) => firstSession(output, (v) => (v['type'] === 'thread.started' ? v['thread_id'] : undefined), SESSION_ID), open: (id) => ['resume', id], container: false },
+  session: { id: (output) => firstSession(output, thread, SESSION_ID), open: (id) => ['resume', id], container: false },
+  turns: (output) => sessions(output, thread, SESSION_ID).map((session) => ({ session, stopped: false })),
+  // codex exec resume takes the options of exec, such as --approve-for-me, only before its name.
+  resume: (w, session, text) => ['exec', '--json', ...flags(w), 'resume', session, prompt(text)],
   refuseBranchHooks,
   // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust, or its guard hook would not run.
   refuseHooksOff: () => {

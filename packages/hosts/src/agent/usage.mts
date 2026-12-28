@@ -16,16 +16,14 @@ export const isObject = (v: unknown): v is Record<string, unknown> => typeof v =
 export const percent = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
 // A session id of Claude Code's and Codex's form, which a command line may hold.
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// The session id a run's output names first: what read finds in one of its JSON lines, where it has the form.
-export function firstSession(output: string, read: (v: Record<string, unknown>) => unknown, form: RegExp): string | null {
-  for (const text of output.split('\n')) {
-    let v: unknown;
-    try { v = JSON.parse(text); } catch { continue; }
-    const id = isObject(v) ? read(v) : undefined;
-    if (typeof id === 'string' && form.test(id)) return id;
-  }
-  return null;
-}
+// The session ids an output names, in its order: what read finds in each of its JSON lines, where it has the form.
+export const sessions = (output: string, read: (v: Record<string, unknown>) => unknown, form: RegExp): string[] => output.split('\n').flatMap((line) => {
+  let v: unknown;
+  try { v = JSON.parse(line); } catch { return []; }
+  const id = isObject(v) ? read(v) : undefined;
+  return typeof id === 'string' && form.test(id) ? [id] : [];
+});
+export const firstSession = (...of: Parameters<typeof sessions>): string | null => sessions(...of)[0] ?? null;
 export const json = (text: string, what: string): unknown => { try { return JSON.parse(text); } catch { throw new Error(`${what} printed no JSON`); } };
 // A reset time in Unix seconds, or null when absent; a time at or before 1970 means the window has not started.
 export const seconds = (v: unknown, what: string): number | null => {
