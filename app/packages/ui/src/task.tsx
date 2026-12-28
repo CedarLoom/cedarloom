@@ -41,6 +41,7 @@ import {
   tokensOf,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
+import { TaskEvents } from './task-events.tsx';
 import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
 import { type OpenedRead, useRecentTasks } from './task-reads.ts';
@@ -588,7 +589,10 @@ export const TaskDetail = ({
           ))}
         </Tabs.List>
         <Tabs.Panel value="timeline" pt="md">
-          <Lanes task={task} card={board?.card} now={now} />
+          <Stack gap="lg">
+            <Lanes task={task} card={board?.card} now={now} />
+            <TaskEvents task={task} client={client} />
+          </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="runs" pt="md">
           <TaskRuns task={task} read={read} client={client} />

@@ -5538,6 +5538,41 @@
       ["task"],
       " geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
     ],
+    "ui.task.events.filter": ["Ereignisse nach Art"],
+    "ui.task.events.gone": ["Details vor ", ["time"], " können gelöscht sein."],
+    "ui.task.events.kept": ["Ab ", ["time"], " können einige Details gelöscht werden."],
+    "ui.task.events.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["Alle"],
+          "step": ["Schritt"],
+          "push": ["Push"],
+          "ci": ["CI-Ergebnis"],
+          "review": ["Review"],
+          "refusal": ["Guard-Ablehnung"],
+          "question": ["Frage"],
+          "answer": ["Antwort"],
+          "approval": ["Freigabe"],
+          "other": ["Merge"]
+        }
+      ]
+    ],
+    "ui.task.events.late": [
+      ["count", "plural", { "one": ["#", " frühere Zeile anzeigen"], "other": ["#", " frühere Zeilen anzeigen"] }]
+    ],
+    "ui.task.events.no-step": ["Außerhalb eines Schritts"],
+    "ui.task.events.unread": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Lauf war nicht lesbar, Ereignisse können fehlen."],
+          "other": ["#", " Läufe waren nicht lesbar, Ereignisse können fehlen."]
+        }
+      ]
+    ],
     "ui.task.live.after": ["Nach Flow-Lauf ", ["run"]],
     "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],
     "ui.task.live.blockers": ["Blockiert durch"],
