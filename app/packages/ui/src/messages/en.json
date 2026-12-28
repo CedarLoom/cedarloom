@@ -4307,7 +4307,7 @@
         "select",
         {
           "organization": [
-            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The two limits count all its projects together."
+            "Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The limits count all its projects together."
           ],
           "other": ["Everything set for this project, and where each value comes from."]
         }

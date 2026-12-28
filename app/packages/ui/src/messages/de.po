@@ -3337,7 +3337,7 @@ msgstr "{fact, select, main {Hauptbranch} release {Letztes Release} cost {Mittle
 
 #. js-lingui-explicit-id
 msgid "ui.project.settings"
-msgstr "{kind, select, organization {Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die beiden Limits zählen alle ihre Projekte zusammen.} other {Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt.}}"
+msgstr "{kind, select, organization {Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die Limits zählen alle ihre Projekte zusammen.} other {Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.places"

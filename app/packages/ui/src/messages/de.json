@@ -4563,7 +4563,7 @@
         "select",
         {
           "organization": [
-            "Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die beiden Limits zählen alle ihre Projekte zusammen."
+            "Alles, was für alle ihre Projekte auf diesem Rechner eingestellt ist, und woher jeder Wert kommt. Die eigene Einstellung eines Projekts geht vor. Die Limits zählen alle ihre Projekte zusammen."
           ],
           "other": ["Alles, was für dieses Projekt eingestellt ist, und woher jeder Wert kommt."]
         }
