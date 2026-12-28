@@ -6030,3 +6030,31 @@ msgstr "Kein offenes Ticket."
 #. js-lingui-explicit-id
 msgid "ui.tickets.empty"
 msgstr "Kein Ticket passt."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kind"
+msgstr "{kind, select, all {Alle} step {Schritt} push {Push} ci {CI-Ergebnis} review {Review} refusal {Guard-Ablehnung} question {Frage} answer {Antwort} approval {Freigabe} other {Merge}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.filter"
+msgstr "Ereignisse nach Art"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.no-step"
+msgstr "Außerhalb eines Schritts"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.gone"
+msgstr "Details vor {time} können gelöscht sein."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kept"
+msgstr "Ab {time} können einige Details gelöscht werden."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.unread"
+msgstr "{count, plural, one {# Lauf war nicht lesbar, Ereignisse können fehlen.} other {# Läufe waren nicht lesbar, Ereignisse können fehlen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.late"
+msgstr "{count, plural, one {# frühere Zeile anzeigen} other {# frühere Zeilen anzeigen}}"

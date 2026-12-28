@@ -20,6 +20,7 @@ import {
   postsOf,
   fits,
   unmoved,
+  fitsEverywhere,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 
@@ -369,6 +370,40 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('button', { name: 'More filters (1)' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
   await expectTabKept(page, panel);
+});
+
+const minuteAt = (minute: number): string => `2026-11-19T05:${String(minute).padStart(2, '0')}:00.000Z`;
+
+test("a task's timeline lists its events by step, filters them by kind and folds a long group", async ({ page }) => {
+  const refusals = Array.from({ length: 9 }, (_, index) => ({
+    at: minuteAt(index + 1),
+    kind: 'refusal',
+    step: null,
+    by: 'claude',
+    detail: `gh-merge: gh pr merge ${String(index)}`,
+  }));
+  const events = [
+    { at: minuteAt(0), kind: 'step', step: 'build', by: 'claude opus', detail: 'ok', cost_usd: 2 },
+    ...refusals,
+    { at: minuteAt(20), kind: 'ci', step: null, by: 'CI', detail: 'green' },
+  ];
+  const panel = await tasksView(page, {
+    ...linked,
+    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', unread: 0, events }],
+  });
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  const group = panel.getByRole('group', { name: 'build' });
+  await expect(panel.getByText(/^Some details may be deleted from/)).toBeVisible();
+  await expect(group.getByRole('listitem')).toHaveCount(8);
+  await fitsEverywhere(page);
+  await page.setViewportSize({ width: 900, height: 900 });
+  expect(await lowTargets(group, 40)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await group.getByRole('button', { name: /more/i }).click();
+  await expect(group.getByRole('listitem')).toHaveCount(11);
+  await panel.getByRole('radiogroup', { name: 'Events by kind' }).getByText('CI result').click();
+  await expect(group.getByRole('listitem')).toHaveText([/CI resultgreenCI$/]);
+  await accessibleInBoth(page);
 });
 
 // A PNG of one pixel.

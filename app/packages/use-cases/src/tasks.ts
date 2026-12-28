@@ -3,6 +3,8 @@ import {
   endedInQueue,
   findTaskForRef,
   TaskEnds,
+  TaskEvents,
+  type TaskEventsQuery,
   type TaskList,
   type TaskNames,
   type TaskOpened,
@@ -101,3 +103,7 @@ export const taskOpened = async (exec: Exec, query: TaskQuery): Promise<Opened<T
   const task = read.value.find((one) => one.issue === issue && one.pr === pr && one.start === start) ?? null;
   return { ok: true, value: { task, typical: typicalTimes(timed.value, repo) } };
 };
+
+/** What happened in the task of an issue or pull request, in time order, from `cedarloom task --events`. */
+export const taskEvents = (exec: Exec, { repo, number }: TaskEventsQuery): Promise<Opened<TaskEvents>> =>
+  whole(exec, 'cedarloom', ['task', `${repo}#${number}`, '--events', '--json'], TaskEvents);
