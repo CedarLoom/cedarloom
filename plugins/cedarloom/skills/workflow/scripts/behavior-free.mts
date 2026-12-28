@@ -142,7 +142,7 @@ function main(args: string[]): number {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) {
-    console.error(escaped(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()));
+    for (const line of String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')) console.error(escaped(line));
     process.exitCode = 2;
   }
 }

@@ -259,7 +259,7 @@ function main(args: string[]) {
 
 if (!help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (e) {
-    console.error(`kaizen: ${(e as Error).message}`);
+    console.error((e as Error).message);
     process.exitCode = 1;
   }
 }

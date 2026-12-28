@@ -1,5 +1,5 @@
 // cedarloom run: the watcher's run journal.
-import { Usage } from '../arguments.mts';
+import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
@@ -9,8 +9,7 @@ import { pluginScript } from '../plugin.mts';
 function runArgs(args: string[]): Run {
   const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';
   if (sub === 'list') {
-    const json = args.at(-1) === '--json', flags = args.slice(1, json ? -1 : undefined);
-    if (flags.length && (flags.length !== 2 || flags[0] !== '--since' || flags[1]?.startsWith('-'))) throw new Usage(usage);
+    scan(args.slice(1), { since: { value: 'plain' }, json: {} }, usage);
     return { name: 'run', args };
   }
   if (sub === 'artifact' && id && !id.startsWith('-') && rest.length === 1 && !rest[0]?.startsWith('-')) return { name: 'run', args };

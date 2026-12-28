@@ -424,7 +424,8 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
       }
     } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> [--red-first] or template issue <owner> <out file>; pr finds and fills a pull request template; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    const { code, path } = error as NodeJS.ErrnoException;
+    console.error(code === 'ENOENT' && path !== undefined ? `${path}: no such file` : error instanceof Error ? error.message : String(error));
     process.exitCode = 2;
   }
 }

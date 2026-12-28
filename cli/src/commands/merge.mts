@@ -5,11 +5,12 @@ import { command } from '../command.mts';
 import { write } from '../config-write.mts';
 import { mergeWaits, mergeWaitsText } from '../merge-waiting.mts';
 import { takenByMerge } from '../open-pulls.mts';
-import { host, labelsFor, repoConfigOf } from '../plugin.mts';
+import { host, labelsFor, repoConfigOf, resolved } from '../plugin.mts';
+import { readPolledPulls } from '../polled-pulls.mts';
 import { forget, prOf } from '../pulls.mts';
-import { cedarloomFiles } from '../repositories.mts';
+import { cedarloomFiles, watchedRepos } from '../repositories.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
-import { warn } from '../values.mts';
+import { same, warn } from '../values.mts';
 
 // A merge step of cedarloom merge, with its pull request as listed: head, base, and whether it may change the watcher's own code (a
 // file under WATCHER_CODE, or more changed files than the listing read).
@@ -116,11 +117,13 @@ async function mergeSteps() {
 }
 
 // merge on: writes it and says where every merge there still waits for the owner. A default branch not read counts as one without a
-// cedarloom.json, which could only make more merges wait. The setting is written by then, so a failed read is no failure.
+// cedarloom.json, which could only make more merges wait. The setting is written by then, so a failed read is no failure. It also says where the
+// watcher does not watch the repository.
 async function mergeSwitch(c: { name: 'merge'; on: boolean; repo: string }) {
   write(c);
   if (!c.on) return;
   try {
+    if (!(await watchedRepos(resolved(), readPolledPulls())).some((repo) => same(repo, c.repo))) console.log(`${c.repo} is not watched yet: cedarloom watch add ${c.repo}`);
     const file = (await cedarloomFiles([c.repo])).get(c.repo);
     if (mergeWaits(await repoConfigOf(c.repo, typeof file === 'string' ? file : null))) console.log(mergeWaitsText([c.repo]));
   } catch (e) { console.error(`warning: not read whether merges in ${c.repo} wait for you: ${(e as Error).message}`); }

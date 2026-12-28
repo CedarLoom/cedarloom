@@ -15,7 +15,8 @@ export default command({
   parse(args) {
     const s = scan(args, { confirm: {}, json: {} }, USAGE, { max: 1 }), [agent] = s.positionals;
     // The wrong word is not repeated: it may be a code.
-    if (!isAgent(agent) || !s.has('confirm')) throw new Usage(USAGE);
+    if (!isAgent(agent)) throw new Usage(USAGE);
+    if (!s.has('confirm')) throw new Usage(`--confirm is missing, your confirmation in a terminal; ${USAGE}`);
     return { name: 'sign-in', agent, args: [agent, '--confirm', ...(s.has('json') ? ['--json'] : [])] };
   },
   // A signal that stops this command stops the script too, which then ends the sign-in.

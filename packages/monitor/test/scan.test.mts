@@ -51,7 +51,7 @@ const scan = (...args: string[]) => {
 test('scan switch: refuses while monitor.scripts is off', () => {
   const r = spawn(monitor(false), []);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /^scan: monitor\.scripts is off/);
+  assert.match(r.stderr, /^monitor\.scripts is off/);
 });
 const rows = (report: Report) => ({
   usage: report.usage.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
