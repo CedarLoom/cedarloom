@@ -13,6 +13,8 @@ const action = (minutes: number, extra: object) => ({
   at: at(minutes),
   kind: 'action',
   actor: 'cli',
+  agent: null,
+  session: null,
   repo: null,
   command: 'config set',
   target: 'user daysKept',
@@ -26,6 +28,7 @@ const secret = { scope: 'user', key: 'notify.ntfy', before: null, after: null, r
 const entries = [
   action(5, { actor: 'app', config: edit }),
   action(30, { target: 'user notify.ntfy', config: secret }),
+  action(45, { actor: 'agent', agent: 'claude', session: 's1', command: 'cap', target: 'acme/app#6', repo: 'acme/app' }),
   action(60, {
     command: 'cap',
     target: 'acme/app#5',
@@ -37,6 +40,8 @@ const entries = [
     at: at(90),
     kind: 'task',
     actor: 'watcher',
+    agent: null,
+    session: null,
     repo: 'acme/site',
     command: 'closed',
     target: 'acme/site#7',
@@ -50,14 +55,17 @@ const answers: Answers = { 'GET /api/history': () => [200, { entries }] };
 test('history: lists what was done and filters by actor, kind and repository', async ({ page }) => {
   await viewWith(page, answers, '/history');
   const rows = page.getByRole('main').getByRole('row');
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   await fitsEverywhere(page);
   await page.getByRole('radiogroup', { name: 'Actor' }).getByText('Watcher').click();
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('acme/site#7');
+  await page.getByRole('radiogroup', { name: 'Actor' }).getByText('Agent').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('acme/app#6');
   await page.getByRole('radiogroup', { name: 'Actor' }).getByText('All actors').click();
   await page.getByLabel('Kind').selectOption('action');
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
   await accessibleInBoth(page);
   await page.goto(new URL('/history?repo=acme/site', target.url).href);
   await expect(rows).toHaveCount(2);

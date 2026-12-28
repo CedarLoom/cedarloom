@@ -1,6 +1,7 @@
 // The actions the cedarloom command records: after each write command, one line for the plugin's packages/watcher/src/history.mts to append to
 // actions.jsonl (docs/cli/history.md). A config write holds its key and the values before and after, which a secret key or a URL with a
 // path never shows.
+import { inSession, sessionOf } from '@cedarloom/hosts/agents';
 import { type Action } from './command.mts';
 import { type Edit } from './config-edit.mts';
 import { pluginScript } from './plugin.mts';
@@ -41,11 +42,17 @@ const reasonOf = (error: string) => {
   return lines.slice(from, lines[from]?.endsWith(':') ? from + 2 : from + 1).join(' ').slice(0, 200) || null;
 };
 
+// Who ran the command: the app, which says so, else an agent's session, else the user.
+function actorOf(env: NodeJS.ProcessEnv) {
+  if (env['CEDARLOOM_ACTOR'] === 'app') return { actor: 'app' };
+  return inSession(env) ? { actor: 'agent', ...sessionOf(env) } : { actor: 'cli' };
+}
+
 // Records the write command c, which refused with error or ended ok, through the plugin's history script. A failed record warns and
 // never changes the command's own result.
 export function record(what: Action, error: string | undefined, config: ConfigChange | undefined) {
   const { repo: scoped, ...shown } = config ?? { repo: null };
-  const row = { actor: process.env['CEDARLOOM_ACTOR'] === 'app' ? 'app' : 'cli', ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[1] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
+  const row = { ...actorOf(process.env), ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[1] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
   try {
     const out = run(process.execPath, [pluginScript('packages/watcher/src/history.mts'), 'record', JSON.stringify(row)]);
     if (out.status !== 0) throw new Error(out.stderr.trim() || `exit status ${out.status}`);
