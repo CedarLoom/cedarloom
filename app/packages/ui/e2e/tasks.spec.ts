@@ -436,6 +436,7 @@ const runningView = async (page: Page, answers: Answers = {}, path = RUNNING_PAT
   return page.getByRole('main');
 };
 const STOP = 'Stop the agent of acme/app#12';
+const TELL = 'Send a note to the agent of acme/app#12';
 const refusedStop: Reply = [
   502,
   {
@@ -482,6 +483,51 @@ test('stopping an agent asks once by keyboard, shows a refusal as an error and n
   ]);
 });
 
+test('the task page sends a note to the agent, keeps a refused one in its field, and says when it is sent', async ({
+  page,
+}) => {
+  let running = true;
+  const refusal = 'acme/app#12: its session provider terminal cannot continue a worker: nothing stopped, no note sent';
+  const command = 'cedarloom tell --job coordinator-acme-app-12 -- acme/app#12';
+  const refused: Reply = [502, { code: 'command.failed', params: { command, exitCode: 1, message: refusal } }];
+  const replies: Reply[] = [refused, [200, { output: 'acme/app#12: job coordinator-acme-app-12 stopped' }]];
+  const panel = await runningView(page, {
+    'GET /api/overview': () => [200, running ? withJob('running') : { ...overview, inProgress: [] }],
+    'POST /api/watcher/tell': () => {
+      running = replies.length > 1;
+      return replies.shift() ?? [500, {}];
+    },
+  });
+  const sent = postsOf(page);
+  const tell = panel.getByRole('button', { name: TELL });
+  await tell.press('Enter');
+  const pane = page.getByRole('complementary', { name: 'Send a note' });
+  const note = pane.getByLabel('Your note');
+  const send = pane.getByRole('button', { name: 'Stop and send' });
+  await expect(note).toBeFocused();
+  await expect(send).toBeDisabled();
+  await note.fill('- Keep the old parser.\n- Add no dependency.');
+  await send.press('Enter');
+  await expect(pane.getByRole('alert')).toContainText('cannot continue a worker');
+  await expect(note).toHaveValue('- Keep the old parser.\n- Add no dependency.');
+  await send.press('Enter');
+  await expect(pane.getByText('job coordinator-acme-app-12 stopped')).toBeFocused();
+  await expect(note).toHaveValue('');
+  await expect(tell).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(panel.locator(':focus')).toHaveCount(1);
+  const body = {
+    task: 'acme/app#12',
+    job: 'coordinator-acme-app-12',
+    note: '- Keep the old parser.\n- Add no dependency.',
+  };
+  expect(sent).toEqual([
+    ['/api/watcher/tell', body],
+    ['/api/watcher/tell', body],
+  ]);
+});
+
 test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
   let running = true;
   const panel = await runningView(
@@ -503,7 +549,7 @@ test('the board stops an agent from its side panel, which takes the focus once t
   await expect(cell.locator(':focus')).toHaveCount(1);
 });
 
-test('a task without a running agent and an app that only reads have no Stop', async ({ page }) => {
+test('a task without a running agent and an app that only reads have no Stop and no note', async ({ page }) => {
   for (const answers of [
     { 'GET /api/overview': () => [200, withJob('paused')] },
     { 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
@@ -514,6 +560,8 @@ test('a task without a running agent and an app that only reads have no Stop', a
     await expect(panel.getByRole('button', { name: 'Change cap of acme/app#12' })).toBeVisible();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(panel.getByRole('button', { name: STOP })).toHaveCount(0);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('button', { name: TELL })).toHaveCount(0);
   }
 });
 
@@ -548,13 +596,20 @@ test('the token limit offers no number at or under what is used and says after h
 });
 
 for (const [locale, open] of [
-  ['en-US', { stop: STOP, limit: 'Change cap of acme/app#12' }],
-  ['de-DE', { stop: 'Beenden: den Agenten von acme/app#12', limit: 'Limit ändern von acme/app#12' }],
+  ['en-US', { stop: STOP, tell: TELL, limit: 'Change cap of acme/app#12' }],
+  [
+    'de-DE',
+    {
+      stop: 'Beenden: den Agenten von acme/app#12',
+      tell: 'Hinweis senden: dem Agenten von acme/app#12',
+      limit: 'Limit ändern von acme/app#12',
+    },
+  ],
 ] as const) {
   test.describe(`a running task in ${locale}`, () => {
     test.use({ locale });
     for (const width of [320, 390, 768, 1280, 1440]) {
-      test(`the page, the question before a stop and the token limit fit ${String(width)} px and pass axe`, async ({
+      test(`the page, the question before a stop, the note and the token limit fit ${String(width)} px and pass axe`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 900 });
@@ -562,9 +617,9 @@ for (const [locale, open] of [
         await expect(panel.getByRole('button', { name: open.stop })).toBeVisible();
         await fits(page);
         await accessibleInBoth(page);
-        for (const name of [open.stop, open.limit]) {
-          // The question before a stop stands in the side column, the token limit in a dialog.
-          const dialog = name === open.stop ? page.locator('.side-pane') : page.getByRole('dialog').last();
+        for (const name of [open.stop, open.tell, open.limit]) {
+          // The question before a stop and the note stand in the side column, the token limit in a dialog.
+          const dialog = name === open.limit ? page.getByRole('dialog').last() : page.locator('.side-pane');
           // oxlint-disable-next-line no-await-in-loop -- one page shows the dialogs in turn
           await panel.getByRole('button', { name }).click();
           if (name === open.stop) {

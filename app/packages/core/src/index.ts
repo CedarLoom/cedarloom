@@ -176,6 +176,8 @@ export {
   CapChange,
   HoldChange,
   JobStop,
+  JobTell,
+  MAX_NOTE,
   AttentionMark,
   AttentionMarks,
   MarkAction,

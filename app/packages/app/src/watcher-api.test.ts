@@ -2786,3 +2786,19 @@ describe('plugins page concurrency', () => {
     ]);
   });
 });
+
+describe('the note route', () => {
+  it('gives cedarloom tell the note as one word that is never a flag, and refuses a blank one and control characters', async () => {
+    const command = 'cedarloom tell --job w-1 -- acme/site#12 --json is wrong\nuse text';
+    const { send, ran } = await served({ [command]: 'acme/site#12: job w-1 stopped\n' });
+    const job = { task: 'acme/site#12', job: 'w-1' };
+    expect(await send('POST', '/api/watcher/tell', { ...job, note: '--json is wrong\nuse text' })).toEqual([
+      200,
+      { output: 'acme/site#12: job w-1 stopped\n' },
+    ]);
+    const bad = [job, { ...job, note: ' \n' }, { ...job, note: 'a\u001b[2J' }, { ...job, note: 'a'.repeat(2001) }];
+    const answers = await Promise.all(bad.map((body) => send('POST', '/api/watcher/tell', body)));
+    expect(answers.map(([status]) => status)).toEqual(bad.map(() => 400));
+    expect(ran.filter((line) => line.startsWith('cedarloom tell'))).toEqual([command]);
+  });
+});

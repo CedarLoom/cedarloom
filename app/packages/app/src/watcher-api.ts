@@ -21,6 +21,7 @@ import {
   ticketReady,
   ticketUnready,
   stopJob,
+  tellJob,
   cliCompatibility,
   cliUpdate,
   configCompare,
@@ -90,7 +91,8 @@ const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
 // GET /api/watcher/repos: the watcher's repositories.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-// POST /api/watcher/stop: ends one job of a task; `ended` then drops the answers that show it at work.
+// POST /api/watcher/stop: ends one job of a task; /api/watcher/tell ends it too, and the watcher continues it with the note.
+// `ended` then drops the answers that show it at work.
 const controlRoutes = (
   app: FastifyInstance,
   { exec, version }: Machine,
@@ -131,6 +133,12 @@ const controlRoutes = (
   routes.post('/api/watcher/stop', stop, async ({ body }, reply) => {
     const done = await stopJob(exec, body);
     // A refusal says the page was behind too.
+    ended();
+    return output(reply, done);
+  });
+  const tell = { schema: { body: BODIES.tell, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/tell', tell, async ({ body }, reply) => {
+    const done = await tellJob(exec, body);
     ended();
     return output(reply, done);
   });
@@ -451,7 +459,8 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
  * GET /api/tickets, /api/tickets/view and POST /api/tickets/ready and /api/tickets/unready: the open tickets, one of them,
  * and the ready label on and off (ticketRoutes).
- * POST /api/watcher/stop: ends one job of a task, whose running step is lost.
+ * POST /api/watcher/stop: ends one job of a task, whose running step is lost. POST /api/watcher/tell: stops one and has the
+ * watcher continue it with the user's note.
  * POST /api/watcher/poll, /api/watcher/mode, /api/projects/setting and /api/queue/add, move and remove: the commands that change only
  * the local watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
  * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST stop, again and rescore below /api/bench/runs/<run>: stop a

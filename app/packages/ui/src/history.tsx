@@ -120,6 +120,9 @@ const Details = ({ client, entry, entries, done, close }: RowProps & { close: ()
     ['actor', text('ui.history.actor', { actor: entry.actor })],
     ['what', actionOf(entry)],
     ['outcome', entry.outcome === null ? <None inherit /> : <Outcome outcome={entry.outcome} />],
+    ...(entry.note === undefined
+      ? []
+      : [['note', <span style={{ whiteSpace: 'pre-wrap' }}>{entry.note}</span>] as const]),
   ] as const;
   return (
     <SidePane

@@ -60,7 +60,8 @@ const Question = ({
   );
 };
 
-const useReadAnew = (): (() => Promise<unknown>) => {
+/** Reads anew what shows an agent at work, as after a command that stopped one. */
+export const useReadAnew = (): (() => Promise<unknown>) => {
   const queries = useQueryClient();
   return () => Promise.all(SHOWN_IN.map((read) => queries.invalidateQueries({ queryKey: [read] })));
 };
