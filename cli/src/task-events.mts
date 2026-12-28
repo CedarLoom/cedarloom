@@ -9,7 +9,7 @@ import { pluginScript, resolved, stateFolder } from './plugin.mts';
 import type { taskOf, Worker } from './task-views.mts';
 import { isObject, readJson, same } from './values.mts';
 
-export const EVENT_KINDS = ['step', 'push', 'ci', 'review', 'refusal', 'question', 'answer', 'approval', 'merge'] as const;
+const EVENT_KINDS = ['step', 'push', 'ci', 'review', 'refusal', 'question', 'answer', 'approval', 'merge'] as const;
 // by: null where no record names who; step: the flow step or kind of job it belongs to, null for none. end and cost_usd: of a step alone.
 export type TaskEvent = { at: string; kind: (typeof EVENT_KINDS)[number]; step: string | null; by: string | null; detail: string; end?: string | null; cost_usd?: number | null };
 type Found = NonNullable<Awaited<ReturnType<typeof taskOf>>>;

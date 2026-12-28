@@ -13,18 +13,7 @@ import { When } from './when.tsx';
 
 type Events = components['schemas']['TaskEvents'];
 type Line = Events['events'][number];
-const FILTERS = [
-  'all',
-  'step',
-  'push',
-  'ci',
-  'review',
-  'refusal',
-  'question',
-  'answer',
-  'approval',
-  'merge',
-] as const;
+const FILTERS = ['all', 'step', 'push', 'ci', 'review', 'refusal', 'question', 'answer', 'approval', 'merge'] as const;
 // The lines of a group before the rest folds.
 const FOLDED = 8;
 
@@ -67,16 +56,21 @@ const EventLine = ({ line }: { line: Line }): ReactNode => (
   </Group>
 );
 
-// The events of a task by step, filtered by kind. A line that arrives among those already shown waits for a press, so
-// no line moves under the reader; newer ones go below.
-const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
+// The lines to show: one that arrives among those already shown waits for a press, so no line moves under the reader;
+// newer ones go below.
+const useHeld = (events: readonly Line[]): { shown: Line[]; late: number; show: () => void } => {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(() => new Set(events.map(keyOf)));
   const newest = events.findLast((line) => accepted.has(keyOf(line)))?.at ?? '';
   const appended = events.filter((line) => !accepted.has(keyOf(line)) && line.at >= newest);
   if (appended.length > 0) setAccepted(new Set([...accepted, ...appended.map(keyOf)]));
-  const shown = events.filter((line) => accepted.has(keyOf(line)));
-  const late = events.length - shown.length - appended.length;
+  const shown = events.filter((line) => accepted.has(keyOf(line)) || appended.includes(line));
+  return { shown, late: events.length - shown.length, show: () => setAccepted(new Set(events.map(keyOf))) };
+};
+
+// The events of a task by step, filtered by kind.
+const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
+  const { shown, late, show } = useHeld(events);
   const groups = groupsOf(shown).flatMap((group) => {
     const lines = group.lines.filter((line) => filter === 'all' || line.kind === filter);
     return lines.length === 0 ? [] : [{ ...group, lines }];
@@ -114,7 +108,7 @@ const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
         </Stack>
       ))}
       {late > 0 && (
-        <Button variant="default" size="compact-sm" onClick={() => setAccepted(new Set(events.map(keyOf)))}>
+        <Button variant="default" size="compact-sm" onClick={show}>
           {text('ui.task.events.late', { count: late })}
         </Button>
       )}

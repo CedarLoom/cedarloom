@@ -371,19 +371,20 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expectTabKept(page, panel);
 });
 
+const minuteAt = (minute: number): string => `2026-11-19T05:${String(minute).padStart(2, '0')}:00.000Z`;
+
 test("a task's timeline lists its events by step, filters them by kind and folds a long group", async ({ page }) => {
-  const at = (minute: number) => `2026-11-19T05:${String(minute).padStart(2, '0')}:00.000Z`;
   const refusals = Array.from({ length: 9 }, (_, index) => ({
-    at: at(index + 1),
+    at: minuteAt(index + 1),
     kind: 'refusal',
     step: null,
     by: 'claude',
     detail: `gh-merge: gh pr merge ${String(index)}`,
   }));
   const events = [
-    { at: at(0), kind: 'step', step: 'build', by: 'claude opus', detail: 'ok', cost_usd: 2 },
+    { at: minuteAt(0), kind: 'step', step: 'build', by: 'claude opus', detail: 'ok', cost_usd: 2 },
     ...refusals,
-    { at: at(20), kind: 'ci', step: null, by: 'CI', detail: 'green' },
+    { at: minuteAt(20), kind: 'ci', step: null, by: 'CI', detail: 'green' },
   ];
   const panel = await tasksView(page, {
     ...linked,
