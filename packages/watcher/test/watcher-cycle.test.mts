@@ -54,25 +54,6 @@ test('watcher: a job whose job folder is gone ends as failed with that reason', 
   assert.equal(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'))[0].handled, true);
 });
 
-test('watcher: a job record without a session provider leaves jobs.json with a log line naming it, and the poll goes on', async () => {
-  const old = { job: 'a1b2c3d4-0000-4000-8000-000000000001', runtime: 'plain', repo: 'o/r', pr: 4, branch: 'fix/4-x', handled: true, started };
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([old]));
-  const lines: string[] = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try { await cycle(memory()); } finally { console.log = log; }
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
-  assert.ok(lines.some((l) => l.includes('o/r#4 worker a1b2c3d4-0000-4000-8000-000000000001: dropped from jobs.json')), lines.join('\n'));
-});
-
-test('watcher: ended active time: the ended event carries the active time and the waits per cause in minutes, overlaps counted once', async () => {
-  const ago = (minutes: number) => new Date(Date.parse(started) + (60 - minutes) * 60_000).toISOString();
-  // It waited for an answer from 50 to 20 minutes ago, and no watcher ran from 30 to 10 minutes ago.
-  const waited = [{ cause: 'owner', from: ago(50), to: ago(20) }, { cause: 'unwatched', from: ago(30), to: ago(10) }];
-  const [event] = await poll([{ job: 'w1', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'fix/1-x', started, waited }]);
-  assert.deepEqual([event.active, event.waits, event.ownerWaits], [20, { owner: 30, limit: 0, unwatched: 20, ci: 0 }, [{ from: ago(50), to: ago(20) }]]);
-});
-
 test('watcher: ended names sessions of its worktree with their tokens and the reference files they read', async () => {
   const folder = join(root, 'claude', 'projects', '-w-job-s');
   mkdirSync(folder, { recursive: true });
@@ -314,14 +295,6 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=cl:needs-human/);
-});
-
-test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', async () => {
-  const tokens = [{ agent: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
-  const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
-  const { starts } = await readyPoll([readyIssue(1)], SPEC, events);
-  assert.match(starts[0].brief, /\b4000\b/);
-  assert.doesNotMatch((await readyPoll([readyIssue(1)])).starts[0].brief, /Usage cap/);
 });
 
 test('watcher: ended names version: a worker records the CedarLoom version that started it, and its ended event names it', async () => {

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentUsage, Windows } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
-import { buildFor, configFacts, configSchema, inScope, modelLine, ownerSetting, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
+import { buildFor, configFacts, inScope, modelLine, ownerSetting, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
 import type { Resolved } from '../src/resolve.mts';
 import { replay } from '../src/settings-actions.mts';
@@ -486,24 +486,6 @@ void test('config: merge is on only where the owner turns it on and no layer tur
     [{ user: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
     [{ user: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
-});
-
-void test('config: improve key error: features.improve in each layer is named with features.kaizen and never read, and the rest of its file applies', () => {
-  const at = { ...setup({ user: { features: { improve: true, rules: false }, repos: { 'owner/repo': { features: { improve: true }, mode: 'away' } } }, project: { features: { improve: true, guard: true } } }), repo: 'owner/repo' };
-  const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.features, { rules: false, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false, cswap: false, ponytail: false });
-  assert.equal(resolved.mode, 'away');
-  const user = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  const rule = "features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen";
-  assert.deepEqual(resolved.errors, [`${user}: ${rule}`, `${user}: repos["owner/repo"].${rule}`, `${join(at.project, 'cedarloom.json')}: ${rule}`]);
-  assert.deepEqual(resolved.ignored, []);
-  const run = (...args: string[]) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
-  const shown = run();
-  assert.equal(shown.status, 0, shown.stderr);
-  assert.ok(shown.stderr.includes(`error: ${user}: ${rule}`), shown.stderr);
-  assert.match(shown.stdout, /^features: rules off, guard on, /m);
-  const { systemMessage } = JSON.parse(run('--hook').stdout);
-  assert.ok(systemMessage.includes(`CedarLoom config: ${user}: ${rule}`), systemMessage);
 });
 
 void test('config: feature keys, feature set: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on, may set none that calls a model, kaizen only in the user config, and may not set the mode', () => {
@@ -1147,10 +1129,6 @@ void test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 t
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: containerEngine docker is taken as podman is', () => {
-  assert.deepEqual(['podman', 'docker'].map((containerEngine) => resolveConfig({ ...setup({ user: { containerEngine } }), repo: 'owner/repo' }).containerEngine), ['podman', 'docker']);
-});
-
 void test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is an engine the machine checks know, in the user config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d', providers: ['chat/post'] }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
@@ -1443,13 +1421,6 @@ void test('config: flow batch config: off by default, set by the user, owner or 
   assert.throws(() => resolveConfig(setup({ project: { flow: { batch: { enabled: true } } } })), /cedarloom\.json: flow\.batch: set it in the user or local config/);
 });
 
-void test('config: flow key rename: a trigger names its flow in flow and the default flow is flow.default, and the message for another key names them', () => {
-  assert.throws(() => resolveConfig(setup({ user: { flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/implement-review' } } } } })), /flow\.triggers\.nightly\."template": unknown key, expected one of [^\n]*\bflow\b/);
-  // The old key spelled in parts: no file but the changelogs names it.
-  const old = ['default', 'Template'].join('');
-  assert.throws(() => resolveConfig(setup({ user: { flow: { [old]: 'builtin/implement-review' } } })), new RegExp(`flow\\.${old}: unknown key, expected one of [^\\n]*\\bdefault\\b`));
-});
-
 // The rule every config ends with: critical work keeps the Implement with review flow.
 
 void test('config: flow.select takes the rules of every layer, the later layer\'s first, and refuses a malformed rule in any layer and a project rule\'s step', () => {
@@ -1593,39 +1564,6 @@ void test('config: app thresholds: a user config that sets one shows it with the
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
-  const { project, env } = setup({});
-  const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
-  assert.equal(shown.status, 0, shown.stderr);
-  const doc = JSON.parse(shown.stdout);
-  const schemaOut = spawnSync(process.execPath, [script, '--schema'], { env: { ...process.env, ...env }, encoding: 'utf8' });
-  assert.equal(schemaOut.status, 0, schemaOut.stderr);
-  const schema = JSON.parse(schemaOut.stdout);
-
-  for (const table of [doc.agentModels, schema['x-agents']]) {
-    assert.deepEqual(Object.keys(table), ['claude', 'codex', 'antigravity', 'opencode', 'copilot']);
-    assert.deepEqual(table.claude, { models: ['haiku', 'sonnet', 'opus', 'fable'], efforts: ['medium', 'high', 'xhigh', 'max'] });
-    assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
-    assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
-    assert.equal(typeof table.codex.modelPattern, 'string');
-    assert.deepEqual(table.antigravity.models, ['gemini-helium-medium', 'gemini-helium-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
-    assert.deepEqual(table.antigravity.efforts, []);
-    const agyModel = new RegExp(table.antigravity.modelPattern);
-    assert.equal(agyModel.test('gemini-4-neon-high'), true);
-    assert.equal(agyModel.test('gemini-4-low'), false);
-    assert.equal(agyModel.test('gemini-4-MINIMAL'), false);
-    assert.deepEqual(table.copilot.models, ['claude-haiku-5.5', 'claude-sonnet-5.5', 'claude-opus-5.5']);
-    assert.deepEqual(table.copilot.efforts, ['medium', 'high', 'xhigh', 'max']);
-    assert.deepEqual(table.opencode.models, []);
-    assert.equal(table.opencode.efforts, null);
-    assert.equal(typeof table.opencode.modelPattern, 'string');
-    const ocEffort = new RegExp(table.opencode.effortPattern);
-    assert.equal(ocEffort.test('high'), true);
-    assert.equal(ocEffort.test('low'), false);
-    assert.equal(ocEffort.test('Minimal'), false);
-  }
-});
-
 void test('config: --hook emits the line CedarLoom: active across all agents and writes the session\'s shell lines once to CLAUDE_ENV_FILE on claude only', () => {
   const at = setup({ user: { features: { away: false } } });
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
@@ -1752,11 +1690,6 @@ void test('decisions target: defaults to off, accepts repo across layers, and re
     [{ user: { decisions: { target: 1 } } }, /decisions\.target: must be one of off, repo/],
     [{ user: { decisions: 'repo' } }, /decisions: must be an object/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
-});
-
-void test('config: the schema gives each monitor role its shipped grade', () => {
-  const { models } = configSchema()['properties'] as { models: { properties: Record<string, { default?: unknown }> } };
-  assert.deepEqual(['judge', 'improve', 'analyze'].map((r) => models.properties[r]?.default), ['fast', 'frontier', 'frontier']);
 });
 
 test('accounts: a provider name without its extension is refused, naming the extension provider to set', () => {

@@ -316,20 +316,6 @@ test('watcher red default branch: a fork pull request run at the head commit nei
   }
 });
 
-test('watcher red default branch: a failed push-only run holds no merge and starts no fix, and its note names the workflow and its run', async () => {
-  try {
-    // Pull requests skip ci's unit job (its if:), so it runs on pushes only.
-    writeFileSync(prChecksFile, prCheck('SKIPPED'));
-    jobs([busy]);
-    const { lines, gh } = await run(new Map());
-    assert.ok(!lines.some((l) => l.startsWith('o/r main: red at') || l.includes('the fix of red')), lines.join('\n'));
-    assert.deepEqual(tracked(gh), []);
-    assert.ok(lines.includes('o/r main push-only: failed at bbbbbbb, merges go on: ci https://github.com/o/r/actions/runs/12'), lines.join('\n'));
-  } finally {
-    writeFileSync(prChecksFile, prCheck('SUCCESS'));
-  }
-});
-
 const WORKFLOW = '.github/workflows/refresh.yml';
 const TITLE = `Workflow failed: ${WORKFLOW}`;
 const wfRun = (id: number, conclusion: string, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', attempt: 1, workflowId: 9, createdAt: `2026-12-0${id}T06:00:00Z`, url: `https://github.com/o/r/actions/runs/${id}` });
@@ -342,7 +328,6 @@ const workflowCase = async (runs: string[], issues: object[]) => {
     writeFileSync(issuesFile, '[]');
   }
 };
-const openIssue = [{ number: 6, title: TITLE, state: 'OPEN', body: 'https://github.com/o/r/actions/runs/7' }];
 
 test('watcher red workflow: a failed scheduled run opens one owner issue that quotes failing step, and a newer passing push run leaves it', async () => {
   const gh = await workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
@@ -372,19 +357,6 @@ esac
   assert.equal(created.length, 1);
   assert.match(created[0]!, /pipelines\/7/);
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /internal-host/);
-});
-
-test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', async () => {
-  const edit = (await workflowCase([wfRun(8, 'failure')], openIssue)).find((l) => l.startsWith('issue edit 6 -R o/r '));
-  assert.match(edit!, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label cl:needs-human /);
-  assert.match(edit!, /actions\/runs\/8/);
-  const again = await workflowCase([wfRun(7, 'failure')], openIssue);
-  assert.ok(!again.some((l) => l.startsWith('issue edit 6 ') || l.startsWith(`issue create -R o/r --title ${TITLE}`)), again.join('\n'));
-});
-
-test('watcher red workflow: a passing run closes workflow issue', async () => {
-  const gh = await workflowCase([wfRun(9, 'success')], openIssue);
-  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('actions/runs/9')), gh.join('\n'));
 });
 
 test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', async () => {

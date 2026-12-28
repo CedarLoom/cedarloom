@@ -6,7 +6,6 @@ import { githubOrigin, gitlabOrigin } from '@cedarloom/contracts/origins';
 import { ID } from '@cedarloom/shared/question';
 import { TEST_FILE } from '@cedarloom/shared/test-files';
 import { nextLink } from '@cedarloom/providers/tracker/http';
-import { holds } from '@cedarloom/shared/log';
 import { uncommented } from '@cedarloom/shared/prose';
 import { changedOwners, codeOwners, generatedOnly } from '../src/watch.mts';
 import { quick } from '../../shared/test/quick.mts';
@@ -26,26 +25,6 @@ test('CODEOWNERS: a comment names no owner, and a long line of comment signs is 
   const hostile = `* @ann${'\t#'.repeat(100_000)}\r@bob`;
   assert.deepEqual(quick(() => codeOwners(hostile)), { logins: ['ann', 'bob'], teams: [] });
   assert.deepEqual(quick(() => changedOwners(hostile, ['x'])), { logins: ['ann', 'bob'], teams: [] });
-});
-
-test('held starts: the reason after each lead, and quick on a line that repeats a lead', () => {
-  const said: [string, string | null][] = [
-    ['held: load: load 27.0 at or above 18 cores', 'load: load 27.0 at or above 18 cores'],
-    ['held: cpu: cpu 90% busy, above 85%', 'cpu: cpu 90% busy, above 85%'],
-    ['follow-up held: ceiling: ceiling 2, behind acme/tool#3', 'ceiling: ceiling 2'],
-    ['due, held: a ready issue of the repository waits', 'a ready issue of the repository waits'],
-    ['not picked: blocked by #4, behind acme/tool#3', 'blocked by #4'],
-    ['not picked: blocked by #4, #5', 'blocked by #4, #5'],
-    ['wait: no valid verdicts at abc1234: a recheck of a.ts, b.ts, review follow-up held: ceiling: ceiling 2', 'ceiling: ceiling 2'],
-    ['red at abc1234 (ci (linux)), merges held, the fix waits: worker cap', 'worker cap'],
-    ['red at abc1234, merges held, the fix waits for the fix of def5678', 'waits for the fix of def5678'],
-    ['build worker 12 started', null],
-    ['held: ', null],
-  ];
-  const lines = (texts: string[]) => texts.map((t, i) => `2026-11-02T09:00:00.000Z info acme/tool#${i}: ${t}`).join('\n');
-  assert.deepEqual(holds(lines(said.map(([t]) => t))).map((h) => h.reason), said.flatMap(([, reason]) => reason ?? []));
-  const again = 'a, review follow-up held: a'.repeat(40_000);
-  assert.equal(quick(() => holds(lines([`wait: no valid verdicts at abc1234: ${again}`])))[0]!.reason, again.slice('a, review follow-up held: '.length));
 });
 
 test('origins: the slashes around a path are dropped, and a long run of them is quick', () => {

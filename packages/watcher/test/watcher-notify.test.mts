@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-
-const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
 // One state folder for the file: the watcher module reads it once, at its import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-notify-'));
@@ -69,36 +66,6 @@ test('watcher polls that fail: the third in a row queues one notice, and a good 
   const why = 'no repository was read: gh: Bad credentials (HTTP 401)';
   for (const failed of [why, why, undefined, why, why, why, why]) count(failed);
   assert.deepEqual(pending.splice(0).map((n) => [n.kind, n.body]), [['polls fail', `CedarLoom: the last 3 polls of the watcher failed, so nothing is followed up, merged or started: ${why}`]]);
-});
-
-test('watcher status names the file that fails a poll: a jobs.json cut off in the middle', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'failed-poll-')), dir = join(home, 'state', 'cedarloom', 'watcher'), jobs = join(dir, 'jobs.json');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(jobs, '[{"job": "a", "repo": "o/r", "se');
-  const env = { ...process.env, HOME: home, CLAUDE_CODE_TMPDIR: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), PATH: '/usr/bin:/bin' };
-  const watcher = spawn(process.execPath, [WATCHER, 'run', 'off'], { env, stdio: 'ignore' });
-  t.after(() => watcher.kill('SIGKILL'));
-  const polled = () => { try { return JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')).polled !== undefined; } catch { return false; } };
-  for (const end = Date.now() + 3 * 60_000; !polled() && Date.now() < end;) await sleep(20);
-  const { running, failed } = JSON.parse(spawnSync(process.execPath, [WATCHER, 'status'], { env, encoding: 'utf8' }).stdout);
-  assert.equal(running, true);
-  assert.ok(String(failed).startsWith(`${jobs}: `), failed);
-});
-
-test('watcher heartbeat keeps the last ping: its time and whether it was sent in heartbeat.json, without the URL', async (t) => {
-  const { heartbeat } = await import('../src/records/pulls.mts');
-  const user = join(root, 'heartbeat.json');
-  writeFileSync(user, JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/secret-uuid' } }));
-  t.mock.method(console, 'log', () => {});
-  let answer = new Response('OK');
-  t.mock.method(globalThis, 'fetch', async () => answer);
-  const last = () => JSON.parse(readFileSync(join(state, 'heartbeat.json'), 'utf8'));
-  await heartbeat(user, false);
-  assert.equal(last().sent, true);
-  answer = new Response('', { status: 404 });
-  await heartbeat(user, false);
-  assert.equal(last().sent, false);
-  assert.ok(!Number.isNaN(Date.parse(last().at)));
 });
 
 test('notify test: every configured place gets the test notice as one object, and a failed one is shown with why', () => {

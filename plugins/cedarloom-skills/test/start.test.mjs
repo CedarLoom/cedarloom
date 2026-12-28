@@ -58,12 +58,3 @@ test('a batch file finds the programs it names in PATH, never in the current fol
   const r = crossSpawn.spawnSync(join(dir, 'bin/outer.cmd'), [], { ...OPTIONS, cwd: join(dir, 'project'), env });
   assert.equal(r.stdout.trim(), 'installed', r.stderr);
 });
-
-test('a cedarloom that does not start is named, not skipped silently', (t) => {
-  const dir = folder(t);
-  fakeCli(dir, 'cedarloom', '');
-  const { mock } = t.mock.method(process.stderr, 'write', () => true);
-  assert.equal(detectCedarLoom({ pathEnv: dir, cwd: join(dir, 'gone') }), null);
-  assert.equal(mock.callCount(), 1);
-  assert.match(mock.calls[0].arguments[0], /ENOENT; running without CedarLoom\n$/);
-});

@@ -109,7 +109,7 @@ if (args[0] === 'start') {
 }
 `);
 export const status = (job: string, s: object) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../src/flow-runner.mts');
+export const { advanceFlowRun, flowWorktree, localSteps, openFlowRuns, pickAt, pickTemplate, startFlowRun, stopFlowRun } = await import('../src/flow-runner.mts');
 export const { resolveConfig } = await import('@cedarloom/config/config');
 const journal = await import('@cedarloom/flow/journal');
 const { reduceRun } = journal;

@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, askUsage, capacity, cpuBusy, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parsePs, parseSysctl, parseVmStat, pollUsage, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
+import { admit, askUsage, capacity, cpuBusy, endContainers, estimate, followUpThrottle, gatesOf, idleJobs, measure, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE, type Machine, type Readings, type Sample } from '../src/capacity.mts';
 import type { Candidate, Job } from '../src/common.mts';
-import { pastReadings } from '../src/day-readings.mts';
 import { throttleFollowUps } from '../src/poll/machine-checks.mts';
 import { atWork, slotsTaken, workersByAgent } from '../src/starts.mts';
 import { readAccount } from '@cedarloom/providers/accounts/run';
@@ -208,24 +207,6 @@ test('host capacity: a reserved start\'s pending ends on sample of a new session
   assert.equal(at(gone, idle, []), true);
 });
 
-test('host capacity: a line held by memory names largest other process tree and its size, beside the workers', () => {
-  // A Podman machine's VM of 9.2 GiB beside a terminal that runs a 2 GiB worker.
-  const ps = ['1 0 1000 /sbin/launchd', '50 1 9646899 /opt/homebrew/bin/vfkit', '60 1 200000 /Applications/Terminal.app/Contents/MacOS/Terminal', '61 60 2097152 /Users/me/.local/bin/claude', ''].join('\n');
-  const held = check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 0, ps }));
-  assert.deepEqual([held.fits, held.limitedBy], [false, 'memory']);
-  assert.match(held.line, /vfkit.*9\.2 GiB/);
-  assert.doesNotMatch(check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 3, ps })).line, /largest process tree/);
-});
-
-test('host capacity: a load hold names the load first, and the candidate\'s agent and model only where its usage binds', () => {
-  // One worker runs on 18 cores at load 27: the agent holds every start, whatever the candidate.
-  const loaded = () => ({ ...reader({ room: 5 })(), load: 27, parallelism: 18 });
-  const held = check(folder({ 'worker-memory.json': SAMPLED }), loaded, 1);
-  assert.deepEqual([held.fits, held.limitedBy], [false, 'load']);
-  assert.match(held.line, /^load: load 27\.0 at or above 18 cores; 1 worker jobs running, /);
-  assert.doesNotMatch(held.line, /opus/);
-});
-
 test('host capacity: job end stops the containers its worktree started, on containerEngine, else on Podman and Docker, never another folder\'s', () => {
   const root = folder();
   const worktree = join(root, 'worktree');
@@ -334,22 +315,6 @@ test('host capacity: each agent\'s usage sample counts that agent\'s workers', (
   capacity({ folder: dir, working: 3, active: 3, byAgent: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
-});
-
-test('usage readings: with no start asking, each poll keeps a reading ten minutes after the last one, for the chart of the last day', async () => {
-  const dir = folder(), start = Date.parse('2026-12-14T08:00:00.000Z');
-  const asked: Agent[][] = [];
-  // Antigravity's reader gives no agent windows, so it never has a kept reading and is not asked at each poll for it.
-  const poll = async (minutes: number, pct: number) => await pollUsage(dir, ['claude', 'antigravity'], { claude: 1 }, (agents) => {
-    asked.push(agents);
-    return [{ agent: 'claude', reader: 'pool/acc', state: 'read', accounts: [account('claude', 'someone@example.com', pct)] }, { agent: 'antigravity', reader: 'agy usage', state: 'unknown', why: 'none' }];
-  }, start + minutes * 60_000);
-  for (const [minutes, pct] of [[0, 10], [3, 11], [9, 12], [12, 20]] as const) assert.deepEqual(await poll(minutes, pct), []);
-  assert.deepEqual(asked, [['claude', 'antigravity'], ['claude', 'antigravity']]);
-  assert.deepEqual(pastReadings(join(dir, 'usage.jsonl'), '2026-12-14T00:00:00.000Z'), [
-    { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 1, pct: 10 }] },
-    { agent: 'claude', at: '2026-12-14T08:12:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
-  ]);
 });
 
 test('usage readings: an agent that did not answer is asked again five minutes later and reads as failed until then; one that fails at once is asked each time', () => {

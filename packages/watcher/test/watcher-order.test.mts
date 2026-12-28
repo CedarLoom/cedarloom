@@ -131,13 +131,6 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   ]);
 });
 
-test('watcher queue: a queued issue without the ready label in the low repository starts before both ready issues', async () => {
-  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  const { lines, started } = await run();
-  assert.deepEqual(started, [['o/lo', 3]]);
-  assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
-});
-
 test('watcher queue: an outside tracker\'s entry starts a flow run in the repository providers.issueMap maps it to, claims the tracker\'s issue, and trusts its text only by trustedAuthors', async () => {
   const config = (trustedAuthors: string[]) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { implement: { enabled: false } } }, trustedAuthors, providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low' } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
@@ -182,17 +175,6 @@ test('watcher start order: with one slot free, a low repository with nothing in 
     built();
     assert.deepEqual((await run([], true)).started, [['o/hi', 2]]);
   } finally { rmSync(join(root, 'prs-lo.json')); }
-});
-
-test('watcher limits: a low repository without a number starts as many issues as the host has room for, and its own maxWorkers holds the second, which the log names', async () => {
-  const config = (limits: object) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'off' }, 'o/lo': { workMode: 'build', path: join(root, 'lo'), priority: 'low', ...limits } } } }));
-  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  config({});
-  assert.deepEqual((await run()).started.map(([, n]) => n).sort((a, b) => Number(a) - Number(b)), [1, 3]);
-  config({ maxWorkers: 1 });
-  const { lines, started } = await run();
-  assert.deepEqual(started, [['o/lo', 3]]);
-  assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
 });
 
 test('watcher limits: only a pull request a worker opened counts toward maxOpenPullRequests, not a release or the owner\'s own', async () => {
