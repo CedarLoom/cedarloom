@@ -23,14 +23,20 @@ function setupCancel(t: TestContext) {
   const watcherDir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true, mode: 0o700 });
 
-  // Approved fake session provider: live-* stops, refuse-* fails stop, exited-* already exited on its own; status reads each as stopped.
+  // Approved fake session provider: live-* stops once and has no worker to stop after that, refuse-* fails stop, exited-* already exited on its own; status reads each as stopped.
   const extStore = join(home, 'state', 'cedarloom', 'extensions');
   const extDir = join(extStore, 'cancel-ext');
   mkdirSync(join(extDir, 'bin'), { recursive: true });
-  writeFileSync(join(extDir, 'bin', 'provider.mjs'), `import { exit } from 'node:process';
+  writeFileSync(join(extDir, 'bin', 'provider.mjs'), `import { mkdirSync } from 'node:fs';
+import { exit } from 'node:process';
 const [cmd, id = ''] = process.argv.slice(2);
 if (cmd === 'stop') {
-  if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, stopped: true })); exit(0); }
+  if (id.startsWith('live-')) {
+    let stopped = true;
+    try { mkdirSync('../../stopped-' + id); } catch { stopped = false; }
+    console.log(JSON.stringify({ job: id, stopped }));
+    exit(0);
+  }
   if (id.startsWith('refuse-')) { console.error('provider refuses stop'); exit(2); }
   if (id.startsWith('exited-')) { console.log(JSON.stringify({ job: id, stopped: false })); exit(0); }
 }
@@ -99,6 +105,7 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
     { job: 'exited-15', sessionProvider: provider, repo: 'acme/app', pr: 15, branch: 'feat/15', started, waitedOut: true, outcome: true },
     { job: 'live-16', sessionProvider: provider, repo: 'acme/app', pr: 16, branch: 'feat/16', started, outOfTime: true },
     { job: 'live-17', sessionProvider: provider, repo: 'acme/app', pr: 17, branch: 'feat/17', started, ended: true },
+    { job: 'live-19', sessionProvider: provider, repo: 'acme/app', pr: 19, branch: 'feat/19', started },
     { job: 'exited-18', sessionProvider: provider, repo: 'acme/app', pr: 18, branch: 'feat/18', started },
   ]));
   assert.equal(cli('take', 'acme/app#10').status, 0);
@@ -113,6 +120,14 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   // Another job's id ends neither that job nor the task's own.
   assert.notEqual(cli('cancel', 'acme/app#10', '--job', 'live-11').status, 0);
   assert.deepEqual([listStatus()['live-10'], listStatus()['live-11']], ['taken', 'taken']);
+
+  // A take whose journal cannot be read cannot be released: cancel changes nothing, and works once it reads again.
+  const journal = join(watcherDir, 'runs', 'live-10.take', 'journal.jsonl');
+  const events = readFileSync(journal);
+  writeFileSync(journal, 'broken\n');
+  assert.notEqual(cli('cancel', 'acme/app#10').status, 0);
+  writeFileSync(journal, events);
+  assert.equal(listStatus()['live-10'], 'taken');
 
   // Cancel running taken job acme/app#10: stops it, releases its take claim, leaves sibling live-11 taken/running.
   const c10 = cli('cancel', 'acme/app#10', '--job', 'live-10');
@@ -145,13 +160,21 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   assert.equal(listStatus()['live-17'], 'ended');
   assert.equal(listStatus()['exited-18'], 'running');
 
-  // Run history holds exactly the 3 cancelled jobs with outcome 'stopped'.
+  // A task handed back that no poll went on with yet: its take stopped the worker, so cancel ends it.
+  assert.equal(cli('take', 'acme/app#19').status, 0);
+  assert.equal(cli('handback', 'acme/app#19').status, 0);
+  const c19 = cli('cancel', 'acme/app#19');
+  assert.equal(c19.status, 0, c19.stderr);
+  assert.equal(listStatus()['live-19'], 'stopped');
+
+  // Run history holds exactly the 4 cancelled jobs with outcome 'stopped'.
   assert.deepEqual(
     history().map((e) => ({ event: e.event, job: e.job, pr: e.pr, outcome: e.outcome })),
     [
       { event: 'ended', job: 'live-10', pr: 10, outcome: 'stopped' },
       { event: 'ended', job: 'limit-12', pr: 12, outcome: 'stopped' },
       { event: 'ended', job: 'exited-15', pr: 15, outcome: 'stopped' },
+      { event: 'ended', job: 'live-19', pr: 19, outcome: 'stopped' },
     ],
   );
 });

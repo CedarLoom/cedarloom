@@ -1,10 +1,12 @@
 // The subcommand cancel: ends one task's worker or flow run.
 import { effectiveClaimKeys, releaseClaim } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
+import { withLock } from '@cedarloom/shared/lock';
 import { keysOf } from '../caps.mts';
 import { isTaken, edited, type Job, JOBS, message, missingJob, readJobs, writeJson } from '../common.mts';
 import { ENTRY } from '../queue.mts';
-import { takeClaims } from '../records/takes.mts';
+import { HANDBACK_LOCK, readActiveTakes, stoppedByTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
+import { claimRun, takeMoved } from '../run-journal.mts';
 import { stopFlowRun } from '../runs/end.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { openFlowRuns } from '../runs/facts.mts';
@@ -39,9 +41,18 @@ export function cancelCommand(target: string, only?: string) {
     stopFlowRun(flow.runId, flowHooks);
     return { task: key, run: flow.runId, stopped: true };
   }
-  let stopped = false;
+  const say = (line: string) => console.error(line);
+  const takes = readActiveTakes(say);
+  const unread = initial.filter((j) => keysOf(j, initial).includes(key)).map((j) => claimRun(j.job)).filter((run) => takes.unreadable.includes(run));
+  // Refused before the worker's stop: a take that cannot be read cannot be released, and would hold the task after its cancel.
+  if (takes.allUnreadable || unread.length) throw new Error(`${target}: ${unread.length ? `runs/${unread.join(', ')}: unreadable run journal` : 'runs not read'}, fix or remove it first: nothing cancelled`);
+  const matchedKeys = [key, ...keysOf(matched, initial)];
+  const claimed = takes.runs.some((r) => r.claim.active && effectiveClaimKeys(r).some((k) => matchedKeys.includes(k)));
+  // The take of a person stopped the worker already.
+  const byTake = stoppedByTake(takes, matched);
+  let stopped = byTake;
   // A job waiting on a usage limit has no live worker process; every other job (including a non-limited set-aside job) stops its worker.
-  if (!matched.limited) {
+  if (!matched.limited && !stopped) {
     try {
       const out = provider(matched.sessionProvider, 'stop', matched.job) as { stopped?: boolean };
       stopped = out.stopped === true;
@@ -58,14 +69,22 @@ export function cancelCommand(target: string, only?: string) {
       }
     }
   }
-  const say = (line: string) => console.error(line);
   const now = Date.now();
   // Publish cancellation and release active run-journal claims immediately under JOBS lock so a concurrent poll never finalizes
   // the stopped worker as an ordinary end while the transcript scan runs outside the lock.
-  const published = edited(JOBS, () => {
+  const publish = () => edited(JOBS, () => {
     const { jobs } = readJobs();
     const job = jobs.find((j) => j.job === matched.job && isCancellable(j));
     if (!job) throw new Error(`${target}: job ${matched.job} already ended`);
+    const keys = [...new Set([key, ...keysOf(job, jobs)])];
+    // The takes read before the stop decided it: a later take keeps its hold, and a worker that went on after a handback still runs.
+    if (takeMoved(takes, keys)) throw new Error(`${target}: taken while it was cancelled: not cancelled`);
+    const { runs, all } = takeClaims();
+    if (byTake && !stoppedByTake({ runs: all }, job)) throw new Error(`${target}: handed back while it was cancelled: not cancelled`);
+    // Before jobs.json, in the same JOBS -> run-journal lock order: a release that fails leaves the job as it was, so cancel can run again.
+    for (const run of runs) {
+      if (effectiveClaimKeys(run).some((k) => keys.includes(k))) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'cancelled' });
+    }
     job.stopped = true;
     job.cancelled = true;
     if (isTaken(job)) job.released = new Date(now).toISOString();
@@ -76,23 +95,10 @@ export function cancelCommand(target: string, only?: string) {
     delete job.stage;
     delete job.waitedOut;
     writeJson(JOBS, jobs);
-    // Release matching active run-journal claims inside the same JOBS -> run-journal lock order; an unreadable journal warns rather than failing a committed cancel.
-    try {
-      const keys = new Set([key, ...keysOf(job, jobs)]);
-      const { runs, unreadable } = takeClaims();
-      if (unreadable.length > 0) {
-        say(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal while cancelling ${target}`);
-      }
-      for (const run of runs) {
-        if (effectiveClaimKeys(run).some((k) => keys.has(k))) {
-          releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'cancelled' });
-        }
-      }
-    } catch (e) {
-      say(`run journal: claim not released after cancel of ${target}: ${message(e)}`);
-    }
     return { ...job, ...(job.waited ? { waited: job.waited.map((w) => ({ ...w })) } : {}) };
   });
+  // A handback that pushes or resets the taken worktree ends first, so none goes on after its take was released here.
+  const published = claimed ? withLock(HANDBACK_LOCK, publish, TAKE_STOP_WAIT) : publish();
   // Collect transcript exit time and token scan outside JOBS lock so a slow scan never blocks the watcher poll.
   const precomputed = published.regenerate ? undefined : collectEnded(published, say);
   if (!published.regenerate) {

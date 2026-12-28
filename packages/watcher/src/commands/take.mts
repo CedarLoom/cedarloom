@@ -1,5 +1,5 @@
 // The subcommands take and handback: a person takes a task from its worker and hands it back.
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, resolve as resolvePath } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BRANCH } from '@cedarloom/config/policy';
@@ -10,9 +10,9 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { cloneDir, DIR, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
+import { cloneDir, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
 import { ENTRY } from '../queue.mts';
-import { linkOf, stopForTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
+import { HANDBACK_LOCK, linkOf, stopForTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
 import { claimRun } from '../run-journal.mts';
 import { capabilitiesOf, provider } from '../starts.mts';
 import { HANDBACK_USAGE, TAKE_USAGE } from './usage.mts';
@@ -99,12 +99,9 @@ function worktreeGit(job: Job, worktree: string) {
 // `handback <owner/repo#n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
 // the job's status: releases every open claim matching its keys (claim.released, reason handback, with the summary). --push first
 // pushes the worktree's head to the job's branch, never forced and without tags; --discard first checks out, detached, the head of that
-// branch origin holds and removes the worktree's untracked files. Either one refuses until the take's stop is confirmed (taken), runs
-// the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
+// branch origin holds, ends an unfinished rebase or `git am` and removes the worktree's untracked files. Either one refuses until the
+// take's stop is confirmed (taken), runs the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
 // pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
-// One handback at a time, from its check of the takes through its git and release, so another cannot release the take, and a take
-// follow, while this one pushes or resets its worktree. Held through git, which the journal lock never is.
-const HANDBACK_LOCK = join(DIR, 'handback.lock');
 export const handbackCommand = (args: string[]) => withLock(HANDBACK_LOCK, () => handBack(args), TAKE_STOP_WAIT);
 function handBack(args: string[]) {
   const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, stage: { type: 'string' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
@@ -144,6 +141,10 @@ function handBack(args: string[]) {
     if (values.push) git('-c', 'push.pushOption=', 'push', '--quiet', '--no-follow-tags', '--recurse-submodules=no', pushUrl, `HEAD:refs/heads/${job.branch}`);
     else {
       try { git('fetch', '--quiet', '--no-tags', fetchUrl, `refs/heads/${job.branch}`); } catch (e) { throw new Error(`${target}: ${job.branch} not fetched from origin, nothing reset: ${message(e)}`); }
+      // The checkout ends a merge or a cherry-pick the person left unfinished, but no rebase and no `git am`.
+      // Their state is removed here: git's --quit and an absolute --git-path both follow a link in its place.
+      const gitDir = git('rev-parse', '--absolute-git-dir').trim();
+      for (const state of ['rebase-merge', 'rebase-apply']) rmSync(join(gitDir, state), { recursive: true, force: true });
       // Detached, as the worker's start left it: no branch of the clone moves.
       git('checkout', '--quiet', '--force', '--detach', 'FETCH_HEAD');
       git('clean', '--quiet', '-fd');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +130,7 @@ test('cli: handback stage: one no session provider can continue at is refused an
   assert.deepEqual(s.released().map((e) => e.stage), ['review']);
 });
 
-test('cli: handback discard: --discard resets the worktree to the head origin holds, and refuses together with --push', () => {
+test('cli: handback discard: --discard resets the worktree to the head origin holds, ends an unfinished rebase, and refuses together with --push', () => {
   const s = handedBack();
   writeFileSync(join(s.wt, 'a.txt'), '2\n');
   s.git(s.wt, 'commit', '-qam', 'b');
@@ -147,10 +147,21 @@ test('cli: handback discard: --discard resets the worktree to the head origin ho
   assert.notEqual(s.cli('handback', 'o/r#5', '--discard').status, 0);
   assert.deepEqual(readdirSync(victim), ['precious.txt']);
   s.git(s.wt, 'config', '--unset', 'core.worktree');
+  // A rebase left at a conflict.
+  s.git(s.wt, 'reset', '-q', '--hard');
+  s.git(s.wt, 'checkout', '-q', '-b', 'other', s.first);
+  writeFileSync(join(s.wt, 'a.txt'), '4\n');
+  s.git(s.wt, 'commit', '-qam', 'c');
+  assert.notEqual(spawnSync('git', ['-C', s.wt, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'rebase', 'feat/5-x']).status, 0);
+  const rebase = join(s.wt, '.git', 'rebase-merge');
+  assert.ok(existsSync(rebase));
+  // A link in place of a state folder loses only itself.
+  symlinkSync(victim, join(s.wt, '.git', 'rebase-apply'));
   const out = s.cli('handback', 'o/r#5', '--discard');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(s.git(s.wt, 'rev-parse', 'HEAD'), s.first);
   assert.equal(readFileSync(join(s.wt, 'a.txt'), 'utf8'), '1\n');
-  assert.equal(existsSync(join(s.wt, 'new.txt')), false);
+  assert.deepEqual([existsSync(join(s.wt, 'new.txt')), existsSync(rebase)], [false, false]);
+  assert.deepEqual(readdirSync(victim), ['precious.txt']);
   assert.equal(s.released().length, 1);
 });
