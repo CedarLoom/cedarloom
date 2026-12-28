@@ -14,11 +14,11 @@ You use CedarLoom in one of two ways:
 - **In a chat:** type `/workflow` with a task, and your agent plans, builds, reviews and opens the pull request ([your first change](/guides/your-first-change)).
 - **Unattended, with the watcher:** label a GitHub issue, and a worker builds it while you do something else ([let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)).
 
-CedarLoom is a plugin (`cedarloom`) with its skills (`cedarloom-skills`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI. It adds risk-sized review workflows, a guard, away mode and an optional watcher for issues and pull requests. The [app](/app) is optional. Some parts are [experimental](/experimental).
+CedarLoom has four parts: a plugin (`cedarloom`) with its skills (`cedarloom-skills`) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI, one CLI (`cedarloom`), an optional watcher for issues and pull requests, and an optional [app](/app). It adds risk-sized review workflows, a guard and away mode. Some parts are [experimental](/experimental).
 
 ## Install
 
-Requirements: Node.js 22.18.0 or later in the 22 line (or 24.3.0 or later), Git and `gh`. Node.js 26 is recommended, as the optional [app](/app/getting-started) needs it. Claude Code requires version 2.1.345 or later; tests run on Linux and macOS (Windows is untested).
+You need one supported agent, Node.js, Git and `gh`; the versions, and what also needs Claude Code: [Requirements](/reference#requirements).
 
 Install the plugin in Claude Code from a shell:
 
@@ -38,7 +38,7 @@ cedarloom setup
 
 Run `cedarloom setup` in the folder of a repository with a remote named `origin`, with `gh` signed in.
 
-Install steps for [Codex](/guides/use-another-agent#codex), [Antigravity](/guides/use-another-agent#antigravity), [OpenCode](/guides/use-another-agent#opencode) and [Copilot CLI](/guides/use-another-agent#github-copilot-cli), updates and full requirements: [Get started](/reference#install).
+Install steps for [Codex](/guides/use-another-agent#codex), [Antigravity](/guides/use-another-agent#antigravity), [OpenCode](/guides/use-another-agent#opencode) and [Copilot CLI](/guides/use-another-agent#github-copilot-cli). Updates and uninstall: [cedarloom update](../../docs/cli/update.md).
 
 ## Review workflow and watcher
 
@@ -59,7 +59,7 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 
 | Host | Skill syntax | Hooks and review agents | Away mode | Watcher workers |
 |---|---|---|---|---|
-| [Claude Code](/reference#install) | `/cedarloom:<name>`, `/cedarloom-skills:<name>` or bare `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and, as an option, built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
+| [Claude Code](/reference#quick-start) | `/cedarloom:<name>`, `/cedarloom-skills:<name>` or bare `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and, as an option, built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
 | [Codex](/guides/use-another-agent#codex) | `$cedarloom:<name>` or `$cedarloom-skills:<name>` (required by Codex 0.174 for plugin skills) | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only: no hook refuses questions | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [Antigravity](/guides/use-another-agent#antigravity) | bare `/<name>` (without `/cedarloom-skills:`) | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [OpenCode](/guides/use-another-agent#opencode) | `@cedarloom-<name>` or `@cedarloom-skills-<name>` | Working rules per request, guard; install review agents with `opencode/install.mjs` of the plugin folder in the `stable` clone | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
@@ -69,8 +69,8 @@ All hosts run the same hook scripts and skills, with host-specific limits ([full
 
 | Section | Covers |
 |---|---|
-| [Install and requirements](/reference#install) | Requirements, Claude Code install, updates and uninstall ([other agents](/guides/use-another-agent)) |
-| [Concepts](/concepts) | Risk classes, default and critical flows, review loop and glossary of terms |
+| [Get started](/reference) | Requirements and quick start ([other agents](/guides/use-another-agent)) |
+| [Concepts](/concepts) | Risk classes, standard and critical flows, review loop and glossary of terms |
 | [Architecture](../../docs/architecture.md) | Components, issue-to-merge flow, state layout and trust boundaries |
 | [Lifecycle](/lifecycle) | How a ready GitHub issue moves from build to merge |
 | [Skills](/skills) | Every skill and its command ([in depth](/reference/skills)) |

@@ -6,38 +6,7 @@ This page shows how the parts of CedarLoom fit together: what each part is, how 
 
 CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), with the skills plugin [plugins/cedarloom-skills](../plugins/cedarloom-skills) it depends on, and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views read the `cedarloom` command's output: the [CedarLoom app](../app/README.md) in `app/`, which releases with the plugin and the command at one version, and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom) in its own repository.
 
-```mermaid
-flowchart LR
-  you(["You"])
-  subgraph machine["Your machine"]
-    cli["cedarloom CLI"]
-    subgraph plugin["cedarloom plugin"]
-      watcher["Watcher"]
-      providers["Session providers"]
-      hooks["Hooks, skills, agents, instructions"]
-    end
-    tools["Session tools: plain, terminal, or the Orca app"]
-    agent["Agent session: Claude Code, Codex, Antigravity, OpenCode or Copilot CLI"]
-  end
-  github[("GitHub: issues, pull requests, checks")]
-  subgraph views["Optional views"]
-    app["CedarLoom app, in this repository"]
-    panel["Orca panel, in its own repository"]
-  end
-  app -- "reads its JSON output" --> cli
-  panel -- "reads its JSON output" --> cli
-  panel -- "reads questions and checks" --> github
-  you -- "commands" --> cli
-  you -- "interactive sessions" --> agent
-  you -- "ready labels, answers, releases" --> github
-  cli -- "starts and steers, edits the user config" --> watcher
-  watcher -- "start, status, stop, cleanup" --> providers
-  providers --> tools
-  tools -- "runs each worker in" --> agent
-  agent -. "loads" .-> hooks
-  watcher -- "polls, follows up, merges" --> github
-  agent -- "pushes, opens pull requests" --> github
-```
+In a diagram: [Who does what](https://cedarloom.github.io/cedarloom/concepts#who-does-what).
 
 | Part | Where | What it does | Runs when |
 |---|---|---|---|
@@ -54,6 +23,7 @@ flowchart LR
 | Agents | [instructions/agents](../plugins/cedarloom/instructions/agents) | The workflow's subagents: `review`, `recheck`, `verify` and `research`, each with its model role and tools. | The workflow skill starts them; a watcher follow-up worker starts `recheck` on its own commits. |
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `worker.md` holds the rules that end the brief of every flow run step's worker, `worker-files.md` the formats of the files it writes. | Read through a hook or a brief. |
 | Session providers | [packages/providers/src/session](../packages/providers/src/session), [packages/session-orca](../packages/session-orca) | One command per provider with `start`, `status`, `stop`, `continue` and `cleanup`. The plain provider runs headless workers in git worktrees; the terminal and Orca providers run them elsewhere. | The watcher calls them. |
+| Sandbox providers | [packages/providers/src/sandbox](../packages/providers/src/sandbox) | What a plain worker may run inside: `srt`, `podman` or `docker` ([Sandbox](providers/sandbox.md)). | The session provider starts them with a worker. |
 | Watcher | [packages/watcher](../packages/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts flow runs for ready issues, alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
 | Extensions | [packages/extensions](../packages/extensions) | User-scope extension store and `cedarloom-extension.json` manifest validation for `cedarloom ext`. | When you run `cedarloom ext`. |
 | Own extensions | `extensions/<id>` | CedarLoom's own app extensions, [cswap](extensions/cswap.md) and [ponytail](extensions/ponytail.md). Each uses the extension contract alone, as one from another repository does. | As child processes of `cedarloom ext run`, the app and the watcher. |
@@ -65,7 +35,7 @@ A package imports only from packages below it, in this order: `shared`, `hosts`,
 
 `hooks/claude-code.json` and `instructions/agents/` are the source of the host files: `agent-files.mjs` writes each host's hooks and agents from them ([Agents](plugins/index.md#agents)). Every agent runs the same hook scripts.
 
-Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md), [0017 The app in this repository](decisions/0017-app-in-this-repository.md), [0018 Declarative flow triggers](decisions/0018-declarative-flow-triggers.md), [0019 The flow editor canvas](decisions/0019-flow-editor-canvas.md), [0020 Trigger event catalog](decisions/0020-trigger-event-catalog.md), [0021 One attention state for every entry that asks for the owner](decisions/0021-attention-states.md), [0022 One built plugin per host](decisions/0022-one-built-plugin-per-host.md).
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI, with an optional app](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md), [0017 The app in this repository](decisions/0017-app-in-this-repository.md), [0018 Declarative flow triggers](decisions/0018-declarative-flow-triggers.md), [0019 The flow editor canvas](decisions/0019-flow-editor-canvas.md), [0020 Trigger event catalog](decisions/0020-trigger-event-catalog.md), [0021 One attention state for every entry that asks for the owner](decisions/0021-attention-states.md), [0022 One built plugin per host](decisions/0022-one-built-plugin-per-host.md).
 
 Reference pages: [The plugin](plugins/index.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Session providers](providers/session.md), [The watcher](watcher/index.md).
 
@@ -73,38 +43,9 @@ Reference pages: [The plugin](plugins/index.md), [Skills](skills.md), [Risk clas
 
 The path of an issue that the watcher builds on its own runs in four steps: Plan (steps 1 to 4 below), Build (5), Verify (the review, fixes and gate of 5 and 6) and Ship (6 to 10). Release and deploy stay outside CedarLoom, in the project's CI/CD.
 
-```mermaid
-flowchart LR
-  subgraph cedarloom["CedarLoom"]
-    plan["Plan: you mark the issue ready, the watcher picks it"]
-    build["Build: a worker in its own worktree"]
-    verify["Verify: review agents and the project's checks"]
-    ship["Ship: the pull request, follow-ups and merge"]
-  end
-  cicd["Release and deploy: the project's CI/CD"]
-  plan --> build --> verify
-  verify -- "findings: fix, then re-review" --> build
-  verify -- "clean" --> ship
-  ship -- "merged" --> cicd
-```
+In a diagram: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle).
 
-The watcher's start decision for one ready issue, at its turn in the [start order](watcher/start-order.md#start-order):
-
-```mermaid
-flowchart TD
-  order["Start order: fixes and follow-ups, then the queue's first entry, then the queue and labelled issues by turns: repositories with nothing in hand, repository priority, cl:p label, age"]
-  ready{"Marked ready by a writer, and the body passes the ready check?"}
-  blocked{"Does an open issue block it?"}
-  room{"Room under the worker cap and the host, owner and repository limits?"}
-  start["A flow run starts; the issue gets cl:session"]
-  order --> ready
-  ready -- "no" --> skipped["Skipped and logged; a failed ready check gets a comment"]
-  ready -- "yes" --> blocked
-  blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
-  blocked -- "no" --> room
-  room -- "no" --> held["Held, read again on the next poll"]
-  room -- "yes" --> start
-```
+The watcher's start decision for one ready issue, at its turn in the [start order](watcher/start-order.md#start-order), in a diagram: [Plan](https://cedarloom.github.io/cedarloom/lifecycle#plan).
 
 Each step names the part that takes it.
 
@@ -116,7 +57,7 @@ Each step names the part that takes it.
 6. **Pull request.** The worker runs the project's changed-files check, pushes and opens a pull request that closes the issue. Then it writes `.cedarloom/result.json` and ends: the watcher's follow-ups own red CI and review threads.
 7. **Track.** The watcher reads each worker's `status` on each poll and posts a worker's question on its pull request with `cl:needs-human`, and a default the worker took in place of a question without it ([Defaults taken](watcher/follow-ups.md#defaults-taken)). A worker that ends without a pull request gives its issue to the owner with a comment that says why; where `autonomy.level` allows, a run that failed outside its work gets one retry first, and at `"full"` the issue stays open without the owner ([Autonomy](watcher/config.md#autonomy)).
 8. **Follow up.** Each poll, the watcher checks the pull request. A failed check, a conflict, a branch rule its commits break, a trusted change request or a review bot's thread starts a one-shot follow-up worker, again for each new one until the pull request merges. A safety stop against fix loops hands it to the owner with `cl:needs-human` and a comment that says why ([Follow-ups](watcher/follow-ups.md#follow-ups)). With `merge` on, a green high or critical head without valid verdicts gets a [review follow-up](watcher/follow-ups.md#follow-ups) only where its flow reviews: that of its flow runs, or for a pull request no flow run built the flow of the trigger [`pull-requests`](watcher/follow-ups.md#the-trigger-pull-requests), which by default only fixes. While that trigger is off, no follow-up worker starts.
-9. **Merge.** Where `merge` is on, the watcher squash-merges once every check is green (or the head has none), GitHub reports the merge state `CLEAN`, the default branch is not red, a high or critical pull request of the watcher whose flow reviews has review verdicts valid for its head, and the head is green 3 minutes or more after the watcher first saw it. It merges by itself only up to the risk your level lets it, at the default level nothing; any other merge [waits for you](watcher/follow-ups.md#merges-that-wait). It refuses a change to a [sensitive path](watcher/follow-ups.md#sensitive-paths) or a weakened test with `cl:needs-human`; you merge those.
+9. **Merge.** Where `merge` is on, the watcher squash-merges once every check is green (or the head has none), GitHub reports the merge state `CLEAN`, the default branch is not red, a high or critical pull request of the watcher whose flow reviews has review verdicts valid for its head, and the head is green 3 minutes or more after the watcher first saw it. It merges by itself only up to the risk your level lets it, at the default level nothing; any other merge [waits for you](watcher/follow-ups.md#merges-that-wait). By default it leaves a change to a [sensitive path](watcher/follow-ups.md#sensitive-paths) or a weakened test to you, with `cl:needs-human`.
 10. **Clean up.** Once the pull request is merged or closed, the watcher removes the worker's worktree, job folder and containers through the provider's `cleanup`.
 
 Another entry joins this path at a later step: an interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
@@ -127,16 +68,7 @@ Decisions on how work flows, each with the options it rejects: [0004 GitHub is t
 
 Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/kaizen` reads both and proposes three changes at most, with `features.kaizen` on as one [plan issue](plugins/questions.md#plan-issues) for you ([Improvements](monitor.md#improvements)); the [bench](plugins/bench.md#bench) runs merged tasks with and without a change.
 
-```mermaid
-flowchart LR
-  measure["Measure: each job's tokens and outcome in tasks.jsonl"]
-  score["Score: task scores, and rubric scores with judge on"]
-  kaizen["Kaizen: /kaizen proposes three changes at most"]
-  bench{"Bench: as many tasks solved at no more tokens per solved task?"}
-  measure --> score --> kaizen --> bench
-  bench -- "yes: you merge it" --> measure
-  bench -- "no" --> dropped["Dropped"]
-```
+In a diagram: [Measure and improve](https://cedarloom.github.io/cedarloom/concepts#measure-and-improve).
 
 The decision on what a harness layer must prove to stay, with the options it rejects: [0008 Measure, route and improve](decisions/0008-measure-route-improve.md).
 
@@ -161,18 +93,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 
 `~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute. An absolute `CEDARLOOM_STATE_DIR` is the state folder itself, in place of `$XDG_STATE_HOME/cedarloom`, for the plugin, the CLI, the app and the watcher alike.
 
-The config loader resolves each key over four scopes, each over the one before ([Config](watcher/config.md#keys), [Features](plugins/index.md#features)):
-
-```mermaid
-flowchart LR
-  defaults["Defaults: the plugin's models.json and each key's default"]
-  user["User config: this machine, the only home of user-only keys"]
-  local["Local config: the user config's section for one repository"]
-  project["Project config: cedarloom.json in the repository, shared"]
-  resolved["The resolved config"]
-  defaults --> user --> local --> project --> resolved
-  project -- "a user-only key or a wrong value" --> refused["Refused whole"]
-```
+The config loader resolves each key over the defaults and four scopes (user, owner, local, project), each over the one before ([Config](watcher/config.md#keys), [Features](plugins/index.md#features)). In a diagram: [Settings](https://cedarloom.github.io/cedarloom/settings).
 
 The lists `trustedAuthors`, `reviewBots.logins` (in place of its default), `sensitivePaths`, `generated` and the `allow` and `block` lists of `ownerPaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts.enabled`, `resumeOnReply` and `stacks` are off once any layer switches them off, and `merge` is on only where the user, owner or local config turns it on. The switch and the flow of each flow trigger come from the most specific of the user, owner and local configs that sets them, and a project config only switches one off. A project config's model role keeps the earlier layers' candidates on each agent it does not name ([Model map](plugins/index.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on a trigger. An unknown key there is ignored and logged.
 
@@ -183,7 +104,7 @@ Under one gh login, you, the watcher and every worker post as the same account. 
 - **Text.** Issue and pull request text counts only from the repository owner, a collaborator with write access or a login in `trustedAuthors`, and on a pull request a review bot in `reviewBots.logins`. Other text never reaches a brief ([Untrusted input](plugins/github.md#untrusted-input), [Trusted text](watcher/follow-ups.md#trusted-text)). Text with the line `<!-- cedarloom: agent -->` is an agent's and never counts as an instruction or a reply. What the watcher posts and files embeds no image from an outside host, as an image's URL is fetched each time the page is viewed ([Agent text images](plugins/github.md#agent-text-images)). In that text, and in the title of a pull request it opens, a token, a key block, a bearer value or a password in a URL of a recognizable shape reads `[redacted]`; a secret of no such shape stays.
 - **Config.** A project config (`cedarloom.json`) can turn a feature on, add sensitive paths and lower limits. It cannot turn a feature off, turn `merge` on or raise a limit, so a cloned repository cannot weaken what you set on this machine.
 - **Pull requests.** The watcher follows up and merges only pull requests by its own login, a `trustedAuthors` login or a code owner, and never one from a fork.
-- **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the user config turns `merge` on, and never a change to its own merge code, the CI workflows or what runs commands on your machine ([Sensitive paths](watcher/follow-ups.md#sensitive-paths)).
+- **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the user config turns `merge` on and `autonomy.level` lets it, and leaves a change to a [sensitive path](watcher/follow-ups.md#sensitive-paths) to you by default ([Merges that wait](watcher/follow-ups.md#merges-that-wait)).
 - **Sessions.** The guard refuses merges, releases, admin operations and token commands in every session and subagent ([guard](plugins/github.md#guard)). It stops a session that forgets, not one that works around it, so protect the default branch with a ruleset as well.
-- **Workers.** A worker runs unattended in the user config's `workerPermissionMode`, with your agent sign-in, git credentials and `gh` login ([Command](providers/session.md#command)). Run unattended work only on a machine or container you can restore, with tokens scoped to the repositories it needs.
+- **Workers.** A worker runs unattended in the user config's `workerPermissionMode`, with your agent sign-in, git credentials and `gh` login ([Command](providers/session.md#command)). Without a [sandbox](providers/sandbox.md), nothing but its worktree isolates it.
 - **Releases.** No session and no watcher publishes a release: releases stay yours ([Releasing](releasing.md)).

@@ -94,7 +94,7 @@ The guard refuses the same owner steps on GitLab, for `glab` and for a `curl`, `
 - Quick actions, which GitLab runs from descriptions, notes, draft notes and commit comments: `/merge`, `/approve`, `/unapprove` and `/submit_review approve` (merges); `/run_pipeline` (a pipeline run) and `/tag` (a release); `/duplicate`, `/move`, `/promote`, `/promote_to`, `/promote_to_incident`, `/status` and `/type` (removals, unless `autonomy.actions.removals` passes them); `/label`, `/labels`, `/relabel` and `/board_move` naming an owner label or a label by number anywhere in their arguments, and `/copy_metadata`. Command names match in any case, and a GraphQL or JSON text is read with its `\uXXXX` and `\/` escapes decoded. The guard reads every line of the text, also inside code blocks and quotes, where GitLab runs none, and in a GraphQL text any label quick action.
 - Texts it cannot read are refused on those writes: a `-d` or `-m` value or a body field holding `$` or a backtick (a substitution or variable, or a literal `$`), `-d -` (an editor), a note without `-m` (stdin or an editor), `--description-file`, `--template`, `--recover`, `mr create` or `update --fill` without `-d`, `--fill-description`, `--fill-commit-body`, a published draft note (`glab mr note draft publish`, a draft note's `publish` or `bulk_publish`), which runs the quick actions of its stored text, a body from a file, stdin or a form, and `glab api --placeholder`, which fills the endpoint and fields. A GraphQL query from a file or stdin, or one the shell fills in (also HTTPie's `query:=`, a URL's `query=` and curl's `--url-query`), is refused as for gh; a literal `$` in a query names a GraphQL variable and passes. A GraphQL comment that holds the word `mutation` and a refused mutation's name is refused too, as the text is read for names, not parsed.
 
-It does not read a glab alias (`glab alias set`), as it reads no gh alias, nor what a tool of glab's MCP server (`glab mcp serve`) does on GitLab.
+It does not read a glab alias (`glab alias set`), as it reads no gh alias, nor what a tool of a host's own MCP server does; such a tool meets the rule `mcp-unclassified` ([MCP tools](guard.md#mcp-tools)).
 
 ### Gitea and Forgejo
 
@@ -247,7 +247,7 @@ The [watcher](../watcher/index.md) passes workers only issue and pull request te
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: the brief's `Thread:` block tells the worker to read none itself |
 
-What isolates a worker today is the optional `sandbox` key ([Sandbox](../providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
+Without a [sandbox](../providers/sandbox.md), nothing but its worktree isolates a worker.
 
 ### Agent text images
 

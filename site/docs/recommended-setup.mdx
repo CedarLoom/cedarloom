@@ -88,6 +88,15 @@ Dependabot (or Renovate) updates every ecosystem, GitHub Actions included, weekl
 
 release-please opens one release pull request with the next version and changelog, and merging it releases. Run it with a GitHub App token: a pull request the default `GITHUB_TOKEN` opens starts no workflows, so its required checks would never report. Packages publish to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, from an environment that deploys from `main` only, so no long-lived npm token exists. Releases and tags stay your decision ([Owner-only decisions](/principles#owner-only-decisions)).
 
+## Keep changes small with Ponytail
+
+[Ponytail](https://github.com/DietrichGebert/ponytail) is a separate plugin that steers the agent to write only the code a task needs. CedarLoom works without it and does not install it. In Claude Code, type these two lines one at a time; for other agents, follow its own README:
+
+```text
+/plugin marketplace add DietrichGebert/ponytail
+/plugin install ponytail@ponytail
+```
+
 ## Set up the organization
 
 Require two-factor authentication, give members read (or no) access by default and grant write per team, and make the workflow token read only for every repository.

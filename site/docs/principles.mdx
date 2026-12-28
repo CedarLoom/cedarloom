@@ -8,7 +8,7 @@ import {TrustCheck} from '@site/src/components/Diagrams';
 
 # Principles
 
-CedarLoom is a plugin that makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. With its optional orchestration part, workers also build your GitHub issues and a watcher follows up on their pull requests ([Lifecycle](/lifecycle)). This page lists the rules all of them follow.
+CedarLoom makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. With its optional watcher, workers also build your GitHub issues, and the watcher follows up on their pull requests ([Lifecycle](/lifecycle)). This page lists the rules all of them follow.
 
 ## Lean changes
 
@@ -36,7 +36,7 @@ No agent makes these choices; they stay with you, the owner:
 - releases and tags
 - repository settings, rulesets, secrets and tokens
 - spend limits and user-scope settings
-- a merge the watcher does not make: with [`merge`](/settings#merge) off, or of a pull request that touches a sensitive path, deletes a JS or TS test file or adds `.only(` or `.skip(` to one
+- a merge the watcher does not make: with [`merge`](/settings#merge) off, or, by default, of a pull request that touches a sensitive path, deletes a JS or TS test file or adds `.only(` or `.skip(` to one
 - the design of critical work
 
 A worker that meets one of these ends with the question, and the watcher posts it on the pull request, or on the issue with `cl:needs-human`. A merge the watcher refuses for a sensitive path or a test change comes with no question: the pull request gets the label `cl:needs-human`, and the watcher's log names the file and the reason. With `merge` off, the pull request just waits, without the label. Waiting never counts as a yes: the pull request stays open for you.
@@ -53,7 +53,7 @@ Text from an issue, a pull request or a worker's report never becomes part of a 
 
 :::danger
 
-A misled worker can reach or send whatever its machine and tokens allow. What isolates a worker today is the optional `sandbox` key ([Sandbox](../../docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
+A misled worker can reach or send whatever its machine and tokens allow. Without a [sandbox](../../docs/providers/sandbox.md), nothing but its worktree isolates a worker.
 
 :::
 
@@ -61,16 +61,16 @@ In depth: [Untrusted input](/reference/plugins/github#untrusted-input)
 
 ## Enforced by code, or by instructions
 
-Some controls of the `cedarloom` plugin are code: a hook or the watcher checks them, whatever the model does. The others are instructions the model follows, which a model can miss. A gap with an open issue links to it; the other limits are by design, and GitHub rulesets and scoped tokens are the boundary there.
+Some controls of the `cedarloom` plugin are code: a hook or the watcher checks them, whatever the model does. The others are instructions the model follows, which a model can miss. The limits are by design; GitHub rulesets and scoped tokens are the boundary there.
 
 ### Enforced by code
 
 | Control | Code | Limit |
 |---|---|---|
-| The guard refuses `gh` merges, releases, settings changes and token commands in every Claude Code session and subagent | [`hooks/guard/`](../../plugins/cedarloom/hooks/guard/guard.mts) | every agent ([agents](/reference/plugins#agents)); off with `features.guard` off; fails closed: an error of its own refuses the call, and a config it cannot load counts as `features.guard` on; refuses only the forms it recognizes ([CedarLoom/cedarloom#650](https://github.com/CedarLoom/cedarloom/issues/650)) |
+| The guard refuses `gh` merges, releases, settings changes and token commands in every session and subagent | [`hooks/guard/`](../../plugins/cedarloom/hooks/guard/guard.mts) | every agent ([agents](/reference/plugins#agents)); off with `features.guard` off; fails closed: an error of its own refuses the call, and a config it cannot load counts as `features.guard` on; refuses only the forms it recognizes |
 | Away mode refuses the question tool and plan mode | [`hooks/ask/`](../../plugins/cedarloom/hooks/ask/ask.mts) | Claude Code; on Antigravity, OpenCode and Copilot CLI only the question tool, only while away; on Codex an instruction only ([agents](/reference/plugins#agents)); off with `features.away` off or `disableAllHooks` |
 | The watcher merges only a head that stays green for 3 minutes after it first sees it green, with GitHub's merge state `CLEAN` and a default branch that is not red, never with `--admin` or `--auto` | [`packages/watcher/src/watch.mts`](../../packages/watcher/src/watch.mts), [`land.mts`](../../packages/watcher/src/merge/land.mts), [`common.mts`](../../packages/watcher/src/common.mts), [`red.mts`](../../packages/watcher/src/select/red.mts), [`pull.mts`](../../packages/watcher/src/poll/pull.mts), [`merge.mts`](../../packages/config/src/merge.mts) | Only with [`merge`](/settings#merge) on |
-| The watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`packages/watcher/src/merge-checks.mts`](../../packages/watcher/src/merge-checks.mts), [`policy.mts`](../../packages/config/src/policy.mts), [`hold.mts`](../../packages/watcher/src/merge/hold.mts) | JS and TS test files only |
+| By default the watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`packages/watcher/src/merge-checks.mts`](../../packages/watcher/src/merge-checks.mts), [`policy.mts`](../../packages/config/src/policy.mts), [`hold.mts`](../../packages/watcher/src/merge/hold.mts) | JS and TS test files only |
 | The watcher acts only on trusted text, and never takes text with the agent line as a person's reply or request | [`packages/shared/src/precheck.mts`](../../packages/shared/src/precheck.mts), [`thread.mts`](../../packages/shared/src/thread.mts), [`packages/watcher/src/watch.mts`](../../packages/watcher/src/watch.mts) | |
 | A project config (`cedarloom.json`) cannot turn a feature off, turn `merge` on, set user-only keys, lower a model role or remove a reviewer or sensitive path | [`packages/config/src/layers.mts`](../../packages/config/src/layers.mts), [`setting-keys.mts`](../../packages/config/src/setting-keys.mts), [`settings-guard.mts`](../../packages/config/src/settings-guard.mts), [`settings-merge.mts`](../../packages/config/src/settings-merge.mts), [`settings-roles.mts`](../../packages/config/src/settings-roles.mts) | |
 
@@ -78,8 +78,8 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 
 | Control | Instruction | Limit |
 |---|---|---|
-| The risk line before the first edit, then the review and the fix rounds | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit ([CedarLoom/cedarloom#588](https://github.com/CedarLoom/cedarloom/issues/588)) |
-| Each subagent runs on its role's model and effort | [`skills/workflow/references/reviewers.md`](../../plugins/cedarloom/skills/workflow/references/reviewers.md) | A call that omits or lowers them runs below its role ([CedarLoom/cedarloom#346](https://github.com/CedarLoom/cedarloom/issues/346)) |
+| The risk line before the first edit, then the review and the fix rounds | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit |
+| Each subagent runs on its role's model and effort | [`skills/workflow/references/reviewers.md`](../../plugins/cedarloom/skills/workflow/references/reviewers.md) | A call that omits or lowers them runs below its role |
 | A worker reads only the trusted thread of its brief, never an issue's comments itself | [`packages/watcher/src/runs/briefs.mts`](../../packages/watcher/src/runs/briefs.mts) | By design: the session holds your gh login and could read them |
-| A worker never force-pushes, rebases a pushed branch or pushes another branch | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the guard refuses no `git push`, so protect branches with rulesets |
+| A worker never force-pushes, rebases a pushed branch or pushes another branch | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the guard refuses a push of tags and one it cannot read, but no push to a branch, so protect branches with rulesets |
 | The working rules: the smallest change, done only on a passed check, a yes before a risky step | [`instructions/global.md`](../../plugins/cedarloom/instructions/global.md) | Added to each session with `features.rules` on; in Claude Code, Codex and Copilot CLI, rules 4 to 6 also go to each subagent |

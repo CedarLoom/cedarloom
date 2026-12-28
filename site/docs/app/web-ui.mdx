@@ -21,7 +21,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view reads the output of the [`cedarloom` command](/cli) 0.39.0 or later, with `gh`, on this machine; Bench needs the version the app came with, or later. Without the command, these views say how to install it:
+Every view reads the output of the [`cedarloom` command](/cli) at the app's own version, with `gh`, on this machine ([`cedarloom update`](../../../docs/cli/update.md) brings both to one version). Without the command, these views say how to install it:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -29,7 +29,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`accounts`, `config compare`, `todo`, `status`, `watch list`, `overview`, `pr`, `tickets`, `bench suggest` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute. The ticket list is read anew sooner after an action on a ticket or once the watcher has written new state. An action that may change something, such as switching an account, drops the app's answer for the accounts, so the next request for them waits for a new read; an open Accounts page shows its previous answer until that read ends. Opening an account's side column reads nothing. Adding a task to a suite drops the suggested tasks in the same way. `doctor`, the slowest, runs again only once your user config or the version of the installed `cedarloom` changed, after 6 hours, a minute or more after a run that failed, or at once, without that minute's wait, when you press Check again on Health or pick Run the doctor in the command palette. An app that an agent's session started refuses those two, as it changes nothing.
 
-The app imports no plugin code, and these views change files only through nine kinds of buttons, which run commands: Put first, To bottom, Hold and Release in the start order, Refine and build, Mark ready, Put off and Release on the tickets, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, Use for builds on a bench run, which sets the models, reviewers and flow `cedarloom bench use` names in your user config, Start, Stop, Run again and Score again of a bench run, the watcher actions of the command palette, the work mode menu in Projects and New work on the Board, which change your user config, and Save, Change, the links that take a value out and the feature switches in Settings, which change your user config, and on the pages of projects and organizations, which change the config you pick there through `cedarloom config set`, and Revert in History, which runs the same command with the value it replaced. Open in the editor under Rule texts changes nothing itself.
+The app imports no plugin code. Each button that changes something runs a `cedarloom` command, which its section names. Open in the editor under Rule texts changes nothing itself.
 
 ## Filter
 
@@ -396,7 +396,7 @@ From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days. Each chart
 - The median hours from claim to pull request, pull request to your first step, that step to merge, and claim to merge.
 - Your touches per merged change.
 - The share of merged changes a commit reverted, and the share a later commit changed a file of within 14 days of the merge, reverts included (Experimental).
-- Where task time went, from `waits` of `cedarloom tasks`: a segmented bar of hours by cause (active, queue, owner, CI and usage limit) with a sentence of the totals, hours per UTC day (per week over 90 days) by cause, and the five tasks with the longest waits. An older `cedarloom` without `waits` renders the view without this section.
+- Where task time went, from `waits` of `cedarloom tasks`: a segmented bar of hours by cause (active, queue, owner, CI and usage limit) with a sentence of the totals, hours per UTC day (per week over 90 days) by cause, and the five tasks with the longest waits.
 - Charts per UTC day, per week over 90 days, from the window's first day with activity: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
 - Each review bot with threads on the merged changes: how many, and the share a later commit of the pull request changed within 3 lines of (Experimental). Threads without a file, line, commit or usable comparison (including Azure DevOps) are left out ([Task records](../../../docs/monitor.md#task-records)).
 - Over 90 days, where the charts sum weeks, also the days with activity, newest first.
@@ -417,7 +417,7 @@ From `cedarloom measures --cost`, a bar for each of the last eight weeks: the [m
 
 ### Usage report
 
-See what your agents did across Claude Code, Codex and Antigravity: sessions, tool calls, tokens and mishaps.
+See what your agents did across Claude Code, Codex, Antigravity and OpenCode: sessions, tool calls, tokens and mishaps.
 
 From `cedarloom report --json`, for the last 7, 30 or 90 days:
 
@@ -459,6 +459,8 @@ From `cedarloom measures`: the starts the watcher held in the last 7 days, by th
 Then every check, with the passed ones and the advice folded, and a link to the cedarloom plugin.
 
 Export anonymous report shows the whole file that [`cedarloom export`](../../../docs/cli/export.md) writes for the last 30 days: no name, path or text of yours is in it. Save this file downloads what you see. CedarLoom sends it nowhere; sending it is your own step.
+
+The Resources tab shows the memory and processor use of the watcher, the workers, the app, containers and other CedarLoom processes.
 
 The Logs tab, at `/health?tab=logs`, shows the watcher's log lines from `cedarloom logs --json`, read again every minute: by default the warnings and errors of the last 24 hours. Pick the levels and the window (the last hour, 6 or 24 hours or 7 days), and search the lines' text and project. A chart counts the lines per UTC hour by level; below it, the lines newest first, equal lines in a row folded into one row with how many there are. The live output of a running step, on the task's page, counts equal lines in a row the same way, and stops following new output once you scroll up, which it says below. A line of the watcher itself, of no project, stays under any filter. A window of more than 5,000 lines shows its newest 5,000 and says so.
 
