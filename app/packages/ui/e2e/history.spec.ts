@@ -28,7 +28,14 @@ const secret = { scope: 'user', key: 'notify.ntfy', before: null, after: null, r
 const entries = [
   action(5, { actor: 'app', config: edit }),
   action(30, { target: 'user notify.ntfy', config: secret }),
-  action(45, { actor: 'agent', agent: 'claude', session: 's1', command: 'cap', target: 'acme/app#6', repo: 'acme/app' }),
+  action(45, {
+    actor: 'agent',
+    agent: 'claude',
+    session: 's1',
+    command: 'cap',
+    target: 'acme/app#6',
+    repo: 'acme/app',
+  }),
   action(60, {
     command: 'cap',
     target: 'acme/app#5',
