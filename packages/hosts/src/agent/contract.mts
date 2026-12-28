@@ -34,7 +34,7 @@ export type AgentUsage = { agent: Agent; reader: string; skipped?: string[] } & 
 // usage-limit end.
 type Common = { program: string; models?: (file: string) => Promise<string[]>; reviewRun?: (model: string, effort: string | undefined, checkout?: string) => string[]; reviewAnswer?: (output: string) => string | null; unoffered?: (output: string) => boolean };
 // flags: the CLI's own options for the worker's mode, model and effort. args: the arguments after its program for a worker that
-// starts on text: print runs one turn, writes JSON with its usage to stdout and ends; session stays open for a person to watch and
+// starts on text: print runs one turn, writes JSON lines with its usage to stdout as it works and ends; session stays open for a person to watch and
 // answer; extra holds further Claude Code options (--settings, --resume). prompt: the worker's first prompt from text. limitOf: a run's
 // end at the agent's usage limit, read from its own JSON output, with the reset time it names (ms, null when it names none); null for
 // any other end; at: when the output was last written. limitInText: the same patterns matched against plain terminal output (for session
@@ -48,13 +48,16 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // resume: the arguments that go on with such a session. modeCheck: a command that shows whether the signed-in account has the worker's
 // mode, without a model turn, and why not from its stderr (null: it has it); null for a mode that needs no check. token: the user config key under workers
 // of a sandboxed worker's token and the variable its CLI reads it from (experimental: true when untested live); an agent without one runs in no sandbox but none.
-// streams: a print run writes its JSON output as it works, not once at its end.
+// said: what one event of a print run's JSON output, which each agent writes as it works, tells a reader: a text for each message and
+// tool call, and for the error it ended with; none for any other event. message: for an agent that prints a message in parts, the one
+// that starts at events[at] (null: a line that is no event) with the indexes of its parts; null while it goes on, undefined where none starts.
 export type WorkerProvider = Common & {
-  streams?: true;
   flags: (w: Worker) => string[];
   args: (w: Worker, how: 'print' | 'session', text: string, extra?: string[]) => string[];
   prompt: (text: string) => string;
   limitOf: (output: string, at: number) => { resetsAt: number | null } | null;
+  said: (event: Record<string, unknown>) => string[];
+  message?: (events: (Record<string, unknown> | null)[], at: number) => { text: string; parts: number[] } | null | undefined;
   limitInText?: (output: string, at: number) => { resetsAt: number | null } | null;
   readUsage: (now: number) => Promise<AgentUsage>;
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;

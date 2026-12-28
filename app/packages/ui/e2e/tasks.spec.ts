@@ -656,6 +656,26 @@ test('a failed task says why in words, with its last output', async ({ page }) =
   await accessibleInBoth(page);
 });
 
+test("a running task shows its agent's lines, or that the agent sends none", async ({ page }) => {
+  const run = { runId: 'run-12', repo: 'acme/app', tracker: null, issue: 12, pr: null, step: 'build', gates: {} };
+  const answer = async (chunk: { text: string; next: number; streams: boolean }) => {
+    const data = JSON.stringify({ step: 'build', ...chunk });
+    await page.route('**/api/live/runs/run-12/log', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${data}\n\n` }),
+    );
+  };
+  const panel = await runningView(page, { 'GET /api/journal': () => [200, { runs: [run], findings: [] }] }, '/tasks');
+  // After the answers of the view, so this route is asked first.
+  await answer({ text: 'I read the brief.\nBash: pnpm test\n', next: 90, streams: true });
+  await panel.getByRole('button', { name: 'Name the files after their title' }).press('Enter');
+  const log = panel.getByRole('log', { name: 'Live output of step build' });
+  await expect(log.locator('.live-log-line')).toHaveText(['I read the brief.', 'Bash: pnpm test']);
+  await accessibleInBoth(page);
+  await answer({ text: '', next: 0, streams: false });
+  await page.reload();
+  await expect(log).toHaveText('This agent runs in a window of its own, which sends no output here.');
+});
+
 test('the token limit and Stop stand beside the list, and Escape of the limit keeps the task open', async ({
   page,
 }) => {

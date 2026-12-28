@@ -21,12 +21,12 @@ const STREAM = z
   .object({ event: z.enum(['log', 'end']), data: z.string().meta({ contentMediaType: 'application/json' }) })
   .meta({
     description:
-      'Server-sent events: `log` with `{"step","text","next"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{"outcome"}` when the run ends.',
+      'Server-sent events: `log` with `{"step","text","next","streams"}` as new redacted lines arrive from `cedarloom run log --json`, or once with `streams` false for a step whose worker keeps no output, and `end` with `{"outcome"}` when the run ends.',
   });
 
 const eventFrame = ({ event, data }: z.infer<typeof STREAM>): string => `event: ${event}\ndata: ${data}\n\n`;
-const logFrame = ({ step, text, next }: Pick<RunLog, 'step' | 'text' | 'next'>): string =>
-  eventFrame({ event: 'log', data: JSON.stringify({ step, text, next }) });
+const logFrame = ({ step, text, next, streams }: RunLog): string =>
+  eventFrame({ event: 'log', data: JSON.stringify({ step, text, next, streams }) });
 const endFrame = (outcome: string | null): string => eventFrame({ event: 'end', data: JSON.stringify({ outcome }) });
 const retryFrame = `retry: ${String(RETRY_MS)}\n\n`;
 
@@ -60,6 +60,8 @@ const writeFrame = (stream: PassThrough, frame: string, closed: () => boolean): 
 interface TailCursor {
   step: string | null;
   offset: number;
+  /** The step last told to keep no output. */
+  silent: string | null;
 }
 
 interface StreamContext {
@@ -89,7 +91,10 @@ const emitChunk = async (ctx: StreamContext, chunk: RunLog): Promise<'more' | 'i
   const advanced = chunk.next > ctx.cursor.offset;
   ctx.cursor.step = chunk.step;
   ctx.cursor.offset = chunk.next;
-  if (chunk.text.length === 0) return 'idle';
+  const silent = !chunk.streams && ctx.cursor.silent !== chunk.step;
+  if (silent) ctx.cursor.silent = chunk.step;
+  // Output that says nothing to a reader, such as a long tool result, may have more behind it.
+  if (chunk.text.length === 0 && !silent) return advanced ? 'more' : 'idle';
   const wrote = await writeFrame(ctx.stream, logFrame(chunk), ctx.closed);
   if (!wrote) return 'stop';
   return advanced ? 'more' : 'idle';
@@ -197,7 +202,7 @@ const startTail = ({
     exec,
     runId,
     stream,
-    cursor: { step: null, offset: 0 },
+    cursor: { step: null, offset: 0, silent: null },
     closed: () => closed,
     stop,
     log,

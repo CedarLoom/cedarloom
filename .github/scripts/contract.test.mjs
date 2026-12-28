@@ -131,7 +131,7 @@ mkdirSync(join(home, 'state', 'cedarloom', 'bench-trials', 'default', trial), { 
 for (const name of ['diff.patch', 'checks.txt', 'transcript.txt']) writeFileSync(join(home, 'state', 'cedarloom', 'bench-trials', 'default', trial, name), `${name}\n`);
 // Run b3's build worker's output, with a token in its second line.
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
-writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
+writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"system"}\n{"type":"assistant","message":{"content":[{"type":"text","text":"token ghp_0123456789abcdefghijkl"}]}}\n');
 writeFileSync(join(watcher, 'actions.jsonl'), jsonl([{ at: ago(4), actor: 'app', command: 'config set', target: 'user daysKept', repo: null, outcome: 'ok', reason: null, config: { scope: 'user', key: 'daysKept', before: 5, after: 7, redacted: false } }]));
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'medium' }, { at: ago(4), task: `${REPO}#10`, reason: 'a merge at medium risk', pull: 10, row: { action: 'merge', risk: 'medium', answer: 'notify' } }]));
 // The last triage of the clone's repository (packages/watcher/src/triage-open.mts): one ticket labelled.
@@ -263,7 +263,7 @@ const DOCUMENTS = [
   ['ext-list', () => ['ext', 'list', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
   ['run-show', () => ['run', 'show', 'b3', '--json']],
-  ['run-log', () => ['run', 'log', 'b3', '--from', '26', '--json']],
+  ['run-log', () => ['run', 'log', 'b3', '--from', '18', '--json']],
   ['flow-list', () => ['flow', 'list', '--json'], 1],
   ['flow-catalog', () => ['flow', 'catalog', '--json']],
   ['flow-show', () => ['flow', 'show', 'builtin/implement-review', '--json']],
@@ -312,7 +312,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'medium', 'build', []], ['flow-30', 'medium', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the reader takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
-    if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: '{"text":"token [redacted]"}\n', next: 70 });
+    if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: 'token [redacted]\n', next: 116, streams: true });
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);

@@ -156,9 +156,9 @@ it('live-log route: streams advancing log chunks from the last offset and stops 
     if (args[0] === 'run' && args[1] === 'log') {
       logCalls += 1;
       offsets.push(args[4] ?? '');
-      if (logCalls === 1) return ok({ runId: 'run-1', step: 'build', text: 'line one\n', next: 9 });
-      if (logCalls === 2) return ok({ runId: 'run-1', step: 'build', text: 'line two\n', next: 18 });
-      return ok({ runId: 'run-1', step: 'build', text: '', next: 18 });
+      if (logCalls === 1) return ok({ runId: 'run-1', step: 'build', text: 'line one\n', next: 9, streams: true });
+      if (logCalls === 2) return ok({ runId: 'run-1', step: 'build', text: 'line two\n', next: 18, streams: true });
+      return ok({ runId: 'run-1', step: 'build', text: '', next: 18, streams: true });
     }
     return fail(1, 'unexpected');
   });
@@ -173,8 +173,38 @@ it('live-log route: streams advancing log chunks from the last offset and stops 
   expect(commands).toEqual(['show', 'log', 'log', 'log', 'show', 'log', 'show', 'log']);
   expect(body).toBe(
     ': open\n\n' +
-      'event: log\ndata: {"step":"build","text":"line one\\n","next":9}\n\n' +
-      'event: log\ndata: {"step":"build","text":"line two\\n","next":18}\n\n' +
+      'event: log\ndata: {"step":"build","text":"line one\\n","next":9,"streams":true}\n\n' +
+      'event: log\ndata: {"step":"build","text":"line two\\n","next":18,"streams":true}\n\n' +
+      'event: end\ndata: {"outcome":"done"}\n\n',
+  );
+});
+
+it('live-log route: reads on past output that says nothing once the run ended, and names a step without output once', async () => {
+  const reads = [
+    { step: 'build', text: '', next: 9, streams: true },
+    { step: 'build', text: 'the last line\n', next: 18, streams: true },
+    { step: 'build', text: '', next: 18, streams: true },
+  ];
+  const ended = await listeningFast(async (_cmd, args) =>
+    args[1] === 'show'
+      ? ok(runState('run-1', 'build', '2026-12-19T10:05:00.000Z', 'done'))
+      : ok({ runId: 'run-1', ...reads.shift() }),
+  );
+  expect(await readAll(await ended('run-1'))).toBe(
+    ': open\n\n' +
+      'event: log\ndata: {"step":"build","text":"the last line\\n","next":18,"streams":true}\n\n' +
+      'event: end\ndata: {"outcome":"done"}\n\n',
+  );
+
+  let shows = 0;
+  const silent = await listeningFast(async (_cmd, args) => {
+    if (args[1] === 'log') return ok({ runId: 'run-1', step: 'build', text: '', next: 0, streams: false });
+    shows += 1;
+    return ok(shows < 4 ? runState('run-1', 'build') : runState('run-1', 'build', '2026-12-19T10:05:00.000Z', 'done'));
+  });
+  expect(await readAll(await silent('run-1'))).toBe(
+    ': open\n\n' +
+      'event: log\ndata: {"step":"build","text":"","next":0,"streams":false}\n\n' +
       'event: end\ndata: {"outcome":"done"}\n\n',
   );
 });

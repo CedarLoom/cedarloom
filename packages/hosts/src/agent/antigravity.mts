@@ -6,7 +6,7 @@ import { program } from '@cedarloom/shared/git';
 import { agyInstall } from './installs.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, unknown } from './usage.mts';
+import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 
@@ -76,6 +76,44 @@ function limitMessage(said: string, at: number, fromText: boolean): { resetsAt: 
   return { resetsAt: wait === null ? null : boundedReset(at + wait, at) };
 }
 
+// The result of a run's output: a worker's stream-json holds it in its last result event, a reviewer's json is that object alone.
+function resultOf(output: string): Record<string, unknown> | undefined {
+  const last = lastJson(output, (v) => v['event'] === undefined || v['event'] === 'result');
+  return last?.['event'] === undefined ? last : isObject(last['result']) ? last['result'] : undefined;
+}
+// The type and message of a result's error, which may be a text alone; undefined without one.
+function errorOf(result: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  const error = result?.['error'];
+  return typeof error === 'string' ? { message: error } : isObject(error) ? error : undefined;
+}
+
+const stepOf = (event: Record<string, unknown> | null | undefined) => (event?.['event'] === 'step_update' && isObject(event['step_update']) ? event['step_update'] : undefined);
+// A message comes in parts, each the next piece of its text (text_delta), and ends with the part DONE, else with a later step of its
+// conversation or the run's result.
+function message(events: (Record<string, unknown> | null)[], at: number): { text: string; parts: number[] } | null | undefined {
+  const first = stepOf(events[at]);
+  if (first?.['step_type'] !== 'agent_response') return undefined;
+  const parts: number[] = [];
+  let whole = '';
+  for (let i = at; i < events.length; i++) {
+    if (events[i]?.['event'] === 'result') return { text: whole, parts };
+    const step = stepOf(events[i]);
+    if (step?.['conversation_id'] !== first['conversation_id']) continue;
+    if (Number(step?.['step_index']) > Number(first['step_index'])) return { text: whole, parts };
+    if (step?.['step_index'] !== first['step_index']) continue;
+    whole += text(step?.['text_delta']);
+    parts.push(i);
+    if (step?.['state'] === 'DONE') return { text: whole, parts };
+  }
+  return null;
+}
+// A tool call as it starts, and the error a run ended with; its result repeats the last message.
+function said(event: Record<string, unknown>): string[] {
+  if (event['event'] === 'result') return [text(errorOf(isObject(event['result']) ? event['result'] : undefined)?.['message'])];
+  const step = stepOf(event);
+  return step?.['step_type'] === 'tool' && step['state'] === 'ACTIVE' ? [toolCall(step['tool_name'], isObject(step['tool_info']) ? step['tool_info']['parameters'] : undefined)] : [];
+}
+
 export const antigravity = {
   program: host.program,
   token: host.token,
@@ -85,7 +123,7 @@ export const antigravity = {
   },
   flags,
   // agy's -p takes the prompt as its value.
-  args: (w, how, text) => [...(how === 'print' ? ['--output-format', 'json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', text],
+  args: (w, how, text) => [...(how === 'print' ? ['--output-format', 'stream-json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', text],
   prompt: (text) => text,
   // agy takes its prompt as an argument, never from stdin, so the reviewer reads review.txt itself. Plan mode is read-only: it denies a
   // command or a file write even where the user's settings allow it.
@@ -97,13 +135,14 @@ export const antigravity = {
   },
   // Its last JSON object's error names a model it does not offer now: agy's list of models changes by itself, so the next candidate runs.
   unoffered: (output) => /is not recognized as a known model/.test(text(lastJson(output, () => true)?.['error'])),
-  // The error of its last JSON object; only this error record counts, never the model's own text.
+  // The error of its result; only this error record counts, never the model's own text.
   limitOf: (output, at) => {
-    const last = lastJson(output, () => true)?.['error'];
-    const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : typeof last === 'string' ? { message: last } : undefined;
+    const e = errorOf(resultOf(output));
     if (!e || e['type'] === 'RetryableQuotaError') return null;
     return limitMessage(`${text(e['type'])}\n${text(e['message'])}`, at, false);
   },
+  said,
+  message,
   limitInText: (output, at) => limitMessage(output, at, true),
   readUsage,
   // A branch's hooks refuse a Codex worker only.

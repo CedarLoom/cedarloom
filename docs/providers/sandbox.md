@@ -230,7 +230,7 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 - A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude. A GitHub App's token reaches the job's repository alone, for an hour. The Codex key reaches every API use of its OpenAI project, and the Gemini key every Gemini API use of its Google Cloud project, so give each a project of its own with a spending limit.
 - A GitHub App's key is not narrow: it mints tokens for every repository the App is installed on. It stays on the host, out of the sandbox. Install the App only on the watched repositories.
 - A worker that runs git itself can change its settings, as where it pushes, and use the credentials it holds there.
-- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token. A Codex worker's `output.jsonl` also holds the output of every command it runs, as `env`, which prints its key and tokens. An Antigravity worker's may too.
+- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token. A Claude Code or Codex worker's `output.jsonl` also holds the output of every command it runs, as `env`, which prints its key and tokens. Another agent's may too.
 - The signing key is not narrow. Anyone who holds it can sign commits that GitHub shows as Verified for you, in any repository. Keep it for the sandbox alone, and revoke it at once if it leaks.
 
 ## Limits

@@ -28466,7 +28466,7 @@
                   },
                   "required": ["event", "data"],
                   "additionalProperties": false,
-                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
+                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\",\"streams\"}` as new redacted lines arrive from `cedarloom run log --json`, or once with `streams` false for a step whose worker keeps no output, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
             }
