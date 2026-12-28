@@ -469,6 +469,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     // Jira creates labels automatically when added to an issue; there is no separate label creation endpoint.
     createLabel: () => {},
 
+    picture: () => null,
+
     comments: (repo, n, cached) => {
       const base = site();
       const key = issueKey(repo, n);

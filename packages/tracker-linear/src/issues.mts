@@ -587,6 +587,9 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       gql(CREATE_LABEL, { input: { teamId: team.id, name, description, ...(hex === undefined ? {} : { color: hex }) } });
     },
 
+    // Linear's file storage takes the API's login (https://linear.app/developers/file-storage-authentication).
+    picture: (_repo, link) => (/^https:\/\/uploads\.linear\.app\/[\w/-]+$/.test(link) ? { url: link, headers: access().headers } : null),
+
     comments: (repo, n, _cached) => {
       const all: LinearComment[] = [];
       let after: string | undefined;

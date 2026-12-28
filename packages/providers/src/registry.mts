@@ -7,6 +7,7 @@ import { budget, ghProgram, github, githubLinks } from './tracker/github/reposit
 import { command } from './session/run.mts';
 import { executable } from '@cedarloom/shared/git';
 export { lackedRights, rightsText } from './tracker/rights.mts';
+export type { Picture } from './tracker/pictures.mts';
 import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
@@ -102,6 +103,8 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
     issues: made('issues', HOSTS.issues, names.issues, issueRun),
   };
 };
+// The pictures of a ticket's text as files for its worker (tracker/pictures.mts), whose code loads on first use too.
+export const loadPictures: typeof import('./tracker/pictures.mts').loadPictures = (...args) => (load('./tracker/pictures.mts') as typeof import('./tracker/pictures.mts')).loadPictures(...args);
 // A text as the watcher posts it on an issue of the issue provider name: on GitLab without a line it runs as a quick action (inert), as
 // its merge request texts are; the same text again gives no other.
 export const postedText = (name: string, text: string) => (name === 'gitlab' ? gitlab.repository().inert(text) : text);

@@ -13,7 +13,7 @@
 // are refused at start. Its own git calls go through
 // hookFreeGit, its push too, so no hook of the worktree runs; a script's or worker's git and any commit made in the worktree run as the
 // repository sets them.
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { configFacts } from '@cedarloom/config/config';
 import { gradeOf } from '@cedarloom/config/model-override';
@@ -24,11 +24,12 @@ import { GitFailed } from '@cedarloom/extensions/verify';
 import { DECISION_CHANGE_QUESTION, isApprovedDecisionAnswer } from '@cedarloom/flow/decisions';
 import { advanceFlow, type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
+import { loadPictures } from '@cedarloom/providers/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sessionOf } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, writeJobs } from './common.mts';
+import { isTaken, branchKey, type Candidate, cleaned, type Cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, noteHeld, ownerLift, ownerStep, type Poll, readJobs, repositoryOf, type Role, trackerOf, writeJobs } from './common.mts';
 import { answered, briefOf, candidatesOf, criticalModels, defaultConfig, type Resolved, retried, reviewHow, type ReviewHow, threadOf, topLevel } from './runs/briefs.mts';
 import { pullRequestGate } from './runs/checks-gate.mts';
 import { checkDecisionChange, pollDecisionAnswer } from './runs/decisions.mts';
@@ -506,9 +507,12 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         recordStart(p);
         how = reviewHow(p, cfg, room.candidate, asked?.sessionProvider ?? session);
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
-        // The step's own outputs folder, made anew: only the outputs its text names are copied in (valueOf).
+        // The step's own outputs folder, made anew: only the outputs its text names (valueOf) and the ticket's pictures go in.
         rmSync(outputs, { recursive: true, force: true });
-        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier');
+        // A worker that may ask gets the folder in any case: its continue reads no other, and the owner's reply may hold a picture.
+        if (asks && canRead) mkdirSync(outputs, { recursive: true, mode: 0o700 });
+        const home = issueHome(state), pictures = read.thread === null ? [] : loadPictures(trackerOf(home), home, read.thread.replace(/^> ?/gm, ''), canRead ? outputs : null);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier', pictures);
       } catch (e) { return failed(e); }
       let pushed = false;
       try {

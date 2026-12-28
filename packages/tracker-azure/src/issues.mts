@@ -4,7 +4,7 @@ import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProv
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
-import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
 import { azureAccess, signedIn } from './access.mts';
 import { batchVersion, commentText, commentToSend, describe, fieldText, itemVersion } from './texts.mts';
 import { type AzurePr, prArtifactParts, prBaseRepo, repoForProject, targetOf, workItemIdFromUrl } from './work-item-addresses.mts';
@@ -672,6 +672,13 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     // Azure Boards creates tags automatically when added to System.Tags.
     createLabel: () => {},
+
+    picture: (repo, link) => {
+      const { base, project } = targetOf(repo);
+      // A link without the host still holds the organization, a part of base.
+      const id = /^\/(?:[^/?#]+\/)?_apis\/wit\/attachments\/([0-9a-f-]{36})(?:\?|$)/i.exec(pathBelow(base, link.startsWith('/') ? `${new URL(base).origin}${link}` : link) ?? '')?.[1];
+      return id ? { url: `${base}/${encodeURIComponent(project)}/_apis/wit/attachments/${id}?api-version=${API_VERSION}`, headers: azureAccess().headers } : null;
+    },
 
     comments: (repo, n, cached) => {
       const { base, project } = targetOf(repo);

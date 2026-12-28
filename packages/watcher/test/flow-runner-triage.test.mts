@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { advanceFlowRun, appendEvent, drop, flowEnded, flows, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { advanceFlowRun, appendEvent, calls, drop, flowEnded, flows, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
 import { bodyOf } from '../src/runs/facts.mts';
 import { change, lastComment, lift, prompts, reply, setTicket, startReady, ticket, withFlow, work } from './flow-runner-ticket-env.mts';
 
@@ -32,6 +32,21 @@ test('triage step: a ticket with a risk label builds at once at that class, with
   });
   await advanceFlowRun(runId, hooks);
   assert.deepEqual([stateOf(runId).risk, ticket().labels.filter((l) => l.startsWith('cl:risk'))], ['critical', ['cl:risk:medium']]);
+  drop(runId);
+});
+
+test("pictures of a ticket: the brief names each one of the body and of a comment, and the worker may read the step's folder", async () => {
+  const upload = 'https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000001', at = '2026-12-02T00:00:00Z';
+  setTicket(['cl:session', 'cl:risk:medium'], { body: 'See ![shot](https://pictures.example/a.png).' });
+  change({ comments: [{ author: 'me', body: `<img alt="b"\n src="${upload}" />`, at }] });
+  const runId = startFlowRun(start(FLOW, { risk: 'medium', labels: ['cl:ready-for-agent', 'cl:risk:medium'] }));
+  await advanceFlowRun(runId, hooks);
+  const brief = await work(runId, null, 'Built.');
+  const listed = brief.split('\n').filter((l) => l.includes(': not loaded: '));
+  assert.equal(listed[0], "- `https://pictures.example/a.png`: not loaded: it is no upload on the tracker's own host");
+  // The fake gh signs no link.
+  assert.ok(listed.length === 2 && listed[1]!.startsWith(`- \`${upload}\`: not loaded: `), listed.join('\n'));
+  assert.ok(readFileSync(calls, 'utf8').includes(`--read ${join(`${flowWorktree(runId)}.out`, 'build')}`));
   drop(runId);
 });
 

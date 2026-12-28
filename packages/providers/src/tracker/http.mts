@@ -1,6 +1,6 @@
 // The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
 // (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; a redirect is not followed, so credentials
-// never cross hosts: it throws as any answer but a 2xx does.
+// never cross hosts: it throws as any answer but a 2xx does. fileAt alone follows one, without the login.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
@@ -104,6 +104,32 @@ const defaultRun: Run = (args, input) => {
   return sent({ method, url, headers, ...(body === undefined ? {} : { body }) });
 };
 export const httpRunner = (): Run => defaultRun;
+
+// The file at url, of at most max bytes, read by the time until (epoch ms). A redirect, as to a forge's file storage, is followed without
+// headers, so the login reaches url's host alone, and only over https or on the same origin.
+export function fileAt({ url, headers }: { url: string; headers: Record<string, string> }, max: number, until: number): Buffer {
+  let at = url, login = headers;
+  for (let hop = 0; hop < 4; hop++) {
+    assertSafeUrl(at);
+    const left = until - Date.now();
+    if (left <= 0) throw new Error('no time was left for it');
+    const res = JSON.parse(sent({ method: 'GET', url: at, headers: login, max, ms: left })) as HttpResponse;
+    const to = res.status >= 300 && res.status < 400 ? res.headers['location'] : undefined;
+    if (to === undefined) {
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+      return Buffer.from(res.body, 'base64');
+    }
+    const next = new URL(to, at);
+    if (next.protocol !== 'https:' && next.origin !== new URL(at).origin) throw new Error('its host redirects to an address without https');
+    at = next.href;
+    login = {};
+  }
+  throw new Error('its host redirects too often');
+}
+
+// The path below base, the configured forge, of a link in a ticket's text, which may leave the host out; undefined for a link elsewhere.
+export const pathBelow = (base: string, link: string): string | undefined =>
+  link.toLowerCase().startsWith(`${base.toLowerCase()}/`) ? link.slice(base.length) : /^\/(?![/\\])/.test(link) ? link : undefined;
 
 // Normalizes response header keys to lower case.
 const lowerHeaders = (headers: Record<string, string> | undefined): Record<string, string> =>
