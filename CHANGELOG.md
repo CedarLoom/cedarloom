@@ -1,5 +1,82 @@
 # Changelog
 
+## [0.70.0](https://github.com/CedarLoom/cedarloom/compare/v0.69.0...v0.70.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **hosts:** Claude Code 2.1.354 is the minimum, so a worker no longer ends before its subagents report ([#3597](https://github.com/CedarLoom/cedarloom/issues/3597))
+* code, configs and labels hold no old names ([#3578](https://github.com/CedarLoom/cedarloom/issues/3578))
+* **providers:** setup on Gitea and Forgejo works by the docs, and a missing token or right is named ([#3509](https://github.com/CedarLoom/cedarloom/issues/3509))
+
+### Features
+
+* code, configs and labels hold no old names ([#3578](https://github.com/CedarLoom/cedarloom/issues/3578)) ([a31a7f9](https://github.com/CedarLoom/cedarloom/commit/a31a7f9c483013216ab697a9e59aa03cee0ae410))
+* **monitor:** kaizen proposes a check where a written rule was ignored ([#3588](https://github.com/CedarLoom/cedarloom/issues/3588)) ([14c3513](https://github.com/CedarLoom/cedarloom/commit/14c3513e4b664ea6ad8e996f737841a19255b020))
+* **site:** llms.txt is written from the site's pages ([#3570](https://github.com/CedarLoom/cedarloom/issues/3570)) ([43d9759](https://github.com/CedarLoom/cedarloom/commit/43d9759a7634d4ff1ae16b996e1c59bbe8639edd))
+* **watcher:** a command solves changed pictures and generated files before an agent starts ([#3538](https://github.com/CedarLoom/cedarloom/issues/3538)) ([680f599](https://github.com/CedarLoom/cedarloom/commit/680f599450336296bb3ae5771206f154846ad98b))
+* **watcher:** a worker's brief holds only what its step uses ([#3550](https://github.com/CedarLoom/cedarloom/issues/3550)) ([6db4985](https://github.com/CedarLoom/cedarloom/commit/6db4985d86e753eba687f08bf3d012377bef7464))
+* **watcher:** one broken check in the merge queue no longer holds up every ready pull request ([#3533](https://github.com/CedarLoom/cedarloom/issues/3533)) ([b19a3e4](https://github.com/CedarLoom/cedarloom/commit/b19a3e4cc21dfdad16d8f414712fc48026cf3347))
+* **watcher:** the watcher runs with any one agent, without Claude Code ([#3598](https://github.com/CedarLoom/cedarloom/issues/3598)) ([8733920](https://github.com/CedarLoom/cedarloom/commit/873392023aaf1a736dd5e66af170ba3889591682))
+
+
+### Bug fixes
+
+* **app:** automatic runs have titles, and texts and empty pages say what holds ([#3566](https://github.com/CedarLoom/cedarloom/issues/3566)) ([ea50446](https://github.com/CedarLoom/cedarloom/commit/ea5044624b29873902a83347e7099779d8c6009b))
+* **app:** Escape, a doomed approval, work mode Undo, the first project and two tab names ([#3513](https://github.com/CedarLoom/cedarloom/issues/3513)) ([e2ba28f](https://github.com/CedarLoom/cedarloom/commit/e2ba28f426d99c9de5c015a2b88ff2a8f6d6f0e7))
+* **app:** links lead to the project's own host, not to github.com ([#3510](https://github.com/CedarLoom/cedarloom/issues/3510)) ([aee6513](https://github.com/CedarLoom/cedarloom/commit/aee651321b139032d6545d6a3ef2c1cc1af0d15f))
+* **app:** the browser session is bound to the app's own address, port included ([#3589](https://github.com/CedarLoom/cedarloom/issues/3589)) ([050f74d](https://github.com/CedarLoom/cedarloom/commit/050f74d97bed3511fc5a4d29e80bdeb13cb193c7))
+* **app:** the work mode menu and an owner's name fit a phone ([#3564](https://github.com/CedarLoom/cedarloom/issues/3564)) ([69c5169](https://github.com/CedarLoom/cedarloom/commit/69c5169b82fb73c38e12c402dbd881019c038edb))
+* **azure:** a failed comment no longer loses the created pull request or the rest of its description ([#3495](https://github.com/CedarLoom/cedarloom/issues/3495)) ([40c14f0](https://github.com/CedarLoom/cedarloom/commit/40c14f0e6d1f203cd96a4c7ad85e7c4dcb9bb631))
+* **azure:** a long description edited by another account than the opener stays whole ([#3493](https://github.com/CedarLoom/cedarloom/issues/3493)) ([6987f0e](https://github.com/CedarLoom/cedarloom/commit/6987f0e1a011c7425f211ca75fb4c366d67c26fc))
+* **azure:** a work item is closed by the states of its own type ([#3498](https://github.com/CedarLoom/cedarloom/issues/3498)) ([de3b7e9](https://github.com/CedarLoom/cedarloom/commit/de3b7e94356dccef0eaa73ae78f41f9c2767eb5f))
+* **cli:** cedarloom ext run runs a check at its flow point ([#3561](https://github.com/CedarLoom/cedarloom/issues/3561)) ([42d0560](https://github.com/CedarLoom/cedarloom/commit/42d056057ca2ddedc6a7734248b907161057e8d1))
+* **cli:** cedarloom history --repo shows the actions on issues and pull requests ([#3560](https://github.com/CedarLoom/cedarloom/issues/3560)) ([a1f76c3](https://github.com/CedarLoom/cedarloom/commit/a1f76c3bb4564a64d9c383ac270dba18724695ca))
+* **cli:** cedarloom stop works with a user config it cannot read ([#3552](https://github.com/CedarLoom/cedarloom/issues/3552)) ([637c1ca](https://github.com/CedarLoom/cedarloom/commit/637c1ca2972e7978e49ecd9d89c060d92339d960))
+* **cli:** doctor and setup say that only the watcher needs Claude Code ([#3557](https://github.com/CedarLoom/cedarloom/issues/3557)) ([38794c5](https://github.com/CedarLoom/cedarloom/commit/38794c52bf8d4c08e6ca434a979420ffc31dc4be))
+* **cli:** errors name what was wrong, and usage lines hold every option ([#3562](https://github.com/CedarLoom/cedarloom/issues/3562)) ([c3e48f5](https://github.com/CedarLoom/cedarloom/commit/c3e48f5d50a174a97806dae82ce84d77a9760e84))
+* **flow:** a script step that leaves a background process keeps its verdict ([#3590](https://github.com/CedarLoom/cedarloom/issues/3590)) ([e29e8af](https://github.com/CedarLoom/cedarloom/commit/e29e8af1e6e3518bf18f31ee38b9b16a23dd546c))
+* **gitea:** colleagues' change requests start a follow-up, and a draft or untested merge is no conflict ([#3508](https://github.com/CedarLoom/cedarloom/issues/3508)) ([c2cf9b6](https://github.com/CedarLoom/cedarloom/commit/c2cf9b6f64884c0ae75d2eaff1544430c237e9d3))
+* **guard:** a refused command names the file tool as the way to write another file ([#3591](https://github.com/CedarLoom/cedarloom/issues/3591)) ([950113f](https://github.com/CedarLoom/cedarloom/commit/950113f9257643a14c5a8c37799a34b2671a4348))
+* **guard:** cedarloom guard lock prints an error without a stack trace ([#3563](https://github.com/CedarLoom/cedarloom/issues/3563)) ([94192b3](https://github.com/CedarLoom/cedarloom/commit/94192b37d907b0d6e4cea63014fab53e8521fca2))
+* **guard:** plain text, a throwaway repository and a read beside an edit are no longer refused ([#3531](https://github.com/CedarLoom/cedarloom/issues/3531)) ([0bb2be3](https://github.com/CedarLoom/cedarloom/commit/0bb2be342a7765126a0d859ce8e23164dc52b2a0))
+* **hosts:** Claude Code 2.1.354 is the minimum, so a worker no longer ends before its subagents report ([#3597](https://github.com/CedarLoom/cedarloom/issues/3597)) ([e4860ee](https://github.com/CedarLoom/cedarloom/commit/e4860eee32f01ab6f23fff5e80756be60d22ad4f))
+* **hosts:** Claude Code as an external reviewer can read the checkout ([#3587](https://github.com/CedarLoom/cedarloom/issues/3587)) ([725abdb](https://github.com/CedarLoom/cedarloom/commit/725abdb998f74b2b3fa32fc5da360adf482835c3))
+* **monitor:** kaizen and health count only causes that are faults ([#3532](https://github.com/CedarLoom/cedarloom/issues/3532)) ([b9948e0](https://github.com/CedarLoom/cedarloom/commit/b9948e047d054c6b7025b61797b6518d66a80e33))
+* **monitor:** the check for leftover processes counts only those whose parent has ended ([#3558](https://github.com/CedarLoom/cedarloom/issues/3558)) ([62833bb](https://github.com/CedarLoom/cedarloom/commit/62833bbec92a0391a6f01db7c8bc622342477ee3))
+* **providers:** setup on Gitea and Forgejo works by the docs, and a missing token or right is named ([#3509](https://github.com/CedarLoom/cedarloom/issues/3509)) ([3d991c6](https://github.com/CedarLoom/cedarloom/commit/3d991c679f622fe86bd1e4a36644dc41ffecbe4a))
+* **session:** a process a worker's test detached ends with the worker ([#3546](https://github.com/CedarLoom/cedarloom/issues/3546)) ([1b9bb50](https://github.com/CedarLoom/cedarloom/commit/1b9bb50f57e13bf9add97d1386da72e3390e1c02))
+* **session:** a worker start without its agent's program goes to the next agent ([#3565](https://github.com/CedarLoom/cedarloom/issues/3565)) ([81af826](https://github.com/CedarLoom/cedarloom/commit/81af826f078fa2a5e0553e627d79737cff7bc00e))
+* **setup:** setup proposes the build and review models of each risk class ([#3556](https://github.com/CedarLoom/cedarloom/issues/3556)) ([930df42](https://github.com/CedarLoom/cedarloom/commit/930df4229647c19b737f5521902da6a3525f9782))
+* the guard's refusal, the settings and the provider matrix say what holds ([#3568](https://github.com/CedarLoom/cedarloom/issues/3568)) ([13abddf](https://github.com/CedarLoom/cedarloom/commit/13abddfede96d4e00495113d20fa00d5fc64ae87))
+* **watcher:** a conflict or a merge of main no longer fails a finished build ([#3540](https://github.com/CedarLoom/cedarloom/issues/3540)) ([2fddfd8](https://github.com/CedarLoom/cedarloom/commit/2fddfd8647098c23a3af1297cea7cd6c510ef36f))
+* **watcher:** a short outage no longer costs a finished build or a ready merge ([#3511](https://github.com/CedarLoom/cedarloom/issues/3511)) ([0ade9ad](https://github.com/CedarLoom/cedarloom/commit/0ade9adba342ff7725d60e72795d2f4774cc8712))
+* **watcher:** a task a person took can be cancelled, and a discarded worktree keeps no rebase ([#3553](https://github.com/CedarLoom/cedarloom/issues/3553)) ([e59be89](https://github.com/CedarLoom/cedarloom/commit/e59be8927bb9eae064352ec07f1cfa0b726ac2fe))
+* **watcher:** an open pull request keeps its review verdicts past the daily cleanup ([#3554](https://github.com/CedarLoom/cedarloom/issues/3554)) ([55960c8](https://github.com/CedarLoom/cedarloom/commit/55960c840a5ae36b7a05e6716d111e8c429bab8d))
+* **watcher:** an unreadable run journal holds the merge, and a closed pull request is recorded once ([#3577](https://github.com/CedarLoom/cedarloom/issues/3577)) ([8344ea4](https://github.com/CedarLoom/cedarloom/commit/8344ea40fb17c4e8dc079d98fcd965a5b6f63974))
+* **watcher:** cedarloom model reads the watcher's answer when it also logs a line ([#3555](https://github.com/CedarLoom/cedarloom/issues/3555)) ([4aa3241](https://github.com/CedarLoom/cedarloom/commit/4aa3241501d709276e3a812d9a44ffd972e29f54))
+* **watcher:** conflicts in different files are solved side by side, and red CI waits for none ([#3529](https://github.com/CedarLoom/cedarloom/issues/3529)) ([bd8b3b3](https://github.com/CedarLoom/cedarloom/commit/bd8b3b33689f9ffff56003a51523e397732a7546))
+* **watcher:** owner steps of a repository that is not watched are forgotten without a call ([#3596](https://github.com/CedarLoom/cedarloom/issues/3596)) ([1cafa8b](https://github.com/CedarLoom/cedarloom/commit/1cafa8b64695b212ba66a4c4fc6f3d5c7f326ccf))
+* **watcher:** the usage cap counts cached input of GPT and Gemini models at its price ([#3586](https://github.com/CedarLoom/cedarloom/issues/3586)) ([48ed30e](https://github.com/CedarLoom/cedarloom/commit/48ed30e9d42657466085834d96f4bf129b0b802f))
+* **watcher:** the watcher and a worker no longer wait for each other on one pull request ([#3528](https://github.com/CedarLoom/cedarloom/issues/3528)) ([b796cac](https://github.com/CedarLoom/cedarloom/commit/b796cac87b53c5b9b31eb379407e8c001271798b))
+* **watcher:** workers test their own checkout and leave long suites to CI ([#3530](https://github.com/CedarLoom/cedarloom/issues/3530)) ([dbe70d3](https://github.com/CedarLoom/cedarloom/commit/dbe70d36a9b52da0e76c5924215327ecef23b9a5))
+
+
+### Performance
+
+* **app:** Accounts and bench suggestions show their last answer at once ([#3534](https://github.com/CedarLoom/cedarloom/issues/3534)) ([9839cb3](https://github.com/CedarLoom/cedarloom/commit/9839cb3dac1be0538095c5f35030d7f3800ee156))
+* **watcher:** a slow repository, extension or worker start no longer holds up all other work ([#3547](https://github.com/CedarLoom/cedarloom/issues/3547)) ([5e008c0](https://github.com/CedarLoom/cedarloom/commit/5e008c00678c1508477119588af3d14a3f373353))
+
+
+### Documentation
+
+* **agents:** the child process rules name the file that holds sh, childEnv and escaped ([#3496](https://github.com/CedarLoom/cedarloom/issues/3496)) ([9488ac5](https://github.com/CedarLoom/cedarloom/commit/9488ac59afe90f42a2d44b4b8265b640ef730f8c))
+* **cli:** list every check id of doctor --json ([#3494](https://github.com/CedarLoom/cedarloom/issues/3494)) ([95ad76d](https://github.com/CedarLoom/cedarloom/commit/95ad76d98af828b76d363c4f431266996e3a6d2b))
+* final pass docs, README, reference pages and site ([#3575](https://github.com/CedarLoom/cedarloom/issues/3575)) ([b13fcd6](https://github.com/CedarLoom/cedarloom/commit/b13fcd6f84d71da0b969708c1ce5a50c42ac980a))
+* **sandbox:** a Mac user can keep a container breakout out of their home folder ([#3549](https://github.com/CedarLoom/cedarloom/issues/3549)) ([5f7e99f](https://github.com/CedarLoom/cedarloom/commit/5f7e99f5b2d3e9297f39076110a4732ca7379c7a))
+* **sandbox:** the token of gh's own sign-in does not belong in workers.tokens.github ([#3595](https://github.com/CedarLoom/cedarloom/issues/3595)) ([cac4246](https://github.com/CedarLoom/cedarloom/commit/cac4246bd00e9f2f1d6d175a56fc133f418b9715))
+* **skills:** final pass docs, the skill texts name what exists ([#3569](https://github.com/CedarLoom/cedarloom/issues/3569)) ([3db7475](https://github.com/CedarLoom/cedarloom/commit/3db7475d653f79fa4fbb442d2cd20e401a91b2fe))
+
 ## [0.69.0](https://github.com/CedarLoom/cedarloom/compare/v0.68.0...v0.69.0) (2026-12-27)
 
 
