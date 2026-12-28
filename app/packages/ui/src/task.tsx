@@ -374,7 +374,13 @@ const HeaderActions = ({
       {card !== undefined && <TaskAction task={card} />}
       {card !== undefined && <HoldTask client={client} task={card} />}
       <TaskActions task={task} client={client} />
-      <RetryTask key={`${task.repo}#${task.issue ?? task.pr}`} task={task} card={card} client={client} home={stop.home} />
+      <RetryTask
+        key={`${task.repo}#${task.issue ?? task.pr}`}
+        task={task}
+        card={card}
+        client={client}
+        home={stop.home}
+      />
       <TellAgent job={card?.running ?? null} client={client} home={stop.home} />
       <StopAgent job={agentOf(task, card, stop)} stop={stop} />
     </Group>
