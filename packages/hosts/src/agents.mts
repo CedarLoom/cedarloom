@@ -22,3 +22,11 @@ const MARKS = {
 export const SESSION_MARKS: readonly string[] = ['AI_AGENT', 'CEDARLOOM_WORKER', ...Object.values(MARKS).flat()];
 /** Whether an environment is that of a command an agent's session runs. */
 export const inSession = (env: Readonly<Record<string, string | undefined>>): boolean => SESSION_MARKS.some((name) => Boolean(env[name]));
+// The variable holding a session's id, of each agent that sets one.
+const SESSION_IDS: Partial<Record<Agent, string>> = { claude: 'CLAUDE_CODE_SESSION_ID', codex: 'CODEX_THREAD_ID', copilot: 'COPILOT_AGENT_SESSION_ID' };
+/** The agent and session id of a session's environment, each null where unknown: the agent too where the marks of several show, as in an agent run by another. */
+export function sessionOf(env: Readonly<Record<string, string | undefined>>): { agent: Agent | null; session: string | null } {
+  const [agent, other] = AGENTS.filter((a) => MARKS[a].some((name) => Boolean(env[name])));
+  if (!agent || other) return { agent: null, session: null };
+  return { agent, session: env[SESSION_IDS[agent] ?? ''] || null };
+}

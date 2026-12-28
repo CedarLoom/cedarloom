@@ -14279,7 +14279,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;
@@ -20244,7 +20246,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;
