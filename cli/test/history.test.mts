@@ -8,7 +8,7 @@ test('cli: history lists each write command after it ran, with a config write\'s
   const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
-  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' })}\n`);
+  writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'full', asks: 'high', choice: 'merge', url: null, risk: 'critical' })}\n`);
   assert.equal(cli('config', 'set', 'daysKept', '7').status, 0);
   assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
   assert.equal(cli('config', 'set', 'daysKept', '9999').status, 1);
