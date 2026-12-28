@@ -8,7 +8,7 @@ When the CedarLoom plugin loads its `rules` feature for every session in the rep
 
 ## Scorer rubrics
 
-The generic linter at `scripts/lint.mts` checks skills, agents, commands, hooks, links, imports, package scripts and dangerous commands. It does not validate CedarLoom scorer rubrics (`scorers/*/scorer.md` or `.cedarloom/scorers/*/scorer.md`). When auditing a repository with scorer rubrics under an active CedarLoom installation, run CedarLoom's own scorer linter in addition to `scripts/lint.mts`.
+The generic linter at `scripts/lint.mts` checks skills, agents, commands, hooks, links, imports, package scripts and dangerous commands. It does not validate CedarLoom scorer rubrics (`scorers/*/scorer.md` or `.cedarloom/scorers/*/scorer.md`).
 
 ## Runtime paths
 
