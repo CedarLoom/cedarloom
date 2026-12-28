@@ -135,8 +135,6 @@ jobs:
         run: |
           test ! -e release/site/build/next
           cp -R next/site/build release/site/build/next
-          # static/llms.txt links the release pages; the /next/ copy links the /next/ pages.
-          sed -i 's#https://cedarloom.github.io/cedarloom/#https://cedarloom.github.io/cedarloom/next/#' release/site/build/next/llms.txt
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: release/site/build
