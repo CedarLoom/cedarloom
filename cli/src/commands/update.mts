@@ -2,7 +2,7 @@
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { exactly } from '../arguments.mts';
 import { codexAgentsCurrent } from '../codex-agents.mts';
@@ -11,7 +11,7 @@ import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
-import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, MARKETPLACE, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, useListedInstall, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
+import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, MARKETPLACE, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, resolvedEnv, stateFolder, useListedInstall, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
@@ -255,7 +255,7 @@ function handOff(npm: string, version: string, step: Step) {
   const folder = global && join(global, PACKAGE);
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
   const fromNpm = folder !== '' && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(PACKAGE_FOLDER);
-  const env: NodeJS.ProcessEnv = { ...process.env, [INSTALLED]: version };
+  const env: NodeJS.ProcessEnv = { ...resolvedEnv(), [INSTALLED]: version };
   const fetched = (args: string[], options: SpawnSyncOptions = {}) => {
     const out = run(npm, args, { ...NPM_LIMITS, ...options });
     if (out.status !== 0) throw new Error(/\bETARGET\b/.test(out.stderr) ? `npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release` : `npm ${args.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
@@ -266,9 +266,7 @@ function handOff(npm: string, version: string, step: Step) {
     console.log(`the cedarloom command: updated to ${version}`);
     next = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env });
   } else {
-    // npm reads the project .npmrc of its folder, which could name any registry: it runs in the private state folder, so the
-    // folders the environment names relative to this one are resolved first.
-    for (const key of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CODEX_HOME', 'COPILOT_HOME']) if (env[key]) env[key] = resolve(env[key]);
+    // npm reads the project .npmrc of its folder, which could name any registry: it runs in the private state folder.
     mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
     const exec = ['exec', '--yes', `--package=${PACKAGE}@${version}`, '--', 'cedarloom'];
     // Fetched first, so a failed download names its step.

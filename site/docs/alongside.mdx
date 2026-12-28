@@ -97,6 +97,6 @@ It adds general skills you can use without the watcher ([Skills](../../docs/skil
 | Away mode and the question switch | `cedarloom config set features.away false` |
 | The session log | `cedarloom config set monitor.scripts false` |
 | The mishap line | `cedarloom config set monitor.mishaps false`; without the `cedarloom` command, set `"monitor": { "mishaps": false }` in `~/.config/cedarloom/cedarloom.json`, or `CEDARLOOM_MISHAPS=0` in the environment |
-| Every part | uninstall the plugin ([Uninstall](../../docs/cli/update.md#uninstall)) |
+| Every part | [`cedarloom uninstall`](../../docs/cli/uninstall.md) |
 
 Your own instructions sit beside these, or replace them: your `AGENTS.md` or `CLAUDE.md`, and an organization rules file that every session loads ([Organization rules](/reference/plugins/rules#working-rules)). The `cedarloom` plugin installs `@cedarloom/skills` with it, since its flows use those skills. [Installed on its own](/reference/skills#install-the-skills-alone), `@cedarloom/skills` needs nothing else, and you can use any skills of your own instead.

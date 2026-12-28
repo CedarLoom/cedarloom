@@ -18,9 +18,9 @@ export function start(debug: boolean) {
   if (typeof s['warning'] === 'string') console.error(s['warning']);
 }
 
-// Ends the watcher alone, recording reason, so the caller can start one, and waits, however long, for the step it runs; false where `cedarloom stop` ended it,
+// Ends the watcher alone, recording reason (next: what it says comes after), so the caller can start one, and waits, however long, for the step it runs; false where `cedarloom stop` ended it,
 // meanwhile or since the caller read it running.
-export function endAfterPoll(reason: 'update' | 'restart'): boolean {
+export function endAfterPoll(reason: 'update' | 'restart', next = 'it starts again after that. Its workers keep running; cedarloom stop keeps it stopped.'): boolean {
   const exitCode = process.exitCode;
   const prev = process.env['CEDARLOOM_END_REASON'];
   process.env['CEDARLOOM_END_REASON'] = reason;
@@ -33,7 +33,7 @@ export function endAfterPoll(reason: 'update' | 'restart'): boolean {
   }
   // `end` exits 1 while the step runs, which is no failure of this wait.
   process.exitCode = exitCode;
-  if (ending) console.log('waiting for the watcher to end the step it runs; it starts again after that. Its workers keep running; cedarloom stop keeps it stopped.');
+  if (ending) console.log(`waiting for the watcher to end the step it runs; ${next}`);
   const pause = new Int32Array(new SharedArrayBuffer(4));
   let status = watcher('status');
   while (ending && status['running'] === true) {
