@@ -197,6 +197,7 @@ const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once', whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.')) }, 'The watcher\'s limits of a repository.');
 const ENTRY: Record<string, Schema> = {
   workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
+  onlyMine: named('Only my own work', bool('true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository\'s own beats its owner\'s; false where neither sets one.')),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
   autonomy: watchAutonomy(),
   session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS, maxTokensPerWeek: weekForm('there'),

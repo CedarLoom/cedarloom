@@ -71,6 +71,7 @@ test('gitlab registry and reads', () => withEnv(
       body: 'The login button disappears on smaller viewport sizes.',
       url: 'https://gitlab.example.com/example/project/-/issues/1',
       labels: [{ name: 'bug' }, { name: 'frontend' }],
+      assignees: ['janedoe'],
       createdAt: '2026-01-04T15:31:46.176Z',
       updatedAt: '2026-01-05T15:31:46.176Z',
       closedAt: '2026-01-05T15:31:46.176Z',

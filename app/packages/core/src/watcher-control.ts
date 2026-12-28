@@ -96,6 +96,7 @@ export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode })
 /** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
+  'onlyMine',
   'priority',
   'autonomy.level',
   'autonomy.actions',
@@ -120,6 +121,7 @@ export const ProjectSettings = z.object({
   repo: RepoName,
   settings: z.object({
     workMode: projectSetting(WorkMode),
+    onlyMine: projectSetting(z.boolean()),
     merge: projectSetting(z.boolean()),
     priority: projectSetting(z.enum(PRIORITY)),
     'autonomy.level': projectSetting(z.string()),

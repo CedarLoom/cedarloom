@@ -3,8 +3,7 @@
 import type { RunState, Stage } from '@cedarloom/flow/journal';
 import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { startTime } from '@cedarloom/shared/lock';
@@ -21,7 +20,7 @@ import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { hosted, posting } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
-import { stateFolder } from '@cedarloom/shared/state';
+import { dataFolder, stateFolder } from '@cedarloom/shared/state';
 import type { Machine, Room } from './capacity.mts';
 import type { Noticed } from './unsent-steps.mts';
 import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
@@ -163,8 +162,7 @@ export const ATTENTION = join(DIR, 'attention.json');
 // Whether job's worker ran without a sandbox: a regenerate job runs no agent, and a record without sandbox counts as one without.
 export const outsideSandbox = (job: Job) => !job.regenerate && (job.sandbox ?? 'none') === 'none';
 export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), UNCUT = join(DIR, 'uncut.json'), ALERTS = join(DIR, 'alerts.json'), TASKS = join(DIR, 'tasks.jsonl'), POLL_STATE = join(DIR, 'poll.json'), CHOICES = join(DIR, 'choices.jsonl'), ACTIONS = join(DIR, 'actions.jsonl');
-const DATA = process.env['XDG_DATA_HOME'];
-export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
+export const CLONES = join(dataFolder(), 'clones');
 // The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the lines of the
 // other commands go to stderr (cedarloom.mts).
 let logLine = logger('info', (line) => console.log(line));

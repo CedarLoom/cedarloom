@@ -54,8 +54,8 @@ export const validators: Record<string, Validator | undefined> = {
   "app": { form: '589d8ee2bf56a6462911305dab7239ce3cce61d162d9eccaaecd5662b84195d7', check: validate215 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate220 },
   "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate221 },
-  "watch.owners": { form: '233366f04da595f6aae3aad1e42060665d7905243a8019cdfab082f72bd6b548', check: validate224 },
-  "watch.repos": { form: 'f6874fbddd2f59a4515ebb1570820db649190d72fc198e01dbd3da85d4568d2e', check: validate235 },
+  "watch.owners": { form: 'ad20b389341987442382b0b66833b504dce71b3be8cebd5e7b792401f375c7f5', check: validate224 },
+  "watch.repos": { form: '3113a5ccf8cc91fc91e11ece285dcaf7fd4f2988df933dd0cd84037663926c52', check: validate235 },
   "watch.areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate240 },
   "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate243 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate248 },
@@ -4118,6 +4118,7 @@ return errors === 0;
 }
 
 
+const schema94 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"workMode":{"enum":["off","watch","fix","build"]},"onlyMine":{"type":"boolean"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared25"},"maxWorkers":{"$ref":"shared26"},"maxOpenPullRequests":{"$ref":"shared8"},"maxTokensPerWeek":{"$ref":"shared27"},"repos":{}}};
 
 function validate225(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4253,7 +4254,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!(((((((((key0 === "workMode") || (key0 === "priority")) || (key0 === "autonomy")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "maxTokensPerWeek")) || (key0 === "repos")) || (pattern3.test(key0)))){
+if(!((func0.call(schema94.properties, key0)) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -4267,11 +4268,18 @@ vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
-if(data.priority !== undefined && func0.call(data, "priority")){
-let data1 = data.priority;
-if(!(((data1 === "high") || (data1 === "normal")) || (data1 === "low"))){
-const err2 = {instancePath:instancePath+"/priority",params:{}};
+if(data.onlyMine !== undefined && func0.call(data, "onlyMine")){
+if(typeof data.onlyMine !== "boolean"){
+const err2 = {instancePath:instancePath+"/onlyMine",params:{}};
 vErrors = joined(vErrors, [err2]);
+errors++;
+}
+}
+if(data.priority !== undefined && func0.call(data, "priority")){
+let data2 = data.priority;
+if(!(((data2 === "high") || (data2 === "normal")) || (data2 === "low"))){
+const err3 = {instancePath:instancePath+"/priority",params:{}};
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -4301,8 +4309,8 @@ errors = vErrors.length;
 }
 }
 else {
-const err3 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err3]);
+const err4 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 validate224.errors = vErrors;
@@ -4310,7 +4318,7 @@ return errors === 0;
 }
 
 
-const schema98 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"workMode":{"enum":["off","watch","fix","build"]},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared25"},"maxWorkers":{"$ref":"shared26"},"maxOpenPullRequests":{"$ref":"shared8"},"maxTokensPerWeek":{"$ref":"shared27"},"areas":{}}};
+const schema98 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"path":{},"workMode":{"enum":["off","watch","fix","build"]},"onlyMine":{"type":"boolean"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared25"},"maxWorkers":{"$ref":"shared26"},"maxOpenPullRequests":{"$ref":"shared8"},"maxTokensPerWeek":{"$ref":"shared27"},"areas":{}}};
 
 function validate235(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4331,11 +4339,18 @@ vErrors = joined(vErrors, [err1]);
 errors++;
 }
 }
-if(data.priority !== undefined && func0.call(data, "priority")){
-let data1 = data.priority;
-if(!(((data1 === "high") || (data1 === "normal")) || (data1 === "low"))){
-const err2 = {instancePath:instancePath+"/priority",params:{}};
+if(data.onlyMine !== undefined && func0.call(data, "onlyMine")){
+if(typeof data.onlyMine !== "boolean"){
+const err2 = {instancePath:instancePath+"/onlyMine",params:{}};
 vErrors = joined(vErrors, [err2]);
+errors++;
+}
+}
+if(data.priority !== undefined && func0.call(data, "priority")){
+let data2 = data.priority;
+if(!(((data2 === "high") || (data2 === "normal")) || (data2 === "low"))){
+const err3 = {instancePath:instancePath+"/priority",params:{}};
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 }
@@ -4365,8 +4380,8 @@ errors = vErrors.length;
 }
 }
 else {
-const err3 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err3]);
+const err4 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 validate235.errors = vErrors;

@@ -2,18 +2,20 @@
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
-import { claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
+import { claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
+import { onlyMine } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
+import { issueLoginAt } from './branch-rules.mts';
 import { labelTimes } from './ends.mts';
 import { issueTrust, NO_LABELER } from './issue-trust.mts';
-import type { Pr } from './records/pull-request.mts';
+import { isOwnAuthor, type Pr } from './records/pull-request.mts';
 import { flowHooks } from './runs/ended.mts';
 import { isFlowRun, issueHome, openFlowRuns, runFilesOf } from './runs/facts.mts';
 import { startFlowRun } from './runs/start.mts';
 import { TRIAGE_QUESTION } from './runs/triage.mts';
 import { chainHeld } from './select/chains.mts';
-import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
+import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takeableIssues, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 import { lacksRights } from './token-rights.mts';
 import { weekHold } from './week.mts';
@@ -47,7 +49,7 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   createLabels(repo, [[label, role === 'refine' ? 'A CedarLoom run refines its text, then takes this label off' : 'Shaped by a CedarLoom flow run']], poll);
   const taken = takenIn(repo);
   // shortcut: the newest 100 such issues only; page through gh api once a repository keeps more.
-  const issues = labelledIssues(repo, label)
+  const issues = takeableIssues(repo, label, cfg, poll)
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
   const week = weekHold(poll, repo);
@@ -101,16 +103,21 @@ export function holdRunSlots(poll: Pick<Poll, 'jobs' | 'running' | 'runFiles'>, 
     poll.runFiles.set(slot, runFilesOf(r));
   }
 }
+// How long before sessionHours a claim is renewed: a few of the reads that renew it, 10 minutes apart.
+const RENEW_HOURS = 0.5;
 // Releases each claim of an open issue of repo (its own tracker) that outlived its worker (staleClaim): no job of jobs.json, flow run or take
 // holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
 // nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
 // unread is kept. An issue that fails is logged and the rest go on.
+// With onlyMine it releases only a claim its own login or App set the label of, and renews each it holds before it is sessionHours old, with
+// a `cedarloom claim` heartbeat: a watcher without the setting sees no worker of this one.
 // shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
 export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   // Only GitHub reports who a comment's author is, which a claim comment needs.
-  if (cfg.providers.issues !== 'github' || poll.takes.partial) return;
+  if (cfg.providers.issues !== 'github') return;
   const flows = listRuns({ only: isFlowRun });
-  if (flows.unreadable.length) return;
+  const mine = onlyMine(cfg.watch, repo), releases = !poll.takes.partial && !flows.unreadable.length;
+  if (!releases && !mine) return;
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);
   const tracker = trackerOf(repo);
@@ -118,12 +125,19 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && sameRepo(homeOf(j), repo))
     || open.some((r) => (r.issue === n || r.batch?.issues.includes(n)) && sameRepo(issueHome(r), repo)) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
-  for (const { number: n } of labelledIssues(repo, names.session)) {
-    if (tracked(n)) continue;
+  const setBy = labelerOf(repo, names.session, poll);
+  for (const { number: n, updatedAt } of labelledIssues(repo, names.session)) {
+    const held = tracked(n);
+    if (held ? !mine : !releases) continue;
     try {
+      if (mine && !held && !isOwnAuthor(setBy(n, updatedAt), issueLoginAt(repo, poll), poll.appBot)) continue;
       const labelled = labelTimes(repo, n, true)('labeled', names.session);
       const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
-      if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
+      if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours - (held ? RENEW_HOURS : 0), now: Date.now() })) continue;
+      if (held) {
+        tracker.comment(repo, n, claimComment(`watcher-${issueLoginAt(repo, poll)}`, new Date()));
+        continue;
+      }
       dropLabel(repo, n, 'issue', names.session);
       tracker.comment(repo, n, staleComment(cfg.sessionHours, names.session, `${repo}#${n}`));
       log(`${repo}#${n}: ${names.session} removed, no worker or flow run on it and no heartbeat for ${cfg.sessionHours} hours`);

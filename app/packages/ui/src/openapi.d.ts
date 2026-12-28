@@ -9180,6 +9180,7 @@ export interface components {
       /** @enum {string} */
       setting:
         | 'workMode'
+        | 'onlyMine'
         | 'priority'
         | 'autonomy.level'
         | 'autonomy.actions'
@@ -9196,6 +9197,12 @@ export interface components {
         workMode: {
           /** @enum {string} */
           value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        onlyMine: {
+          value: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -15173,6 +15180,7 @@ export interface components {
       /** @enum {string} */
       setting:
         | 'workMode'
+        | 'onlyMine'
         | 'priority'
         | 'autonomy.level'
         | 'autonomy.actions'
@@ -15189,6 +15197,12 @@ export interface components {
         workMode: {
           /** @enum {string} */
           value: 'off' | 'watch' | 'fix' | 'build';
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        onlyMine: {
+          value: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];

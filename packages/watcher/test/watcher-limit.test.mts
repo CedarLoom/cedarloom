@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { startTime } from '../../shared/src/lock.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gone } from '../../shared/test/leftovers.mts';
+import { SPEC } from '../../shared/test/spec.mts';
 import { memory, pollOf } from './poll-memory.mts';
+import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-limit-'));
@@ -190,4 +192,66 @@ test('weekly token limit: a reached one holds new work of its host, owner or rep
   const log = console.log;
   console.log = () => {};
   try { assert.deepEqual(held(poll(false, false, 1200)), ['repo o/busy maxTokensPerWeek 1200 (its use not read)', null, null]); } finally { console.log = log; rmSync(join(dir, 'tasks.jsonl'), { recursive: true }); }
+});
+
+test('watcher onlyMine: takes the tickets of its login and the pull requests of its login or App alone, starts no fix of a red default branch, renews its claims and releases none of another login', async () => {
+  // o/team: ready issues #2 (me), #3 (kim) and #4 (nobody); red pull requests #5 (me), #6 (kim, a code owner) and #10 (the App); a red default
+  // branch; claims of long ago on #7 (kim set the label), #8 (me, its worker gone) and #9 (me, its worker runs and takes the one slot).
+  const old = '2026-12-01T00:00:00Z', oid = 'e'.repeat(40);
+  const issue = (n: number, label: string, ...assignees: string[]) => ({ number: n, title: `Issue ${n}`, labels: [{ name: label }], assignees: assignees.map((login) => ({ login })), createdAt: old, updatedAt: old, body: SPEC });
+  const pull = (n: number, login: string) => ({ number: n, url: `https://github.com/o/team/pull/${n}`, title: 'x', author: { login }, headRefName: `feat/${n}-x`, headRefOid: String(n % 10).repeat(40), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: old, completedAt: old }], createdAt: old, updatedAt: old });
+  const branch = `{"name":"main","target":{"oid":"${oid}","statusCheckRollup":{"state":"FAILURE"},"history":{"nodes":[]}}}`;
+  const red = JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: old, completedAt: old, detailsUrl: 'https://github.com/o/team/actions/runs/12/job/120', checkSuite: { workflowRun: { databaseId: 12, workflow: { name: 'ci' } } } });
+  const calls = join(root, 'team.log'), team = join(root, 'team-bin');
+  mkdirSync(team);
+  writeFileSync(join(team, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${calls}'
+label() { printf '{"event":"labeled","label":"%s","actor":"%s","at":"${old}"}\\n' "$1" "$2"; }
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${branch}}}}' ;;
+  *userContentEdits*) echo '${UNEDITED}' ;;
+  *"-f oid=${oid} --jq"*) echo '${red}' ;;
+  "api repos/o/team/actions/runs/12 "*) echo o/team ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":${branch},"f0":null,"f1":{"text":"* @kim"},"f2":null,"f3":null}}}' ;;
+  "issue list -R o/team --label cl:ready-for-agent "*) printf '%s\\n' '${JSON.stringify([issue(2, 'cl:ready-for-agent', 'kim', 'Me'), issue(3, 'cl:ready-for-agent', 'kim'), issue(4, 'cl:ready-for-agent')])}' ;;
+  "issue list -R o/team --label cl:session "*) printf '%s\\n' '${JSON.stringify([issue(7, 'cl:session', 'me'), issue(8, 'cl:session', 'me'), issue(9, 'cl:session', 'me')])}' ;;
+  "pr list -R o/team --state open"*) printf '%s\\n' '${JSON.stringify([pull(5, 'me'), pull(6, 'kim'), pull(10, 'app/cedar-app')])}' ;;
+  "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
+  *issues/7/timeline*) label cl:session kim ;;
+  *issues/[89]/timeline*) label cl:session me ;;
+  *timeline*) label cl:ready-for-agent me ;;
+  *issues/[789]/events*) printf 'HTTP/2 200\\n\\n1\\n'; label cl:session x ;;
+  *collaborators/*/permission*) echo '{"permission":"admin"}' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const key = { file: join(root, 'app.pem') };
+  writeFileSync(key.file, 'key', { mode: 0o600 });
+  // What one poll logs of o/team, by the number it names, and its writes to the issues.
+  const poll = async (setting: object) => {
+    writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workers: { tokens: { github: { app: { client: 'Iv23liTEAM', key } } } }, watch: { owners: { o: { workMode: 'off', ...setting, repos: { 'o/team': { workMode: 'build', path: join(root, 'team') } } } } } }));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-9', sessionProvider: provider, repo: 'o/team', branch: 'fix/9-x', issue: 9, started: new Date().toISOString(), flow: { run: 'r9', step: 'build', occurrence: 1, kind: 'build' } }]));
+    writeFileSync(calls, '');
+    const lines: string[] = [], { log } = console, path = process.env['PATH'];
+    console.log = (line: string) => { lines.push(String(line).replace(/^\S+ \w+ /, '')); };
+    process.env['PATH'] = `${team}:${path}`;
+    try { await cycle({ ...memory(), discovered: new Map([['o', { at: Date.now(), listed: [] }]]), appBotCache: { key: `Iv23liTEAM\0github.com\0${JSON.stringify(key)}`, login: 'cedar-app[bot]', at: Date.now() } }); } finally { console.log = log; process.env['PATH'] = path; }
+    const gh = readFileSync(calls, 'utf8').split('\n');
+    return { lines, gh, of: (at: string) => lines.filter((l) => l.startsWith(`o/team${at}: `)).join('\n'), claims: gh.filter((l) => /^issue comment|^api -X DELETE .*cl%3Asession/.test(l)) };
+  };
+  const mine = await poll({ onlyMine: true }), all = await poll({});
+  const numbers = ({ lines }: typeof mine, what: RegExp) => lines.flatMap((l) => (what.test(l) ? [Number(/^o\/team#(\d+): /.exec(l)?.[1])] : []));
+  assert.deepEqual(numbers(mine, /follow-up held: /), [5, 10]);
+  assert.match(mine.of('#6'), /^o\/team#6: skip: by kim, onlyMine leaves it alone$/);
+  assert.deepEqual(numbers(mine, /not picked: /), [2]);
+  assert.match(mine.of(' main'), /merges held, no fix: onlyMine leaves it to a watcher without that setting$/);
+  assert.deepEqual(mine.gh.filter((l) => /issues\/[346]\/|dependabot\/alerts/.test(l)), []);
+  // #8 is released; #9 gets its heartbeat; #7 stays.
+  assert.deepEqual(mine.claims, ['api -X DELETE repos/o/team/issues/8/labels/cl%3Asession', 'issue comment 8 -R o/team --body-file -', 'issue comment 9 -R o/team --body-file -']);
+  // Without the setting the same poll goes for all of them.
+  assert.deepEqual(numbers(all, /follow-up held: /), [5, 6, 10]);
+  assert.match(all.of('#3') + all.of('#4'), /not picked: .*not picked: /s);
+  assert.match(all.of(' main'), /the fix waits: /);
 });

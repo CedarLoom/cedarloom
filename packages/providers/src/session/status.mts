@@ -33,7 +33,7 @@ export const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
 // Whether output holds an Antigravity result event with a denied file read: its mode let the worker read no file, as agy's default
 // mode does in a headless run.
-const deniedReads = (output: string) => output.split('\n').some((line) => {
+export const deniedReads = (output: string) => output.split('\n').some((line) => {
   let v: { event?: unknown; result?: { denied_actions?: unknown } | null } | null;
   try { v = JSON.parse(line) as typeof v; } catch { return false; }
   const denied = v?.event === 'result' ? v.result?.denied_actions : undefined;

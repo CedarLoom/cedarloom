@@ -1,6 +1,6 @@
 // The faults of a repository's merge queue (merge/queue-fault.mts): found where a check fails alike for two pull requests tested apart, each
 // with its one fix, which goes to the front of the queue, and the pull requests it holds until that fix takes effect.
-import { inMode } from '@cedarloom/config/triggers';
+import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { COMMIT, HOUR, isTaken, key, message, namesOf, note, noteHeld, notes, noTried, own, owned, ownerLift, repositoryOf, sameLabel } from '../common.mts';
@@ -66,7 +66,7 @@ function hold({ repo, poll, names }: RepoPoll, f: QueueFault, pr: Pr, left: Away
 function goesFirst(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, watchOnly } = r, at = `${repo}#${pr.number}`, head = pr.headRefOid;
   r.queueFixes.add(pr.number);
-  if (watchOnly || !cfg.merge || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
+  if (watchOnly || r.theirs(pr) || !cfg.merge || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
   const { queued, first } = queueOnce(r, pr);
   if (!queued || first !== false) return;
   (poll.fronted ??= new Map()).set(at, head);
@@ -133,6 +133,11 @@ function repair(r: RepoPoll, f: QueueFault) {
   if (run) {
     say(`fix flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''}`.trim());
     return asks(`flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} and the check still fails, so no other starts for it${keptAt(run)}`);
+  }
+  // The watcher that fixes it may do so in a pull request this one does not adopt, so its owner ends the hold.
+  if (r.mine) {
+    say(`no fix: ${NOT_MINE}`);
+    return asks(`${NOT_MINE}, so queue yours again once it is fixed`);
   }
   // A flow run whose journal cannot be read may be its fix.
   const unread = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));

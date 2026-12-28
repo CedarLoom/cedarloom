@@ -6,6 +6,11 @@
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "workMode"]
     },
+    "onlyMine": {
+      "value": false,
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "onlyMine"]
+    },
     "merge": {
       "value": true,
       "layer": "user",

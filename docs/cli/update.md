@@ -36,25 +36,3 @@ claude plugin update cedarloom@cedarloom
 ```
 
 Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one ([Claude Code docs](https://code.claude.com/docs/en/plugins/install)). In Codex, Antigravity and Copilot CLI, use `cedarloom update`. OpenCode loads a clone, which `git pull` updates ([OpenCode](https://cedarloom.github.io/cedarloom/guides/use-another-agent#opencode)).
-
-## Uninstall
-
-If you started the watcher, stop it first. This also removes the service that starts it again, and works only while the plugin is installed:
-
-```sh
-cedarloom stop
-```
-
-Then remove the plugin in Claude Code; removing the marketplace uninstalls it:
-
-```text
-/plugin marketplace remove cedarloom
-```
-
-Last, remove the `cedarloom` command and the app, if you installed them:
-
-```sh
-npm uninstall --global @cedarloom/cli @cedarloom/app
-```
-
-Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. So do your settings and CedarLoom's state on this computer ([where they are](../architecture.md#state)). Delete them yourself if you do not want them.
