@@ -1,5 +1,6 @@
-// The failed workflow runs of a head: which a rerun answers, and the logs a follow-up's brief quotes.
-import type { RunJob, RunStep } from '@cedarloom/contracts/tracker';
+// The failed workflow runs of a head: which a rerun answers, and the logs a follow-up's brief quotes; and what its failed checks outside them say.
+import type { CheckDetail, RunJob, RunStep } from '@cedarloom/contracts/tracker';
+import { redact } from '@cedarloom/shared/redact';
 import type { FollowUp } from '../records/pull-request.mts';
 
 // The conclusions of a CI run that did not pass.
@@ -66,3 +67,25 @@ export function stepLog(log: string, step: RunStep): string[] {
   }).map((line) => line.slice(line.indexOf(' ') + 1));
   return own.slice(-LOG_LINES).map((line) => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''));
 }
+
+// What a failed check that no CI run reports says: its page, '' without one, and its lines, none where it says nothing.
+export type CheckText = { name: string; url: string; lines: string[] };
+// The most characters of each part of a check's text (title, summary, annotations, text), and the most checks a brief quotes.
+const CHECK_PART = 1500;
+const SHOWN_TEXTS = 10;
+// text without control or format characters but line breaks and tabs.
+export const plain = (text: string) => text.replace(/\r\n?|[\p{Zl}\p{Zp}]/gu, '\n').replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, '');
+// Masked after the characters that could split a secret are gone and before the cut, which could leave half of one.
+const masked = (text: string, max: number) => {
+  const all = redact(plain(text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''))).trim();
+  return all.length > max ? `${all.slice(0, max)} [cut]` : all;
+};
+export function checkText(c: CheckDetail): CheckText {
+  const said = [c.title, c.summary, c.annotations.join('\n'), c.text].map((part) => masked(part, CHECK_PART)).filter(Boolean).join('\n');
+  return { name: masked(c.name, 200).replace(/\s+/g, ' '), url: /^https?:\/\/\S+$/i.test(c.url) ? masked(c.url, 500) : '', lines: said ? said.split('\n') : [] };
+}
+// checks for a brief, untrusted: the name, page and lines of each in a block of its own, and the count of those past SHOWN_TEXTS.
+export const checkLines = (checks: CheckText[], block: (text: string) => string): string[] => [
+  ...checks.slice(0, SHOWN_TEXTS).flatMap((c) => [block([c.name, ...(c.url ? [c.url] : []), ...c.lines].join('\n')), '']),
+  ...(checks.length > SHOWN_TEXTS ? [`${checks.length - SHOWN_TEXTS} more, not quoted.`, ''] : []),
+];

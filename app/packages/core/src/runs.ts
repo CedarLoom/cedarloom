@@ -201,6 +201,7 @@ const NumberText = z.string().regex(/^[1-9][0-9]{0,9}$/);
 /** A task as the runs of its issue or pull request in its repository between its start and its end name it. */
 export const TaskRunsQuery = z.strictObject({
   repo: RepoName,
+  tracker: z.string().min(1).optional(),
   issue: NumberText.optional(),
   pr: NumberText.optional(),
   start: z.iso.datetime(),
@@ -212,12 +213,16 @@ export type TaskRunsQuery = z.infer<typeof TaskRunsQuery>;
 export const TaskRuns = z.object({ runs: z.array(RunShow.shape.state), findings: z.array(Finding) });
 export type TaskRuns = z.infer<typeof TaskRuns>;
 
-/** `cedarloom run log <runId> --json`: ANSI-stripped, secret-redacted whole lines of a running step and the next byte offset. */
+/**
+ * `cedarloom run log <runId> --json`: a short line per message and tool call of a step's worker, ANSI-stripped and
+ * secret-redacted, and the next byte offset; `streams` is false for a worker that keeps no output to read.
+ */
 export const RunLog = z.object({
   runId: RunId,
   step: z.string(),
   text: z.string(),
   next: z.int().nonnegative(),
+  streams: z.boolean(),
 });
 export type RunLog = z.infer<typeof RunLog>;
 

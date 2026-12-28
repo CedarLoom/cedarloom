@@ -29,12 +29,14 @@ const formatTimeCost = ({ phases, hours }: Extract<ScoreReason, { code: 'time_co
   return text('ui.details.score.time', { hours: total, phases: named });
 };
 
-const formatTokens = ({ total, build, fix }: Extract<ScoreReason, { code: 'tokens' }>): string => {
+const formatTokens = ({ total, build, review, fix }: Extract<ScoreReason, { code: 'tokens' }>): string => {
   if (total === null) return text('ui.tasks.none');
-  if (build === null && fix === null) return text('ui.details.score.tokens-total', { total: tokensText(total) });
+  if (build === null && review === null && fix === null)
+    return text('ui.details.score.tokens-total', { total: tokensText(total) });
   return text('ui.details.score.tokens', {
     total: tokensText(total),
     build: tokensText(build),
+    review: tokensText(review),
     fix: tokensText(fix),
   });
 };

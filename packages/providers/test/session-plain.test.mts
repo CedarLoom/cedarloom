@@ -211,7 +211,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal((await finished(clean.job)).status, 'done');
   const log = (job: string) => readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
-  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
+  assert.equal(log(clean.job), `-p --output-format stream-json --verbose --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'worker.log'), 'utf8'), /^notice\n\d{4}-\d\d-\d\dT\S+Z worker ended: exit code 0\n$/);
   assert.deepEqual(provider('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
@@ -251,7 +251,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   for (const job of [sending, told]) provider('cleanup', job);
   const agy = provider('start', '--sandbox', 'none', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
-  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
+  assert.equal(log(agy.job), `--output-format stream-json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
   provider('cleanup', agy.job);
   const open = provider('start', '--sandbox', 'none', '--agent', 'opencode', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'openrouter/moonshotai/kimi-k3.1-pro', '--effort', 'high').out;
   assert.equal((await finished(open.job)).status, 'done');
@@ -558,7 +558,7 @@ test('plain provider: cleanup of a job whose worktree is gone makes git forget t
 const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
 // A Claude Code fake that ends each turn without a result file, with a result object on session SESSION, or on a session id of
 // another form when the brief is "odd": one of a stopped subagent when the
-// brief starts with "subagent", one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
+// brief starts with "subagent", printed again for a second turn of the same run, one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
 // with "once". Each run writes its arguments, one per line, to first.args or resumed.args in root. finished starts a job on a brief of
 // its text and returns its status once it ended.
 function resumeRig(name: string) {
@@ -578,7 +578,7 @@ case "$*" in *"--resume "*) printf '%s\\n' "$@" > '${root}/resumed.args'
   case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
 *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
 case "$brief" in
-subagent*) echo '{"type":"result","session_id":"${SESSION}","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}' ;;
+subagent*) for i in 0 1; do echo '{"type":"result","result_index":'$i',"session_id":"${SESSION}","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}'; done ;;
 limit) echo '{"type":"result","session_id":"${SESSION}","is_error":true,"result":"You\u2019ve hit your limit · resets 2pm"}' ;;
 odd) echo '{"type":"result","session_id":"test-gh-token-XYZ"}' ;;
 *) echo '{"type":"result","session_id":"${SESSION}"}' ;;
@@ -705,8 +705,8 @@ test('plain provider: a Claude Code worker that ends its turn while a subagent r
   const resumed = await finished('subagent once');
   assert.equal(resumed.status, 'done');
   const settings = join(root, 'state', 'cedarloom', 'session', 'plain', resumed.job, 'settings.json');
-  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings]);
-  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', SESSION, '--allow-account-switch']);
+  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto', '--settings', settings]);
+  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto', '--settings', settings, '--resume', SESSION, '--allow-account-switch']);
   const stopped = await finished('subagent twice');
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
@@ -773,12 +773,12 @@ test('plain provider: an Antigravity start in auto that agy would run in its def
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result object with a denied read and no result file.
+  // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result event with a denied read and no result file.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 case "$*" in
   'plugin list --json') echo '[{"name":"cedarloom","enabled":true}]' ;;
   *--print-timeout*) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2 ;;
-  *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
+  *) echo '{"event":"result","result":{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}}' ;;
 esac
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
@@ -823,7 +823,7 @@ function withClaude(plugins: unknown[]) {
       await sleep(100);
     }
     const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
-    assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').startsWith(`-p --output-format json --permission-mode auto --settings ${join(dir, 'settings.json')} `));
+    assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').startsWith(`-p --output-format stream-json --verbose --permission-mode auto --settings ${join(dir, 'settings.json')} `));
     return JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
   };
   return { root, origin, repo, bin, env, brief, start, settings };
@@ -907,7 +907,7 @@ env | sort
 `, { mode: 0o755 });
   // Each run's argv and the variables the provider sets, as plain.mts documents them; the job id reads JOB.
   const job = join(root, 'state', 'cedarloom', 'session', 'plain', 'JOB');
-  const argv = ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', join(job, 'settings.json'), 'Read .cedarloom/brief.md in this folder and do what it says.'];
+  const argv = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'auto', '--settings', join(job, 'settings.json'), 'Read .cedarloom/brief.md in this folder and do what it says.'];
   const expect = (recorded: string) => {
     const lines = recorded.split('\n');
     assert.deepEqual(lines.slice(0, argv.length), argv);

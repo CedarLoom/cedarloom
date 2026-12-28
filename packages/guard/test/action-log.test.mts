@@ -5,12 +5,42 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { actionNotices, actionOf, refusals } from '../src/action-log.mts';
 import { retain } from '@cedarloom/watcher/cleanup';
+import { initRepo } from '../../shared/test/git-repo.mts';
 import { decideHook, guardCommand } from './guard-helper.mts';
 
 const TOKEN = `ghp_${'a'.repeat(36)}`;
 const stateHome = () => mkdtempSync(join(tmpdir(), 'action-log-'));
 const watcherDir = (home: string) => join(home, 'cedarloom', 'watcher');
-const lines = (home: string) => readdirSync(watcherDir(home)).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(watcherDir(home), n), 'utf8').trim().split('\n').map((l) => JSON.parse(l)));
+const logged = (home: string) => readdirSync(watcherDir(home)).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(watcherDir(home), n), 'utf8').trim().split('\n').map((l) => JSON.parse(l)));
+// The lines without who made the call, which the first test covers.
+const lines = (home: string) => logged(home).map(({ agent: _agent, repo: _repo, ...line }) => line);
+
+test('action log: a refusal names its agent, session and repository, and a worker\'s also the job, run, step and task of the watcher\'s record', async () => {
+  const home = stateHome(), work = join(home, 'work'), other = join(home, 'other'), chat = join(home, 'chat');
+  for (const dir of [work, other, chat, watcherDir(home)]) mkdirSync(dir, { recursive: true });
+  initRepo(chat)('remote', 'add', 'origin', 'https://github.com/o/chat.git');
+  const job = { sessionProvider: 'plain', repo: 'o/r', branch: 'b', agent: 'claude', worktree: work };
+  writeFileSync(join(watcherDir(home), 'jobs.json'), JSON.stringify([
+    { ...job, job: 'job-7', issue: 7, pr: 9, flow: { run: 'flow-1', step: 'build', occurrence: 1, kind: 'build' } },
+    { ...job, job: 'ended', issue: 1, handled: true },
+    { ...job, job: 'job-8', agent: 'codex', tracker: 'PROJ', key: true, issue: 8, worktree: other },
+  ]));
+  const refused = async (session_id: string, cwd: string, agent = 'claude', mark?: string) => {
+    const input = JSON.stringify({ session_id, cwd, tool_name: 'Bash', tool_input: { command: 'gh pr merge 3' } });
+    assert.notEqual(await decideHook(input, { env: { XDG_STATE_HOME: home, CEDARLOOM_WORKER: mark }, cwd, argv: ['--agent', agent] }), null);
+  };
+  await refused('s-1', work, 'claude', '1');
+  await refused('s-2', other, 'codex');
+  await refused('s-3', chat);
+  // A person's Claude Code session in the worker's worktree, here a folder of no repository.
+  await refused('s-4', work);
+  assert.deepEqual(logged(home).map(({ at: _at, action: _action, kind: _kind, refused: _refused, rule: _rule, answer: _answer, layer: _layer, command: _command, ...who }) => who), [
+    { agent: 'claude', session: 's-1', repo: 'o/r', job: 'job-7', run: 'flow-1', step: 'build', task: 'o/r#7' },
+    { agent: 'codex', session: 's-2', repo: 'o/r', job: 'job-8', task: 'PROJ-8' },
+    { agent: 'claude', session: 's-3', repo: 'o/chat' },
+    { agent: 'claude', session: 's-4' },
+  ]);
+});
 
 test('action log: the guard records each outward call with its action, kind and refusal, masked, and skips reads', async () => {
   const home = stateHome();
@@ -82,6 +112,10 @@ test('action log: a new unclassified kind is noticed once, with its examples', a
   assert.deepEqual(actionNotices(env), []);
   await guardCommand('gh issue comment 3 --body three', env);
   assert.deepEqual(actionNotices(env), []);
+  // A line of an earlier day that came in since, as a sandboxed worker's does at its job's end.
+  const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  writeFileSync(join(watcherDir(home), `actions-${at.slice(0, 10)}.jsonl`), `${JSON.stringify({ at, action: 'unclassified', kind: 'gh gist create', refused: false, command: 'gh gist create a' })}\n`);
+  assert.equal(actionNotices(env).length, 1);
 });
 
 test('action log: a secret-setting call leaves only its shape in the log and the notice, in files private to the user', async () => {

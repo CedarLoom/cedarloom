@@ -2,7 +2,7 @@
 // stdin, and a GitHub App's token renewed while the worker runs.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, realpathSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, mkdirSync, openSync, readSync, realpathSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { configHome, resolveConfig } from '@cedarloom/config/config';
@@ -12,12 +12,12 @@ import type { Worker } from '@cedarloom/hosts/registry';
 import { executable, hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { stateFolder } from '@cedarloom/shared/state';
 import { REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { watcherEnv } from '@cedarloom/shared/child';
 import { links } from '../registry.mts';
 import { sandbox } from '../sandbox/registry.mts';
 import { writeAppToken } from '../sandbox/srt.mts';
+import { openSecret, writableFolders } from './secret-file.mts';
 import type { AppRights } from '@cedarloom/contracts/session';
 import { apiBase, appSync, mintInChild } from '../tracker/github/app.mts';
 import { github, runner } from '../tracker/github/repository.mts';
@@ -48,19 +48,10 @@ const SECRET_MAX = 64 << 10;
 // A token as a worker gets it: printable ASCII without spaces, which no environment or error text mangles.
 const TOKEN = /^[\x21-\x7e]+$/;
 
-// A secret file's bytes, at most 64 KiB: a regular file of this user that no one else may read, opened once without following a link or
-// waiting on a FIFO, then checked and read on its descriptor. No error holds what it read.
+// A secret file's bytes, at most 64 KiB (openSecret). No error holds what it read.
 function secretFile(path: string) {
-  let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW); } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    throw new Error(code === 'ELOOP' ? `${path} is a link: name the file it points to` : `${path} cannot be read: ${code ?? 'no error code'}`);
-  }
+  const fd = openSecret(path);
   try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw new Error(`${path} is no regular file`);
-    if (stat.uid !== process.getuid?.()) throw new Error(`${path} belongs to another user`);
-    if (stat.mode & 0o077) throw new Error(`${path} has mode ${(stat.mode & 0o777).toString(8).padStart(4, '0')}, which lets others read it: chmod 600 it`);
     // One byte past the limit tells a longer file.
     const bytes = Buffer.alloc(SECRET_MAX + 1);
     let size = 0;
@@ -120,8 +111,7 @@ export function credentialsOf(box: SandboxProvider, own: AgentToken, repo: strin
 // or its command's program in one it writes, would be the worker's to read or swap. watch: the resolved config's, for the watched
 // clones, and repo's, where there is one.
 function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
-  const clones = [...(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')]), ...Object.values(watch.repos).map((r) => r.path), ...Object.values(watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
-  const writable = [stateFolder(), ...clones.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(process.env), 'cedarloom')].map(realOr);
+  const writable = writableFolders(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')], watch);
   const readable = [...(box.reach?.(process.env, programs, configHome(process.env)) ?? []), PLUGIN, ...folders, process.execPath].map(realOr);
   return { readable, writable };
 }

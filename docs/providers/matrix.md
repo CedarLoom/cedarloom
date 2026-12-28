@@ -17,8 +17,8 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 122 | 104 | 89 | 84 | 90 |
-| emulated | 4 | 9 | 9 | 11 | 9 |
+| native | 123 | 104 | 89 | 84 | 90 |
+| emulated | 4 | 10 | 10 | 12 | 10 |
 | host lacks | 0 | 4 | 17 | 23 | 18 |
 | not built | 0 | 5 | 7 | 4 | 5 |
 | n/a | 0 | 4 | 4 | 4 | 4 |
@@ -40,6 +40,7 @@ Each cell says how the provider supports the row:
 | `branchRules` | native | native | native | native | native |
 | `branchRuns` | native | native | native | native | native |
 | `branchTip` | native | native | native | native | native |
+| `checkDetails` | native | emulated | emulated | emulated | emulated |
 | `closingIssues` | native | native | native | native | native |
 | `commentPullRequest` | native | native | native | native | native |
 | `commit` | native | native | native | native | native |
@@ -127,6 +128,8 @@ Each cell says how the provider supports the row:
 - `alertUpdates` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `alerts` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no security alert API.
 - `approvePullRequest` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
+- `checkDetails` on GitLab, Gitea, Forgejo: emulated, a commit status' description and link: the host has no check with a summary, text or annotations.
+- `checkDetails` on Azure DevOps: emulated, a commit status' description and link; a status set on the pull request alone gives none.
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `comparedFiles` on Gitea ([docs](https://gitea.com/swagger.v1.json)): emulated, read from the raw diff of the comparison.
 - `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff.

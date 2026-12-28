@@ -19,7 +19,7 @@ export type ScoreReason =
   | { code: 'follow_ups'; followUps: number; conflicts: number; questions: number }
   | { code: 'time_cost'; phases: Phase[]; hours: number | null }
   | { code: 'time_waits'; queue: number; owner: number; ci: number; limit: number }
-  | { code: 'tokens'; total: number | null; build: number | null; fix: number | null }
+  | { code: 'tokens'; total: number | null; build: number | null; review: number | null; fix: number | null }
   | { code: 'tool_calls'; failed: number | null; repeated: number | null };
 
 /** A single score part with its status and the reasons behind it. */
@@ -85,7 +85,9 @@ const tokensPart = (task: FullTask): ScorePart => {
   return {
     part: 'tokens',
     status: total === null ? 'unknown' : 'ok',
-    reasons: [{ code: 'tokens', total, build: byPhase.build ?? null, fix: byPhase.fix ?? null }],
+    reasons: [
+      { code: 'tokens', total, build: byPhase.build ?? null, review: byPhase.review ?? null, fix: byPhase.fix ?? null },
+    ],
   };
 };
 

@@ -1,12 +1,14 @@
 // The action log (docs/monitor.md#action-log): the guard records each shell call that reaches outside the machine or is hard to undo,
 // with the action setting that covers it or unclassified, and each other call it refuses, in actions-<UTC day>.jsonl in the watcher's folder. The watcher deletes the
-// files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
-import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// files past watch.logDays, takes the lines of its sandboxed workers over (takeActions), counts them for the overview and notes each new unclassified kind to the owner once.
+import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { ACTIONS } from '@cedarloom/config/action-rows';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/config/guard-names';
 import { isOwn, type OwnId, type RuleHolds, type RuleId, RULES } from '@cedarloom/config/guard-rules';
 import { CLIENTS } from './http.mts';
+import { withLock } from '@cedarloom/shared/lock';
 import { redact } from '@cedarloom/shared/redact';
 import { stateFolder } from '@cedarloom/shared/state';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -14,6 +16,8 @@ import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 export type Action = { kind: string; action: string };
 // rule: the rule the command met, with what the settings have it do (answer) and the config layer that sets that.
 export type ActionEntry = Action & { refused: boolean; rule?: RuleId | OwnId; answer?: RuleHolds['answer']; layer?: RuleHolds['layer']; command: string };
+/** Who made a call: its session and repository, and for a worker its job and its flow run, step and task. Only what is known. */
+export type Caller = { [name in 'agent' | 'session' | 'repo' | 'job' | 'run' | 'step' | 'task']?: string };
 
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
@@ -192,28 +196,115 @@ const watcherDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'watcher')
 const privateDir = (env: NodeJS.ProcessEnv) => { const dir = watcherDir(env); mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; };
 const FILE = /^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
-// Appends one line per entry to the day's file, its command masked (a secret kind's as its shape) and cut to 500 characters.
-export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = process.env) {
+// One line, its command masked (a secret kind's as its shape) and cut to 500 characters.
+const lineOf = (at: string, e: ActionEntry, caller: Caller) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule, answer: e.answer, layer: e.layer } : {}), ...caller, command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`;
+const append = (day: string, lines: string, env: NodeJS.ProcessEnv) => appendFileSync(join(privateDir(env), `actions-${day}.jsonl`), lines, { mode: 0o600 });
+
+// Appends one line per entry to the day's file.
+export function logActions(entries: ActionEntry[], caller: Caller, env: NodeJS.ProcessEnv = process.env) {
   if (!entries.length) return;
   const at = new Date().toISOString();
   try {
-    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, ...(e.rule ? { rule: e.rule, answer: e.answer, layer: e.layer } : {}), command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
+    append(at.slice(0, 10), entries.map((e) => lineOf(at, e, caller)).join(''), env);
   } catch {
     // The log only observes: a write that fails drops these lines and changes no decision of the guard.
   }
 }
 
+// What the names of a worker come from: its record in the watcher's jobs.json (Job in packages/watcher/src/common.mts).
+type JobRecord = { job: string; repo: string; agent?: string; session?: { id: string }; tracker?: string; key?: true; issue?: number; pr?: number; flow?: { run: string; step: string }; worktree?: string; temp?: string; handled?: boolean };
+/** The names the watcher's record of a job gives its worker. task: its issue, else its pull request. */
+export function workerNames({ agent, session, repo, job, flow, tracker, key, issue, pr }: JobRecord): Caller {
+  const task = issue !== undefined ? `${tracker ?? repo}${key ? '-' : '#'}${issue}` : pr === undefined ? undefined : `${repo}#${pr}`;
+  return Object.fromEntries(Object.entries({ agent, session: session?.id, repo, job, run: flow?.run, step: flow?.step, task }).filter(([, name]) => name !== undefined));
+}
+const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+/** The names of the worker whose worktree or temporary folder holds folder, by the watcher's record; none where no live job's does or it cannot be read. */
+export function workerAt(folder: string, env: NodeJS.ProcessEnv): Caller | undefined {
+  try {
+    const at = real(folder) + sep;
+    const job = (JSON.parse(readFileSync(join(watcherDir(env), 'jobs.json'), 'utf8')) as JobRecord[]).findLast((j) => !j.handled && [j.worktree, j.temp].some((own) => own && at.startsWith(real(own) + sep)));
+    return job && workerNames(job);
+  } catch { return undefined; }
+}
+
+const LOGGED = new Set<unknown>([...ACTIONS, 'ownerLabels', 'unclassified', 'other']);
+const NAME = /^[\w.:@/-]{1,200}$/;
+// shortcut: one take reads this much of a day's file; read on in parts if a worker's day ever logs more.
+const MOST = 16 << 20;
+// The whole lines of the file at path from the byte from on, and where they end. A link or a FIFO in its place gives none.
+function linesFrom(path: string, from: number): { lines: string[]; end: number } {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return { lines: [], end: from }; }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size <= from) return { lines: [], end: from };
+    const bytes = Buffer.alloc(Math.min(st.size - from, MOST));
+    const length = bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, from)).lastIndexOf('\n') + 1;
+    return { lines: bytes.toString('utf8', 0, length).split('\n'), end: from + length };
+  } finally { closeSync(fd); }
+}
+// The entry of a line from a sandbox, whose worker can have written anything there, or null for one the guard does not write.
+function entryOf(line: Record<string, unknown>): ActionEntry | null {
+  const { action, kind, refused, rule, answer, layer, command } = line;
+  if (!LOGGED.has(action) || typeof kind !== 'string' || typeof refused !== 'boolean' || typeof command !== 'string') return null;
+  const named = typeof rule === 'string' && (Object.hasOwn(RULES, rule) || /^custom-[\w-]{1,100}$/.test(rule)) && ['refuse', 'ask', 'allow'].includes(answer as string) && /^[a-z]{1,20}$/.test(String(layer));
+  if (!named && (refused || rule !== undefined)) return null;
+  return { action: action as string, kind: kind.replace(/[^\w.:… -]+/g, '…').slice(0, 100), refused, ...(named ? { rule: rule as RuleId, answer: answer as RuleHolds['answer'], layer: layer as RuleHolds['layer'] } : {}), command };
+}
+/**
+ * Takes the lines a sandboxed worker's guard wrote, which stay in the private home of its job folder job, into the action log, each line
+ * once however often this runs: actions.json in the job folder, out of the worker's reach, holds how far each file was taken. names: the watcher's of the
+ * worker, over what a line says; a time outside the job's counts as now.
+ */
+export function takeActions(job: string, names: Caller, env: NodeJS.ProcessEnv = process.env) {
+  let from: string;
+  try {
+    from = watcherDir({ HOME: join(realpathSync(job), 'home') });
+    // shortcut: a process the worker left that swaps a folder for a link after this check is followed; open each part with O_NOFOLLOW if Node.js gets openat.
+    if (realpathSync(from) !== from) throw new Error('a link leads out of its home');
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return;
+    throw e;
+  }
+  withLock(join(privateDir(env), 'actions.lock'), () => {
+    const record = join(job, 'actions.json');
+    let taken: Record<string, number> = {};
+    try { taken = JSON.parse(readFileSync(record, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    const start = Math.floor(statSync(job).birthtimeMs), now = Date.now();
+    const days = new Map<string, string>();
+    let more = false;
+    for (const name of readdirSync(from).filter((n) => FILE.test(n)).sort()) {
+      const { lines, end } = linesFrom(join(from, name), taken[name] ?? 0);
+      more ||= end !== (taken[name] ?? 0);
+      taken[name] = end;
+      for (const text of lines) {
+        let line: Record<string, unknown>;
+        try { line = Object(JSON.parse(text)); } catch { continue; }
+        const entry = entryOf(line);
+        if (!entry) continue;
+        const said = Date.parse(String(line['at'])), at = new Date(said >= start && said <= now ? said : now).toISOString();
+        const own = Object.fromEntries(['agent', 'session', 'repo'].flatMap((k) => (typeof line[k] === 'string' && NAME.test(line[k]) ? [[k, line[k]]] : [])));
+        days.set(at.slice(0, 10), (days.get(at.slice(0, 10)) ?? '') + lineOf(at, entry, { ...own, ...names }));
+      }
+    }
+    for (const [day, lines] of days) append(day, lines, env);
+    if (more) writeFileAtomic(record, JSON.stringify(taken));
+  }, 5000);
+}
+
 type Line = { at: string; action: string; kind: string; command: string };
-// The days from from on with an action file in the watcher's folder, newest first.
-function logged(env: NodeJS.ProcessEnv, from: string) {
+// The days from from on with an action file in the watcher's folder, newest first. written: those whose file was written from from on, as
+// takeActions adds the lines of an earlier day.
+function logged(env: NodeJS.ProcessEnv, from: string, written = false) {
   let names: string[] = [];
   try { names = readdirSync(watcherDir(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().toReversed();
+  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && (written ? statSync(join(watcherDir(env), n)).mtime.toISOString() : day) >= from ? [day] : []; }).sort().toReversed();
 }
 const linesOf = (env: NodeJS.ProcessEnv, day: string) => readFileSync(join(watcherDir(env), `actions-${day}.jsonl`), 'utf8').split('\n');
 // Each of those days with its lines; a line that does not parse is skipped.
-function days(env: NodeJS.ProcessEnv, from = '') {
-  return logged(env, from).map((day) => ({
+function days(env: NodeJS.ProcessEnv, from: string, written = false) {
+  return logged(env, from, written).map((day) => ({
     day,
     lines: linesOf(env, day).flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
   }));
@@ -257,19 +348,20 @@ export function refusals(env: NodeJS.ProcessEnv = process.env): { since: string;
       else of.push({ at: line.at, commands: [line.command] });
     }
   }
-  return { since, problem: null, of: (id) => { const all = found.get(id) ?? []; return { count: all.length, examples: all.slice(0, 3) }; } };
+  // The lines a sandboxed worker's job brought in at its end stand after newer ones.
+  return { since, problem: null, of: (id) => { const all = (found.get(id) ?? []).toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)); return { count: all.length, examples: all.slice(0, 3) }; } };
 }
 
 // The owner notices of the unclassified kinds first seen since the last call: each names its kind, how often it was seen and up to
 // three command shapes (shapeOf), which hold no value. action-kinds.json keeps every kind noticed, for good (notices.json drops its ids after 90 days), and the day
-// read last, so a call reads only the files from that day on. A file that cannot be read or written throws and notices nothing.
+// read last, so a call reads only the files written from that day on. A file that cannot be read or written throws and notices nothing.
 export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
   const file = join(watcherDir(env), 'action-kinds.json');
   let seen: { read: string; kinds: Record<string, string> } = { read: '', kinds: {} };
   try { seen = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const now = new Date().toISOString();
   const found = new Map<string, { count: number; examples: string[] }>();
-  for (const { lines } of days(env, seen.read).toReversed()) for (const l of lines) {
+  for (const { lines } of days(env, seen.read, true).toReversed()) for (const l of lines) {
     if (l.action !== 'unclassified' || seen.kinds[l.kind] !== undefined) continue;
     const kind = found.get(l.kind) ?? found.set(l.kind, { count: 0, examples: [] }).get(l.kind)!;
     kind.count++;

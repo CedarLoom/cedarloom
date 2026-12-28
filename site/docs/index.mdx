@@ -20,7 +20,16 @@ CedarLoom has four parts: a plugin (`cedarloom`) with its skills (`cedarloom-ski
 
 You need one supported agent, Node.js, Git and `gh`; the versions: [Requirements](/reference#requirements).
 
-Install the plugin in Claude Code from a shell:
+Install the CLI, then run the setup in the folder of a repository with a remote named `origin`, with `gh` signed in:
+
+```sh
+npm install --global @cedarloom/cli
+cedarloom setup
+```
+
+Where no agent has the plugin yet, the setup names the agents it found (Claude Code, Codex, Antigravity, Copilot CLI) and installs the plugin there after one yes.
+
+Without the CLI, install the plugin in Claude Code from a shell:
 
 ```sh
 claude plugin marketplace add CedarLoom/cedarloom#stable
@@ -28,15 +37,6 @@ claude plugin install cedarloom@cedarloom
 ```
 
 Inside a Claude Code session, run `/plugin marketplace add CedarLoom/cedarloom#stable`, `/plugin install cedarloom@cedarloom` and `/reload-plugins`.
-
-Optional CLI for the watcher, setup and config edits:
-
-```sh
-npm install --global @cedarloom/cli
-cedarloom setup
-```
-
-Run `cedarloom setup` in the folder of a repository with a remote named `origin`, with `gh` signed in.
 
 Install steps for [Codex](/guides/use-another-agent#codex), [Antigravity](/guides/use-another-agent#antigravity), [OpenCode](/guides/use-another-agent#opencode) and [Copilot CLI](/guides/use-another-agent#github-copilot-cli). Updates and uninstall: [cedarloom update](../../docs/cli/update.md).
 

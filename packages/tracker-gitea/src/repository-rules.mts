@@ -1,7 +1,7 @@
 // What decides a merge on Gitea and Forgejo: the checks of a commit, the reviews, the branch protections, and who may do what.
 import { giteaRuleChanges } from './rule-changes.mts';
 import { rulePattern } from '@cedarloom/contracts/tracker-rules';
-import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset } from '@cedarloom/contracts/tracker';
+import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset, statusDetail } from '@cedarloom/contracts/tracker';
 import { type GiteaApi, type GtBranchProtection, type GtCombinedStatus, type GtRepo, type GtReview, type GtStatus, type GtTagProtection, type GtTeam, type GtUser, isUnsupportedStatus, permOf, positiveId, repoPath, safeSegment } from './api.mts';
 
 const normalizeStatus = (raw: string | undefined): { state: 'pending' | 'completed'; conclusion: string | null } => {
@@ -92,7 +92,7 @@ export function coversTag(pattern: string, tag: string): boolean | null {
 // The newest status of each context of a commit, and the commit's combined state.
 export const checksOf = ({ get, all, unlessNotFound }: GiteaApi) => {
 
-  const commitChecks = (repo: string, sha: string): Check[] => {
+  const newestStatuses = (repo: string, sha: string): GtStatus[] => {
     const statuses = all<GtStatus>(`/repos/${repoPath(repo)}/commits/${safeSegment(sha, 'commit ref')}/statuses`);
     const newest = new Map<string, GtStatus>();
     for (const s of statuses) {
@@ -100,19 +100,22 @@ export const checksOf = ({ get, all, unlessNotFound }: GiteaApi) => {
       const prev = newest.get(key);
       if (!prev || (s.id ?? 0) > (prev.id ?? 0)) newest.set(key, s);
     }
-    return [...newest.values()].map((s): Check => {
-      const { state, conclusion } = normalizeStatus(s.status ?? s.state);
-      return {
-        name: s.context || 'status', workflow: null, state, conclusion, runId: null,
-        startedAt: s.created_at ?? '', completedAt: state === 'completed' ? (s.updated_at ?? s.created_at ?? '') : '', url: s.target_url ?? '', by: null,
-      };
-    });
+    return [...newest.values()];
   };
+  const checkOf = (s: GtStatus): Check => {
+    const { state, conclusion } = normalizeStatus(s.status ?? s.state);
+    return {
+      name: s.context || 'status', workflow: null, state, conclusion, runId: null,
+      startedAt: s.created_at ?? '', completedAt: state === 'completed' ? (s.updated_at ?? s.created_at ?? '') : '', url: s.target_url ?? '', by: null,
+    };
+  };
+  const commitChecks = (repo: string, sha: string) => newestStatuses(repo, sha).map(checkOf);
+  const checkDetails = (repo: string, sha: string) => newestStatuses(repo, sha).map((s) => statusDetail(checkOf(s), s.description));
 
   const combinedStatus = (repo: string, sha: string): CheckState =>
     combinedStateOf(unlessNotFound<GtCombinedStatus, GtCombinedStatus>({}, () => get<GtCombinedStatus>(`/repos/${repoPath(repo)}/commits/${safeSegment(sha, 'commit ref')}/status`).data).state);
 
-  return { commitChecks, combinedStatus };
+  return { commitChecks, checkDetails, combinedStatus };
 };
 
 export const giteaRules = (api: GiteaApi) => {
@@ -245,6 +248,7 @@ export const giteaRules = (api: GiteaApi) => {
     },
 
     commitChecks: checksOf(api).commitChecks,
+    checkDetails: checksOf(api).checkDetails,
 
   } satisfies Partial<RepositoryProvider>;
 };

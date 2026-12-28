@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { Owner, RepoName } from './watcher-control.ts';
 
+// In US dollars at public list prices, null without a price for the model.
+const Cost = z.number().nonnegative().nullable();
+
 // A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
 // Times as toISOString writes them, so they order as text.
 const Span = z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable() });
@@ -26,10 +29,10 @@ export const FindingCounts = z.object({ blocking: z.int(), important: z.int(), m
 export const TaskRecords = z.array(
   z.object({
     repo: RepoName,
+    // The outside tracker (`providers.issueMap`) that holds its issue; null for the repository's own.
+    tracker: z.string().nullable(),
     issue: z.int().positive().nullable(),
     pr: z.int().positive().nullable(),
-    // The project of an issue tracker outside the repository, whose issue `issue` is; null for the repository's own.
-    tracker: z.string().nullable(),
     // What the issue tracker says of it, null while the watcher has not read it; an author of a group without a name is a deleted account.
     title: z.string().nullable(),
     author: z.string().nullable(),
@@ -176,8 +179,20 @@ export const TaskQuery = z.strictObject({
   start: z.iso.datetime().optional(),
 });
 export type TaskQuery = z.infer<typeof TaskQuery>;
+/** The records of `cedarloom tasks --json` with the cost of each token row and the step it was spent in. */
+export const CostedTasks = z.array(
+  TaskRecord.extend({
+    jobs: z.array(
+      Jobs.element.extend({
+        tokens: z.array(Tokens.extend({ step: z.string(), cost_usd: Cost })).nullable(),
+      }),
+    ),
+  }),
+);
+export type CostedTasks = z.infer<typeof CostedTasks>;
+
 /** The whole record of a task, null for none, and each phase's median time over the finished tasks of its repository, in milliseconds. */
-export const TaskOpened = z.object({ task: TaskRecord.nullable(), typical: z.record(z.string(), z.number()) });
+export const TaskOpened = z.object({ task: CostedTasks.element.nullable(), typical: z.record(z.string(), z.number()) });
 export type TaskOpened = z.infer<typeof TaskOpened>;
 
 /** A window of the measures, passed to cedarloom as `--since`. */
@@ -363,9 +378,6 @@ const REPORT_CALL = {
   count: z.int(),
   errors: z.int(),
 };
-
-// In US dollars at public list prices, null without a price for the model.
-const Cost = z.number().nonnegative().nullable();
 
 /**
  * `cedarloom report --json`: the usage report's data, the fields the Usage view reads. The scan's

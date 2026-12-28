@@ -34,15 +34,36 @@ export const tokensOf = (task: Task): number | null => {
   return counts.length > 0 && counts.every((n) => n !== null) ? counts.reduce((sum, n) => sum + n, 0) : null;
 };
 
-/** The tokens of a task's build and fix workers (phase build) and of its follow-up and conflict workers (phase fix). */
-export const phaseTokens = (task: Task): Partial<Record<'build' | 'fix', number>> => {
+const WORK: Readonly<Record<string, Phase>> = { build: 'build', fix: 'build', review: 'review' };
+
+/** The tokens of a task's build and fix workers (phase build), of its review workers, and of its follow-up and conflict workers (phase fix). */
+export const phaseTokens = (task: Task): Partial<Record<Phase, number>> => {
   if (tokensOf(task) === null) return {};
-  const sums: Partial<Record<'build' | 'fix', number>> = {};
+  const sums: Partial<Record<Phase, number>> = {};
   for (const job of task.jobs) {
-    const phase = job.kind === 'build' || job.kind === 'fix' ? 'build' : 'fix';
+    const phase = WORK[job.kind] ?? 'fix';
     sums[phase] = (sums[phase] ?? 0) + (jobTokens(job) ?? 0);
   }
   return sums;
+};
+
+/** The dollars of a worker's token rows, one unknown part where its tokens are not known. */
+export const jobCosts = ({ tokens }: Pick<FullTask['jobs'][number], 'tokens'>): (number | null)[] =>
+  tokens?.map(({ cost_usd }) => cost_usd) ?? [null];
+
+/** Each step's tokens and cost parts over a task's workers; a worker without known tokens leaves its own step's unknown. */
+export const stepSpend = ({ jobs }: Pick<FullTask, 'jobs'>): [string, number | null, (number | null)[]][] => {
+  const rows = jobs.flatMap(
+    (job) =>
+      job.tokens?.map((row) => ({ step: row.step, tokens: jobTokens({ tokens: [row] }), usd: row.cost_usd })) ?? [
+        { step: job.step, tokens: null, usd: null },
+      ],
+  );
+  return [...Map.groupBy(rows, ({ step }) => step)].map(([step, spent]) => [
+    step,
+    spent.reduce<number | null>((sum, { tokens }) => (sum === null || tokens === null ? null : sum + tokens), 0),
+    spent.map(({ usd }) => usd),
+  ]);
 };
 
 /** Hours from a merged task's start to its merge, else null. */

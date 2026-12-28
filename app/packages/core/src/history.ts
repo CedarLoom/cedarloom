@@ -11,13 +11,15 @@ const ConfigWrite = z.object({
 type ConfigWrite = z.infer<typeof ConfigWrite>;
 
 /**
- * One thing that happened: an action of a write command (by `cli` or `app`), or an event or default of the watcher. A
+ * One thing that happened: an action of a write command (by `cli`, `app` or an `agent`, whose name and session id it holds where known), or an event or default of the watcher. A
  * config write holds its `config`; an action's outcome is ok or refused, a task event's the end of its task.
  */
 const HistoryEntry = z.object({
   at: z.iso.datetime(),
   kind: z.enum(['action', 'task', 'choice']),
-  actor: z.enum(['cli', 'app', 'watcher']),
+  actor: z.enum(['cli', 'app', 'agent', 'watcher']),
+  agent: z.string().nullable(),
+  session: z.string().nullable(),
   repo: z.string().nullable(),
   command: z.string(),
   target: z.string(),

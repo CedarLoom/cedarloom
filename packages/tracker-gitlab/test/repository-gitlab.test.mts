@@ -233,6 +233,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   const [open] = callOp('openPullRequests', [{ repo: 'o/r', list: 1 }]);
   assert.deepEqual([open?.count, open?.head, open?.prs?.[0]?.mergeStateStatus, open?.prs?.[0]?.checks.length], [1, { oid: SHA, state: 'PENDING' }, 'BLOCKED', 6]);
   assert.equal(callOp('commitChecks', 'o/r', SHA).length, 6);
+  assert.equal(callOp('checkDetails', 'o/r', SHA).length, 2);
   assert.equal(callOp('recentPullRequestChecks', 'o/r').length, 6);
   assert.equal(typeof callOp('pullRequestDigest', 'o/r', [133]), 'string');
   assert.ok(Array.isArray(callOp('triggerEvents', 'o/r', 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
@@ -380,10 +381,11 @@ test('gitlab checks: a job counts once (deduping both /-/jobs/ and /builds/), a 
       ...(ep.includes('all=true') ? [{ ...status, name: 'external', status: 'failed', target_url: 'https://ci.example.com/1' }] : []),
       { ...status, name: 'rspec:other', target_url: 'https://gitlab.example.com/o/r/-/jobs/6' },
       { ...status, name: 'rspec:legacy', target_url: 'https://gitlab.example.com/o/r/builds/7' },
-      { ...status, name: 'external', status: 'success', target_url: 'https://ci.example.com/1' },
+      { ...status, name: 'external', status: 'success', description: '2 warnings', target_url: 'https://ci.example.com/1' },
     ],
   });
   assert.deepEqual(on.commitChecks('o/r', SHA).map((c) => [c.name, c.workflow, c.conclusion, c.runId]), [['rspec:other', 'Build pipeline', 'NEUTRAL', 47], ['deploy', 'Build pipeline', 'ACTION_REQUIRED', 47], ['external', null, 'SUCCESS', null]]);
+  assert.deepEqual(on.checkDetails('o/r', SHA).map((c) => [c.name, c.conclusion, c.title, c.url]), [['external', 'SUCCESS', '2 warnings', 'https://ci.example.com/1']]);
 });
 
 test('gitlab reviews: an approval stands only for a head GitLab saw before it', () => {

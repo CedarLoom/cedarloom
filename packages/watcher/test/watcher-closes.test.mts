@@ -46,7 +46,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 // #7 of o/w: the watcher's green pull request, labelled cl:needs-human. The watcher labelled it for the review threads left at OLD.
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
-const owned = (head: string) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
+const owned = (head: string) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], createdAt: '2026-12-09T07:00:00Z', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
 const left = { author: 'me', association: 'OWNER', body: `CedarLoom leaves the unresolved review threads to you at ${OLD}: 6 follow-ups ran and still 1 unresolved review thread(s) at ${OLD}.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T10:00:00Z' };
 const labelled = { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T10:00:01Z' };
 const thread = { id: 'PRRT_1', comment: '41', path: 'src/a.ts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'https://github.com/o/w/pull/7#discussion_r1', body: 'handle null' };
@@ -86,4 +86,18 @@ test('watcher cl:needs-human: keeps another cl:needs-human, set for another reas
     assert.equal(kept.lifted, false, kept.gh);
     assert.ok(kept.lines.some((l) => l.startsWith('o/w#7: skip: ')), JSON.stringify(c));
   }
+});
+
+test('watcher task records: an open pull request of a task gets its times written once, and again when they change', async () => {
+  const file = join(dir, 'tasks.jsonl');
+  writeFileSync(file, `${JSON.stringify({ event: 'claimed', at: '2026-12-09T08:00:00.000Z', repo: 'o/w', issue: null, pr: 7 })}\n`);
+  const spans = () => readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('"event":"open"')).map((l) => JSON.parse(l).owner);
+  const first = [{ start: '2026-12-09T10:00:01.000Z', end: null }];
+  await poll('c'.repeat(40), { open: [thread] });
+  assert.deepEqual(spans(), [first]);
+  // Another head, the same times.
+  await poll('e'.repeat(40), { open: [thread] });
+  assert.deepEqual(spans(), [first]);
+  await poll('f'.repeat(40), { open: [thread], labels: [labelled, { ...labelled, event: 'unlabeled', at: '2026-12-09T11:00:00Z' }] });
+  assert.deepEqual(spans(), [first, [{ start: '2026-12-09T10:00:01.000Z', end: '2026-12-09T11:00:00.000Z' }]]);
 });

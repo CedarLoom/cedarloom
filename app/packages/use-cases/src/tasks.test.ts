@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { TaskRecords } from '@cedarloom/core';
+import { CostedTasks } from '@cedarloom/core';
 import { pickFields } from '@cedarloom/shared/task-fields';
 import { pickedBy } from '@cedarloom/shared/task-filters';
 import { expect, it } from 'vitest';
@@ -14,7 +14,7 @@ const MB = 1_000_000;
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 
 // 5,000 merged tasks with six workers each, one every 105 minutes of the last year, as `cedarloom tasks --json` gives them.
-const task = TaskRecords.element.loose().parse(JSON.parse(recorded('tasks.json'))[1]);
+const task = CostedTasks.element.loose().parse(JSON.parse(recorded('tasks.json'))[1]);
 const TASKS = Array.from({ length: 5000 }, (_, index) => {
   const end = NOW - index * 1.75 * HOUR;
   return {

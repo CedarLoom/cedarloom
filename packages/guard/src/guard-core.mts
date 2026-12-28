@@ -31,7 +31,7 @@ import { consented, dispatchAllowed, runGh } from './github.mts';
 import { switchedByFile } from './host-switches.mts';
 import { PROBE } from './locked.mts';
 import { isMcp, readMcp } from './mcp-tools.mts';
-import { actions, logged, type Met, removalTarget } from './logged.mts';
+import { actions, callerOf, logged, type Met, removalTarget } from './logged.mts';
 import { shellTool } from './git-push.mts';
 import { disk, home, writesOwnerFile, writeTargets } from './owner-files.mts';
 import { ownHits } from './own-rules.mts';
@@ -46,7 +46,7 @@ export type GuardOptions = { argv?: string[]; env?: NodeJS.ProcessEnv; cwd?: str
 // What the guard decides of a call. refused: the rule that refuses it, with its text. question: what the user is asked first, where a rule asks and
 // none refuses. met: the rule that refuses, else each that asks or lets the call pass. removals, edited, readied: what it lets through that a log
 // keeps. calls: the calls of the command (line), for the action log, which keeps no planted call: its line and source are null. source: the tool and the files it writes, for the
-// log line of a rule no call stands for. origin: the repository of the folder it runs in.
+// log line of a rule no call stands for, and the session and its folder, which each line names. origin: the repository of the folder it runs in.
 export type Decision = {
   refused: Refused<RuleId | OwnId> | null;
   question: string | null;
@@ -56,7 +56,7 @@ export type Decision = {
   readied: ReadyPass[];
   calls: string[][];
   line: string | null;
-  source: { tool: string; paths: string[] } | null;
+  source: { tool: string; paths: string[]; session: unknown; folder: string } | null;
   origin: () => string | undefined;
 };
 // The hosts' tools that run a command, each host's own in packages/hosts: a file such a call names does not stand for its command.
@@ -70,6 +70,8 @@ const failed = (error: unknown): Pick<Decision, 'refused' | 'question' | 'met'> 
 const refusalText = ({ text, what }: Refused, { answer, reason }: RuleHolds, stopped: string | null) =>
   `${reason === null ? text : `CedarLoom guard refused ${what}. The owner says: "${reason}"`}${stopped ? ` The rule is set to ${answer}, but ${stopped}.` : ''}`;
 
+const agentOf = (argv: string[] = []) => parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false }).values.agent;
+
 // The rules a command may meet for the folder it starts in alone, and what a session does where an MCP tool names none.
 const PLACED = new Set<RuleId>(['git-push-unread', 'guard-files', 'guard-switch', 'guard-shell', 'owner-files']);
 const HOW_PLACED = ' The MCP tool does not name the folder its command starts in, so the guard cannot tell where a relative path leads: if the command works on other files, start it with cd and the absolute path of their folder.';
@@ -80,17 +82,20 @@ const HOW_PLACED = ' The MCP tool does not name the folder its command starts in
  */
 export async function decide(rawInput: string | (() => Promise<string>), loaded: GuardLoaded, options: Omit<GuardOptions, 'loaded' | 'locked'> & { everyRule?: boolean; asked?: boolean } = {}): Promise<Decision> {
   // A host whose hook input does not name the folder the shell command runs in dispatches nothing.
-  const argv = options.argv ?? [];
-  const { values: { agent } } = parseArgs({ args: argv, options: { agent: { type: 'string', default: DEFAULT_AGENT } }, strict: false });
+  const agent = agentOf(options.argv);
   const unseen = !Object.entries(HOSTS).some(([name, host]) => name === agent && host.hooks.folder);
   let env = options.env ?? process.env;
   const kept = process.env['CEDARLOOM_SHELL_FOLDER'];
-  const decision: Decision = { refused: null, question: null, met: [], removals: [], edited: [], readied: [], calls: [], line: null, source: { tool: 'unread', paths: [] }, origin: () => undefined };
+  const decision: Decision = { refused: null, question: null, met: [], removals: [], edited: [], readied: [], calls: [], line: null, source: { tool: 'unread', paths: [], session: undefined, folder: options.cwd ?? '.' }, origin: () => undefined };
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     // Codex's apply_patch carries its patch in command, which is no shell command.
     if (input?.session_id === PROBE) decision.source = null;
-    else if (typeof input?.tool_name === 'string') decision.source!.tool = input.tool_name;
+    else {
+      if (typeof input?.tool_name === 'string') decision.source!.tool = input.tool_name;
+      decision.source!.session = input?.session_id;
+      if (typeof input?.cwd === 'string') decision.source!.folder = input.cwd;
+    }
     const mcp = isMcp(input?.tool_name) ? readMcp(input.tool_name, input.tool_input, 'warning' in loaded ? [] : loaded.settings.tools) : null;
     const command = mcp ? mcp.command : input?.tool_name === 'apply_patch' ? undefined : input?.tool_input?.command;
     if (decision.source && typeof command === 'string') decision.line = command;
@@ -213,7 +218,10 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   }
   const { refused, question, met } = decision;
   // The action log only observes: a call it cannot classify changes no decision.
-  try { if (source && logs) logActions(actions(calls, line ?? '', source, refused !== null, met), options.env ?? process.env); } catch { /* not logged */ }
+  try {
+    const entries = source && logs ? actions(calls, line ?? '', source, refused !== null, met) : [], env = options.env ?? process.env;
+    if (source && entries.length) logActions(entries, callerOf(agentOf(options.argv), source, origin, env), env);
+  } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
   const reason = refused ? `${refused.text}${'warning' in loaded ? ` ${loaded.notice}` : ''} [${refused.rule}]` : question;

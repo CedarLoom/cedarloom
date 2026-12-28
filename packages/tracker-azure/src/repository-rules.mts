@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { checkStates } from '@cedarloom/config/merge';
 import { AZURE_FIRST, AZURE_SEGMENT, azureConfig } from '@cedarloom/contracts/origins';
-import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset } from '@cedarloom/contracts/tracker';
+import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset, statusDetail } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
 import { azureRuleChanges } from './rule-changes.mts';
@@ -190,6 +190,7 @@ export const teamMembersOf = ({ reqJson }: AzureApi) => (repo: string): { login:
 export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
   const { reqJson, getRepoMeta, getPr, getProjectId, rateLimits } = api;
   const prChecksFor = checksOf(api);
+  const statusesOf = (repo: string, sha: string) => reqJson<{ value?: AzureStatus[] }>('GET', `${targetOf(repo).gitApi}/commits/${validateSha(sha)}/statuses?api-version=${API_VERSION}`).value ?? [];
   const listProjectTeamMembers = teamMembersOf(api);
 
   // The policies whose scope covers branch, and those of them that are enabled and blocking.
@@ -421,11 +422,8 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
       return prChecksFor(resolved, pr);
     },
 
-    commitChecks: (repo, sha) => {
-      const t = targetOf(repo);
-      const res = reqJson<{ value?: AzureStatus[] }>('GET', `${t.gitApi}/commits/${validateSha(sha)}/statuses?api-version=${API_VERSION}`);
-      return (res.value ?? []).map(mapStatusToCheck);
-    },
+    commitChecks: (repo, sha) => statusesOf(repo, sha).map(mapStatusToCheck),
+    checkDetails: (repo, sha) => statusesOf(repo, sha).map((s) => statusDetail(mapStatusToCheck(s), s.description)),
 
     recentPullRequestChecks: (repo) => {
       const t = targetOf(repo);

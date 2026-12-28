@@ -8,7 +8,7 @@ import { opencode as host } from '../opencode.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { openCodeConfig, openCodeInstall } from './installs.mts';
-import { firstSession, isObject, lastJson, reading, text } from './usage.mts';
+import { firstSession, isObject, lastJson, reading, text, toolCall } from './usage.mts';
 
 // The session errors of a usage limit (packages/core/src/session/to-session-error.ts); OpenCode retries a passing rate limit itself,
 // so one that ends the run is no passing one.
@@ -47,7 +47,6 @@ export const opencode = {
   program: host.program,
   flags,
   // --archived keeps a worker's sessions out of the user's session lists.
-  streams: true,
   args: (w, how, text) => ['run', ...(how === 'print' ? ['--format', 'json'] : []), '--archived', ...flags(w), text],
   prompt: (text) => text,
   // The error record of its last JSON line, of a usage-limit type, with the wait it names (retryAfterMs) where it names one; only
@@ -57,6 +56,12 @@ export const opencode = {
     if (!isObject(e) || !LIMITS.includes(text(e['type']))) return null;
     const wait = e['retryAfterMs'];
     return { resetsAt: typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? at + wait : null };
+  },
+  // It prints a text and a tool call once each ended.
+  said: ({ type, part, error }) => {
+    if (type === 'error' && isObject(error)) return [text(error['message']) || (isObject(error['data']) ? text(error['data']['message']) : '') || text(error['name'])];
+    if (!isObject(part)) return [];
+    return type === 'text' ? [text(part['text'])] : type === 'tool_use' ? [toolCall(part['tool'], isObject(part['state']) ? part['state']['input'] : undefined)] : [];
   },
   readUsage,
   // The sessionID of its first event, in the form a shell word may hold.

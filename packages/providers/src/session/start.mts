@@ -19,7 +19,7 @@ import { signalGroup } from '@cedarloom/shared/process-group';
 import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { proxyThread } from '../sandbox/proxy.mts';
-import { sandbox } from '../sandbox/registry.mts';
+import { runsAgent, sandbox } from '../sandbox/registry.mts';
 import { PROVIDER_HOSTS } from '../sandbox/srt.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
 import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials } from './credentials.mts';
@@ -84,7 +84,7 @@ export function sandboxOf(worker: Worker, name: string | undefined, plugins: str
   const box = sandbox(name), host = HOSTS[worker.agent];
   // Under none, a worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
   if (box.name === 'none') return { box, plugin: host.workerSettings ? workerPlugin(worker.agent) : PLUGIN, dirs: host.workerSettings ? pluginDirs(plugins) : [], credentials: null };
-  if (!box.engine && !host.workerSettings) throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${host.ownSandbox ? `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest` : `an ${host.name} worker is untested inside it`}`);
+  if (!box.engine && !runsAgent(box, host)) throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${host.ownSandbox ? `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest` : `an ${host.name} worker is untested inside it`}`);
   const plugin = workerPlugin(worker.agent);
   const dirs = host.workerSettings ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);

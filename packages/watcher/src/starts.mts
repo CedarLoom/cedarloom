@@ -38,6 +38,8 @@ import { markNoted, noteSection, notesOf } from './records/notes.mts';
 import { dropHints, hintsOf } from './records/retries.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
+import { beforeRemoval, takeLines } from './starts/action-lines.mts';
+import { continuesCapped } from './starts/continued.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
@@ -130,6 +132,7 @@ export const kindOf = (job: Pick<Job, 'followUp' | 'conflict' | 'review' | 'flow
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;
+  takeLines(job.sessionProvider, job, say);
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
@@ -185,12 +188,14 @@ const refusal = (e: unknown) => {
 };
 export function provider(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  beforeRemoval(name, args);
   if (args[0] === 'continue') uncut();
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) { return refusal(e); }
 }
 // provider without holding the loop, as a worker's start and continue take, which can fetch and set up a worktree.
 export async function providerBeside(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  beforeRemoval(name, args);
   if (args[0] === 'start' || args[0] === 'continue') uncut();
   try { return JSON.parse(await execBeside(file, [...lead, ...args])); } catch (e) { return refusal(e); }
 }
@@ -440,11 +445,6 @@ export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage |
 // Passes --account <id> and the accounts provider that picked it only for a non-active picked account: the active one is Claude Code's own
 // login, so plain claude runs on it directly, while its account id is still recorded on the job for concurrent spreading.
 export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id, '--accounts-provider', picked.provider] : []);
-// The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun), or a flow run's step
-// continues its asked worker (queueFlowSteps). Its start head is the
-// capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
-// worktree would start mid-merge of, which continue does not merge in.
-const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut' | 'flow'>, merge?: { base: string; commit: string }) => capped.flow ? `## Continued step\n\nYou continue step \`${capped.flow.step}\` in the worktree of its earlier worker, which stopped to ask the owner a question: the question and the owner's answer are the newest entries of the Thread above. Keep that worker's work in the worktree and finish the step.` : `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 // The experimental container sandbox lines this watcher process logged, once each.
 const experimentalSandboxLogged = new Set<string>();
 // Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start

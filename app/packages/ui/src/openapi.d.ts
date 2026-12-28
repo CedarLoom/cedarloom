@@ -5472,6 +5472,7 @@ export interface paths {
       parameters: {
         query: {
           repo: string;
+          tracker?: string;
           issue?: string;
           pr?: string;
           start: string;
@@ -10231,9 +10232,9 @@ export interface components {
     TaskListInput: {
       tasks: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -10333,9 +10334,9 @@ export interface components {
     TaskOpenedInput: {
       task: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -10425,6 +10426,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {
@@ -14403,7 +14406,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;
@@ -16197,9 +16202,9 @@ export interface components {
     TaskList: {
       tasks: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16299,9 +16304,9 @@ export interface components {
     TaskOpened: {
       task: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16391,6 +16396,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {
@@ -20379,7 +20386,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;

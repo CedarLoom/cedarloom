@@ -27,7 +27,7 @@ const FIRST = 100;
 const COLUMNS = ['time', 'actor', 'what', 'outcome'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
-const ACTORS = ['cli', 'app', 'watcher'] as const;
+const ACTORS = ['cli', 'app', 'agent', 'watcher'] as const;
 const KINDS = ['action', 'task', 'choice'] as const;
 
 // The watcher writes while the view shows; a minute keeps it current.
@@ -118,6 +118,7 @@ const Details = ({ client, entry, entries, done, close }: RowProps & { close: ()
   const facts = [
     ['time', <When time={entry.at} />],
     ['actor', text('ui.history.actor', { actor: entry.actor })],
+    ...(entry.agent === null ? [] : [['agent', entry.agent] as const]),
     ['what', actionOf(entry)],
     ['outcome', entry.outcome === null ? <None inherit /> : <Outcome outcome={entry.outcome} />],
     ...(entry.note === undefined
