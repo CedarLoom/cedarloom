@@ -3,17 +3,18 @@
 // choices.jsonl, the guard's refusals of its action log and the decisions in the run journals, newest first.
 // Usage: node history.mts record <json>
 //        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|agent|watcher|owner] [--task <owner/repo#n>]
-import { mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { type Dirent, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isTakeRun } from './run-journal.mts';
 import { journalPath, readJournal, reduceRun, runsRoot, type JournalEvent } from '@cedarloom/flow/journal';
 import { refusedCalls } from '@cedarloom/guard/action-log';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
 import { ACTIONS, append } from './common.mts';
 import { choicesFile, readChoices } from './choices.mts';
+import { ENTRY } from './queue.mts';
+import { isTakeRun } from './run-journal.mts';
 import { read, rows, since, tasksFile } from './tasks.mts';
 import { scope } from '@cedarloom/config/scope';
 
@@ -41,9 +42,6 @@ function recorded(json: string, at = new Date().toISOString()): Recorded {
   };
 }
 
-const REF = /^[\w.-]+\/[\w.-]+#\d+$/;
-const refOf = (repo: string | null, n: number | null | undefined) => (repo === null || n === null || n === undefined ? null : `${repo}#${n}`);
-
 // An event of a run journal as a decision: an answer at a gate, a question or its answer, a take or a hand back; null for any other.
 function decided(runId: string, e: JournalEvent): Pick<Entry, 'actor' | 'command' | 'reason'> | null {
   switch (e.event) {
@@ -56,51 +54,52 @@ function decided(runId: string, e: JournalEvent): Pick<Entry, 'actor' | 'command
   }
 }
 
-// The decisions of the runs whose journal changed since from, and each issue with a pull request those runs name.
-function runs(from: string): { entries: Entry[]; pairs: { repo: string; issue: number | null; pr: number | null }[] } {
-  let ids: string[] = [];
-  try { ids = readdirSync(runsRoot()); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const entries: Entry[] = [], pairs: { repo: string; issue: number | null; pr: number | null }[] = [];
-  for (const id of ids) {
+// A task by its issue and pull request in its repository, null for one it has none of.
+type Named = { repo: string; issue: number | null; pr: number | null };
+// The runs whose journal changed since from, each with its task and its decisions. An issue of an outside tracker is no issue of the
+// repository; a take's run names no tracker, only the keys of its task.
+function runs(from: string): (Named & { id: string; decisions: Pick<Entry, 'at' | 'actor' | 'command' | 'reason'>[] })[] {
+  let found: Dirent[] = [];
+  try { found = readdirSync(runsRoot(), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  return found.filter((f) => f.isDirectory()).flatMap(({ name: id }) => {
     try {
-      if (from && statSync(journalPath(id)).mtime.toISOString() < from) continue;
+      if (from && (statSync(journalPath(id), { throwIfNoEntry: false })?.mtime.toISOString() ?? '') < from) return [];
       const { events } = readJournal(id);
-      const { repo, issue: own, pr, tracker } = reduceRun(id, events);
-      if (repo === null) continue;
-      // An issue of an outside tracker is no number of the repository.
-      const issue = tracker === null ? own : null;
-      pairs.push({ repo, issue, pr });
-      const task = refOf(repo, issue ?? pr);
-      for (const e of events) {
-        const d = decided(id, e);
-        if (d) entries.push({ at: e.at, kind: 'decision', task, agent: null, session: null, repo, target: task ?? id, outcome: null, config: null, ...d });
-      }
-    } catch (e) { console.error(`history: run ${escaped(id)} left out, its journal is unreadable: ${escaped((e as Error).message)}`); }
-  }
-  return { entries, pairs };
+      const { repo, issue, pr, tracker, taskKeys } = reduceRun(id, events);
+      if (repo === null) return [];
+      const outside = tracker !== null || (isTakeRun(id) && !taskKeys.includes(`${repo}#${issue}`.toLowerCase()));
+      return [{ id, repo, issue: outside ? null : issue, pr, decisions: events.flatMap((e) => { const d = decided(id, e); return d ? [{ at: e.at, ...d }] : []; }) }];
+    } catch (e) { console.error(`history: run ${escaped(id)} left out, its journal is unreadable: ${escaped((e as Error).message)}`); return []; }
+  });
 }
 
 // The entries since from (an ISO time) of the repository, actor and task named, newest first; a line that is no action is skipped.
 function history(from: string, repo?: string, actor?: string, task?: string): Entry[] {
   const keep = scope(repo === undefined ? [] : [repo], []);
+  const events = read(tasksFile()).map((e) => ({ ...e, own: e.event === 'ended' && e.tracker !== undefined ? null : e.issue }));
+  const found = runs(from);
+  // A pull request's entries belong to the task of its issue. A provider that numbers the two apart can hold an issue of the same number.
+  const issues = new Set<string>(), issueOf = new Map<string, string>();
+  for (const { repo: name, issue, pr } of [...events.map((e): Named => ({ repo: e.repo, issue: e.own, pr: e.pr })), ...found]) {
+    if (issue === null) continue;
+    issues.add(`${name}#${issue}`.toLowerCase());
+    if (pr !== null) issueOf.set(`${name}#${pr}`.toLowerCase(), `${name}#${issue}`);
+  }
+  const taskOf = ({ repo: name, issue, pr }: Named) => (issue !== null ? `${name}#${issue}` : pr === null ? null : issueOf.get(`${name}#${pr}`.toLowerCase()) ?? `${name}#${pr}`);
+  // The task a text names as owner/repo#n, by its issue or pull request.
+  const named = (ref: string) => (!ENTRY.test(ref) ? null : issues.has(ref.toLowerCase()) ? ref : issueOf.get(ref.toLowerCase()) ?? ref);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
-    .map((a): Entry => ({ at: a.at, kind: 'action', task: REF.test(a.target) ? a.target : null, actor: a.actor === 'app' || a.actor === 'agent' ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
-  const events = read(tasksFile());
+    .map((a): Entry => ({ at: a.at, kind: 'action', task: named(a.target), actor: a.actor === 'app' || a.actor === 'agent' ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
   const tasks = events.map((e): Entry => ({
-    at: e.at, kind: 'task', task: refOf(e.repo, e.issue ?? e.pr), actor: 'watcher', agent: null, session: null, repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
+    at: e.at, kind: 'task', task: taskOf({ repo: e.repo, issue: e.own, pr: e.pr }), actor: 'watcher', agent: null, session: null, repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
     outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
   }));
-  const choices = readChoices(choicesFile()).map((c): Entry => ({ at: c.at, kind: 'choice', task: REF.test(c.task) ? c.task : null, actor: 'watcher', agent: null, session: null, repo: c.task.split('#')[0] ?? null, command: 'default taken', target: c.task, outcome: null, reason: c.reason, config: null }));
+  const choices = readChoices(choicesFile()).map((c): Entry => ({ at: c.at, kind: 'choice', task: named(c.task), actor: 'watcher', agent: null, session: null, repo: c.task.split('#')[0] ?? null, command: 'default taken', target: c.task, outcome: null, reason: c.reason, config: null }));
   // The guard's log names no repository and no task.
   const refusals = refusedCalls(from).map((r): Entry => ({ at: r.at, kind: 'refusal', task: null, actor: 'agent', agent: null, session: null, repo: null, command: r.rule ?? 'other', target: r.commands.join('; '), outcome: 'refused', reason: null, config: null }));
-  const decisions = runs(from);
-  // A pull request's entries belong to the task of its issue.
-  const issueOf = new Map<string, string>();
-  for (const e of [...events, ...decisions.pairs]) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo}#${e.pr}`.toLowerCase(), `${e.repo}#${e.issue}`);
-  const canon = (ref: string) => issueOf.get(ref.toLowerCase()) ?? ref;
-  const wanted = task === undefined ? null : canon(task).toLowerCase();
-  return [...actions, ...tasks, ...choices, ...refusals, ...decisions.entries]
-    .map((e): Entry => ({ ...e, task: e.task === null ? null : canon(e.task) }))
+  const decisions = found.flatMap((r) => { const at = taskOf(r); return r.decisions.map((d): Entry => ({ ...d, kind: 'decision', task: at, agent: null, session: null, repo: r.repo, target: at ?? r.id, outcome: null, config: null })); });
+  const wanted = task === undefined ? null : named(task)?.toLowerCase();
+  return [...actions, ...tasks, ...choices, ...refusals, ...decisions]
     .filter((e) => new Date(e.at).toISOString() >= from && keep(e.repo) && (actor === undefined || e.actor === actor) && (wanted === null || e.task?.toLowerCase() === wanted))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
@@ -113,7 +112,7 @@ function main(args: string[]) {
   }
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' }, repo: { type: 'string' }, actor: { type: 'string' }, task: { type: 'string' } } });
   if (values.actor !== undefined && !ACTORS.some((a) => a === values.actor)) throw new Error(`--actor: one of ${ACTORS.join(', ')}`);
-  if (values.task !== undefined && !REF.test(values.task)) throw new Error('--task: owner/repo#n');
+  if (values.task !== undefined && !ENTRY.test(values.task)) throw new Error('--task: owner/repo#n');
   const list = history(values.since === undefined ? '' : since(values.since), values.repo, values.actor, values.task);
   if (values.json) return console.log(JSON.stringify(list, null, 2));
   if (!list.length) return console.log('no history');

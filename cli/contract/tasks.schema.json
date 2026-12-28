@@ -36,6 +36,12 @@
               }
             ]
           },
+          "tracker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "title": {
             "type": [
               "string",
@@ -813,6 +819,7 @@
           "repo",
           "issue",
           "pr",
+          "tracker",
           "title",
           "author",
           "authorGroup",

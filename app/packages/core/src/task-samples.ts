@@ -17,6 +17,7 @@ export const NO_WAITS: TaskRecord['waits'] = { queue: 0, owner: 0, ci: 0, limit:
 
 /** For tests: what a task record holds when no read gave its title, author, class or flow. */
 export const UNREAD = {
+  tracker: null,
   title: null,
   author: null,
   authorGroup: null,

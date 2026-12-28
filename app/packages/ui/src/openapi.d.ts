@@ -10119,6 +10119,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -10220,6 +10221,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16075,6 +16077,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16176,6 +16179,7 @@ export interface components {
         repo: string;
         issue: number | null;
         pr: number | null;
+        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;

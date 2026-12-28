@@ -3203,6 +3203,7 @@
                     { "type": "null" }
                   ]
                 },
+                "tracker": { "type": ["string", "null"] },
                 "title": { "type": ["string", "null"] },
                 "author": { "type": ["string", "null"] },
                 "authorGroup": {
@@ -3468,6 +3469,7 @@
                 "repo",
                 "issue",
                 "pr",
+                "tracker",
                 "title",
                 "author",
                 "authorGroup",
@@ -3601,6 +3603,7 @@
                       { "type": "null" }
                     ]
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "author": { "type": ["string", "null"] },
                   "authorGroup": {
@@ -4025,6 +4028,7 @@
                   "repo",
                   "issue",
                   "pr",
+                  "tracker",
                   "title",
                   "author",
                   "authorGroup",
@@ -15339,6 +15343,7 @@
                     { "type": "null" }
                   ]
                 },
+                "tracker": { "type": ["string", "null"] },
                 "title": { "type": ["string", "null"] },
                 "author": { "type": ["string", "null"] },
                 "authorGroup": {
@@ -15616,6 +15621,7 @@
                 "repo",
                 "issue",
                 "pr",
+                "tracker",
                 "title",
                 "author",
                 "authorGroup",
@@ -15756,6 +15762,7 @@
                       { "type": "null" }
                     ]
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "author": { "type": ["string", "null"] },
                   "authorGroup": {
@@ -16199,6 +16206,7 @@
                   "repo",
                   "issue",
                   "pr",
+                  "tracker",
                   "title",
                   "author",
                   "authorGroup",

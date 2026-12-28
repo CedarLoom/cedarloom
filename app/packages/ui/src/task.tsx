@@ -284,9 +284,9 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
   );
 };
 
-// The history of the task, over the longest window History reads.
+// The history of the task, over the longest window History reads, which names no issue of an outside tracker.
 const HistoryLink = ({ task }: { task: Task }): ReactNode => {
-  const number = task.issue ?? task.pr;
+  const number = (task.tracker === null ? task.issue : null) ?? task.pr;
   if (number === null) return null;
   const search = { task: itemOf({ repo: task.repo, number }), since: '90d' } as const;
   return (
