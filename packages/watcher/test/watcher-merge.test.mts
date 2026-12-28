@@ -8,6 +8,7 @@ import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Job, Memory } from '../src/common.mts';
+import { weakenedTests } from '../src/merge/hold.mts';
 import { memory as fresh } from './poll-memory.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
@@ -557,6 +558,54 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   const truncated = await gate([10], { files, tree: '{"truncated":true,"links":[]}' });
   assert.ok(truncated.lines.includes(`o/a#10: not merged, labelled cl:needs-human: the tree of ${MAIN.slice(0, 7)} is more than GitHub lists`), truncated.lines.join('\n'));
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+// Each language: a test file, source files that are none, added lines that skip a test with what the reason names, and lines that hold nothing.
+const SKIPS: { file: string; others: string[]; skips: [string, string][]; kept: string[] }[] = [
+  { file: 'src/a.test.ts', others: ['src/a.ts'],
+    skips: [["xit('a', () => {});", 'xit('], ["xtest('a', () => {});", 'xtest('], ["test.todo('a');", 'test.todo('], ["test.only('a', () => {});", '.only('], ["test.skip(process.platform === 'win32' || true, 'a');", '.skip('], ["// if (process.platform === 'win32') {\n  t.skip('a');", '.skip('], ["test.skip(process.platform !== 'windows', 'a');", '.skip(']],
+    kept: ["test.skip(process.platform === 'win32', 'a');", "if (process.platform !== 'linux') {\n  t.skip('a');", 'process.exit(1);'] },
+  { file: 'pkg/test_a.py', others: ['pkg/a.py', 'pkg/latest_a.py'],
+    skips: [['@pytest.mark.skip(reason="a")', 'mark.skip'], ['@pytest.mark.skipif(sys.version_info < (3, 12), reason="a")', 'mark.skipif'], ['    pytest.skip("a")', 'pytest.skip('], ['@unittest.skip("a")', 'unittest.skip'], ['        self.skipTest("a")', 'skipTest('], ['    raise unittest.SkipTest("a")', 'SkipTest'], ['@pytest.mark.skipif(sys.platform == "win32" or True, reason="a")', 'mark.skipif'], ['@pytest.mark.skipif(sys.platform != "windows", reason="a")', 'mark.skipif']],
+    kept: ['@pytest.mark.skipif(sys.platform == "win32", reason="a")', "@pytest.mark.skipif(not sys.platform.startswith('linux'), reason='a')", '@unittest.skipUnless(os.name == "nt", "a")', '    if platform.system() == "Darwin":\n        pytest.skip("a")'] },
+  { file: 'pkg/a_test.go', others: ['pkg/a.go', 'test/a.go'],
+    skips: [['\tt.Skip("a")', '.Skip('], ['\tt.Skipf("a %d", 1)', '.Skipf('], ['\tb.SkipNow()', '.SkipNow('], ['\tif testing.Short() {\n\t\tt.Skip("a")', '.Skip('], ['\tif runtime.GOOS == "windows" {\n\t}\n\tt.Skip("a")', '.Skip('], ['\tt.Skip("not on windows")', '.Skip(']],
+    kept: ['\tif runtime.GOOS == "windows" {\n\t\tt.Skip("a")', '\tif runtime.GOOS != "linux" {\n\t\tt.SkipNow()'] },
+  { file: 'tests/a.rs', others: ['src/a.rs', 'src/latest.rs'],
+    skips: [['#[ignore]', '#[ignore'], ['#[ignore = "a"]', '#[ignore'], ['#[cfg_attr(all(), ignore)]', 'ignore']],
+    kept: ['#[cfg_attr(windows, ignore)]', '#[cfg_attr(not(target_os = "linux"), ignore = "a")]', '#[cfg(unix)]'] },
+  { file: 'spec/a_spec.rb', others: ['lib/a.rb', 'lib/latest.rb'],
+    skips: [['  skip "a"', 'skip'], ['  pending', 'pending'], ['  xit "a" do', 'xit'], ['  it "a", skip: "b" do', 'skip:'], ['  it "a", :skip do', ':skip'], ['  before { skip "a" }', 'skip'], ['  skip "a" # if Gem.win_platform?', 'skip']],
+    kept: ['  skip "a" if Gem.win_platform?', '  if RUBY_PLATFORM =~ /mswin|mingw/\n    skip "a"', '  it "a", skip: false do', '  skip = 1'] },
+  { file: 'src/test/java/ATest.java', others: ['src/main/java/A.java', 'src/main/java/Latest.java'],
+    skips: [['  @Disabled("a")', 'Disabled'], ['  @Ignore', 'Ignore'], ['  @org.junit.Ignore', 'Ignore'], ['  @Test(enabled = false)', 'enabled = false']],
+    kept: ['  @DisabledOnOs(OS.WINDOWS)', '  @EnabledOnOs(OS.LINUX)', '  @Test(timeout = 5)'] },
+  { file: 'src/commonTest/kotlin/A.kt', others: ['src/main/kotlin/A.kt'],
+    skips: [['  @Ignore', 'Ignore'], ['  @Disabled', 'Disabled'], ['  xtest("a") {', 'xtest('], ['  test("a").config(enabled = false) {', 'enabled = false']],
+    kept: ['  @DisabledOnOs(OS.WINDOWS)'] },
+  { file: 'App.Tests/Helper.cs', others: ['App/A.cs', 'App/Contest/A.cs'],
+    skips: [['  [Fact(Skip = "a")]', 'Skip'], ['  [Test, Ignore("a")]', 'Ignore'], ['  [Ignore]', 'Ignore'], ['  Assert.Ignore("a");', 'Assert.Ignore('], ['  Skip.If(true);', 'Skip.If(']],
+    kept: ['  if (OperatingSystem.IsWindows())\n  {\n    Assert.Ignore("a");', '  Skip.IfNot(RuntimeInformation.IsOSPlatform(OSPlatform.Linux));', '  [Platform("Win")]', '  var a = b.Skip(1);'] },
+  { file: 'tests/ATest.php', others: ['src/A.php'],
+    skips: [["    $this->markTestSkipped('a');", 'markTestSkipped('], ["    $this->markTestIncomplete('a');", 'markTestIncomplete('], ["})->skip('a');", 'skip('], ['})->todo();', 'todo(']],
+    kept: ["    if (PHP_OS_FAMILY === 'Windows') {\n      $this->markTestSkipped('a');", "})->skip(PHP_OS_FAMILY === 'Windows', 'a');", '    $a->skip(2);'] },
+];
+test('watcher merge: weakened tests by language: a deleted or newly skipped test holds the merge, a test for one platform and a source file do not', () => {
+  const change = (path: string, status: string, patch: string) => ({ path, previousPath: null, status, additions: 1, patch });
+  const added = (path: string, text: string) => weakenedTests([change(path, 'modified', `@@ -1,0 +2,3 @@\n+${text.replaceAll('\n', '\n+')}`)]);
+  for (const { file, others, skips, kept } of SKIPS) {
+    assert.deepEqual(weakenedTests([file, ...others].map((path) => change(path, 'removed', '@@ -1 +0,0 @@\n-a'))), [`${file} deleted`]);
+    for (const [text, how] of skips) {
+      assert.deepEqual(added(file, text), [`${file} adds ${how}`], text);
+      assert.deepEqual(others.flatMap((path) => added(path, text)), [], text);
+    }
+    for (const text of kept) assert.deepEqual(added(file, text), [], text);
+  }
+  // The platform's line may stand unchanged above the skip; one the change removes, or one of another hunk, does not count.
+  const go = (patch: string) => weakenedTests([change('a_test.go', 'modified', patch)]);
+  assert.deepEqual(go('@@ -1,2 +1,3 @@\n \tif runtime.GOOS == "windows" {\n+\t\tt.Skip("a")\n \t}'), []);
+  assert.deepEqual(go('@@ -1,3 +1,1 @@\n-\tif runtime.GOOS == "windows" {\n+\tt.Skip("a")'), ['a_test.go adds .Skip(']);
+  assert.deepEqual(go('@@ -1 +1 @@\n \tif runtime.GOOS == "windows" {\n@@ -9,0 +9 @@\n+\tt.Skip("a")'), ['a_test.go adds .Skip(']);
 });
 
 test('watcher merge: at autonomy full a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes cl:needs-human', async () => {
