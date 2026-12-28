@@ -1,5 +1,5 @@
 {
-  "version": "0.69.0",
+  "version": "0.70.0",
   "claudeCode": ">=2.1.354",
   "copilotCli": ">=1.0.119"
 }
