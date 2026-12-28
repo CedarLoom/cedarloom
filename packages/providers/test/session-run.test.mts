@@ -3,13 +3,18 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExtensionProvider } from '@cedarloom/extensions/run';
 import { hosted, loadPictures } from '../src/registry.mts';
 import { command } from '../src/session/run.mts';
+import { codexHome } from '../../shared/test/codex-home.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { AGY_LISTS } from '../../shared/test/fake-claude.mts';
+import { clonedRepo } from '../../shared/test/git-repo.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/run.mts', import.meta.url));
 
@@ -310,4 +315,42 @@ test('pictures of a ticket: each tracker takes a link of its own host alone, and
     ['linear', 'ENG', `https://uploads.linear.app.evil.example/${id}`],
     ['azure', 'org/p/r', `https://dev.azure.com/other/p/_apis/wit/attachments/${id}`],
   ] as const) assert.equal(of(issues).picture(repo, link), null, link);
+});
+
+test('plain provider: a Codex and an Antigravity worker without a result file get one more turn on their session, in their mode and model, and no second one', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'session-nudge-'));
+  stopAfter(t, root);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = clonedRepo(root), bin = join(root, 'bin'), brief = join(root, 'brief.md');
+  mkdirSync(bin);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome() };
+  const run = (...args: string[]) => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'plain', ...args], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const id = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+  // Each fake prints the event of codex-cli 0.174.0 or agy 1.5.25 that names its session, and writes the result file in the second turn of a brief "once".
+  for (const [agent, program, event, second] of [
+    ['codex', 'codex', `{"type":"thread.started","thread_id":"${id}"}`, new RegExp(`^exec --json --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust -m some-model .*resume ${id} Your turn ended without \\.cedarloom/result\\.json\\.`)],
+    ['antigravity', 'agy', `{"event":"init","conversation_id":"${id}"}`, new RegExp(`^--output-format stream-json --dangerously-skip-permissions --model some-model --conversation ${id} -p Your turn ended without \\.cedarloom/result\\.json\\.`)],
+  ] as const) {
+    for (const [text, status] of [['once', 'done'], ['never', 'failed']] as const) {
+      const log = join(root, `${agent}-${text}`);
+      writeFileSync(join(bin, program), `#!/bin/sh
+${AGY_LISTS}
+[ -e '${log}' ] && [ ${text} = once ] && echo '{"summary":"ok"}' > .cedarloom/result.json
+echo "$*" | head -1 >> '${log}'
+echo '${event}'
+`, { mode: 0o755 });
+      writeFileSync(brief, text);
+      const { job } = run('start', '--sandbox', 'none', '--agent', agent, '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'bypassPermissions', '--model', 'some-model');
+      let out = run('status', job);
+      for (let i = 0; i < 100 && out.status === 'running'; i++) { await sleep(100); out = run('status', job); }
+      assert.equal(out.status, status, agent);
+      const runs = readFileSync(log, 'utf8').trim().split('\n');
+      assert.equal(runs.length, 2, agent);
+      assert.match(runs[1] ?? '', second);
+    }
+  }
 });

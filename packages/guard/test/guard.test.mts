@@ -1015,6 +1015,13 @@ test('guard: refuses a worker the retry of a failed ticket or a stopped pull req
   assert.equal(await guard('cedarloom retry --help'), null);
 });
 
+test('guard: refuses a session cedarloom uninstall, which takes the guard out of every agent', async () => {
+  for (const command of ['cedarloom uninstall', 'cedarloom uninstall --purge', 'npx @cedarloom/cli uninstall', "env -u AI_AGENT bash -c 'yes | cedarloom uninstall'", '/usr/local/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs uninstall']) {
+    assert.match(await guard(command) ?? '', /\[guard-switch\]$/, command);
+  }
+  assert.equal(await guard('cedarloom uninstall --help'), null);
+});
+
 test('guard: a script of a cedarloom command is judged as the command', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'guard-plan-'));
   const plan = (label: string) => {

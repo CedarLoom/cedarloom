@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -773,12 +773,15 @@ test('plain provider: an Antigravity start in auto that agy would run in its def
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result event with a denied read and no result file.
+  // agy 1.5's output on an account without --mode auto: the warning on its probe, else its conversation, one result event with a denied read
+  // and no result file. Another turn would write one.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 case "$*" in
   'plugin list --json') echo '[{"name":"cedarloom","enabled":true}]' ;;
   *--print-timeout*) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2 ;;
-  *) echo '{"event":"result","result":{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}}' ;;
+  *--conversation*) echo '{"summary":"read nothing"}' > .cedarloom/result.json ;;
+  *) echo '{"event":"init","conversation_id":"66666666-7777-8888-9999-aaaaaaaaaaaa"}'
+    echo '{"event":"result","result":{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}}' ;;
 esac
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
@@ -1187,6 +1190,23 @@ printf '{"status":"SUCCESS"}\\n'
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', ajob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
   assert.equal(out.status, 'done');
   assert.equal(out.session, null);
+});
+
+test('plain provider: the status of a running Antigravity worker has the time of its last output', async (t) => {
+  const { root, bin, env, repo, brief } = withClaude([]);
+  // As agy does, it prints events while it works only as stream-json.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+${AGY_LISTS}
+case "$*" in *stream-json*) echo '{"event":"init","conversation_id":"66666666-7777-8888-9999-aaaaaaaaaaaa"}' ;; esac
+exec sleep 60
+`, { mode: 0o755 });
+  const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }));
+  const { job } = run('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'bypassPermissions', '--sandbox', 'none');
+  t.after(() => run('stop', job));
+  let out = run('status', job);
+  for (let i = 0; i < 100 && out.lastOutput === null; i++) { await sleep(50); out = run('status', job); }
+  assert.equal(out.status, 'running');
+  assert.equal(out.lastOutput, statSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl')).mtime.toISOString());
 });
 
 test('plain provider: cloneOriginUrl rewrites verified GitHub SSH aliases to HTTPS and leaves mismatched, non-GitHub or custom-SSH origins alone', (t) => {

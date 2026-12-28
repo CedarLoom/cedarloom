@@ -27,13 +27,22 @@ export function codexAgentDrift(plugin: string): { name: string; state: 'missing
 export function codexAgentsCurrent(plugin: string): boolean {
   try { return codexAgentDrift(plugin).length === 0; } catch { return false; }
 }
+// The real path of the agents folder, which setup and update write to; throws where there is none or it lies outside Codex's own.
+function ownFolder(): string {
+  const folder = realpathSync(codexAgentsFolder());
+  if (!folder.startsWith(realpathSync(codexHome()) + sep)) throw new Error(`it is a link out of ${codexHome()}, which is not followed`);
+  return folder;
+}
+// The review agents setup and update put there.
+export function codexAgentFiles(): string[] {
+  try { const folder = ownFolder(); return namesIn(folder).map((name) => join(folder, name)); } catch { return []; }
+}
 // Brings the agents folder to the plugin's files. Other files stay, and a link at a file's name is replaced, not followed.
 export function installCodexAgents(plugin: string) {
   const drift = codexAgentDrift(plugin);
   if (!drift.length) return;
   mkdirSync(codexAgentsFolder(), { recursive: true });
-  const folder = realpathSync(codexAgentsFolder());
-  if (!folder.startsWith(realpathSync(codexHome()) + sep)) throw new Error(`it is a link out of ${codexHome()}, which is not followed`);
+  const folder = ownFolder();
   for (const { name, state } of drift) {
     if (state === 'no longer in the plugin') rmSync(join(folder, name));
     else writeFileAtomic(join(folder, name), readFileSync(join(shippedIn(plugin), name)), { mode: 0o644 });

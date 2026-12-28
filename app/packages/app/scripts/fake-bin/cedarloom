@@ -197,10 +197,13 @@ const kaizenFind = () =>
     : [{ step: 'read' }, { step: 'group', failures: 4 }, { step: 'done', causes: 2, proposals: 1, notes: [] }].map((step) => `${JSON.stringify(step)}\n`).join('');
 // kaizen auto: off, with work that waits.
 const kaizenAuto = () => JSON.stringify({ auto: null, spent: 0, limited: false, waits: { score: 3, causes: 2 } });
-// ext run cswap <action> --json and ext view cswap <view> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
-// stored, whatever the value.
+// ext run cswap <action> --commit <commit> ... --json and ext view cswap <view> --json: the recorded output of the sample extension;
+// ext set cswap <setting> <value>: stored, whatever the value.
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
-const isExtRun = args[0] === 'ext' && (args[1] === 'run' || args[1] === 'view') && args[2] === 'cswap' && args[4] === '--json';
+const isExtRun =
+  args[0] === 'ext' && args[2] === 'cswap' && args.at(-1) === '--json' && (args[1] === 'run' ? args[4] === '--commit' : args[1] === 'view' && args.length === 5);
+// ext grant cswap <action> --commit <commit>: granted, whatever the action.
+const isExtGrant = args[0] === 'ext' && args[1] === 'grant' && args[2] === 'cswap' && args[4] === '--commit' && args.length === 6;
 const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
 // ext add <id> --json and ext add <url> --id <id> --json: added at a fixed commit.
 const isExtAdd =
@@ -271,12 +274,17 @@ const answer =
   (isTriggerCheck ? triggerCheck : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
+  (isExtGrant ? () => `${args[2]}: ${args[3]} granted\n` : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
   (isExtAdd ? () => JSON.stringify({ id: args[4] ?? args[2], commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b' }) : undefined) ??
   (isExtReview ? () => `${args[2]} 0.2.0\nCommit: ${args[4]}\nContributions: none\nCharacters a reader does not see: none\n` : undefined) ??
   (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
   (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
   (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  // sign-in <agent> --confirm --json: signed in, whatever the agent, without a link or a question.
+  (args[0] === 'sign-in' && args.length === 4 && args[2] === '--confirm' && args[3] === '--json'
+    ? () => `${JSON.stringify({ output: { done: `${args[1]} is signed in.` } })}\n`
+    : undefined) ??
   // guard list for a repository or an owner: the recorded rules, whichever it is.
   (args[0] === 'guard' && args[1] === 'list' && args[2] === '--json' && (args[3] === '--repo' || args[3] === '--owner') ? () => recorded('guard-list.json') : undefined) ??
   // guard test --json -, with the command on stdin, or --path <path>: the recorded answer, whatever the text.
@@ -351,7 +359,7 @@ const answer =
   (args[0] === 'kaizen' && args[1] === 'improve' && args[2] === 'find' ? kaizenFind : undefined) ??
   (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args[0] === 'attention' && args.length >= 4 && args.at(-1) === '--json' ? answers.attention : undefined) ??
-  (args.length === 2 || ['ready', 'hold', 'release'].includes(args[0]) || args[0] === 'cap' || args[0] === 'retry' || args[0] === 'mode' ? answers[args[0]] : undefined) ??
+  (args.length === 2 || ['ready', 'hold', 'release', 'cap', 'retry', 'mode', 'tell'].includes(args[0]) ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) notRecorded('cedarloom', args, 2);
