@@ -269,6 +269,9 @@ test.describe('in UTC', () => {
     await page.getByRole('button', { name: 'Free now' }).press('Enter');
     await expect(column).toContainText('Could start next');
     await accessibleInBoth(page);
+    // Left open, the pane would step back in the history as the window widens, which aborts the next page load.
+    await column.getByRole('button', { name: 'Close' }).press('Enter');
+    await expect(column).toHaveCount(0);
     // While every project only watches, no ticket starts now.
     await freeView(page, 'watch');
     const ready = column.getByRole('listitem').filter({ hasText: 'Ready ticket' });
