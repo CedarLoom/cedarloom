@@ -20,9 +20,9 @@ const identical = (a: string, b: string) => {
 };
 
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
-// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set and setup
+// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
-// planned: for setup, the user config's bytes its plan was made from, null for none.
+// planned: for setup and config import, the user config's bytes the plan was made from, null for none.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
   const scope = !Array.isArray(c) && c.name === 'config set' ? c.scope : 'user';
@@ -63,8 +63,8 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
     if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
     if (code !== 'ENOENT') throw e;
   }
-  // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
-  if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
+  // Another write since the plan may have set what it plans, which the plan did not show: a new one decides.
+  if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run the command again`);
   let doc: unknown;
   // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
   try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
@@ -85,7 +85,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   // the clone holds there is replaced, not followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
-  // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  // config set, config import and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;

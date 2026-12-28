@@ -1292,6 +1292,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set flow '{"triggers":{}}'`,
     `cedarloom config set reviewBots.logins '["x"]'`,
     'cedarloom cap o/r#1 unlimited',
+    'cedarloom config import part.json',
   ]) assert.match(await guard(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of [
     'cedarloom config set models.light standard',
@@ -1305,6 +1306,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
     `cedarloom config set --scope project ownerPaths.ciPaths.block '["deploy"]'`,
     'cedarloom config show --json',
+    'cedarloom config export models.light',
     'cedarloom merge off o/r',
     'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
@@ -1451,7 +1453,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of [release, run, edit, 'glab ci run', 'az pipelines run --name ci']) assert.equal(await never(command), null, command);
   // Owner labels and owner settings stay the owner's at full too.
   assert.match(await never('gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
-  for (const command of ['cedarloom config set autonomy.level none', `cedarloom config set autonomy.actions.release '"allow"'`, `cedarloom config set autonomy.levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
+  for (const command of ['cedarloom config set autonomy.level none', `cedarloom config set autonomy.actions.release '"allow"'`, `cedarloom config set autonomy.levels '{}'`, 'cedarloom config import part.json']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of ['cedarloom triggers disable pull-requests', 'cedarloom triggers disable --json pull-requests', 'cedarloom triggers $VERB pull-requests', 'cedarloom triggers enable pull-requests --scope=local', 'cedarloom triggers remove pull-requests --scope owner']) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of ['cedarloom triggers enable nightly', 'cedarloom triggers disable pull-requests --scope project']) assert.equal(await never(command), null, command);
   // A tag or a pipeline run passed by its level hides no other action of the same text.
