@@ -1,12 +1,13 @@
 // The command text of a shell call, behind the shell's options. The commands are judged, never run.
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { decideHook } from './guard-helper.mts';
 
-const folder = mkdtempSync(join(tmpdir(), 'guard-shell-text-'));
+// Resolved, as a refusal names the path behind links and a Mac's temporary folder is behind one.
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'guard-shell-text-')));
 const guard = (command: string) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { XDG_CONFIG_HOME: folder, XDG_STATE_HOME: folder } });
 
 // What stands before the text: option forms that bash, dash, ksh or zsh takes.
