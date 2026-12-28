@@ -512,11 +512,11 @@
     {
       "id": "guard-settings",
       "provider": "cedarloom",
-      "description": "a change of the owner's settings (cedarloom config set of guard, features.guard or a key above one, which change the guard itself)",
+      "description": "a change of the owner's settings (cedarloom config set of guard, features.guard or a key above one, or cedarloom config import, which change the guard itself)",
       "kind": "pattern",
       "match": [
         {
-          "check": "cedarloom config set of guard, features.guard or a key above one outside the project scope, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one"
+          "check": "cedarloom config set of guard, features.guard or a key above one outside the project scope, cedarloom config import, and a call whose key, scope or command the shell, xargs, find -exec or parallel fills in, which may name one"
         }
       ],
       "action": "refuse",

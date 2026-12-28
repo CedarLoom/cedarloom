@@ -1,10 +1,17 @@
 // The rules a repository's host lacks, offered to the user one at a time: each with the exact request, which is sent only after a yes to it.
+import { createInterface } from 'node:readline/promises';
 import { escaped } from '@cedarloom/shared/child';
 import type { Offer } from './doctor/branch-rules.mts';
 
 type Change = NonNullable<Offer['change']>;
 export type Terminal = { say(text: string): void; ask(question: string): Promise<string>; send(change: Change): Promise<unknown> };
 export const isYes = (answer: string) => /^y(es)?$/i.test(answer.trim());
+// What the user answers in the terminal, and whether it is yes.
+export async function answered(question: string): Promise<string> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try { return (await terminal.question(question)).trim(); } finally { terminal.close(); }
+}
+export const asked = async (question: string) => isYes(await answered(question));
 
 // Which check to require: the number the user gives; none for any other answer.
 async function chosen(offers: Offer[], { say, ask }: Terminal): Promise<Offer | undefined> {
