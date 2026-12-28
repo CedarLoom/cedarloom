@@ -31,12 +31,13 @@ export const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 export const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
-// Whether output holds an Antigravity result object with a denied file read: its mode let the worker read no file, as agy's default
+// Whether output holds an Antigravity result event with a denied file read: its mode let the worker read no file, as agy's default
 // mode does in a headless run.
 const deniedReads = (output: string) => output.split('\n').some((line) => {
-  let v: { denied_actions?: unknown } | null;
-  try { v = JSON.parse(line) as { denied_actions?: unknown } | null; } catch { return false; }
-  return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
+  let v: { event?: unknown; result?: { denied_actions?: unknown } | null } | null;
+  try { v = JSON.parse(line) as typeof v; } catch { return false; }
+  const denied = v?.event === 'result' ? v.result?.denied_actions : undefined;
+  return Array.isArray(denied) && denied.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
 });
 
 // The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
@@ -96,13 +97,12 @@ function endSandbox(id: string, job: Job) {
   srt.end?.(dir);
 }
 
-// When the running worker's agent last put anything out: the last write of output.jsonl for an agent that streams it, else of its
-// transcripts, as output.jsonl stays empty until the run of an agent that prints once at its end; null for neither.
+// When the running worker's agent last put anything out: the last write of output.jsonl or, where later, of its transcripts, which a
+// subagent writes too; null for neither.
 function lastOutputOf(id: string, job: Job): string | null {
   if ('script' in job) return null;
-  if (!agent(job.agent).streams) return transcriptTime(job.agent, job.worktree);
   const output = statSync(join(jobsDir(), id, 'output.jsonl'), { throwIfNoEntry: false });
-  return output?.size ? output.mtime.toISOString() : null;
+  return [transcriptTime(job.agent, job.worktree), output?.size ? output.mtime.toISOString() : null].filter((at) => at !== null).sort().at(-1) ?? null;
 }
 
 // A worker job's status names its session link, its sandbox and the repository it started from. A dry run ends nothing the worker left.

@@ -30,17 +30,9 @@ codex plugin add cedarloom@cedarloom
 codex plugin add cedarloom-skills@cedarloom
 ```
 
-**Codex needs two more steps.** First, type `/hooks` in Codex and trust the hooks of CedarLoom. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
+**Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
 
-Then copy the review agents, which Codex does not take from a plugin. Run this in a folder outside your projects:
-
-```sh
-git clone --depth 1 --branch stable https://github.com/CedarLoom/cedarloom.git cedarloom-stable
-mkdir -p ~/.codex/agents
-cp cedarloom-stable/plugins/codex/codex/agents/*.toml ~/.codex/agents/
-```
-
-You can delete the folder `cedarloom-stable` afterwards. Repeat both steps after each update of the plugin.
+Codex does not take the review agents from a plugin. The `cedarloom` command (`npm install --global @cedarloom/cli`) puts them in Codex's own folder with `cedarloom setup` and each `cedarloom update`.
 
 ### Antigravity
 
@@ -116,7 +108,7 @@ Plan mode, called the plan agent in OpenCode, is where an agent shows you a plan
 
 | Agent | What is different |
 |---|---|
-| Codex | Away mode is only an instruction: nothing stops a question if Codex asks one. The hooks and the review agents need the extra steps above. |
+| Codex | Away mode is only an instruction: nothing stops a question if Codex asks one. The hooks need your trust, and the review agents the `cedarloom` command, as above. |
 | Antigravity | Away mode refuses questions, but not plan mode. |
 | OpenCode | Away mode refuses questions, but not the plan agent. After each update of the plugin folder, run its `install.mjs` again. |
 | Copilot CLI | Experimental: built from GitHub's documentation and not tried in a live session. Away mode refuses questions, but not plan mode. |

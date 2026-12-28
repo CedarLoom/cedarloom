@@ -24,6 +24,7 @@ import { issuesOfPull, mergeGrade, mergeRisk } from './grade.mts';
 import { mergeHold } from './hold.mts';
 import { baseLinks, baseTipOf, fetchBranches, holdsTip, isOwnerKind, landedFiles, manifestHolds, merge, mergeBase, mergedPast, MovedUnder, NextPoll, ownerListsOf } from './land.mts';
 import { type Hold, holdLine, MERGE_HELD, mergeHolds, verifiedTree } from './merge-before.mts';
+import { misfits } from './rows.mts';
 import { refusedRules } from './rule-check.mts';
 
 // Merges the pull request, or puts it in its base's merge queue, once its base holds still and nothing holds it.
@@ -79,15 +80,20 @@ function updateHead(a: PullAct, tip: string): string {
 const STALE_HOLD = 60 * 60_000;
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
-// The most held rows a comment, a gate and a log line name, and the most characters of each, which fit a gate's summary.
+// The most held rows a comment, a gate and a log line name, the most characters of them all, which fit a gate's summary, and of each.
 const ROWS_SHOWN = 10;
+const ROWS_LENGTH = 1620;
 const ROW_SHOWN = 140;
 const GRADE_SHOWN = 250;
 const ROWS_ASKED = 'Done when rows not met or not checked: ';
-// The Done when rows of body that hold the merge, as they are named to the owner, each in quotes, a cut one with the hash of its whole
-// text, so an approval of one covers no other; none where every row is met.
-const rowsOf = (body: string): string[] => [...new Set(heldRows(body).map((row) => row.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replaceAll('"', "'").trim()))]
-  .map((row) => `"${row.length > ROW_SHOWN ? `${row.slice(0, ROW_SHOWN)}... [${createHash('sha256').update(row).digest('hex').slice(0, 12)}]` : row}"`);
+// A text of a row as it is named to the owner, a cut one with the hash of its whole text, so an approval of one covers no other.
+const shownRow = (text: string) => {
+  const row = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').replaceAll('"', "'").trim();
+  return row.length > ROW_SHOWN ? `${row.slice(0, ROW_SHOWN)}... [${createHash('sha256').update(row).digest('hex').slice(0, 12)}]` : row;
+};
+// The Done when rows that hold the merge, each in quotes: those body says are not met or not checked, and what does not fit (rows.mts
+// misfits), with its reason in brackets; none where every row is met and fits.
+const rowsOf = (body: string, unfit: ReturnType<typeof misfits>): string[] => [...new Set([...heldRows(body).map((row) => `"${shownRow(row)}"`), ...unfit.map(({ row, why }) => `"${shownRow(row)}" (${shownRow(why)})`)])];
 // What a merge would land, judged by its paths, its grade, the Done when rows of its text and the merge.before steps: the owner's, a wait, or the merge.
 function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const { r: { repo, poll, cfg, names, base, clone, repoBot, appUnread, redFixes }, pr, at, flowRuns, labelledCritical, riskOf, holder, approved, release, all, fence } = a;
@@ -131,10 +137,12 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const kaizen = [...issues.keys()].filter((ref) => filed.has(ref));
   const graded: Graded | null = kaizen.length ? { grade: 'high', reasons: [`${kaizen.join(', ')} is a filed kaizen proposal`, ...(own?.reasons ?? [])], lines: own?.lines ?? [] } : own;
   const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
+  const unfit = misfits(repo, pr, body, flowRuns);
   fence();
-  // The rows its text says are not met or not checked hold it at every level, whoever opened it, until they are met or accepted.
-  const high = graded?.grade === 'high', rows = rowsOf(body), firstRows = rows.slice(0, ROWS_SHOWN);
-  const unmet = rows.length ? `${ROWS_ASKED}${firstRows.join(', ')}${rows.length > ROWS_SHOWN ? ` and ${rows.length - ROWS_SHOWN} more` : ''}` : '';
+  // The rows its text says are not met or not checked hold it at every level, whoever opened it, and so do those of the watcher's own that
+  // do not fit, until they are met or accepted.
+  const high = graded?.grade === 'high', rows = rowsOf(body, unfit), firstRows = rows.filter((_, i) => i < ROWS_SHOWN && rows.slice(0, i + 1).join(', ').length <= ROWS_LENGTH);
+  const unmet = rows.length ? `${ROWS_ASKED}${firstRows.join(', ')}${rows.length > firstRows.length ? ` and ${rows.length - firstRows.length} more` : ''}` : '';
   // An approval of the owner gate of this head covers what that gate names alone: the high grade, which it names first, and its rows,
   // so not a grade that rose or a row written since.
   const risk = own && !kaizen.length ? mergeRisk(poll, repo, pr, own, flowRuns, riskOf) : 'critical', rowAsks = own !== null && answerAt(cfg.answers, 'merge', risk) === 'ask';
@@ -157,7 +165,7 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const asks = asked || summary, waitsAt = gate && !ok && (!high || namesHigh(asks)) && (!asksMerge || namesMerge(asks)) && namesRows(asks) ? pr.headRefOid : undefined;
   if (owed && !lastPost(all, poll.self ?? '', `${ROWS_HELD} ${pr.headRefOid}:`)) {
     const open = !asksCritical && hold.owner === null && !asksHigh;
-    const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length <= ROWS_SHOWN && (asked === '' || coversRows) ? at : null));
+    const say = () => comment(repo, pr.number, rowsComment(pr.headRefOid, firstRows, rows.length - firstRows.length, open ? null : names.needsHuman, gate && hold.owner === null && rows.length === firstRows.length && (asked === '' || coversRows) ? at : null));
     if (open) defaulted({ repo, n: pr.number, kind: 'left open', action: 'merge', reason: unmet }, say, cfg.answers); else say();
     fence();
   }

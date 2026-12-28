@@ -8,6 +8,7 @@ import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Job, Memory } from '../src/common.mts';
+import { weakenedTests } from '../src/merge/hold.mts';
 import { memory as fresh } from './poll-memory.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
@@ -106,6 +107,9 @@ writeFileSync(standingFile, 'CLEAN\n');
 // Once it exists, #10's standing to main's merge queue as the watcher's --jq filter prints it: whether main requires one, whether #10 is in
 // it, and its last removal.
 const queueFile = join(root, 'queue-10');
+// The files of a pull request's head as the watcher's --jq filter prints them, whose one blob is a test file, and the head's checks.
+const HEAD_TREE = '{"truncated":false,"blobs":[["app/test/page.test.mts","b2"]]}';
+const HEAD_CHECKS = ['checks:SUCCESS', 'site:SKIPPED'].map((c) => c.split(':')).map(([name, conclusion]) => JSON.stringify({ name, status: 'COMPLETED', conclusion, checkSuite: null }));
 // The labels of #10 as a read of it gives them, its list's until the label is taken off.
 const labelsFile = join(root, 'labels.json');
 writeFileSync(labelsFile, '[]');
@@ -170,13 +174,15 @@ case "$*" in
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
+  "api repos/o/a/git/trees/"*) printf '%s\\n' '${HEAD_TREE}' ;;
+  "api repos/o/a/git/blobs/b2 --jq .content") printf '%s\\n' '${Buffer.from("test('page: the owner\\'s page loads', () => {});\n").toString('base64')}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
   "pr view 20 -R o/a --json number,"*) printf '%s\\n' '{"number":20,"state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/20-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; read -r standing < '${standingFile}'; [ "$standing" = CLEAN ] && decision= || decision=REVIEW_REQUIRED; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"'"$standing"'","reviewDecision":"'"$decision"'","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
-  *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
+  *"-f name=a -f oid="*) printf '%s\\n' ${HEAD_CHECKS.map((c) => `'${c}'`).join(' ')} ;;
   "api repos/o/a/actions/runs/31 "*) echo o/a ;;
   "api repos/o/a/compare/${MAIN}..."*"?per_page=1 --jq .status") echo ahead ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
@@ -559,6 +565,54 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
+// Each language: a test file, source files that are none, added lines that skip a test with what the reason names, and lines that hold nothing.
+const SKIPS: { file: string; others: string[]; skips: [string, string][]; kept: string[] }[] = [
+  { file: 'src/a.test.ts', others: ['src/a.ts'],
+    skips: [["xit('a', () => {});", 'xit('], ["xtest('a', () => {});", 'xtest('], ["test.todo('a');", 'test.todo('], ["test.only('a', () => {});", '.only('], ["test.skip(process.platform === 'win32' || true, 'a');", '.skip('], ["// if (process.platform === 'win32') {\n  t.skip('a');", '.skip('], ["test.skip(process.platform !== 'windows', 'a');", '.skip(']],
+    kept: ["test.skip(process.platform === 'win32', 'a');", "if (process.platform !== 'linux') {\n  t.skip('a');", 'process.exit(1);'] },
+  { file: 'pkg/test_a.py', others: ['pkg/a.py', 'pkg/latest_a.py'],
+    skips: [['@pytest.mark.skip(reason="a")', 'mark.skip'], ['@pytest.mark.skipif(sys.version_info < (3, 12), reason="a")', 'mark.skipif'], ['    pytest.skip("a")', 'pytest.skip('], ['@unittest.skip("a")', 'unittest.skip'], ['        self.skipTest("a")', 'skipTest('], ['    raise unittest.SkipTest("a")', 'SkipTest'], ['@pytest.mark.skipif(sys.platform == "win32" or True, reason="a")', 'mark.skipif'], ['@pytest.mark.skipif(sys.platform != "windows", reason="a")', 'mark.skipif']],
+    kept: ['@pytest.mark.skipif(sys.platform == "win32", reason="a")', "@pytest.mark.skipif(not sys.platform.startswith('linux'), reason='a')", '@unittest.skipUnless(os.name == "nt", "a")', '    if platform.system() == "Darwin":\n        pytest.skip("a")'] },
+  { file: 'pkg/a_test.go', others: ['pkg/a.go', 'test/a.go'],
+    skips: [['\tt.Skip("a")', '.Skip('], ['\tt.Skipf("a %d", 1)', '.Skipf('], ['\tb.SkipNow()', '.SkipNow('], ['\tif testing.Short() {\n\t\tt.Skip("a")', '.Skip('], ['\tif runtime.GOOS == "windows" {\n\t}\n\tt.Skip("a")', '.Skip('], ['\tt.Skip("not on windows")', '.Skip(']],
+    kept: ['\tif runtime.GOOS == "windows" {\n\t\tt.Skip("a")', '\tif runtime.GOOS != "linux" {\n\t\tt.SkipNow()'] },
+  { file: 'tests/a.rs', others: ['src/a.rs', 'src/latest.rs'],
+    skips: [['#[ignore]', '#[ignore'], ['#[ignore = "a"]', '#[ignore'], ['#[cfg_attr(all(), ignore)]', 'ignore']],
+    kept: ['#[cfg_attr(windows, ignore)]', '#[cfg_attr(not(target_os = "linux"), ignore = "a")]', '#[cfg(unix)]'] },
+  { file: 'spec/a_spec.rb', others: ['lib/a.rb', 'lib/latest.rb'],
+    skips: [['  skip "a"', 'skip'], ['  pending', 'pending'], ['  xit "a" do', 'xit'], ['  it "a", skip: "b" do', 'skip:'], ['  it "a", :skip do', ':skip'], ['  before { skip "a" }', 'skip'], ['  skip "a" # if Gem.win_platform?', 'skip']],
+    kept: ['  skip "a" if Gem.win_platform?', '  if RUBY_PLATFORM =~ /mswin|mingw/\n    skip "a"', '  it "a", skip: false do', '  skip = 1'] },
+  { file: 'src/test/java/ATest.java', others: ['src/main/java/A.java', 'src/main/java/Latest.java'],
+    skips: [['  @Disabled("a")', 'Disabled'], ['  @Ignore', 'Ignore'], ['  @org.junit.Ignore', 'Ignore'], ['  @Test(enabled = false)', 'enabled = false']],
+    kept: ['  @DisabledOnOs(OS.WINDOWS)', '  @EnabledOnOs(OS.LINUX)', '  @Test(timeout = 5)'] },
+  { file: 'src/commonTest/kotlin/A.kt', others: ['src/main/kotlin/A.kt'],
+    skips: [['  @Ignore', 'Ignore'], ['  @Disabled', 'Disabled'], ['  xtest("a") {', 'xtest('], ['  test("a").config(enabled = false) {', 'enabled = false']],
+    kept: ['  @DisabledOnOs(OS.WINDOWS)'] },
+  { file: 'App.Tests/Helper.cs', others: ['App/A.cs', 'App/Contest/A.cs'],
+    skips: [['  [Fact(Skip = "a")]', 'Skip'], ['  [Test, Ignore("a")]', 'Ignore'], ['  [Ignore]', 'Ignore'], ['  Assert.Ignore("a");', 'Assert.Ignore('], ['  Skip.If(true);', 'Skip.If(']],
+    kept: ['  if (OperatingSystem.IsWindows())\n  {\n    Assert.Ignore("a");', '  Skip.IfNot(RuntimeInformation.IsOSPlatform(OSPlatform.Linux));', '  [Platform("Win")]', '  var a = b.Skip(1);'] },
+  { file: 'tests/ATest.php', others: ['src/A.php'],
+    skips: [["    $this->markTestSkipped('a');", 'markTestSkipped('], ["    $this->markTestIncomplete('a');", 'markTestIncomplete('], ["})->skip('a');", 'skip('], ['})->todo();', 'todo(']],
+    kept: ["    if (PHP_OS_FAMILY === 'Windows') {\n      $this->markTestSkipped('a');", "})->skip(PHP_OS_FAMILY === 'Windows', 'a');", '    $a->skip(2);'] },
+];
+test('watcher merge: weakened tests by language: a deleted or newly skipped test holds the merge, a test for one platform and a source file do not', () => {
+  const change = (path: string, status: string, patch: string) => ({ path, previousPath: null, status, additions: 1, patch });
+  const added = (path: string, text: string) => weakenedTests([change(path, 'modified', `@@ -1,0 +2,3 @@\n+${text.replaceAll('\n', '\n+')}`)]);
+  for (const { file, others, skips, kept } of SKIPS) {
+    assert.deepEqual(weakenedTests([file, ...others].map((path) => change(path, 'removed', '@@ -1 +0,0 @@\n-a'))), [`${file} deleted`]);
+    for (const [text, how] of skips) {
+      assert.deepEqual(added(file, text), [`${file} adds ${how}`], text);
+      assert.deepEqual(others.flatMap((path) => added(path, text)), [], text);
+    }
+    for (const text of kept) assert.deepEqual(added(file, text), [], text);
+  }
+  // The platform's line may stand unchanged above the skip; one the change removes, or one of another hunk, does not count.
+  const go = (patch: string) => weakenedTests([change('a_test.go', 'modified', patch)]);
+  assert.deepEqual(go('@@ -1,2 +1,3 @@\n \tif runtime.GOOS == "windows" {\n+\t\tt.Skip("a")\n \t}'), []);
+  assert.deepEqual(go('@@ -1,3 +1,1 @@\n-\tif runtime.GOOS == "windows" {\n+\tt.Skip("a")'), ['a_test.go adds .Skip(']);
+  assert.deepEqual(go('@@ -1 +1 @@\n \tif runtime.GOOS == "windows" {\n@@ -9,0 +9 @@\n+\tt.Skip("a")'), ['a_test.go adds .Skip(']);
+});
+
 test('watcher merge: at autonomy full a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes cl:needs-human', async () => {
   const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const held = await gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
@@ -931,6 +985,50 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
   } finally {
     writeFileSync(jobsFile, before);
     for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
+  }
+});
+
+// A row that is left out or names a proof that does not exist merges work nobody did, and nothing else would tell.
+test('watcher merge: rows held against the ticket: a missing row, a skipped check, a missing file and a missing test each hold a flow run\'s pull request until the owner accepts them; a complete list merges, and so does the same text on one no run built', async () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8'), runId = 'flow-fit-10';
+  const PAGE = '- The page loads: met, CI runs "page: the owner\'s page loads" in test/page.test.mts.\n', LOGO = '- The logo is now dark: met, the CI job `checks` passes.\n';
+  const body = (...rows: string[]) => ({ files: A_TXT, grade: { body: `**Done when:**\n${rows.join('')}\n${risk(...LOW)}` } });
+  const merged = `o/a#10: merged ${head}`, asked = 'Done when rows not met or not checked: ';
+  const skipped = body(PAGE, LOGO.replace('checks', 'site')), unfit = `${asked}"The logo is now dark: met, the CI job \`site\` passes." (the check site is skipped on this head, not passed)`;
+  const person = await gate([10], skipped);
+  assert.ok(person.lines.includes(merged), person.lines.join('\n'));
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+  recordStart(runId);
+  const ticket = join(mkdtempSync(join(tmpdir(), 'ticket-')), 'issue.md');
+  writeFileSync(ticket, '**Done when:**\n\n- [ ] The page loads. Check: `node --test test/page.test.mts`\n- [ ] The logo is dark. Check: `pnpm test`\n');
+  recordArtifact(runId, { sourcePath: ticket, name: 'issue.md', kind: 'issue-body' });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  judged(runId, head);
+  try {
+    const held: [Gate, string][] = [
+      [skipped, unfit],
+      [body(PAGE), `${asked}"The logo is dark." (an item of the ticket without a row)`],
+      [body(PAGE.replace('in test/page', 'in test/gone'), LOGO), `${asked}"The page loads: met, CI runs 'page: the owner's page loads' in test/gone.test.mts." (no file test/gone.test.mts on this head)`],
+      [body(PAGE.replace('page loads"', 'page prints"'), LOGO), `${asked}"The page loads: met, CI runs 'page: the owner's page prints' in test/page.test.mts." (no test page: the owner's page prints in test/page.test.mts)`],
+    ];
+    for (const [text, why] of held) {
+      const { lines, gh } = await gate([10], { ...text, built: false });
+      assert.ok(lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${why}`), lines.join('\n'));
+      assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+      if (text !== skipped) continue;
+      // The approval covers the row its gate names, and none of the texts below.
+      writeFileSync(headFile, `${head}\n`);
+      gateCommand(['approve', 'o/a#10']);
+      const accepted = await gate([10], { ...text, built: false });
+      assert.ok(accepted.lines.includes(`${merged}; the owner accepted ${unfit}`), accepted.lines.join('\n'));
+    }
+    const complete = await gate([10], { ...body(PAGE, LOGO), built: false });
+    assert.ok(complete.lines.includes(merged), complete.lines.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 

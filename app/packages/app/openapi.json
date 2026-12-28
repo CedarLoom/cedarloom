@@ -3913,14 +3913,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ]
                               }
                             },
@@ -11883,7 +11887,9 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "kind": { "type": "string", "enum": ["action", "task", "choice"] },
-                "actor": { "type": "string", "enum": ["cli", "app", "watcher"] },
+                "actor": { "type": "string", "enum": ["cli", "app", "agent", "watcher"] },
+                "agent": { "type": ["string", "null"] },
+                "session": { "type": ["string", "null"] },
                 "repo": { "type": ["string", "null"] },
                 "command": { "type": "string" },
                 "target": { "type": "string" },
@@ -11906,7 +11912,19 @@
                   ]
                 }
               },
-              "required": ["at", "kind", "actor", "repo", "command", "target", "outcome", "reason", "config"]
+              "required": [
+                "at",
+                "kind",
+                "actor",
+                "agent",
+                "session",
+                "repo",
+                "command",
+                "target",
+                "outcome",
+                "reason",
+                "config"
+              ]
             }
           }
         },
@@ -16068,14 +16086,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ],
                                 "additionalProperties": false
                               }
@@ -24368,7 +24390,9 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "kind": { "type": "string", "enum": ["action", "task", "choice"] },
-                "actor": { "type": "string", "enum": ["cli", "app", "watcher"] },
+                "actor": { "type": "string", "enum": ["cli", "app", "agent", "watcher"] },
+                "agent": { "type": ["string", "null"] },
+                "session": { "type": ["string", "null"] },
                 "repo": { "type": ["string", "null"] },
                 "command": { "type": "string" },
                 "target": { "type": "string" },
@@ -24392,7 +24416,19 @@
                   ]
                 }
               },
-              "required": ["at", "kind", "actor", "repo", "command", "target", "outcome", "reason", "config"],
+              "required": [
+                "at",
+                "kind",
+                "actor",
+                "agent",
+                "session",
+                "repo",
+                "command",
+                "target",
+                "outcome",
+                "reason",
+                "config"
+              ],
               "additionalProperties": false
             }
           }
@@ -28475,7 +28511,7 @@
                   },
                   "required": ["event", "data"],
                   "additionalProperties": false,
-                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
+                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\",\"streams\"}` as new redacted lines arrive from `cedarloom run log --json`, or once with `streams` false for a step whose worker keeps no output, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
             }

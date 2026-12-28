@@ -1,4 +1,4 @@
-import { RunShow, TaskRecords } from '@cedarloom/core';
+import { CostedTasks, RunShow, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -91,6 +91,37 @@ const longOverview = {
   held,
   ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
 };
+
+// The page of a merged task with a follow-up, whose second worker cost `followUp`.
+const costView = async (page: Page, followUp: number | null) => {
+  const [, merged] = CostedTasks.parse(tasks);
+  if (merged === undefined) throw new Error('the fixture holds no second task');
+  const jobs = merged.jobs.map((job, index) =>
+    index === 0 ? job : { ...job, tokens: job.tokens?.map((row) => ({ ...row, cost_usd: followUp })) ?? null },
+  );
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [{ ...merged, jobs }] }] },
+    `/tasks/${encodeURIComponent(`${merged.repo} ${String(merged.issue)} ${String(merged.pr)} ${merged.start}`)}`,
+  );
+  return page.getByRole('main');
+};
+
+for (const [name, followUp, total, job] of [
+  ['known prices', 0.5, '$1.00', '$0.50'],
+  ['an unknown price', null, '$0.50 and an unknown part', 'unknown'],
+] as const) {
+  test(`a task page shows the cost of the task, its jobs and steps with ${name}`, async ({ page }) => {
+    const main = await costView(page, followUp);
+    await main.getByRole('tab', { name: 'Scores' }).click();
+    await expect(main.getByText(`Cost (estimate): ${total}.`)).toBeVisible();
+    await main.getByRole('tab', { name: 'Metadata' }).click();
+    const tables = main.getByRole('tabpanel').getByRole('table');
+    const [jobs, steps] = [tables.first(), tables.last()];
+    await expect(jobs.locator('tbody tr td:last-child')).toHaveText(['$0.50', job]);
+    await expect(steps.locator('tbody tr td:last-child')).toHaveText(['$0.50', job]);
+  });
+}
 
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
@@ -327,10 +358,8 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('row', { name: /^Waiting for you/ })).toContainText('16%');
   await expect(panel.getByRole('row', { name: /^Follow-up and conflict fixes/ })).toContainText('1M');
   await panel.getByRole('tab', { name: 'Metadata' }).click();
-  await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
-    'buildcodexgpt-6–none2.9M',
-    'follow-upcodexgpt-6–none1M',
-  ]);
+  const jobRows = panel.getByRole('tabpanel').getByRole('table').first().locator('tbody tr');
+  await expect(jobRows).toHaveText(['buildcodexgpt-6–none2.9M$0.50', 'follow-upcodexgpt-6–none1M$0.50']);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
@@ -654,6 +683,26 @@ test('a failed task says why in words, with its last output', async ({ page }) =
   await expect(panel).toContainText('It did not work: ended failed without a pull request');
   await expect(panel.getByRole('log')).toContainText('the tests failed');
   await accessibleInBoth(page);
+});
+
+test("a running task shows its agent's lines, or that the agent sends none", async ({ page }) => {
+  const run = { runId: 'run-12', repo: 'acme/app', tracker: null, issue: 12, pr: null, step: 'build', gates: {} };
+  const answer = async (chunk: { text: string; next: number; streams: boolean }) => {
+    const data = JSON.stringify({ step: 'build', ...chunk });
+    await page.route('**/api/live/runs/run-12/log', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${data}\n\n` }),
+    );
+  };
+  const panel = await runningView(page, { 'GET /api/journal': () => [200, { runs: [run], findings: [] }] }, '/tasks');
+  // After the answers of the view, so this route is asked first.
+  await answer({ text: 'I read the brief.\nBash: pnpm test\n', next: 90, streams: true });
+  await panel.getByRole('button', { name: 'Name the files after their title' }).press('Enter');
+  const log = panel.getByRole('log', { name: 'Live output of step build' });
+  await expect(log.locator('.live-log-line')).toHaveText(['I read the brief.', 'Bash: pnpm test']);
+  await accessibleInBoth(page);
+  await answer({ text: '', next: 0, streams: false });
+  await page.reload();
+  await expect(log).toHaveText('This agent runs in a window of its own, which sends no output here.');
 });
 
 test('the token limit and Stop stand beside the list, and Escape of the limit keeps the task open', async ({

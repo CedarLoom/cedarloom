@@ -3,7 +3,8 @@
 import type { Selected } from '@cedarloom/config/flow-select';
 import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import type { CiRun } from '@cedarloom/contracts/tracker';
+import { checkKey, redChecks } from '@cedarloom/config/merge';
+import type { Check, CiRun } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { runs } from '@cedarloom/hosts/registry';
 import { budget } from '@cedarloom/providers/registry';
@@ -21,7 +22,7 @@ import { pickAt, pickFlow } from '../runs/plan.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { admitted, queue, scopeHeld } from '../starts.mts';
 import { limited, refusal } from '../starts/lost-runner.mts';
-import { failedStep, infraReruns, NOT_PASSED, stepLog, type StepLog, type WorkflowRun } from '../starts/failed-runs.mts';
+import { checkText, type CheckText, failedStep, infraReruns, NOT_PASSED, stepLog, type StepLog, type WorkflowRun } from '../starts/failed-runs.mts';
 import { adoptRed, type DefaultHead, isRed, redTask } from '../watch.mts';
 
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
@@ -69,6 +70,13 @@ function counted(repo: string, oid: string, runs: CiRun[]): CiRun[] {
 // The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line.
 export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
   .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
+// What the failed checks of commit sha that no CI run reports say, of those counts takes; none, with a note, where they cannot be read.
+export function checkTexts(repo: string, sha: string, counts: (c: Check) => boolean, poll: Pick<Memory, 'seen'>, at: string): CheckText[] {
+  try { return redChecks(repositoryOf(repo).checkDetails(repo, sha)).filter(counts).map(checkText); } catch (e) {
+    note(poll, `${at} checks`, `what they say not read: ${message(e)}`, 'warn');
+    return [];
+  }
+}
 // The class a red fix's run starts at; a sensitive file it changes raises it to critical (runs/step-ends.mts escalate).
 const RED_RISK = 'high' as const;
 // The trigger that starts a red fix's run (flow.triggers).
@@ -191,16 +199,16 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     return null;
   }
   delete mark.adopted;
-  return startFix({ repo, base, at, line: red, branch: `cedarloom/red-${oid.slice(0, 7)}`, title: `${base} red at ${oid.slice(0, 7)}`, red: { oid }, body: () => redTask({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }) }), off: (why) => step.say(oid, failed, why), on: step.end, started: () => { mark.fixed = true; },
+  return startFix({ repo, base, at, line: red, branch: `cedarloom/red-${oid.slice(0, 7)}`, title: `${base} red at ${oid.slice(0, 7)}`, red: { oid, checks: () => checkTexts(repo, oid, (c) => !failed || failed.includes(checkKey(c)), poll, at) }, body: () => redTask({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }) }), off: (why) => step.say(oid, failed, why), on: step.end, started: () => { mark.fixed = true; },
     before: () => {
       const before = fixes.find(({ run, red: fixed }) => fixed.oid !== oid && (run.status === 'open' || (run.pr !== null && prs.some((pr) => pr.number === run.pr))));
       return before ? `the fix waits for the fix of ${before.red.oid.slice(0, 7)}${before.run.pr === null ? `, flow run ${before.run.runId}` : `, #${before.run.pr}`}` : null;
     } }, clone, cfg, poll, hooks);
 }
-// One fix flow run of repo on branch from base, for a red default branch (red, its commit) or a fault of its merge queue (poll/queue-faults.mts):
+// One fix flow run of repo on branch from base, for a red default branch (red, its commit and what its failed checks outside the CI runs say) or a fault of its merge queue (poll/queue-faults.mts):
 // line and what comes of it are the note of at; body gives its task and title its row in the start order; off tells the owner that the
 // switch holds it, on that it does not; before gives an earlier fix it waits for; started runs once it started.
-export type Fix = { repo: string; base: string; at: string; line: string; branch: string; title: string; red?: { oid: string }; body: () => string; off: (why: string) => void; on: () => void; before?: () => string | null; started?: () => void };
+export type Fix = { repo: string; base: string; at: string; line: string; branch: string; title: string; red?: { oid: string; checks: () => CheckText[] }; body: () => string; off: (why: string) => void; on: () => void; before?: () => string | null; started?: () => void };
 export function startFix({ repo, base, at, line, branch, title, red, body, off, on: isOn, before, started }: Fix, clone: () => string, cfg: Config, poll: Poll, hooks: FlowHooks): null {
   const build = cfg.models.levels?.build[RED_RISK] ?? cfg.models.build;
   // The switch stops the fix run alone: the hold, the rerun and the adoption before it go on, as nothing else repairs the branch.
@@ -242,7 +250,7 @@ export function startFix({ repo, base, at, line, branch, title, red, body, off, 
         if (e instanceof FlowValidationError) return hold(`${line}, the fix waits: ${e.message}`);
         throw e;
       }
-      const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, ...(red ? { red } : {}), body: body(), risk: RED_RISK, labels: [], taskKeys: [], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files: [], config: cfg }, hooks);
+      const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, ...(red ? { red: { oid: red.oid, checks: red.checks() } } : {}), body: body(), risk: RED_RISK, labels: [], taskKeys: [], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files: [], config: cfg }, hooks);
       // A run whose start was not recorded ended at once: the next poll starts the fix again.
       const run = reduceRun(runId, readJournal(runId).events);
       if (run.status === 'ended') return hold(`${line}, fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);

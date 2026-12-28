@@ -193,12 +193,12 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
 /** The window of History and the actor and kind it keeps, every one where none is named. */
 export type HistorySearch = {
   since?: HistoryQuery['since'] | undefined;
-  actor?: 'cli' | 'app' | 'watcher' | undefined;
+  actor?: 'cli' | 'app' | 'agent' | 'watcher' | undefined;
   kind?: 'action' | 'task' | 'choice' | undefined;
 };
 export const historySearch = (search: Record<string, unknown>): HistorySearch => ({
   since: oneOf(HistoryQuery.shape.since.options, search['since']),
-  actor: oneOf(['cli', 'app', 'watcher'] as const, search['actor']),
+  actor: oneOf(['cli', 'app', 'agent', 'watcher'] as const, search['actor']),
   kind: oneOf(['action', 'task', 'choice'] as const, search['kind']),
 });
 

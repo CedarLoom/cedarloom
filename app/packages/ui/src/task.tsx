@@ -26,13 +26,15 @@ import { taskPageLinks } from './score-parts.ts';
 import { ScoreTask } from './score-task.tsx';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
-import { durationText, numberText, percentText, tokensText } from './task-format.ts';
+import { costSumText, durationText, numberText, percentText, tokensText } from './task-format.ts';
 import {
   hoursToMerge,
+  jobCosts,
   jobTokens,
   outliersOf,
   phaseTokens,
   scoreCosts,
+  stepSpend,
   type FullTask,
   type Task,
   taskKey,
@@ -236,22 +238,38 @@ const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode => 
   );
 };
 
-// Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
+// Each worker of the task: its agent, the models and hashed accounts its tokens went to, its tokens and cost; then each step's.
 const Metadata = ({ task }: { task: FullTask }): ReactNode => (
-  <Listing
-    columns={['kind', 'agent', 'model', 'account', 'tokens']}
-    numbers={['tokens']}
-    empty={text('ui.empty')}
-    rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
-      String(index),
-      job.kind,
-      job.agent ?? text('ui.tasks.none'),
-      [...new Set(job.tokens?.map(({ model }) => model))].join(', ') || text('ui.tasks.none'),
-      [...new Set(job.tokens?.flatMap(({ account }) => (account === null ? [] : [account])))].join(', ') ||
-        text('ui.tasks.none'),
-      tokensText(jobTokens(job)),
-    ])}
-  />
+  <Stack gap="lg">
+    <Listing
+      columns={['kind', 'agent', 'model', 'account', 'tokens', 'cost']}
+      numbers={['tokens', 'cost']}
+      empty={text('ui.empty')}
+      rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
+        String(index),
+        job.kind,
+        job.agent ?? text('ui.tasks.none'),
+        [...new Set(job.tokens?.map(({ model }) => model))].join(', ') || text('ui.tasks.none'),
+        [...new Set(job.tokens?.flatMap(({ account }) => (account === null ? [] : [account])))].join(', ') ||
+          text('ui.tasks.none'),
+        tokensText(jobTokens(job)),
+        costSumText(jobCosts(job)),
+      ])}
+    />
+    <Section title={text('ui.tasks.section', { section: 'step_costs' })}>
+      <Listing
+        columns={['step', 'tokens', 'cost']}
+        numbers={['tokens', 'cost']}
+        empty={text('ui.empty')}
+        rows={stepSpend(task).map(([step, tokens, costs]): [string, ...ReactNode[]] => [
+          step,
+          step,
+          tokensText(tokens),
+          costSumText(costs),
+        ])}
+      />
+    </Section>
+  </Stack>
 );
 
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
@@ -447,9 +465,10 @@ const useOpenedBoard = (task: Task, client: Api): Board => {
   return useBoardTask(task, [task, ...recent], client);
 };
 
-// A task's score, time to merge, rounds and tokens in a line.
-const TaskSummary = ({ task }: { task: Task }): ReactNode => {
+// A task's score, time to merge, rounds, tokens and cost in a line; a running worker's cost is not known yet.
+const TaskSummary = ({ task, running }: { task: FullTask; running: boolean }): ReactNode => {
   const hours = hoursToMerge(task);
+  const costs = [...task.jobs.flatMap(jobCosts), ...(running ? [null] : [])];
   return (
     <Text size="sm">
       {text('ui.tasks.summary', {
@@ -457,21 +476,26 @@ const TaskSummary = ({ task }: { task: Task }): ReactNode => {
         toMerge: durationText(hours === null ? null : hours * 3_600_000),
         rounds: String(roundsOf(task)),
         tokens: tokensText(tokensOf(task)),
+        cost: costSumText(costs),
       })}
     </Text>
   );
 };
 
-// A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against the typical one.
+// A task's score, time to merge, rounds, tokens and cost, its score's parts, and its time per phase against the typical one.
 const Scores = ({
   task,
   typical,
   now,
   client,
+  board,
   rubricFailed,
-}: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => (
+}: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & {
+  board: Board;
+  rubricFailed: readonly RubricFailure[];
+}): ReactNode => (
   <Stack gap="lg">
-    <TaskSummary task={task} />
+    <TaskSummary task={task} running={(board?.card?.running ?? null) !== null} />
     <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
     <Phases task={task} typical={typical} now={now} />
   </Stack>
@@ -557,7 +581,7 @@ export const TaskDetail = ({
           <TaskRuns task={task} read={read} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Scores task={task} typical={typical} now={now} client={client} rubricFailed={rubricFailed} />
+          <Scores {...{ task, typical, now, client, board, rubricFailed }} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} client={client} />

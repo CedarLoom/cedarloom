@@ -144,6 +144,6 @@ export const runShow = async (exec: Exec, runId: string): Promise<Opened<RunShow
   return shown.ok ? { ok: true, value: shown.value.state } : shown;
 };
 
-/** `cedarloom run log <runId> --from <byte> --json`: new redacted whole lines of the step's worker output and the next offset. */
+/** `cedarloom run log <runId> --from <byte> --json`: new redacted lines of the step's worker output and the next offset. */
 export const runLog = (exec: Exec, runId: string, from: number): Promise<Opened<RunLog>> =>
   whole(exec, 'cedarloom', ['run', 'log', runId, '--from', String(from), '--json'], RunLog);

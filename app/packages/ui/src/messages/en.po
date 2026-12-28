@@ -637,7 +637,7 @@ msgstr "Download {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per flow} other {{section}}}"
+msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per flow} step_costs {Cost per step} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -657,7 +657,11 @@ msgstr "{kind, select, issue {Ticket {item}} other {Pull request {item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.summary"
-msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
+msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}. Cost (estimate): {cost}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.cost"
+msgstr "{kind, select, unknown {unknown} partial {{known} and an unknown part} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.gone"
@@ -4697,7 +4701,7 @@ msgstr "{filter, select, since {Window} actor {Actor} other {Kind}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {All actors} cli {Terminal} app {App} watcher {Watcher} other {{actor}}}"
+msgstr "{actor, select, all {All actors} cli {Terminal} app {App} agent {Agent} watcher {Watcher} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"
@@ -4734,6 +4738,10 @@ msgstr "Live output of step {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Waiting for output."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-none"
+msgstr "This agent runs in a window of its own, which sends no output here."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"

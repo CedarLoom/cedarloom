@@ -3,7 +3,7 @@ import { type Action, type ActionScope, answerAt, type Answers, inScope } from '
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
-import { TEST_FILE } from '@cedarloom/shared/test-files';
+import { addedSkips, isTestFile } from '@cedarloom/shared/test-files';
 import { linkedManifests, ownerOnly, unsafe } from '../merge-checks.mts';
 import type { Release } from './release.mts';
 
@@ -76,18 +76,18 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   return owner === null && held.length ? { owner, by: null, taken: held.map(([why]) => why).join('; '), took: held.map(([, action]) => action) } : { owner, by: asking !== null && beyond(asking) ? null : asking, taken: null, took: [] };
 }
 
-// How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
-// .only( or .skip(, one that GitHub shows no patch for (a binary file, say), which no check could read, or one renamed or copied from
-// a file that was no test, whose patch shows only the lines the rename changed.
+// How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one that skips a
+// test (packages/shared/src/test-files.mts), one that GitHub shows no patch for (a binary file, say), which no check could read, or one
+// renamed or copied from a file that was no test, whose patch shows only the lines the rename changed.
 export function weakenedTests(files: ComparedFile[]): string[] {
   const hits = new Set<string>();
   for (const f of files) {
     const gone = f.status === 'removed' ? f.path : f.status === 'renamed' ? f.previousPath : null;
-    if (gone !== null && TEST_FILE.test(gone)) hits.add(`${gone} deleted`);
-    if (f.status === 'removed' || !TEST_FILE.test(f.path)) continue;
+    if (gone !== null && isTestFile(gone)) hits.add(`${gone} deleted`);
+    if (f.status === 'removed' || !isTestFile(f.path)) continue;
     if (f.patch === null) { hits.add(`${f.path} has no patch on GitHub`); continue; }
-    if (f.previousPath !== null && !TEST_FILE.test(f.previousPath)) { hits.add(`${f.path} ${f.status} from ${f.previousPath}`); continue; }
-    for (const line of f.patch.split('\n')) if (line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${f.path} adds .${how}(`);
+    if (f.previousPath !== null && !isTestFile(f.previousPath)) { hits.add(`${f.path} ${f.status} from ${f.previousPath}`); continue; }
+    for (const how of addedSkips(f.path, f.patch)) hits.add(`${f.path} adds ${how}`);
   }
   return [...hits];
 }

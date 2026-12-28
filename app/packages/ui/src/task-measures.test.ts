@@ -12,7 +12,17 @@ const job = (kind: string, output_tokens: number): FullTask['jobs'][number] => (
   start: START,
   agent: 'claude',
   outcome: null,
-  tokens: [{ model: 'opus', account: null, input_tokens: 0, output_tokens, cache_creation_input_tokens: 0 }],
+  tokens: [
+    {
+      model: 'opus',
+      account: null,
+      input_tokens: 0,
+      output_tokens,
+      cache_creation_input_tokens: 0,
+      step: kind,
+      cost_usd: null,
+    },
+  ],
   calls: null,
   reason: null,
   ownerWaits: [],

@@ -39,7 +39,7 @@ import { POINTS, type PointStep } from '@cedarloom/config/flow';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { fileList, runStep, stepsHash, writeKept, writePoint } from '@cedarloom/flow/point-step';
 import { GATE_LOG, GATE_RUN } from '@cedarloom/shared/run-files';
-import { TEST_FILE } from '@cedarloom/shared/test-files';
+import { isTestFile } from '@cedarloom/shared/test-files';
 import { MAX_ARTIFACT_BYTES } from '@cedarloom/flow/journal';
 import { help } from '@cedarloom/shared/help';
 import { groupAlive, killGroup, signalGroup } from '@cedarloom/shared/process-group';
@@ -316,7 +316,7 @@ function prBefore(git: string, base: string, risk: Risk, steps: PointStep[]): bo
 // The red-tests run after a gate that passed (the usage comment): 0 when the branch's test files catch the change, 1 when they catch
 // nothing, 3 when the merge base cannot judge them.
 async function redTests(git: string, base: string, limitMs: number, command: string, args: string[], folder: string): Promise<number> {
-  const tests = changedFiles(git, base, []).map((f) => f.replace(/^\.\//, '')).filter((f) => TEST_FILE.test(f));
+  const tests = changedFiles(git, base, []).map((f) => f.replace(/^\.\//, '')).filter(isTestFile);
   if (!tests.length) { console.log('red tests: no added or changed test file'); return 0; }
   const at = gitOut(git, ['merge-base', base, 'HEAD']).trim();
   const tree = join(folder, 'base');
