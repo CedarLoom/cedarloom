@@ -1,20 +1,20 @@
-import { Button, Stack, Text, Textarea } from '@mantine/core';
+import { Button, Text, Textarea } from '@mantine/core';
 import { MAX_NOTE } from '@cedarloom/core';
-import { type ReactNode, type RefObject, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import type { RunningJob } from './board-matrix.ts';
 import { useReadOnly } from './client-context.ts';
-import { SidePane, useLost } from './frame.tsx';
+import { useLost } from './frame.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
+import { SideForm } from './side-form.tsx';
 import { useReadAnew } from './stop-agent.tsx';
 
 // The form of a note to one job, and what the command answered. A refused note stays in its field.
 const Note = ({ client, job, close }: { client: Api; job: RunningJob; close: () => void }): ReactNode => {
   const lost = useLost();
-  const form = useId();
   const readAnew = useReadAnew();
   const [note, setNote] = useState('');
   const telling = useRequest(
@@ -27,37 +27,26 @@ const Note = ({ client, job, close }: { client: Api; job: RunningJob; close: () 
   };
   const off = lost || telling.sending || note.trim() === '';
   return (
-    <SidePane
+    <SideForm
       title={text('ui.tell.action')}
-      onClose={close}
-      foot={
-        <Button type="submit" form={form} size="xs" loading={telling.sending} disabled={off}>
-          {text('ui.tell.confirm')}
-        </Button>
-      }
+      confirm={text('ui.tell.confirm')}
+      sending={telling.sending}
+      off={off}
+      send={() => void send()}
+      close={close}
     >
-      <form
-        id={form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!off) void send();
-        }}
-      >
-        <Stack gap="md">
-          <Text size="sm">{text('ui.tell.about', { task: job.task })}</Text>
-          <Textarea
-            label={text('ui.tell.note')}
-            rows={6}
-            maxLength={MAX_NOTE}
-            value={note}
-            readOnly={telling.sending}
-            onChange={({ currentTarget }) => setNote(currentTarget.value)}
-            ref={focusedInPlace}
-          />
-          <SentAnswer key={telling.submittedAt} shown={telling.data} failed={telling.error} focus />
-        </Stack>
-      </form>
-    </SidePane>
+      <Text size="sm">{text('ui.tell.about', { task: job.task })}</Text>
+      <Textarea
+        label={text('ui.tell.note')}
+        rows={6}
+        maxLength={MAX_NOTE}
+        value={note}
+        readOnly={telling.sending}
+        onChange={({ currentTarget }) => setNote(currentTarget.value)}
+        ref={focusedInPlace}
+      />
+      <SentAnswer key={telling.submittedAt} shown={telling.data} failed={telling.error} focus />
+    </SideForm>
   );
 };
 

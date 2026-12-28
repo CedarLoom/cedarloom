@@ -1,15 +1,16 @@
-import { Button, Checkbox, Stack, Text, Textarea } from '@mantine/core';
+import { Button, Checkbox, Text, Textarea } from '@mantine/core';
 import { MAX_NOTE } from '@cedarloom/core';
-import { type ReactNode, type RefObject, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
 import type { MatrixTask } from './board-matrix.ts';
 import { useReadOnly } from './client-context.ts';
-import { SidePane, useLost } from './frame.tsx';
+import { useLost } from './frame.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { itemOf } from './starts.tsx';
+import { SideForm } from './side-form.tsx';
 import { useReadAnew } from './stop-agent.tsx';
 import type { Task } from './task-measures.ts';
 import { failed } from './task-verdict.tsx';
@@ -66,7 +67,6 @@ const Retry = ({
   close: () => void;
 }): ReactNode => {
   const lost = useLost();
-  const form = useId();
   const readAnew = useReadAnew();
   const [asked, setAsked] = useState<Asked>({ fresh: false, note: '' });
   const retrying = useRequest(async () => {
@@ -79,29 +79,18 @@ const Retry = ({
   };
   const off = lost || retrying.sending;
   return (
-    <SidePane
+    <SideForm
       title={text('ui.retry.action')}
-      onClose={close}
-      foot={
-        <Button type="submit" form={form} size="xs" loading={retrying.sending} disabled={off}>
-          {text('ui.retry.action')}
-        </Button>
-      }
+      confirm={text('ui.retry.action')}
+      sending={retrying.sending}
+      off={off}
+      send={() => void send()}
+      close={close}
     >
-      <form
-        id={form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!off) void send();
-        }}
-      >
-        <Stack gap="md">
-          <Text size="sm">{text('ui.retry.about', { task, pull: String(pull) })}</Text>
-          <Fields pull={pull} asked={asked} change={setAsked} sending={retrying.sending} />
-          <SentAnswer key={retrying.submittedAt} shown={retrying.data} failed={retrying.error} focus />
-        </Stack>
-      </form>
-    </SidePane>
+      <Text size="sm">{text('ui.retry.about', { task, pull: String(pull) })}</Text>
+      <Fields pull={pull} asked={asked} change={setAsked} sending={retrying.sending} />
+      <SentAnswer key={retrying.submittedAt} shown={retrying.data} failed={retrying.error} focus />
+    </SideForm>
   );
 };
 
