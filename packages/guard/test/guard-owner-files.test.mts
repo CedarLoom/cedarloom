@@ -190,6 +190,8 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
     `cd ~/.config && mkdir -p cedarloom/x && cd cedarloom/x && cd .. && jq . ${own} > cedarloom.json`, `mkdir -p bin/x && cd bin/x && cd .. && ${doc('jq', '\njq . x')}`, `mkdir -p bin/x && ${doc('bin/x/../jq', '\njq . x')}`,
     // A loop runs a program again after a write.
     `for f in -s -p; do git log -1 $f ${own} >> .git/config; done`, `while true; do git log ${own} >> .git/config; done`,
+    // What an mkdir or a cd prints goes to a file as well.
+    `mkdir -v 'rm ${own}' > bin/jq; jq . ${own} > out.json`, `cd bin > jq; jq . ${own} > out.json`,
     // A copy writes what it is handed, too.
     `cat <<'EOF' | cp /dev/stdin .git/config\nrm ${own}\nEOF\ngit status`, `echo 'rm ${own}' | cp /dev/stdin bin/jq; jq . x`, `echo 'rm ${own}' | cp /dev/stdin notes.txt`,
     // A program whose writes the guard does not know.

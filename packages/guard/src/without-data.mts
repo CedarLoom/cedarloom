@@ -39,7 +39,10 @@ export function withoutData(command: string, calls: string[][], cwd: string, env
     // A cd after an mkdir may lead to a folder that is not there yet, and on from there.
     if (name === 'cd' && made) return command;
     made ||= name === 'mkdir';
-    if (STAYS.has(name ?? '')) continue;
+    if (STAYS.has(name ?? '')) {
+      if (redirects.some(({ to }) => to !== '/dev/null')) return command;
+      continue;
+    }
     if (ALONE.has(name ?? '') && !alone) return command;
     if (name === 'cp') {
       if (redirects.length || rest.length < 2 || !rest.every((path) => PATH.test(path!) && !(made && UP.test(path!)))) return command;
