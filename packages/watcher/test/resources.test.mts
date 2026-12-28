@@ -29,6 +29,9 @@ const PS = `
 330     1    15000  0.0 /usr/local/bin/vfkit --memory 4096 --bootloader minikube
 400     1    80000  1.0 node /usr/lib/node_modules/@cedarloom/app/dist/cli.js
 500     1    20000  0.0 /usr/bin/node --import ./env.mjs /p/monitor/scan.mts --json
+510     1   200000  1.0 /opt/bin/claude
+511   510    20000  0.0 /usr/bin/node /p/hooks/guard.mts
+520     1    50000  0.0 node /src/app/packages/app/bin/cedarloom-app.js --no-open
 600     1     9000  0.0 /bin/zsh -c grep cedarloom-app /p/watcher/cedarloom.mts
 700   650     1000  0.0 /usr/bin/node /p/watcher/cedarloom.mts resources
 650     1     4000  0.0 /usr/bin/node /usr/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs resources
@@ -48,14 +51,15 @@ test('resources: each process counts once, in the most specific component, a wor
   const [workers, watcher, app, sandbox, other] = attribute(parseProcesses(PS), { ...CONTEXT, self: [700, 650], cwd: CWD, containers: { ids: ['aaa111'], shared: true } });
   // A worker's grandchild counts under that worker, a worker the watcher started there and not under the watcher, an agent by its working
   // folder, also under the worktree's real path; a job with no process has no row.
-  assert.ok(workers?.id === 'workers' && watcher?.id === 'watcher' && app && sandbox?.id === 'sandbox' && other);
+  assert.ok(workers?.id === 'workers' && watcher?.id === 'watcher' && app && sandbox?.id === 'sandbox' && other?.id === 'other');
   assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes, w.processes]), [['job-a', 440000 * KiB, 3], ['job-b', 7000 * KiB, 1], ['job-c', 200000 * KiB, 1], ['job-e', 60000 * KiB, 1]]);
   assert.deepEqual(watcher.children.map((c) => [c.id, c.rssBytes, c.processes]), [['supervisor', 5000 * KiB, 1], ['run', 40000 * KiB, 1], ['children', 30000 * KiB, 1]]);
-  assert.deepEqual([app.rssBytes, app.processes], [80000 * KiB, 1]);
+  assert.deepEqual([app.rssBytes, app.processes], [130000 * KiB, 2]);
   // Podman's VM with the one Virtualization service, and a job container's monitor with its process; another tool's VM and container are not CedarLoom's.
   assert.deepEqual([sandbox.rssBytes, sandbox.processes, sandbox.vmBytes, sandbox.shared], [(12000 + 40000 + 9000000 + 3000 + 50000) * KiB, 5, 12288 * MiB, true]);
   // A shell command that only names a CedarLoom path, the reading process and the cedarloom command that started it count nowhere.
-  assert.deepEqual([other.rssBytes, other.processes], [20000 * KiB, 1]);
+  // The hook of a session that still runs is no orphan.
+  assert.deepEqual([other.rssBytes, other.processes, other.orphans], [40000 * KiB, 2, 1]);
 });
 
 test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {

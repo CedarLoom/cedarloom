@@ -106,7 +106,7 @@ async function setupCommand(command: Setup) {
     const settings = readJson(settingsFile) as Doc | undefined;
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
     if (settings?.['attribution'] === undefined && settings?.['includeCoAuthoredBy'] === undefined) steps.push(`attribution: Claude Code names itself in commits and pull requests; for none, add "attribution": { "commit": "", "pr": "", "sessionUrl": false } to ${settingsFile}`);
-  }
+  } else steps.push('watcher: not set up, as it needs Claude Code: claude on the PATH, and among --agents where you name agents');
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 

@@ -145,7 +145,7 @@ test('model set: refuses a review below the high issue\'s floor and keeps none; 
   const kept: Record<string, { from: string; texts: string[] }> = JSON.parse(set.stdout).overrides;
   assert.deepEqual(Object.entries(kept).map(([k, o]) => [k, o.from, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
   assert.deepEqual(JSON.parse(set.stdout).grades['o/a#2'].claude.fast, ['haiku']);
-  assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {}, grades: {} });
+  assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {}, grades: {}, cleared: true });
   const { risk, choices } = JSON.parse(model('choices', 'o/a#2').stdout);
   assert.equal(risk, 'high');
   assert.ok(choices.includes('model:build:fast') && choices.includes('model:review:frontier'), choices.join(' '));
