@@ -1,8 +1,9 @@
 // The poll of one repository (pollRepo): its config and default branch, its open pull requests with their follow-ups, regenerate
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
 import { answerAt } from '@cedarloom/config/config';
+import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { budget, unguarded } from '@cedarloom/providers/registry';
-import { modeOf } from '@cedarloom/shared/order';
+import { modeOf, onlyMine } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
 import { ownerListsOf } from './merge/land.mts';
@@ -15,7 +16,7 @@ import { pollFaults } from './poll/queue-faults.mts';
 import { branchReads, countOpen, dueOf, LABELS, listCut, MOST, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
 import { recordOpen, retireClosed } from './records/closed.mts';
-import type { Pr } from './records/pull-request.mts';
+import { isOwnAuthor, type Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
 import { createLabels } from './select/issue-reads.mts';
 
@@ -73,15 +74,18 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
-  const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch';
-  const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, watchOnly }, pushOnly);
-  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set(), faults: prs.length ? faultsOf(repo) : [], queueFixes: new Set(), queueStates: new Map() };
+  const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch', mine = onlyMine(cfg.watch, repo);
+  const wholeHeld = watchOnly ? inMode(mode) : mine ? NOT_MINE : null;
+  const theirs = (pr: Pr) => mine && !isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
+  const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, wholeHeld }, pushOnly);
+  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, mine, wholeHeld, theirs, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set(), faults: prs.length ? faultsOf(repo) : [], queueFixes: new Set(), queueStates: new Map() };
   endPullNotes(r);
   pollFaults(r);
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
-    pollPull(r, pr);
+    if (!theirs(pr)) pollPull(r, pr);
+    else if (!appUnread(pr)) note(poll, `${repo}#${pr.number}`, `skip: by ${authorLogin(pr.author?.login) || 'a deleted account'}, onlyMine leaves it alone`);
   }
   poll.pulls.set(repo.toLowerCase(), {
     repo,

@@ -18848,6 +18848,11 @@
                   "enum": ["off", "watch", "fix", "build"],
                   "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
+                "onlyMine": {
+                  "title": "Only my own work",
+                  "type": "boolean",
+                  "description": "true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository's own beats its owner's; false where neither sets one."
+                },
                 "priority": {
                   "title": "Start priority",
                   "enum": ["high", "normal", "low"],
@@ -20306,6 +20311,11 @@
                           "title": "What the watcher does",
                           "enum": ["off", "watch", "fix", "build"],
                           "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                        },
+                        "onlyMine": {
+                          "title": "Only my own work",
+                          "type": "boolean",
+                          "description": "true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository's own beats its owner's; false where neither sets one."
                         },
                         "priority": {
                           "title": "Start priority",
@@ -21843,6 +21853,11 @@
                   "title": "What the watcher does",
                   "enum": ["off", "watch", "fix", "build"],
                   "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                },
+                "onlyMine": {
+                  "title": "Only my own work",
+                  "type": "boolean",
+                  "description": "true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository's own beats its owner's; false where neither sets one."
                 },
                 "priority": {
                   "title": "Start priority",

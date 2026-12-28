@@ -18,6 +18,7 @@
             "completedAt": null,
             "canceledAt": null,
             "state": { "id": "st-started", "name": "In Progress", "type": "started" },
+            "assignee": { "email": "jane@example.com" },
             "labels": { "nodes": [{ "id": "lbl-1", "name": "cl:ready" }, { "id": "lbl-2", "name": "bug" }] }
           },
           {
