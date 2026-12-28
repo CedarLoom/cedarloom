@@ -816,3 +816,13 @@ test('cli: update goes on past a Copilot CLI that fails or is missing, and names
   const install = readFileSync(calls, 'utf8').split('\n').find((l) => l.endsWith(' plugin install cedarloom@cedarloom'));
   assert.match(install ?? '', /\/watcher\/copilot-update-/);
 });
+
+test('cli: update where no agent has the plugin installs none and names cedarloom setup', () => {
+  const { home, cli } = setup('{}\n');
+  const { bin, calls } = updatingClaude(home, join(home, 'none'));
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
+  assert.equal(out.status, 1, out.stdout);
+  assert.match(out.stderr, /run cedarloom setup/);
+  assert.ok(!existsSync(calls));
+});

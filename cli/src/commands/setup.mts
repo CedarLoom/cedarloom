@@ -18,7 +18,7 @@ import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
 import { isYes, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
-import { configuredHosts, host, installOf, loaderPath, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, useListedInstall, userFile, VERSION } from '../plugin.mts';
+import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, SKILLS_PLUGIN, useAgent, useListedInstall, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
@@ -44,6 +44,34 @@ function otherHost(origin: string, repo: string, { providers, issueMap, sources 
   return !ORIGINS[providers?.['repository'] ?? 'github']?.(origin) || (!mapped && (sources['providers.issues'] ?? 'default') === 'default') ? provider : undefined;
 }
 
+// Installs the plugin and the skills plugin at this version in hosts, by the update this command runs.
+function install(hosts: PluginAgent[]) {
+  const installed = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: VERSION, [HANDED_HOSTS]: hosts.join(',') } });
+  if (installed.status !== 0) process.exitCode = 1;
+}
+
+// The plan is made by the plugin's scripts: where no agent has the plugin, installs it in the agents found after one yes. false: not installed.
+async function firstInstall(c: Setup): Promise<boolean> {
+  const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
+  if (all.some((h) => installOf(h) !== undefined)) return true;
+  const found = all.filter((h) => (c.agents?.includes(PLUGIN_AGENTS[h].program) ?? true) && onPath(PLUGIN_AGENTS[h].program));
+  // No agent that takes the plugin: the loader names the install by hand.
+  if (!found.length) return true;
+  console.log(`cedarloom setup: no agent has the plugin yet; to install ${PLUGIN} and ${SKILLS_PLUGIN} ${VERSION} in: ${found.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
+  if (!c.yes && !process.stdin.isTTY) {
+    console.log(`nothing applied: no terminal to ask; ${inSession(process.env) ? 'the user runs in their own terminal' : 'run in a terminal'}: cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`);
+    return false;
+  }
+  if (!c.yes && !(await asked('Install it? [y/N] '))) {
+    console.log('nothing applied');
+    return false;
+  }
+  install(found);
+  const installed = found.find((h) => installOf(h) !== undefined);
+  if (installed) useAgent(installed);
+  return true;
+}
+
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
 // roles agents.mts proposes as balanced, and the repository's watch entry where owner discovery misses it, in the work mode the user
 // picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
@@ -58,6 +86,7 @@ async function setupCommand(command: Setup) {
   const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
   // The repository's top folder, as --scope project needs it: the watch entry's path.
   if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository; run it there, or name that folder: cedarloom setup <path>`);
+  if (!(await firstInstall(c))) return;
   // The bytes the plan is made from, which the write checks: read before the loader reads them, so no later change is missed.
   let planned: Buffer | null = null;
   try { planned = readFileSync(userFile()); } catch { /* none yet */ }
@@ -148,8 +177,7 @@ async function setupCommand(command: Setup) {
   } else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (hosts.length) {
-      const installed = run(process.execPath, [realpathSync(process.argv[1] ?? ''), 'update'], { stdio: 'inherit', env: { ...process.env, [HANDED_ON]: VERSION, [HANDED_HOSTS]: hosts.join(',') } });
-      if (installed.status !== 0) process.exitCode = 1;
+      install(hosts);
     }
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
@@ -213,7 +241,8 @@ export default command({
                                    agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
                                    applies it after one yes (--yes: without asking), then the warnings; in a terminal it then offers
                                    each rule the repository's host lacks, one yes per rule, and on GitHub an App of your own whose pull
-                                   requests the watcher approves for you; --plan also saves the plan in a file
+                                   requests the watcher approves for you; --plan also saves the plan in a file; where no agent has
+                                   the plugin yet, it first installs it in the agents found, after one yes
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same` },
   parse: setupArgs,
   run: setupCommand,
