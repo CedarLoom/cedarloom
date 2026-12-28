@@ -2070,6 +2070,10 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   assert.equal(spent.action, 'needs-human');
   // A fix whose worker ended quickly counts no round.
   assert.deepEqual(decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes], noTries: [fixes[1]!.body.split('\n')[0]!] })).n, 2);
+  // Nor does it use up the owner's retry.
+  const retry = { after: '2026-12-01T12:00:00Z' }, again = { ...reviewed, review: failed, retry, texts: [findings, fixes[0]!, { ...fixes[0]!, at: '2026-12-01T11:40:00Z' }, fixes[1]!] };
+  assert.equal(decide(pr(), ctx(again)).action, 'needs-human');
+  assert.equal(decide(pr(), ctx({ ...again, noTries: [fixes[1]!.body.split('\n')[0]!] })).action, 'follow-up');
   // Only the watcher's own findings at this head count: a collaborator's copy, or an earlier head's, gets a review of this head first.
   const copied = { ...findings, author: 'collab' };
   const earlier = { ...findings, body: findings.body.replace(HEAD, 'b'.repeat(40)) };

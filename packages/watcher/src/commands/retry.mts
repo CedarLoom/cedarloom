@@ -5,7 +5,7 @@ import { checkSummary, listRuns, type RunState } from '@cedarloom/flow/journal';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { loginAt } from '../branch-rules.mts';
-import { addLabel, dropLabel, HOUR, labelsOf, message, QUEUE, readJobs, readJson, repositoryOf, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
+import { addLabel, dropLabel, HOUR, labelsOf, message, ownedFor, QUEUE, readJobs, readJson, repositoryOf, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
 import { headOf, labelTimes, texts } from '../ends.mts';
 import { CONFLICT, COUNT, DEFAULT, FINDINGS, NO_TRY, OPEN, REVIEW, REVIEW_FIX, REVIEW_STOPPED, STOPPED, THREADS_LEFT } from '../merge/comments.mts';
 import { entryOf, refOf } from '../queue.mts';
@@ -65,8 +65,9 @@ function retryIssue(run: RunState, n: number, { target, fresh, note }: Asked) {
     try { pushed = pushKept(run); } catch (e) { throw refuse(message(e)); }
     branch = run.branch ?? undefined;
   }
-  const goesOn = !fresh && branch !== undefined && (pushed !== null || headOf({ repo, branch }) !== null);
-  recordRetry(home, n, { ...(branch === undefined ? {} : { branch }), ...(note === undefined ? {} : { note }) });
+  // What the owner is told the next run starts from, which its start checks (starts/ready-start.mts).
+  const head = branch === undefined || fresh ? null : pushed?.head ?? headOf({ repo, branch }), goesOn = head !== null;
+  recordRetry(home, n, 'issue', { ...(branch === undefined ? {} : { branch, head }), ...(note === undefined ? {} : { note }) });
   // needs-human goes last: it holds the start until all else is done, so a call that fails can run again.
   const ref = refOf(home, n, run.key);
   if (run.queued || run.tracker !== null) {
@@ -85,6 +86,8 @@ function freeBranch(repo: string, name: string): string {
 
 // The watcher's comments that ask the owner nothing.
 const QUIET = [`${CONFLICT} `, `${REVIEW} `, `${REVIEW_FIX} `, `${FINDINGS} `, NO_TRY, DEFAULT];
+// The newest comment of the watcher that asks the owner something.
+const askOf = (all: Text[], self: string) => lastPost(all.filter((t) => !(t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && (COUNT.test(t.body) || QUIET.some((q) => t.body.startsWith(q))))), self, '');
 function retryPull(repo: string, n: number, { target, fresh, note }: Asked) {
   const refuse = (why: string) => new Error(`${target}: ${why}`);
   let pr: ReturnType<ReturnType<typeof repositoryOf>['pullRequest']>;
@@ -94,11 +97,17 @@ function retryPull(repo: string, n: number, { target, fresh, note }: Asked) {
   const job = readJobs().jobs.find((j) => sameRepo(j.repo, repo) && j.pr === n && !j.handled && !j.closed);
   if (job) throw refuse(`worker ${job.job} still works on pull request #${n}`);
   const all = texts(repo, n), self = loginAt(repo, {}), { needsHuman } = labelsOf(repo), on = hasLabel(pr, needsHuman);
+  const labelled = on ? labelTimes(repo, n)('labeled', needsHuman) : null;
   const other = stopOf(repo, pr, all, self, on);
   if (other !== null) throw refuse(other);
   const after = all.map((t) => t.at).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? pr.createdAt;
-  recordRetry(repo, n, { after, ...(note === undefined ? {} : { note }) });
+  recordRetry(repo, n, 'pull request', { after, ...(note === undefined ? {} : { note }) });
   if (on) try { dropLabel(repo, n, 'pull request', needsHuman); } catch (e) { throw refuse(`the retry is recorded, and starts once you remove ${needsHuman} from pull request #${n}, which failed: ${message(e)}`); }
+  // The host removes a label by name alone: one set or asked for anew since the check above goes back on.
+  if (on && (labelTimes(repo, n)('labeled', needsHuman) !== labelled || askOf(texts(repo, n), self)?.url !== askOf(all, self)?.url)) {
+    try { addLabel(repo, n, 'pull request', needsHuman); } catch (e) { throw refuse(`${needsHuman} was asked for anew meanwhile, and adding it back to pull request #${n} failed, so add it yourself: ${message(e)}`); }
+    throw refuse(`${needsHuman} on pull request #${n} was asked for anew meanwhile and stays: settle that and remove the label yourself, and the retry starts`);
+  }
   return { task: `${repo}#${n}`, pr: n };
 }
 // Why the watcher's repairs of pr did not stop there for the owner to retry, or null where they did: its needs-human (on) is of the newest
@@ -108,11 +117,12 @@ function stopOf(repo: string, pr: { number: number; headRefOid: string }, all: T
   const left = listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === pr.number).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? '')).at(-1);
   const ended = left?.status === 'ended' && left.prHead === pr.headRefOid && !endedWell(left) && (endedInLoop(left) || left.outcome === 'escalated' || left.outcome === 'failed') ? Date.parse(left.endedAt ?? '') : NaN;
   if (!on) return !Number.isNaN(ended) || lastPost(all, self, `${OPEN} ${pr.headRefOid}:`) ? null : `the watcher has not stopped its follow-ups on pull request #${pr.number}`;
-  const asks = lastPost(all.filter((t) => !(t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && (COUNT.test(t.body) || QUIET.some((q) => t.body.startsWith(q))))), self, '');
+  const asks = askOf(all, self);
   const last = labelTimes(repo, pr.number), needsOwner = { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) };
   if (asks && [STOPPED, REVIEW_STOPPED, THREADS_LEFT].some((heading) => labelComment([asks], self, needsOwner, heading))) return null;
-  // The host dates the label and this machine the run's end.
-  const near = (at: number) => Math.abs(at - ended) < HOUR / 4;
-  if (near(Date.parse(needsOwner.labelled ?? '')) && !(asks && Date.parse(asks.at) > ended)) return null;
+  // The watcher recorded that it set the label for this run's end (runs/ended.mts), and it was not on before: the host dates the label and
+  // this machine the end, so a minute apart passes.
+  const since = Date.parse(needsOwner.labelled ?? '') - ended;
+  if (since > -HOUR / 60 && since < HOUR / 4 && ownedFor(repo, pr.number)?.startsWith(`flow run ${left?.runId} `) && !(asks && Date.parse(asks.at) > ended)) return null;
   return `${needsHuman} on pull request #${pr.number} is not for its stopped repairs${asks ? `, see ${asks.url}` : ''}: settle that and remove the label yourself`;
 }

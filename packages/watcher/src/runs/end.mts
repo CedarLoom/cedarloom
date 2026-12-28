@@ -138,9 +138,9 @@ function keepCommits(state: RunState, outcome: string | null) {
 const byHand = (state: RunState, kept: string) => `The watcher never pushes a change of a file that defines the checks, as those in \`.github/workflows/\`, or of a path no command can quote, so a retry would end the same way: check the commits, then push ${kept}${state.pr === null ? ' and open the pull request yourself' : ''}`;
 const pushOf = (state: RunState, kept: string) => `them from that clone with \`git push origin ${kept}:${state.branch}\``;
 // Pushes the commits state's ended run kept to its branch on origin, which its retry goes on from, as pushBranch pushes a run's. Gives the
-// branch they are on and those beside it, which hold other commits; null where the run kept none. A push that is refused or fails throws
+// commit now there and the kept branches beside it, which hold other commits; null where the run kept none. A push that is refused or fails throws
 // what the owner can do.
-export function pushKept(state: RunState): { kept: string; beside: string[] } | null {
+export function pushKept(state: RunState): { head: string; beside: string[] } | null {
   const { clone, origin } = runStart(state);
   if (clone === null) {
     if (!state.steps.length) return null;
@@ -148,11 +148,12 @@ export function pushKept(state: RunState): { kept: string; beside: string[] } | 
   }
   const git = hookFreeGit(clone), [kept, ...beside] = keptBranches(git, state.runId);
   if (kept === undefined) return null;
-  try { pushBranch(state, clone, git('rev-parse', '--verify', `refs/heads/${kept}^{commit}`).trim(), origin ?? 'origin'); } catch (e) {
+  const head = git('rev-parse', '--verify', `refs/heads/${kept}^{commit}`).trim();
+  try { pushBranch(state, clone, head, origin ?? 'origin'); } catch (e) {
     const why = message(e);
     throw new Error(`nothing pushed: ${why}. The commits are on the branch \`${kept}\` of ${clone}. ${why.endsWith(NOT_PUSHED) ? byHand(state, pushOf(state, kept)) : 'Once that is settled, run the command again, or start without them with `--fresh`'}`);
   }
-  return { kept, beside };
+  return { head, beside };
 }
 // Where the commits of a run that ended without success are, as a clause for the comment on its issue; empty where it made none.
 export function keptAt(state: RunState): string {
@@ -163,8 +164,8 @@ export function keptAt(state: RunState): string {
     const push = many ? `those to go on from, from that clone with \`git push origin <branch>:${state.branch}\`` : pushOf(state, kept[0] ?? '');
     // A retry would meet the same refusal, also once the branch is on origin.
     if (kept.length && state.reason?.endsWith(NOT_PUSHED)) return `${at}. ${byHand(state, push)}`;
-    // The runs `cedarloom retry` takes (commands/retry.mts).
-    if (kept.length && state.issue !== null && state.trigger === null && state.batch === null) return `${at}: check them, then \`cedarloom retry ${refOf(issueHome(state), state.issue, state.key)}\` goes on from there`;
+    // The runs whose kept commits `cedarloom retry` pushes (commands/retry.mts): with a pull request it retries that one.
+    if (kept.length && state.pr === null && state.issue !== null && state.trigger === null && state.batch === null) return `${at}: check them, then \`cedarloom retry ${refOf(issueHome(state), state.issue, state.key)}\` goes on from there`;
     if (kept.length) return `${at}: check them, and once you push ${push}, a retry goes on from there`;
   } catch (e) { log(`${state.repo} flow run ${state.runId}: its kept branch not read: ${message(e)}`, 'warn'); }
   return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;

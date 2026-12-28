@@ -167,9 +167,11 @@ function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Cand
     const labels = i.labels.map((l) => l.name), { risk, refine } = labelsOf(home);
     return labelRisk(labels, [risk]) === null || (options.formless(i.number) && labels.some((l) => sameLabel(l, refine)));
   };
+  // An issue whose retry names a branch, or cannot be read, starts by itself.
+  const asked = (n: number) => { const retry = retryOf(home, n, 'issue'); return retry === null || retry?.branch !== undefined; };
   const batchTriages = triagesOf(l, (risk) => cfg.flow.batch.flow[risk as keyof typeof cfg.flow.batch.flow]);
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || untriaged(i) || retried(l, i) || retryOf(home, i.number)?.branch !== undefined || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || untriaged(i) || retried(l, i) || asked(i.number) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, formless: (n) => options.formless(n) && batchTriages(n), room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }

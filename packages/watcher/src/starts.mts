@@ -477,7 +477,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   // What a person left the task's next worker as they handed it back, unless the worker they handed it to took it (continueLimited).
   const taskKeys = keysOf(job, poll.jobs), notes = notesOf(poll, poll.jobs.filter((j) => !j.starting && keysOf(j, poll.jobs).some((k) => taskKeys.includes(k))));
   // The hint of a retry is for the worker that builds or repairs, not for one that only reads.
-  const hints = kindOf(job) === 'review' ? [] : hintsOf(taskKeys), said = [...notes.flatMap((x) => x.texts), ...hints.map((h) => h.note)];
+  const hints = kindOf(job) === 'review' ? [] : hintsOf(job, poll.jobs), said = [...notes.flatMap((x) => x.texts), ...hints.map((h) => h.note)];
   const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${said.length ? `${noteSection(said)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
   write(capped);
   try {

@@ -17,7 +17,7 @@ import { issueLoginAt } from '../branch-rules.mts';
 import { addLabel, branchKey, dropLabel, key, labelsOf, log, message, note, record, type Role, trackerOf } from '../common.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryPost } from '../ends.mts';
 import { serverOf } from '../model-servers.mts';
-import { retryOf } from '../records/retries.mts';
+import { retryOf, startedRetry } from '../records/retries.mts';
 import { branchOf, branchStem } from '../ready.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { pickAt, pickReadyFlow } from '../runs/plan.mts';
@@ -160,7 +160,18 @@ function placeOf(s: ReadyStart, item: Item, freshRisk: Risk, hold: HoldStart): P
   const n = issue.number;
   // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there. One the owner
   // asked for builds on the branch it named, which a fresh one makes.
-  const asked = retryOf(home, n)?.branch;
+  const retry = retryOf(home, n, 'issue'), asked = retry?.branch;
+  if (retry === null) {
+    readAgain(s);
+    hold('not started: its retry (retries.json) was not read, tried again next poll');
+    return null;
+  }
+  // Another push since would have the run build on commits the owner did not ask for.
+  if (asked !== undefined && retry?.head !== undefined && headOf({ repo, branch: asked }) !== retry.head) {
+    readAgain(s);
+    hold(`not started: the branch ${asked} moved since its retry was asked: check it, then run \`cedarloom retry\` again, with --fresh to start on a new branch`);
+    return null;
+  }
   const pushed = inside ? retriedBranch(trackerOf(home).comments(home, n, false).filter(trust.edits), issueLoginAt(home, poll), n) : undefined;
   const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
   // An issue whose text does not count starts no run.
@@ -219,6 +230,7 @@ function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issu
     throw e;
   }
   unbatched.delete(ref(n));
+  startedRetry(home, n);
   return { runId, template, continues };
 }
 // Claims the issue and its batch for the run that started.

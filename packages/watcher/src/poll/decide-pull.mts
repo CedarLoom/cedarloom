@@ -142,9 +142,9 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     // (runs/ended.mts leavePullRequest), as the safety stop does: no merge and no follow-up at the head it last pushed; one you push goes on
     // by the usual rules. Elsewhere its needs-human label holds it.
     // One that ended in its review loop (endedInLoop) is left open there at every level, until its owner takes the label off.
-    // The owner's retry since its end lets its repair start there, never a merge.
+    // The owner's retry since its end lets one repair start there, never a merge.
     const left = flowRuns.at(-1), inLoop = left?.status === 'ended' && endedInLoop(left);
-    const goesOn = ['follow-up', 'review'].includes(d.action) && Date.parse(retry?.at ?? '') > Date.parse(left?.endedAt ?? '');
+    const goesOn = ['follow-up', 'review'].includes(d.action) && retry?.used === false && Date.parse(retry.at) > Date.parse(left?.endedAt ?? '');
     if (d.action !== 'skip' && !goesOn && inLoop && left.prHead === pr.headRefOid && !(Date.parse(ownerAnswered().unlabelled ?? '') > Date.parse(left.endedAt ?? ''))) d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} in its review loop at this head, left to its owner` };
     if (d.action !== 'skip' && !goesOn && left?.status === 'ended' && left.prHead === pr.headRefOid && (left.outcome === 'escalated' || (left.outcome === 'failed' && (failsAt(left.verdicts, left.prHead) || holdsHuman(ownerCleared(left.verdicts.filter((v) => v.headSha === left.prHead), ownerAnswered().labelled, ownerAnswered().unlabelled))))) && answerAt(cfg.answers, 'questions', 'critical') !== 'ask') d = { action: 'skip', reason: `its flow run ${left.runId} ended ${left.outcome} at this head, left open without asking` };
   }

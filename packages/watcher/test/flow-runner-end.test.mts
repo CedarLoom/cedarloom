@@ -148,8 +148,8 @@ test('a retry pushes the commits a failed run kept to its branch and starts its 
   const run = failed();
   assert.deepEqual(retryCommand(['o/r#1', '--note', 'mind the lockfile']), { task: 'o/r#1', run: run.runId, from: 'commits', branch: run.branch });
   assert.equal(inTree(run.origin, 'rev-parse', `refs/heads/${run.branch}`), run.head);
-  const { at: _, ...left } = retryOf('o/r', 1)!;
-  assert.deepEqual(left, { branch: run.branch, note: 'mind the lockfile' });
+  const { at: _, ...left } = retryOf('o/r', 1, 'issue')!;
+  assert.deepEqual(left, { branch: run.branch, head: run.head, note: 'mind the lockfile' });
   // The label that holds the start goes last.
   const calls = labelled();
   assert.deepEqual([calls.length, /cl:ready/.test(calls[0]!), /needs-human/.test(calls[1]!)], [2, true, true], calls.join('\n'));
@@ -157,7 +157,7 @@ test('a retry pushes the commits a failed run kept to its branch and starts its 
   const fresh = failed();
   inTree(fresh.clone, 'push', '-q', 'origin', `cedarloom/kept/${fresh.runId}:refs/heads/feat/1-x`);
   const again = retryCommand(['o/r#1', '--fresh']);
-  assert.deepEqual([again, retryOf('o/r', 1)?.branch], [{ task: 'o/r#1', run: fresh.runId, from: 'start', branch: 'feat/1-x-2' }, 'feat/1-x-2']);
+  assert.deepEqual([again, retryOf('o/r', 1, 'issue')?.branch], [{ task: 'o/r#1', run: fresh.runId, from: 'start', branch: 'feat/1-x-2' }, 'feat/1-x-2']);
   assert.equal(inTree(fresh.origin, 'rev-parse', 'refs/heads/feat/1-x'), fresh.head);
 
   const held = failed((tree) => {

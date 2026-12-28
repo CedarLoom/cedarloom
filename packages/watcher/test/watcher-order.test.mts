@@ -345,13 +345,17 @@ test('watcher retry: an issue the owner retried starts on the branch its retry n
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'high' }, 'o/lo': { workMode: 'off' } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-01T00:00:00Z')}]`);
-  recordRetry('o/hi', 2, { branch: 'feat/2-issue-2-2', note: 'mind the lockfile' });
+  // Origin lacks the commit the owner was told of, so the start waits for a new retry.
+  recordRetry('o/hi', 2, 'issue', { branch: 'feat/2-issue-2-2', head: 'c'.repeat(40) });
   try {
+    await run();
+    assert.deepEqual(listRuns().runs, []);
+    recordRetry('o/hi', 2, 'issue', { branch: 'feat/2-issue-2-2', head: null, note: 'mind the lockfile' });
     await run();
     assert.deepEqual(listRuns().runs.map((r) => [r.issue, r.branch]), [[2, 'feat/2-issue-2-2']]);
     await buildAgents();
     assert.match(readFileSync(join(root, 'brief'), 'utf8'), /## Note from the user[^#]*mind the lockfile/);
-    assert.deepEqual([retryOf('o/hi', 2)?.branch, retryOf('o/hi', 2)?.note], ['feat/2-issue-2-2', undefined]);
+    assert.deepEqual([retryOf('o/hi', 2, 'issue')?.branch, retryOf('o/hi', 2, 'issue')?.head, retryOf('o/hi', 2, 'issue')?.note], ['feat/2-issue-2-2', undefined, undefined]);
   } finally { rmSync(join(dir, 'retries.json')); rmSync(join(root, 'issues-hi.json')); }
 });
 

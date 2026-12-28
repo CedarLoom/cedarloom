@@ -339,6 +339,16 @@ export function decide(pr: Pr, c: Context): Decision {
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
 // approves: the watcher may give the approval its base asks for, and pr stands as approved (approve.mts).
 type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; retry?: { after: string } | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+// The watcher's own comments that start with prefix, oldest first; triedOf: less those of workers that ended quickly (noTries).
+const ownPostsOf = (c: Context, prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+function triedOf(c: Context, prefix: string) {
+  const left = ownPostsOf(c, prefix);
+  for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
+    const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
+    if (i >= 0) left.splice(i, 1);
+  }
+  return left;
+}
 // The trusted text no session and no follow-up has answered (requested), and what it is read from: the follow-ups that ran, less those
 // whose worker ended quickly, and whose text counts.
 function unanswered(c: Context) {
@@ -347,8 +357,8 @@ function unanswered(c: Context) {
   const noBots: Trust = { ...c.trust, reviewBots: [], trustedAuthors: c.trust.trustedAuthors.filter((l) => !listed(l)) };
   const kept = followUps(c.texts, noBots, c.noTries ?? []);
   const counts = kept.filter((t) => COUNT.test(t.body));
-  // The owner's retry, until a follow-up counted since used it up.
-  const retry = c.retry !== undefined && ![...kept, ...c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${REVIEW_FIX} `))].some((t) => !(Date.parse(t.at) <= Date.parse(c.retry?.after ?? '')));
+  // The owner's retry, until a follow-up or review fix counted since used it up.
+  const retry = c.retry !== undefined && ![...kept, ...triedOf(c, REVIEW_FIX)].some((t) => !(Date.parse(t.at) <= Date.parse(c.retry?.after ?? '')));
   // The counts that answer text: one an account that does not count edited uses up a follow-up, and answers nothing.
   const counted = counts.filter((t) => soundText(t, noBots)).map((t) => Date.parse(t.at));
   const conflicts = kept.filter((t) => t.body.startsWith(`${CONFLICT} `));
@@ -481,16 +491,7 @@ function decided(pr: Pr, c: Context): Decision {
     const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author) && soundThread(t)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
-  // The watcher's own comments that start with prefix, oldest first; tried: less those of workers that ended quickly (noTries).
-  const ownPosts = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const tried = (prefix: string) => {
-    const left = ownPosts(prefix);
-    for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
-      const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
-      if (i >= 0) left.splice(i, 1);
-    }
-    return left;
-  };
+  const tried = (prefix: string) => triedOf(c, prefix);
   // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
   // pushed); a worker that ended quickly (a no-try record) pushed nothing.
   const pushedFrom = (n: number, threads: Thread[] | undefined) => {
@@ -712,7 +713,7 @@ function decided(pr: Pr, c: Context): Decision {
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
-    const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`) && soundText(t, c.trust)).slice(-1);
+    const findingsAt = (at: string) => ownPostsOf(c, FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`) && soundText(t, c.trust)).slice(-1);
     const findings = findingsAt(head);
     const stop = (why: string): Decision => unasked ? open(why) : { action: 'needs-human', reason: why, comment: `${REVIEW_STOPPED} ${why}. \`cedarloom retry\` on this pull request gives it one more. Or push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
     if (gate.reason) return unasked ? open(gate.reason) : { action: 'needs-human', reason: gate.reason, comment: `Review needs an owner decision at ${head}: ${gate.reason}` };

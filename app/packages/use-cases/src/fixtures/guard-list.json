@@ -344,11 +344,11 @@
     {
       "id": "owner-files",
       "provider": "general",
-      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json, unsandboxed.json or host.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
+      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json, unsandboxed.json, host.json or retries.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
       "kind": "both",
       "match": [
         {
-          "check": "A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store"
+          "check": "A write of the watcher's overrides.json, caps.json, unsandboxed.json, host.json or retries.json, the user's flow templates, a rules file or the extension store"
         }
       ],
       "action": "refuse",

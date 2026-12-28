@@ -184,7 +184,7 @@ function pullHold(p: PullPoll): PullHold {
   // Where a capped stop does not ask at critical, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
   const redo = answerAt(cfg.answers, 'cappedStop', 'critical') !== 'ask' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
   // One that ended quickly, or only reviewed, repaired nothing.
-  const asks = retryOf(repo, pr.number), since = Date.parse(asks?.at ?? '');
+  const asks = retryOf(repo, pr.number, 'pull request') ?? undefined, since = Date.parse(asks?.at ?? '');
   const retry = asks && { ...asks, used: poll.jobs.some((j) => isJobOf(repo, pr, j) && !j.review && !j.quick && Date.parse(j.launched ?? j.started) > since) };
   // The newest follow-up that got trusted text ended and pushed nothing: the head its worktree held at a clean end, else the pull
   // request's, is the one it started on.
