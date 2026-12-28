@@ -1,7 +1,8 @@
 // What the guard writes to CedarLoom's logs of a command: its calls without their secrets, the action log's entries and the target of a removal.
 import { everyHeld, onlyHeld, program, shown } from '@cedarloom/config/guard-names';
 import { isOwn, type OwnId, type RuleHolds, type RuleId } from '@cedarloom/config/guard-rules';
-import { type ActionEntry, actionOf, callKind, callShape, refusalAction } from './action-log.mts';
+import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
+import { type ActionEntry, actionOf, type Caller, callKind, callShape, refusalAction, workerAt } from './action-log.mts';
 import { JUDGES } from './judges.mts';
 
 // The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
@@ -38,6 +39,15 @@ export function actions(calls: string[][], command: string, source: { tool: stri
     entries.push({ kind: source.tool, action: refusalAction(m.rule), refused, ...as(m), command: source.paths.join(' ') || [...shapes].join('; ') });
   }
   return entries;
+}
+
+// Who makes a call, for the action log: the agent its hook names, the session and folder of the hook's input and the folder's repository; for a
+// worker, the watcher's record of its job over all of these. A sandboxed worker's guard cannot read that record: the watcher names it (takeActions).
+export function callerOf(agent: unknown, { session, folder }: { session: unknown; folder: string }, origin: () => string | undefined, env: NodeJS.ProcessEnv): Caller {
+  // shortcut: only a Claude Code worker is marked, so a person's session of another agent in a running worker's worktree counts as that worker; mark the others' too if that misleads.
+  const worker = isAgent(agent) && HOSTS[agent].workerSettings && !env['CEDARLOOM_WORKER'] ? undefined : workerAt(folder, env);
+  const repo = worker?.repo ?? origin();
+  return { ...(isAgent(agent) ? { agent } : {}), ...(typeof session === 'string' && /^[\w.:@-]{1,100}$/.test(session) ? { session } : {}), ...(repo === undefined ? {} : { repo }), ...worker };
 }
 
 // The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
