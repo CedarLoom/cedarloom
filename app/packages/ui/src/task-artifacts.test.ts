@@ -17,8 +17,7 @@ it('artifact text inert: a text artifact with markup shows the markup as text', 
 });
 
 it('artifact image checked: an artifact the server does not serve as an image is a download link, never an image', async () => {
-  const html = await shown('shot.svg', { download: true });
-  expect(html).toContain('href="/api/artifact?run=run-1&amp;id=art-1"');
+  const html = await shown('shot.svg', { download: new Blob(['x']) });
   expect(html).toContain('download="shot.svg"');
   expect(html).not.toContain('<img');
 });
@@ -33,5 +32,5 @@ const replying = (type: string, body: string) =>
 it('artifact image checked: the page shows only a PNG or WebP reply as an image and downloads any other', async () => {
   const types = ['image/png', 'image/webp', 'image/svg+xml', 'application/octet-stream'];
   const shownAs = await Promise.all(types.map(async (type) => (await opened(replying(type, 'x'), artifact('a'))).data));
-  expect(shownAs).toEqual([{ image: true }, { image: true }, { download: true }, { download: true }]);
+  expect(shownAs.map((data) => Object.keys(data ?? {}))).toEqual([['image'], ['image'], ['download'], ['download']]);
 });

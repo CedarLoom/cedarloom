@@ -40,11 +40,11 @@ it('runs one replay at a time to its end, drops a waiting one whose page left, a
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ token: 's-0' }),
   });
-  const cookie = signIn.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const headers = { cookie: signIn.headers.get('set-cookie')?.split(';')[0] ?? '', 'x-cedarloom-session': 's-3' };
   let arrived = 0;
   app.server.on('request', () => (arrived += 1));
   const ask = async (path: string, signal: AbortSignal | null = null): Promise<number> =>
-    (await fetch(`${url}${path}`, { headers: { cookie }, signal })).status;
+    (await fetch(`${url}${path}`, { headers, signal })).status;
 
   const left = new AbortController();
   const low = ask('/api/choices/as?as=low', left.signal);

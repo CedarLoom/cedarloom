@@ -31,7 +31,7 @@ const updatedWith = async (page: Page, restart: unknown, restarted: () => boolea
       ],
       'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
       'GET /api/session/proof': () => [200, { proof: restarted() ? PROOF : null }],
-      'POST /api/session': () => [200, { csrf: 'csrf', readOnly: false }],
+      'POST /api/session': () => [200, { csrf: 'csrf', readOnly: false, key: 'renewed-key' }],
       'GET /api/tasks': () => [200, { tasks: [] }],
     },
     '/tasks',
@@ -93,20 +93,26 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   ).toBeVisible();
   await accessibleInBoth(page);
   expect(exchanged).toEqual([]);
+  const signedIn = page.waitForRequest(
+    (request) => request.url().includes('/api/tasks') && request.headers()['x-cedarloom-session'] === 'renewed-key',
+  );
   restarted = true;
   await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
+  await signedIn;
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('cli restart: a tab whose CSRF value the restarted app refuses reads it again and keeps its state, so the next try works', async ({
   page,
 }) => {
-  // The app that followed holds `renewed`: the cookie both tabs share is its own, while this tab still sends `csrf`.
+  // The app that followed holds `renewed`: the cookie and the key both tabs share are its own, while this tab still sends `csrf`.
   let restarted = false;
   const sent: (string | undefined)[] = [];
+  const keys: (string | undefined)[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/cli/update'))
-      sent.push(request.headers()['x-cedarloom-csrf']);
+    if (request.method() !== 'POST' || !request.url().endsWith('/api/cli/update')) return;
+    sent.push(request.headers()['x-cedarloom-csrf']);
+    keys.push(request.headers()['x-cedarloom-session']);
   });
   await viewWith(
     page,
@@ -126,6 +132,7 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
   await banner.evaluate((element) => element.setAttribute('data-kept', ''));
   // Wait until the banner mounts so the opening GET /api/session has already answered with `csrf`.
   restarted = true;
+  await page.evaluate(() => localStorage.setItem('cedarloom-session', 'renewed-key'));
   const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await renewed;
@@ -133,6 +140,8 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
   await expect(banner).toContainText('updated to 0.13.0');
   // The second try sent the new value, so the client was built again before it.
   expect(sent).toEqual(['csrf', 'renewed']);
+  // Both sent the key the other tab kept, with no reload of this one.
+  expect(keys).toEqual(['renewed-key', 'renewed-key']);
   await expect(banner).toHaveAttribute('data-kept', '');
 });
 

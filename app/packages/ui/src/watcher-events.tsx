@@ -1,5 +1,6 @@
 import { focusManager, type Query, type QueryClient, type QueryFilters, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
+import { type EventStream, eventStream } from './event-stream.ts';
 
 // The reads each of the server's events changes; the stream's opening changes all, as no event tells of a change while
 // it was closed.
@@ -87,7 +88,7 @@ const REOPEN_MS = 5000;
 export const sharedEvents = (
   locks: LockManager,
   channel: BroadcastChannel,
-  open: () => EventTarget & Pick<EventSource, 'close' | 'readyState' | 'CLOSED'>,
+  open: () => EventStream,
 ): { events: EventTarget; stop: () => void } => {
   const events = new EventTarget();
   const tell = (type: string): boolean => events.dispatchEvent(new Event(type));
@@ -140,10 +141,8 @@ export const sharedEvents = (
 export const WatcherEvents = (): ReactNode => {
   const queries = useQueryClient();
   useEffect(() => {
-    const { events, stop } = sharedEvents(
-      navigator.locks,
-      new BroadcastChannel('cedarloom-events'),
-      () => new EventSource('/api/events'),
+    const { events, stop } = sharedEvents(navigator.locks, new BroadcastChannel('cedarloom-events'), () =>
+      eventStream('/api/events'),
     );
     const unfollow = followEvents(events, queries);
     return () => {

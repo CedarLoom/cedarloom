@@ -1,5 +1,6 @@
 import './live-log.css';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { eventStream } from './event-stream.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -65,8 +66,8 @@ const parseLogChunk = (raw: unknown): LiveLogChunk | null => {
 };
 
 /**
- * Subscribes to `open`, `log` and `end` events from a live-log `EventSource`, closing the source on `end` so the
- * browser does not reconnect to a finished run and calling `onReconnect` when an already-opened source reconnects.
+ * Subscribes to `open`, `log` and `end` events from a live-log stream, closing the source on `end` so
+ * it does not reconnect to a finished run and calling `onReconnect` when an already-opened source reconnects.
  */
 const followLiveLog = (
   source: EventTarget & { close: () => void },
@@ -229,9 +230,8 @@ export const LiveLog = ({
   useEffect(() => {
     setState({ step, lines: [], nextId: 0 });
     setRead('reading');
-    if (typeof EventSource === 'undefined') return undefined;
     const url = `/api/live/runs/${encodeURIComponent(runId)}/log`;
-    return followLiveLog(new EventSource(url), {
+    return followLiveLog(eventStream(url), {
       onChunk: (chunk) =>
         setState((prev) => {
           const base = prev.step === chunk.step ? prev.lines : [];

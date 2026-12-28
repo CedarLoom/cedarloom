@@ -342,6 +342,31 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expectTabKept(page, panel);
 });
 
+// A PNG of one pixel.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+// The page fetches the image with the session's key and shows it from memory, which the CSP has to allow.
+test('an image artifact of a task shows in its dialog', async ({ page }) => {
+  const { state } = RunShow.parse(recordedRead('run-show.json'));
+  const artifacts = [{ id: 'art-1', name: 'shot.png', kind: 'result', bytes: PIXEL.length, step: 'build' }];
+  const panel = await tasksView(page, {
+    ...linked,
+    'GET /api/task-runs': () => [200, { runs: [{ ...state, artifacts }], findings: [] }],
+  });
+  await page.route('**/api/artifact?*', (route) => route.fulfill({ contentType: 'image/png', body: PIXEL }));
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  await panel.getByRole('tab', { name: 'Artifacts' }).click();
+  await panel
+    .getByRole('row', { name: /shot\.png/ })
+    .getByRole('button', { name: 'Open' })
+    .click();
+  const image = page.getByRole('dialog').getByRole('img', { name: 'shot.png' });
+  await expect.poll(() => image.evaluate((shown) => shown instanceof HTMLImageElement && shown.naturalWidth)).toBe(1);
+});
+
 test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then show more', async ({
   page,
 }) => {

@@ -105,11 +105,20 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goBack();
   await expect(page).toHaveURL(new URL('/history', target.url).href);
   await expect(viewLink(page, 'Tasks')).toHaveAttribute('aria-current', 'page');
-  // The printed link opened again: its token is spent, the cookie of the first opening holds.
+  // A reload keeps the session, whose live stream the server accepts too.
+  const stream = page.waitForResponse((response) => response.url().endsWith('/api/events'));
+  await page.reload();
+  expect((await stream).status()).toBe(200);
+  await expect(viewLink(page, 'Tasks')).toHaveAttribute('aria-current', 'page');
+  // The printed link opened again: its token is spent, the session of the first opening holds in a second tab.
   const again = await page.context().newPage();
   await again.goto(target.url);
   await viewLink(again, 'Bench').click();
   await expect(again.getByRole('main').getByRole('heading', { level: 1, name: 'Bench' })).toBeVisible();
+  // The cookie alone opens nothing: the page asks for the link.
+  await again.evaluate(() => localStorage.removeItem('cedarloom-session'));
+  await again.goto(new URL('/', target.url).href);
+  await expect(again.getByRole('alert')).toContainText('Open the link that cedarloom-app printed.');
 });
 
 // The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.

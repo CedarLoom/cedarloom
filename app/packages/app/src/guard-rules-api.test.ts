@@ -9,7 +9,7 @@ import { Session } from './session.ts';
 
 const HOST = '127.0.0.1:0';
 
-// A server on `machine` with a session, whose cookie its requests carry.
+// A server on `machine` with a session, whose cookie and key its requests carry.
 const served = async (machine: Partial<Machine>) => {
   let count = 0;
   const app = await buildServer({
@@ -21,7 +21,7 @@ const served = async (machine: Partial<Machine>) => {
   });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
-  return { app, cookie: { host: HOST, cookie: 'cedarloom_session_0=s-1' } };
+  return { app, cookie: { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-session': 's-3' } };
 };
 
 it('passes the tested command on over stdin, unchanged, and a refused request runs nothing', async () => {

@@ -124,7 +124,7 @@ const start = async (
   });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
-  const authHeaders = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-csrf': 's-2' };
+  const reader = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-session': 's-3' };
   const send = async (
     method: 'GET' | 'POST',
     url: string,
@@ -132,8 +132,8 @@ const start = async (
     auth: boolean | 'no-csrf' = true,
   ) => {
     const base: Record<string, string> = { host: HOST };
-    if (auth === true) Object.assign(base, authHeaders);
-    else if (auth === 'no-csrf') base['cookie'] = authHeaders.cookie;
+    if (auth !== false) Object.assign(base, reader);
+    if (auth === true) base['x-cedarloom-csrf'] = 's-2';
     const headers = typeof payload === 'string' ? { ...base, 'content-type': 'application/json' } : base;
     const res = await app.inject({
       method,

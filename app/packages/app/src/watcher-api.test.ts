@@ -19,14 +19,16 @@ const FIXED = {
   stored: idleMachine.stored,
 };
 
-// A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
+// What a read of the session sends: its cookie secret-1 and its key secret-3.
+const READER = { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-session': 'secret-3' };
+// A server on `machine` with an exchanged session, whose `headers` hold the CSRF value secret-2 too; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
   const app = await buildServer({ session, log, machine, ui: '', metrics: { record: () => undefined } });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
-  return { app, headers: { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' } };
+  return { app, headers: { ...READER, 'x-cedarloom-csrf': 'secret-2' } };
 };
 
 // The answer of a list in turn, of anything else itself.
@@ -119,7 +121,7 @@ const served = async (
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, post, get, raw, ran, stdin, folders, logged, later, app, cookie: headers.cookie };
+  return { send, post, get, raw, ran, stdin, folders, logged, later, app };
 };
 
 // Each command line's subcommand, without the arguments the use cases own; one started on its own ends in &.
@@ -387,10 +389,7 @@ describe('CLI compatibility routes', () => {
       502,
       { code: 'cli.mismatch', params: { version: '0.8.0', app: '0.9.0' } },
     ]);
-    expect(await post('/api/cli/update', {}, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
-      403,
-      { code: 'session.csrf', params: {} },
-    ]);
+    expect(await post('/api/cli/update', {}, READER)).toEqual([403, { code: 'session.csrf', params: {} }]);
     expect(ran).not.toContain('cedarloom update');
     expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
@@ -678,10 +677,7 @@ describe('the job cap route', () => {
     ]);
     const body = { task: 'acme/site#12', value: 'x2' };
     expect(await post('/api/watcher/cap', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
-    expect(await post('/api/watcher/cap', body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
-      403,
-      { code: 'session.csrf', params: {} },
-    ]);
+    expect(await post('/api/watcher/cap', body, READER)).toEqual([403, { code: 'session.csrf', params: {} }]);
     const values = [0, -1, 1.5, 1e12, '4000000', 'x3', '--help', null];
     expect(
       await Promise.all(values.map((value) => send('POST', '/api/watcher/cap', { task: 'acme/site#12', value }))),
@@ -796,10 +792,9 @@ describe('the proposal routes', () => {
       400,
       { code: 'api.bad-fields', params: { issues: ['type'] } },
     ]);
-    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
     const routes = ['/api/proposals/file', '/api/proposals/dismiss'];
     const guarded = await Promise.all(
-      routes.flatMap((route) => [post(route, { id: ID }, { host: HOST }), post(route, { id: ID }, cookie)]),
+      routes.flatMap((route) => [post(route, { id: ID }, { host: HOST }), post(route, { id: ID }, READER)]),
     );
     expect(guarded).toEqual(
       routes.flatMap(() => [
@@ -926,12 +921,9 @@ describe('the artifact route', () => {
   });
 });
 
-// The replies to a POST without the session cookie, then with it but without the CSRF value.
+// The replies to a POST without the session, then with it but without the CSRF value.
 const unguarded = (post: Awaited<ReturnType<typeof served>>['post'], route: string, body: object) =>
-  Promise.all([
-    post(route, body, { host: HOST }),
-    post(route, body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' }),
-  ]);
+  Promise.all([post(route, body, { host: HOST }), post(route, body, READER)]);
 const REFUSED = [
   [401, { code: 'session.cookie', params: {} }],
   [403, { code: 'session.csrf', params: {} }],
@@ -1950,9 +1942,9 @@ describe('the accounts stored before a start', () => {
   it('keeps the stored reading through a session exchange and a refused write', async () => {
     const kept = new Map<string, unknown>([['accounts', { agents: [], past: [] }]]);
     // served exchanges the session's token.
-    const { post, cookie } = await served({}, {}, undefined, storeOf(kept));
+    const { post } = await served({}, {}, undefined, storeOf(kept));
     expect(kept.has('accounts')).toBe(true);
-    expect((await post('/api/watcher/poll', {}, { host: HOST, cookie }))[0]).toBe(403);
+    expect((await post('/api/watcher/poll', {}, READER))[0]).toBe(403);
     expect(kept.has('accounts')).toBe(true);
   });
 });
@@ -2405,20 +2397,19 @@ it('triggers api: a default trigger keeps the keys the app does not know and dro
 });
 
 it('triggers api: enforces CSRF, input validation and no-clone refusals before running cedarloom', async () => {
-  const { send, app, cookie, ran } = await served({ ...IN_APP });
-  const noCsrf = { host: HOST, cookie };
+  const { send, app, ran } = await served({ ...IN_APP });
   const putNoCsrf = await app.inject({
     method: 'PUT',
     url: '/api/triggers/nightly',
-    headers: noCsrf,
+    headers: READER,
     payload: { scope: 'project' },
   });
   expect(putNoCsrf.statusCode).toBe(403);
   expect(
-    (await app.inject({ method: 'POST', url: '/api/triggers/nightly/run?clone=acme/app', headers: noCsrf })).statusCode,
+    (await app.inject({ method: 'POST', url: '/api/triggers/nightly/run?clone=acme/app', headers: READER })).statusCode,
   ).toBe(403);
   expect(
-    (await app.inject({ method: 'POST', url: '/api/triggers/nightly/test?clone=acme/app', headers: noCsrf }))
+    (await app.inject({ method: 'POST', url: '/api/triggers/nightly/test?clone=acme/app', headers: READER }))
       .statusCode,
   ).toBe(403);
   expect((await send('POST', '/api/triggers/BAD/test?clone=acme/app'))[0]).toBe(400);

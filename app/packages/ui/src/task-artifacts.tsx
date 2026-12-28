@@ -1,5 +1,5 @@
 import { Anchor, Button, Code, Image, Modal } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { Listing } from './listing.tsx';
 import { type Answer, Load } from './load.tsx';
@@ -15,10 +15,18 @@ type Artifact = Run['artifacts'][number] & { run: string };
  * How an opened artifact shows, by the content type the server checked: as plain text, as an image, or as a download;
  * worker-written bytes never render as markup.
  */
-export type Opened = { text: string } | { image: true } | { download: true };
+export type Opened = { text: string } | { image: Blob } | { download: Blob };
 
-// The route that serves an artifact, which a page may load as an image or a download.
-const urlOf = ({ run, id }: Artifact): string => `/api/artifact?${new URLSearchParams({ run, id }).toString()}`;
+// An address for `bytes` while the component shows: an image or a link would ask the server without the session's key.
+const useUrlOf = (bytes: Blob): string | undefined => {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const made = URL.createObjectURL(bytes);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [bytes]);
+  return url;
+};
 
 // How the page shows each content type the server checked; any other type downloads.
 const SHOWN_AS: Readonly<Record<string, 'text' | 'image'>> = {
@@ -27,15 +35,25 @@ const SHOWN_AS: Readonly<Record<string, 'text' | 'image'>> = {
   'image/webp': 'image',
 };
 
-/** The artifact as the server answered it: text it read, else what its content type allows, without reading the bytes. */
+/** The artifact as the server answered it: its text, else its bytes as what the content type allows. */
 export const opened = async (client: Api, { run, id }: Artifact): Promise<Answer<Opened>> => {
   const answer = await client.GET('/api/artifact', { params: { query: { run, id } }, parseAs: 'stream' });
   if (answer.error !== undefined) return answer;
   const shown = SHOWN_AS[answer.response.headers.get('content-type')?.split(';')[0] ?? ''];
   if (shown === 'text') return { response: answer.response, data: { text: await answer.response.text() } };
-  await answer.response.body?.cancel();
-  return { response: answer.response, data: shown === 'image' ? { image: true } : { download: true } };
+  const bytes = await answer.response.blob();
+  return { response: answer.response, data: shown === 'image' ? { image: bytes } : { download: bytes } };
 };
+
+const ImageBody = ({ name, bytes }: { name: string; bytes: Blob }): ReactNode => (
+  <Image src={useUrlOf(bytes)} alt={name} fit="contain" h="60vh" />
+);
+
+const DownloadBody = ({ name, bytes }: { name: string; bytes: Blob }): ReactNode => (
+  <Anchor href={useUrlOf(bytes)} download={name}>
+    {text('ui.artifacts.download', { name })}
+  </Anchor>
+);
 
 /** An opened artifact: its text in a code block, its checked image, or a link that downloads it. */
 export const ArtifactBody = ({ artifact, shown }: { artifact: Artifact; shown: Opened }): ReactNode => {
@@ -45,12 +63,8 @@ export const ArtifactBody = ({ artifact, shown }: { artifact: Artifact; shown: O
         {shown.text}
       </Code>
     );
-  if ('image' in shown) return <Image src={urlOf(artifact)} alt={artifact.name} fit="contain" h="60vh" />;
-  return (
-    <Anchor href={urlOf(artifact)} download={artifact.name}>
-      {text('ui.artifacts.download', { name: artifact.name })}
-    </Anchor>
-  );
+  if ('image' in shown) return <ImageBody name={artifact.name} bytes={shown.image} />;
+  return <DownloadBody name={artifact.name} bytes={shown.download} />;
 };
 
 // The dialog of one artifact, which reads it once it opens.
