@@ -6,7 +6,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import type { Level } from '@cedarloom/shared/log';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { isTaken, type Job, log, message, missingJob, type Poll, type TakesSnapshot } from '../common.mts';
+import { DIR, isTaken, type Job, log, message, missingJob, type Poll, type TakesSnapshot } from '../common.mts';
 import { claimRun, isTakeRun } from '../run-journal.mts';
 import { endWaits, provider } from '../starts.mts';
 
@@ -52,6 +52,9 @@ export const jobAt = (job: Job) => `${job.repo}${job.pr === undefined ? ` ${job.
 export const takenStopped = (takes: TakesSnapshot, job: Job, jobs: Job[]) => keysOf(job, jobs).some((k) => Object.hasOwn(takes.claims, k) && takes.runs.some((r) => r.runId === takes.claims[k]!.runId && r.claim.state === 'taken'));
 // How long `take` and `stop` wait for another caller's stop of the same take: a plain stop takes up to 25 seconds.
 export const TAKE_STOP_WAIT = 60_000;
+// One handback at a time, from its check of the takes through its git and release, so neither another handback nor a cancel releases the
+// take, and a take follows, while this one pushes or resets its worktree. Held through git, which the journal lock never is.
+export const HANDBACK_LOCK = join(DIR, 'handback.lock');
 // Stops the worker of job for its take of generation, and records the claim taken once its exit is confirmed: the stop returned with
 // no container kept running or unread, and its status reads no worker that runs or waits, or its provider no longer knows the job.
 // Under the take run's stop.lock, waited for up to wait ms, so `take`, a poll and `stop` never stop one take's worker at once; inside it
@@ -98,7 +101,7 @@ export const releaseOf = (takes: TakesSnapshot, job: Job) => {
   return claim && !claim.active && claim.acquiredAt !== null && claim.releasedAt !== null ? (claim as typeof claim & { acquiredAt: string; releasedAt: string }) : undefined;
 };
 // Whether a take stopped job's worker and no poll went on from its handback since: there is no worker left to stop.
-export const stoppedByTake = (takes: TakesSnapshot, job: Job) => {
+export const stoppedByTake = (takes: Pick<TakesSnapshot, 'runs'>, job: Job) => {
   const claim = takes.runs.find((r) => r.runId === claimRun(job.job))?.claim;
   return claim?.state === 'taken' && (claim.active || (claim.releasedAt !== null && !(Date.parse(claim.releasedAt) <= Date.parse(job.released ?? ''))));
 };

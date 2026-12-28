@@ -121,6 +121,14 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   assert.notEqual(cli('cancel', 'acme/app#10', '--job', 'live-11').status, 0);
   assert.deepEqual([listStatus()['live-10'], listStatus()['live-11']], ['taken', 'taken']);
 
+  // A take whose journal cannot be read cannot be released: cancel changes nothing, and works once it reads again.
+  const journal = join(watcherDir, 'runs', 'live-10.take', 'journal.jsonl');
+  const events = readFileSync(journal);
+  writeFileSync(journal, 'broken\n');
+  assert.notEqual(cli('cancel', 'acme/app#10').status, 0);
+  writeFileSync(journal, events);
+  assert.equal(listStatus()['live-10'], 'taken');
+
   // Cancel running taken job acme/app#10: stops it, releases its take claim, leaves sibling live-11 taken/running.
   const c10 = cli('cancel', 'acme/app#10', '--job', 'live-10');
   assert.equal(c10.status, 0, c10.stderr);

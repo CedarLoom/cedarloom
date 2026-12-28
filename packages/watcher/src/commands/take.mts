@@ -10,9 +10,9 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
-import { cloneDir, DIR, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
+import { cloneDir, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
 import { ENTRY } from '../queue.mts';
-import { linkOf, stopForTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
+import { HANDBACK_LOCK, linkOf, stopForTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
 import { claimRun } from '../run-journal.mts';
 import { capabilitiesOf, provider } from '../starts.mts';
 import { HANDBACK_USAGE, TAKE_USAGE } from './usage.mts';
@@ -102,9 +102,6 @@ function worktreeGit(job: Job, worktree: string) {
 // branch origin holds, ends an unfinished rebase or `git am` and removes the worktree's untracked files. Either one refuses until the
 // take's stop is confirmed (taken), runs the worktree's own git (worktreeGit), and only once every fetch and push URL of its origin names the job's repository, which it then
 // pushes to or fetches from by URL. Refuses a task not taken; a push or reset that fails leaves the claim.
-// One handback at a time, from its check of the takes through its git and release, so another cannot release the take, and a take
-// follow, while this one pushes or resets its worktree. Held through git, which the journal lock never is.
-const HANDBACK_LOCK = join(DIR, 'handback.lock');
 export const handbackCommand = (args: string[]) => withLock(HANDBACK_LOCK, () => handBack(args), TAKE_STOP_WAIT);
 function handBack(args: string[]) {
   const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, stage: { type: 'string' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
