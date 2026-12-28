@@ -244,8 +244,13 @@ ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.brok
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
-  const { values, positionals: [verb] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { probe: { type: 'boolean' } } });
-  if (verb === 'print') process.stdout.write(lockText());
-  else if (verb === 'state') process.stdout.write(`${JSON.stringify(lockStates({ probed: values.probe === true }))}\n`);
-  else throw new Error('usage: lock.mts print | state [--probe]');
+  try {
+    const { values, positionals: [verb] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { probe: { type: 'boolean' } } });
+    if (verb === 'print') process.stdout.write(lockText());
+    else if (verb === 'state') process.stdout.write(`${JSON.stringify(lockStates({ probed: values.probe === true }))}\n`);
+    else throw new Error('usage: lock.mts print | state [--probe]');
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 1;
+  }
 }
