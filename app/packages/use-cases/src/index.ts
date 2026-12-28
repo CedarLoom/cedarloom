@@ -56,6 +56,7 @@ export {
   ticketUnready,
   stopJob,
   tellJob,
+  retryTask,
   modelChoices,
   modelOverrides,
   setModel,

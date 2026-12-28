@@ -439,6 +439,19 @@ const spanHours = (spans: (Open | null)[]): number =>
       100,
   ) / 100;
 
+const jobsOf = (story: Story): Task['jobs'] =>
+  story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
+    kind,
+    step: kind,
+    start: story.start,
+    agent,
+    outcome: null,
+    tokens: tokensOf(model, tokens),
+    calls: null,
+    reason,
+    ownerWaits: [],
+  }));
+
 const waitsOf = (story: Story, phases: Phases): Task['waits'] => ({
   queue: spanHours([phases.queued]),
   owner: spanHours(phases.owner),
@@ -476,17 +489,7 @@ export const taskOf = (story: Story): Task => {
       conflicts: story.jobs.filter(({ kind }) => kind === 'conflict').length,
       questions: 0,
     },
-    jobs: story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
-      kind,
-      step: kind,
-      start: story.start,
-      agent,
-      outcome: null,
-      tokens: tokensOf(model, tokens),
-      calls: null,
-      reason,
-      ownerWaits: [],
-    })),
+    jobs: jobsOf(story),
     score: story.score,
     shares: sharesOf(phases, story.start, end ?? NOW.toISOString(), story.jobs),
     waits: waitsOf(story, phases),

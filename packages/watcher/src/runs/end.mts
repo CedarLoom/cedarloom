@@ -7,9 +7,10 @@ import { appendEvent, foldRunToIndexes, listRuns, readJournal, reduceRun, type R
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { log, type Memory, message, missingJob, note, readJobs } from '../common.mts';
 import { provider } from '../starts.mts';
-import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, lastPush, outputsRoot, recordEnd, runSandbox, runStart, sideRoot } from './facts.mts';
+import { refOf } from '../queue.mts';
+import { CANCELLED, type FlowHooks, flowWorktree, isFlowRun, issueHome, lastPush, outputsRoot, recordEnd, runSandbox, runStart, sideRoot } from './facts.mts';
 import { ownGit } from './places.mts';
-import { dropHandOff, handOffBranch, holdHandOff, NOT_PUSHED, UNLANDED } from './push.mts';
+import { dropHandOff, handOffBranch, holdHandOff, NOT_PUSHED, pushBranch, UNLANDED } from './push.mts';
 
 export function removeWorktree(tree: string) {
   try {
@@ -133,15 +134,38 @@ function keepCommits(state: RunState, outcome: string | null) {
     }
   } catch (e) { throw new Error(`its commits not kept on ${kept}, its worktree ${tree} stays until they are: ${message(e)}`); }
 }
+// What only the owner can do with the commits of state's run on the branch kept, as a push the watcher never makes.
+const byHand = (state: RunState, kept: string) => `The watcher never pushes a change of a file that defines the checks, as those in \`.github/workflows/\`, or of a path no command can quote, so a retry would end the same way: check the commits, then push ${kept}${state.pr === null ? ' and open the pull request yourself' : ''}`;
+const pushOf = (state: RunState, kept: string) => `them from that clone with \`git push origin ${kept}:${state.branch}\``;
+// Pushes the commits state's ended run kept to its branch on origin, which its retry goes on from, as pushBranch pushes a run's. Gives the
+// commit now there and the kept branches beside it, which hold other commits; null where the run kept none. A push that is refused or fails throws
+// what the owner can do.
+export function pushKept(state: RunState): { head: string; beside: string[] } | null {
+  const { clone, origin } = runStart(state);
+  if (clone === null) {
+    if (!state.steps.length) return null;
+    throw new Error(`the start of flow run ${state.runId} names no clone, so its commits were not found`);
+  }
+  const git = hookFreeGit(clone), [kept, ...beside] = keptBranches(git, state.runId);
+  if (kept === undefined) return null;
+  const head = git('rev-parse', '--verify', `refs/heads/${kept}^{commit}`).trim();
+  try { pushBranch(state, clone, head, origin ?? 'origin'); } catch (e) {
+    const why = message(e);
+    throw new Error(`nothing pushed: ${why}. The commits are on the branch \`${kept}\` of ${clone}. ${why.endsWith(NOT_PUSHED) ? byHand(state, pushOf(state, kept)) : 'Once that is settled, run the command again, or start without them with `--fresh`'}`);
+  }
+  return { head, beside };
+}
 // Where the commits of a run that ended without success are, as a clause for the comment on its issue; empty where it made none.
 export function keptAt(state: RunState): string {
   const { clone } = runStart(state), others = state.prHead === null ? 'its commits are' : `its commits are on the branch \`${state.branch}\`, and others, which it did not push or no step took, are`;
   try {
     const kept = clone === null ? [] : keptBranches(hookFreeGit(clone), state.runId), many = kept.length > 1;
     const at = `, and ${others} on the ${many ? 'branches' : 'branch'} ${kept.map((branch) => `\`${branch}\``).join(' and ')} of the watcher's clone`;
-    const push = `${many ? 'those to go on from' : 'them'} from that clone with \`git push origin ${many ? '<branch>' : kept[0]}:${state.branch}\``;
+    const push = many ? `those to go on from, from that clone with \`git push origin <branch>:${state.branch}\`` : pushOf(state, kept[0] ?? '');
     // A retry would meet the same refusal, also once the branch is on origin.
-    if (kept.length && state.reason?.endsWith(NOT_PUSHED)) return `${at}. The watcher never pushes a change of a file that defines the checks, as those in \`.github/workflows/\`, or of a path no command can quote, so a retry would end the same way: check the commits, then push ${push}${state.pr === null ? ' and open the pull request yourself' : ''}`;
+    if (kept.length && state.reason?.endsWith(NOT_PUSHED)) return `${at}. ${byHand(state, push)}`;
+    // The runs whose kept commits `cedarloom retry` pushes (commands/retry.mts): with a pull request it retries that one.
+    if (kept.length && state.pr === null && state.issue !== null && state.trigger === null && state.batch === null) return `${at}: check them, then \`cedarloom retry ${refOf(issueHome(state), state.issue, state.key)}\` goes on from there`;
     if (kept.length) return `${at}: check them, and once you push ${push}, a retry goes on from there`;
   } catch (e) { log(`${state.repo} flow run ${state.runId}: its kept branch not read: ${message(e)}`, 'warn'); }
   return state.prHead === null ? '' : `, and its commits are on the branch \`${state.branch}\``;

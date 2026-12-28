@@ -1130,6 +1130,12 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.retry.about',
+  'ui.retry.action',
+  'ui.retry.action-task',
+  'ui.retry.fresh',
+  'ui.retry.fresh-about',
+  'ui.retry.note',
   'ui.risk.means',
   'ui.room',
   'ui.room.other',
@@ -2658,6 +2664,12 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.retry.about': 'pull' | 'task';
+  'ui.retry.action': never;
+  'ui.retry.action-task': 'task';
+  'ui.retry.fresh': never;
+  'ui.retry.fresh-about': never;
+  'ui.retry.note': never;
   'ui.risk.means': 'risk';
   'ui.room': 'limitedBy' | 'more' | 'working';
   'ui.room.other': 'name' | 'size';

@@ -115,8 +115,8 @@ function opensInto(state: RunState, baseBranch: string): string {
   if (below.state === 'CLOSED' && read(`branch ${baseBranch}`, () => provider.branchHead(repo, baseBranch)) === null) throw new Error(`the pull request below it, #${stack}, closed without merging and its branch ${baseBranch} is gone, so the run has no branch to open its pull request into: restore ${baseBranch} and reopen #${stack}, or take #${stack} out of what the task waits for, ${again}`);
   return baseBranch;
 }
-// Pushes head, in tree, to the run's branch, with a lease on the head the run last pushed there, else on the head it continued or none.
-function pushBranch(state: RunState, tree: string, head: string) {
+// Pushes head, in tree, to the run's branch on remote, with a lease on the head the run last pushed there, else on the head it continued or none.
+export function pushBranch(state: RunState, tree: string, head: string, remote = 'origin') {
   pushable(tree, state, head);
   const repo = state.repo ?? '', branch = state.branch ?? '', { continued, baseBranch } = runStart(state);
   const at = read(`branch ${branch}`, () => repositoryOf(repo).branchHead(repo, branch));
@@ -124,7 +124,7 @@ function pushBranch(state: RunState, tree: string, head: string) {
   const leased = lastPush(state.runId)?.headSha ?? continued;
   if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
   uncut();
-  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) {
+  try { runGit(state, tree)('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, remote, `${head}:refs/heads/${branch}`); } catch (e) {
     // The run's next worker is told of a rule the refusal names; a host that cannot be read for it changes nothing of the failure.
     try { if (baseBranch !== null) learnPush(repo, branch, baseBranch, String((e as { stderr?: unknown }).stderr ?? '')); } catch { /* not learned */ }
     throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`);

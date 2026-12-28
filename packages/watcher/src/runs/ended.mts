@@ -12,6 +12,7 @@ import { issueLoginAt, loginAt } from '../branch-rules.mts';
 import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, type Item, log, message, ownerLabel, readJson, repoConfig, repositoryOf, runFailed, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, recordAsk, retryOnce, toOwner } from '../ends.mts';
 import { fenced, TOOK } from '../merge/comments.mts';
+import { refOf } from '../queue.mts';
 import { filedAnalysis, filedPlan } from '../runs.mts';
 import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
@@ -132,7 +133,7 @@ export function flowEnded(state: RunState, again = false) {
         // The first try asked, before a later call of it failed.
         asked ||= said;
         // A failure that the questions row at its class would have retried is asked there, any other end at critical, as an outside tracker's.
-        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen)) {
+        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen, retryNext(home, n, state, label))) {
           // Left open, the issue got no needs-human, so nobody was asked.
           asked ||= !leftOpen;
           recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === null && state.tracker === null ? state.risk ?? 'medium' : 'critical' }, answers);
@@ -145,6 +146,8 @@ export function flowEnded(state: RunState, again = false) {
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
+// How the owner retries issue n of a run that failed.
+const retryNext = (home: string, n: number, state: RunState, label: string) => `To retry, run \`cedarloom retry ${refOf(home, n, state.key)}${state.batch === null ? '' : ' --fresh'}\`, or remove \`${labelsOf(home).needsHuman}\`${state.queued ? ': it stays queued' : ` and add \`${label}\` again`}.`;
 // Whether a flow run's end starts its chain's next flow: a link of a chain with flows still to run, of an issue of its own repository, that
 // ended done or merged, short of MAX_CHAIN_DEPTH.
 export const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);

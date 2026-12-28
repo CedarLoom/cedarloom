@@ -4962,6 +4962,28 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.retry.about": [
+      [
+        "pull",
+        "select",
+        {
+          "true": [
+            "Der Pull Request von ",
+            ["task"],
+            " bekommt eine weitere Nacharbeit. Prüfungen, Review und Freigaben gelten wie bisher."
+          ],
+          "other": [
+            ["task"],
+            " startet erneut mit den Commits des letzten Laufs. Prüfungen, Review und Freigaben gelten wie bisher."
+          ]
+        }
+      ]
+    ],
+    "ui.retry.action": ["Erneut versuchen"],
+    "ui.retry.action-task": ["Erneut versuchen: ", ["task"]],
+    "ui.retry.fresh": ["Von vorn beginnen"],
+    "ui.retry.fresh-about": ["Die behaltenen Commits bleiben, wo sie sind, und die Arbeit bekommt einen neuen Branch."],
+    "ui.retry.note": ["Hinweis für den Agenten (optional)"],
     "ui.risk.means": [
       [
         "risk",

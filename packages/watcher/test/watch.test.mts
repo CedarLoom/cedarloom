@@ -675,6 +675,17 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
+test('watch: a retry of the owner gives a stopped pull request one more follow-up, not with cl:needs-human on, and the next count comment uses it up', () => {
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const stopped = say('me', 'OWNER', `CedarLoom stops here: x${AGENT}`, '2026-12-01T12:30:00Z'), retry = { after: stopped.at };
+  const texts = [count(1), count(2), stopped];
+  assert.equal(decide(pr(red), ctx({ texts })).action, 'needs-human');
+  const more = decide(pr(red), ctx({ texts, retry }));
+  assert.deepEqual([more.action, more.n, more.of], ['follow-up', 3, 3]);
+  assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts, retry })).action, 'skip');
+  assert.equal(decide(pr(red), ctx({ texts: [...texts, count(3)], retry })).action, 'needs-human');
+});
+
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
@@ -2059,6 +2070,10 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   assert.equal(spent.action, 'needs-human');
   // A fix whose worker ended quickly counts no round.
   assert.deepEqual(decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, ...fixes], noTries: [fixes[1]!.body.split('\n')[0]!] })).n, 2);
+  // Nor does it use up the owner's retry.
+  const retry = { after: '2026-12-01T12:00:00Z' }, again = { ...reviewed, review: failed, retry, texts: [findings, fixes[0]!, { ...fixes[0]!, at: '2026-12-01T11:40:00Z' }, fixes[1]!] };
+  assert.equal(decide(pr(), ctx(again)).action, 'needs-human');
+  assert.equal(decide(pr(), ctx({ ...again, noTries: [fixes[1]!.body.split('\n')[0]!] })).action, 'follow-up');
   // Only the watcher's own findings at this head count: a collaborator's copy, or an earlier head's, gets a review of this head first.
   const copied = { ...findings, author: 'collab' };
   const earlier = { ...findings, body: findings.body.replace(HEAD, 'b'.repeat(40)) };

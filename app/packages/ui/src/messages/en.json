@@ -4667,6 +4667,28 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.retry.about": [
+      [
+        "pull",
+        "select",
+        {
+          "true": [
+            "The pull request of ",
+            ["task"],
+            " gets one more follow-up. Checks, review and approvals apply as before."
+          ],
+          "other": [
+            ["task"],
+            " starts again from the commits its last run kept. Checks, review and approvals apply as before."
+          ]
+        }
+      ]
+    ],
+    "ui.retry.action": ["Retry"],
+    "ui.retry.action-task": ["Retry ", ["task"]],
+    "ui.retry.fresh": ["Start from the beginning"],
+    "ui.retry.fresh-about": ["The kept commits stay where they are, and the work gets a new branch."],
+    "ui.retry.note": ["Note for the agent (optional)"],
     "ui.risk.means": [
       [
         "risk",

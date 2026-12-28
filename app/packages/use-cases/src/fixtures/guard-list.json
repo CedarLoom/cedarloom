@@ -344,11 +344,11 @@
     {
       "id": "owner-files",
       "provider": "general",
-      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json, unsandboxed.json or host.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
+      "description": "a write of a file only the owner writes (the watcher's overrides.json, caps.json, unsandboxed.json, host.json or retries.json, a file of the user's flow templates, a rules file, or a file of the extension store, whose approvals and grants the owner writes)",
       "kind": "both",
       "match": [
         {
-          "check": "A write of the watcher's overrides.json, caps.json, unsandboxed.json or host.json, the user's flow templates, a rules file or the extension store"
+          "check": "A write of the watcher's overrides.json, caps.json, unsandboxed.json, host.json or retries.json, the user's flow templates, a rules file or the extension store"
         }
       ],
       "action": "refuse",
@@ -670,6 +670,34 @@
       "examples": {
         "refused": ["cedarloom tell o/r#5 \"use the old parser\"", "cedarloom handback o/r#5 --summary done"],
         "passes": ["cedarloom handback o/r#5"],
+        "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
+      "id": "cedarloom-retry",
+      "provider": "cedarloom",
+      "description": "cedarloom retry, the user's restart of a failed ticket or of a pull request whose follow-ups stopped",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom retry"
+        }
+      ],
+      "action": "refuse",
+      "ships": "refuse",
+      "row": null,
+      "reason": "The user retries with `cedarloom retry <owner/repo#n>` or in the app: tell them which task needs it and why.",
+      "logs": null,
+      "origin": null,
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom retry o/r#5"],
+        "passes": ["cedarloom retry --help"],
         "when": null
       },
       "refusals": {

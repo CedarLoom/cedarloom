@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { gitProgram } from '@cedarloom/shared/git';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { retryCommand } from '../src/commands/retry.mts';
+import { retryOf } from '../src/records/retries.mts';
 import { root, advanceFlowRun, drop, flowEnded, flowWorktree, gh, inTree, jobs, keptAt, loose, n, poll, start, startFlowRun, stateOf, status, stopFlowRun, watcher } from './flow-runner-env.mts';
 
 test('an ended flow run keeps its worktrees while the stop of one of its workers fails, and a later poll stops it and removes them', async () => {
@@ -131,4 +133,40 @@ test('the retry of a run whose worker ended without a result goes on from the co
     assert.deepEqual([opened.status, opened.pr, opened.prHead], ['open', 7, head]);
     drop(first, second);
   } finally { writeFileSync(config, before); }
+});
+
+test('a retry pushes the commits a failed run kept to its branch and starts its issue again, --fresh starts on a new branch and leaves that one, and a change of a workflow stays unpushed', () => {
+  const labelled = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => (l.startsWith('issue edit') || l.includes('/labels')) && /needs-human|cl:ready/.test(l));
+  const failed = (change?: (tree: string) => void) => {
+    const run = loose('checks'), origin = join(root, `origin-${n}`), { branch } = stateOf(run.runId);
+    change?.(run.tree);
+    const head = inTree(run.tree, 'rev-parse', 'HEAD');
+    stopFlowRun(run.runId);
+    run.forge({ issue: { labels: [{ name: 'cl:needs-human' }] } });
+    return { ...run, origin, branch: branch!, head };
+  };
+  const run = failed();
+  assert.deepEqual(retryCommand(['o/r#1', '--note', 'mind the lockfile']), { task: 'o/r#1', run: run.runId, from: 'commits', branch: run.branch });
+  assert.equal(inTree(run.origin, 'rev-parse', `refs/heads/${run.branch}`), run.head);
+  const { at: _, ...left } = retryOf('o/r', 1, 'issue')!;
+  assert.deepEqual(left, { branch: run.branch, head: run.head, note: 'mind the lockfile' });
+  // The label that holds the start goes last.
+  const calls = labelled();
+  assert.deepEqual([calls.length, /cl:ready/.test(calls[0]!), /needs-human/.test(calls[1]!)], [2, true, true], calls.join('\n'));
+
+  const fresh = failed();
+  inTree(fresh.clone, 'push', '-q', 'origin', `cedarloom/kept/${fresh.runId}:refs/heads/feat/1-x`);
+  const again = retryCommand(['o/r#1', '--fresh']);
+  assert.deepEqual([again, retryOf('o/r', 1, 'issue')?.branch], [{ task: 'o/r#1', run: fresh.runId, from: 'start', branch: 'feat/1-x-2' }, 'feat/1-x-2']);
+  assert.equal(inTree(fresh.origin, 'rev-parse', 'refs/heads/feat/1-x'), fresh.head);
+
+  const held = failed((tree) => {
+    mkdirSync(join(tree, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(tree, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+    inTree(tree, 'add', '.github');
+    inTree(tree, 'commit', '-q', '-m', 'Change the checks');
+  });
+  assert.throws(() => retryCommand(['o/r#1']), new RegExp(`nothing pushed: .*git push origin cedarloom/kept/${held.runId}:${held.branch}`));
+  assert.throws(() => inTree(held.origin, 'rev-parse', '--verify', '-q', `refs/heads/${held.branch}`));
+  assert.deepEqual(labelled(), []);
 });

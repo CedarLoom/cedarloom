@@ -19,7 +19,7 @@ import { read, rows, since, tasksFile } from './tasks.mts';
 import { scope } from '@cedarloom/config/scope';
 
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
-// key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, handback --summary).
+// key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, retry --note, handback --summary).
 type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
 const ACTORS = ['cli', 'app', 'agent', 'watcher', 'owner'] as const;
 type Actor = (typeof ACTORS)[number];

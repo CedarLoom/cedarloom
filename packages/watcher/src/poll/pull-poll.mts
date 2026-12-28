@@ -9,6 +9,7 @@ import type { Drafted } from '../merge/objection.mts';
 import type { Release } from '../merge/release.mts';
 import type { flowRunsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, type Pr, type Text } from '../records/pull-request.mts';
+import type { Retry } from '../records/retries.mts';
 import type { GateHolder } from '../run-journal.mts';
 import type { RepoPoll } from './repo.mts';
 
@@ -45,6 +46,8 @@ export type PullHold = {
   stage: Job['stage'];
   capRaised: boolean;
   redo: boolean;
+  // The owner's retry (records/retries.mts); used: a follow-up started since took it.
+  retry: (Retry & { used: boolean }) | undefined;
   unpushed: 'done' | 'cut' | undefined;
   // When the newest follow-up that got trusted text ended without finishing (Job cut).
   cut: string | null;

@@ -399,7 +399,7 @@ export function continueLimited(poll: Poll) {
       const notes = notesOf(poll, [job]), noted = notes.length > 0 && caps.note === true;
       if (noted) {
         mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
-        writeFileSync(noteFile, noteSection(notes), { mode: 0o600 });
+        writeFileSync(noteFile, noteSection(notes.flatMap((x) => x.texts)), { mode: 0o600 });
       }
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox), ...(noted ? ['--note-file', noteFile] : [])) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();

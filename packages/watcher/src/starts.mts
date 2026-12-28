@@ -35,9 +35,11 @@ import { flowPart } from './records/cause.mts';
 import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { markNoted, noteSection, notesOf } from './records/notes.mts';
+import { dropHints, hintsOf } from './records/retries.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
 import { beforeRemoval, takeLines } from './starts/action-lines.mts';
+import { continuesCapped } from './starts/continued.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
@@ -443,11 +445,6 @@ export function pickedAccountOf(poll: Poll, candidate: Candidate, usage: Usage |
 // Passes --account <id> and the accounts provider that picked it only for a non-active picked account: the active one is Claude Code's own
 // login, so plain claude runs on it directly, while its account id is still recorded on the job for concurrent spreading.
 export const accountArgs = (picked: PickedAccount | null) => (picked && !picked.active ? ['--account', picked.id, '--accounts-provider', picked.provider] : []);
-// The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun), or a flow run's step
-// continues its asked worker (queueFlowSteps). Its start head is the
-// capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
-// worktree would start mid-merge of, which continue does not merge in.
-const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut' | 'flow'>, merge?: { base: string; commit: string }) => capped.flow ? `## Continued step\n\nYou continue step \`${capped.flow.step}\` in the worktree of its earlier worker, which stopped to ask the owner a question: the question and the owner's answer are the newest entries of the Thread above. Keep that worker's work in the worktree and finish the step.` : `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 // The experimental container sandbox lines this watcher process logged, once each.
 const experimentalSandboxLogged = new Set<string>();
 // Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start
@@ -479,7 +476,9 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   const limits = limitsBlock({ ...job, ...(stall === undefined ? {} : { stall }) }, Date.now(), applied(owner, caps, on), owner);
   // What a person left the task's next worker as they handed it back, unless the worker they handed it to took it (continueLimited).
   const taskKeys = keysOf(job, poll.jobs), notes = notesOf(poll, poll.jobs.filter((j) => !j.starting && keysOf(j, poll.jobs).some((k) => taskKeys.includes(k))));
-  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${notes.length ? `${noteSection(notes)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
+  // The hint of a retry is for the worker that builds or repairs, not for one that only reads.
+  const hints = kindOf(job) === 'review' ? [] : hintsOf(job, poll.jobs), said = [...notes.flatMap((x) => x.texts), ...hints.map((h) => h.note)];
+  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${said.length ? `${noteSection(said)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
@@ -546,6 +545,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
     }
     const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, launched: new Date(begun).toISOString(), started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     markNoted(notes);
+    dropHints(hints);
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
