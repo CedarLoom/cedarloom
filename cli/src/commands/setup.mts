@@ -11,6 +11,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { entryValue } from '@cedarloom/shared/order';
 import { scan, Usage } from '../arguments.mts';
 import { appOf, offerApproval, rightsOf } from '../approving-app.mts';
+import { codexAgentsCurrent, codexAgentsFolder } from '../codex-agents.mts';
 import { command } from '../command.mts';
 import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
@@ -122,13 +123,18 @@ async function setupCommand(command: Setup) {
   console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i)}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
-  // The selected hosts the agents name, once this plan's agents are set, with no install of this version: a worker loads its host's own
+  // The selected hosts the agents name, once this plan's agents are set, with no install of this version, or Codex without its review agents: a worker loads its host's own
   // install, which applying brings with the skills plugin, as cedarloom update at this version does.
   const agentsSet = items.find((i): i is SetKey => i.name === 'config set' && i.key.join('.') === 'agents')?.value;
   const named = Array.isArray(agentsSet) ? (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agentsSet.includes(h)) : configuredHosts();
-  const hosts = named.filter((h) => agents.includes(h) && installOf(h)?.version !== VERSION);
+  const current = (h: PluginAgent) => {
+    const install = installOf(h);
+    return install?.version === VERSION && (h !== 'codex' || codexAgentsCurrent(install.folder));
+  };
+  const hosts = named.filter((h) => agents.includes(h) && !current(h));
   for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !hosts.includes(host) && !skills.installed()) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install()}`);
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
+  if (hosts.includes('codex')) console.log(`review agents to put in ${codexAgentsFolder()}: cedarloom-*.toml`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
   const plan = { path: c.path, agents: c.agents ?? null, items, labels, hosts };
   if (c.plan !== undefined) {

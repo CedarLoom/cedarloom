@@ -637,7 +637,7 @@ msgstr "{name} herunterladen"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} rounds {Runden der Review-Schleife} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} findings {Review-Befunde} artifacts {Dateien ihrer Läufe} templates {Läufe je Flow} other {{section}}}"
+msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} rounds {Runden der Review-Schleife} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} findings {Review-Befunde} artifacts {Dateien ihrer Läufe} templates {Läufe je Flow} step_costs {Kosten je Schritt} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -657,7 +657,11 @@ msgstr "{kind, select, issue {Ticket {item}} other {Pull Request {item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.summary"
-msgstr "Punkte: {score}. Zeit bis zum Merge: {toMerge}. Runden: {rounds}. Tokens: {tokens}."
+msgstr "Punkte: {score}. Zeit bis zum Merge: {toMerge}. Runden: {rounds}. Tokens: {tokens}. Kosten (Schätzung): {cost}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.cost"
+msgstr "{kind, select, unknown {unbekannt} partial {{known} und ein unbekannter Teil} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.gone"
