@@ -305,7 +305,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] DESC`;
       const ids = wiqlIds(base, project, query, limit);
-      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.WorkItemType', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
+      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.WorkItemType', 'System.Tags', 'System.AssignedTo', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
       return items.map((wi): ListedIssue => ({
         number: wi.id,
         title: wi.fields['System.Title'] ?? '',
@@ -313,6 +313,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         body: bodyOf(wi),
         url: htmlUrl(base, project, wi),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+        assignees: [identityLogin(wi.fields['System.AssignedTo']) ?? []].flat(),
         createdAt: wi.fields['System.CreatedDate'] ?? '',
         updatedAt: wi.fields['System.ChangedDate'] ?? '',
         closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,

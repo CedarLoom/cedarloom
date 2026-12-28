@@ -45,6 +45,11 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   mode: Mode;
   // mode is watch: nothing starts or merges here.
   watchOnly: boolean;
+  // onlyMine is on here; why no work for the whole repository starts, as the fix of its red default branch, else null; and whether onlyMine
+  // leaves a pull request alone, as one of neither the watcher's login nor its App.
+  mine: boolean;
+  wholeHeld: string | null;
+  theirs: (pr: Pr) => boolean;
 } & RedBranch & BranchReads & SessionReads & {
   // Whether a merge of this repository ran this poll, which moved the base; mergedNumbers leaves merged pull requests out of pulls.json.
   merged: boolean;

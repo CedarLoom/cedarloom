@@ -89,6 +89,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
       body: 'Users are logged out randomly after token expiration.',
       url: 'https://linear.app/acme/issue/ENG-42/fix-oauth-token-expiration-bug',
       labels: [{ name: 'cl:ready' }, { name: 'bug' }],
+      assignees: ['jane@example.com'],
       createdAt: '2026-12-10T10:00:00.000Z',
       updatedAt: '2026-12-11T12:00:00.000Z',
       closedAt: null,

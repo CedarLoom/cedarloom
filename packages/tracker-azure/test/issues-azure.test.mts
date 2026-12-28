@@ -76,6 +76,7 @@ test('azure registry and Services reads', () => withEnv(
       body: 'Update session renewal flow.',
       url: 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_workitems/edit/294',
       labels: [{ name: 'cl:ready' }, { name: 'auth' }],
+      assignees: ['fabrikamfiber16@hotmail.com'],
       createdAt: '2026-06-01T10:00:00Z',
       updatedAt: '2026-06-06T14:32:00Z',
       closedAt: null,

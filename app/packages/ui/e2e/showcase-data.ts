@@ -730,6 +730,7 @@ export const PROJECT: Record<string, unknown> = {
     repo: APP,
     settings: {
       workMode: byUser('workMode', 'build'),
+      onlyMine: byDefault('onlyMine', false),
       merge: { value: true, layer: 'user', key: ['merge'] },
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),

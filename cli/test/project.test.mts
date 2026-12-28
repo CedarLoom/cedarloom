@@ -15,6 +15,7 @@ test('cli: project prints each setting of a watched repository with the layer it
   const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
   assert.deepEqual(JSON.parse(out.stdout), { repo: 'acme/site', settings: {
     workMode: { value: 'fix', layer: 'user', key: [...entry, 'workMode'] },
+    onlyMine: { value: false, layer: 'default', key: [...entry, 'onlyMine'] },
     merge: { value: false, layer: 'project', key: ['repos', 'Acme/site', 'merge'] },
     priority: { value: 'low', layer: 'user', key: [...entry, 'priority'] },
     // Set at the top level, and changed for this repository in its entry.

@@ -15,6 +15,7 @@
         { "id": 314, "name": "kind/bug", "color": "ee0701", "description": "Something is not working" },
         { "id": 512, "name": "cl:ready", "color": "006b75", "description": "Ready for work" }
       ],
+      "assignees": [{ "id": 2, "login": "hubot" }],
       "milestone": { "id": 7, "title": "v1.2.0" },
       "state": "open",
       "created_at": "2026-06-05T08:30:15Z",

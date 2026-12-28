@@ -122,6 +122,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
         body: 'Detailed description of the issue using Atlassian Document Format (ADF).',
         url: 'https://your-domain.atlassian.net/browse/PROJ-1',
         labels: [{ name: 'backend' }, { name: 'urgent' }],
+        assignees: ['70121:9f1c2d3e'],
         createdAt: '2026-02-28T09:15:00.000+0000',
         updatedAt: '2026-03-01T14:30:00.000+0000',
         closedAt: '2026-03-01T14:30:00.000+0000',

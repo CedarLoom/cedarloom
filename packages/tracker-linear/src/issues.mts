@@ -166,7 +166,7 @@ const LABELLED_GROUP = 15;
 
 // What tells when an issue last changed (unrecorded).
 const LAST_CHANGES = 'createdAt updatedAt comments(first: 1, orderBy: updatedAt) { nodes { updatedAt } } attachments(first: 1, orderBy: updatedAt) { nodes { updatedAt } }';
-const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } labels(first: 50) { nodes { id name } } } pageInfo { hasNextPage endCursor } } }';
+const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } assignee { email } labels(first: 50) { nodes { id name } } } pageInfo { hasNextPage endCursor } } }';
 const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String, $includeArchived: Boolean) { issues(filter: $filter, first: $first, after: $after, includeArchived: $includeArchived, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { number url createdAt title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const MATCHED_QUERY = 'query($filter: IssueFilter) { issues(filter: $filter, first: 100, orderBy: createdAt) { nodes { number title url updatedAt } } }';
@@ -315,6 +315,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
             body: i.description ?? '',
             url: i.url,
             labels: (i.labels?.nodes ?? []).map((l) => ({ name: l.name })),
+            assignees: [userLogin(i.assignee) ?? []].flat(),
             createdAt: i.createdAt,
             updatedAt: i.updatedAt,
             closedAt: i.completedAt ?? i.canceledAt ?? null,
