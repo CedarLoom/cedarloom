@@ -310,8 +310,10 @@ function plan(top: string, r: Reviewer, agent: Agent, grades: Pick[2], skip: str
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
-  if (c?.run && c.agent !== agent) {
-    const [command, ...args] = providerOf(c.agent).reviewRun?.(c.model, c.effort, top) ?? c.run;
+  // Only a candidate the config gave a run line may run; the line is built again, as the config's names no checkout.
+  const line = c?.run && c.agent !== agent ? providerOf(c.agent).reviewRun?.(c.model, c.effort, top) : undefined;
+  if (c && line) {
+    const [command, ...args] = line;
     return { name: described(c), command: command as string, args, stdin: true, agent: c.agent };
   }
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
