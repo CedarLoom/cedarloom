@@ -7,10 +7,10 @@ Each cell says how the provider supports the row:
 - **native**: through the host's own API, as GitHub's provider does.
 - **emulated**: by other means of the host, which the notes name.
 - **host lacks**: the host has no such feature or API.
-- **not built**: the host has it and the provider does not use it yet; the notes link the host's documentation and the issue that tracks it.
+- **not built**: the host has it and the provider does not use it yet; the notes link the host's documentation.
 - **n/a**: the row does not apply to the provider.
 
-`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares, on a declaration of a row that does not exist, and on a "not built" cell that names no issue, so the page changes with the code.
+`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares and on a declaration of a row that does not exist, so the page changes with the code.
 
 <!-- generated:provider-matrix -->
 ## Repository providers
@@ -53,21 +53,21 @@ Each cell says how the provider supports the row:
 | `createPullRequest` | native | native | native | native | native |
 | `defaultBranch` | native | native | native | native | native |
 | `defaultBranchHead` | native | native | native | native | native |
-| `dequeuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
+| `dequeuePullRequest` | native | native | not built | host lacks | host lacks |
 | `disableAutoMerge` | native | native | native | native | native |
 | `dismissApprovals` | native | n/a | n/a | n/a | n/a |
 | `editPullRequestBody` | native | native | native | native | native |
-| `enqueuePullRequest` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
+| `enqueuePullRequest` | native | native | not built | host lacks | host lacks |
 | `folderFiles` | native | native | native | native | native |
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
-| `identity` | emulated | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
+| `identity` | emulated | not built | not built | not built | not built |
 | `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |
 | `mergePullRequest` | native | native | native | native | native |
-| `mergeQueue` | native | native | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | host lacks | host lacks |
+| `mergeQueue` | native | native | not built | host lacks | host lacks |
 | `mergeStack` | native | native | host lacks | host lacks | host lacks |
 | `openPullRequestList` | native | native | native | native | native |
 | `openPullRequests` | native | native | native | native | native |
@@ -130,16 +130,16 @@ Each cell says how the provider supports the row:
 - `commitVerifications` on Azure DevOps: host lacks, no commit signature verification; each commit reads unverified (unverified).
 - `comparedFiles` on Gitea ([docs](https://gitea.com/swagger.v1.json)): emulated, read from the raw diff of the comparison.
 - `comparedFiles` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff.
-- `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
+- `dequeuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API.
 - `dequeuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `dismissApprovals` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the watcher approves on GitHub alone, where a GitHub App opens the pull request.
-- `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
+- `enqueuePullRequest` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API.
 - `enqueuePullRequest` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `identity` on GitHub: emulated, GitHub does not say whether a fine-grained or app token may push.
-- `identity` on GitLab, Gitea, Forgejo, Azure DevOps: not built, the token's rights and the account's signing keys, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- `identity` on GitLab, Gitea, Forgejo, Azure DevOps: not built, the token's rights and the account's signing keys.
 - `jobLog` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that reads a job log; 16 and later have one.
 - `latestRelease` on Azure DevOps: host lacks, Azure Repos has no releases.
-- `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
+- `mergeQueue` on Gitea ([docs](https://gitea.com/swagger.v1.json)): not built, Gitea 29.0 (unreleased) adds a merge queue API.
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `mergeStack` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
@@ -210,21 +210,21 @@ Each cell says how the provider supports the row:
 | --- | --- | --- | --- | --- | --- |
 | Signed commits | native | native | native | native | host lacks |
 | Linear history | native | emulated | host lacks | host lacks | emulated |
-| Allowed merge methods | emulated | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | native |
+| Allowed merge methods | emulated | not built | not built | not built | native |
 | Required checks by name | native | emulated | native | native | native |
 | An up-to-date branch | native | emulated | native | native | host lacks |
 | Required approving reviews | native | native | native | native | native |
 | Code owner review | native | native | host lacks | host lacks | host lacks |
-| Approval after the last push | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | host lacks | host lacks | native |
-| Approvals dropped on a push | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
+| Approval after the last push | native | not built | host lacks | host lacks | native |
+| Approvals dropped on a push | native | not built | not built | not built | not built |
 | Resolved review threads | native | native | host lacks | host lacks | native |
 | Required reviewers by file pattern | native | native | host lacks | host lacks | native |
 | Commit message pattern | native | native | host lacks | host lacks | host lacks |
 | Branch name pattern | native | native | host lacks | host lacks | host lacks |
-| File path, extension and size limits | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
+| File path, extension and size limits | native | not built | not built | not built | not built |
 | Merge queue or merge train | native | native | host lacks | host lacks | host lacks |
-| No branch deletion | native | native | native | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
-| No force push | native | native | native | native | not built ([#3248](https://github.com/CedarLoom/cedarloom/issues/3248)) |
+| No branch deletion | native | native | native | native | not built |
+| No force push | native | native | native | native | not built |
 | A rule source the acting identity is exempt from drops out; one it may bypass is named | emulated | host lacks | emulated | emulated | emulated |
 
 - Signed commits on Azure DevOps: host lacks, no commit signature verification (unverified).
@@ -232,31 +232,31 @@ Each cell says how the provider supports the row:
 - Linear history on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no linear history rule (unverified).
 - Linear history on Azure DevOps: emulated, a merge type policy without basic merge or semi-linear merge.
 - Allowed merge methods on GitHub: emulated, a ruleset's allowed merge methods; the repository's merge settings are not read.
-- Allowed merge methods on GitLab: not built, the project's merge method and squash option, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- Allowed merge methods on Gitea, Forgejo: not built, the repository's allowed merge styles, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- Allowed merge methods on GitLab: not built, the project's merge method and squash option.
+- Allowed merge methods on Gitea, Forgejo: not built, the repository's allowed merge styles.
 - Required checks by name on GitLab: emulated, a required pipeline shows in the merge state, not as named checks.
 - An up-to-date branch on GitLab: emulated, the project's fast-forward and semi-linear merge methods.
 - An up-to-date branch on Azure DevOps: host lacks, no policy asks for it; a build policy can expire a build once the target branch moves (unverified).
 - Code owner review on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
 - Code owner review on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): host lacks, no CODEOWNERS file; the automatically included reviewers policy is requiredReviewers.
-- Approval after the last push on GitLab: not built, the approval setting that removes approvals on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- Approval after the last push on GitLab: not built, the approval setting that removes approvals on a push.
 - Approval after the last push on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, stale approvals can be dismissed on a push, which is no approval after the last push (unverified).
-- Approvals dropped on a push on GitLab: not built, the approval setting that removes approvals on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- Approvals dropped on a push on Gitea, Forgejo: not built, the setting that dismisses stale approvals, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- Approvals dropped on a push on Azure DevOps: not built, the policy setting that resets votes on a push, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- Approvals dropped on a push on GitLab: not built, the approval setting that removes approvals on a push.
+- Approvals dropped on a push on Gitea, Forgejo: not built, the setting that dismisses stale approvals.
+- Approvals dropped on a push on Azure DevOps: not built, the policy setting that resets votes on a push.
 - Resolved review threads on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no rule requires resolved review threads (unverified).
 - Required reviewers by file pattern on Gitea ([docs](https://docs.gitea.com/usage/code-owners)), Forgejo ([docs](https://docs.gitea.com/usage/code-owners)): host lacks, CODEOWNERS requests reviews and requires none.
 - Commit message pattern on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no commit message rule (unverified).
 - Commit message pattern on Azure DevOps: host lacks, no commit message policy (unverified).
 - Branch name pattern on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no branch name rule (unverified).
 - Branch name pattern on Azure DevOps: host lacks, no branch name policy (unverified).
-- File path, extension and size limits on GitLab: not built, the push rule's file name pattern and largest file, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- File path, extension and size limits on Gitea, Forgejo: not built, protected file patterns, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- File path, extension and size limits on Azure DevOps: not built, the repository policies for file size and path length, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- File path, extension and size limits on GitLab: not built, the push rule's file name pattern and largest file.
+- File path, extension and size limits on Gitea, Forgejo: not built, protected file patterns.
+- File path, extension and size limits on Azure DevOps: not built, the repository policies for file size and path length.
 - Merge queue or merge train on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it.
 - Merge queue or merge train on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops)): host lacks, no merge queue; auto-complete when the policies pass is chosen per pull request, and the watcher never requests it.
-- No branch deletion on Azure DevOps: not built, branch security permissions, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
-- No force push on Azure DevOps: not built, branch security permissions, [#3248](https://github.com/CedarLoom/cedarloom/issues/3248).
+- No branch deletion on Azure DevOps: not built, branch security permissions.
+- No force push on Azure DevOps: not built, branch security permissions.
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on GitHub: emulated, a ruleset's bypass list; classic branch protection's admin exemption is not named.
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on GitLab: host lacks, protected branches name who may push and merge; no rule has a bypass list.
 - A rule source the acting identity is exempt from drops out; one it may bypass is named on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members.

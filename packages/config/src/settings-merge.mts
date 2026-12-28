@@ -78,7 +78,7 @@ export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
   decisions: named('Decision records', fields({
     target: named('Where records go', { enum: [...DECISION_TARGETS], default: d.decisions.target, description: 'Where flow runs write numbered decision records: "off" (default) or "repo" (docs/decisions/).' }),
   }, 'Opt-in decision records for spec steps, critical runs and issue groups.')),
-  sensitivePaths: named('Paths only you merge', paths('Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.', d.sensitivePaths)),
+  sensitivePaths: named('Paths only you merge', paths('Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers.', d.sensitivePaths)),
   ownerPaths: named('Protected path lists', fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, named(KIND_TITLES[kind], fields({
     allow: named('Paths no longer held', paths(`Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.`, d.ownerPaths[kind].allow)),
     block: named('More paths to hold', paths(`Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.`, d.ownerPaths[kind].block)),

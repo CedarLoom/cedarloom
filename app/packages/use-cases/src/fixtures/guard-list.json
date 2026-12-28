@@ -196,11 +196,11 @@
     {
       "id": "guard-files",
       "provider": "general",
-      "description": "a write of a file only the owner writes (the user config, the compiled code of the hooks, or a file of the lock on the guard)",
+      "description": "a command that writes and names a file only the owner writes (the user config, the compiled code of the hooks, or a file of the lock on the guard), or a write of one",
       "kind": "both",
       "match": [
         {
-          "check": "A write of the user config, of the hooks' compiled code or of the lock's files, also through a link or a folder above it"
+          "check": "A write of the user config, of the hooks' compiled code or of the lock's files, and a command that writes and names one, also through a link or a folder above it"
         }
       ],
       "action": "refuse",

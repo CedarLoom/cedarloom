@@ -241,7 +241,7 @@ function marketplaces() {
     ['.github/plugin/marketplace.json', { ...shared, metadata: { description: MARKETPLACE_DESCRIPTION, version: manifest.version }, plugins: [copilot(manifest, './plugins/copilot'), copilot(skills, `./${SKILLS}`)] }],
   ];
 }
-const MARKETPLACE_DESCRIPTION = 'CedarLoom: one plugin for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.';
+const MARKETPLACE_DESCRIPTION = 'CedarLoom for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI: a plugin that makes the agent plan, test and review its own work, with its skills and an optional watcher that builds your issues.';
 
 // A bundle's README: what it is and where its source and docs are.
 const readme = (host) => `# CedarLoom for ${BUNDLES[host].name}\n\nThe \`cedarloom\` plugin ${JSON.parse(readFileSync(join(root, SOURCE, 'release.json'), 'utf8')).version}, built for ${BUNDLES[host].name} from [CedarLoom/cedarloom](https://github.com/CedarLoom/cedarloom) by its release. Its source, docs and license are there; this folder holds the built plugin and the packages it uses, with their licenses in THIRD_PARTY_LICENSES.md.\n`;
