@@ -202,7 +202,7 @@ esac
     process.env['PATH'] = `${team}:${path}`;
     try { await cycle({ ...memory(), discovered: new Map([['o', { at: Date.now(), listed: [] }]]), appBotCache: { key: `Iv23liTEAM\0github.com\0${JSON.stringify(key)}`, login: 'cedar-app[bot]', at: Date.now() } }); } finally { console.log = log; process.env['PATH'] = path; }
     const gh = readFileSync(calls, 'utf8').split('\n');
-    return { lines, gh, of: (at: string) => lines.filter((l) => l.startsWith(`o/team${at}: `)).join('\n'), claims: gh.filter((l) => /^issue comment|-X DELETE .*cl%3Asession/.test(l)) };
+    return { lines, gh, of: (at: string) => lines.filter((l) => l.startsWith(`o/team${at}: `)).join('\n'), claims: gh.filter((l) => /^issue comment|^api -X DELETE .*cl%3Asession/.test(l)) };
   };
   const mine = await poll({ onlyMine: true }), all = await poll({});
   const numbers = ({ lines }: typeof mine, what: RegExp) => lines.flatMap((l) => (what.test(l) ? [Number(/^o\/team#(\d+): /.exec(l)?.[1])] : []));
