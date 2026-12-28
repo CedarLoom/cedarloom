@@ -3,6 +3,7 @@ import { type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { REPOSITORY } from '@cedarloom/hosts/host';
+import { codexAgentsFolder, installCodexAgents } from './codex-agents.mts';
 import { NPM_LIMITS } from './npm.mts';
 import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeInstall, claudeUserMarketplaceRef, copilotHome, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, scriptIn, SKILLS_PLUGIN, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
@@ -86,6 +87,7 @@ function updateCodex(u: Updating) {
   ]);
   // Before the skills steps, whose failure ends the update.
   hooksToTrust();
+  reviewAgents();
   runAll(u, 'codex', [{ args: ['plugin', 'add', `${SKILLS_PLUGIN}@${MARKETPLACE}`] }]);
   return undefined;
 }
@@ -98,6 +100,15 @@ function hooksToTrust() {
   let trust: { trusted?: unknown; fix?: unknown } | null = null;
   try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
   if (trust?.trusted === false) complain(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
+}
+// A folder that takes no files stops no update: the plugin works without them, and doctor names them until they are there.
+function reviewAgents() {
+  const folder = installOf('codex')?.folder;
+  if (folder === undefined) return;
+  try { installCodexAgents(folder); } catch (e) {
+    complain(`warning: the review agents are not up to date in ${codexAgentsFolder()}: ${(e as Error).message}; fix it, then cedarloom update`);
+    process.exitCode = 1;
+  }
 }
 // Antigravity has no update command: installing again replaces its copy of the same name, wherever that came from.
 function updateAntigravity(u: Updating) {

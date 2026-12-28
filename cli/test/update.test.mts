@@ -150,6 +150,7 @@ case "$*" in *plugins/antigravity) cp '${script}' '${join(agy, BUILT_WATCHER)}';
     for (const [folder, whole] of [[claude, claudeWhole], [cached, codexWhole], [agy, agyWhole]] as const) builtPlugin(folder, IDLE_WATCHER, whole);
   };
 
+  mkdirSync(join(cached, 'codex', 'agents'), { recursive: true });
   // The broken install is the plugin agent's, so its watcher status fails; a newer release that waits for npm does not skip it.
   install(false, false, false);
   const repaired = update(waiting);
@@ -653,6 +654,7 @@ test('cli: update moves the command first, so the plugin steps are the new relea
   const release = join(home, 'release');
   mkdirSync(join(release, 'hooks'), { recursive: true });
   writeFileSync(join(release, 'hooks', 'config.mts'), '');
+  mkdirSync(join(release, 'codex', 'agents'), { recursive: true });
   // The old command, whose own steps fail.
   const { folder: command, run } = globalCommand(join(home, 'global'), '0.0.1', env);
   writeFileSync(join(command, 'src', 'plugin-update.mts'), "const fail = () => { throw new Error('old steps'); };\nexport const UPDATES = { claude: fail, codex: fail, antigravity: fail, copilot: fail };\n");
@@ -722,7 +724,7 @@ test('cli: doctor names the skills plugin missing on Codex, Antigravity and Copi
 
   // cedarloom on Codex and Copilot CLI, with no skills bundle of its marketplace.
   mkdirSync(join(copilot, 'installed-plugins', 'cedarloom', 'cedarloom'), { recursive: true });
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION), { recursive: true });
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION, 'codex', 'agents'), { recursive: true });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
@@ -783,6 +785,47 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const again = cli.env(envClean)('update');
   assert.equal(again.status, 0, again.stderr);
   assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('copilot ')), []);
+});
+
+test('cli: update puts the review agents in Codex\'s own folder, leaves other files alone and follows no link out of it', () => {
+  const { home, cli } = setup('{"pluginAgent":"codex","agents":["codex"]}\n');
+  const bin = join(home, 'bin'), codex = join(home, 'codex'), agents = join(codex, 'agents');
+  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION);
+  mkdirSync(bin);
+  builtPlugin(plugin, IDLE_WATCHER);
+  mkdirSync(join(plugin, 'codex', 'agents'), { recursive: true });
+  for (const name of ['review', 'verify', 'recheck']) writeFileSync(join(plugin, 'codex', 'agents', `cedarloom-${name}.toml`), `new ${name}`);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nif [ "$1" = view ]; then echo '${VERSION}'; fi\n`, { mode: 0o755 });
+  // A newer release that waits for npm does not skip the files.
+  const update = () => cli.env({ ...released(home, 'v99.0.0'), PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'none') })('update');
+  const files = (folder: string) => Object.fromEntries(readdirSync(folder).toSorted().map((name) => [name, readFileSync(join(folder, name), 'utf8')]));
+  const shipped = { 'cedarloom-recheck.toml': 'new recheck', 'cedarloom-review.toml': 'new review', 'cedarloom-verify.toml': 'new verify' };
+
+  const first = update();
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(files(agents), shipped);
+
+  const outside = join(home, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'cedarloom-verify.toml'), 'theirs');
+  writeFileSync(join(agents, 'cedarloom-review.toml'), 'old');
+  writeFileSync(join(agents, 'cedarloom-gone.toml'), 'old');
+  writeFileSync(join(agents, 'mine.toml'), 'mine');
+  rmSync(join(agents, 'cedarloom-verify.toml'));
+  symlinkSync(join(outside, 'cedarloom-verify.toml'), join(agents, 'cedarloom-verify.toml'));
+  const second = update();
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(files(agents), { ...shipped, 'mine.toml': 'mine' });
+  assert.deepEqual(files(outside), { 'cedarloom-verify.toml': 'theirs' });
+
+  // The agents folder itself as a link out of Codex's folder: nothing is written or removed there.
+  rmSync(agents, { recursive: true });
+  symlinkSync(outside, agents);
+  const linked = update();
+  assert.equal(linked.status, 1);
+  assert.match(linked.stderr, /^warning: the review agents are not up to date in .* is a link out of /m);
+  assert.deepEqual(files(outside), { 'cedarloom-verify.toml': 'theirs' });
 });
 
 test('cli: update goes on past a Copilot CLI that fails or is missing, and names it when it is left without the plugin', () => {

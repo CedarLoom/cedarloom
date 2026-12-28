@@ -209,7 +209,7 @@ Only when work runs. The workflow adds review subagents to the tasks you give yo
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the user config's `agents`, and away mode is an instruction there ([the table of agents](/reference/plugins#agents)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once `cedarloom setup` or `cedarloom update` put their files in Codex's agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the user config's `agents`, and away mode is an instruction there ([the table of agents](/reference/plugins#agents)).
 
 ### How do I turn a part off?
 
