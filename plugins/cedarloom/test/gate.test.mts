@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gitAt, initRepo } from '../../../packages/shared/test/git-repo.mts';
@@ -150,6 +150,22 @@ test('red tests pass on base: a branch test the merge base passes too exits 1 na
   assert.equal(status, 1, stdout);
   assert.match(stdout, /red tests: the gate passes on the merge base \w+ with the branch's test files test\/lib\.test\.mjs: they catch nothing/);
   assert.equal(gitAt(repo)('worktree', 'list').toString().trim().split('\n').length, 1);
+});
+
+test('red tests by language: the run takes the test files of each language and leaves its source files', () => {
+  const repo = testFolder('gate-repo-');
+  const git = initRepo(repo);
+  git('checkout', '-qb', 'feature');
+  const tests = ['CTests.cs', 'HTest.php', 'JTest.java', 'a.test.ts', 'a_spec.rb', 'a_test.go', 'src/commonTest/K.kt', 'test_a.py', 'tests/a.rs'];
+  for (const f of [...tests, 'C.cs', 'H.php', 'J.java', 'a.ts', 'a.rb', 'a.go', 'src/K.kt', 'a.py', 'src/a.rs']) {
+    mkdirSync(dirname(join(repo, f)), { recursive: true });
+    writeFileSync(join(repo, f), '');
+  }
+  git('add', '-A');
+  git('commit', '-qm', 'files');
+  const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', '']);
+  assert.equal(status, 1, stdout);
+  assert.deepEqual(/with the branch's test files (.*): they catch nothing/.exec(stdout)?.[1]?.split(', ').sort(), tests);
 });
 
 test('red tests fail on base: a branch test the merge base fails, while the bare merge base passes, exits 0', () => {

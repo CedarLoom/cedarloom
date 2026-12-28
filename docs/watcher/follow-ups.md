@@ -263,7 +263,20 @@ The rest of `.github`, such as `.github/scripts`, `.github/ISSUE_TEMPLATE` and D
 
 Symbolic links of the default branch count as a checkout follows them, read from GitHub at the tip the merge is judged against. Each sensitive path, each link with a sensitive name and each link under a place they lead to is followed to the place it opens: a file at or under that place is sensitive, and so is a file at or above any path looked up on the way, a link's own path included, since a change there sends the lookup elsewhere. Links whose paths differ only in case or form are each followed, and so is a folder beside them. A link out of the repository's top is followed as if it came back in, since the checkout's own folder names are not known, and an absolute one from the top by each of its endings.
 
-The watcher also never merges a pull request with one of these test changes in its diff against the default branch: a deleted test file, or an added line with `.only(` or `.skip(` in a test file. A test file is a JS or TS file (`js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`) named `*.test.*` or `*.spec.*`, or under a `test`, `tests` or `__tests__` folder. A moved test file counts as deleted, and an intended skip waits for you. Other languages and other ways to weaken a test (an added `xit(`, say) are not checked.
+The watcher also never merges a pull request with one of these test changes in its diff against the default branch: a deleted test file, or an added line in a test file that skips a test. A moved test file counts as deleted, and an intended skip waits for you. The test files and skips it knows:
+
+| Language | Test files | Skips |
+|---|---|---|
+| JavaScript, TypeScript (`js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`) | `*.test.*`, `*.spec.*`, under `test`, `tests` or `__tests__` | `.skip(`, `.only(`, `xit(`, `xtest(`, `xdescribe(`, `test.todo(` (also on `it`, `describe` and `t`) |
+| Python | `test_*.py`, `*_test.py`, `tests.py`, under `test` or `tests` | `pytest.mark.skip`, `pytest.mark.skipif`, `pytest.skip(`, `unittest.skip`, `skipIf`, `skipUnless`, `skipTest(`, `raise SkipTest` |
+| Go | `*_test.go` | `.Skip(`, `.Skipf(`, `.SkipNow(` |
+| Rust | `test.rs`, `tests.rs`, `*_test.rs`, `*_tests.rs`, under `test` or `tests` | `#[ignore]`, `#[cfg_attr(..., ignore)]` |
+| Ruby | `*_spec.rb`, `*_test.rb`, `test_*.rb`, under `spec`, `test` or `tests` | `skip`, `pending`, `xit` and the other `x` forms of RSpec, `:skip`, `skip:` and `pending:` on an example or group |
+| Java, Kotlin | `*Test`, `*Tests`, `*TestCase`, `*IT`, `Test*`, under `test`, `tests` or a source set such as `src/commonTest` | `@Disabled`, `@Ignore`, `@Test(enabled = false)`, Kotest's `xtest(` and other `x` forms and `.config(enabled = false)` |
+| C# | `*Test.cs`, `*Tests.cs`, under `test`, `tests` or a folder whose name ends in `Test` or `Tests` | `[Ignore]`, `Skip =` in `[Fact]`, `[Theory]` and data attributes, `Assert.Ignore(`, `Assert.Inconclusive(`, `Assert.Skip(`, `Assert.SkipWhen(`, `Assert.SkipUnless(`, `Skip.If(`, `Skip.IfNot(` |
+| PHP | `*Test.php`, under `test` or `tests` | `markTestSkipped(`, `markTestIncomplete(`, Pest's `->skip(` and `->todo(` |
+
+A skip for one platform does not hold the merge where its own line, or the `if` right above it, compares the platform with one name the language knows and nothing else: `@pytest.mark.skipif(sys.platform == "win32", ...)`, `if runtime.GOOS != "linux" {` over `t.Skip(...)`, `#[cfg_attr(windows, ignore)]`. `@DisabledOnOs` and `@EnabledOnOs` never hold it. A condition joined with another one, one wrapped onto a line below the skip and a platform named only in the skip's message do. Not checked: tests inside a Rust source file, a single deleted test in a file that stays, and other languages and ways to weaken a test.
 
 The watcher reads each changed `package.json` from GitHub at GitHub's test merge and at the commit of the base it was made on, as it reads the links; a tree GitHub truncates holds the pull request too, and so does a change to a link of the default branch, which may name another manifest or a folder that holds one, or to a file a link named `package.json` there opens. Such a hold goes to you at every level of autonomy, and the watcher's own fix of a red default branch does not merge past it.
 
