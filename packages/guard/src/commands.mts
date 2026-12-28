@@ -35,7 +35,7 @@ function installed(path: string, before: string[][]) {
     && !(writers.length && before.some((c) => program(c[0] ?? '') === 'cd' && above(c[1] ?? '')));
 }
 // An assignment that chooses which program a name runs, how a shell splits a word or what a program loads or runs beside its work.
-const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
+export const STEERS = /^(?:(?:f|cd|module_)?path|IFS|ENV|HOME|ZDOTDIR|PS4|PROMPT_COMMAND|XDG_\w*|BASH_\w*|LD_\w*|DYLD_\w*|GIT_\w*|NODE_\w*|PYTHON\w*|PERL\w*|AWK\w*|LESS\w*|\w*(?:SHELL|PAGER|EDITOR|VISUAL|BROWSER|OPTS|OPTIONS))\+?=/i;
 // Those of them that steer node or python alone, which run their own code without them too: with a value that runs no command itself.
 const OWN_CODE = /^(?:XDG_|NODE_|PYTHON)\w*\+?=(?:[^$`<>()]|\$\w|\$\{\w+\})*$/;
 // Whether a word is the variable of the loop that starts right before its command, on the same row or not, over names written out, none of which steers.

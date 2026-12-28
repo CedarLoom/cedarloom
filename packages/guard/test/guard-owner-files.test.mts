@@ -160,6 +160,33 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
   assert.equal(await write(join(config, 'rules.md')), null);
 });
 
+test('guard: a command that reads or names an owner file and writes only elsewhere passes, one whose write may reach it or that may run the text is refused', async (t) => {
+  const { home, config, files, shell } = owner(t, true);
+  const own = '~/.config/cedarloom/cedarloom.json', caps = '~/.local/state/cedarloom/watcher/caps.json';
+  mkdirSync(join(home, 'bin'));
+  writeFileSync(join(home, 'bin', 'jq'), '', { mode: 0o755 });
+  linkSync(files[0], join(home, 'same.txt'));
+  symlinkSync(join(home, 'bin', 'jq'), join(home, 'linked.txt'));
+  symlinkSync(config, join(home, 'settings'));
+  const doc = (to: string, after = '') => `cat > ${to} <<'EOF'\nThe caps stand in ${caps}, it's the owner's.\nrm ${own}\nEOF${after}`;
+  for (const command of [
+    `jq .models ${own} > /tmp/models.json`, `jq '{a: .b}' < ${own} > out.json 2>/dev/null`, `cat ${own} | sort | head -5 >> notes.txt; wc -l notes.txt`, `rg -n models ${own} > found.txt`, `cd ~ && git log -- ${own} > log.txt`,
+    `mkdir -p backup && cp ${own} backup/ && ls backup`, `cp ${own} ${caps} /tmp`, `echo 'see ${own}' > notes.txt`,
+    doc('notes.txt'), doc('~/notes.txt', '\ncat ~/notes.txt'), `mkdir -p docs/a && cd docs/a && ${doc('"my notes.md"', '\nls')}`, `cat <<'EOF' >> notes.txt\n${own}\nEOF`, `D=/tmp/x; mkdir -p $D; ${doc('$D/notes.md')}`,
+  ]) assert.equal(await shell(command), null, command);
+  for (const command of [
+    // The write reaches the file: by its path, a link, a folder a cd leads to, or a name the copy keeps.
+    `cat x > ${own}`, doc(own), doc('same.txt'), doc('settings/cedarloom.json'), `cd ~/.config/cedarloom && ${doc('cedarloom.json')}`, `cp ${own} ${caps}`, 'cp backup/cedarloom.json ~/.config/cedarloom/', `cp ${own} -t settings`, `cat ${own} 1<> same.txt`, `cat ${own} > a.txt > same.txt`,
+    // The command may run the text or hand it to a program that writes.
+    doc('s.sh', '\nsh s.sh'), doc('s.py', '\npython3 s.py'), doc('list.txt', '\nxargs rm < list.txt'), doc('list.txt', '; cat list.txt | xargs rm'), doc('s.sh', '\n. ./s.sh'), `sh <<'EOF'\nrm ${own}\nEOF`, `cat <<'EOF' | sh > out.txt\nrm ${own}\nEOF`, `echo 'rm ${own}' > s.sh; sh s.sh`, `cat <<EOF > notes.txt\n$(rm ${own})\nEOF`,
+    doc('bin/jq', '\njq . x'), doc('linked.txt', '\njq . x'), `cd bin; ${doc('jq', '\njq . x')}`, `cd "$X"; ${doc('jq', '\njq . x')}`, doc('.git/config', '\ngit status'), `cp /bin/ls bin/wc; echo 'rm ${own}' > bin/wc; wc x`, `PATH=. ; ${doc('ls', '\nls')}`,
+    // What stands in a quote or a comment is no here-document.
+    `echo 'a;cat > f <<'E'\n'; rm ${own}; echo '\nE\n'`, `# ; cat > f <<'E'\nrm ${own}\nE`,
+    // A program whose writes the guard does not know.
+    `python3 convert.py ${own} > out.json`, `awk 1 ${own} > out.json`, `sort -o ${own} x > out.json`, `sed -i s/a/b/ ${own} > out.json`, `cat ${own} | tee ${caps} > out.json`,
+  ]) assert.match(await shell(command) ?? '', REFUSED, command);
+});
+
 test('guard: a copy or a read in another folder of the config folder passes beside the word rules', async (t) => {
   const { shell } = owner(t, false);
   for (const command of ['cp ~/.config/cedarloom/skills/a.md docs/rules.md', 'grep -rn rules ~/.config/cedarloom/skills > found.txt']) assert.equal(await shell(command), null, command);

@@ -20,6 +20,7 @@ import { type Added, relabels, riskRefs } from './ready-call.mts';
 import { onlyReads, reads, withoutReads } from './reads.mts';
 import { refuse, type Refused, textOf } from './texts.mts';
 import { shellCategory } from './unread.mts';
+import { withoutData } from './without-data.mts';
 
 // The refusal for a tool command with the values it gives its own variables written out (known-values.mts): what any of its texts is refused for.
 export async function refusal(command: string, ...[allow, consent, ready, read, comment, env = process.env, cwd, until, olds]: Tail<typeof textRefusal>) {
@@ -89,9 +90,10 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   if (ran) return stop('cedarloom-ext-run', ran.words, ran.said);
   let owned = namesOwnerFile(command, calls, redirects, cwd, env, keys);
   if (owned && (writes || (calls.some((words) => !reads(words)) && !onlyReads(command, raw)))) {
-    // A file that only a read of the command names is not one it writes.
-    const rest = withoutReads(command, (text) => readCalls(text).raw);
-    if (rest !== command) {
+    // A file that only a read or a text of the command names is not one it writes.
+    for (const without of [() => withoutReads(command, (text) => readCalls(text).raw), () => withoutData(command, calls, cwd, env)]) {
+      const rest = owned ? without() : command;
+      if (rest === command) continue;
       const beside = readCalls(rest);
       owned = namesOwnerFile(rest, beside.calls.map(plain), beside.redirects, cwd, env, keys);
     }

@@ -13,7 +13,7 @@ export type Piece = string | Ref | null;
 // words. braced: it holds a { the shell may expand.
 export type Word = { from: number; to: number; pieces: Piece[]; bare: string; quoted: boolean; splits: boolean; braced: boolean };
 type Doc = { delimiter: string; strip: boolean; quoted: boolean; body: string; from: number };
-type Redirect = { fd: string; op: string; to: string | null; doc?: Doc };
+type Redirect = { fd: string; op: string; to: string | null; word: Word; doc?: Doc };
 // A simple command: args, its words; words, their texts without quotes, null where the shell fills one in; before: the statements that
 // surely ran before it; passed: those of them that surely succeeded, as && alone joins them to it.
 type Statement = { args: Word[]; words: (string | null)[]; redirects: Redirect[]; before: Set<number>; passed: Set<number> };
@@ -314,8 +314,8 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
           if (text === null || !/^[\w.-]+$/.test(text) || to.pieces.length !== 1) return unread();
           const doc: Doc = { delimiter: text, strip: op === '<<-', quoted: to.quoted, body: '', from: 0 };
           docs.push(doc);
-          redirects.push({ fd: arrow[1] ?? '', op: '<<', to: null, doc });
-        } else redirects.push({ fd: arrow[1] ?? '', op, to: text });
+          redirects.push({ fd: arrow[1] ?? '', op: '<<', to: null, word: to, doc });
+        } else redirects.push({ fd: arrow[1] ?? '', op, to: text, word: to });
         continue;
       }
       const op = /^(?:&&|\|\||\|&|[;&|\n)])/.exec(command.slice(i))?.[0] ?? (tick && c === '`' ? c : undefined);
