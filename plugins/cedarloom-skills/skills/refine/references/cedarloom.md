@@ -1,6 +1,6 @@
 # CedarLoom Integration
 
-Load this reference only when CedarLoom is active (`CedarLoom: active` in the session context, `CEDARLOOM_ACTIVE=1`, or `refine.mts mode --json` reports `"mode": "cedarloom"`). Standalone runs skip every rule below and follow [SKILL.md](../SKILL.md) alone.
+Load this reference only when CedarLoom is active (`CedarLoom: active` in the session context, `CEDARLOOM_ACTIVE=1`, or `refine.mjs mode --json` reports `"mode": "cedarloom"`). Standalone runs skip every rule below and follow [SKILL.md](../SKILL.md) alone.
 
 ## Unified Issue Bridge (`cedarloom issue`)
 
@@ -15,7 +15,7 @@ When CedarLoom is active, use `cedarloom issue` instead of tracker-specific CLIs
 
 Before asking for approval to write or mark a ticket ready, run CedarLoom's ready check on the draft file:
 
-- `cedarloom ready-check <file>` validates the body with CedarLoom's `text.mts ready` rules.
+- `cedarloom ready-check <file>` validates the body with CedarLoom's `text.mjs ready` rules.
 - `cedarloom ready-check <file> --red-first` also runs each `Check:` command in a detached worktree of `origin/HEAD` to verify at least one check fails today. Run `--red-first` only when you trust the commands in the draft.
 
 ## Marking Ready (`cedarloom ready`)
@@ -28,7 +28,7 @@ It verifies the issue is open without the session label (`labels.session`, `cl:s
 
 ## Risk Label
 
-`refine.mts risk-label` takes the label prefix from CedarLoom's config (`labels.risk`) and prints `cedarloom issue edit` commands. Its `--ticket` takes the JSON of `cedarloom issue view <ref> --json`; only a `KEY-n` ticket goes without `--repo-labels`, as Jira and Linear list none here: there the configured name is taken as present. Otherwise follow Risk label in `trackers.md`, before `cedarloom ready`.
+`refine.mjs risk-label` takes the label prefix from CedarLoom's config (`labels.risk`) and prints `cedarloom issue edit` commands. Its `--ticket` takes the JSON of `cedarloom issue view <ref> --json`; only a `KEY-n` ticket goes without `--repo-labels`, as Jira and Linear list none here: there the configured name is taken as present. Otherwise follow Risk label in `trackers.md`, before `cedarloom ready`.
 
 ## Risk Floors and Away Mode
 
