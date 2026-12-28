@@ -5191,6 +5191,31 @@
     "ui.stop.ask": ["Stop this agent?"],
     "ui.stop.confirm": ["Stop it"],
     "ui.stop.lost": ["The step it is in on ", ["task"], " is lost and cannot be brought back. The other agents go on."],
+    "ui.task.events.filter": ["Events by kind"],
+    "ui.task.events.gone": ["Details before ", ["time"], " are deleted."],
+    "ui.task.events.kept": ["Details are kept until ", ["time"], "."],
+    "ui.task.events.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["All"],
+          "step": ["Step"],
+          "push": ["Push"],
+          "ci": ["CI result"],
+          "review": ["Review"],
+          "refusal": ["Guard refusal"],
+          "question": ["Question"],
+          "answer": ["Answer"],
+          "approval": ["Approval"],
+          "other": ["Merge"]
+        }
+      ]
+    ],
+    "ui.task.events.late": [
+      ["count", "plural", { "one": ["Show ", "#", " earlier line"], "other": ["Show ", "#", " earlier lines"] }]
+    ],
+    "ui.task.events.no-step": ["Outside a step"],
     "ui.task.live.after": ["After flow run ", ["run"]],
     "ui.task.live.assignees": ["Assigned to ", ["assignees"]],
     "ui.task.live.blockers": ["Blocked by"],

@@ -1,12 +1,13 @@
-// cedarloom task: one task record in full, with the workers on it now.
+// cedarloom task: one task record in full, with the workers on it now; with --events, what happened in it.
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { eventsOf } from '../task-events.mts';
 import { ago, table } from '../table.mts';
 import { sum } from '../task-costs.mts';
 import { jobsNow, jobsOn, type Ref, refOf, taskOf, workerOf } from '../task-views.mts';
 import { printable } from '../values.mts';
 
-const USAGE = 'task <owner/repo#number> [--json]';
+const USAGE = 'task <owner/repo#number> [--events] [--json]';
 
 async function view(ref: Ref) {
   const [record, jobs] = await Promise.all([taskOf(ref), jobsNow()]);
@@ -39,16 +40,29 @@ function print(t: Awaited<ReturnType<typeof view>>) {
   if (t.scoreParts) console.log(`\n${table(['SCORE PART', 'POINTS', 'REASON'], (t.scoreParts as { name: string; points: number | null; maxPoints: number; reason: string | null }[]).map((p) => [p.name, p.points === null ? '-' : `${p.points}/${p.maxPoints}`, p.reason ?? '']), 2)}`);
 }
 
+function printEvents({ events, goneBefore, goneFrom }: ReturnType<typeof eventsOf>) {
+  const cost = (usd: number | null | undefined) => (usd === undefined ? '' : usd === null ? '?' : `$${usd.toFixed(2)}`);
+  console.log(printable(table(['TIME', 'KIND', 'STEP', 'BY', 'COST', 'DETAIL'], events.map((e) => [e.at, e.kind, e.step ?? '-', e.by ?? '-', cost(e.cost_usd), e.detail]), 5)));
+  if (goneBefore) console.log(`details before ${goneBefore} are gone (watch.logDays)`);
+  if (goneFrom) console.log(`details are kept until ${goneFrom} (watch.logDays)`);
+}
+
 export default command({
-  help: { order: 362, text: `  task <owner/repo#n> [--json]     one task, by its issue or pull request: phases, jobs with model and cost, score and the workers on it now` },
+  help: { order: 362, text: `  task <owner/repo#n> [--json]     one task, by its issue or pull request: phases, jobs with model and cost, score and the workers on it now
+  task <owner/repo#n> --events [--json]  what happened in it, in time order: steps with cost, pushes, CI, reviews, refusals, questions, approvals and the merge` },
   parse(args) {
     const [target, ...rest] = args;
     if (!target) throw new Usage(USAGE);
-    return { name: 'task', ...refOf(target, USAGE), json: scan(rest, { json: {} }, USAGE).has('json') };
+    const flags = scan(rest, { json: {}, events: {} }, USAGE);
+    return { name: 'task', ...refOf(target, USAGE), json: flags.has('json'), events: flags.has('events') };
   },
   async run(c) {
     const t = await view(c);
-    if (c.json) console.log(JSON.stringify(t, null, 2));
+    if (c.events) {
+      const found = eventsOf(t, t.workers);
+      if (c.json) console.log(JSON.stringify(found, null, 2));
+      else printEvents(found);
+    } else if (c.json) console.log(JSON.stringify(t, null, 2));
     else print(t);
   },
 });

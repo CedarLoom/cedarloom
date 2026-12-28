@@ -6,3 +6,12 @@ One [task record](../monitor.md#task-records) in full, by the number of its issu
 
 - `--json` prints the record as [`cedarloom tasks --json`](tasks.md) gives it, `cost_usd` included, with `workers`: each job of the watcher's [list](list.md) on it that runs, is paused, waits for you or that you took, with its `job`, `kind`, `agent`, `model`, `effort`, `sessionProvider`, `status`, `started`, `branch`, `active` minutes, `waits`, `tokens` against their cap (`null` with that metric off), `metrics` and `lastProgress`. A running job has no cost yet.
 - It reads the watcher's records and jobs, and your session transcripts for the cost. It calls the repository host only for a number no record names, to find the issue a pull request closes.
+
+## `cedarloom task <owner/repo#n> --events [--json]`
+
+What happened in the task, one line per event in time order, each with its time, kind, step and who did it: steps with their cost, pushes, CI results, review verdicts, guard refusals, questions, answers, approvals and the merge. It reads the task record, the journals of the task's flow runs, the [action log](../monitor.md#action-log) and the watcher's jobs, and calls no model. The app's task page shows the same list as its timeline.
+
+- `--json` prints `{repo, issue, pr, goneBefore, goneFrom, events}`; each event has `at`, `kind` (`step`, `push`, `ci`, `review`, `refusal`, `question`, `answer`, `approval` or `merge`), `step` and `by` (`null` where no record names one) and `detail`, a step also `end` and `cost_usd`.
+- The watcher deletes records past `watch.logDays`. `goneBefore` is the time before which details are deleted, `null` for a task that began since; `goneFrom` is when a finished task's records go.
+- No record names who merged. A question a worker waits with shows while its job runs, its answer once the job ended.
+

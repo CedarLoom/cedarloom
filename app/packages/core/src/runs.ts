@@ -212,6 +212,44 @@ export type TaskRunsQuery = z.infer<typeof TaskRunsQuery>;
 export const TaskRuns = z.object({ runs: z.array(RunShow.shape.state), findings: z.array(Finding) });
 export type TaskRuns = z.infer<typeof TaskRuns>;
 
+/** The kinds of the events of a task. */
+const TASK_EVENT_KINDS = [
+  'step',
+  'push',
+  'ci',
+  'review',
+  'refusal',
+  'question',
+  'answer',
+  'approval',
+  'merge',
+] as const;
+
+/**
+ * `cedarloom task <owner/repo#n> --events --json`: what happened in the task, in time order; details older than `goneBefore`
+ * are deleted, and those of a finished task go at `goneFrom`.
+ */
+export const TaskEvents = z.object({
+  goneBefore: z.iso.datetime().nullable(),
+  goneFrom: z.iso.datetime().nullable(),
+  events: z.array(
+    z.object({
+      at: z.iso.datetime(),
+      kind: z.enum(TASK_EVENT_KINDS),
+      step: z.string().nullable(),
+      by: z.string().nullable(),
+      detail: z.string(),
+      /** A step's cost, null where not known. */
+      cost_usd: z.number().nullable().optional(),
+    }),
+  ),
+});
+export type TaskEvents = z.infer<typeof TaskEvents>;
+
+/** The task of an issue or pull request. */
+export const TaskEventsQuery = z.strictObject({ repo: RepoName, number: NumberText });
+export type TaskEventsQuery = z.infer<typeof TaskEventsQuery>;
+
 /** `cedarloom run log <runId> --json`: ANSI-stripped, secret-redacted whole lines of a running step and the next byte offset. */
 export const RunLog = z.object({
   runId: RunId,

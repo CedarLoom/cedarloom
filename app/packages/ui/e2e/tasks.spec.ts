@@ -371,6 +371,35 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expectTabKept(page, panel);
 });
 
+test("a task's timeline lists its events by step, filters them by kind and folds a long group", async ({ page }) => {
+  const at = (minute: number) => `2026-11-19T05:${String(minute).padStart(2, '0')}:00.000Z`;
+  const refusals = Array.from({ length: 9 }, (_, index) => ({
+    at: at(index + 1),
+    kind: 'refusal',
+    step: null,
+    by: 'claude',
+    detail: `gh-merge: gh pr merge ${String(index)}`,
+  }));
+  const events = [
+    { at: at(0), kind: 'step', step: 'build', by: 'claude opus', detail: 'ok', cost_usd: 2 },
+    ...refusals,
+    { at: at(20), kind: 'ci', step: null, by: 'CI', detail: 'green' },
+  ];
+  const panel = await tasksView(page, {
+    ...linked,
+    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', events }],
+  });
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  const group = panel.getByRole('group', { name: 'build' });
+  await expect(panel.getByText(/^Details are kept until/)).toBeVisible();
+  await expect(group.getByRole('listitem')).toHaveCount(8);
+  await group.getByRole('button', { name: /more/i }).click();
+  await expect(group.getByRole('listitem')).toHaveCount(11);
+  await panel.getByRole('radiogroup', { name: 'Events by kind' }).getByText('CI result').click();
+  await expect(group.getByRole('listitem')).toHaveText([/CI resultgreenCI$/]);
+  await accessibleInBoth(page);
+});
+
 // A PNG of one pixel.
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

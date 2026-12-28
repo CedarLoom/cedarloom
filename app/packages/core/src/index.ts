@@ -115,6 +115,8 @@ export {
   RunLog,
   RunLogParams,
   RunShow,
+  TaskEvents,
+  TaskEventsQuery,
   TaskRuns,
   TaskRunsQuery,
 } from './runs.ts';

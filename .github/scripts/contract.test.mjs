@@ -283,6 +283,7 @@ const DOCUMENTS = [
   // Last: it deletes the trigger the documents above read.
   ['triggers-remove', () => ['triggers', 'remove', 'nightly', '--scope', 'user', '--json']],
   ['task', () => ['task', `${REPO}#1`, '--json']],
+  ['task-events', () => ['task', `${REPO}#1`, '--events', '--json']],
   // Both pr documents, after every row that reads GitHub as offline.
   ['pr', () => { host({ online: true }); return ['pr', `${REPO}#10`, '--json']; }],
   ['pr', () => ['pr', '--json']],

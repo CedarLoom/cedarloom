@@ -1253,6 +1253,12 @@ export const MESSAGE_IDS = [
   'ui.stop.ask',
   'ui.stop.confirm',
   'ui.stop.lost',
+  'ui.task.events.filter',
+  'ui.task.events.gone',
+  'ui.task.events.kept',
+  'ui.task.events.kind',
+  'ui.task.events.late',
+  'ui.task.events.no-step',
   'ui.task.live.after',
   'ui.task.live.assignees',
   'ui.task.live.blockers',
@@ -2766,6 +2772,12 @@ export interface MessagePlaceholders {
   'ui.stop.ask': never;
   'ui.stop.confirm': never;
   'ui.stop.lost': 'task';
+  'ui.task.events.filter': never;
+  'ui.task.events.gone': 'time';
+  'ui.task.events.kept': 'time';
+  'ui.task.events.kind': 'kind';
+  'ui.task.events.late': 'count';
+  'ui.task.events.no-step': never;
   'ui.task.live.after': 'run';
   'ui.task.live.assignees': 'assignees';
   'ui.task.live.blockers': never;

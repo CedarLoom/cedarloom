@@ -6026,3 +6026,27 @@ msgstr "No open ticket."
 #. js-lingui-explicit-id
 msgid "ui.tickets.empty"
 msgstr "No ticket matches."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kind"
+msgstr "{kind, select, all {All} step {Step} push {Push} ci {CI result} review {Review} refusal {Guard refusal} question {Question} answer {Answer} approval {Approval} other {Merge}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.filter"
+msgstr "Events by kind"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.no-step"
+msgstr "Outside a step"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.gone"
+msgstr "Details before {time} are deleted."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kept"
+msgstr "Details are kept until {time}."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.late"
+msgstr "{count, plural, one {Show # earlier line} other {Show # earlier lines}}"

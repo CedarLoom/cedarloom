@@ -149,6 +149,7 @@ export const machine: Answers = {
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
   'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
+  'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, events: [] }],
   'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
 };
 

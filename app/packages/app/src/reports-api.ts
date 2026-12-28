@@ -5,6 +5,7 @@ import {
   MeasureScope,
   MeasureWindow,
   TaskRunsQuery,
+  TaskEventsQuery,
   ReplayQuery,
   TriageQuery,
   type ResourceReading,
@@ -24,6 +25,7 @@ import {
   attentionMarks,
   runList,
   taskRuns,
+  taskEvents,
   choicesMade,
   choicesReplayed,
   oneAtATime,
@@ -244,7 +246,8 @@ const numberOf = (text: string | undefined): number | null => (text === undefine
 
 // GET /api/journal: the open runs of the watcher's run journal, each with its task, risk, running step and gates, and
 // GET /api/runs?since=7d: those and the runs that ended in the window;
-// GET /api/task-runs: the runs of one task, each with its steps and verdicts.
+// GET /api/task-runs: the runs of one task, each with its steps and verdicts;
+// GET /api/task-events: what happened in one task, in time order.
 export const journalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -253,6 +256,8 @@ export const journalRoutes = (app: FastifyInstance, { exec, version }: Machine):
     answer(reply, await runList(exec, since)),
   );
   const runs = { schema: { querystring: TaskRunsQuery, response: { 200: BODIES.taskRuns, ...ERRORS } } };
+  const events = { schema: { querystring: TaskEventsQuery, response: { 200: BODIES.taskEvents, ...ERRORS } } };
+  routes.get('/api/task-events', events, async ({ query }, reply) => answer(reply, await taskEvents(exec, query)));
   routes.get('/api/task-runs', runs, async ({ query }, reply) => {
     const { repo, issue, pr, start, end } = query;
     return answer(
