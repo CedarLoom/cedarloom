@@ -85,12 +85,15 @@ test('notify test: every configured place gets the test notice as one object, an
 // gh for o/w: the issues open with needs-human and the open pull requests as open.json lists them; issue and pull request comments and
 // label calls succeed, and it lists no comment.
 const open = join(root, 'open.json');
+// Each call of that gh, one line.
+const ghCalls = join(root, 'gh-calls');
 function fakeGh() {
   const bin = join(root, 'gh-bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
-const { readFileSync } = require('node:fs');
+const { appendFileSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2), line = args.join(' ');
+appendFileSync(${JSON.stringify(ghCalls)}, line + '\\n');
 const held = () => JSON.parse(readFileSync(${JSON.stringify(open)}, 'utf8'));
 if (line === 'api user --jq .login') console.log('me');
 else if (args[0] === 'issue' && args[1] === 'list') console.log(JSON.stringify(held().issues.map((number) => ({ number, title: 't', body: '', url: '', state: 'OPEN', labels: [{ name: 'cl:needs-human' }] }))));
@@ -164,13 +167,44 @@ test('watcher owner step settled: told again once the label is gone or the pull 
   assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
 
   writeFileSync(open, JSON.stringify({ issues: [11], pulls: [{ number: 12, labels: ['cl:needs-human'] }, { number: 13, labels: [] }] }));
-  settleSteps({ seen: new Map() });
+  settleSteps({ seen: new Map() }, ['o/w'], new Set());
   assert.deepEqual(again(), []);
 
   // 11 lost its label, 12 merged, 13 closed.
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
-  settleSteps({ seen: new Map() });
+  settleSteps({ seen: new Map() }, ['o/w'], new Set());
   assert.deepEqual(again(), ['needs-human o/w#11', 'owner merge o/w#12', 'step failed o/w#13']);
+});
+
+test('watcher owner step of a repository not watched: its sent steps go without a call, one not sent stays, and a watched repository that cannot be read keeps its own with a warning', async (t) => {
+  fakeGh();
+  const { loader, logAt, ownerStep, setUserConfig } = await import('../src/common.mts');
+  const { settleSteps, unsentSteps, stepSent } = await import('../src/unsent-steps.mts');
+  const cfg = loader();
+  setUserConfig({ providers: cfg.providers, issueMap: { 'o/tracker': { issues: 'github', repo: 'o/w' } } });
+  const warned: string[] = [];
+  logAt('warn', (line) => warned.push(line));
+  t.after(() => { logAt('info'); setUserConfig(cfg); });
+  const file = join(state, 'notices.json');
+  writeFileSync(file, '{}');
+  ownerStep('needs-human', 'o/w', 31, 'issue');
+  ownerStep('needs-human', 'o/tracker', 32, 'issue');
+  ownerStep('needs-human', 'gone/x', 33, 'issue');
+  ownerStep('step failed', 'gone/x', 34, 'pull request');
+  ownerStep('needs-human', 'late/y', 35, 'issue');
+  for (const [id] of unsentSteps()) stepSent(id);
+  ownerStep('owner merge', 'gone/x', 36, 'pull request');
+
+  // No list is readable, and the repositories of the owner late were not listed yet.
+  writeFileSync(open, '');
+  writeFileSync(ghCalls, '');
+  settleSteps({ seen: new Map() }, ['O/W'], new Set(['late']));
+
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, 'utf8'))), ['needs-human o/w#31', 'needs-human o/tracker#32', 'needs-human late/y#35', 'owner merge gone/x#36']);
+  const called = readFileSync(ghCalls, 'utf8');
+  assert.match(called, /o\/w/);
+  assert.doesNotMatch(called, /gone\/x|late\/y/);
+  assert.deepEqual(warned.map((l) => /(\S+) owner steps: not read, so none is settled/.exec(l)?.[1]), ['o/w', 'o/tracker']);
 });
 
 test('watcher ready check: a ticket that fails it is a step for the owner with the first problem, until its text passes', async (t) => {
