@@ -20,7 +20,7 @@ test('metrics caps: a kind\'s caps follow its last 50 ended jobs, without the on
   assert.deepEqual(measure([row('claude-fable-5-2', { cache_read_input_tokens: 1000 }), row('gpt-5', { cache_read_input_tokens: 1000 })]), { tokens: 125, outputTokens: 0 });
   assert.equal(measure([row('claude-opus-5-6', { cache_read_input_tokens: 1000 }), row('claude-sonnet-5-6', { cache_read_input_tokens: 1000 })]).tokens, 100);
   const read = (model: string) => measure([row(model, { cache_read_input_tokens: 1000 })]).tokens;
-  assert.deepEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gemini-4-neon-high', 'gemini-helium-medium'].map(read), [50, 50, 100, 50, 50]);
+  assert.deepEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gemini-4-neon-high', 'gemini-helium-medium', 'vendor/gpt-6.2-solar'].map(read), [50, 50, 100, 50, 50, 100]);
   const both: Metric[] = ['tokens', 'outputTokens'];
   assert.deepEqual(capsOf(runs(9, 'build', usual), 'build', both), {});
   // 4 times the median rules a steady history.

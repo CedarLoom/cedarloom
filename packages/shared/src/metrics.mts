@@ -34,7 +34,7 @@ export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter(
 // gpt-6.1-terra (https://developers.openai.com/api/docs/pricing) and on Gemini 4 Neon and Gemini Helium
 // (https://ai.google.dev/gemini-api/docs/pricing), 0.1 on any other model. An open model's share differs by route, so it counts 0.1 too.
 const cacheRead = (model: string) =>
-  /(opus|sonnet)-5[-.][56](?!\d)|gpt-6\.(2-sol|1-terra)|gemini-(4-neon|helium)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1;
+  /(opus|sonnet)-5[-.][56](?!\d)|(gpt-6\.(2-sol|1-terra)|gemini-(4-neon|helium))(?![a-z])/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1;
 
 // Each token metric of a job's token rows: tokens counts an input token 1, a cache write 1.25, an output token 5 and a cache read by cacheRead.
 export function measure(rows: Tokens[]): Record<TokenMetric, number> {
