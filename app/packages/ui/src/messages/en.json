@@ -1026,6 +1026,7 @@
     ],
     "ui.bench.run-in": ["Project: ", ["repo"], ". Run ", ["run"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
+    "ui.bench.run-unknown": ["No bench run of this name."],
     "ui.bench.save": ["Save as file"],
     "ui.bench.save.about": [
       [
@@ -2962,10 +2963,9 @@
     ],
     "ui.health.none": ["No check failed."],
     "ui.health.reading": [
-      ["value", "select", { "null": ["Not read"], "other": [["value"]] }],
-      " against ",
-      ["threshold", "select", { "null": ["no threshold"], "other": [["threshold"]] }],
-      ". ",
+      ["value", "select", { "null": ["Not read."], "other": ["Measured: ", ["value"], "."] }],
+      ["threshold", "select", { "null": [], "other": [" Limit: ", ["threshold"], "."] }],
+      " ",
       ["next"]
     ],
     "ui.health.reason": [
@@ -3269,7 +3269,7 @@
     ],
     "ui.inventory.hooks": [["state", "select", { "on": ["On"], "off": ["Off"], "other": ["Not read"] }]],
     "ui.inventory.lead": [
-      "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
+      "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json. Of the skills, it lists those of the plugin cedarloom."
     ],
     "ui.inventory.notAdded": ["Not added: ", ["error"]],
     "ui.inventory.part": [
@@ -4333,7 +4333,7 @@
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["File as ticket: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
+    "ui.proposals.dismiss-ask": ["Why dismiss it? You can restore it later."],
     "ui.proposals.dismiss-type": [
       [
         "type",
@@ -5004,6 +5004,23 @@
             "Runs the weekly analysis of this machine's mishaps in this repository (builtin/analyze, Sat 04:00), whose drafts the watcher files as tickets to plan. Off by default."
           ],
           "other": ["Lets the watcher start this feature's runs by itself."]
+        }
+      ]
+    ],
+    "ui.settings.part-title": [
+      [
+        "part",
+        "select",
+        {
+          "flow_triggers_alerts_enabled": ["Fix security alerts"],
+          "flow_triggers_maintain_enabled": ["Weekly maintain audit"],
+          "flow_triggers_backlog_enabled": ["Weekly backlog audit"],
+          "flow_triggers_maintain_merges_enabled": ["Maintain audit after merges"],
+          "flow_triggers_backlog_merges_enabled": ["Backlog audit after merges"],
+          "flow_triggers_triage_enabled": ["Daily triage"],
+          "flow_triggers_triage_opened_enabled": ["Triage of new tickets"],
+          "flow_triggers_analyze_enabled": ["Weekly analysis"],
+          "other": ["Automatic runs"]
         }
       ]
     ],

@@ -973,7 +973,7 @@ msgstr "{tab, select, installed {Installiert} inventory {Inventar} url {Über UR
 
 #. js-lingui-explicit-id
 msgid "ui.inventory.lead"
-msgstr "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+msgstr "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json. Von den Skills stehen hier die des Plugins cedarloom."
 
 #. js-lingui-explicit-id
 msgid "ui.inventory.part"
@@ -1592,6 +1592,10 @@ msgid "ui.bench.suggested.about"
 msgstr "Fertige Aufgaben, gemischt nach Größe und Risikoklasse. Sie kommen in die Suite {suite}."
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run-unknown"
+msgstr "Kein Bench-Lauf mit diesem Namen."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.suggested.none"
 msgstr "Keine fertige Aufgabe zum Vorschlagen."
 
@@ -1953,7 +1957,7 @@ msgstr "Keine Prüfung schlug fehl."
 
 #. js-lingui-explicit-id
 msgid "ui.health.reading"
-msgstr "{value, select, null {Nicht gelesen} other {{value}}} gegen {threshold, select, null {keine Schwelle} other {{threshold}}}. {next}"
+msgstr "{value, select, null {Nicht gelesen.} other {Gemessen: {value}.}}{threshold, select, null {} other { Grenze: {threshold}.}} {next}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.checks"
@@ -2366,6 +2370,10 @@ msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} i
 #. js-lingui-explicit-id
 msgid "ui.settings.description"
 msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} alerts {Liest Dependabot-, Code-Scanning- und Secret-Scanning-Warnungen und legt Owner-Tickets an. Automatische Fixes brauchen den Trigger alerts.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern, wenn Sie cedarloom score ausführen. Kaizen kann das selbst tun: Das schalten Sie dort ein.} bench {Führt die Benchmark-Suiten aus, die Sie starten, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Tickets dafür an.} monitor {Führt den Nutzungsscan, Aufgaben-Tokens und tägliche Pannen-Detektoren aus.} schedules {Wiederkehrende Maintain- und Backlog-Prüfungen, die der Watcher nach Zeitplan oder nach Merges startet. Schalten Sie jeden Auslöser unten ein oder aus.} cswap {Zeigt die Konten von cswap auf der Seite Konten, wechselt zwischen ihnen und startet Worker damit. Braucht ein installiertes cswap und accounts.claude auf cswap/cswap; ist das gesetzt und dies aus, startet kein Claude-Worker.} ponytail {Fügt Worker-Agenten das Plugin ponytail hinzu und zeigt seine Ersparnis. Braucht das installierte Paket ponytail.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.part-title"
+msgstr "{part, select, flow_triggers_alerts_enabled {Sicherheitswarnungen beheben} flow_triggers_maintain_enabled {Wöchentliche Maintain-Prüfung} flow_triggers_backlog_enabled {Wöchentliche Backlog-Prüfung} flow_triggers_maintain_merges_enabled {Maintain-Prüfung nach Merges} flow_triggers_backlog_merges_enabled {Backlog-Prüfung nach Merges} flow_triggers_triage_enabled {Tägliche Triage} flow_triggers_triage_opened_enabled {Triage neuer Tickets} flow_triggers_analyze_enabled {Wöchentliche Analyse} other {Automatische Läufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.part-description"
@@ -3209,7 +3217,7 @@ msgstr "Er streicht Umfang: Jedes Ticket, das er schließt oder dessen Done-when
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.dismiss-ask"
-msgstr "Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."
+msgstr "Warum verwerfen? Der Vorschlag lässt sich später wiederherstellen."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.confirm"

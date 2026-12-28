@@ -1073,6 +1073,7 @@
     ],
     "ui.bench.run-in": ["Projekt: ", ["repo"], ". Lauf ", ["run"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
+    "ui.bench.run-unknown": ["Kein Bench-Lauf mit diesem Namen."],
     "ui.bench.save": ["Als Datei speichern"],
     "ui.bench.save.about": [
       [
@@ -3134,10 +3135,9 @@
     ],
     "ui.health.none": ["Keine Prüfung schlug fehl."],
     "ui.health.reading": [
-      ["value", "select", { "null": ["Nicht gelesen"], "other": [["value"]] }],
-      " gegen ",
-      ["threshold", "select", { "null": ["keine Schwelle"], "other": [["threshold"]] }],
-      ". ",
+      ["value", "select", { "null": ["Nicht gelesen."], "other": ["Gemessen: ", ["value"], "."] }],
+      ["threshold", "select", { "null": [], "other": [" Grenze: ", ["threshold"], "."] }],
+      " ",
       ["next"]
     ],
     "ui.health.reason": [
@@ -3449,7 +3449,7 @@
     ],
     "ui.inventory.hooks": [["state", "select", { "on": ["An"], "off": ["Aus"], "other": ["Nicht gelesen"] }]],
     "ui.inventory.lead": [
-      "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+      "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json. Von den Skills stehen hier die des Plugins cedarloom."
     ],
     "ui.inventory.notAdded": ["Nicht hinzugefügt: ", ["error"]],
     "ui.inventory.part": [
@@ -4591,7 +4591,7 @@
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["Als Ticket anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Warum verwerfen? Das Verwerfen lässt sich nicht rückgängig machen."],
+    "ui.proposals.dismiss-ask": ["Warum verwerfen? Der Vorschlag lässt sich später wiederherstellen."],
     "ui.proposals.dismiss-type": [
       [
         "type",
@@ -5313,6 +5313,23 @@
             "Führt die wöchentliche Analyse der Pannen dieses Rechners in diesem Repository aus (builtin/analyze, Sa 04:00); ihre Entwürfe legt der Watcher als Tickets zum Planen an. Standardmäßig aus."
           ],
           "other": ["Lässt den Watcher die Läufe dieses Features selbst starten."]
+        }
+      ]
+    ],
+    "ui.settings.part-title": [
+      [
+        "part",
+        "select",
+        {
+          "flow_triggers_alerts_enabled": ["Sicherheitswarnungen beheben"],
+          "flow_triggers_maintain_enabled": ["Wöchentliche Maintain-Prüfung"],
+          "flow_triggers_backlog_enabled": ["Wöchentliche Backlog-Prüfung"],
+          "flow_triggers_maintain_merges_enabled": ["Maintain-Prüfung nach Merges"],
+          "flow_triggers_backlog_merges_enabled": ["Backlog-Prüfung nach Merges"],
+          "flow_triggers_triage_enabled": ["Tägliche Triage"],
+          "flow_triggers_triage_opened_enabled": ["Triage neuer Tickets"],
+          "flow_triggers_analyze_enabled": ["Wöchentliche Analyse"],
+          "other": ["Automatische Läufe"]
         }
       ]
     ],

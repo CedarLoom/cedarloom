@@ -1,5 +1,5 @@
 import './bench.css';
-import type { BenchRunSummary, BenchShow } from '@cedarloom/core';
+import { BenchRunId, type BenchRunSummary, type BenchShow } from '@cedarloom/core';
 import { Button, Group, Stack, Title } from '@mantine/core';
 import { Link, Outlet, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -14,6 +14,7 @@ import { RunState } from './bench-runs.tsx';
 import { MeasureTable, SetupMarks } from './bench-table.tsx';
 import { SetupList, TaskGrid, TriesList } from './bench-tries.tsx';
 import { UseForBuilds } from './bench-use.tsx';
+import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { costText, durationText, timeText } from './task-format.ts';
@@ -150,12 +151,15 @@ const Run = ({ client, show }: { client: Api; show: BenchShow }): ReactNode => {
  * One bench run, from `cedarloom bench show <run> --json`, read again while the page shows: what it advises in words, its setups
  * against the run before, then its chart, tasks, tries and setups; a try opens in the side column.
  */
-export const BenchRunPage = ({ client, run }: { client: Api; run: string }): ReactNode => (
-  <Load
-    queryKey={['bench', 'run', run]}
-    request={() => client.GET('/api/bench/runs/{run}', { params: { path: { run } } })}
-    every={EVERY_MS}
-  >
-    {(show) => <Run client={client} show={show} />}
-  </Load>
-);
+export const BenchRunPage = ({ client, run }: { client: Api; run: string }): ReactNode =>
+  BenchRunId.safeParse(run).success ? (
+    <Load
+      queryKey={['bench', 'run', run]}
+      request={() => client.GET('/api/bench/runs/{run}', { params: { path: { run } } })}
+      every={EVERY_MS}
+    >
+      {(show) => <Run client={client} show={show} />}
+    </Load>
+  ) : (
+    <Empty>{text('ui.bench.run-unknown')}</Empty>
+  );
