@@ -21,6 +21,6 @@ export const notesOf = ({ takes }: Pick<Poll, 'takes'>, jobs: Job[]): Notes[] =>
   }
 });
 // The section of a brief that holds them, quoted, so no line of a note reads as a part of the brief.
-export const noteSection = (notes: Notes[]) => `## Note from the user\n\nThe user of this machine wrote this for you after the earlier worker on this task stopped. Follow it as you follow the task; where the two differ, the note holds. The rules and limits of this brief stay as they are.\n\n${notes.flatMap((n) => n.texts).map(quote).join('\n\n')}`;
+export const noteSection = (texts: string[]) => `## Note from the user\n\nThe user of this machine wrote this for you after the earlier worker on this task stopped. Follow it as you follow the task; where the two differ, the note holds. The rules and limits of this brief stay as they are.\n\n${texts.map(quote).join('\n\n')}`;
 // Marks them as held by a worker's brief.
 export const markNoted = (notes: Notes[]) => { for (const { job, generation } of notes) job.noted = generation; };

@@ -25,6 +25,7 @@ import { approvable, takeBack } from '../merge/approve.mts';
 import { requestReviews } from '../merge/reviewers.mts';
 import { flowRunsOf, listedOf, runsOf } from '../records/flow-runs.mts';
 import { type Decision, hasLabel, isOwnAuthor, type Pr } from '../records/pull-request.mts';
+import { retryOf } from '../records/retries.mts';
 import { prKeys, prTaken } from '../records/takes.mts';
 import { gateDecision, type GateHolder, takeMoved, unsandboxed } from '../run-journal.mts';
 import { builtPull, isFlowRun, openFlowRuns, runsNoReviews } from '../runs/facts.mts';
@@ -182,6 +183,9 @@ function pullHold(p: PullPoll): PullHold {
   const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
   // Where a capped stop does not ask at critical, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
   const redo = answerAt(cfg.answers, 'cappedStop', 'critical') !== 'ask' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
+  // One that ended quickly, or only reviewed, repaired nothing.
+  const asks = retryOf(repo, pr.number), since = Date.parse(asks?.at ?? '');
+  const retry = asks && { ...asks, used: poll.jobs.some((j) => isJobOf(repo, pr, j) && !j.review && !j.quick && Date.parse(j.launched ?? j.started) > since) };
   // The newest follow-up that got trusted text ended and pushed nothing: the head its worktree held at a clean end, else the pull
   // request's, is the one it started on.
   const asked = poll.jobs.findLast((j) => isJobOf(repo, pr, j) && j.requested === true && j.handled === true && !j.quick && !j.moved);
@@ -193,9 +197,9 @@ function pullHold(p: PullPoll): PullHold {
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
-  const state = JSON.stringify([capRaised, redo, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
+  const state = JSON.stringify([capRaised, redo, retry, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
-  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, unpushed, cut, openThreads, state, skipped };
+  return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, retry, unpushed, cut, openThreads, state, skipped };
 }
 // Acts on the decision: the line it logs, or null where the start order logs it (startAll).
 function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>): string | null {

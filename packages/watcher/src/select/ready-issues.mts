@@ -14,6 +14,7 @@ import { fenced } from '../merge/comments.mts';
 import { busyServers, planServer } from '../model-servers.mts';
 import { filesOf, paths, pick, tier } from '../ready.mts';
 import type { Pr } from '../records/pull-request.mts';
+import { retryOf } from '../records/retries.mts';
 import { issueHome, openFlowRuns, stackParent } from '../runs/facts.mts';
 import { pickAt, pickReadyFlow, triages } from '../runs/plan.mts';
 import { lowerOf, stackOn, stacksOn } from '../stack.mts';
@@ -168,7 +169,7 @@ function planBatches(l: ReadyList, { areas, batchOn, stacked, candidates }: Cand
   };
   const batchTriages = triagesOf(l, (risk) => cfg.flow.batch.flow[risk as keyof typeof cfg.flow.batch.flow]);
   const planned: Planned[] = batchOn ? (() => {
-    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || untriaged(i) || retried(l, i) || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
+    const solo = new Set(issues.filter((i) => !free(i) || i.queued !== undefined || stacked.has(i.number) || held.includes(i.number) || untriaged(i) || retried(l, i) || retryOf(home, i.number)?.branch !== undefined || overrideOf(l, i) || unbatched.has(ref(i.number))).map((i) => i.number));
     const eligible = new Set(pick(candidates.map((c) => ({ ...c, blockers: [] })), { ...options, formless: (n) => options.formless(n) && batchTriages(n), room: Infinity, areas: [], areaRoom: [] }).picked);
     let groups: number[][] = [];
     try { groups = handGroups(repo); } catch (e) { note(poll, 'batches', `groups started by hand not read: ${message(e)}`, 'warn'); }

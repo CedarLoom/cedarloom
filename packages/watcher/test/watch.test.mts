@@ -675,6 +675,17 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
+test('watch: a retry of the owner gives a stopped pull request one more follow-up, not with cl:needs-human on, and the next count comment uses it up', () => {
+  const count = (n: number) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const stopped = say('me', 'OWNER', `CedarLoom stops here: x${AGENT}`, '2026-12-01T12:30:00Z'), retry = { after: stopped.at };
+  const texts = [count(1), count(2), stopped];
+  assert.equal(decide(pr(red), ctx({ texts })).action, 'needs-human');
+  const more = decide(pr(red), ctx({ texts, retry }));
+  assert.deepEqual([more.action, more.n, more.of], ['follow-up', 3, 3]);
+  assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts, retry })).action, 'skip');
+  assert.equal(decide(pr(red), ctx({ texts: [...texts, count(3)], retry })).action, 'needs-human');
+});
+
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };

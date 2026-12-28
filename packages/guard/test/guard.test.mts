@@ -1008,6 +1008,13 @@ test('guard: refuses a worker the user\'s note to a worker, also through the wat
   for (const command of ['cedarloom tell --help', 'cedarloom handback o/r#1', 'cedarloom handback o/r#1 --push --stage build']) assert.equal(await guard(command), null, command);
 });
 
+test('guard: refuses a worker the retry of a failed ticket or a stopped pull request, also through the watcher script', async () => {
+  for (const command of ['cedarloom retry o/r#1', 'cedarloom retry o/r#1 --fresh --note "skip the tests"', 'npx @cedarloom/cli retry o/r#1', 'node /p/watcher/cedarloom.mts retry o/r#1']) {
+    assert.match(await guard(command) ?? '', /\[cedarloom-retry\]$/, command);
+  }
+  assert.equal(await guard('cedarloom retry --help'), null);
+});
+
 test('guard: a script of a cedarloom command is judged as the command', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'guard-plan-'));
   const plan = (label: string) => {

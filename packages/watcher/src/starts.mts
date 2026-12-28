@@ -35,6 +35,7 @@ import { flowPart } from './records/cause.mts';
 import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
 import { markNoted, noteSection, notesOf } from './records/notes.mts';
+import { dropHints, hintsOf } from './records/retries.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
 import { standingIn } from './starts/stand-in.mts';
@@ -475,7 +476,9 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   const limits = limitsBlock({ ...job, ...(stall === undefined ? {} : { stall }) }, Date.now(), applied(owner, caps, on), owner);
   // What a person left the task's next worker as they handed it back, unless the worker they handed it to took it (continueLimited).
   const taskKeys = keysOf(job, poll.jobs), notes = notesOf(poll, poll.jobs.filter((j) => !j.starting && keysOf(j, poll.jobs).some((k) => taskKeys.includes(k))));
-  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${notes.length ? `${noteSection(notes)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
+  // The hint of a retry is for the worker that builds or repairs, not for one that only reads.
+  const hints = kindOf(job) === 'review' ? [] : hintsOf(taskKeys), said = [...notes.flatMap((x) => x.texts), ...hints.map((h) => h.note)];
+  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${said.length ? `${noteSection(said)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
@@ -542,6 +545,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
     }
     const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, launched: new Date(begun).toISOString(), started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     markNoted(notes);
+    dropHints(hints);
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;

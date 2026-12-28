@@ -15,7 +15,7 @@ import { read, rows, since, tasksFile } from './tasks.mts';
 import { scope } from '@cedarloom/config/scope';
 
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
-// key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, handback --summary).
+// key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, retry --note, handback --summary).
 type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
 type Recorded = { at: string; actor: 'cli' | 'app'; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; note?: string; config: Config | null };
 type Entry = { at: string; kind: 'action' | 'task' | 'choice'; actor: 'cli' | 'app' | 'watcher'; repo: string | null; command: string; target: string; outcome: string | null; reason: string | null; note?: string; config: Config | null };
