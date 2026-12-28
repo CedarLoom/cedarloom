@@ -40,6 +40,8 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.deepEqual(agent('antigravity').limitOf(JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
   // agy's quota error as a text, as its weekly quota ends.
   assert.deepEqual(agent('antigravity').limitOf(JSON.stringify({ status: 'ERROR', response: 'Let me read the files.', error: 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 37h29m20s. (response may be truncated)' }), at), { resetsAt: at + (37 * 3600 + 29 * 60 + 20) * 1000 });
+  // A worker's stream-json, whose result event holds the same object.
+  assert.deepEqual(agent('antigravity').limitOf(`${JSON.stringify({ event: 'init', init: {} })}\n${JSON.stringify({ event: 'result', result: { status: 'ERROR', response: '', error: 'Individual quota reached. Resets in 2h30m5s.' } })}\n`, at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
   assert.deepEqual(agent('opencode').limitOf(fixture('opencode'), at), { resetsAt: at + 3_600_000 });
   assert.deepEqual(agent('opencode').limitOf(JSON.stringify({ type: 'error', error: { type: 'provider.rate-limit', message: 'Rate limited' } }), at), { resetsAt: null });
   assert.deepEqual(agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });

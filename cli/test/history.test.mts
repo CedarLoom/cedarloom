@@ -39,7 +39,12 @@ test('cli: history gives the guard\'s refusals and the decisions of runs, and ke
   for (const dir of [run, outside]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const line = (v: object) => `${JSON.stringify(v)}\n`;
   const refused = { at: '2026-12-01T09:00:00.000Z', action: 'other', kind: 'git push', refused: true, rule: 'git.force-push', answer: 'refuse', layer: 'builtin' };
-  writeFileSync(join(state, 'actions-2026-12-01.jsonl'), line({ ...refused, command: 'git push -f' }) + line({ ...refused, refused: false, command: 'git push' }));
+  writeFileSync(join(state, 'actions-2026-12-01.jsonl'), [
+    { command: 'git push -f' }, { refused: false, command: 'git push' },
+    // Of a worker at the pull request of issue 5, and of one at the outside tracker's issue 6.
+    { at: '2026-12-01T08:30:00.000Z', agent: 'claude', session: 's1', repo: 'o/a', task: 'o/a#9', command: 'git push -f' },
+    { at: '2026-12-01T08:30:00.000Z', agent: 'codex', session: 's2', repo: 'o/a', task: 'shop/x#6', command: 'git push -f' },
+  ].map((l) => line({ ...refused, ...l })).join(''));
   writeFileSync(join(run, 'journal.jsonl'), [
     { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: 9, taskKeys: ['o/a#5', 'o/a#9'] },
     { event: 'claim.acquired', holder: 'owner', generation: 1 },
@@ -56,7 +61,8 @@ test('cli: history gives the guard\'s refusals and the decisions of runs, and ke
     return JSON.parse(out.stdout).map((e: Record<string, unknown>) => [e['kind'], e['actor'], e['command'], e['task'], e['target']]);
   };
   const decisions = [['decision', 'owner', 'hand back', 'o/a#5', 'o/a#5'], ['decision', 'owner', 'take', 'o/a#5', 'o/a#5']];
-  assert.deepEqual(list(), [...decisions, ['refusal', 'agent', 'git.force-push', null, 'git push -f'], ['decision', 'owner', 'take', null, 'j2.take']]);
-  assert.deepEqual(list('--task', 'o/a#9'), decisions);
+  const refusal = (task: string | null) => ['refusal', 'agent', 'git.force-push', task, 'git push -f'];
+  assert.deepEqual(list(), [...decisions, refusal(null), refusal('o/a#5'), refusal(null), ['decision', 'owner', 'take', null, 'j2.take']]);
+  assert.deepEqual(list('--task', 'o/a#9'), [...decisions, refusal('o/a#5')]);
   assert.deepEqual(list('--task', 'o/a#6'), []);
 });

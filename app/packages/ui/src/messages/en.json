@@ -4751,6 +4751,7 @@
     "ui.runs.last-output-title": ["Last output: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live output of step ", ["step"]],
+    "ui.runs.live-log-none": ["This agent runs in a window of its own, which sends no output here."],
     "ui.runs.live-log-stopped": ["Not following new output. Scroll to the end to follow again."],
     "ui.runs.live-log-title": ["Live output: ", ["step"]],
     "ui.runs.live-log-waiting": ["Waiting for output."],
@@ -5273,6 +5274,13 @@
     "ui.tasks.authors": [["kind", "select", { "groups": ["Groups"], "other": ["People"] }]],
     "ui.tasks.back": ["All tasks"],
     "ui.tasks.clear": ["Clear filters"],
+    "ui.tasks.cost": [
+      [
+        "kind",
+        "select",
+        { "unknown": ["unknown"], "partial": [["known"], " and an unknown part"], "other": [["kind"]] }
+      ]
+    ],
     "ui.tasks.costs": [
       "Time in ",
       ["phases"],
@@ -5382,6 +5390,7 @@
           "findings": ["Review findings"],
           "artifacts": ["Files its runs recorded"],
           "templates": ["Runs per flow"],
+          "step_costs": ["Cost per step"],
           "other": [["section"]]
         }
       ]
@@ -5415,6 +5424,8 @@
       ["rounds"],
       ". Tokens: ",
       ["tokens"],
+      ". Cost (estimate): ",
+      ["cost"],
       "."
     ],
     "ui.tasks.tab": [

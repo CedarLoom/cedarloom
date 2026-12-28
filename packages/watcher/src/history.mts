@@ -95,8 +95,11 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
     outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
   }));
   const choices = readChoices(choicesFile()).map((c): Entry => ({ at: c.at, kind: 'choice', task: named(c.task), actor: 'watcher', agent: null, session: null, repo: c.task.split('#')[0] ?? null, command: 'default taken', target: c.task, outcome: null, reason: c.reason, config: null }));
-  // The guard's log names no repository and no task.
-  const refusals = refusedCalls(from).map((r): Entry => ({ at: r.at, kind: 'refusal', task: null, actor: 'agent', agent: null, session: null, repo: null, command: r.rule ?? 'other', target: r.commands.join('; '), outcome: 'refused', reason: null, config: null }));
+  // A refusal's task outside its repository is an outside tracker's issue, which is not named.
+  const refusals = refusedCalls(from).map((r): Entry => {
+    const own = text(r.repo), ref = text(r.task);
+    return { at: r.at, kind: 'refusal', task: ref?.startsWith(`${own}#`) ? named(ref) : null, actor: 'agent', agent: text(r.agent), session: text(r.session), repo: own, command: r.rule ?? 'other', target: r.commands.join('; '), outcome: 'refused', reason: null, config: null };
+  });
   const decisions = found.flatMap((r) => { const at = taskOf(r); return r.decisions.map((d): Entry => ({ ...d, kind: 'decision', task: at, agent: null, session: null, repo: r.repo, target: at ?? r.id, outcome: null, config: null })); });
   const wanted = task === undefined ? null : named(task)?.toLowerCase();
   return [...actions, ...tasks, ...choices, ...refusals, ...decisions]

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { copilot as host, hooksDisabled } from '../copilot.mts';
 import type { WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { firstSession, isObject, lastJson, SESSION_ID, unknown } from './usage.mts';
+import { firstSession, isObject, lastJson, SESSION_ID, text, toolCall, unknown } from './usage.mts';
 
 // auto lets Copilot's own safety review approve what it judges safe; a hook's deny holds in both modes.
 const flags = ({ mode, model, effort }: Worker) => [
@@ -92,7 +92,6 @@ function hooksOff(env: NodeJS.ProcessEnv): string | null {
 export const copilot = {
   program: host.program,
   flags,
-  streams: true,
   args: (w, how, text) => [...(how === 'print' ? ['--output-format=json'] : []), ...flags(w), '-p', text],
   prompt: (text) => text,
   // Its last session.error, by the error type GitHub's SDK names (session-events.ts); only this record counts, never the model's own text.
@@ -101,6 +100,8 @@ export const copilot = {
     const data = lastJson(output, (v) => v['type'] === 'session.error' && v['agentId'] === undefined)?.['data'];
     return isObject(data) && ['quota', 'rate_limit'].includes(data['errorType'] as string) ? { resetsAt: null } : null;
   },
+  // By the events its SDK documents (https://github.com/github/copilot-sdk/blob/main/docs/features/streaming-events.md).
+  said: ({ type, data }) => (!isObject(data) ? [] : type === 'assistant.message' ? [text(data['content'])] : type === 'tool.execution_start' ? [toolCall(data['toolName'], data['arguments'])] : type === 'session.error' ? [text(data['message'])] : []),
   readUsage: () => Promise.resolve(unknown('copilot', 'copilot', 'Copilot CLI has no command that prints its usage')),
   // The session of its session.start event.
   session: { id: (output) => firstSession(output, (v) => (v['type'] === 'session.start' && isObject(v['data']) ? v['data']['sessionId'] : undefined), SESSION_ID), open: (id) => [`--resume=${id}`], container: false },

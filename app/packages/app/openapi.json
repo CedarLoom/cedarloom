@@ -3913,14 +3913,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ]
                               }
                             },
@@ -16084,14 +16088,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ],
                                 "additionalProperties": false
                               }
@@ -28506,7 +28514,7 @@
                   },
                   "required": ["event", "data"],
                   "additionalProperties": false,
-                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
+                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\",\"streams\"}` as new redacted lines arrive from `cedarloom run log --json`, or once with `streams` false for a step whose worker keeps no output, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
             }

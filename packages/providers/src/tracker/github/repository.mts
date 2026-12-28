@@ -14,9 +14,10 @@ import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
 import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
-import { noRules } from '@cedarloom/contracts/tracker';
+import { noRules, statusDetail } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
-import type { AlertKind, BranchRules, Check, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
+import type { AlertKind } from '@cedarloom/contracts/alerts';
+import type { BranchRules, Check, CheckDetail, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -328,7 +329,14 @@ const checkOf = (c: Context): Check => {
   const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
   return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null, ...(c.checkSuite?.app?.databaseId ? { appId: c.checkSuite.app.databaseId } : {}) };
 };
-const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
+// A check context with what its service says of it.
+type Detailed = Context & { title?: string | null; summary?: string | null; text?: string | null; annotations?: { nodes: { path: string; location: { start: { line: number } }; title: string | null; message: string }[] } | null; description?: string | null };
+const DETAILED = `${CONTEXT} ... on CheckRun { title summary text annotations(first: 20) { nodes { path location { start { line } } title message } } } ... on StatusContext { description }`;
+const detailOf = (c: Detailed): CheckDetail => (c.context !== undefined ? statusDetail(checkOf(c), c.description) : {
+  ...checkOf(c), title: c.title ?? '', summary: c.summary ?? '', text: c.text ?? '',
+  annotations: (c.annotations?.nodes ?? []).map((a) => `${a.path}:${a.location.start.line}: ${a.title ? `${a.title}: ` : ''}${a.message}`),
+});
+const CONTEXTS = (context: string) => `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${context} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
 const PR_CHECKS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } } } } } }`;
 const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { oid } } } }';
@@ -429,6 +437,7 @@ export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
   const graphql = (query: string, variables: Record<string, string | number | boolean> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'string' ? '-f' : '-F', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
+  const contexts = <T,>(repo: string, sha: string, context: string) => parsed<T>(graphql(CONTEXTS(context), { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup // empty | .contexts.nodes[]' }));
   const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(path: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, path, jq) : parsed<T>(gh('api', path, '--paginate', '--jq', jq)));
   const posts = <T extends Post,>(path: string, jq: string, cached: boolean) => attributed(gh, texts<Omit<T, 'editors'> & { node: string; edited: boolean }>(path, jq, cached)) as unknown as T[];
@@ -700,7 +709,8 @@ export const github = (run: Run): RepositoryProvider => {
     },
     pageReads: (asks) => pageReads(gh, asks),
     projectFacts: (repos) => projectFacts(gh, repos),
-    commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
+    commitChecks: (repo, sha) => contexts<Context>(repo, sha, CONTEXT).map(checkOf),
+    checkDetails: (repo, sha) => contexts<Detailed>(repo, sha, DETAILED).map(detailOf).filter((c) => c.runId === null),
     recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     headFiles: (repo, numbers) => {
       // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.

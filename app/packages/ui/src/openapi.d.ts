@@ -10311,6 +10311,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {
@@ -16269,6 +16271,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {

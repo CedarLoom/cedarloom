@@ -24,6 +24,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { sizeOfAll } from '../batch.mts';
 import { type Config, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
 import { refOf } from '../queue.mts';
+import type { CheckText } from '../starts/failed-runs.mts';
 
 export const ISSUE_BODY = 'issue-body';
 // A step's drafts, its result's drafts list, which the end of a run files as a plan or as the weekly analysis's issues (ended.mts flowEnded).
@@ -57,10 +58,15 @@ function reviewOf(review: unknown): ReviewConfig | null {
   if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
   return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
 }
-// A start's red field: the red default branch commit a red fix's run fixes, else null.
-const redField = (red: unknown): { oid: string } | null => {
-  const r = red as { oid?: unknown } | null;
-  return typeof r === 'object' && r !== null && typeof r.oid === 'string' && /^[0-9a-f]{40,64}$/.test(r.oid) ? { oid: r.oid } : null;
+// A start's red field: the red default branch commit a red fix's run fixes, and what its failed checks outside the CI runs say, else null.
+type Red = { oid: string; checks: CheckText[] };
+const isCheckText = (v: unknown): v is CheckText => {
+  const c = v as Partial<Record<keyof CheckText, unknown>> | null;
+  return typeof c === 'object' && c !== null && typeof c.name === 'string' && typeof c.url === 'string' && Array.isArray(c.lines) && c.lines.every((l) => typeof l === 'string');
+};
+const redField = (red: unknown): Red | null => {
+  const r = red as { oid?: unknown; checks?: unknown } | null;
+  return typeof r === 'object' && r !== null && typeof r.oid === 'string' && /^[0-9a-f]{40,64}$/.test(r.oid) ? { oid: r.oid, checks: Array.isArray(r.checks) ? r.checks.filter(isCheckText) : [] } : null;
 };
 const isAnswer = (v: unknown): v is Answer => v === 'allow' || v === 'notify' || v === 'ask';
 export const decisionRecordField = (v: unknown): DecisionRecord | null => {
@@ -90,7 +96,7 @@ const decisionStartField = (v: unknown): DecisionStart | null => {
   };
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: { oid: string } | null; decisions: DecisionStart | null; stack: number | null; closed: boolean } {
+export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: Red | null; decisions: DecisionStart | null; stack: number | null; closed: boolean } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
@@ -109,7 +115,7 @@ export function builtPull(r: RunState): boolean {
 }
 // The red default branch commit a red fix's run fixes (red.mts fixRed), null for another run or one whose start was
 // not recorded. A recorded start that cannot be read throws, as alertsOf does, so no caller takes a red fix's run for another.
-export function redOf(state: RunState): { oid: string } | null {
+export function redOf(state: RunState): Red | null {
   const art = state.artifacts.find((a) => a.name === START);
   if (!art) return null;
   return redField((JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as { red?: unknown }).red);
@@ -220,8 +226,8 @@ export type FlowStart = {
   issue: number | null;
   alerts?: string[] | undefined;
   retries?: number | undefined;
-  // The red default branch commit a red fix's run fixes (red.mts fixRed), none for another run.
-  red?: { oid: string } | undefined;
+  // The red default branch commit a red fix's run fixes (red.mts fixRed) and what its failed checks say, none for another run.
+  red?: Red | undefined;
   // The outside tracker (providers.issueMap) whose issue this is, where it is no issue of repo; key: that tracker names its issues by
   // key, as Jira's PROJ-12. queued: the issue came from the owner's queue. retry: the start is the watcher's one retry of the issue.
   tracker?: string | undefined;

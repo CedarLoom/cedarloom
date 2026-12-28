@@ -23,7 +23,7 @@ function machine(rules: Record<string, object>, settings: object = {}) {
     return out && { decision: out.permissionDecision as string, text: out.permissionDecisionReason as string };
   };
   const answer = async (...of: Parameters<typeof said>) => { const out = await said(...of); return out && [out.decision, /\[([\w-]+)\]$/.exec(out.text)?.[1]]; };
-  const log = () => { const dir = join(state, 'watcher'); return readdirSync(dir).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(dir, n), 'utf8').trim().split('\n').map((l) => { const { at: _at, ...line } = JSON.parse(l); return line; })); };
+  const log = () => { const dir = join(state, 'watcher'); return readdirSync(dir).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(dir, n), 'utf8').trim().split('\n').map((l) => { const { at: _at, agent: _agent, session: _session, repo: _repo, ...line } = JSON.parse(l); return line; })); };
   return { home, state, data, said, answer, log };
 }
 

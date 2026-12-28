@@ -1,6 +1,6 @@
 // The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
-import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import type { BranchRules } from '@cedarloom/contracts/tracker';
 import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
 import { escaped } from '@cedarloom/shared/child';

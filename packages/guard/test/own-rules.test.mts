@@ -30,7 +30,7 @@ function machine(user: Record<string, object>, project?: Record<string, object>)
     return { decision: (out?.permissionDecision ?? 'passes') as string, text: (out?.permissionDecisionReason ?? '') as string };
   };
   const answer = async (...of: Parameters<typeof said>) => { const { decision, text } = await said(...of); return [decision, ...(/\[([\w-]+)\]$/.exec(text)?.slice(1) ?? [])].join(' '); };
-  const log = () => { const dir = join(home, 'state', 'cedarloom', 'watcher'); return readdirSync(dir).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(dir, n), 'utf8').trim().split('\n').map((l) => { const { at: _at, ...line } = JSON.parse(l); return line; })); };
+  const log = () => { const dir = join(home, 'state', 'cedarloom', 'watcher'); return readdirSync(dir).filter((n) => n.startsWith('actions-')).flatMap((n) => readFileSync(join(dir, n), 'utf8').trim().split('\n').map((l) => { const { at: _at, agent: _agent, session: _session, repo: _repo, ...line } = JSON.parse(l); return line; })); };
   // Each call of refused is refused by rule custom-x, and each of passes passes.
   const judges = async (refused: (string | { path: string })[], passes: (string | { path: string })[]) => {
     for (const call of refused) assert.equal(await answer(call), 'deny custom-x', JSON.stringify(call));

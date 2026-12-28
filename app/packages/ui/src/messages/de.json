@@ -5056,6 +5056,7 @@
     "ui.runs.last-output-title": ["Letzte Ausgabe: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
+    "ui.runs.live-log-none": ["Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."],
     "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
@@ -5596,6 +5597,13 @@
     "ui.tasks.authors": [["kind", "select", { "groups": ["Gruppen"], "other": ["Personen"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
     "ui.tasks.clear": ["Filter löschen"],
+    "ui.tasks.cost": [
+      [
+        "kind",
+        "select",
+        { "unknown": ["unbekannt"], "partial": [["known"], " und ein unbekannter Teil"], "other": [["kind"]] }
+      ]
+    ],
     "ui.tasks.costs": [
       "Die Zeit in ",
       ["phases"],
@@ -5710,6 +5718,7 @@
           "findings": ["Review-Befunde"],
           "artifacts": ["Dateien ihrer Läufe"],
           "templates": ["Läufe je Flow"],
+          "step_costs": ["Kosten je Schritt"],
           "other": [["section"]]
         }
       ]
@@ -5747,6 +5756,8 @@
       ["rounds"],
       ". Tokens: ",
       ["tokens"],
+      ". Kosten (Schätzung): ",
+      ["cost"],
       "."
     ],
     "ui.tasks.tab": [

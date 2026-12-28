@@ -36,7 +36,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 - The `merge` row of `autonomy.actions` does not ask at the pull request's risk. [`autonomy.level`](../../docs/watcher/config.md#autonomy) sets that row: at the default level, `none`, every merge waits for you ([Merges that wait](../../docs/watcher/follow-ups.md#merges-that-wait)).
 - Every check on the head is green, and GitHub's merge state is clean.
 - The pull request touches no [sensitive path](../../docs/watcher/follow-ups.md#sensitive-paths), such as `.github/workflows`, `cedarloom.json` or one you list in [`sensitivePaths`](/settings#sensitivePaths): the watcher leaves a change to one to you by default.
-- The pull request deletes no JS or TS test file and adds no `.only(` or `.skip(` to one.
+- The pull request deletes no test file and skips no test, but on one platform.
 - Its [merge grade](../../docs/watcher/follow-ups.md#merge-grade) is low or medium (within `mergeHours` where you set a window): the highest of its worker's five merge risk lines, its issue's Risk class and its agent's revert rate.
 
 Otherwise the pull request stays open for you, and one the watcher refuses gets the `cl:needs-human` label.

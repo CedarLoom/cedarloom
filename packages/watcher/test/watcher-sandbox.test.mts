@@ -114,7 +114,7 @@ test('watcher sandbox: the plain provider gets the configured --sandbox on a sta
   assert.match(started!, new RegExp(`^start --repo .* --sandbox ${SANDBOX}$`));
   assert.deepEqual(more, []);
   // The run's start names the red commit, which makes it a red fix's, and no issue was written for it.
-  assert.deepEqual(listRuns().runs.map(redOf), [{ oid: RED }]);
+  assert.deepEqual(listRuns().runs.map(redOf), [{ oid: RED, checks: [{ name: 'ci', url: '', lines: [] }] }]);
   assert.ok(!existsSync(join(root, 'issued')));
   rmSync(red);
   rmSync(join(dir, 'runs'), { recursive: true, force: true });

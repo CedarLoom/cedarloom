@@ -268,6 +268,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   const [open] = callOp('openPullRequests', [{ repo: 'acme/app', list: 1 }]);
   assert.deepEqual([open?.count, open?.head, open?.prs?.[0]?.mergeStateStatus, open?.prs?.[0]?.checks.length], [1, { oid: BASE_SHA, state: 'SUCCESS' }, 'CLEAN', 2]);
   assert.deepEqual(callOp('commitChecks', 'acme/app', SHA).map((c) => [c.name, c.conclusion]), [['ci/test', 'SUCCESS'], ['ci/lint', 'NEUTRAL']]);
+  assert.deepEqual(callOp('checkDetails', 'acme/app', SHA).map((c) => [c.name, c.title, c.url]), [['ci/test', '', 'https://gitea.example.com/acme/app/actions/runs/50'], ['ci/lint', '2 warnings', 'https://ci.example.com/3']]);
   assert.equal(callOp('recentPullRequestChecks', 'acme/app').length, 2);
   assert.equal(typeof callOp('pullRequestDigest', 'acme/app', [12]), 'string');
   assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.opened', {}, '2026-01-01T00:00:00Z')));

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, inRepository, setup, VERSION } from './fixtures.mts';
+import { CLI, inRepository, PLUGINS, setup, VERSION } from './fixtures.mts';
 
 test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
   const { home, file, env } = setup('{}\n');
@@ -141,4 +141,29 @@ test('cli: setup in a clone of another host names both provider settings and ask
   origin('http://127.0.0.1:1/acme/app.git');
   assert.equal(cli('config', 'set', '--scope', 'local', 'providers.issues', 'gitea').status, 0);
   assert.doesNotMatch(cli('setup').stderr, /config set/);
+});
+
+test('cli: setup where no agent has the plugin installs it in the one agent found after a yes, and without a terminal changes nothing', () => {
+  const { home, file, env } = setup('{}\n');
+  const { folder } = inRepository(env);
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true });
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  // Antigravity alone: its plugin list names this checkout's plugin once installed.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; elif [ "$1 $2" = "plugin install" ]; then : > "$HOME/agy-installed"; elif [ "$1 $2" = "plugin list" ]; then if [ -f "$HOME/agy-installed" ]; then printf '[{"name":"cedarloom","path":"%s","version":"%s"}]' '${join(PLUGINS, 'cedarloom')}' ${VERSION}; else echo []; fi; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; elif [ "$1 $2" != "label create" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
+  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
+
+  const asked = run();
+  assert.equal(asked.status, 0, asked.stderr);
+  assert.match(asked.stdout, /nothing applied: no terminal to ask/);
+  assert.ok(asked.stdout.includes('cedarloom setup '), asked.stdout);
+  assert.ok(!existsSync(join(home, 'agy-installed')));
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
+
+  const applied = run('--yes');
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.ok(existsSync(join(home, 'agy-installed')));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity']);
 });

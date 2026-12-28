@@ -13,6 +13,8 @@ import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, cleanupDue, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, pruneUnlisted, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepSessions, unlisted, walk } from '../src/cleanup.mts';
 import { readLog, rotate } from '@cedarloom/shared/log';
+import { takeActions } from '@cedarloom/guard/action-log';
+import { runGuard } from '@cedarloom/guard/guard-core';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from '../../shared/test/git-repo.mts';
@@ -1099,6 +1101,45 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   assert.match(lines.at(-1)!, /cleanup done: freed \d+\.\d GiB, \d+\.\d GiB free; left on disk: job folders /);
   await cleanup([], 7, true, null, 'daily');
   assert.equal(existsSync(join(mishaps, 'worker-ends-failed.md')), true);
+});
+
+test('watcher cleanup: a sandboxed worker\'s action log is in the host\'s once its job ended, by the watcher\'s names, each line once, and nothing its worker forged there', async () => {
+  const { DIR } = await import('../src/common.mts');
+  const { ended, provider } = await import('../src/starts.mts');
+  mkdirSync(DIR, { recursive: true });
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-actions-')));
+  const { id } = plainJob(resolve(DIR, '..', '..'), clonedRepo(root));
+  const folder = resolve(DIR, '..', 'session', 'plain', id), home = join(folder, 'home'), inside = join(home, '.local', 'state', 'cedarloom', 'watcher');
+  mkdirSync(home);
+  const job = { job: id, sessionProvider: 'plain', sandbox: 'srt', repo: 'o/r', issue: 7, branch: 'feat/7-x', agent: 'claude' as const, started: new Date().toISOString(), flow: { run: 'flow-1', step: 'build', occurrence: 1, kind: 'build' as const } };
+  writeFileSync(join(DIR, 'jobs.json'), JSON.stringify([job]));
+  // The guard as a sandbox runs it: its home is the job's private one, and no variable names a state folder.
+  const env = { PATH: process.env['PATH'], HOME: home, CEDARLOOM_WORKER: '1' };
+  const refused = async (n: number) => {
+    const input = { session_id: 's-1', cwd: root, tool_name: 'Bash', tool_input: { command: `gh pr merge ${n}` } };
+    assert.match((await runGuard(JSON.stringify(input), { env, argv: ['--agent', 'claude'] })).stdout, /"deny"/);
+  };
+  const own = () => readdirSync(DIR).filter((n) => /^actions-\d/.test(n)).flatMap((n) => readFileSync(join(DIR, n), 'utf8').trim().split('\n').map((l) => JSON.parse(l))).filter((l) => l.job === id);
+  await refused(1);
+  const [file] = readdirSync(inside) as [string];
+  const said = JSON.parse(readFileSync(join(inside, file), 'utf8'));
+  const forged = [{ ...said, command: 'gh pr merge 2', at: '1999-01-01T00:00:00.000Z', repo: 'x/y', job: 'x', run: 'x', step: 'x', task: 'x/y#1' }, { ...said, rule: undefined }, { ...said, action: 'constructor' }, { ...said, command: 5 }, null];
+  writeFileSync(join(inside, file), `${forged.map((l) => JSON.stringify(l)).join('\n')}\n{"at":"20\n`, { flag: 'a' });
+  ended(job, null, null, false, () => {});
+  const names = { agent: 'claude', session: 's-1', repo: 'o/r', job: id, run: 'flow-1', step: 'build', task: 'o/r#7' };
+  const line = (n: number) => ({ action: 'merge', kind: 'gh pr merge', refused: true, rule: 'github-merge', answer: 'refuse', layer: 'default', ...names, command: `gh pr merge ${n}` });
+  assert.deepEqual(own().map(({ at: _at, ...l }) => l), [line(1), line(2)]);
+  assert.ok(own().every(({ at }) => at >= said.at));
+  // A line after the job's end, as of a process its worker left, comes with the removal of the folder.
+  await refused(3);
+  assert.equal(provider('plain', 'cleanup', id).removed, true);
+  assert.equal(existsSync(folder), false);
+  assert.deepEqual(own().map((l) => l.command), ['gh pr merge 1', 'gh pr merge 2', 'gh pr merge 3']);
+  // A worker's link to the host's state folder brings the host's own lines in no second time.
+  mkdirSync(join(home, '.local'), { recursive: true });
+  symlinkSync(resolve(DIR, '..', '..'), join(home, '.local', 'state'));
+  assert.throws(() => takeActions(folder, { job: id }), /a link leads out of its home/);
+  assert.equal(own().length, 3);
 });
 
 test('log retention: a log over 10 MB rotates, and parts, session lines, tasks and salvage folders past logDays go', () => {
