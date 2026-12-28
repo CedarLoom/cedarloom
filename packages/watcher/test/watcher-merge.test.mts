@@ -107,6 +107,9 @@ writeFileSync(standingFile, 'CLEAN\n');
 // Once it exists, #10's standing to main's merge queue as the watcher's --jq filter prints it: whether main requires one, whether #10 is in
 // it, and its last removal.
 const queueFile = join(root, 'queue-10');
+// The files of a pull request's head as the watcher's --jq filter prints them, whose one blob is a test file, and the head's checks.
+const HEAD_TREE = '{"truncated":false,"blobs":[["app/test/page.test.mts","b2"]]}';
+const HEAD_CHECKS = ['checks:SUCCESS', 'site:SKIPPED'].map((c) => c.split(':')).map(([name, conclusion]) => JSON.stringify({ name, status: 'COMPLETED', conclusion, checkSuite: null }));
 // The labels of #10 as a read of it gives them, its list's until the label is taken off.
 const labelsFile = join(root, 'labels.json');
 writeFileSync(labelsFile, '[]');
@@ -171,13 +174,15 @@ case "$*" in
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
+  "api repos/o/a/git/trees/"*) printf '%s\\n' '${HEAD_TREE}' ;;
+  "api repos/o/a/git/blobs/b2 --jq .content") printf '%s\\n' '${Buffer.from("test('page: the owner\\'s page loads', () => {});\n").toString('base64')}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
   "pr view 20 -R o/a --json number,"*) printf '%s\\n' '{"number":20,"state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/20-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; read -r standing < '${standingFile}'; [ "$standing" = CLEAN ] && decision= || decision=REVIEW_REQUIRED; read -r labels < '${labelsFile}'; grep -q '^api -X DELETE repos/o/a/issues/10/labels/' '${calls}' && labels='[]'; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeStateStatus":"'"$standing"'","reviewDecision":"'"$decision"'","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
-  *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
+  *"-f name=a -f oid="*) printf '%s\\n' ${HEAD_CHECKS.map((c) => `'${c}'`).join(' ')} ;;
   "api repos/o/a/actions/runs/31 "*) echo o/a ;;
   "api repos/o/a/compare/${MAIN}..."*"?per_page=1 --jq .status") echo ahead ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
@@ -980,6 +985,50 @@ test('watcher merge: unmet rows accepted: the owner\'s approval of the gate that
   } finally {
     writeFileSync(jobsFile, before);
     for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
+  }
+});
+
+// A row that is left out or names a proof that does not exist merges work nobody did, and nothing else would tell.
+test('watcher merge: rows held against the ticket: a missing row, a skipped check, a missing file and a missing test each hold a flow run\'s pull request until the owner accepts them; a complete list merges, and so does the same text on one no run built', async () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8'), runId = 'flow-fit-10';
+  const PAGE = '- The page loads: met, CI runs "page: the owner\'s page loads" in test/page.test.mts.\n', LOGO = '- The logo is now dark: met, the CI job `checks` passes.\n';
+  const body = (...rows: string[]) => ({ files: A_TXT, grade: { body: `**Done when:**\n${rows.join('')}\n${risk(...LOW)}` } });
+  const merged = `o/a#10: merged ${head}`, asked = 'Done when rows not met or not checked: ';
+  const skipped = body(PAGE, LOGO.replace('checks', 'site')), unfit = `${asked}"The logo is now dark: met, the CI job \`site\` passes." (the check site is skipped on this head, not passed)`;
+  const person = await gate([10], skipped);
+  assert.ok(person.lines.includes(merged), person.lines.join('\n'));
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+  recordStart(runId);
+  const ticket = join(mkdtempSync(join(tmpdir(), 'ticket-')), 'issue.md');
+  writeFileSync(ticket, '**Done when:**\n\n- [ ] The page loads. Check: `node --test test/page.test.mts`\n- [ ] The logo is dark. Check: `pnpm test`\n');
+  recordArtifact(runId, { sourcePath: ticket, name: 'issue.md', kind: 'issue-body' });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  judged(runId, head);
+  try {
+    const held: [Gate, string][] = [
+      [skipped, unfit],
+      [body(PAGE), `${asked}"The logo is dark." (an item of the ticket without a row)`],
+      [body(PAGE.replace('in test/page', 'in test/gone'), LOGO), `${asked}"The page loads: met, CI runs 'page: the owner's page loads' in test/gone.test.mts." (no file test/gone.test.mts on this head)`],
+      [body(PAGE.replace('page loads"', 'page prints"'), LOGO), `${asked}"The page loads: met, CI runs 'page: the owner's page prints' in test/page.test.mts." (no test page: the owner's page prints in test/page.test.mts)`],
+    ];
+    for (const [text, why] of held) {
+      const { lines, gh } = await gate([10], { ...text, built: false });
+      assert.ok(lines.includes(`o/a#10: not merged, labelled cl:needs-human: ${why}`), lines.join('\n'));
+      assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+      if (text !== skipped) continue;
+      // The approval covers the row its gate names, and none of the texts below.
+      writeFileSync(headFile, `${head}\n`);
+      gateCommand(['approve', 'o/a#10']);
+      const accepted = await gate([10], { ...text, built: false });
+      assert.ok(accepted.lines.includes(`${merged}; the owner accepted ${unfit}`), accepted.lines.join('\n'));
+    }
+    const complete = await gate([10], { ...body(PAGE, LOGO), built: false });
+    assert.ok(complete.lines.includes(merged), complete.lines.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 

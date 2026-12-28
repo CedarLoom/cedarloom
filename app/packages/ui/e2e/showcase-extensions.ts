@@ -98,7 +98,7 @@ export const TASK = {
     },
   ),
   // The extension picture shows its slot under the task's tabs, without the events of another task.
-  'GET /api/task-events': TaskEvents.parse({ goneBefore: null, goneFrom: null, events: [] }),
+  'GET /api/task-events': TaskEvents.parse({ goneBefore: null, goneFrom: null, unread: 0, events: [] }),
 };
 
 const used = (pct: number, hours: number) => ({ pct, resetsAt: iso(NOW.getTime() + hours * 3_600_000) });

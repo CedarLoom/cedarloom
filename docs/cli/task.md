@@ -11,7 +11,7 @@ One [task record](../monitor.md#task-records) in full, by the number of its issu
 
 What happened in the task, one line per event in time order, each with its time, kind, step and who did it: steps with their cost, pushes, CI results, review verdicts, guard refusals, questions, answers, approvals and the merge. It reads the task record, the journals of the task's flow runs, the [action log](../monitor.md#action-log) and the watcher's jobs, and calls no model. The app's task page shows the same list as its timeline.
 
-- `--json` prints `{repo, issue, pr, goneBefore, goneFrom, events}`; each event has `at`, `kind` (`step`, `push`, `ci`, `review`, `refusal`, `question`, `answer`, `approval` or `merge`), `step` and `by` (`null` where no record names one) and `detail`, a step also `end` and `cost_usd`.
-- The watcher deletes records past `watch.logDays`. `goneBefore` is the time before which details are deleted, `null` for a task that began since; `goneFrom` is when a finished task's records go.
+- `--json` prints `{repo, issue, pr, goneBefore, goneFrom, unread, events}`; each event has `at`, `kind` (`step`, `push`, `ci`, `review`, `refusal`, `question`, `answer`, `approval` or `merge`), `step` and `by` (`null` where no record names one) and `detail`, a step also `end` and `cost_usd`.
+- The watcher deletes a run's journal `daysKept` days after it ends and its other records past `watch.logDays`, some later. `goneBefore` is the time before which details may be deleted, `null` for a task that began since; `goneFrom` is from when some of a finished task's may be. `unread` counts the runs whose journal could not be read, so their events are missing.
 - No record names who merged. A question a worker waits with shows while its job runs, its answer once the job ended.
 

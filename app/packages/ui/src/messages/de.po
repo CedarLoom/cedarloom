@@ -4701,7 +4701,7 @@ msgstr "{filter, select, since {Zeitraum} actor {Akteur} other {Art}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {Alle Akteure} cli {Terminal} app {App} watcher {Watcher} other {{actor}}}"
+msgstr "{actor, select, all {Alle Akteure} cli {Terminal} app {App} agent {Agent} watcher {Watcher} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"
@@ -4738,6 +4738,10 @@ msgstr "Live-Ausgabe des Schritts {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Warte auf Ausgabe."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-none"
+msgstr "Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"
@@ -6041,11 +6045,15 @@ msgstr "Außerhalb eines Schritts"
 
 #. js-lingui-explicit-id
 msgid "ui.task.events.gone"
-msgstr "Details vor {time} sind gelöscht."
+msgstr "Details vor {time} können gelöscht sein."
 
 #. js-lingui-explicit-id
 msgid "ui.task.events.kept"
-msgstr "Details bleiben bis {time} erhalten."
+msgstr "Ab {time} können einige Details gelöscht werden."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.unread"
+msgstr "{count, plural, one {# Lauf war nicht lesbar, Ereignisse können fehlen.} other {# Läufe waren nicht lesbar, Ereignisse können fehlen.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.task.events.late"

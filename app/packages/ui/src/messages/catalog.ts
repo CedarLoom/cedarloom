@@ -1149,6 +1149,7 @@ export const MESSAGE_IDS = [
   'ui.runs.last-output-title',
   'ui.runs.live-log-count',
   'ui.runs.live-log-label',
+  'ui.runs.live-log-none',
   'ui.runs.live-log-stopped',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
@@ -1259,6 +1260,7 @@ export const MESSAGE_IDS = [
   'ui.task.events.kind',
   'ui.task.events.late',
   'ui.task.events.no-step',
+  'ui.task.events.unread',
   'ui.task.live.after',
   'ui.task.live.assignees',
   'ui.task.live.blockers',
@@ -2668,6 +2670,7 @@ export interface MessagePlaceholders {
   'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-count': 'count';
   'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-none': never;
   'ui.runs.live-log-stopped': never;
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
@@ -2778,6 +2781,7 @@ export interface MessagePlaceholders {
   'ui.task.events.kind': 'kind';
   'ui.task.events.late': 'count';
   'ui.task.events.no-step': never;
+  'ui.task.events.unread': 'count';
   'ui.task.live.after': 'run';
   'ui.task.live.assignees': 'assignees';
   'ui.task.live.blockers': never;

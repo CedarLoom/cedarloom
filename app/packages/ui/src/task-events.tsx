@@ -1,6 +1,6 @@
 import type { Api } from './api.ts';
 import { Button, Group, List, Stack, Text, Title } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { FilterChips } from './filter-chips.tsx';
 import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -18,8 +18,9 @@ const FILTERS = ['all', 'step', 'push', 'ci', 'review', 'refusal', 'question', '
 const FOLDED = 8;
 
 // A step's outcome, cost and agent arrive after its line, so they are no part of what the line is.
+// A waiting worker's question names its step only once its job ends.
 const keyOf = ({ kind, at, step, detail }: Line): string =>
-  `${kind} ${at} ${step ?? ''} ${kind === 'step' ? '' : detail}`;
+  `${kind} ${at} ${kind === 'question' ? '' : (step ?? '')} ${kind === 'step' ? '' : detail}`;
 
 interface StepGroup {
   id: string;
@@ -60,8 +61,8 @@ const EventLine = ({ line }: { line: Line }): ReactNode => (
 // newer ones go below.
 const useHeld = (events: readonly Line[]): { shown: Line[]; late: number; show: () => void } => {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(() => new Set(events.map(keyOf)));
-  const newest = events.findLast((line) => accepted.has(keyOf(line)))?.at ?? '';
-  const appended = events.filter((line) => !accepted.has(keyOf(line)) && line.at >= newest);
+  const last = events.findLastIndex((line) => accepted.has(keyOf(line)));
+  const appended = events.filter((line, index) => index > last && !accepted.has(keyOf(line)));
   if (appended.length > 0) setAccepted(new Set([...accepted, ...appended.map(keyOf)]));
   const shown = events.filter((line) => accepted.has(keyOf(line)) || appended.includes(line));
   return { shown, late: events.length - shown.length, show: () => setAccepted(new Set(events.map(keyOf))) };
@@ -98,13 +99,16 @@ const StepLines = ({ step, lines }: Omit<StepGroup, 'id'>): ReactNode => (
 );
 
 // The events of a task by step, filtered by kind.
-const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
+const EventGroups = ({ events, goneBefore, goneFrom, unread }: Events): ReactNode => {
+  const timeline = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const { shown, late, show } = useHeld(events);
+  const missed = unread > 0 && <Text size="sm">{text('ui.task.events.unread', { count: unread })}</Text>;
   if (events.length === 0) {
-    if (goneBefore === null && goneFrom === null) return null;
+    if (goneBefore === null && goneFrom === null && unread === 0) return null;
     return (
       <Stack align="flex-start" w="100%">
+        {missed}
         <Retention goneBefore={goneBefore} goneFrom={goneFrom} />
       </Stack>
     );
@@ -114,7 +118,8 @@ const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
     return lines.length === 0 ? [] : [{ ...group, lines }];
   });
   return (
-    <Stack align="flex-start" w="100%">
+    <Stack ref={timeline} tabIndex={-1} align="flex-start" w="100%">
+      {missed}
       <Retention goneBefore={goneBefore} goneFrom={goneFrom} />
       <FilterChips
         name={text('ui.task.events.filter')}
@@ -128,7 +133,12 @@ const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
         <StepLines key={id} step={step} lines={lines} />
       ))}
       {late > 0 && (
-        <Button variant="default" size="compact-sm" onClick={show}>
+        <Button variant="default" size="compact-sm" onClick={() => {
+            show();
+            // The button goes with the press, so the focus moves to the timeline.
+            timeline.current?.focus({ preventScroll: true });
+          }}
+        >
           {text('ui.task.events.late', { count: late })}
         </Button>
       )}

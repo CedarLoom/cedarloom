@@ -25,6 +25,7 @@
       "id": 3,
       "status": "warning",
       "context": "ci/lint",
+      "description": "2 warnings",
       "target_url": "https://ci.example.com/3",
       "created_at": "2026-12-15T10:01:30Z",
       "updated_at": "2026-12-15T10:02:30Z"

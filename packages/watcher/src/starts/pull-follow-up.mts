@@ -11,7 +11,7 @@ import { causesOf } from '../records/cause.mts';
 import { hasLabel } from '../records/pull-request.mts';
 import { inFull } from '../review-record.mts';
 import { factsOf } from '../select/issue-reads.mts';
-import { failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, withLogs } from '../select/red.mts';
+import { checkTexts, failedLogs, failedRuns, newestRuns, rerunAll, rerunLogs, withLogs } from '../select/red.mts';
 import { admitted, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from '../starts.mts';
 import { heldThreads } from '../watch.mts';
 import { reviewBrief } from './brief.mts';
@@ -111,10 +111,12 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   // A conflict in generated files alone goes to a regenerate job, and red checks alone to the followUp.redCiFix commands; a job that does
   // not start leaves its cause to the worker.
   let regenerating: Job | null = null;
+  // The checks of a merge queue's branch are jobs of its runs, whose logs say more.
+  const checksSaid = () => (f.failed.length && !f.runs ? checkTexts(repo, pr.headRefOid, (c) => f.failed.includes(c.name), poll, at) : []);
   const mergeText = merges ? mergeMessage(pr) : undefined;
   try {
     regenerating = merges ? startRegenerate(repo, clone(), pr, f, cfg, poll, base, signs(pr.baseRefName), mergeText, fence)
-      : cfg.flow.points.followUp.redCiFix.length ? startRedFix(repo, clone(), pr, f, runs, () => failedLogs(withLogs(repo, runs)), cfg, poll, signs(pr.baseRefName), fixMessage(pr), fence) : null;
+      : cfg.flow.points.followUp.redCiFix.length ? startRedFix(repo, clone(), pr, f, runs, () => failedLogs(withLogs(repo, runs)), checksSaid, cfg, poll, signs(pr.baseRefName), fixMessage(pr), fence) : null;
   } catch (e) {
     if (e instanceof NextPoll) return hold(e.message);
     note(poll, `${at} regenerate`, `not started, a worker ${merges ? 'resolves the conflict' : 'takes the red checks'}: ${message(e)}`, 'warn');
@@ -139,7 +141,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   // Before the start, so a conflict follow-up decided beside it sees it.
   if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
+  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
     if (merges) poll.merging.delete(key(repo, pr.number));
     throw e;
   }

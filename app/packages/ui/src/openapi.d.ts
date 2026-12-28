@@ -11406,6 +11406,7 @@ export interface components {
     TaskEventsInput: {
       goneBefore: string | null;
       goneFrom: string | null;
+      unread: number;
       events: {
         /** Format: date-time */
         at: string;
@@ -14349,7 +14350,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;
@@ -17375,6 +17378,7 @@ export interface components {
     TaskEvents: {
       goneBefore: string | null;
       goneFrom: string | null;
+      unread: number;
       events: {
         /** Format: date-time */
         at: string;
@@ -20328,7 +20332,9 @@ export interface components {
         /** @enum {string} */
         kind: 'action' | 'task' | 'choice';
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        agent: string | null;
+        session: string | null;
         repo: string | null;
         command: string;
         target: string;

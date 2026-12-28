@@ -227,11 +227,12 @@ const TASK_EVENT_KINDS = [
 
 /**
  * `cedarloom task <owner/repo#n> --events --json`: what happened in the task, in time order; details older than `goneBefore`
- * are deleted, and those of a finished task go at `goneFrom`.
+ * may be deleted, and so may some of a finished task from `goneFrom`; `unread` counts the runs the journal could not read.
  */
 export const TaskEvents = z.object({
   goneBefore: z.iso.datetime().nullable(),
   goneFrom: z.iso.datetime().nullable(),
+  unread: z.number().int().nonnegative(),
   events: z.array(
     z.object({
       at: z.iso.datetime(),
@@ -250,12 +251,16 @@ export type TaskEvents = z.infer<typeof TaskEvents>;
 export const TaskEventsQuery = z.strictObject({ repo: RepoName, number: NumberText });
 export type TaskEventsQuery = z.infer<typeof TaskEventsQuery>;
 
-/** `cedarloom run log <runId> --json`: ANSI-stripped, secret-redacted whole lines of a running step and the next byte offset. */
+/**
+ * `cedarloom run log <runId> --json`: a short line per message and tool call of a step's worker, ANSI-stripped and
+ * secret-redacted, and the next byte offset; `streams` is false for a worker that keeps no output to read.
+ */
 export const RunLog = z.object({
   runId: RunId,
   step: z.string(),
   text: z.string(),
   next: z.int().nonnegative(),
+  streams: z.boolean(),
 });
 export type RunLog = z.infer<typeof RunLog>;
 

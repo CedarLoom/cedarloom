@@ -354,6 +354,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal(call('defaultBranchHead', repo), BASE_SHA);
     assert.equal(call('openPullRequests', [{ repo, list: 5 }])[0]?.count, 1);
     assert.equal(call('commitChecks', repo, HEAD_SHA).length, 3);
+    assert.deepEqual(call('checkDetails', repo, HEAD_SHA).map((c) => [c.name, c.title, c.url]).at(-1), ['cla', 'All signed', 'https://cla.example.com/22']);
     assert.equal(call('recentPullRequestChecks', repo).length, 4);
     assert.equal(call('headFiles', repo, [22])[0]!.head, HEAD_SHA);
     assert.match(call('pullRequestDigest', repo, [22]), /^[0-9a-f]{64}$/);

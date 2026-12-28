@@ -10,7 +10,7 @@ import type { PointName, PointStep } from '@cedarloom/config/flow';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { runStep, type StepVerdict } from '@cedarloom/flow/point-step';
 import { message } from './common.mts';
-import type { StepLog, WorkflowRun } from './starts/failed-runs.mts';
+import { type CheckText, plain, type StepLog, type WorkflowRun } from './starts/failed-runs.mts';
 
 // The most characters of a step's text the follow-up's brief takes, and the most bytes of a red check's input as JSON: room within what an
 // extension's check takes as one argument (packages/flow/src/point-step.mts).
@@ -19,7 +19,7 @@ const MAX_RED_INPUT = 100_000;
 
 const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim().slice(0, 300);
 // A step's text for the brief: its lines, without control or format characters but tabs, trimmed, at most MAX_CONTEXT characters.
-const lines = (text: string) => text.replace(/\r\n?|[\p{Zl}\p{Zp}]/gu, '\n').replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, '').trim().slice(0, MAX_CONTEXT);
+const lines = (text: string) => plain(text).trim().slice(0, MAX_CONTEXT);
 const why = (v: { verdict: string; text: string }) => `${v.verdict === 'void' ? 'no verdict: ' : ''}${oneLine(v.text) || 'did not pass'}`;
 
 // Removes a temporary folder; one a step made undeletable stays for the temporary folder's own cleanup, never changing a verdict.
@@ -44,10 +44,10 @@ export function readyHold(steps: PointStep[], input: ReadyInput): string | null 
   return null;
 }
 
-// What a followUp.redCi step sees: the pull request, its head and base branch, the checks that failed and their failed steps' last lines,
-// as many as fit MAX_RED_INPUT bytes of JSON with the rest, with failedLeftOut and logsLeftOut, the counts of the others. runs: the CI
-// runs that failed, which a followUp.redCiFix command gets besides.
-export type RedInput = { repo: string; pr: number; head: string; base: string; failed: string[]; logs: StepLog[]; runs?: Pick<WorkflowRun, 'id' | 'name'>[] };
+// What a followUp.redCi step sees: the pull request, its head and base branch, the checks that failed, what those no CI run
+// reports say (checks) and the failed steps' last lines (redInput). runs: the CI runs that failed, which a followUp.redCiFix command gets
+// besides.
+export type RedInput = { repo: string; pr: number; head: string; base: string; failed: string[]; checks: CheckText[]; logs: StepLog[]; runs?: Pick<WorkflowRun, 'id' | 'name'>[] };
 export type RedContext = { texts: { step: string; text: string }[]; outputs: Record<string, unknown>[] };
 
 // How many leading items fit MAX_RED_INPUT bytes on top of overhead, counting one separator byte per item.
@@ -62,27 +62,22 @@ function fitItems(items: unknown[], overhead: number): number {
   return kept;
 }
 
-// The input of point as JSON of at most MAX_RED_INPUT bytes: the failed checks, then the logs, as many as fit.
+// The input of point as JSON of at most MAX_RED_INPUT bytes: the failed checks, then what those outside the CI runs say, then the logs, as
+// many as fit, each list with the count of the others as <list>LeftOut.
 export function redInput(point: PointName, input: RedInput) {
-  const baseInput = { point, ...input, failed: [] as string[], logs: [] as StepLog[] };
-  const failedOverhead = Buffer.byteLength(JSON.stringify({
-    ...baseInput,
-    ...(input.failed.length ? { failedLeftOut: input.failed.length } : {}),
-    ...(input.logs.length ? { logsLeftOut: input.logs.length } : {}),
-  }));
-  const keptFailed = fitItems(input.failed, failedOverhead);
-  const failed = input.failed.slice(0, keptFailed);
-  const failedLeftOut = keptFailed < input.failed.length ? { failedLeftOut: input.failed.length - keptFailed } : {};
-  const withFailed = { ...baseInput, failed, ...failedLeftOut };
-  const keptLogs = fitItems(input.logs, Buffer.byteLength(JSON.stringify({
-    ...withFailed,
-    ...(input.logs.length ? { logsLeftOut: input.logs.length } : {}),
-  })));
-  return {
-    ...withFailed,
-    logs: input.logs.slice(0, keptLogs),
-    ...(keptLogs < input.logs.length ? { logsLeftOut: input.logs.length - keptLogs } : {}),
-  };
+  const lists = ['failed', 'checks', 'logs'] as const;
+  const seen: Record<string, unknown> = { point, ...input };
+  for (const list of lists) {
+    seen[list] = [];
+    if (input[list].length) seen[`${list}LeftOut`] = input[list].length;
+  }
+  for (const list of lists) {
+    const kept = fitItems(input[list], Buffer.byteLength(JSON.stringify(seen)));
+    seen[list] = input[list].slice(0, kept);
+    if (kept < input[list].length) seen[`${list}LeftOut`] = input[list].length - kept;
+    else delete seen[`${list}LeftOut`];
+  }
+  return seen;
 }
 
 // The steps' texts for the brief, those of the steps that passed, and every step's output; a step that does not pass, or a runner that

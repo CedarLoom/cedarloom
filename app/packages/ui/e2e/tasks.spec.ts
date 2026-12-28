@@ -20,6 +20,7 @@ import {
   postsOf,
   fits,
   unmoved,
+  fitsEverywhere,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 
@@ -388,12 +389,19 @@ test("a task's timeline lists its events by step, filters them by kind and folds
   ];
   const panel = await tasksView(page, {
     ...linked,
-    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', events }],
+    'GET /api/task-events': () => [
+      200,
+      { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', unread: 0, events },
+    ],
   });
   await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   const group = panel.getByRole('group', { name: 'build' });
-  await expect(panel.getByText(/^Details are kept until/)).toBeVisible();
+  await expect(panel.getByText(/^Some details may be deleted from/)).toBeVisible();
   await expect(group.getByRole('listitem')).toHaveCount(8);
+  await fitsEverywhere(page);
+  await page.setViewportSize({ width: 900, height: 900 });
+  expect(await lowTargets(group, 40)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await group.getByRole('button', { name: /more/i }).click();
   await expect(group.getByRole('listitem')).toHaveCount(11);
   await panel.getByRole('radiogroup', { name: 'Events by kind' }).getByText('CI result').click();
@@ -713,6 +721,26 @@ test('a failed task says why in words, with its last output', async ({ page }) =
   await expect(panel).toContainText('It did not work: ended failed without a pull request');
   await expect(panel.getByRole('log')).toContainText('the tests failed');
   await accessibleInBoth(page);
+});
+
+test("a running task shows its agent's lines, or that the agent sends none", async ({ page }) => {
+  const run = { runId: 'run-12', repo: 'acme/app', tracker: null, issue: 12, pr: null, step: 'build', gates: {} };
+  const answer = async (chunk: { text: string; next: number; streams: boolean }) => {
+    const data = JSON.stringify({ step: 'build', ...chunk });
+    await page.route('**/api/live/runs/run-12/log', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: `event: log\ndata: ${data}\n\n` }),
+    );
+  };
+  const panel = await runningView(page, { 'GET /api/journal': () => [200, { runs: [run], findings: [] }] }, '/tasks');
+  // After the answers of the view, so this route is asked first.
+  await answer({ text: 'I read the brief.\nBash: pnpm test\n', next: 90, streams: true });
+  await panel.getByRole('button', { name: 'Name the files after their title' }).press('Enter');
+  const log = panel.getByRole('log', { name: 'Live output of step build' });
+  await expect(log.locator('.live-log-line')).toHaveText(['I read the brief.', 'Bash: pnpm test']);
+  await accessibleInBoth(page);
+  await answer({ text: '', next: 0, streams: false });
+  await page.reload();
+  await expect(log).toHaveText('This agent runs in a window of its own, which sends no output here.');
 });
 
 test('the token limit and Stop stand beside the list, and Escape of the limit keeps the task open', async ({

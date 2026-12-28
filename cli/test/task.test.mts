@@ -38,7 +38,7 @@ test('cli: task --events --json gives the events of the record, the run journal 
   mkdirSync(run, { recursive: true });
   const jsonl = (lines: object[]) => lines.map((l) => `${JSON.stringify(l)}\n`).join('');
   writeFileSync(join(run, 'journal.jsonl'), jsonl([
-    { seq: 1, at: '2026-12-01T08:00:00.000Z', event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'low', issue: 5 },
+    { seq: 1, at: '2026-12-01T07:00:00.000Z', event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'low', issue: 5 },
     { seq: 2, at: '2026-12-01T08:00:00.000Z', event: 'step.started', step: 'build', kind: 'skill' },
     { seq: 3, at: '2026-12-01T09:00:00.000Z', event: 'step.ended', step: 'build', outcome: 'ok' },
     { seq: 4, at: '2026-12-01T09:10:00.000Z', event: 'pr.pushed', pr: 9, headSha: 'a'.repeat(40) },
@@ -60,4 +60,6 @@ test('cli: task --events --json gives the events of the record, the run journal 
     ['step', 'follow-up', 'claude opus', 1],
     ['step', 'follow-up', 'codex gpt', null],
   ]);
+  // The header and each event have a line of their own.
+  assert.ok(cli('task', 'o/r#5', '--events').stdout.split('\n').length > events.length);
 });

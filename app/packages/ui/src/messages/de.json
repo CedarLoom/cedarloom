@@ -3208,7 +3208,14 @@
       [
         "actor",
         "select",
-        { "all": ["Alle Akteure"], "cli": ["Terminal"], "app": ["App"], "watcher": ["Watcher"], "other": [["actor"]] }
+        {
+          "all": ["Alle Akteure"],
+          "cli": ["Terminal"],
+          "app": ["App"],
+          "agent": ["Agent"],
+          "watcher": ["Watcher"],
+          "other": [["actor"]]
+        }
       ]
     ],
     "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
@@ -5042,6 +5049,7 @@
     "ui.runs.last-output-title": ["Letzte Ausgabe: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
+    "ui.runs.live-log-none": ["Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."],
     "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
@@ -5515,8 +5523,8 @@
       " geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
     ],
     "ui.task.events.filter": ["Ereignisse nach Art"],
-    "ui.task.events.gone": ["Details vor ", ["time"], " sind gelöscht."],
-    "ui.task.events.kept": ["Details bleiben bis ", ["time"], " erhalten."],
+    "ui.task.events.gone": ["Details vor ", ["time"], " können gelöscht sein."],
+    "ui.task.events.kept": ["Ab ", ["time"], " können einige Details gelöscht werden."],
     "ui.task.events.kind": [
       [
         "kind",
@@ -5539,6 +5547,16 @@
       ["count", "plural", { "one": ["#", " frühere Zeile anzeigen"], "other": ["#", " frühere Zeilen anzeigen"] }]
     ],
     "ui.task.events.no-step": ["Außerhalb eines Schritts"],
+    "ui.task.events.unread": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Lauf war nicht lesbar, Ereignisse können fehlen."],
+          "other": ["#", " Läufe waren nicht lesbar, Ereignisse können fehlen."]
+        }
+      ]
+    ],
     "ui.task.live.after": ["Nach Flow-Lauf ", ["run"]],
     "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],
     "ui.task.live.blockers": ["Blockiert durch"],

@@ -12,6 +12,7 @@
 // gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
+import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
 import type { HostedProvider, Support } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
@@ -72,6 +73,7 @@ const STACKS = { level: 'emulated', note: 'sequential pull requests: the next pa
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
+const STATUS_ALONE = { level: 'emulated', note: "a commit status' description and link: the host has no check with a summary, text or annotations" } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
 // A provider without the read of the pages' data: the commands that show it make each call alone.
 const NO_PAGE_READS = {
@@ -81,6 +83,7 @@ const NO_PAGE_READS = {
 // GitLab and Azure DevOps: no alert of theirs gets a fix run, so none waits for a tool.
 const NO_ALERT_TOOL = { level: 'host', note: 'its alerts, as read, name no patched version, so no fix run waits for a tool that opens one' } as const;
 const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
+  checkDetails: STATUS_ALONE,
   repositorySettings: NO_SETTINGS,
   ruleOffer: { level: 'emulated', note: 'the rules of the default branch alone; who may push a protected tag is left to the owner', source: api },
   identity: NO_IDENTITY,
@@ -121,6 +124,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+    checkDetails: STATUS_ALONE,
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: { level: 'emulated', note: 'the title prefix `Draft:`', source: 'https://docs.gitlab.com/user/project/merge_requests/drafts/' },
     requiredChecks: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
@@ -178,6 +182,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeStack: NO_STACK_OP('no stack feature', FORGEJO_API),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
+    checkDetails: { level: 'emulated', note: "a commit status' description and link; a status set on the pull request alone gives none" },
     reviewPullRequest: ONE_COMMENT,
     pullRequestDraftedAt: { level: 'emulated', note: "the text of the pull request's system thread (unverified)" },
     'release.published': { level: 'host', note: 'Azure Repos has no releases' },
@@ -322,18 +327,6 @@ export type RunJob = { id: number; name: string; conclusion: string | null; star
 // step; its run was cancelled on request (person); or the host cancelled it as another job of its matrix ended (matrix). why: that in a few words of the provider's own, none of the host's or the workflow's but labels.
 export type StoppedJob = { name: string; endedAt: string | null; by: 'runner' | 'blocked' | 'person' | 'matrix'; why: string };
 
-// The kinds of security alert, and an open alert of a kind: severity (low, medium, high, critical; null for none, as a code quality
-// finding or a secret has); for a dependency alert the package, its ecosystem, the manifest that names it and the first patched
-// version, else null; createdAt: when it opened, an ISO time, null where the provider names none. Each value is the provider's text, unchecked.
-export const ALERT_KINDS = ['dependabot', 'code-scanning', 'secret-scanning'] as const;
-export type AlertKind = (typeof ALERT_KINDS)[number];
-export type SecurityAlert = { number: number; severity: string | null; ecosystem: string | null; package: string | null; manifest: string | null; patched: string | null; createdAt: string | null };
-// The provider's own tool that opens a pull request for an alert (GitHub's Dependabot security updates) in a repository: on, off (or
-// paused), or none for a provider without one. What it did for an alert: the code of its error, null for none, and its newest pull request,
-// null for none.
-export type AlertTool = 'on' | 'off' | 'none';
-export type AlertUpdate = { error: string | null; pr: { number: number; state: 'open' | 'merged' | 'closed'; closedAt: string | null } | null };
-
 // A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
@@ -341,6 +334,10 @@ export type AlertUpdate = { error: string | null; pr: { number: number; state: '
 // who wrote it, an account's login or app/<slug> for an app, null where the read does not say; appId: the id of the app whose check
 // run it is, absent for a commit status and where the provider names none.
 export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null; appId?: number };
+// A check with what its service says of it, each '' or empty where it gives none: a check run's title, summary, text and first 20
+// annotations, as `<path>:<line>: <message>`; a commit status has its description as title alone. Text from outside: never trusted.
+export type CheckDetail = Check & { title: string; summary: string; text: string; annotations: string[] };
+export const statusDetail = (check: Check, description: string | null | undefined): CheckDetail => ({ ...check, title: description ?? '', summary: '', text: '', annotations: [] });
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -594,6 +591,8 @@ export type RepositoryProvider = RepositoryLinks & {
   projectFacts(repos: string[]): (ProjectFacts | null)[];
   // The checks of commit sha in repo, all pages.
   commitChecks(repo: string, sha: string): Check[];
+  // Those of them that no CI run reports, with what they say.
+  checkDetails(repo: string, sha: string): CheckDetail[];
   // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.
   recentPullRequestChecks(repo: string): Check[];
   // In one read, the head and the paths of the first 100 files of each of pull requests numbers; one the answer lacks is left out.

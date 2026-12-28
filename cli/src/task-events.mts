@@ -23,15 +23,18 @@ const who = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).j
 const NO_WORKER = ['script', 'gate', 'end', 'parallel'];
 
 // The journal events of the task's runs: those of its issue or pull request that started in its span.
-function runsOf(t: Found): { id: string; events: JournalEvent[] }[] {
+function runsOf(t: Found): { runs: { id: string; events: JournalEvent[] }[]; unread: number } {
   const script = pluginScript('packages/watcher/src/run-show.mts');
   type Listed = { runId: string; repo: string | null; tracker: string | null; issue: number | null; pr: number | null; startedAt: string };
-  const { runs } = JSON.parse(outputOf(script, ['list', '--since', t.start, '--json'], 'the watcher\'s runs failed')) as { runs: Listed[] };
-  return runs.filter((r) => r.repo !== null && same(r.repo, t.repo) && ((t.issue !== null && r.tracker === t.tracker && r.issue === t.issue) || (t.pr !== null && r.pr === t.pr))
-    && Date.parse(r.startedAt) >= Date.parse(t.start) && (t.end === null || Date.parse(r.startedAt) <= Date.parse(t.end))).flatMap(({ runId }) => {
+  const { runs, unreadable } = JSON.parse(outputOf(script, ['list', '--since', t.start, '--json'], 'the watcher\'s runs failed')) as { runs: Listed[]; unreadable: unknown[] };
+  let unread = unreadable.length;
+  // list --since holds the runs open or ended since the task started; a run may start before the task's claim.
+  const read = runs.filter((r) => r.repo !== null && same(r.repo, t.repo) && ((t.issue !== null && r.tracker === t.tracker && r.issue === t.issue) || (t.pr !== null && r.pr === t.pr))
+    && (t.end === null || Date.parse(r.startedAt) <= Date.parse(t.end))).flatMap(({ runId }) => {
     try { return [{ id: runId, events: (JSON.parse(outputOf(script, ['show', runId, '--json'], `run ${runId} not read`)) as { events: JournalEvent[] }).events }]; }
-    catch (e) { console.error(`task: ${(e as Error).message.trim()}`); return []; }
+    catch (e) { console.error(`task: ${(e as Error).message.trim()}`); unread++; return []; }
   });
+  return { runs: read, unread };
 }
 
 function journalEvents(events: JournalEvent[]): TaskEvent[] {
@@ -123,10 +126,12 @@ function actionEvents(t: Found, runs: Set<string>): TaskEvent[] {
   return [...found.values()];
 }
 
-// The task's events in time order. goneBefore: the watcher deleted details older than this (watch.logDays), null for a task that began
-// since; goneFrom: when it deletes a finished task's, null for an open one.
+// The task's events in time order. The watcher deletes run journals daysKept after a run ends and its other records past watch.logDays,
+// some later (an open pull request, a worktree left). goneBefore: details older than this may be deleted, null for a task that began
+// since; goneFrom: from when some of a finished task's may be, null for an open one.
+// shortcut: daysKept as resolved here, not per task repository; resolve it there if repositories set it differently.
 export function eventsOf(t: Found, workers: Worker[], now = Date.now()) {
-  const runs = runsOf(t);
+  const { runs, unread } = runsOf(t);
   const events = runs.flatMap((r) => journalEvents(r.events));
   addJobs(t, events);
   addWorkers(workers, events);
@@ -136,11 +141,13 @@ export function eventsOf(t: Found, workers: Worker[], now = Date.now()) {
   if (!events.some((e) => e.kind === 'review')) for (const r of t.phases.review) events.push({ at: r.end, kind: 'review', step: null, by: null, detail: `${r.findings.blocking}/${r.findings.important}/${r.findings.minor}` });
   if (!events.some((e) => e.kind === 'push') && t.phases.push) events.push({ at: t.phases.push.start, kind: 'push', step: null, by: null, detail: '' });
   if (t.outcome === 'merged' && t.phases.merge?.end) events.push({ at: t.phases.merge.end, kind: 'merge', step: null, by: null, detail: '' });
-  const kept = resolved().watch.logDays * DAY;
+  const config = resolved();
+  const kept = Math.min(config.daysKept, config.watch.logDays) * DAY;
   return {
     repo: t.repo, issue: t.issue, pr: t.pr,
     goneBefore: Date.parse(t.start) < now - kept ? new Date(now - kept).toISOString() : null,
     goneFrom: t.end === null ? null : new Date(Date.parse(t.end) + kept).toISOString(),
+    unread,
     events: events.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at)),
   };
 }

@@ -87,7 +87,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/kaizen-auto': () => [200, { auto: null, spent: 0, limited: false, waits: { score: 0, causes: 0 } }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
-    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, events: [] }],
+    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
     ...answers,

@@ -40,11 +40,12 @@ function print(t: Awaited<ReturnType<typeof view>>) {
   if (t.scoreParts) console.log(`\n${table(['SCORE PART', 'POINTS', 'REASON'], (t.scoreParts as { name: string; points: number | null; maxPoints: number; reason: string | null }[]).map((p) => [p.name, p.points === null ? '-' : `${p.points}/${p.maxPoints}`, p.reason ?? '']), 2)}`);
 }
 
-function printEvents({ events, goneBefore, goneFrom }: ReturnType<typeof eventsOf>) {
+function printEvents({ events, goneBefore, goneFrom, unread }: ReturnType<typeof eventsOf>) {
   const cost = (usd: number | null | undefined) => (usd === undefined ? '' : usd === null ? '?' : `$${usd.toFixed(2)}`);
-  console.log(printable(table(['TIME', 'KIND', 'STEP', 'BY', 'COST', 'DETAIL'], events.map((e) => [e.at, e.kind, e.step ?? '-', e.by ?? '-', cost(e.cost_usd), e.detail]), 5)));
-  if (goneBefore) console.log(`details before ${goneBefore} are gone (watch.logDays)`);
-  if (goneFrom) console.log(`details are kept until ${goneFrom} (watch.logDays)`);
+  console.log(table(['TIME', 'KIND', 'STEP', 'BY', 'COST', 'DETAIL'], events.map((e) => [e.at, e.kind, e.step ?? '-', e.by ?? '-', cost(e.cost_usd), e.detail]), 5));
+  if (unread) console.log(`${unread} runs not read: events may be missing`);
+  if (goneBefore) console.log(`details before ${goneBefore} may be deleted (daysKept, watch.logDays)`);
+  if (goneFrom) console.log(`some details may be deleted from ${goneFrom} (daysKept, watch.logDays)`);
 }
 
 export default command({
