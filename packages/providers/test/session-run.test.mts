@@ -12,6 +12,7 @@ import { codexHome } from '../../shared/test/codex-home.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { AGY_LISTS } from '../../shared/test/fake-claude.mts';
 import { clonedRepo } from '../../shared/test/git-repo.mts';
+import { stopAfter } from '../../shared/test/leftovers.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/session/run.mts', import.meta.url));
 
@@ -249,6 +250,7 @@ else if (sub === 'big') { process.stdout.write(JSON.stringify({ data: 'x'.repeat
 
 test('plain provider: a Codex and an Antigravity worker without a result file get one more turn on their session, in their mode and model, and no second one', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'session-nudge-'));
+  stopAfter(t, root);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repo = clonedRepo(root), bin = join(root, 'bin'), brief = join(root, 'brief.md');
   mkdirSync(bin);
