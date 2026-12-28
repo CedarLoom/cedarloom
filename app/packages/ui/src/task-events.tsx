@@ -133,7 +133,10 @@ const EventGroups = ({ events, goneBefore, goneFrom, unread }: Events): ReactNod
         <StepLines key={id} step={step} lines={lines} />
       ))}
       {late > 0 && (
-        <Button variant="default" size="compact-sm" onClick={() => {
+        <Button
+          variant="default"
+          size="compact-sm"
+          onClick={() => {
             show();
             // The button goes with the press, so the focus moves to the timeline.
             timeline.current?.focus({ preventScroll: true });

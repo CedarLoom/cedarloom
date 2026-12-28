@@ -389,10 +389,7 @@ test("a task's timeline lists its events by step, filters them by kind and folds
   ];
   const panel = await tasksView(page, {
     ...linked,
-    'GET /api/task-events': () => [
-      200,
-      { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', unread: 0, events },
-    ],
+    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', unread: 0, events }],
   });
   await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
   const group = panel.getByRole('group', { name: 'build' });
