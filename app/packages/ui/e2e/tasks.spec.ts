@@ -602,15 +602,16 @@ test('the task page retries a failed task with a note, from its commits or fresh
 test('a task at work, one of an outside tracker and an app that only reads have no Retry, and a pull request no fresh start', async ({
   page,
 }) => {
-  for (const answers of [
-    {},
-    failedView({ tracker: 'acme/planning' }),
-    { ...failedView(), 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
-  ] satisfies Answers[]) {
+  // The board names a task at work by its job's title, any other by its record's.
+  for (const [title, answers] of [
+    ['Add the export', {}],
+    ['Name the files', failedView({ tracker: 'acme/planning' })],
+    ['Name the files', { ...failedView(), 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] }],
+  ] satisfies [string, Answers][]) {
     // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
     const panel = await runningView(page, answers);
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: title })).toBeVisible();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(panel.getByRole('button', { name: RETRY })).toHaveCount(0);
   }
