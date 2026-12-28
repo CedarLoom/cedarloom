@@ -21,6 +21,7 @@
     "./session/process": "./src/session/process.mts",
     "./session/registry": "./src/session/registry.mts",
     "./session/salvage": "./src/session/salvage.mts",
+    "./session/secret-file": "./src/session/secret-file.mts",
     "./session/worker": "./src/session/worker.mts",
     "./session/worker-files": "./src/session/worker-files.mts",
     "./tracker/github/repository": "./src/tracker/github/repository.mts",
