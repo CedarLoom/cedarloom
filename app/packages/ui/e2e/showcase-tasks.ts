@@ -452,6 +452,13 @@ const jobsOf = (story: Story): Task['jobs'] =>
     ownerWaits: [],
   }));
 
+const waitsOf = (story: Story, phases: Phases): Task['waits'] => ({
+  queue: spanHours([phases.queued]),
+  owner: spanHours(phases.owner),
+  ci: spanHours(phases.ci),
+  limit: story.repo === TIDE && story.issue === 101 ? 1.5 : 0,
+});
+
 export const taskOf = (story: Story): Task => {
   const phases = phasesOf(story);
   const last = [phases.merge, ...phases.owner, ...phases.fix, ...phases.ci, phases.push, phases.build].find(
@@ -485,12 +492,7 @@ export const taskOf = (story: Story): Task => {
     jobs: jobsOf(story),
     score: story.score,
     shares: sharesOf(phases, story.start, end ?? NOW.toISOString(), story.jobs),
-    waits: {
-      queue: spanHours([phases.queued]),
-      owner: spanHours(phases.owner),
-      ci: spanHours(phases.ci),
-      limit: story.repo === TIDE && story.issue === 101 ? 1.5 : 0,
-    },
+    waits: waitsOf(story, phases),
   };
 };
 

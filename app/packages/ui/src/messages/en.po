@@ -4697,15 +4697,15 @@ msgstr "Another row has this exit code."
 
 #. js-lingui-explicit-id
 msgid "ui.history.filter"
-msgstr "{filter, select, since {Window} actor {Actor} other {Kind}}"
+msgstr "{filter, select, since {Window} actor {Actor} task {Task} other {Kind}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {All actors} cli {Terminal} app {App} agent {Agent} watcher {Watcher} other {{actor}}}"
+msgstr "{actor, select, all {All actors} cli {Terminal} app {App} agent {Agent} watcher {Watcher} owner {Owner} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"
-msgstr "{kind, select, all {All kinds} action {Action} task {Task event} choice {Default taken} other {{kind}}}"
+msgstr "{kind, select, all {All kinds} action {Action} task {Task event} choice {Default taken} refusal {Guard refusal} decision {Run decision} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.outcome"
@@ -4713,7 +4713,7 @@ msgstr "{outcome, select, ok {Done} refused {Refused} merged {Merged} closed {Cl
 
 #. js-lingui-explicit-id
 msgid "ui.history.none"
-msgstr "Nothing was recorded in this window that the actor, kind and filter keep."
+msgstr "Nothing was recorded in this window that the actor, kind, task and filter keep."
 
 #. js-lingui-explicit-id
 msgid "ui.history.redacted"
@@ -6074,3 +6074,39 @@ msgstr "No open ticket."
 #. js-lingui-explicit-id
 msgid "ui.tickets.empty"
 msgstr "No ticket matches."
+
+#. js-lingui-explicit-id
+msgid "ui.history.all-tasks"
+msgstr "All tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.history.open-task"
+msgstr "Open task {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kind"
+msgstr "{kind, select, all {All} step {Step} push {Push} ci {CI result} review {Review} refusal {Guard refusal} question {Question} answer {Answer} approval {Approval} other {Merge}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.filter"
+msgstr "Events by kind"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.no-step"
+msgstr "Outside a step"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.gone"
+msgstr "Details before {time} may be deleted."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.kept"
+msgstr "Some details may be deleted from {time}."
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.unread"
+msgstr "{count, plural, one {# run could not be read, so events may be missing.} other {# runs could not be read, so events may be missing.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.events.late"
+msgstr "{count, plural, one {Show # earlier line} other {Show # earlier lines}}"

@@ -20,6 +20,7 @@ import {
   postsOf,
   fits,
   unmoved,
+  fitsEverywhere,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 
@@ -369,6 +370,40 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('button', { name: 'More filters (1)' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
   await expectTabKept(page, panel);
+});
+
+const minuteAt = (minute: number): string => `2026-11-19T05:${String(minute).padStart(2, '0')}:00.000Z`;
+
+test("a task's timeline lists its events by step, filters them by kind and folds a long group", async ({ page }) => {
+  const refusals = Array.from({ length: 9 }, (_, index) => ({
+    at: minuteAt(index + 1),
+    kind: 'refusal',
+    step: null,
+    by: 'claude',
+    detail: `gh-merge: gh pr merge ${String(index)}`,
+  }));
+  const events = [
+    { at: minuteAt(0), kind: 'step', step: 'build', by: 'claude opus', detail: 'ok', cost_usd: 2 },
+    ...refusals,
+    { at: minuteAt(20), kind: 'ci', step: null, by: 'CI', detail: 'green' },
+  ];
+  const panel = await tasksView(page, {
+    ...linked,
+    'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: '2027-02-17T06:00:00.000Z', unread: 0, events }],
+  });
+  await panel.getByRole('button', { name: 'Export hangs on an empty page' }).press('Enter');
+  const group = panel.getByRole('group', { name: 'build' });
+  await expect(panel.getByText(/^Some details may be deleted from/)).toBeVisible();
+  await expect(group.getByRole('listitem')).toHaveCount(8);
+  await fitsEverywhere(page);
+  await page.setViewportSize({ width: 900, height: 900 });
+  expect(await lowTargets(group, 40)).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await group.getByRole('button', { name: /more/i }).click();
+  await expect(group.getByRole('listitem')).toHaveCount(11);
+  await panel.getByRole('radiogroup', { name: 'Events by kind' }).getByText('CI result').click();
+  await expect(group.getByRole('listitem')).toHaveText([/CI resultgreenCI$/]);
+  await accessibleInBoth(page);
 });
 
 // A PNG of one pixel.
@@ -980,3 +1015,50 @@ for (const locale of ['en-US', 'de-DE']) {
     }
   });
 }
+
+const loggedAt = (hour: number, extra: object) => ({
+  at: `2026-12-10T0${String(hour)}:00:00.000Z`,
+  agent: null,
+  session: null,
+  outcome: null,
+  reason: null,
+  config: null,
+  ...extra,
+});
+
+test('history shows the refusals and decisions of runs, and a task and its history link to each other', async ({
+  page,
+}) => {
+  const entries = [
+    loggedAt(3, {
+      kind: 'decision',
+      actor: 'owner',
+      command: 'approved',
+      repo: 'acme/site',
+      task: 'acme/site#7',
+      target: 'acme/site#7',
+    }),
+    loggedAt(2, {
+      kind: 'refusal',
+      actor: 'agent',
+      command: 'git.force-push',
+      repo: null,
+      task: null,
+      target: 'git push -f',
+      outcome: 'refused',
+    }),
+  ];
+  const panel = await tasksView(page, { 'GET /api/history': () => [200, { entries }] });
+  await page.goto(new URL('/history', target.url).href);
+  const rows = panel.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  // A refusal names no task, so it has no link.
+  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
+  await rows.nth(1).getByRole('link', { name: 'Open task acme/site#7' }).click();
+  await expect(panel.getByRole('heading', { name: 'Export hangs on an empty page' })).toBeVisible();
+  await panel.getByRole('link', { name: 'History' }).click();
+  await expect(page).toHaveURL(/\/history\?.*task=acme/);
+  await expect(page.getByLabel('Task', { exact: true })).toHaveValue('acme/site#7');
+  await expect(rows).toHaveCount(2);
+  await accessibleInBoth(page);
+});

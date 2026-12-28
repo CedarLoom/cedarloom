@@ -333,6 +333,7 @@ const READS = new Set([
   'resources',
   'scores',
   'status',
+  'task',
   'tasks',
   'todo',
   'usage',

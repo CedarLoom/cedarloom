@@ -15,8 +15,15 @@ const KEY = /^(\S+\/\S+) (null|\d+) (null|\d+) (\S+)$/;
 const numberOf = (part: string | undefined): number | null =>
   part === undefined || part === 'null' ? null : Number(part);
 
-/** The task a route key names; null for text that is no key. */
-export const taskOfKey = (key: string): Pick<Task, 'repo' | 'issue' | 'pr' | 'start'> | null => {
+// A task's owner/repo#n, as History names it: its issue or its pull request.
+const REF = /^([^\s#]+\/[^\s#]+)#(\d+)$/;
+
+/** The task a route key or an owner/repo#n names; null for text that is neither. */
+export const taskOfKey = (
+  key: string,
+): { repo: string; issue: number | null; pr: number | null; start?: string } | null => {
+  const [, named, number] = REF.exec(key) ?? [];
+  if (named !== undefined) return { repo: named, issue: Number(number), pr: Number(number) };
   const [, repo, issue, pr, start] = KEY.exec(key) ?? [];
   return repo === undefined || start === undefined ? null : { repo, issue: numberOf(issue), pr: numberOf(pr), start };
 };
