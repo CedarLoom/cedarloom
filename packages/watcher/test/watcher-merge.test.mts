@@ -1609,7 +1609,7 @@ const waitsForReview = (line: string | undefined) => assert.ok(line?.startsWith(
 const merges = (line: string | undefined) => assert.ok(line?.startsWith('merged '), line);
 
 // What the line of a follow-up says: held where this host has no room, else its worker's start is tried.
-const FIXES = /^(follow-up held: |claude is in no absolute folder of PATH)/;
+const FIXES = /^(follow-up held: |refused start: claude is in no absolute folder of PATH)/;
 const THREAD = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
 
 test('watcher merge: with no settings a pull request no flow run built merges with no review, whatever flow.default and flow.select name, and a failed check or a CodeRabbit thread starts a fix follow-up', async () => {
