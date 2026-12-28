@@ -56,7 +56,7 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
   return `${sandbox} runs the plain session provider's workers only${name === 'terminal' ? ', and the terminal one\'s under srt on Linux' : ''}`;
 }
 
-// What the forms cannot state: how sandbox, session, sandboxDomains, sandboxNetwork and sandboxRuntime go together, and the platform srt runs on.
+// What the forms cannot state: how sandbox, session, agents, sandboxDomains, sandboxNetwork and sandboxRuntime go together, and the platform srt runs on.
 export function sandboxErrors(doc: Record<string, unknown>): string[] {
   const { sandbox: box, session } = doc;
   const found: string[] = [];
@@ -65,6 +65,7 @@ export function sandboxErrors(doc: Record<string, unknown>): string[] {
     const why = sandboxSessionWhy(box, session === undefined ? undefined : String(session));
     if (why) found.push(`sandbox: ${why}, and session is ${shown(String(session))}`);
     if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
+    if (box === 'srt' && Array.isArray(doc['agents']) && !doc['agents'].includes('claude')) found.push('sandbox: srt runs Claude Code workers only, and agents holds no claude');
   }
   if (doc['sandboxDomains'] !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
   if (doc['sandboxNetwork'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);

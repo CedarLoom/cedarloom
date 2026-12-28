@@ -35,8 +35,6 @@ const OTHERS = AGENTS.filter((agent) => agent !== 'claude');
 const AGENT_ARG = ['hooks/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules with an organization's file arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000 };
-// The Claude Code manifest's description with the limit of another host, which has no watcher of its own.
-const described = (manifest, agent) => `${manifest.description} In ${HOSTS[agent].name}, the watcher needs Claude Code on the machine.`;
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/references\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule it breaks: of the repository, the workflow skill or the spec)';
@@ -252,16 +250,16 @@ export function files() {
   if (JSON.stringify(manifest.agents) !== JSON.stringify(listed)) throw new Error(`.claude-plugin/plugin.json: set agents to ${JSON.stringify(listed)}`);
   return [
     ...written('claude', claudeAgent),
-    ['.codex-plugin/plugin.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'codex'), author: manifest.author, license: manifest.license, skills: './skills/', hooks: './hooks/codex.json' })],
+    ['.codex-plugin/plugin.json', json({ name: manifest.name, version: manifest.version, description: manifest.description, author: manifest.author, license: manifest.license, skills: './skills/', hooks: './hooks/codex.json' })],
     ['hooks/codex.json', json(codexHooks())],
     ...written('codex', codexAgent),
-    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: described(manifest, 'antigravity') })],
+    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: manifest.description })],
     ['hooks.json', json(antigravityHooks())],
     ...written('antigravity', antigravityAgent),
-    ['package.json', json({ name: manifest.name, version: manifest.version, description: described(manifest, 'opencode'), private: true, exports: { '.': './hooks/opencode.mts' } })],
+    ['package.json', json({ name: manifest.name, version: manifest.version, description: manifest.description, private: true, exports: { '.': './hooks/opencode.mts' } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...written('opencode', opencodeAgent),
-    ['plugin.json', json({ name: manifest.name, description: described(manifest, 'copilot'), version: manifest.version, author: manifest.author, license: manifest.license, agents: './copilot/agents/', skills: './skills/', hooks: './copilot/hooks.json' })],
+    ['plugin.json', json({ name: manifest.name, description: manifest.description, version: manifest.version, author: manifest.author, license: manifest.license, agents: './copilot/agents/', skills: './skills/', hooks: './copilot/hooks.json' })],
     ['copilot/hooks.json', json(copilotHooks())],
     ...written('copilot', copilotAgent),
   ];

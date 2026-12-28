@@ -215,7 +215,7 @@ export function gradeErrors(grades: unknown, path: string): string[] {
 
 // The errors of the user config's agents at path: the agents a grade names, in order. The defaults hold a row of every grade on each.
 export function agentsErrors(agents: unknown, path: string): string[] {
-  return Array.isArray(agents) && agents.every((h) => AGENTS.includes(h)) && new Set(agents).size === agents.length && agents.includes(DEFAULT_AGENT) ? [] : [`${path}: must be a list of agents from ${AGENTS.join(', ')}, each once, claude among them`];
+  return Array.isArray(agents) && agents.length > 0 && agents.every((h) => AGENTS.includes(h)) && new Set(agents).size === agents.length ? [] : [`${path}: must be a non-empty list of agents from ${AGENTS.join(', ')}, each once`];
 }
 
 // The grade table: the defaults', each row the user config sets replacing its own.
@@ -323,6 +323,14 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
     // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
     return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
+  // A project config's list names Claude candidates alone, and a cloned repository must not send code to an agent the owner did not choose:
+  // it counts only where Claude is one of the owner's agents.
+  const leftOut = new Set<string>();
+  const unchosen = (value: unknown, layer: Layer, key: string) => {
+    if (layer !== 'project' || !Array.isArray(value) || value.some((c: Candidate) => agents.includes(c.agent))) return false;
+    leftOut.add(key);
+    return true;
+  };
   const reviewer = (entry: Grade | GradeEffort | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGraded(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
@@ -335,7 +343,7 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
   const verifyLevels: Partial<Record<Risk, Role>> = {};
   const verifyFloors: Partial<Record<Risk, Floor>> = {};
   const reviewLevels: Record<Risk, Reviewer[]> = { low: [], medium: [], high: [], critical: [] };
-  const reviewDefaults: Record<Risk, Candidate[]> = { low: [], medium: [], high: [], critical: [] };
+  const reviewDefaults: Record<Risk, Reviewer[]> = { low: [], medium: [], high: [], critical: [] };
   let fableFallback: 'wait' | Candidate = 'wait';
   let fableFallbackAt: { path: string; at: string; layer: Layer } | null = null;
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => ranked(c.agent)).map((c) => ({ c, layer: r.layer })) : []));
@@ -362,6 +370,7 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
     const critical: string[] = [];
     let elsewhere = false;
     for (const [risk, value, keyPath] of items) {
+      if (unchosen(value, layer, keyPath)) continue;
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
       const below = !floor || !repoLayer ? [] : isGraded(value)
@@ -395,7 +404,7 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
       for (const [risk, value] of revItems) {
         const list = reviewLevels[risk];
         if (layer === 'default' || layer === 'user') list.length = 0;
-        for (const r of (Array.isArray(value) ? value : [value]).map((e) => {
+        for (const r of (Array.isArray(value) ? value : [value]).filter((e) => !unchosen(e, layer, `${at}.review`)).map((e) => {
           const item = reviewer(e, layer);
           return byRisk ? { ...item, byRisk: true as const } : item;
         })) {
@@ -403,7 +412,7 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
           if (same === undefined) list.push(r);
           else if (layer !== 'default' && layer !== 'user') same.shadowed = true;
         }
-        if (layer === 'default') reviewDefaults[risk] = claudeOf(list).map(({ c }) => c);
+        if (layer === 'default') reviewDefaults[risk] = [...list];
       }
     }
     const lowered: string[] = [];
@@ -413,7 +422,7 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
     keptStricter.push(...stays.map((why) => `${path}: ${why}: critical work keeps the stricter model`));
     for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
       const value = (section as Partial<Record<ListRole, Grade | GradeEffort | Candidate[]>>)[role];
-      if (!value) continue;
+      if (!value || unchosen(value, layer, `${at}.${role}`)) continue;
       const next = resolved(value, layer, false, false);
       const floor = floors[role];
       const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
@@ -432,6 +441,8 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
       fableFallback = fb === 'wait' ? 'wait' : candidate(fb as Candidate);
       fableFallbackAt = { path, at: `${at}.fableFallback`, layer };
     }
+    if (leftOut.size) keptStricter.push(`${path}: ${[...leftOut].join(', ')}: left out, as it names Claude candidates and the user config's agents hold no claude`);
+    leftOut.clear();
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
       lowLayers.push(layer);
@@ -440,14 +451,20 @@ export function resolveRoles({ found, user }: Layers): { settings: RoleSettings;
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
   models.build = buildLevels.critical;
-  const verifierOf = (risk: Risk): Candidate => {
-    const claude = claudeOf(reviewLevels[risk]);
-    const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...reviewDefaults[risk], ...claude.map(({ c }) => c)];
-    return pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  // Without a Claude candidate, whose models alone have a rank, the first reviewer that runs a model verifies too.
+  const verifierOf = (risk: Risk): Role => {
+    const own = claudeOf(reviewLevels[risk]);
+    const pool = (own.some(({ layer }) => layer !== 'project') ? own : [...claudeOf(reviewDefaults[risk]), ...own]).map(({ c }) => c);
+    if (pool.length) return { candidates: [pool.reduce((a, b) => (rank(b) > rank(a) ? b : a))], layer: 'default' };
+    const { grade, effort, candidates } = [...reviewLevels[risk], ...reviewDefaults[risk]].find((r) => 'candidates' in r) as Role;
+    return { ...(grade ? { grade } : {}), ...(effort ? { effort } : {}), candidates: candidates.map((c) => candidate(c)), layer: 'default' };
   };
-  const resolvedVerify = Object.fromEntries(RISKS.map((risk) => [risk, verifyLevels[risk] ?? { candidates: [verifierOf(risk)], layer: 'default' }])) as Record<Risk, Role>;
+  const resolvedVerify = Object.fromEntries(RISKS.map((risk) => [risk, verifyLevels[risk] ?? verifierOf(risk)])) as Record<Risk, Role>;
   if (verifyLevels.critical) models.verify = verifyLevels.critical;
-  const verifier = firstClaude(verifyLevels.critical?.candidates ?? []) ?? verifierOf('critical');
+  const byReview = verifierOf('critical');
+  const { grade = 'frontier', candidates: [first] } = resolvedVerify.critical;
+  // On OpenCode alone a grade holds no candidate, so its first open model names the verifier.
+  const verifier = [...(verifyLevels.critical?.candidates ?? []), ...byReview.candidates].find((c) => ranked(c.agent)) ?? first ?? { agent: agents[0]!, ...rowsOf(grades, agents[0]!, grade)[0]! };
   // Validate fableFallback against per-risk levels: it must never name a model listed only in a lower level than a level listing fable.
   if (fableFallback !== 'wait' && fableFallbackAt) {
     const buildMap = Object.fromEntries(RISKS.map((r) => [r, buildLevels[r].candidates])) as Record<Risk, Candidate[]>;
@@ -487,7 +504,7 @@ export function roleForms(d: RoleSettings, shipped: Record<string, unknown>): Re
       light: named('Model for light tasks', role),
       ...Object.fromEntries(MONITOR_ROLES.map((r) => [r, named(MONITOR_TITLES[r], { ...role, default: shipped[r] })])),
     }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'))),
-    agents: named('Agents for graded roles', inCode('each agent needs its grades row, and the validators take no contains', { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: DEFAULT_AGENT }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' })),
+    agents: named('Agents for graded roles', inCode('each agent needs its grades row', { type: 'array', items: { enum: [...AGENTS] }, minItems: 1, uniqueItems: true, default: d.agents, description: 'The agents a graded role runs on, in order; each needs a grades row.' })),
     grades: named('Models behind each grade', inCode('as models', fields(Object.fromEntries(AGENTS.map((agent) => [agent, named(`${AGENT_NAMES[agent]} models`, HOSTS[agent].grade === 'openModels'
       ? fields(Object.fromEntries(GRADES.map((g) => [g, named(GRADE_TITLES[g], { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } })])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : HOSTS[agent].grade === 'models'

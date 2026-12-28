@@ -451,7 +451,7 @@ const roleOf = (role: StepRole | undefined): ModelRole => (role === 'review' || 
 
 // A cloned repository must not send code to an agent the owner did not choose, nor weaken a check or a worker, as in a project config's
 // models: a project template's agent and merge steps and fanOut targets name Claude models only, and what a step runs on, its own model, else its
-// modelRole's, ranks at least floor's model of the role its review role runs on; no step runs on a monitor role. Without a floor, a step
+// modelRole's, ranks at least floor's model of the role its review role runs on; no step names a model where the owner's roles hold no Claude one, nor runs on a monitor role. Without a floor, a step
 // names no model.
 function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: ModelFloor | undefined): void {
   for (const step of steps) {
@@ -464,6 +464,7 @@ function verifyProjectModels(steps: readonly FlowStep[], prefix: string, floor: 
     const modelRole = step.kind === 'fanOut' ? undefined : step.modelRole;
     if (own.length === 0 && modelRole === undefined) continue;
     if (floor === undefined) throw new FlowValidationError(`${at} names a model, and no model floor of the owner's was given to check it against`);
+    if (own.length > 0 && Object.keys(floor).length === 0) throw new FlowValidationError(`${at} names a Claude model, and no model role of the owner's runs on Claude`);
     if (modelRole !== undefined && (MONITOR_ROLES as readonly string[]).includes(modelRole)) throw new FlowValidationError(`${at} cannot run a step on the ${modelRole} role`);
     const base = roleOf(step.role);
     const under = floor[base];

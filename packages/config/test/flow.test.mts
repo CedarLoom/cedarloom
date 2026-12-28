@@ -541,6 +541,8 @@ void test('flow: a user or project template with its own per-step models validat
   const fanOut = withSteps('codex-fanout', [{ id: 'triage', kind: 'fanOut', writeAccess: 'read-only', role: 'triage', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], transitions: { ok: 'done', fail: 'failed' } }]);
   assert.equal((fieldsOf(validateFlowTemplate(fanOut, { layer: 'user' }), 1)['targets'] as unknown[]).length, 2);
   assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project', modelFloor }), /step triage: a project template names Claude models only, not codex/);
+  // Where the owner's roles hold no Claude model, no step brings Claude in.
+  assert.throws(() => validateFlowTemplate(withSteps('unchosen', [triage({ agent: 'claude', model: 'opus', effort: 'max' })]), { layer: 'project', modelFloor: {} }), /step triage: a project template names a Claude model, and no model role of the owner's runs on Claude/);
   const haikuFanOut = withSteps('haiku-fanout', [{ ...fanOut.steps[1]!, role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'haiku', effort: 'high' }] }]);
   assert.throws(() => validateFlowTemplate(haikuFanOut, { layer: 'project', modelFloor }), /runs a step on claude haiku high, below the owner's review role/);
   const branch = (id: string, over: object) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'end', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'end', writeAccess: 'read-only', outcome: 'failed' }] });

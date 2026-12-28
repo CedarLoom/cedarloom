@@ -58,7 +58,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     if (unread) return `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
     return c ? described(c) : `review agent ${fallback}`;
   };
-  const verifier = agent === result.verifier.agent ? modelOf(result.verifier) : fallback;
+  const verifier = agent === result.verifier.agent ? onAgent(result.models.levels.verify.critical) : fallback;
   const byModel = Map.groupBy(RISKS, (r) => onAgent(result.models.levels.build[r]));
   const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${new Intl.ListFormat('en-GB').format(risks)} ${model}`)).join(', ');
   return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;

@@ -221,13 +221,13 @@ function copilotInstall(): Install | undefined {
 export const installOf = (agent: PluginAgent) => PLUGIN_AGENTS[agent].installed();
 // installOf that waits for agy's list without holding the reads that run beside it.
 export const installRead = async (agent: PluginAgent) => (agent === 'antigravity' ? agyInstalled(await agyListed()) : installOf(agent));
-// The agent without a pluginAgent: claude, or where it has no install the only agent that has one. Chosen once per run, as an update
-// removes and adds installs on its way.
+// The agent without a pluginAgent: claude, or where it has no install the only agent that has one, of several the first in agents, the user
+// config's. Chosen once per run, as an update removes and adds installs on its way.
 let unnamed: PluginAgent | undefined;
-function unnamedAgent(): PluginAgent {
+function unnamedAgent(agents?: unknown): PluginAgent {
   if (unnamed === undefined) {
     const having = installOf('claude') ? [] : (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter(installOf);
-    unnamed = having.length === 1 ? having[0]! : 'claude';
+    unnamed = (having.length === 1 ? having : Array.isArray(agents) ? (agents as PluginAgent[]).filter((a) => having.includes(a)) : [])[0] ?? 'claude';
   }
   return unnamed;
 }
@@ -253,7 +253,7 @@ export const allowBrokenConfig = () => { brokenConfig = false; };
 export function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const agent = doc['pluginAgent'];
-  if (agent === undefined) return unnamedAgent();
+  if (agent === undefined) return unnamedAgent(doc['agents']);
   if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
   throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
 }
@@ -267,7 +267,7 @@ export function configuredHosts(): PluginAgent[] {
   return (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agents.includes(h));
 }
 // Help prints it in place of the agent when the user config cannot name one.
-export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}; without it claude, else the only agent with the plugin)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
+export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}; without it claude, else the only agent with the plugin or the first of agents with it)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 // What brings the command and a plugin at version to one version. A newer plugin takes the direct npm command, since this older
 // command's update may not read its files.
 function versionFix(version: string): string {

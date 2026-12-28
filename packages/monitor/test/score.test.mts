@@ -230,6 +230,20 @@ console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500
   assert.equal(codexOut.status, 0, codexOut.stderr);
   const codexRows = readFileSync(c.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'verbosity', { input: 1000, output: 60, cacheWrite: 100 }]]);
+
+  // Antigravity reads the prompt as a stream-json event and answers in its result event.
+  const a = machine({ agents: ['antigravity'], features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-c', ['s-clean'])]);
+  writeFileSync(join(bin, 'agy'), `#!${process.execPath}
+const { event, message } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const label = /^- (\\S+) \\(score/m.exec(message.content)[1];
+if (event !== 'user' || process.argv[process.argv.indexOf('--mode') + 1] !== 'plan') process.exit(1);
+console.log(JSON.stringify({ event: 'init', init: {} }));
+console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: JSON.stringify({ label, reason: 'First.' }), usage: { input_tokens: 900, output_tokens: 50, cache_read_tokens: 300 } } }));
+`, { mode: 0o755 });
+  const agyOut = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...a.env, PATH: `${bin}:${process.env['PATH']}` }, encoding: 'utf8' });
+  assert.equal(agyOut.status, 0, agyOut.stderr);
+  const agyRows = readFileSync(a.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(agyRows.map((r) => [r.job, r.judge.agent, r.tokens]), [['job-c', 'antigravity', { input: 900, output: 50, cacheWrite: 0 }]]);
 });
 
 test('score many: several tasks give each its due jobs, and --unscored picks the tasks no judge scored, one with a script\'s grade alone among them', () => {
