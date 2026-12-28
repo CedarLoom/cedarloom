@@ -95,10 +95,11 @@ function fix(spec: Extract<RegenerateSpec, { run: unknown }>, worktree: string, 
     const file = program(name) ?? fail(`${name} is in no absolute folder of PATH`);
     const r = spawnSync(file, args, { cwd: worktree, env: engineEnv(), input: JSON.stringify(spec.input), encoding: 'utf8', timeout: FIX_STEP, maxBuffer: FIX_OUTPUT, killSignal: 'SIGKILL', windowsHide: true });
     process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`);
-    const code = (r.error as NodeJS.ErrnoException | undefined)?.code;
-    // EPIPE: it ended without reading its input.
-    if (r.status === 0 && (code === undefined || code === 'EPIPE')) continue;
-    const why = code === 'ETIMEDOUT' ? `no end after ${FIX_STEP / 60_000} minutes` : code === 'ENOBUFS' ? `printed more than ${FIX_OUTPUT >> 20} MB` : r.error ? r.error.message : ended(r.status ?? `signal ${r.signal}`);
+    // EPIPE: it ended without reading its input, so its own exit status says how.
+    const error = (r.error as NodeJS.ErrnoException | undefined)?.code === 'EPIPE' ? undefined : r.error as NodeJS.ErrnoException | undefined;
+    const code = error?.code;
+    if (r.status === 0 && !error) continue;
+    const why = code === 'ETIMEDOUT' ? `no end after ${FIX_STEP / 60_000} minutes` : code === 'ENOBUFS' ? `printed more than ${FIX_OUTPUT >> 20} MB` : error ? error.message : ended(r.status ?? `signal ${r.signal}`);
     const said = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').at(-1) ?? '';
     fail(`${line}: ${why}${said ? `: ${said}` : ''}`);
   }
