@@ -1,4 +1,4 @@
-import { type Phase, PHASES, phaseTime, roundsOf, statusOf, type TaskOpened } from '@cedarloom/core';
+import { isRunOf, type Phase, PHASES, phaseTime, roundsOf, statusOf, type TaskOpened } from '@cedarloom/core';
 import { PageLink } from './page-link.tsx';
 import { useLinks } from './github-page.ts';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
@@ -171,7 +171,7 @@ const Phases = ({ task, typical, now }: Pick<Detail, 'task' | 'typical' | 'now'>
   const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
   const costs = scoreCosts(task);
   const row = (phase: Phase): [string, ...ReactNode[]] => {
-    const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
+    const spent = tokens[phase];
     return [
       phase,
       text('ui.tasks.phase', { phase }),
@@ -509,11 +509,7 @@ const RUNS_MS = 60_000;
 type JournalRun = components['schemas']['RunList']['runs'][number];
 
 const TaskSlot = ({ task, runs, client }: { task: Task; runs: readonly JournalRun[]; client: Api }): ReactNode => {
-  const run = runs.find(
-    ({ repo, issue, pr }) =>
-      repo?.toLowerCase() === task.repo.toLowerCase() &&
-      ((issue !== null && issue === task.issue) || (pr !== null && pr === task.pr)),
-  );
+  const run = runs.find((one) => isRunOf(task, one));
   const status = statusOf(task).replaceAll(' ', '-');
   const context = run?.risk == null ? { repo: task.repo, status } : { repo: task.repo, status, risk: run.risk };
   return <ExtensionSlotSection client={client} slot="task.detail" contexts={[context]} />;

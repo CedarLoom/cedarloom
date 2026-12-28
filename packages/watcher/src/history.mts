@@ -41,7 +41,8 @@ function history(from: string, repo?: string, actor?: string): Entry[] {
   const keep = scope(repo === undefined ? [] : [repo], []);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
     .map((a): Entry => ({ at: a.at, kind: 'action', actor: a.actor === 'app' || a.actor === 'agent' ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
-  const tasks = read(tasksFile()).map((e): Entry => ({
+  // An open event tells no more than that its pull request changed.
+  const tasks = read(tasksFile()).filter((e) => e.event !== 'open').map((e): Entry => ({
     at: e.at, kind: 'task', actor: 'watcher', agent: null, session: null, repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
     outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
   }));

@@ -2,6 +2,7 @@ import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './f
 import { type Links, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { orderedStarts } from './queue-table.ts';
+import { stepText } from './run-progress.ts';
 import { isOutside, isTicket, itemOf, startKind } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
@@ -11,7 +12,7 @@ type Queued = components['schemas']['StartQueue'];
 type Journal = components['schemas']['RunList'];
 type ReadyIssue = Watched['ready'][number]['issues'][number];
 
-/** A run of the watcher's journal: its flow and the step an agent works on, null between steps. */
+/** A run of the watcher's journal: its flow and the steps agents work on, null between steps. */
 type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & {
   template: string | null;
   chainOf: string | null;
@@ -255,26 +256,27 @@ const indexPositions = (queue: Queued): Map<string, number> =>
 // Each open run by the issues and pull requests it works on; an outside tracker's issue is no number of the repository.
 const indexOpenRuns = (journal: Journal | null): Map<string, OpenRun> =>
   new Map(
-    (journal?.runs ?? []).flatMap(({ repo, tracker, issue, pr, template, step, risk, chainOf, next, parentRunId }) =>
-      repo === null
-        ? []
-        : [tracker === null ? issue : null, pr].flatMap((number) =>
-            number === null
-              ? []
-              : [
-                  [
-                    refKey(repo, number),
-                    {
-                      template: template ?? null,
-                      step,
-                      risk,
-                      chainOf: chainOf ?? null,
-                      next: next ?? [],
-                      parentRunId: parentRunId ?? null,
-                    },
-                  ] as const,
-                ],
-          ),
+    (journal?.runs ?? []).flatMap(
+      ({ repo, tracker, issue, pr, template, step, steps, risk, chainOf, next, parentRunId }) =>
+        repo === null
+          ? []
+          : [tracker === null ? issue : null, pr].flatMap((number) =>
+              number === null
+                ? []
+                : [
+                    [
+                      refKey(repo, number),
+                      {
+                        template: template ?? null,
+                        step: stepText({ step, steps }),
+                        risk,
+                        chainOf: chainOf ?? null,
+                        next: next ?? [],
+                        parentRunId: parentRunId ?? null,
+                      },
+                    ] as const,
+                  ],
+            ),
     ),
   );
 

@@ -16,7 +16,7 @@ import { hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import { requireProgram } from '@cedarloom/shared/lock';
 import { dropParts } from '@cedarloom/shared/log';
 import { claudeProfiles } from '@cedarloom/shared/state';
-import { exec } from './common.mts';
+import { edited, exec } from './common.mts';
 import { claimRun } from './run-journal.mts';
 import { flowWorktree, isFlowRun } from './runs/facts.mts';
 import { grouped, read, rows } from './tasks.mts';
@@ -710,39 +710,24 @@ function nextCleanup(last: number, time: string): number {
 }
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
-// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each recorded action (actions.jsonl), each action log of dir
+// state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, the recorded actions (actions.jsonl) and choices (choices.jsonl) before it, each action log of dir
 // (packages/guard/src/action-log.mts) of a day before it, each salvage folder in state's salvage folder last changed before it and each
-// inventory in state no session started with since, unless a task event or a line of bench.jsonl names it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
-// shortcut: a session line a hook or an action line a cedarloom command appends between the read and the rename is lost; take a lock both sides honor if that matters.
+// inventory in state no session started with since, unless a task event or a line of bench.jsonl names it. A line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];
   const parts = dropParts(dir, cutoff);
   if (parts.length) done.push(`${parts.length} log parts`);
   const old = (at: unknown) => typeof at === 'string' && Date.parse(at) < Date.parse(cutoff);
-  const rewrite = (file: string, lines: unknown[]) => {
-    writeFileAtomic(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
-  };
+  // Under the lock each writer of the file takes, so no line written meanwhile is lost.
+  const drop = <T,>(file: string, what: string, lines: (file: string) => T[], stale: (lines: T[]) => ReadonlySet<T>) => existsSync(file) && edited(file, () => {
+    const all = lines(file), gone = stale(all);
+    if (!gone.size) return;
+    writeFileAtomic(file, all.filter((l) => !gone.has(l)).map((l) => `${JSON.stringify(l)}\n`).join(''));
+    done.push(`${gone.size} ${what}`);
+  });
   const tasks = join(dir, 'tasks.jsonl');
-  const events = read(tasks);
-  const stale = new Set(grouped(events.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))).filter((es) => old(es.at(-1)?.at)).flat());
-  if (stale.size) {
-    rewrite(tasks, events.filter((e) => !stale.has(e)));
-    done.push(`${stale.size} task events`);
-  }
-  const sessions = join(state, 'sessions.jsonl');
-  const lines = rows<{ at: string }>(sessions);
-  const kept = lines.filter((l) => !old(l.at));
-  if (kept.length < lines.length) {
-    rewrite(sessions, kept);
-    done.push(`${lines.length - kept.length} session lines`);
-  }
-  const recorded = join(dir, 'actions.jsonl');
-  const acted = rows<{ at: string }>(recorded);
-  const fresh = acted.filter((l) => !old(l.at));
-  if (fresh.length < acted.length) {
-    rewrite(recorded, fresh);
-    done.push(`${acted.length - fresh.length} recorded actions`);
-  }
+  drop(tasks, 'task events', read, (events) => new Set(grouped(events.toSorted((x, y) => Date.parse(x.at) - Date.parse(y.at))).filter((es) => old(es.at(-1)?.at)).flat()));
+  for (const [file, what] of [[join(state, 'sessions.jsonl'), 'session lines'], [join(dir, 'actions.jsonl'), 'recorded actions'], [join(dir, 'choices.jsonl'), 'choices']] as const) drop(file, what, rows<{ at: string }>, (lines) => new Set(lines.filter((l) => old(l.at))));
   const actions = names(dir).filter((name) => (/^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1] ?? '\uffff') < cutoff.slice(0, 10));
   for (const name of actions) rmSync(join(dir, name), { force: true });
   if (actions.length) done.push(`${actions.length} action logs`);

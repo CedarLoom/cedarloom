@@ -201,6 +201,7 @@ const NumberText = z.string().regex(/^[1-9][0-9]{0,9}$/);
 /** A task as the runs of its issue or pull request in its repository between its start and its end name it. */
 export const TaskRunsQuery = z.strictObject({
   repo: RepoName,
+  tracker: z.string().min(1).optional(),
   issue: NumberText.optional(),
   pr: NumberText.optional(),
   start: z.iso.datetime(),

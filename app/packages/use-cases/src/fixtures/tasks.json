@@ -1,6 +1,7 @@
 [
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 12,
     "pr": 20,
     "title": "Name the files after their title",
@@ -83,6 +84,7 @@
   },
   {
     "repo": "acme/site",
+    "tracker": null,
     "issue": 7,
     "pr": 9,
     "title": "Export hangs on an empty page",
@@ -210,6 +212,7 @@
   },
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 15,
     "pr": null,
     "title": "Update the runner image",
@@ -270,6 +273,7 @@
   },
   {
     "repo": "acme/site",
+    "tracker": null,
     "issue": 11,
     "pr": 14,
     "title": "Sort the list by date",
@@ -346,6 +350,7 @@
   },
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 18,
     "pr": 22,
     "title": "Show the size of each file",

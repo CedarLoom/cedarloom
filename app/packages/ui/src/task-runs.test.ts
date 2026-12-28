@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
+import { NO_PHASES, NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { githubPages } from './fixtures/pages.ts';
@@ -11,6 +11,7 @@ import { TaskRuns, taskRunsKey } from './task-runs.tsx';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
 
+const STARTED = '2026-12-11T10:58:00.000Z';
 const NOW = Date.parse('2026-12-11T11:00:00.000Z');
 
 const task: FullTask = {
@@ -20,7 +21,7 @@ const task: FullTask = {
   outcome: null,
   start: '2026-12-11T09:00:00.000Z',
   end: null,
-  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  phases: NO_PHASES,
   counts: { ...QUIET_COUNTS, followUps: 1 },
   jobs: [],
   score: null,
@@ -94,4 +95,21 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
   expect(html).toContain('1b78fdb');
   expect(html).not.toContain('ebfb023');
   expect(html).toContain('Stale');
+});
+
+const running = (step: string, kind: string) => ({
+  step,
+  kind,
+  status: 'running',
+  startedAt: STARTED,
+  endedAt: null,
+});
+
+it('running steps: each running branch of a parallel step has its bar, the parallel step itself none', async () => {
+  const html = await shown([
+    run([build, running('checks', 'parallel'), running('lint', 'script'), running('review', 'skill')]),
+  ]);
+  expect(html).toContain('Running: lint');
+  expect(html).toContain('Running: review');
+  expect(html).not.toContain('Running: checks');
 });

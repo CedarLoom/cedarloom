@@ -8,7 +8,7 @@ import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load, useAnswer } from './load.tsx';
 import { useRefresh, useSecond } from './refresh.tsx';
-import { elapsedText, progressOf } from './run-progress.ts';
+import { elapsedText, progressOf, runningSteps } from './run-progress.ts';
 import { reviewRounds } from './review-rounds.ts';
 import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
@@ -29,10 +29,11 @@ export const taskRunsKey = (task: Parameters<typeof taskKey>[0] & Pick<Task, 'en
   task.end,
 ];
 
-// The query that names the task to the server: its repository, issue or pull request, start and end.
-const queryOf = ({ repo, issue, pr, start, end }: Task) => ({
+// The query that names the task to the server: its repository, outside tracker, issue or pull request, start and end.
+const queryOf = ({ repo, tracker, issue, pr, start, end }: Task) => ({
   repo,
   start,
+  ...(tracker !== null && { tracker }),
   ...(issue !== null && { issue: String(issue) }),
   ...(pr !== null && { pr: String(pr) }),
   ...(end !== null && { end }),
@@ -123,11 +124,11 @@ const StepOutcome = ({ status, reason }: { status: string; reason: string | unde
   </Stack>
 );
 
-// A run's trigger, agent, head commit, status, total time and artifacts, and its running step.
+// A run's trigger, agent, head commit, status, total time and artifacts, and each of its running steps.
 const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNode => {
   const now = useSecond();
   const links = useLinks();
-  const running = run.steps.findLast(({ status }) => status === 'running');
+  const running = run.endedAt === null ? runningSteps(run.steps) : [];
   const end = run.endedAt === null ? now : Date.parse(run.endedAt);
   const status = runStatus(run);
   return (
@@ -146,7 +147,9 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
         <Field field="duration">{run.startedAt === null ? null : durationText(end - Date.parse(run.startedAt))}</Field>
         <Field field="artifacts">{tokensText(run.artifacts.length)}</Field>
       </Group>
-      {running !== undefined && run.endedAt === null && <RunningStep step={running} runs={runs} />}
+      {running.map((step, index) => (
+        <RunningStep key={`${step.step} ${String(index)}`} step={step} runs={runs} />
+      ))}
     </Stack>
   );
 };

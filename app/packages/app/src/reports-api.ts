@@ -254,10 +254,17 @@ export const journalRoutes = (app: FastifyInstance, { exec, version }: Machine):
   );
   const runs = { schema: { querystring: TaskRunsQuery, response: { 200: BODIES.taskRuns, ...ERRORS } } };
   routes.get('/api/task-runs', runs, async ({ query }, reply) => {
-    const { repo, issue, pr, start, end } = query;
+    const { repo, tracker, issue, pr, start, end } = query;
     return answer(
       reply,
-      await taskRuns(exec, { repo, issue: numberOf(issue), pr: numberOf(pr), start, end: end ?? null }),
+      await taskRuns(exec, {
+        repo,
+        tracker: tracker ?? null,
+        issue: numberOf(issue),
+        pr: numberOf(pr),
+        start,
+        end: end ?? null,
+      }),
     );
   });
 };
