@@ -3910,14 +3910,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ]
                               }
                             },
@@ -3973,7 +3977,8 @@
                             },
                             "required": ["from", "to"]
                           }
-                        }
+                        },
+                        "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                       },
                       "required": [
                         "kind",
@@ -3984,7 +3989,8 @@
                         "tokens",
                         "calls",
                         "reason",
-                        "ownerWaits"
+                        "ownerWaits",
+                        "cost_usd"
                       ]
                     }
                   },
@@ -4019,7 +4025,8 @@
                       "limit": { "type": "number", "minimum": 0 }
                     },
                     "required": ["queue", "owner", "ci", "limit"]
-                  }
+                  },
+                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                 },
                 "required": [
                   "repo",
@@ -4040,7 +4047,8 @@
                   "jobs",
                   "score",
                   "shares",
-                  "waits"
+                  "waits",
+                  "cost_usd"
                 ]
               },
               { "type": "null" }
@@ -16061,14 +16069,18 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
-                                  }
+                                  },
+                                  "step": { "type": "string" },
+                                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                                 },
                                 "required": [
                                   "model",
                                   "account",
                                   "input_tokens",
                                   "output_tokens",
-                                  "cache_creation_input_tokens"
+                                  "cache_creation_input_tokens",
+                                  "step",
+                                  "cost_usd"
                                 ],
                                 "additionalProperties": false
                               }
@@ -16128,7 +16140,8 @@
                             "required": ["from", "to"],
                             "additionalProperties": false
                           }
-                        }
+                        },
+                        "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                       },
                       "required": [
                         "kind",
@@ -16139,7 +16152,8 @@
                         "tokens",
                         "calls",
                         "reason",
-                        "ownerWaits"
+                        "ownerWaits",
+                        "cost_usd"
                       ],
                       "additionalProperties": false
                     }
@@ -16177,7 +16191,8 @@
                     },
                     "required": ["queue", "owner", "ci", "limit"],
                     "additionalProperties": false
-                  }
+                  },
+                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
                 },
                 "required": [
                   "repo",
@@ -16198,7 +16213,8 @@
                   "jobs",
                   "score",
                   "shares",
-                  "waits"
+                  "waits",
+                  "cost_usd"
                 ],
                 "additionalProperties": false
               },

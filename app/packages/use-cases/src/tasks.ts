@@ -1,4 +1,5 @@
 import {
+  CostedTasks,
   endedInQueue,
   findTaskForRef,
   TaskEnds,
@@ -6,7 +7,6 @@ import {
   type TaskNames,
   type TaskOpened,
   type TaskQuery,
-  TaskRecords,
   TaskRows,
   TaskTimes,
   type TaskTokenList,
@@ -96,7 +96,7 @@ export const taskOpened = async (exec: Exec, query: TaskQuery): Promise<Opened<T
   const { repo, issue, pr, start } = found;
   // As the search reads a record: its issue, then its pull request, each empty where it has none.
   const search = `${repo}#${String(issue ?? '')} ${repo}#${String(pr ?? '')}`;
-  const read = await readTasks(exec, TaskRecords, ['--repo', repo, '--search', search]);
+  const read = await readTasks(exec, CostedTasks, ['--repo', repo, '--search', search]);
   if (!read.ok) return read;
   const task = read.value.find((one) => one.issue === issue && one.pr === pr && one.start === start) ?? null;
   return { ok: true, value: { task, typical: typicalTimes(timed.value, repo) } };

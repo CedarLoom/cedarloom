@@ -67,7 +67,8 @@
             "input_tokens": 1200000,
             "output_tokens": 300000,
             "cache_creation_input_tokens": 500000,
-            "cache_read_input_tokens": 9000000
+            "cache_read_input_tokens": 9000000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []
@@ -151,7 +152,8 @@
             "input_tokens": 2500000,
             "output_tokens": 400000,
             "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 4000000
+            "cache_read_input_tokens": 4000000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []
@@ -183,7 +185,8 @@
             "input_tokens": 900000,
             "output_tokens": 100000,
             "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 2000000
+            "cache_read_input_tokens": 2000000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []
@@ -327,7 +330,8 @@
             "input_tokens": 600000,
             "output_tokens": 150000,
             "cache_creation_input_tokens": 250000,
-            "cache_read_input_tokens": 3000000
+            "cache_read_input_tokens": 3000000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []
@@ -402,7 +406,8 @@
             "input_tokens": 800000,
             "output_tokens": 200000,
             "cache_creation_input_tokens": 300000,
-            "cache_read_input_tokens": 5000000
+            "cache_read_input_tokens": 5000000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []
@@ -434,7 +439,8 @@
             "input_tokens": 300000,
             "output_tokens": 50000,
             "cache_creation_input_tokens": 50000,
-            "cache_read_input_tokens": 1500000
+            "cache_read_input_tokens": 1500000,
+            "cost_usd": 0.5
           }
         ],
         "ownerWaits": []

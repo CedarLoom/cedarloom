@@ -14,6 +14,7 @@ test('cli: task --json finds the record by its issue or pull request and adds th
       ['f1', 'follow-up', 'opus', 'high', 'abc123', 1],
       ['f2', 'follow-up', 'opus', 'high', 'abc123', 1],
     ]);
+    assert.deepEqual(t.jobs.flatMap((j: { tokens: { step: string; cost_usd: number }[] }) => j.tokens.map((r) => [r.step, r.cost_usd])), [['build', 2], ['follow-up', 1], ['follow-up', 1]]);
     // active, waits and metrics count until now.
     assert.deepEqual(t.workers.map((w: object) => Object.fromEntries(Object.entries(w).filter(([k]) => !['active', 'waits', 'metrics', 'tokens'].includes(k)))), [
       { job: 'f3', kind: 'follow-up', agent: 'codex', model: 'gpt', effort: 'low', sessionProvider: 'plain', status: 'running', started: '2026-12-01T12:00:00.000Z', branch: 'b9', lastProgress: null },
@@ -25,4 +26,5 @@ test('cli: task --json finds the record by its issue or pull request and adds th
   const text = cli('task', 'o/r#5');
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#5 pr #9: .*\nopen; score -; cost \$4\.00; follow-ups 2/);
+  assert.match(text.stdout, /^STEP +COST\nbuild +\$2\.00\nfollow-up +\$2\.00$/m);
 });

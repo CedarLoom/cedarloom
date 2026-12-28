@@ -1,4 +1,4 @@
-import { RunShow, TaskRecords } from '@cedarloom/core';
+import { CostedTasks, RunShow, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -91,6 +91,38 @@ const longOverview = {
   held,
   ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
 };
+
+// The page of a merged task with a follow-up, whose costs `jobs` sets.
+const costView = async (page: Page, taskCost: number | null, followUp: number | null) => {
+  const [, merged] = CostedTasks.parse(tasks);
+  if (merged === undefined) throw new Error('the fixture holds no second task');
+  const jobs = merged.jobs.map((job, index) => {
+    const usd = index === 0 ? job.cost_usd : followUp;
+    return { ...job, cost_usd: usd, tokens: job.tokens?.map((row) => ({ ...row, cost_usd: usd })) ?? null };
+  });
+  await viewWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [{ ...merged, cost_usd: taskCost, jobs }] }] },
+    `/tasks/${encodeURIComponent(`${merged.repo} ${String(merged.issue)} ${String(merged.pr)} ${merged.start}`)}`,
+  );
+  return page.getByRole('main');
+};
+
+for (const [name, taskCost, followUp, total, job] of [
+  ['known prices', 1, 0.5, '$1.00', '$0.50'],
+  ['an unknown price', null, null, '$0.50 and an unknown part', 'unknown'],
+] as const) {
+  test(`a task page shows the cost of the task, its jobs and steps with ${name}`, async ({ page }) => {
+    const main = await costView(page, taskCost, followUp);
+    await main.getByRole('tab', { name: 'Scores' }).click();
+    await expect(main.getByText(`Cost (estimate): ${total}.`)).toBeVisible();
+    await main.getByRole('tab', { name: 'Metadata' }).click();
+    const tables = main.getByRole('tabpanel').getByRole('table');
+    const [jobs, steps] = [tables.first(), tables.last()];
+    await expect(jobs.locator('tbody tr td:last-child')).toHaveText(['$0.50', job]);
+    await expect(steps.locator('tbody tr td:last-child')).toHaveText(['$0.50', job]);
+  });
+}
 
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
@@ -328,8 +360,10 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('row', { name: /^Follow-up and conflict fixes/ })).toContainText('1M');
   await panel.getByRole('tab', { name: 'Metadata' }).click();
   await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
-    'buildcodexgpt-6–none2.9M',
-    'follow-upcodexgpt-6–none1M',
+    'buildcodexgpt-6–none2.9M$0.50',
+    'follow-upcodexgpt-6–none1M$0.50',
+    'build2.9M$0.50',
+    'follow-up1M$0.50',
   ]);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();

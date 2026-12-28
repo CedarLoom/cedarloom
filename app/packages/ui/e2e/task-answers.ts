@@ -1,4 +1,5 @@
-import { endedInQueue, findTaskForRef, TaskRecords, typicalTimes } from '@cedarloom/core';
+import { CostedTasks, endedInQueue, findTaskForRef, TaskRecords, typicalTimes } from '@cedarloom/core';
+import { z } from 'zod';
 
 const numberIn = (address: URL, name: string): number | null => {
   const value = address.searchParams.get(name);
@@ -15,6 +16,28 @@ const spent = ({ start, tokens }: Job): { start: string; tokens: number | null }
 const within = (tasks: TaskRecords, since: string, now: Date): TaskRecords => {
   const from = now.getTime() - Number.parseInt(since, 10) * (since.endsWith('d') ? 24 : 1) * 3_600_000;
   return tasks.filter(({ end }) => end === null || Date.parse(end) >= from);
+};
+
+// A record with the costs cedarloom prints: unknown where a test's record names none.
+const Unknown = z.number().nullable().default(null);
+const Priced = z.array(
+  z.looseObject({
+    cost_usd: Unknown,
+    jobs: z.array(
+      z.looseObject({
+        step: z.string(),
+        cost_usd: Unknown,
+        tokens: z.array(z.looseObject({ step: z.string().optional(), cost_usd: Unknown })).nullable(),
+      }),
+    ),
+  }),
+);
+const costed = (records: unknown): CostedTasks => {
+  const tasks = Priced.parse(records);
+  for (const job of tasks.flatMap(({ jobs }) => jobs)) {
+    for (const row of job.tokens ?? []) row.step ??= job.step;
+  }
+  return CostedTasks.parse(tasks);
 };
 
 /**
@@ -40,6 +63,11 @@ export const taskAnswer = (address: URL, records: unknown, now?: Date): unknown 
   const repo = address.searchParams.get('repo') ?? '';
   const start = address.searchParams.get('start');
   const started = start === null ? tasks : tasks.filter((task) => task.start === start);
-  const task = findTaskForRef(started, { repo, issue: numberIn(address, 'issue'), pr: numberIn(address, 'pr') });
+  const found = findTaskForRef(started, { repo, issue: numberIn(address, 'issue'), pr: numberIn(address, 'pr') });
+  const task =
+    costed(records).find(
+      (one) =>
+        one.repo === found?.repo && one.issue === found.issue && one.pr === found.pr && one.start === found.start,
+    ) ?? null;
   return { task, typical: task === null ? {} : typicalTimes(tasks, task.repo) };
 };

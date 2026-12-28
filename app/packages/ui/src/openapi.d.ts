@@ -10309,6 +10309,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {
@@ -10325,6 +10327,7 @@ export interface components {
             /** Format: date-time */
             to: string;
           }[];
+          cost_usd: number | null;
         }[];
         score: number | null;
         shares: {
@@ -10341,6 +10344,7 @@ export interface components {
           ci: number;
           limit: number;
         };
+        cost_usd: number | null;
       } | null;
       typical: {
         [key: string]: number;
@@ -16262,6 +16266,8 @@ export interface components {
                 input_tokens: number;
                 output_tokens: number;
                 cache_creation_input_tokens: number;
+                step: string;
+                cost_usd: number | null;
               }[]
             | null;
           calls: {
@@ -16278,6 +16284,7 @@ export interface components {
             /** Format: date-time */
             to: string;
           }[];
+          cost_usd: number | null;
         }[];
         score: number | null;
         shares: {
@@ -16294,6 +16301,7 @@ export interface components {
           ci: number;
           limit: number;
         };
+        cost_usd: number | null;
       } | null;
       typical: {
         [key: string]: number;

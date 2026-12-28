@@ -5582,6 +5582,13 @@
     "ui.tasks.authors": [["kind", "select", { "groups": ["Gruppen"], "other": ["Personen"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
     "ui.tasks.clear": ["Filter löschen"],
+    "ui.tasks.cost": [
+      [
+        "kind",
+        "select",
+        { "unknown": ["unbekannt"], "partial": [["known"], " und ein unbekannter Teil"], "other": [["kind"]] }
+      ]
+    ],
     "ui.tasks.costs": [
       "Die Zeit in ",
       ["phases"],
@@ -5696,6 +5703,7 @@
           "findings": ["Review-Befunde"],
           "artifacts": ["Dateien ihrer Läufe"],
           "templates": ["Läufe je Flow"],
+          "step_costs": ["Kosten je Schritt"],
           "other": [["section"]]
         }
       ]
@@ -5733,6 +5741,8 @@
       ["rounds"],
       ". Tokens: ",
       ["tokens"],
+      ". Kosten (Schätzung): ",
+      ["cost"],
       "."
     ],
     "ui.tasks.tab": [
