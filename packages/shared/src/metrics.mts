@@ -29,9 +29,12 @@ export const METER_LINE = `Used so far: ${PART}(, ${PART})*`;
 // The metrics caps switches on.
 export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter((m) => caps[m]);
 
-// A cache read's price relative to its model's input price: 0.05 on Opus and Sonnet 5.5 and 5.6, 0.025 on Fable and Mythos 5.1 and 5.2,
-// 0.1 on any other model.
-const cacheRead = (model: string) => (/(opus|sonnet)-5[-.][56](?!\d)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1);
+// A cache read's price relative to its model's input price, by the vendors' price pages on 2026-12-28: 0.05 on Opus and Sonnet 5.5 and
+// 5.6 and 0.025 on Fable and Mythos 5.1 and 5.2 (https://platform.claude.com/docs/en/about-claude/pricing), 0.05 on gpt-6.2-sol and
+// gpt-6.1-terra (https://developers.openai.com/api/docs/pricing) and on Gemini 4 Neon and Gemini Helium
+// (https://ai.google.dev/gemini-api/docs/pricing), 0.1 on any other model. An open model's share differs by route, so it counts 0.1 too.
+const cacheRead = (model: string) =>
+  /(opus|sonnet)-5[-.][56](?!\d)|gpt-6\.(2-sol|1-terra)|gemini-(4-neon|helium)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1;
 
 // Each token metric of a job's token rows: tokens counts an input token 1, a cache write 1.25, an output token 5 and a cache read by cacheRead.
 export function measure(rows: Tokens[]): Record<TokenMetric, number> {
