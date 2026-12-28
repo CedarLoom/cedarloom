@@ -73,6 +73,8 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
   // Whether a backtick ends the commands being read.
   let tick = false;
   let commands = 0;
+  // The here-documents each list being read has opened and not read yet. Their bodies start at the next line, also where that line stands in an inner list.
+  const waiting: Doc[][] = [];
 
   const open = (block: string) => {
     if (frames.length >= DEEPEST) unread();
@@ -238,6 +240,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
     const outer = tick;
     tick = until === '`';
     const docs: Doc[] = [];
+    waiting.push(docs);
     // before: the operator before the command being read.
     let before = '';
     for (;;) {
@@ -256,6 +259,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       if (op === until) {
         if (frames.length !== depth || docs.length) unread();
         frames.pop();
+        waiting.pop();
         tick = outer;
         return;
       }
@@ -322,7 +326,10 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       if (op) {
         i += op.length;
         if ((op === ';' || op === '&') && /^[;&|!]/.test(command.slice(i))) unread();
-        if (op === '\n') bodies(docs);
+        if (op === '\n') {
+          if (waiting.some((outer) => outer !== docs && outer.length)) unread();
+          bodies(docs);
+        }
         return finish(op === '|&' ? '|' : op);
       }
       if (c === '(') {
@@ -386,7 +393,7 @@ export function readShell(command: string, folder: (to: string) => boolean = () 
       words.push(word() ?? unread());
       set(name, words.at(-1)!, true);
     }
-    if (command[i + 1] === ';' || !words.length) unread();
+    if (command[i + 1] === ';' || !words.length || waiting.some((docs) => docs.length)) unread();
     i++;
     open('for');
     frames.at(-1)!.loop = reading.loops.push({ name, words }) - 1;

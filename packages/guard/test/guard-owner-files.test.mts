@@ -172,7 +172,7 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
   for (const command of [
     `jq .models ${own} > /tmp/models.json`, `jq '{a: .b}' < ${own} > out.json 2>/dev/null`, `cat ${own} | sort | head -5 >> notes.txt; wc -l notes.txt`, `rg -n models ${own} > found.txt`, `cd ~ && git log -- ${own} > log.txt`,
     `mkdir -p backup && cp ${own} backup/ && ls backup`, `cp ${own} ${caps} /tmp`, `echo 'see ${own}' > notes.txt`,
-    doc('notes.txt'), doc('~/notes.txt', '\ncat ~/notes.txt'), `mkdir -p docs/a && cd docs/a && ${doc('"my notes.md"', '\nls')}`, `cat <<'EOF' >> notes.txt\n${own}\nEOF`, `D=/tmp/x; mkdir -p $D; ${doc('$D/notes.md')}`,
+    doc('notes.txt'), doc('~/notes.txt', '\ncat ~/notes.txt'), `cd bin && mkdir -p docs && ${doc('"docs/my notes.md"', '\nls')}`, `cat <<'EOF' >> notes.txt\n${own}\nEOF`, `D=/tmp/x; mkdir -p $D; ${doc('$D/notes.md')}`,
   ]) assert.equal(await shell(command), null, command);
   for (const command of [
     // The write reaches the file: by its path, a link, a folder a cd leads to, or a name the copy keeps.
@@ -182,6 +182,14 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
     doc('bin/jq', '\njq . x'), doc('linked.txt', '\njq . x'), `cd bin; ${doc('jq', '\njq . x')}`, `cd "$X"; ${doc('jq', '\njq . x')}`, doc('.git/config', '\ngit status'), `cp /bin/ls bin/wc; echo 'rm ${own}' > bin/wc; wc x`, `PATH=. ; ${doc('ls', '\nls')}`,
     // What stands in a quote or a comment is no here-document.
     `echo 'a;cat > f <<'E'\n'; rm ${own}; echo '\nE\n'`, `# ; cat > f <<'E'\nrm ${own}\nE`,
+    // The body of a here-document starts at the next line, also inside brackets or behind a loop's first row.
+    `cat <<'true' | ( cat\ntrue\ncat )\nrm ${own}\ntrue`, `cat <<'true' | for f in a\ntrue\ndo cat; done\nrm ${own}\ntrue`,
+    // A target that names an open descriptor or a device.
+    `cat x 99< ${own} > /dev/fd/99`, `cat x 99< ${own} > /proc/self/fd/99`, `cat ${own} > /dev/tcp/localhost/80`, `cd /dev && cat ${own} > fd/99`, `cat x 3< ${own} > out.txt`,
+    // A folder the command makes itself leads to one the guard did not look at.
+    `cd ~/.config && mkdir -p cedarloom/x && cd cedarloom/x && cd .. && jq . ${own} > cedarloom.json`, `mkdir -p bin/x && cd bin/x && cd .. && ${doc('jq', '\njq . x')}`, `mkdir -p bin/x && ${doc('bin/x/../jq', '\njq . x')}`,
+    // A loop runs a program again after a write.
+    `for f in -s -p; do git log -1 $f ${own} >> .git/config; done`, `while true; do git log ${own} >> .git/config; done`,
     // A program whose writes the guard does not know.
     `python3 convert.py ${own} > out.json`, `awk 1 ${own} > out.json`, `sort -o ${own} x > out.json`, `sed -i s/a/b/ ${own} > out.json`, `cat ${own} | tee ${caps} > out.json`,
   ]) assert.match(await shell(command) ?? '', REFUSED, command);
