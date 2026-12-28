@@ -231,7 +231,8 @@ export const attentionItems = (reads: AttentionReads, now: number): Finding[] =>
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
     ...healthItems(health, 'fail', aboutWatcher),
     ...choiceItems(reads, now, true),
-    ...ownerItems(overview, steps, stopped),
+    // Until the overview answers, the watcher's step waits: it goes again where the overview says the same.
+    ...ownerItems(overview, steps, overview === null || stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
     ...healthItems(health, 'warn', aboutWatcher),
     ...(overview === null ? [] : cappedItems(overview)),

@@ -4,6 +4,7 @@ import type { Api } from './api.ts';
 import { Listing } from './listing.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
@@ -51,24 +52,28 @@ const TriageOf = ({ repo, last }: { repo: string; last: Last | null }): ReactNod
 /** The last triage of each watched repository the filter keeps, from `cedarloom triage <owner/repo> --last --json`. */
 export const TriageView = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <Shown {...watched}>
-    {({ repos }) => (
-      <Scoped refs={repos.map(({ repo }) => repo)}>
-        {(keep) => (
-          <Stack gap="xl">
-            {repos
-              .filter(({ repo }) => keep(repo))
-              .map(({ repo }) => (
-                <Load
-                  key={repo}
-                  queryKey={['triage', { repo }]}
-                  request={() => client.GET('/api/triage', { params: { query: { repo } } })}
-                >
-                  {({ last }) => <TriageOf repo={repo} last={last} />}
-                </Load>
-              ))}
-          </Stack>
-        )}
-      </Scoped>
-    )}
+    {({ repos }) =>
+      repos.length === 0 ? (
+        <NoProject link />
+      ) : (
+        <Scoped refs={repos.map(({ repo }) => repo)}>
+          {(keep) => (
+            <Stack gap="xl">
+              {repos
+                .filter(({ repo }) => keep(repo))
+                .map(({ repo }) => (
+                  <Load
+                    key={repo}
+                    queryKey={['triage', { repo }]}
+                    request={() => client.GET('/api/triage', { params: { query: { repo } } })}
+                  >
+                    {({ last }) => <TriageOf repo={repo} last={last} />}
+                  </Load>
+                ))}
+            </Stack>
+          )}
+        </Scoped>
+      )
+    }
   </Shown>
 );

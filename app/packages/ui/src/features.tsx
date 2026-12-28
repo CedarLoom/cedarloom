@@ -169,6 +169,10 @@ const SecurityConfirm = ({
 // The title of each setting by its key, which names a feature and its parts.
 type Titles = ReadonlyMap<string, string | undefined>;
 const TitlesContext = createContext<Titles>(new Map());
+const idPart = (key: string): string => key.replace(/[^A-Za-z0-9]/g, '_');
+// The schema has no title for a trigger, which is a key of flow.triggers.
+const partTitle = (titles: Titles, key: string): string =>
+  titles.get(key) ?? text('ui.settings.part-title', { part: idPart(key) });
 
 // One row of the tab: the title and key with model and effect badges, what it does and why the scope cannot switch it, its switch, and where its value comes from.
 type InfoProps = {
@@ -436,10 +440,10 @@ const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): 
       <RowInfo
         id={id}
         reasonId={`${id}-reason`}
-        title={titles.get(part.key)}
+        title={partTitle(titles, part.key)}
         settingKey={part.key}
         row={{ model: part.model, effects: [], source: part.source }}
-        description={text('ui.settings.part-description', { part: part.key.replace(/[^A-Za-z0-9]/g, '_') })}
+        description={text('ui.settings.part-description', { part: idPart(part.key) })}
         refusal={refusal}
       >
         <Switch
@@ -651,7 +655,7 @@ const holds = (query: string, { feature, key, parts }: FeatureRow, titles: Title
     key ?? '',
     titles.get(`features.${feature}`),
     titles.get(key ?? ''),
-    ...parts.flatMap((part) => [part.key, titles.get(part.key)]),
+    ...parts.flatMap((part) => [part.key, partTitle(titles, part.key)]),
   );
 
 /** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null, and `heldOf` what `scope` holds of a switch, null for nothing, undefined where the page cannot tell, which leaves out Undo. */

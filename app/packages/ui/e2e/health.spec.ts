@@ -303,7 +303,7 @@ test('health links what a doctor check names, and says what to do on a failed he
     .getByRole('row', { name: /^Leftover containers/ })
     .first();
   await expect(row).toContainText('Failed');
-  await expect(row).toContainText('3 against 0. Stop the containers.');
+  await expect(row).toContainText('Measured: 3. Limit: 0. Stop the containers.');
 });
 
 test('health shows the whole anonymous report before it saves the same text, and passes axe', async ({ page }) => {

@@ -164,6 +164,7 @@ export const MESSAGE_IDS = [
   'ui.bench.risk',
   'ui.bench.run-in',
   'ui.bench.run-name',
+  'ui.bench.run-unknown',
   'ui.bench.save',
   'ui.bench.save.about',
   'ui.bench.save.titles',
@@ -1202,6 +1203,7 @@ export const MESSAGE_IDS = [
   'ui.settings.not-number',
   'ui.settings.overridden',
   'ui.settings.part-description',
+  'ui.settings.part-title',
   'ui.settings.remove',
   'ui.settings.row',
   'ui.settings.row-add',
@@ -1674,6 +1676,7 @@ export interface MessagePlaceholders {
   'ui.bench.risk': 'risk';
   'ui.bench.run-in': 'repo' | 'run';
   'ui.bench.run-name': 'bench' | 'started';
+  'ui.bench.run-unknown': never;
   'ui.bench.save': never;
   'ui.bench.save.about': 'titles';
   'ui.bench.save.titles': never;
@@ -2712,6 +2715,7 @@ export interface MessagePlaceholders {
   'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.overridden': never;
   'ui.settings.part-description': 'part';
+  'ui.settings.part-title': 'part';
   'ui.settings.remove': never;
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
