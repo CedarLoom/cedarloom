@@ -1273,6 +1273,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.authors',
   'ui.tasks.back',
   'ui.tasks.clear',
+  'ui.tasks.cost',
   'ui.tasks.costs',
   'ui.tasks.counted',
   'ui.tasks.duration',
@@ -2785,6 +2786,7 @@ export interface MessagePlaceholders {
   'ui.tasks.authors': 'kind';
   'ui.tasks.back': never;
   'ui.tasks.clear': never;
+  'ui.tasks.cost': 'kind' | 'known';
   'ui.tasks.costs': 'phases';
   'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
@@ -2809,7 +2811,7 @@ export interface MessagePlaceholders {
   'ui.tasks.shown': 'all' | 'shown';
   'ui.tasks.slow': never;
   'ui.tasks.sort': 'sort';
-  'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
+  'ui.tasks.summary': 'cost' | 'rounds' | 'score' | 'toMerge' | 'tokens';
   'ui.tasks.tab': 'tab';
   'ui.tasks.tile': 'tile';
   'ui.tasks.trend': 'trend';
