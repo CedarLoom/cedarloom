@@ -2,7 +2,7 @@ import { isRunOf, type Phase, PHASES, phaseTime, roundsOf, statusOf, type TaskOp
 import { PageLink } from './page-link.tsx';
 import { useLinks } from './github-page.ts';
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useRef } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
@@ -41,6 +41,7 @@ import {
   tokensOf,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
+import { TaskEvents } from './task-events.tsx';
 import { LiveLog, openRunOf } from './live-log.tsx';
 import { TaskLive, TaskSpec } from './task-live.tsx';
 import { type OpenedRead, useRecentTasks } from './task-reads.ts';
@@ -303,6 +304,18 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
   );
 };
 
+// The history of the task, over the longest window History reads, which names no issue of an outside tracker.
+const HistoryLink = ({ task }: { task: Task }): ReactNode => {
+  const number = (task.tracker === null ? task.issue : null) ?? task.pr;
+  if (number === null) return null;
+  const search = { task: itemOf({ repo: task.repo, number }), since: '90d' } as const;
+  return (
+    <Anchor renderRoot={(props) => <Link to="/history" search={search} {...props} />}>
+      {text('ui.view', { view: 'history' })}
+    </Anchor>
+  );
+};
+
 // The issue's title over its reference, or the reference alone, and its GitHub page.
 const TaskTitle = ({
   task,
@@ -324,6 +337,7 @@ const TaskTitle = ({
       <Group gap="md">
         {title !== null && <Text c="dimmed">{ref}</Text>}
         {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+        <HistoryLink task={task} />
         {task.pr !== null && links.pr !== null && (
           <PullLink repo={task.repo} number={task.pr} url={links.pr}>
             {text('ui.pull.page')}
@@ -578,7 +592,10 @@ export const TaskDetail = ({
           ))}
         </Tabs.List>
         <Tabs.Panel value="timeline" pt="md">
-          <Lanes task={task} card={board?.card} now={now} />
+          <Stack gap="lg">
+            <Lanes task={task} card={board?.card} now={now} />
+            <TaskEvents task={task} client={client} />
+          </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="runs" pt="md">
           <TaskRuns task={task} read={read} client={client} />

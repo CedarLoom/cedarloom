@@ -3047,11 +3047,15 @@
           "app": ["App"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
+          "owner": ["Owner"],
           "other": [["actor"]]
         }
       ]
     ],
-    "ui.history.filter": [["filter", "select", { "since": ["Window"], "actor": ["Actor"], "other": ["Kind"] }]],
+    "ui.history.all-tasks": ["All tasks"],
+    "ui.history.filter": [
+      ["filter", "select", { "since": ["Window"], "actor": ["Actor"], "task": ["Task"], "other": ["Kind"] }]
+    ],
     "ui.history.kind": [
       [
         "kind",
@@ -3061,11 +3065,14 @@
           "action": ["Action"],
           "task": ["Task event"],
           "choice": ["Default taken"],
+          "refusal": ["Guard refusal"],
+          "decision": ["Run decision"],
           "other": [["kind"]]
         }
       ]
     ],
-    "ui.history.none": ["Nothing was recorded in this window that the actor, kind and filter keep."],
+    "ui.history.none": ["Nothing was recorded in this window that the actor, kind, task and filter keep."],
+    "ui.history.open-task": ["Open task ", ["task"]],
     "ui.history.outcome": [
       [
         "outcome",
@@ -5208,6 +5215,41 @@
     "ui.stop.ask": ["Stop this agent?"],
     "ui.stop.confirm": ["Stop it"],
     "ui.stop.lost": ["The step it is in on ", ["task"], " is lost and cannot be brought back. The other agents go on."],
+    "ui.task.events.filter": ["Events by kind"],
+    "ui.task.events.gone": ["Details before ", ["time"], " may be deleted."],
+    "ui.task.events.kept": ["Some details may be deleted from ", ["time"], "."],
+    "ui.task.events.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["All"],
+          "step": ["Step"],
+          "push": ["Push"],
+          "ci": ["CI result"],
+          "review": ["Review"],
+          "refusal": ["Guard refusal"],
+          "question": ["Question"],
+          "answer": ["Answer"],
+          "approval": ["Approval"],
+          "other": ["Merge"]
+        }
+      ]
+    ],
+    "ui.task.events.late": [
+      ["count", "plural", { "one": ["Show ", "#", " earlier line"], "other": ["Show ", "#", " earlier lines"] }]
+    ],
+    "ui.task.events.no-step": ["Outside a step"],
+    "ui.task.events.unread": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " run could not be read, so events may be missing."],
+          "other": ["#", " runs could not be read, so events may be missing."]
+        }
+      ]
+    ],
     "ui.task.live.after": ["After flow run ", ["run"]],
     "ui.task.live.assignees": ["Assigned to ", ["assignees"]],
     "ui.task.live.blockers": ["Blocked by"],

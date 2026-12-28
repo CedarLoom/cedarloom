@@ -3,6 +3,8 @@ import {
   endedInQueue,
   findTaskForRef,
   TaskEnds,
+  TaskEvents,
+  type TaskEventsQuery,
   type TaskList,
   type TaskNames,
   type TaskOpened,
@@ -77,12 +79,20 @@ export const taskTokens = async (exec: Exec, window: TaskWindow): Promise<Opened
   return { ok: true, value: { tasks } };
 };
 
+// The task of an owner/repo#n, as History names it: that of the repository's own issue, else of the pull request.
+const numbered = (tasks: TaskTimes, repo: string, number: number | null): TaskTimes[number] | null => {
+  const own = tasks.filter(({ tracker }) => tracker === null);
+  return (
+    findTaskForRef(own, { repo, issue: number, pr: null }) ?? findTaskForRef(tasks, { repo, issue: null, pr: number })
+  );
+};
+
 // The record a query names; a record can hold the pull request its task had none of when the query was made.
 const named = (tasks: TaskTimes, query: TaskQuery): TaskTimes[number] | null => {
   const { repo, start } = query;
   const issue = query.issue ?? null;
   const pr = query.pr ?? null;
-  if (start === undefined) return findTaskForRef(tasks, { repo, issue, pr });
+  if (start === undefined) return issue === pr ? numbered(tasks, repo, pr) : findTaskForRef(tasks, { repo, issue, pr });
   const started = tasks.filter((task) => task.issue === issue && task.start === start);
   return started.find((task) => task.pr === pr) ?? (pr === null ? (started[0] ?? null) : null);
 };
@@ -101,3 +111,7 @@ export const taskOpened = async (exec: Exec, query: TaskQuery): Promise<Opened<T
   const task = read.value.find((one) => one.issue === issue && one.pr === pr && one.start === start) ?? null;
   return { ok: true, value: { task, typical: typicalTimes(timed.value, repo) } };
 };
+
+/** What happened in the task of an issue or pull request, in time order, from `cedarloom task --events`. */
+export const taskEvents = (exec: Exec, { repo, number }: TaskEventsQuery): Promise<Opened<TaskEvents>> =>
+  whole(exec, 'cedarloom', ['task', `${repo}#${number}`, '--events', '--json'], TaskEvents);

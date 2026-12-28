@@ -3223,11 +3223,15 @@
           "app": ["App"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
+          "owner": ["Besitzer"],
           "other": [["actor"]]
         }
       ]
     ],
-    "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
+    "ui.history.all-tasks": ["Alle Aufgaben"],
+    "ui.history.filter": [
+      ["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "task": ["Aufgabe"], "other": ["Art"] }]
+    ],
     "ui.history.kind": [
       [
         "kind",
@@ -3237,11 +3241,14 @@
           "action": ["Aktion"],
           "task": ["Task-Ereignis"],
           "choice": ["Übernommener Standard"],
+          "refusal": ["Guard-Ablehnung"],
+          "decision": ["Entscheidung im Lauf"],
           "other": [["kind"]]
         }
       ]
     ],
-    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."],
+    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
+    "ui.history.open-task": ["Aufgabe ", ["task"], " öffnen"],
     "ui.history.outcome": [
       [
         "outcome",
@@ -5530,6 +5537,41 @@
       "Sein laufender Schritt an ",
       ["task"],
       " geht verloren und lässt sich nicht zurückholen. Die anderen Agenten arbeiten weiter."
+    ],
+    "ui.task.events.filter": ["Ereignisse nach Art"],
+    "ui.task.events.gone": ["Details vor ", ["time"], " können gelöscht sein."],
+    "ui.task.events.kept": ["Ab ", ["time"], " können einige Details gelöscht werden."],
+    "ui.task.events.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "all": ["Alle"],
+          "step": ["Schritt"],
+          "push": ["Push"],
+          "ci": ["CI-Ergebnis"],
+          "review": ["Review"],
+          "refusal": ["Guard-Ablehnung"],
+          "question": ["Frage"],
+          "answer": ["Antwort"],
+          "approval": ["Freigabe"],
+          "other": ["Merge"]
+        }
+      ]
+    ],
+    "ui.task.events.late": [
+      ["count", "plural", { "one": ["#", " frühere Zeile anzeigen"], "other": ["#", " frühere Zeilen anzeigen"] }]
+    ],
+    "ui.task.events.no-step": ["Außerhalb eines Schritts"],
+    "ui.task.events.unread": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Lauf war nicht lesbar, Ereignisse können fehlen."],
+          "other": ["#", " Läufe waren nicht lesbar, Ereignisse können fehlen."]
+        }
+      ]
     ],
     "ui.task.live.after": ["Nach Flow-Lauf ", ["run"]],
     "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],

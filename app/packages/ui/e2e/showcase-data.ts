@@ -5,6 +5,7 @@ import { agentsRead } from './view-fixtures.ts';
 import {
   AgentSetup,
   AttentionMarks,
+  TaskEvents,
   AttentionThresholds,
   ChoicesMade,
   ChoicesReplayed,
@@ -153,6 +154,30 @@ export const ANSWERS: Record<string, unknown> = {
     mishaps: [],
   }),
   'GET /api/task-runs': taskRuns,
+  'GET /api/task-events': TaskEvents.parse({
+    goneBefore: null,
+    goneFrom: '2027-03-08T10:40:00.000Z',
+    unread: 0,
+    events: [
+      ['2026-12-08T08:00', 'step', 'build', 'claude opus', 'ok', 2.1],
+      ['2026-12-08T08:20', 'refusal', 'build', 'claude', 'gh-merge: gh pr merge'],
+      ['2026-12-08T08:55', 'push', null, 'watcher', '4f2a9c1'],
+      ['2026-12-08T09:05', 'ci', null, 'CI', 'red'],
+      ['2026-12-08T09:10', 'step', 'review', 'codex gpt-6', 'ok', 0.6],
+      ['2026-12-08T09:30', 'review', 'review', 'codex', 'pass'],
+      ['2026-12-08T09:35', 'question', 'review', 'watcher', 'Keep the old status code for retired stations?'],
+      ['2026-12-08T10:05', 'answer', null, 'owner', 'No, answer 404'],
+      ['2026-12-08T10:20', 'approval', null, 'owner', 'approved'],
+      ['2026-12-08T10:40', 'merge', null, null, ''],
+    ].map(([at, kind, step, by, detail, cost_usd]) => ({
+      at: `${String(at)}:00.000Z`,
+      kind,
+      step,
+      by,
+      detail,
+      cost_usd,
+    })),
+  }),
   // A text answer goes out as text/plain, as the server sends a text artifact.
   'GET /api/artifact': ARTIFACT,
   // The ended runs of the last 7 days that the Tasks view groups by template.
@@ -608,6 +633,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(12),
         kind: 'action',
+        task: null,
         actor: 'app',
         agent: null,
         session: null,
@@ -621,6 +647,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(95),
         kind: 'task',
+        task: `${TIDE}#101`,
         actor: 'watcher',
         agent: null,
         session: null,
@@ -634,6 +661,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(130),
         kind: 'action',
+        task: `${APP}#91`,
         actor: 'cli',
         agent: null,
         session: null,
@@ -647,6 +675,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(210),
         kind: 'choice',
+        task: `${APP}#89`,
         actor: 'watcher',
         agent: null,
         session: null,

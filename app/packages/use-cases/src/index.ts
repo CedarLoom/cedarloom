@@ -78,7 +78,7 @@ export {
   watcherRuns,
   WatchedClones,
 } from './watcher-control.ts';
-export { taskList, taskNames, taskOpened, taskTokens } from './tasks.ts';
+export { taskList, taskNames, taskOpened, taskTokens, taskEvents } from './tasks.ts';
 export { costGroups, flow, mergeCosts, report } from './reports.ts';
 export {
   extensionAction,

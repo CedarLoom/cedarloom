@@ -40,9 +40,10 @@ export async function documentOf(script: string, args: string[]): Promise<unknow
   if (status !== 0) throw new Ended(status, error, message);
   return JSON.parse(text);
 }
-// What script prints, which can be megabytes; one that fails throws its stderr, else that it failed.
+// What script prints, which can be megabytes, its warnings on stderr; one that fails throws its stderr, else that it failed.
 export function outputOf(script: string, args: string[], failed: string): string {
   const out = run(process.execPath, [script, ...args], { maxBuffer: 2 ** 30 });
   if (out.status !== 0) throw new Error(out.stderr || failed);
+  if (out.stderr) console.error(out.stderr);
   return out.stdout;
 }
