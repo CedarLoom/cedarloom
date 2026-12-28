@@ -2,7 +2,7 @@
 import { effectiveClaimKeys, releaseClaim } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { keysOf } from '../caps.mts';
-import { isTaken, edited, type Job, JOBS, logAt, message, missingJob, readJobs, writeJson } from '../common.mts';
+import { isTaken, edited, type Job, JOBS, message, missingJob, readJobs, writeJson } from '../common.mts';
 import { ENTRY } from '../queue.mts';
 import { takeClaims } from '../records/takes.mts';
 import { stopFlowRun } from '../runs/end.mts';
@@ -36,8 +36,6 @@ export function cancelCommand(target: string, only?: string) {
       for (const j of jobs) if (j.flow?.run === flow.runId && !j.handled) j.stopped = j.cancelled = true;
       writeJson(JOBS, jobs);
     });
-    // The command's stdout is its JSON answer.
-    logAt('info', (line) => console.error(line));
     stopFlowRun(flow.runId, flowHooks);
     return { task: key, run: flow.runId, stopped: true };
   }
