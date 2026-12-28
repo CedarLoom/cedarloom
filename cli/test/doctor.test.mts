@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -415,4 +415,27 @@ const s = require('node:http').createServer((req, res) => {
   assert.doesNotMatch(checks[0]!.text, /read:user/);
   // Only the reserved name, which no repository has, is ever written to.
   assert.deepEqual([...new Set(readFileSync(asked, 'utf8').split('\n').filter(Boolean))].sort(), ['POST /repos/-/-/branches', 'POST /repos/-/-/issues']);
+});
+
+test('cli: doctor names a missing engine, a stopped one and a readable secret file, reads and runs no secret, and passes a working sandbox', () => {
+  const { home, file, cli } = setup('{}');
+  const bin = join(home, 'bin'), secret = join(home, 'token'), asked = join(home, 'asked'), ran = join(home, 'ran');
+  mkdirSync(bin);
+  writeFileSync(secret, 'sk-not-shown', { mode: 0o644 });
+  writeFileSync(file, JSON.stringify({ agents: ['claude', 'opencode'], sandbox: 'docker', workers: { claudeToken: { file: secret }, signingKey: { command: [join(bin, 'secret')] } } }));
+  writeFileSync(join(bin, 'secret'), `#!/bin/sh\n: > '${ran}'\n`, { mode: 0o755 });
+  const sandboxed = () => (JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks as { id: string; status: string; text: string }[]).filter((c) => c.id.startsWith('sandbox:'));
+  const statuses = () => sandboxed().map((c) => `${c.id} ${c.status}`);
+  const rest = ['sandbox:agents warn', 'sandbox:secret:workers.claudeToken fail'];
+  assert.deepEqual(statuses(), ['sandbox:program fail', ...rest]);
+  for (const tool of ['devcontainer', 'tar']) writeFileSync(join(bin, tool), '#!/bin/sh\n', { mode: 0o755 });
+  const engine = (code: number) => writeFileSync(join(bin, 'docker'), `#!/bin/sh\necho "$*" >> '${asked}'\nexit ${code}\n`, { mode: 0o755 });
+  engine(1);
+  assert.deepEqual(statuses(), ['sandbox:program fail', ...rest]);
+  assert.doesNotMatch(JSON.stringify(sandboxed()), /sk-not-shown/);
+  engine(0);
+  chmodSync(secret, 0o600);
+  assert.deepEqual(statuses(), ['sandbox:program pass', 'sandbox:agents warn']);
+  assert.deepEqual([...new Set(readFileSync(asked, 'utf8').trim().split('\n'))], ['info']);
+  assert.equal(existsSync(ran), false);
 });
