@@ -1,4 +1,5 @@
 import './live-log.css';
+import { isRunOf } from '@cedarloom/core';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { eventStream } from './event-stream.ts';
 import { text } from './message.ts';
@@ -19,6 +20,7 @@ interface LiveLogChunk {
   step: string;
   text: string;
   next: number;
+  streams: boolean;
 }
 
 // Maximum lines kept in the browser so a long step does not grow unboundedly.
@@ -51,7 +53,7 @@ const asLogChunk = (value: unknown): LiveLogChunk | null => {
   const chunkText = 'text' in value ? value.text : undefined;
   const next = 'next' in value ? value.next : undefined;
   return typeof step === 'string' && typeof chunkText === 'string' && typeof next === 'number'
-    ? { step, text: chunkText, next }
+    ? { step, text: chunkText, next, streams: !('streams' in value) || value.streams !== false }
     : null;
 };
 
@@ -113,13 +115,7 @@ const followLiveLog = (
 /** The open run of `task` whose agent is currently running a step, or null when none runs. */
 export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun & { step: string }) | null => {
   if (task.end !== null) return null;
-  const found = runs.find(
-    ({ repo, tracker, issue, pr, step, endedAt }) =>
-      (endedAt ?? null) === null &&
-      step !== null &&
-      repo?.toLowerCase() === task.repo.toLowerCase() &&
-      ((task.issue !== null && tracker === null && issue === task.issue) || (task.pr !== null && pr === task.pr)),
-  );
+  const found = runs.find((run) => (run.endedAt ?? null) === null && run.step !== null && isRunOf(task, run));
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 
@@ -147,7 +143,8 @@ const Line = ({ line }: { line: CountedLine }): ReactNode => (
 type ReadState = 'reading' | 'done' | 'failed';
 
 // What the list says for lines it does not have: a failed read shows beside those it has.
-const noteOf = (read: ReadState, ended: boolean, empty: boolean): string | null => {
+const noteOf = (read: ReadState, ended: boolean, empty: boolean, streams: boolean): string | null => {
+  if (!streams) return text('ui.runs.live-log-none');
   if (read === 'failed') return text('ui.runs.output-failed');
   if (!empty) return null;
   if (!ended) return text('ui.runs.live-log-waiting');
@@ -163,16 +160,18 @@ const LiveLogList = ({
   lines,
   ended = false,
   read = 'reading',
+  streams,
 }: {
   step: string;
   lines: readonly LogLine[];
   ended?: boolean;
   read?: ReadState;
+  streams: boolean;
 }): ReactNode => {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [following, setFollowing] = useState(true);
   const lastId = lines.at(-1)?.id;
-  const note = noteOf(read, ended, lines.length === 0);
+  const note = noteOf(read, ended, lines.length === 0, streams);
 
   // Before the browser paints: the scroll event of the last lines would else find new ones below and stop following.
   useLayoutEffect(() => {
@@ -220,15 +219,16 @@ export const LiveLog = ({
   step: string;
   ended?: boolean;
 }): ReactNode => {
-  const [state, setState] = useState<{ step: string; lines: LogLine[]; nextId: number }>({
+  const [state, setState] = useState<{ step: string; lines: LogLine[]; nextId: number; streams: boolean }>({
     step,
     lines: [],
     nextId: 0,
+    streams: true,
   });
   const [read, setRead] = useState<ReadState>('reading');
 
   useEffect(() => {
-    setState({ step, lines: [], nextId: 0 });
+    setState({ step, lines: [], nextId: 0, streams: true });
     setRead('reading');
     const url = `/api/live/runs/${encodeURIComponent(runId)}/log`;
     return followLiveLog(eventStream(url), {
@@ -236,7 +236,7 @@ export const LiveLog = ({
         setState((prev) => {
           const base = prev.step === chunk.step ? prev.lines : [];
           const next = appendLines(base, chunk.text, prev.nextId);
-          return { step: chunk.step, lines: next.lines, nextId: next.nextId };
+          return { step: chunk.step, lines: next.lines, nextId: next.nextId, streams: chunk.streams };
         }),
       onEnd: () => setRead('done'),
       onReconnect: () => {
@@ -248,5 +248,14 @@ export const LiveLog = ({
   }, [runId]);
 
   const activeStep = state.lines.length > 0 ? state.step : step;
-  return <LiveLogList key={activeStep} step={activeStep} lines={state.lines} ended={ended} read={read} />;
+  return (
+    <LiveLogList
+      key={activeStep}
+      step={activeStep}
+      lines={state.lines}
+      ended={ended}
+      read={read}
+      streams={state.streams}
+    />
+  );
 };

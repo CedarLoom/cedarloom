@@ -6,7 +6,7 @@ The [defaults the watcher took](../monitor.md#choices) in place of asking you, w
 
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the defaults taken since then.
 - `--json` prints them as a JSON array.
-- It reads the watcher's `choices.jsonl` and nothing else.
+- It reads the watcher's `choices.jsonl` and nothing else. The daily cleanup deletes the lines older than `watch.logDays`.
 
 ## `cedarloom choices --as <level> [--repo <owner/repo>] [--since <time>] [--json]`
 

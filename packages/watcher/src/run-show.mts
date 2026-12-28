@@ -153,6 +153,12 @@ function summary(s: RunState): string[] {
 const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString());
 const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 
+// The steps an open run runs now, by name: the branches' of a parallel step in its place, and a fanOut step once.
+const runningSteps = (s: RunState): string[] => {
+  const running = s.status === 'open' ? s.steps.filter((t) => t.status === 'running') : [];
+  const inside = running.filter((t) => t.kind !== 'parallel');
+  return [...new Set((inside.length ? inside : running).map((t) => t.step))];
+};
 // A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
 // (the newest running one of an open run, else null), status, outcome, start and end, trigger, the run it follows and the flow chain it
 // is a link of with the flows still to run after it, agent, head commit, what it waits for (waitingOf), steps, claim, verdicts and gates, with
@@ -199,7 +205,10 @@ function list(sinceText: string | undefined, json: boolean, out: (line: string) 
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
     if (!shown.length) out(`no open run${sinceText === undefined ? '' : ', and none that ended since then'}`);
-    for (const [i, r] of shown.entries()) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...picked[i]!, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+    for (const r of picked) {
+      const steps = runningSteps(r);
+      out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), steps.length ? `step${steps.length > 1 ? 's' : ''} ${steps.join(', ')}` : null].filter((x) => x).join(', ')}`));
+    }
     for (const u of unreadable) console.error(escaped(`${u.runId}: unreadable: ${u.error}`));
   }
   return 0;

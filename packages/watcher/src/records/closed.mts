@@ -1,8 +1,10 @@
-// The records of a merged or closed pull request: its task event, its issue, its reverts and the fixes after it.
+// The records of a pull request: its task event while it is open and once it merged or closed, its issue, its reverts and the fixes after it.
 import { join } from 'node:path';
+import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { CiRun, ComparedFile } from '@cedarloom/contracts/tracker';
 import type { RunState } from '@cedarloom/flow/journal';
+import { budget } from '@cedarloom/providers/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { BotThread, Event } from '@cedarloom/shared/task-record';
@@ -11,7 +13,8 @@ import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, issuesElsewhere, stackParent } from '../runs/facts.mts';
 import { ended, endWaits, provider } from '../starts.mts';
-import { botThreads, closing, FIX_DAYS, fixesAfter, fixTitle, read as readTasks, REVERT_DAYS, reverts, titleOf } from '../tasks.mts';
+import { refusal } from '../starts/lost-runner.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fixTitle, read as readTasks, REVERT_DAYS, reverts, stillOpen, titleOf } from '../tasks.mts';
 import { flowRunsOf, runsOf } from './flow-runs.mts';
 import type { Pr } from './pull-request.mts';
 import { closedTakes, releaseClosed } from './takes.mts';
@@ -76,18 +79,21 @@ export function pollAfterMerge(repo: string, clone: () => string, base: string) 
     log(`${repo}#${e.pr}: fixed within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
 }
-// The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
-// its label events.
-function closeTask(repo: string, n: number, issue: number | null): Event {
-  const pr = repositoryOf(repo).pullRequest(repo, n);
+// What an event of pull request n of repo takes from GitHub (tasks.mts closing, stillOpen): the Actions runs of its commits on its branch,
+// its texts and its label events. unread: told why the runs could not be read; it throws, or the event has no CI rounds.
+function readsOf(repo: string, n: number, pr: { headRefName: string; createdAt: string }, unread: (e: unknown) => void) {
   const oids = new Set(repositoryOf(repo).pullRequestCommits(repo, n));
-  // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
   let runs: CiRun[] = [];
   if (BRANCH.test(pr.headRefName)) {
-    try { runs = repositoryOf(repo).branchRuns(repo, pr.headRefName).filter((r) => oids.has(r.headSha)); } catch (e) {
-      log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
-    }
+    try { runs = repositoryOf(repo).branchRuns(repo, pr.headRefName).filter((r) => oids.has(r.headSha)); } catch (e) { unread(e); }
   }
+  return { opened: pr.createdAt, runs, texts: texts(repo, n), labels: labelEvents(repo, n), needsHuman: labelsOf(repo).needsHuman };
+}
+// The closed event of pull request n of repo (tasks.mts closing).
+function closeTask(repo: string, n: number, issue: number | null): Event {
+  const pr = repositoryOf(repo).pullRequest(repo, n);
+  // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
+  const reads = readsOf(repo, n, pr, (e) => log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn'));
   // A merged one's review bot threads, each commit compared once (comparedSince). Unread (logged), the event has none.
   let bots: BotThread[] | undefined;
   if (pr.mergedAt) {
@@ -97,8 +103,11 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
       bots = botThreads(repositoryOf(repo).reviewComments(repo, n, true), pr.headRefOid, files);
     } catch (e) { log(`${repo}#${n}: review bot threads not read: ${message(e)}`, 'warn'); }
   }
-  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit : null, opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt ?? '', runs, texts: texts(repo, n), labels: labelEvents(repo, n), needsHuman: labelsOf(repo).needsHuman, ...(bots ? { bots } : {}) });
+  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit : null, at: pr.mergedAt ?? pr.closedAt ?? '', ...reads, ...(bots ? { bots } : {}) });
 }
+// The repository's own issue of pull request n, as its flow runs name it. An outside tracker's issue is no issue of the repository: its task
+// is the pull request's alone.
+const issueOf = (repo: string, n: number, headRefName: string, poll: Poll) => flowRunsOf(poll, repo, { number: n, headRefName }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null;
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten.
 // The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
@@ -122,8 +131,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
-        // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        const closed = closeTask(repo, job.pr, flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null);
+        const closed = closeTask(repo, job.pr, issueOf(repo, job.pr, job.branch, poll));
         // jobs.json holds closed only after the cleanup below: a watcher that ended before that has written this event already.
         if (!readTasks(TASKS).some((e) => e.event === 'closed' && sameRepo(e.repo, repo) && e.pr === job.pr && e.at === closed.at)) task(closed);
         for (const j of same) j.closed = true;
@@ -199,3 +207,34 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
 const closedSeen = new Set<string>();
 // The flow runs whose outside tracker's issue the watcher settled after their pull request merged or closed.
 const OUTSIDE_CLOSED = join(DIR, 'outside-closed.json');
+// What each open pull request, `owner/repo#n` in lower case, showed as this process last read it for its open event.
+const openSeen = new Map<string, string>();
+// The open events (tasks.mts stillOpen) of prs, repo's open pull requests: one for each of a task of tasks.jsonl whose CI rounds, reviews,
+// questions or labels changed since its last one. GitHub is asked only once the listed pull request changed or its checks all ended.
+export function recordOpen(repo: string, prs: Pr[], poll: Poll) {
+  const home = `${repo}#`.toLowerCase();
+  const open = new Set(prs.map((pr) => `${home}${pr.number}`));
+  for (const at of openSeen.keys()) if (at.startsWith(home) && !open.has(at)) openSeen.delete(at);
+  const pending = (pr: Pr) => checkStates(pr.checks).some((c) => c.state === 'pending');
+  const state = (pr: Pr) => JSON.stringify([pr.headRefOid, pr.updatedAt, pr.checks.length, pending(pr)]);
+  const due = prs.filter((pr) => openSeen.get(`${home}${pr.number}`) !== state(pr));
+  if (!due.length) return;
+  const events = readTasks(TASKS).filter((e) => sameRepo(e.repo, repo));
+  for (const pr of due) {
+    if (budget.paused()) return;
+    poll.beat?.();
+    const n = pr.number;
+    try {
+      const issue = issueOf(repo, n, pr.headRefName, poll);
+      // One that no task names yet is read once a claim or a worker's end does.
+      if (!events.some((e) => e.pr === n || (issue !== null && e.issue === issue))) continue;
+      // Runs the host refuses to show leave the task without CI rounds; after another failure the next poll reads them.
+      const reads = readsOf(repo, n, pr, (e) => { if (!refusal(e)) throw e; });
+      const event = stillOpen({ repo, issue, pr: n, at: new Date().toISOString(), ...reads });
+      const last = events.findLast((e) => e.event === 'open' && e.pr === n);
+      if (JSON.stringify({ ...last, at: '' }) !== JSON.stringify({ ...event, at: '' })) task(event);
+      // A run can end a moment after its last check: its round is read by the next poll.
+      if (pending(pr) || reads.runs.every((r) => r.headSha !== pr.headRefOid || r.status === 'completed')) openSeen.set(`${home}${n}`, state(pr));
+    } catch (e) { note(poll, `${repo}#${n} CI and review times`, `not read, its task shows the earlier ones: ${message(e)}`, 'warn'); }
+  }
+}

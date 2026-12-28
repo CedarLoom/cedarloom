@@ -6,8 +6,9 @@ import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/orig
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
-import { asOneComment, type Editor, mayBeNamed, noRules, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import type { AlertKind } from '@cedarloom/contracts/alerts';
+import type { Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
+import { asOneComment, type Editor, mayBeNamed, noRules, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { gitlabRuleChanges } from './rule-changes.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
@@ -30,7 +31,7 @@ type MergeRequest = {
 type Commit = { id: string; message: string; committed_date: string | null; author_email: string | null; parent_ids: string[]; status?: string | null };
 type Pipeline = { id: number; status: string; source: string; ref: string; sha: string; name?: string | null; web_url: string; created_at: string; updated_at: string };
 type Job = { id: number; name: string; status: string; allow_failure: boolean; failure_reason?: string; started_at: string | null; finished_at: string | null; web_url: string };
-type Status = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; target_url: string | null };
+type Status = { id: number; name: string; status: string; allow_failure: boolean; started_at: string | null; finished_at: string | null; target_url: string | null; description?: string | null };
 type Diff = { old_path: string; new_path: string; diff: string; new_file: boolean; renamed_file: boolean; deleted_file: boolean; collapsed?: boolean | null; too_large?: boolean | null };
 type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; updated_at?: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
 type Discussion = { id: string; notes: Note[] };
@@ -244,6 +245,16 @@ export const gitlab = (run: Run): RepositoryProvider => {
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.
   const rulesOf = (b: ReturnType<typeof protectedBranches>[number]) => [...(b.push_access_levels.every((l) => l.access_level === 0) ? ['pull_request'] : []), ...(b.allow_force_push ? [] : ['non_fast_forward']), 'deletion'];
 
+  // The statuses other tools set on a commit. A job is a commit status too, of an older pipeline as well: its target is the job's or build's page.
+  const outsideStatuses = (repo: string, sha: string): Status[] => {
+    const ownJobs = `${base()}/${repo}/-/jobs/`.toLowerCase();
+    const ownBuilds = `${base()}/${repo}/builds/`.toLowerCase();
+    return all<Status>(`${commitAt(repo, sha)}/statuses`).filter((s) => {
+      const target = (s.target_url ?? '').toLowerCase();
+      return !target.startsWith(ownJobs) && !target.startsWith(ownBuilds);
+    });
+  };
+  const statusCheck = (s: Status) => checkOf(s, null, null, s.target_url ?? '');
   // The checks of a commit: the jobs of its newest pipeline per source and ref, and the statuses other tools set on it.
   const commitChecks = (repo: string, sha: string): Check[] => {
     const newest = new Map<string, Pipeline>();
@@ -251,15 +262,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       const key = `${p.source} ${p.ref}`;
       if ((newest.get(key)?.id ?? 0) < p.id) newest.set(key, p);
     }
-    const checks = [...newest.values()].flatMap((p) => all<Job>(`${at(repo)}/pipelines/${p.id}/jobs?include_retried=false`).map((j) => checkOf(j, workflowOf(p), p.id, j.web_url)));
-    // A job is a commit status too, of an older pipeline as well: its target is the job's or build's page.
-    const ownJobs = `${base()}/${repo}/-/jobs/`.toLowerCase();
-    const ownBuilds = `${base()}/${repo}/builds/`.toLowerCase();
-    for (const s of all<Status>(`${commitAt(repo, sha)}/statuses`)) {
-      const target = (s.target_url ?? '').toLowerCase();
-      if (!target.startsWith(ownJobs) && !target.startsWith(ownBuilds)) checks.push(checkOf(s, null, null, s.target_url ?? ''));
-    }
-    return checks;
+    return [...[...newest.values()].flatMap((p) => all<Job>(`${at(repo)}/pipelines/${p.id}/jobs?include_retried=false`).map((j) => checkOf(j, workflowOf(p), p.id, j.web_url))), ...outsideStatuses(repo, sha).map(statusCheck)];
   };
   const opened = (repo: string, limit?: number) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=created_at&sort=desc&with_merge_status_recheck=true`, limit);
   // Has GitLab delete mr's source branch as it merges, by a merge or a train: only then does it retarget the merge requests on that branch
@@ -660,6 +663,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return { count: mrs.length, prs: list > 0 ? mrs.slice(0, list).map((mr) => openOf(mr, mr.sha ? commitChecks(repo, mr.sha) : [])) : null, head: tip && { oid: tip.id, state: stateOf(tip.status) } };
     })),
     commitChecks,
+    checkDetails: (repo, sha) => outsideStatuses(repo, sha).map((s) => statusDetail(statusCheck(s), s.description)),
     recentPullRequestChecks: (repo) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc`, 20).filter((mr) => mr.sha && ['opened', 'merged'].includes(mr.state)).flatMap((mr) => commitChecks(repo, mr.sha!)),
     headFiles: (repo, numbers) => numbers.flatMap((number) => unless([404], [], () => [{ number, head: mergeRequest(repo, number).sha ?? '', files: diffs(repo, number, 100).map((d) => d.new_path) }])),
     pullRequestDigest: (repo, numbers) => JSON.stringify(numbers.map((n) => unless([404], null, () => {

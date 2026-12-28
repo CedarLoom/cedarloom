@@ -2099,7 +2099,16 @@
     ],
     "ui.details.score.time": [["hours"], " gesamt; gewertete Phasen: ", ["phases"]],
     "ui.details.score.time-clean": [["hours"], " gesamt; innerhalb der freien Stunde"],
-    "ui.details.score.tokens": [["total"], " Tokens (Bau ", ["build"], ", Nacharbeit ", ["fix"], ")"],
+    "ui.details.score.tokens": [
+      ["total"],
+      " Tokens (Bau ",
+      ["build"],
+      ", Review ",
+      ["review"],
+      ", Nacharbeit ",
+      ["fix"],
+      ")"
+    ],
     "ui.details.score.tokens-total": [["total"], " Tokens"],
     "ui.details.score.waits": [
       "Ausgenommene Wartezeiten: Warteschlange ",
@@ -5049,6 +5058,7 @@
     "ui.runs.last-output-title": ["Letzte Ausgabe: ", ["step"]],
     "ui.runs.live-log-count": ["× ", ["count"]],
     "ui.runs.live-log-label": ["Live-Ausgabe des Schritts ", ["step"]],
+    "ui.runs.live-log-none": ["Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."],
     "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
     "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],

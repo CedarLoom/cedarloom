@@ -1149,6 +1149,7 @@ export const MESSAGE_IDS = [
   'ui.runs.last-output-title',
   'ui.runs.live-log-count',
   'ui.runs.live-log-label',
+  'ui.runs.live-log-none',
   'ui.runs.live-log-stopped',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
@@ -1886,7 +1887,7 @@ export interface MessagePlaceholders {
   'ui.details.score.status': 'status';
   'ui.details.score.time': 'hours' | 'phases';
   'ui.details.score.time-clean': 'hours';
-  'ui.details.score.tokens': 'build' | 'fix' | 'total';
+  'ui.details.score.tokens': 'build' | 'fix' | 'review' | 'total';
   'ui.details.score.tokens-total': 'total';
   'ui.details.score.waits': 'ci' | 'limit' | 'owner' | 'queue';
   'ui.details.tool.back': never;
@@ -2667,6 +2668,7 @@ export interface MessagePlaceholders {
   'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-count': 'count';
   'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-none': never;
   'ui.runs.live-log-stopped': never;
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;

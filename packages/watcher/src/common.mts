@@ -252,8 +252,8 @@ export const ownRepository = () => hosted(userNames()).repository;
 const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
   ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repositoryOf(repo).commitDate(repo, sha));
-// Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
-// (packages/shared/src/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
+// Runs fn, a read, change and write of a state file another process writes too (queue.json, caps.json, the .jsonl records), holding that
+// file's lock (packages/shared/src/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
 export const writeJson = (file: string, value: unknown) => writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e instanceof SyntaxError ? new Error(`${file}: ${e.message}; repair it or move it away`) : e; } };
@@ -350,8 +350,8 @@ type Takes = Record<string, { at: string; runId: string; generation: number }>;
 // runs: every readable take run, released ones too, whose claim generations fence the poll's actions (takeMoved).
 export type TakesSnapshot = { claims: Takes; runs: RunState[]; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts), choices.jsonl (choices.mts) and actions.jsonl (history.mts), each after a line break: a write a crash cut off stays a
-// line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
-export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);
+// line of its own, which rows() skips. Under the file's lock, as the daily cleanup rewrites it (cleanup.mts retain). A failed write of a row the poll goes on without loses that row, not the poll.
+export const append = (file: string, row: object) => edited(file, () => appendFileSync(file, `\n${JSON.stringify(row)}`));
 export const task = (event: Event) => append(TASKS, event);
 export function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`, 'error'); }

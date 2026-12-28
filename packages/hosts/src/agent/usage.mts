@@ -92,6 +92,13 @@ export function lastJson(output: string, keep: (v: Record<string, unknown>) => b
   return output.split('\n').map(object).filter((o) => o !== null).at(-1) ?? object(output) ?? undefined;
 }
 export const text = (v: unknown) => (typeof v === 'string' ? v : '');
+// What a tool call works on, by the names the agents give it, the most telling first.
+const TARGETS = ['command', 'CommandLine', 'pattern', 'query', 'url', 'file_path', 'filePath', 'path', 'Path', 'description'];
+// A tool call as a reader sees it: its name and what it works on, else its whole input as JSON, whose names tell redact a secret.
+export function toolCall(name: unknown, input: unknown): string {
+  const target = isObject(input) ? TARGETS.map((key) => text(input[key])).find(Boolean) ?? (Object.keys(input).length ? JSON.stringify(input) : '') : text(input);
+  return target ? `${text(name)}: ${target}` : text(name);
+}
 // Short terminal UI chrome before a CLI's own error line (indent, box borders, bullets, status symbols, "Error:").
 export const TEXT_PREFIX = '(?:^|\\n)[ \\t\\u2502\\u2503|\\u2022\\u25cf\\u23fa\\u25a0\\u25aa\\u25b8\\u25b9\\u276f\\u203a>!\\u2717\\u2715\\u2716\\u26a0\\u2500-]{0,8}(?:Error:\\s*)?';
 // No usage-limit window resets more than two weeks out; a parsed timestamp past this falls back to host readings or the default pause.

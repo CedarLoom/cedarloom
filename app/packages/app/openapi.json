@@ -3191,6 +3191,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -3466,6 +3467,7 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
                 "title",
@@ -3589,6 +3591,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -4027,6 +4030,7 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
                   "title",
@@ -15347,6 +15351,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -15634,6 +15639,7 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
                 "title",
@@ -15764,6 +15770,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -16221,6 +16228,7 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
                   "title",
@@ -27097,6 +27105,7 @@
             "name": "repo",
             "required": true
           },
+          { "schema": { "type": "string", "minLength": 1 }, "in": "query", "name": "tracker", "required": false },
           {
             "schema": { "type": "string", "pattern": "^[1-9][0-9]{0,9}$" },
             "in": "query",
@@ -28560,7 +28569,7 @@
                   },
                   "required": ["event", "data"],
                   "additionalProperties": false,
-                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\"}` as new redacted lines arrive from `cedarloom run log --json`, and `end` with `{\"outcome\"}` when the run ends."
+                  "description": "Server-sent events: `log` with `{\"step\",\"text\",\"next\",\"streams\"}` as new redacted lines arrive from `cedarloom run log --json`, or once with `streams` false for a step whose worker keeps no output, and `end` with `{\"outcome\"}` when the run ends."
                 }
               }
             }

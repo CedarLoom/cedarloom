@@ -23,7 +23,7 @@ import { guardProblem } from './guard-probe.mts';
 import type { Account, AgentUsage, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
 import { startShortAnswers } from '../short-answers.mts';
-import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, unknown } from './usage.mts';
+import { blank, boundedReset, call, converse, env, firstSession, isObject, json, lastJson, MONTHS, LIST_MS, percent, reading, seconds, SESSION_ID, text, TEXT_PREFIX, nextClock, toolCall, unknown } from './usage.mts';
 
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
@@ -337,6 +337,26 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
   return { resetsAt: boundedReset(nextClock(from, Number(m[4]), Number(m[5]), m[6] as string), at) };
 }
 
+// A command, an MCP call or a subagent call as it starts; a message, a search, whose query comes at its end, and changed files as they
+// end; and an error, the one a turn failed with too.
+function said(event: Record<string, unknown>): string[] {
+  if (event['type'] === 'error') return [text(event['message'])];
+  if (event['type'] === 'turn.failed') return [isObject(event['error']) ? text(event['error']['message']) : ''];
+  const item = event['item'];
+  if (!isObject(item)) return [];
+  if (event['type'] === 'item.started') {
+    if (item['type'] === 'command_execution') return [toolCall('command', item['command'])];
+    if (item['type'] === 'mcp_tool_call') return [toolCall(`${text(item['server'])}.${text(item['tool'])}`, item['arguments'])];
+    if (item['type'] === 'collab_tool_call') return [toolCall(item['tool'], item['prompt'])];
+  }
+  if (event['type'] !== 'item.completed') return [];
+  if (item['type'] === 'agent_message') return [text(item['text'])];
+  if (item['type'] === 'error') return [text(item['message'])];
+  if (item['type'] === 'web_search') return [toolCall('web_search', item['query'])];
+  if (item['type'] === 'file_change' && Array.isArray(item['changes'])) return [toolCall('file_change', item['changes'].filter(isObject).map((c) => text(c['path'])).join(', '))];
+  return [];
+}
+
 export const codex = {
   program: host.program,
   token: host.token,
@@ -348,7 +368,6 @@ export const codex = {
     return typeof m?.['text'] === 'string' ? m['text'] : null;
   },
   flags,
-  streams: true,
   args: (w, how, text) => [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), prompt(text)],
   prompt,
   // The last of its error, turn.failed and turn.completed events; only this error record counts, never the model's own text.
@@ -357,6 +376,7 @@ export const codex = {
     const said = e?.['type'] === 'error' ? text(e['message']) : text((e?.['error'] as Record<string, unknown> | undefined)?.['message']);
     return limitMessage(said, at, true);
   },
+  said,
   limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
   // The thread of its thread.started event. A container worker's session and key are in the container's CODEX_HOME, which Codex on this

@@ -2849,7 +2849,7 @@ msgstr "Waits excluded from score: queue {queue} h, owner {owner} h, CI {ci} h, 
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens"
-msgstr "{total} tokens (build {build}, fix {fix})"
+msgstr "{total} tokens (build {build}, review {review}, fix {fix})"
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens-total"
@@ -4738,6 +4738,10 @@ msgstr "Live output of step {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Waiting for output."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-none"
+msgstr "This agent runs in a window of its own, which sends no output here."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"

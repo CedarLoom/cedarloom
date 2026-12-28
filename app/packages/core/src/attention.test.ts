@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
+import { NO_PHASES, NO_WAITS, QUIET_COUNTS, UNREAD } from './task-samples.ts';
 import { describe, expect, it } from 'vitest';
 import { type Entry, type EntryReads, entryState, itemEntry } from './attention-entries.ts';
 import { type AttentionReads, attentionItems } from './attention.ts';
@@ -51,7 +51,7 @@ const task = {
   outcome: 'failed',
   start: ago(120),
   end: ago(60),
-  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  phases: NO_PHASES,
   counts: QUIET_COUNTS,
   jobs: [],
   score: null,

@@ -11,6 +11,9 @@ export { imageRepository, LOCKFILES, SCRIPT as DEVCONTAINER_SCRIPT } from './dev
 export { srt, srtStep } from './srt.mts';
 
 const PROVIDERS: Record<string, SandboxProvider> = { none, srt, podman, docker };
+// Whether box runs a worker of an agent with these host facts: a container one an agent with container facts, srt one that takes
+// worker settings, as the others start a sandbox of their own or are untested inside it.
+export const runsAgent = (box: SandboxProvider, host: { container: unknown; workerSettings: boolean }) => (box.engine ? host.container !== null : host.workerSettings);
 // The provider of a configured name; throws on a name it does not know.
 export const sandbox = (name: string) => {
   const found = SANDBOXES.includes(name) ? PROVIDERS[name] : undefined;

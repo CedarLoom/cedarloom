@@ -2849,7 +2849,7 @@ msgstr "Ausgenommene Wartezeiten: Warteschlange {queue} h, Eigentümer {owner} h
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens"
-msgstr "{total} Tokens (Bau {build}, Nacharbeit {fix})"
+msgstr "{total} Tokens (Bau {build}, Review {review}, Nacharbeit {fix})"
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens-total"
@@ -4738,6 +4738,10 @@ msgstr "Live-Ausgabe des Schritts {step}"
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
 msgstr "Warte auf Ausgabe."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-none"
+msgstr "Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.models-link"

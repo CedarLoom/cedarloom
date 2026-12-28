@@ -1,6 +1,6 @@
 import { githubPages } from './fixtures/pages.ts';
 import { linksOf } from './github-page.ts';
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
+import { NO_PHASES, NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { expect, it } from 'vitest';
 import { boardMatrix } from './board-matrix.ts';
 import type { components } from './openapi.d.ts';
@@ -187,7 +187,7 @@ const taskRecord = (repo: string, issue: number, started: string, agent: string)
   outcome: null,
   start: started,
   end: null,
-  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  phases: NO_PHASES,
   counts: QUIET_COUNTS,
   jobs: [{ ...QUIET_JOB, start: started, agent }],
   score: null,

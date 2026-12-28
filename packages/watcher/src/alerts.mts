@@ -4,7 +4,8 @@
 // never does, and no secret is read.
 import { fileURLToPath } from 'node:url';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
-import { ALERT_KINDS, type AlertKind, type AlertTool, type AlertUpdate, type RepositoryLinks, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS, type AlertKind, type AlertTool, type AlertUpdate, type SecurityAlert } from '@cedarloom/contracts/alerts';
+import type { RepositoryLinks } from '@cedarloom/contracts/tracker';
 import { SEVERITIES } from '@cedarloom/shared/order';
 
 type Package = { ecosystem: string; package: string; manifest: string };

@@ -14,7 +14,7 @@ import { endPullNotes, pollPull } from './poll/pull.mts';
 import { pollFaults } from './poll/queue-faults.mts';
 import { branchReads, countOpen, dueOf, LABELS, listCut, MOST, openPulls, type RepoPoll } from './poll/repo.mts';
 import { sessionReads } from './poll/sessions.mts';
-import { retireClosed } from './records/closed.mts';
+import { recordOpen, retireClosed } from './records/closed.mts';
 import type { Pr } from './records/pull-request.mts';
 import { pruneRecords } from './review-record.mts';
 import { createLabels } from './select/issue-reads.mts';
@@ -99,5 +99,6 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     poll.issuesRead.set(at, Date.now());
   }
   if (compared) poll.openBefore?.set(at, open.map((pr) => pr.number));
+  try { recordOpen(repo, open, poll); } catch (e) { note(poll, `${repo} CI and review times`, `not recorded: ${message(e)}`, 'warn'); }
   pollDue(r);
 }

@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { withLock } from '@cedarloom/shared/lock';
 import { stateFolder } from '@cedarloom/shared/state';
 
 await import('@cedarloom/shared/compile-cache').catch(() => {});
@@ -40,7 +41,9 @@ if (monitor?.scripts && typeof cwd === 'string' && isAbsolute(cwd) && real(cwd) 
   const dir = stateFolder();
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    appendFileSync(join(dir, 'sessions.jsonl'), `${JSON.stringify({ session, repo, at: new Date().toISOString(), inventory: await inventoryOf(cwd) })}\n`);
+    const inventory = await inventoryOf(cwd), file = join(dir, 'sessions.jsonl');
+    // The lock the watcher's daily cleanup rewrites the file under (packages/watcher/src/cleanup.mts retain).
+    withLock(`${file}.lock`, () => appendFileSync(file, `${JSON.stringify({ session, repo, at: new Date().toISOString(), inventory })}\n`), 10_000);
   } catch (error) {
     process.stderr.write(`cedarloom: the session's repository was not recorded: ${(error as Error).message}\n`);
   }

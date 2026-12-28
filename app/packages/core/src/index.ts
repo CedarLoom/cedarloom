@@ -318,7 +318,7 @@ export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export { endedInQueue } from '@cedarloom/shared/task-record';
 export { median, type Phase, PHASES, phaseTime, typicalTimes } from './task-times.ts';
-export { findTaskForRef } from './task-ref.ts';
+export { findTaskForRef, isRunOf } from './task-ref.ts';
 export {
   ACTION_GROUPS,
   actionChange,
