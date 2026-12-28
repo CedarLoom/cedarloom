@@ -35,7 +35,7 @@ const LITERAL = /^[\w./-]+$/;
 // A command, or a command and its subcommand, with a help flag as its last word: the CLI prints usage and runs nothing.
 const asksHelp = (args: string[]) => (args.length === 2 || args.length === 3) && ['--help', '-h'].includes(args.at(-1)!) && args.slice(0, -1).every((word) => /^[a-z][a-z-]*$/.test(word));
 // The rule of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config) and gate approve |
-// reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read; cedarloom tell, and handback with a summary, write into a worker's brief as the user; cedarloom retry starts work past a stop;
+// reject records the owner's decision on one; backlog apply is judged by its plan (backlog.mts); cedarloom model set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read; cedarloom tell, and handback with a summary, write into a worker's brief as the user; cedarloom retry starts work past a stop; cedarloom uninstall takes the guard out of every agent;
 // cedarloom ext approve approves outside extension code, ext grant lets the app run an action without asking and ext run --confirm runs
 // one without a grant (always the owner's step, so is an ext run whose words the shell fills in); issue edit and issue split cannot set owner-only labels.
 // config set of an owner setting or a key above one, and enable, disable or remove of a trigger that is one, outside the project scope, ext set, merge on, watch add and remove, mode fix and build, mode watch of what the watcher does not read, as one in work mode off, and cap widen what CedarLoom
@@ -44,6 +44,7 @@ const asksHelp = (args: string[]) => (args.length === 2 || args.length === 3) &&
 // and owner settings in one go, without a question; --plan, and setup without a terminal, write none of them.
 export function cliCategory(args: string[], command: string, allow: boolean) {
   if (asksHelp(args)) return null;
+  if (args[0] === 'uninstall' && held('guard-switch')) return 'guard-switch';
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'gate' && (['approve', 'reject'].includes(args[1] ?? '') || filled(args[1] ?? '')) && held('cedarloom-merge')) return 'cedarloom-merge';
   if (args[0] === 'backlog' && args[1] === 'apply') return backlogCategory(args.slice(2), allow);

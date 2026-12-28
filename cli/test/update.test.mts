@@ -4,6 +4,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { SESSION_MARKS } from '../../packages/hosts/src/agents.mts';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { CLI, codexPlugin, PLUGINS, released, setup, updatingClaude, VERSION } from './fixtures.mts';
@@ -868,4 +869,106 @@ test('cli: update where no agent has the plugin installs none and names cedarloo
   assert.equal(out.status, 1, out.stdout);
   assert.match(out.stderr, /run cedarloom setup/);
   assert.ok(!existsSync(calls));
+});
+
+// Every agent with both plugins, each CLI a fake that removes what it is told to and logs its arguments, and an installed plugin whose
+// watcher runs until `end` and lists the jobs of jobs.json, after `end` those of jobs-later.json where there is one.
+function installedEverywhere() {
+  const { home, env } = setup('{}\n');
+  const bin = join(home, 'bin'), calls = join(home, 'calls'), list = join(home, 'claude', 'plugins', 'installed_plugins.json'), agy = join(home, 'agy.json');
+  const codex = join(home, 'codex'), copilot = join(home, 'copilot'), plugin = join(home, 'installed');
+  mkdirSync(bin);
+  writeFileSync(join(home, 'jobs.json'), '[]');
+  builtPlugin(plugin, `import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+const home = ${JSON.stringify(home)}, command = process.argv[2];
+const ended = existsSync(home + '/calls') && readFileSync(home + '/calls', 'utf8').includes('watcher end');
+if (['end', 'start', 'stop'].includes(command)) appendFileSync(home + '/calls', 'watcher ' + command + '\\n');
+const jobs = JSON.parse(readFileSync(home + (ended && existsSync(home + '/jobs-later.json') ? '/jobs-later.json' : '/jobs.json'), 'utf8'));
+console.log(JSON.stringify({ list: jobs, status: { running: !ended }, end: { watcher: 'stopped' }, start: { pid: 1, log: 'log' }, stop: { watcher: 'not running', workers: [], notStopped: [], kept: [] } }[command]));
+`);
+  const entry = [{ scope: 'user', installPath: plugin, version: VERSION }];
+  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': entry, 'cedarloom-skills@cedarloom': entry } }));
+  for (const name of ['cedarloom', 'cedarloom-skills']) {
+    mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', name, VERSION), { recursive: true });
+    mkdirSync(join(copilot, 'installed-plugins', 'cedarloom', name), { recursive: true });
+  }
+  mkdirSync(join(codex, 'agents'));
+  for (const name of ['cedarloom-review.toml', 'mine.toml']) writeFileSync(join(codex, 'agents', name), '');
+  writeFileSync(agy, JSON.stringify(['cedarloom', 'cedarloom-skills'].map((name) => ({ name, path: plugin, version: VERSION }))));
+  const fake = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n[ "$2" = list ] || echo "${name} $*" >> '${calls}'\n${body}\n`, { mode: 0o755 });
+  const forget = join(home, 'forget.mjs');
+  writeFileSync(forget, `import { readFileSync, writeFileSync } from 'node:fs';
+const [, , file, id] = process.argv, doc = JSON.parse(readFileSync(file, 'utf8'));
+delete doc.plugins[id];
+writeFileSync(file, JSON.stringify(doc));
+`);
+  fake('claude', `[ "$2" != uninstall ] || '${process.execPath}' '${forget}' '${list}' "$3"`);
+  fake('codex', `[ -z "$FAKE_FAIL" ] || exit 1\n[ "$2" != remove ] || rm -r '${join(codex, 'plugins', 'cache', 'cedarloom')}'/"\${3%@*}"`);
+  fake('agy', `if [ "$2" = list ]; then cat '${agy}'; else echo '[]' > '${agy}'; fi`);
+  fake('copilot', `rm -r '${join(copilot, 'installed-plugins', 'cedarloom')}'`);
+  const data = [join(home, 'config', 'cedarloom'), join(home, 'state', 'cedarloom'), join(home, 'data', 'cedarloom')];
+  for (const folder of [join(data[1]!, 'watcher'), join(data[2]!, 'clones')]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(data[1]!, 'watcher', 'tasks.jsonl'), '');
+  // The answer comes from a pipe that counts as a terminal, of a person's own.
+  const terminal = join(home, 'terminal.mjs');
+  writeFileSync(terminal, 'process.stdin.isTTY = true;\n');
+  const person = { ...env, ...Object.fromEntries(SESSION_MARKS.map((name) => [name, ''])), PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, COPILOT_HOME: copilot };
+  const uninstall = (answer: string | null, args: string[] = [], extra: NodeJS.ProcessEnv = {}) => {
+    rmSync(calls, { force: true });
+    const out = spawnSync(process.execPath, [...(answer === null ? [] : ['--import', terminal]), CLI, 'uninstall', ...args], { env: { ...person, ...extra }, input: `${answer ?? 'y'}\n`, encoding: 'utf8' });
+    return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [] };
+  };
+  return { home, codex, uninstall, kept: () => data.filter((folder) => existsSync(folder)).length };
+}
+const REMOVE_COMMAND = 'npm uninstall --global @cedarloom/cli @cedarloom/app\n';
+
+test('cli: uninstall ends the watcher, removes the plugins in every agent and Codex\'s review agents, and keeps config and records but with --purge', () => {
+  const { home, codex, uninstall, kept } = installedEverywhere();
+  // An agent that fails keeps the plugin that answers for the watcher, and every folder.
+  const failed = uninstall('y', ['--purge'], { FAKE_FAIL: '1' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /codex plugin remove cedarloom@cedarloom failed\n[^]*Claude Code keeps its plugins until then/);
+  assert.ok(!failed.calls.some((line) => line.startsWith('claude')) && !failed.stdout.includes(REMOVE_COMMAND), failed.stdout);
+  assert.ok(failed.calls.includes('agy plugin uninstall cedarloom-skills') && failed.calls.includes('copilot plugin marketplace remove cedarloom --force'), failed.calls.join());
+  assert.equal(kept(), 3);
+
+  const done = uninstall('y');
+  assert.equal(done.status, 0, done.stderr);
+  assert.deepEqual(done.calls, [
+    'watcher end', 'watcher stop',
+    'codex plugin remove cedarloom@cedarloom', 'codex plugin remove cedarloom-skills@cedarloom', 'codex plugin marketplace remove cedarloom',
+    'claude plugin uninstall cedarloom@cedarloom --scope user', 'claude plugin uninstall cedarloom-skills@cedarloom --scope user', 'claude plugin marketplace remove cedarloom',
+  ]);
+  assert.ok(done.stdout.endsWith(REMOVE_COMMAND), done.stdout);
+  assert.deepEqual(readdirSync(join(codex, 'agents')), ['mine.toml']);
+  assert.equal(readFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), 'utf8'), '{}\n');
+  assert.ok(existsSync(join(home, 'state', 'cedarloom', 'watcher', 'tasks.jsonl')) && kept() === 3);
+
+  // The plugins are gone: --purge alone deletes the folders, never one that holds the home folder.
+  assert.match(uninstall('y', ['--purge'], { CEDARLOOM_STATE_DIR: home }).stderr, /holds your home folder/);
+  assert.equal(kept(), 3);
+  const purged = uninstall('y', ['--purge']);
+  assert.equal(purged.status, 0, purged.stderr);
+  assert.equal(kept(), 0);
+});
+
+test('cli: uninstall removes nothing without a yes in a person\'s terminal, or while a worker runs', () => {
+  const { home, uninstall, kept } = installedEverywhere();
+  const worker = (status: string) => JSON.stringify([{ job: 'w1', sessionProvider: 'plain', repo: 'o/r', pr: 1, branch: 'feat/1-x', status, metrics: {} }]);
+  const refused = (out: ReturnType<typeof uninstall>, said: RegExp, calls: string[] = []) => {
+    assert.match(out.stderr + out.stdout, said);
+    assert.deepEqual(out.calls, calls);
+    assert.ok(!out.stdout.includes(REMOVE_COMMAND) && kept() === 3, out.stdout);
+  };
+  refused(uninstall('y', [], { AI_AGENT: '1' }), /an agent's session cannot uninstall CedarLoom/);
+  refused(uninstall(null), /no terminal to ask in/);
+  refused(uninstall('n'), /nothing removed\n/);
+  // A worker that starts after the plan: the watcher runs again, and no stop kills the worker.
+  writeFileSync(join(home, 'jobs-later.json'), worker('running'));
+  refused(uninstall('y'), /o\/r#1\trunning\tw1/, ['watcher end', 'watcher start']);
+  writeFileSync(join(home, 'jobs.json'), worker('running'));
+  refused(uninstall('y'), /o\/r#1\trunning\tw1/);
+  // A taken task's worktree lies in a folder --purge deletes.
+  writeFileSync(join(home, 'jobs.json'), worker('taken'));
+  refused(uninstall('y', ['--purge']), /the worktrees of the tasks you took/);
 });

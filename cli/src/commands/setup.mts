@@ -24,7 +24,6 @@ import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
 
-
 // An item of the plan, as its cedarloom command says it.
 const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
 

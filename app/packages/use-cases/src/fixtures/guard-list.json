@@ -242,7 +242,7 @@
       "kind": "check",
       "match": [
         {
-          "check": "A change of a host's hook or plugin switch, a write of the installed plugin, and an agent started with other settings"
+          "check": "A change of a host's hook or plugin switch, cedarloom uninstall, a write of the installed plugin, and an agent started with other settings"
         }
       ],
       "action": "refuse",

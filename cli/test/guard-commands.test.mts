@@ -29,6 +29,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
   tell: ['tell o/r#1 note', /refused cedarloom tell/],
   retry: ['retry o/r#1', /refused cedarloom retry/],
+  uninstall: ['uninstall', /\[guard-switch\]$/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
   'ext approve': ['ext approve x', /refused cedarloom ext approve/],
   'ext grant': ['ext grant x go', /refused cedarloom ext approve/],

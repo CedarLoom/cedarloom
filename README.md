@@ -60,7 +60,7 @@ Without a [sandbox](docs/providers/sandbox.md), nothing but its worktree isolate
 
 ## Update and uninstall
 
-`cedarloom update` brings the plugins, the command, the app and a running watcher to the newest release. How to update without the command, and how to remove CedarLoom: [cedarloom update](docs/cli/update.md).
+`cedarloom update` brings the plugins, the command, the app and a running watcher to the newest release. `cedarloom uninstall` removes CedarLoom and keeps your config and records. How to do each without the command: [update](docs/cli/update.md#update-without-the-command), [uninstall](docs/cli/uninstall.md#uninstall-without-the-command).
 
 ## More
 

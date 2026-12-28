@@ -12,6 +12,10 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
   return join(set && isAbsolute(set) ? set : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 };
 
+// CedarLoom's data folder, which holds the watcher's clones: $XDG_DATA_HOME/cedarloom where that is an absolute path, else ~/.local/share/cedarloom.
+export const dataFolder = (env: NodeJS.ProcessEnv = process.env) =>
+  join(env['XDG_DATA_HOME'] && isAbsolute(env['XDG_DATA_HOME']) ? env['XDG_DATA_HOME'] : join(env['HOME'] || homedir(), '.local', 'share'), 'cedarloom');
+
 // The folders CedarLoom and its skills package (mishaps) keep in its state folder, with the open-<six characters> ones the app opens a page from. The cleanup offers any
 // other folder there for removal (packages/watcher/src/unused-folders.mts), so a new one is named here.
 const STATE_FOLDERS = new Set(['app-answers', 'away', 'bench-screen', 'bench-trials', 'compile-cache', 'extension-views', 'extensions', 'inventories', 'mishaps', 'model', 'salvage', 'session', 'watcher']);
