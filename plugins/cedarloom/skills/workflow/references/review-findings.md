@@ -6,7 +6,7 @@ Contents: [Format](#format), [Review command](#review-command), [Treat](#treat),
 
 ## Format
 
-One entry per finding: id (`<reviewer>-<n>`), file and line, severity, the tag Pre-existing where it applies (below), evidence, proposed change. The severities:
+One entry per finding: id (`<reviewer>-<n>`), file and line, severity, the tag Pre-existing where it applies (below), evidence, proposed change. A finding names every place in the change with the same mistake, not only the first. The severities:
 
 - **Blocking**: wrong behavior, security, data loss, an acceptance row unmet, a stopgap or a deferred asked-for part without the owner's yes.
 - **Important**: a likely defect, a missing test the project's test rule calls for, a check (test, threshold, budget, lint or review rule, CI) loosened with the code it judges, unless that is the pull request's stated goal, or code of these kinds, unless the repository's instructions allow it: a guard for a case that cannot happen, a layer or option for one user that the task does not call for, a parallel copy of existing logic, code under a new test that reaches for time, randomness or I/O directly; in code the change writes, a second source of truth, a use of another module's internals past its interface; dead code the change adds or code it makes unused.

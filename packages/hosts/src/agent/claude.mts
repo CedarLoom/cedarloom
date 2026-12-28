@@ -94,8 +94,9 @@ export const claude = {
   token: host.token,
   flags,
   args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, text],
-  // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover.
-  reviewRun: (model, effort) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', ...flags({ agent: 'claude', model, ...(effort === undefined ? {} : { effort }) })],
+  // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover. --add-dir alone
+  // would load the checkout's skills, so only the user's settings count. --add-dir takes every word up to the next option.
+  reviewRun: (model, effort, checkout) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', ...(checkout === undefined ? [] : ['--setting-sources', 'user', '--add-dir', checkout]), ...flags({ agent: 'claude', model, ...(effort === undefined ? {} : { effort }) })],
   // The text of its last result object that is no error.
   reviewAnswer: (output) => {
     const r = lastJson(output, (v) => v['type'] === 'result');

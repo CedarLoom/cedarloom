@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -80,8 +80,17 @@ test('review run: a command and a Codex candidate review the brief and the diff,
   const blocks = stdout.split(/^== /m).slice(1);
   const command = blocks.find((b) => b.startsWith('command'));
   const codex = blocks.find((b) => b.startsWith('codex'));
-  assert.match(command!, /^command `echo from command; cat`: exit 0\nfrom command\nReview the README change\.\n\ndiff --git a\/README\.md b\/README\.md\n[\s\S]*\n\+changed line\n$/);
-  assert.match(codex!, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
+  assert.match(command!, /^command `echo from command; cat`: exit 0\nfrom command\nReview the README change\.\n\nThe checkout under review is \/[^\n]+\. You may read its files, unless your prompt keeps you to this text\.\n\ndiff --git a\/README\.md b\/README\.md\n[\s\S]*\n\+changed line\n$/);
+  assert.match(codex!, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\nThe checkout under review is \/[^\n]+\. You may read its files, unless your prompt keeps you to this text\.\n\ndiff --git [\s\S]*\+changed line\n$/);
+});
+
+test('review run: a Claude Code candidate may read the checkout, with read tools alone and none of the checkout\'s settings', () => {
+  const { repo, brief, env } = setup([[{ agent: 'claude', model: 'opus', effort: 'high' }]]);
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script, 'run', 'main', brief, '--risk', 'medium', '--agent', 'codex'], { cwd: repo, encoding: 'utf8', env });
+  assert.equal(status, 0, stderr);
+  const top = realpathSync(repo);
+  assert.ok(stdout.includes(`\nclaude -p --output-format json --strict-mcp-config --tools Read,Grep,Glob --setting-sources user --add-dir ${top} --model opus --effort high\n`), stdout);
+  assert.ok(stdout.includes(`\nThe checkout under review is ${top}. You may read its files`), stdout);
 });
 
 test('review run skip: --skip codex hands a reviewer to its next candidate; a reviewer with none left exits 2', () => {

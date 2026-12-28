@@ -9,8 +9,8 @@
 // (packages/flow/src/point-step.mts) in the checkout with { point, risk, round, base, head, files } (the merge base, HEAD and the changed files): a step
 // that does not pass prints a warning, and at critical stops the call with exit 2. It prints `brief: <file>`, the brief every reviewer gets:
 // the brief with each passing step's text under `## Context from review.before`, written to a new folder below the temp folder, or the
-// brief file itself without such text. run makes a new folder below the temp folder ($TMPDIR), writes the brief and then
-// `git diff <base>...HEAD` to review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
+// brief file itself without such text. run makes a new folder below the temp folder ($TMPDIR), writes the brief, a line with
+// the checkout's path and then `git diff <base>...HEAD` to review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates,
 // or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
@@ -292,8 +292,9 @@ type Pick = Parameters<typeof pickReviewer>;
 const gradeRows = (r: Reviewer, agent: Agent, grades: Pick[2], routes: NonNullable<Pick[5]>) =>
   'candidates' in r && r.grade !== undefined ? rowsOn(grades, agent, r.grade, routes).map((c) => (r.effort ? withEffort(c, r.effort.low) : c)) : [];
 
-// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents and candidates.
-function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
+// A reviewer as a run that may read the checkout top, or as the name of a review agent the session runs as a subagent, past the skipped
+// agents and candidates.
+function plan(top: string, r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3], routes: NonNullable<Pick[5]>): Run | string {
   if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
   const out = (x: (typeof r.candidates)[number]) => skip.includes(x.agent) || skip.includes(described(x));
   const left = r.candidates.filter((x) => !out(x));
@@ -309,7 +310,12 @@ function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: 
   const c = pickReviewer({ ...r, candidates: left }, agent, own, read, process.env, routes);
   if (c === undefined && (dropOwn || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
   if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
-  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
+  // Only a candidate the config gave a run line may run; the line is built again, as the config's names no checkout.
+  const line = c?.run && c.agent !== agent ? providerOf(c.agent).reviewRun?.(c.model, c.effort, top) : undefined;
+  if (c && line) {
+    const [command, ...args] = line;
+    return { name: described(c), command: command as string, args, stdin: true, agent: c.agent };
+  }
   return c ? described(c) : `review agent ${defaultModel(agent)}`;
 }
 
@@ -373,6 +379,7 @@ async function main(): Promise<number> {
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
+  const top = gitOut(git, ['rev-parse', '--show-toplevel']);
   let diff: string;
   try {
     diff = execFileSync(git, ['-c', 'core.fsmonitor=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', `${base}...HEAD`, '--'], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
@@ -408,16 +415,16 @@ async function main(): Promise<number> {
   // Every reviewer is planned before anything runs, so a refused one stops the call first; one whose candidates are all skipped as not
   // offered runs no review.
   const first = reviewers.map((r) => {
-    try { return plan(r, agent, config.grades, [...values.skip, ...unoffered], read, routed); } catch (e) {
+    try { return plan(top, r, agent, config.grades, [...values.skip, ...unoffered], read, routed); } catch (e) {
       if (!(e instanceof Refused) || !unoffered.length) throw e;
-      plan(r, agent, config.grades, values.skip, read, routed);
+      plan(top, r, agent, config.grades, values.skip, read, routed);
       console.log(`== ${'candidates' in r ? r.candidates.map(described).join(' or ') : commandLabel(r)}: no candidate left past the skipped ones: this reviewer runs no review`);
       return null;
     }
   });
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
-  writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
+  writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\nThe checkout under review is ${top}. You may read its files, unless your prompt keeps you to this text.\n\n${diff}`, { flag: 'wx' });
   console.log(`review.txt: ${join(folder, 'review.txt')}`);
   const subagent = (name: string) => console.log(`== ${name}: review agent, run it as a subagent`);
   for (const p of first) if (typeof p === 'string') subagent(p);
@@ -446,7 +453,7 @@ async function main(): Promise<number> {
           unoffered.push(run.name);
           skip.push(run.name);
         }
-        try { p = plan(r, agent, config.grades, skip, read, routed); } catch (e) {
+        try { p = plan(top, r, agent, config.grades, skip, read, routed); } catch (e) {
           if (!(e instanceof Refused)) throw e;
           console.log(`== ${run.name}: no candidate left past the skipped ones: this reviewer runs no review`);
           return 0;
