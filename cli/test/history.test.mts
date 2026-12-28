@@ -14,9 +14,10 @@ test('cli: history lists each write command after it ran, with a config write\'s
   const marks = Object.fromEntries(SESSION_MARKS.map((name) => [name, '']));
   const terminal = cli.env(marks);
   assert.equal(terminal('config', 'set', 'daysKept', '7').status, 0);
-  assert.equal(cli.env({ CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
   assert.equal(terminal('config', 'set', 'daysKept', '9999').status, 1);
-  assert.equal(cli.env({ ...marks, CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's1' })('config', 'set', 'daysKept', '8').status, 0);
+  // An agent that a command of the app started inherits the app's variable.
+  assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's1' })('config', 'set', 'daysKept', '8').status, 0);
   const out = cli('history', '--json', '--since', '1h');
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).map((e: { kind: unknown; actor: unknown; command: unknown; target: unknown; outcome: unknown; config: unknown }) => [e.kind, e.actor, e.command, e.target, e.outcome, e.config]), [

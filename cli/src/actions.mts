@@ -42,10 +42,11 @@ const reasonOf = (error: string) => {
   return lines.slice(from, lines[from]?.endsWith(':') ? from + 2 : from + 1).join(' ').slice(0, 200) || null;
 };
 
-// Who ran the command: the app, which says so, else an agent's session, else the user.
+// Who ran the command: an agent's session, else the app, which says so, else the user. The session first: an agent that a command of the
+// app starts inherits CEDARLOOM_ACTOR, and an app that a session starts only reads.
 function actorOf(env: NodeJS.ProcessEnv) {
-  if (env['CEDARLOOM_ACTOR'] === 'app') return { actor: 'app' };
-  return inSession(env) ? { actor: 'agent', ...sessionOf(env) } : { actor: 'cli' };
+  if (inSession(env)) return { actor: 'agent', ...sessionOf(env) };
+  return { actor: env['CEDARLOOM_ACTOR'] === 'app' ? 'app' : 'cli' };
 }
 
 // Records the write command c, which refused with error or ended ok, through the plugin's history script. A failed record warns and
