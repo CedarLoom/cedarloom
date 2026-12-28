@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SESSION_MARKS } from '../../packages/hosts/src/agents.mts';
@@ -65,4 +65,27 @@ test('cli: history gives the guard\'s refusals and the decisions of runs, and ke
   assert.deepEqual(list(), [...decisions, refusal(null), refusal('o/a#5'), refusal(null), ['decision', 'owner', 'take', null, 'j2.take']]);
   assert.deepEqual(list('--task', 'o/a#9'), [...decisions, refusal('o/a#5')]);
   assert.deepEqual(list('--task', 'o/a#6'), []);
+});
+
+test('cli: history keeps the task of an entry whatever the window, two callers of one millisecond apart, and warns of a log it cannot read', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  const [run, damaged] = ['j1.take', 'j2.take'].map((id) => join(state, 'runs', id)) as [string, string];
+  for (const dir of [run, damaged]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const journal = join(run, 'journal.jsonl');
+  writeFileSync(journal, `${JSON.stringify({ seq: 1, at: '2026-11-01T10:00:00.000Z', event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: 9, taskKeys: ['o/a#5', 'o/a#9'] })}\n`, { mode: 0o600 });
+  utimesSync(journal, new Date('2026-11-01T10:00:00.000Z'), new Date('2026-11-01T10:00:00.000Z'));
+  writeFileSync(join(damaged, 'journal.jsonl'), 'no journal\n{}\n', { mode: 0o600 });
+  const refused = { at: '2026-12-01T09:00:00.000Z', action: 'other', kind: 'git push', command: 'git push -f', refused: true, rule: 'git.force-push' };
+  writeFileSync(join(state, 'actions-2026-12-01.jsonl'), [{ agent: 'claude', repo: 'o/a', task: 'o/a#9' }, { agent: 'codex', repo: 'o/b', task: 'o/b#1' }].map((l) => `${JSON.stringify({ ...refused, ...l })}\n`).join(''));
+  // A folder in a day's place is a file that cannot be read.
+  mkdirSync(join(state, 'actions-2026-12-02.jsonl'));
+  const out = cli('history', '--json', '--since', '2026-11-20');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((e: Record<string, unknown>) => [e['agent'], e['repo'], e['task'], e['target']]), [
+    ['claude', 'o/a', 'o/a#5', 'git push -f'],
+    ['codex', 'o/b', 'o/b#1', 'git push -f'],
+  ]);
+  assert.match(out.stderr, /j2\.take/);
+  assert.match(out.stderr, /EISDIR/);
 });

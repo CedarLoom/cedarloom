@@ -302,11 +302,13 @@ function logged(env: NodeJS.ProcessEnv, from: string, written = false) {
   return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && (written ? statSync(join(watcherDir(env), n)).mtime.toISOString() : day) >= from ? [day] : []; }).sort().toReversed();
 }
 const linesOf = (env: NodeJS.ProcessEnv, day: string) => readFileSync(join(watcherDir(env), `actions-${day}.jsonl`), 'utf8').split('\n');
-// Each of those days with its lines; a line that does not parse is skipped.
-function days(env: NodeJS.ProcessEnv, from: string, written = false) {
-  return logged(env, from, written).map((day) => ({
+// Each of those days with its lines; a line that does not parse is skipped. unread: takes the error of a file that cannot be read, whose
+// day is then left out; without it the error is thrown.
+function days(env: NodeJS.ProcessEnv, from: string, written = false, unread?: (e: Error) => void) {
+  const read = (day: string) => { try { return linesOf(env, day); } catch (e) { if (!unread) throw e; unread(e as Error); return null; } };
+  return logged(env, from, written).flatMap((day) => { const lines = read(day); return lines ? [{ day, lines }] : []; }).map(({ day, lines }) => ({
     day,
-    lines: linesOf(env, day).flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
+    lines: lines.flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
   }));
 }
 
@@ -316,14 +318,16 @@ export const actionCounts = (from: string, env: NodeJS.ProcessEnv = process.env)
 });
 
 // The refused calls since the time from (an ISO time, or '' for all), each with its caller's names, for cedarloom history: a refused command
-// leaves a line per call, all of one time, rule and session.
-export function refusedCalls(from: string, env: NodeJS.ProcessEnv = process.env) {
+// leaves a line per call, all of one time, rule and caller. unread: as days takes it.
+// shortcut: two calls of one caller without a session, refused by one rule in the same millisecond, count as one; give the lines an id of
+// their call if that ever matters.
+export function refusedCalls(from: string, unread: (e: Error) => void, env: NodeJS.ProcessEnv = process.env) {
   const found = new Map<string, { at: string; rule: string | null; agent: unknown; session: unknown; repo: unknown; task: unknown; commands: string[] }>();
-  for (const { lines } of days(env, from.slice(0, 10))) {
+  for (const { lines } of days(env, from.slice(0, 10), false, unread)) {
     for (const l of lines) {
       if (l.refused !== true || Number.isNaN(Date.parse(l.at)) || l.at < from) continue;
       const rule = typeof l.rule === 'string' ? l.rule : null;
-      const id = `${l.at} ${rule} ${String(l.session)}`;
+      const id = JSON.stringify([l.at, rule, l.agent, l.session, l.repo, l.task]);
       const call = found.get(id) ?? found.set(id, { at: l.at, rule, agent: l.agent, session: l.session, repo: l.repo, task: l.task, commands: [] }).get(id)!;
       call.commands.push(l.command);
     }

@@ -3,11 +3,11 @@
 // choices.jsonl, the guard's refusals of its action log and the decisions in the run journals, newest first.
 // Usage: node history.mts record <json>
 //        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|agent|watcher|owner] [--task <owner/repo#n>]
-import { type Dirent, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { type Dirent, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { journalPath, readJournal, reduceRun, runsRoot, type JournalEvent } from '@cedarloom/flow/journal';
+import { readJournal, reduceRun, runsRoot, type JournalEvent } from '@cedarloom/flow/journal';
 import { refusedCalls } from '@cedarloom/guard/action-log';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
@@ -56,14 +56,13 @@ function decided(runId: string, e: JournalEvent): Pick<Entry, 'actor' | 'command
 
 // A task by its issue and pull request in its repository, null for one it has none of.
 type Named = { repo: string; issue: number | null; pr: number | null };
-// The runs whose journal changed since from, each with its task and its decisions. An issue of an outside tracker is no issue of the
+// The runs, each with its task and all its decisions, as an old journal can name the task of a new entry. An issue of an outside tracker is no issue of the
 // repository; a take's run names no tracker, only the keys of its task.
-function runs(from: string): (Named & { id: string; decisions: Pick<Entry, 'at' | 'actor' | 'command' | 'reason'>[] })[] {
+function runs(): (Named & { id: string; decisions: Pick<Entry, 'at' | 'actor' | 'command' | 'reason'>[] })[] {
   let found: Dirent[] = [];
-  try { found = readdirSync(runsRoot(), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { found = readdirSync(runsRoot(), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`history: runs left out: ${escaped((e as Error).message)}`); }
   return found.filter((f) => f.isDirectory()).flatMap(({ name: id }) => {
     try {
-      if (from && (statSync(journalPath(id), { throwIfNoEntry: false })?.mtime.toISOString() ?? '') < from) return [];
       const { events } = readJournal(id);
       const { repo, issue, pr, tracker, taskKeys } = reduceRun(id, events);
       if (repo === null) return [];
@@ -77,7 +76,7 @@ function runs(from: string): (Named & { id: string; decisions: Pick<Entry, 'at' 
 function history(from: string, repo?: string, actor?: string, task?: string): Entry[] {
   const keep = scope(repo === undefined ? [] : [repo], []);
   const events = read(tasksFile()).map((e) => ({ ...e, own: e.event === 'ended' && e.tracker !== undefined ? null : e.issue }));
-  const found = runs(from);
+  const found = runs();
   // A pull request's entries belong to the task of its issue. A provider that numbers the two apart can hold an issue of the same number.
   const issues = new Set<string>(), issueOf = new Map<string, string>();
   for (const { repo: name, issue, pr } of [...events.map((e): Named => ({ repo: e.repo, issue: e.own, pr: e.pr })), ...found]) {
@@ -85,7 +84,12 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
     issues.add(`${name}#${issue}`.toLowerCase());
     if (pr !== null) issueOf.set(`${name}#${pr}`.toLowerCase(), `${name}#${issue}`);
   }
-  const taskOf = ({ repo: name, issue, pr }: Named) => (issue !== null ? `${name}#${issue}` : pr === null ? null : issueOf.get(`${name}#${pr}`.toLowerCase()) ?? `${name}#${pr}`);
+  // Null for a pull request whose number an issue has too, as its owner/repo#n names that issue.
+  const taskOf = ({ repo: name, issue, pr }: Named) => {
+    if (issue !== null) return `${name}#${issue}`;
+    const ref = `${name}#${pr}`, at = ref.toLowerCase();
+    return pr === null ? null : issueOf.get(at) ?? (issues.has(at) ? null : ref);
+  };
   // The task a text names as owner/repo#n, by its issue or pull request.
   const named = (ref: string) => (!ENTRY.test(ref) ? null : issues.has(ref.toLowerCase()) ? ref : issueOf.get(ref.toLowerCase()) ?? ref);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
@@ -97,7 +101,7 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
   }));
   const choices = readChoices(choicesFile()).map((c): Entry => ({ at: c.at, kind: 'choice', task: named(c.task), actor: 'watcher', agent: null, session: null, repo: c.task.split('#')[0] ?? null, command: 'default taken', target: c.task, outcome: null, reason: c.reason, config: null }));
   // A refusal's task outside its repository is an outside tracker's issue, which is not named.
-  const refusals = refusedCalls(from).map((r): Entry => {
+  const refusals = refusedCalls(from, (e) => console.error(`history: refusals of a day left out: ${escaped(e.message)}`)).map((r): Entry => {
     const own = text(r.repo), ref = text(r.task);
     return { at: r.at, kind: 'refusal', task: ref?.startsWith(`${own}#`) ? named(ref) : null, actor: 'agent', agent: text(r.agent), session: text(r.session), repo: own, command: r.rule ?? 'other', target: r.commands.join('; '), outcome: 'refused', reason: null, config: null };
   });

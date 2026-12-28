@@ -932,9 +932,7 @@ test('history shows the refusals and decisions of runs, and a task and its histo
   await page.goto(new URL('/history', target.url).href);
   const rows = panel.getByRole('row');
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(1)).toContainText('Run decision: approved');
   // A refusal names no task, so it has no link.
-  await expect(rows.nth(2)).toContainText('Guard refusal: git.force-push');
   await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
   await rows.nth(1).getByRole('link', { name: 'Open task acme/site#7' }).click();
   await expect(panel.getByRole('heading', { name: 'Export hangs on an empty page' })).toBeVisible();

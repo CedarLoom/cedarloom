@@ -144,7 +144,9 @@ export const TaskEnds = z.array(
 export const TaskHours = z.array(TaskEnds.element.extend(TaskRecord.pick({ waits: true }).shape));
 export type TaskHours = z.infer<typeof TaskHours>;
 /** The records of `cedarloom tasks --json` with each phase's share of the task's time. */
-export const TaskTimes = z.array(TaskEnds.element.extend({ shares: TaskRecord.shape.shares.pick({ time: true }) }));
+export const TaskTimes = z.array(
+  TaskEnds.element.extend({ tracker: TaskRecord.shape.tracker, shares: TaskRecord.shape.shares.pick({ time: true }) }),
+);
 export type TaskTimes = z.infer<typeof TaskTimes>;
 
 /** The names of the tasks, the last ended first and those that run before them; inQueue: it ended before a worker took it. */
