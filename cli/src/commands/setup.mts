@@ -30,7 +30,7 @@ async function answered(question: string): Promise<string> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try { return (await terminal.question(question)).trim(); } finally { terminal.close(); }
 }
-const asked = async (question: string) => isYes(await answered(question));
+export const asked = async (question: string) => isYes(await answered(question));
 
 // An item of the plan, as its cedarloom command says it.
 const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);

@@ -116,7 +116,7 @@ function claudeManagedSettingsFiles(dir: string): string[] {
   return files;
 }
 // The user's Claude Code settings file.
-const claudeUserSettings = () => join(process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude'), 'settings.json');
+export const claudeUserSettings = () => join(process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude'), 'settings.json');
 // Claude Code settings files where extraKnownMarketplaces may be declared, in precedence order: managed settings first, then user settings.
 function claudeSettingsFiles(): string[] {
   const managedDirs = process.platform === 'darwin'
@@ -331,6 +331,12 @@ function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
   if (out.stderr) console.error(out.stderr);
   if (out.status !== 0) process.exitCode = 1;
   return JSON.parse(out.stdout);
+}
+// The environment with the agents' folders it names relative to this folder resolved, for a program that runs in another one.
+export function resolvedEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CODEX_HOME', 'COPILOT_HOME']) if (env[key]) env[key] = resolve(env[key]);
+  return env;
 }
 export const userFile = () => join(userFolder(), 'cedarloom.json');
 // The watcher's state folder.
