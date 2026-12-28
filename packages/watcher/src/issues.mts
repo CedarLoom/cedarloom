@@ -16,6 +16,7 @@ import { chainHeld } from './select/chains.mts';
 import { textToOwner, createLabels, labelerOf, labelledIssues, type LabelRun, labelRunBranch, labelRunOf, takenIn, taskRisk } from './select/issue-reads.mts';
 import { pollTracker } from './select/ready-issues.mts';
 import { lacksRights } from './token-rights.mts';
+import { weekHold } from './week.mts';
 
 export { flowEnded, flowHooks, settleFlowRuns } from './runs/ended.mts';
 export { readPrFiles } from './select/ready-issues.mts';
@@ -49,6 +50,8 @@ export function pollLabelRuns(role: LabelRun, repo: string, clone: () => string,
   const issues = labelledIssues(repo, label)
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => held.some((name) => sameLabel(l.name, name))));
   if (!issues.length) return note(poll, `${repo} ${role} issues`, 'none');
+  const week = weekHold(poll, repo);
+  if (week !== null) return noteHeld(poll, `${repo} ${role} issues`, `held: ${week}`);
   const labeler = labelerOf(repo, label, poll);
   const trust = issueTrust({ repo, home: repo, cfg, appBot: poll.appBot, writes });
   const { flow: template } = cfg.flow.triggers[role]!;

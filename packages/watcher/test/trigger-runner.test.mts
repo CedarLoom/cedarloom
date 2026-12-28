@@ -96,10 +96,9 @@ test('trigger runner fires: a matching issue event starts one flow run of the tr
   assert.equal(starts.length, 1);
 });
 
-test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a ready.before hold or with an event its provider does not report, no run starts and the reason is logged once', () => {
+test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a ready.before hold, at a reached weekly token limit or with an event its provider does not report, no run starts and the reason is logged once', () => {
   const triage = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['bug'] }, flow: 'builtin/implement-review' };
-  const held = (cfg: Config, events: EventMatch[], name: string) => {
-    const p = poll();
+  const held = (cfg: Config, events: EventMatch[], name: string, p = poll()) => {
     const { starts, io: given } = io(events);
     const lines = [...fire(cfg, p, T(30), given), ...fire(cfg, p, T(40), given)];
     return { starts, said: lines.filter((l) => l.includes(`o/r trigger ${name}: held`)) };
@@ -121,6 +120,12 @@ test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a re
   assert.equal(starts.length, 0);
   assert.equal(said.length, 1);
   assert.match(said[0]!, /release freeze/);
+  const spent = poll();
+  ({ starts, said } = held(configure({ week: triage }), [issueEvent(10, 1)], 'week', { ...spent, cfg: { ...spent.cfg, maxTokensPerWeek: 100 }, week: [{ repo: 'o/x', tokens: 100, leaves: T(60).getTime() }] }));
+  assert.equal(starts.length, 0);
+  assert.equal(said.length, 1);
+  // Its event stays due.
+  assert.equal(triggerCursor('o/r', 'week', 'issue.labeled'), null);
   const cfg = configure({ pulls: { enabled: true, trigger: 'pr.opened', flow: 'builtin/implement-review' } });
   ({ starts, said } = held({ ...cfg, providers: { ...cfg.providers, repository: 'none' } }, [pullEvent(9, 1)], 'pulls'));
   assert.equal(starts.length, 0);

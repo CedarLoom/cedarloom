@@ -8,7 +8,7 @@ import type { Secret } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent, AGENTS, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
 import { METRICS } from '@cedarloom/shared/metrics';
-import { type Limits, sessionOf } from '@cedarloom/shared/order';
+import { type Limits, sessionOf, type WeekLimit } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { configSchema } from './config-schema.mts';
 import { readJson } from './files.mts';
@@ -250,6 +250,7 @@ function main() {
   console.log(`host.json (${shown(host.file)}): ${host.error ? `${host.error}, so no worker starts` : Object.entries(host.settings).map(([key, { value, layer }]) => `${key} ${value} (${layer})`).join(', ')}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
+  console.log(`maxTokensPerWeek: ${result.maxTokensPerWeek || 'off'}`);
   console.log(`mergeHours: ${result.mergeHours || 'off'}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
@@ -286,7 +287,7 @@ function main() {
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
   // An entry as its name, then its mode, priority, autonomy, session, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { workMode?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  const entry = (name: string, e: Partial<Limits> & WeekLimit & { workMode?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.maxTokensPerWeek ? `maxTokensPerWeek ${e.maxTokensPerWeek}` : '', e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   // The model roles carry their own layer, so models counts once per layer that sets a role or a level.

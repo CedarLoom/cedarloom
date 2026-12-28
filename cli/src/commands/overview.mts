@@ -11,7 +11,7 @@ import { type Labels, labelsOf, PLUGIN_AGENTS, type PluginAgent, pluginScript, r
 import { openRows, ownerReasons } from '../open-pulls.mts';
 import { LOCAL_TTL, polledRepos, readPolledPulls } from '../polled-pulls.mts';
 import { started } from '../process.mts';
-import { type Limits, roomLine } from '../resource-lines.mts';
+import { type Limits, roomLine, weekLines } from '../resource-lines.mts';
 import { watchedRepos } from '../repositories.mts';
 import { startOrder, type StartRow, startTable, whatOf } from '../starts.mts';
 import { reads, storedEach, storedLogin, takeStored } from '../stored.mts';
@@ -198,6 +198,7 @@ function printOverview(o: Overview) {
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   const room = roomLine(o.limits);
   if (room) console.log(room);
+  for (const line of weekLines(o.limits)) console.log(line);
   const other = o.limits.find((l) => l.name === 'host')?.room?.other;
   if (other) console.log(`  Largest other program: ${printable(other.name)} (${gib(other.bytes)})`);
   if (h.permissions) console.log(`permissions: ${h.permissions}`);

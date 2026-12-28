@@ -227,6 +227,7 @@ async function pass(poll: Poll, memory: Memory, listedRepos: Listed, repos: List
     for (const held of [poll.running, poll.waiting, poll.aside, poll.merging]) held.clear();
     const p: JobsPoll = { cfg: poll.cfg, on: onOf(poll.cfg.caps), memory, jobs, caps: poll.caps, takes: poll.takes, appBot: poll.appBot, wall, before: Math.min(memory.clock ?? wall, wall), dropped: new Set(), ends: new Map(), running: poll.running, waiting: poll.waiting, aside: poll.aside, merging: poll.merging, statuses: await readStatuses(jobs) };
     pollJobs(p);
+    delete poll.week;
     noResultEnds(p);
     dropGone(p);
     readServers(p, listedRepos);

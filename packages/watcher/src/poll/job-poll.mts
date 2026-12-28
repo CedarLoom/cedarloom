@@ -220,6 +220,7 @@ function withinLimits(p: JobsPoll, job: Job, read: { s: Status | undefined; unre
       memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
     }
   }
+  if (usage && Array.isArray(usage.tokens) && Array.isArray(usage.sessions)) job.spent = { tokens: usageOf(usage.tokens).tokens, sessions: usage.sessions };
   // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
   // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
   if (s.status === 'running' && overrides(owner, on)) job.overridden = true;

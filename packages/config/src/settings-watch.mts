@@ -39,6 +39,8 @@ export type WatchSettings = {
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
+  // The host's tokens in any 7 days, weighed by price, at which no new work starts; false: no limit.
+  maxTokensPerWeek: number | false;
   // The window a pull request of merge grade medium merges in; false: at any hour.
   mergeHours: string | false;
   sessionHours: number;
@@ -174,6 +176,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
       maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
       maxOpenPullRequests: hostOpen,
       maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
+      maxTokensPerWeek: (user['maxTokensPerWeek'] as number | false | undefined) ?? false,
       mergeHours: (user['mergeHours'] as string | false | undefined) ?? false,
       sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
       app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
@@ -187,6 +190,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
 }
 
 const workersForm = (description: string) => ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: 'auto', description });
+const weekForm = (where: string) => named('Weekly token limit', ruled('must be false or a whole number of tokens of 1 or more', { anyOf: [{ const: false }, whole(RANGE.positive, 'Tokens')], default: false, description: `The tokens used ${where} in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit.` }));
 const LIMIT_FORMS = { maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once there. auto: no limit of its own, this machine\'s decides.')), maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build; without it, this machine\'s maxOpenPullRequests holds.')) };
 const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 // The project config's: numbers alone, as it only lowers a limit.
@@ -195,7 +199,7 @@ const ENTRY: Record<string, Schema> = {
   workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
   autonomy: watchAutonomy(),
-  session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS,
+  session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS, maxTokensPerWeek: weekForm('there'),
 };
 const AREA_PATHS: Schema = { type: 'array', minItems: 1, items: { type: 'string', pattern: GLOB.source }, description: 'Path globs from the repository root, such as apps/web/**.' };
 const WATCH_REPO = fields({
@@ -219,6 +223,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once on this machine.')),
     maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests on this machine at which the watcher still starts a build.', d.maxOpenPullRequests)),
     maxNeedsOwner: named('Most waiting on you', whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner)),
+    maxTokensPerWeek: weekForm('on this machine'),
     mergeHours: named('Hours for merging', ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' })),
     sessionHours: named('Hours before releasing claims', whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours)),
     watch: named('Watcher and its logs', fields({

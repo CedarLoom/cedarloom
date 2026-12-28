@@ -24,6 +24,7 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   priority: 'work',
   maxWorkers: 'work',
   maxOpenPullRequests: 'work',
+  maxTokensPerWeek: 'work',
   session: 'work',
   areas: 'work',
   limits: 'work',

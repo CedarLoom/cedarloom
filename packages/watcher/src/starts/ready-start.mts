@@ -67,8 +67,9 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   const overridden = overrideOf(l, issue);
   const limit = now.fits || overridden ? scopeHeld(poll, repo, true, files) : null;
   if ((!now.fits && !overridden) || limit) {
-    // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
-    if (!limit?.startsWith('area ')) {
+    // An area's room holds no scheduled run, which counts in no area, and a weekly token limit holds those itself, for days: its issue is
+    // read again at the next read.
+    if (!limit?.startsWith('area ') && !limit?.includes(' maxTokensPerWeek ')) {
       readAgain(s);
       if (now.fits || !first) waiting(!now.fits);
     }

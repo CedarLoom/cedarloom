@@ -470,7 +470,7 @@ test('watcher red trigger: with red-main off for the repository no fix starts, m
   } finally { config(); }
 });
 
-test('watcher red trigger: a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class high, and its brief quotes what the failed checks outside GitHub Actions say', async () => {
+test('watcher red trigger: under a reached weekly token limit too, a red fix runs the flow red-main has for its repository over flow.select, else flow.select\'s pick, at class high, and its brief quotes what the failed checks outside GitHub Actions say', async () => {
   // o/r's clone, with origin/main as a fetch leaves it; a fetch from origin does nothing.
   const clone = join(root, 'r');
   mkdirSync(clone);
@@ -480,9 +480,12 @@ test('watcher red trigger: a red fix runs the flow red-main has for its reposito
   const link = join(bin, 'git'), system = realpathSync(link);
   rmSync(link);
   writeFileSync(link, `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${system}' "$@"\n`, { mode: 0o755 });
+  const used = { agent: 'claude', model: 'opus', account: 'a', subagent: false, reviewer: false, input_tokens: 100, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const ended = new Date(Date.now() - 3_600_000).toISOString();
+  writeFileSync(join(dir, 'tasks.jsonl'), `${JSON.stringify({ event: 'ended', at: ended, repo: 'o/r', issue: 9, pr: null, job: 'spent', kind: 'build', start: ended, outcome: 'done', tokens: [used], sessions: ['spent'] })}\n`);
   // advance: the run goes on to its first worker, which the next cycle starts and whose brief is kept.
   const started = async (repo: string, advance = false): Promise<[unknown[][], string]> => {
-    config({ session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
+    config({ maxTokensPerWeek: 1, session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
     jobs([]);
     // A home that does not exist: the host check cannot read the machine's load and allows 2.
     process.env['HOME'] = join(root, 'no-home');

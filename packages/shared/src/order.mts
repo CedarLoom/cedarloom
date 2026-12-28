@@ -57,13 +57,15 @@ export function startInOrder<S extends Start>(starts: S[], run: (start: S) => st
 
 // A scope's limits: its running workers, auto for none of its own, and its open pull requests with the workers that have none yet.
 export type Limits = { maxWorkers: number | 'auto'; maxOpenPullRequests: number };
+// A scope's limit of tokens in any 7 days, weighed by price as the usage cap tokens counts them; false: none. An area has none.
+export type WeekLimit = { maxTokensPerWeek?: number | false };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
 // autonomy: its level, one of AUTONOMY or of the user config's own, and rows over that level's (packages/config/src/settings-actions.mts answersOf).
 type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
-type Entry = Partial<Limits> & { path?: string; workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = Partial<Limits> & WeekLimit & { path?: string; workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & WeekLimit & { workMode?: Mode; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -119,17 +121,34 @@ export function limitsOf(watch: Watch, repo: string, hostOpen: number): { owner:
   return { owner: of(named(watch.owners, repo.split('/')[0] ?? '')), repo: of(entryOf(watch, repo)) };
 }
 
+// The weekly token limits of repo's owner and of repo: each entry's own; false where it sets none.
+export const weekLimitsOf = (watch: Watch, repo: string): { owner: number | false; repo: number | false } =>
+  ({ owner: named(watch.owners, repo.split('/')[0] ?? '')?.maxTokensPerWeek ?? false, repo: entryOf(watch, repo)?.maxTokensPerWeek ?? false });
+
+// A scope's use of its weekly token limit (limit): the tokens its jobs used in the last 7 days, null where their records could not be
+// read, and while it is reached, until: when it has room again at the earliest. It then starts no new work, and neither while unread.
+export type Week = { limit: number; tokens: number | null; until: string | null };
 // A scope's use against its limits: the host, an owner or a repository; no maxWorkers: the host's capacity check alone counts its workers. workers:
 // its running workers; open: its open pull requests that count; starting: its workers without a pull request yet, which count as open.
-export type Scope = { maxWorkers?: number; maxOpenPullRequests: number; name: string; workers: number; open: number; starting: number };
+export type Scope = { maxWorkers?: number; maxOpenPullRequests: number; name: string; workers: number; open: number; starting: number; week?: Week };
+// Why the first of scopes whose weekly token limit is reached or unread starts no new work; null where none is.
+export function weekHeld(scopes: Pick<Scope, 'name' | 'week'>[]): string | null {
+  for (const { name, week } of scopes) {
+    if (week?.tokens === null) return `${name} maxTokensPerWeek ${week.limit} (its use not read)`;
+    if (week?.until) return `${name} maxTokensPerWeek ${week.limit} (${week.tokens} used in 7 days), until ${week.until.slice(0, 16)}Z at the earliest`;
+  }
+  return null;
+}
 // The room one more start has under every scope's limits, the smallest wins, and by: the limit that sets it. open: the start counts
 // toward maxOpenPullRequests; a red default branch's fix, a security alert's fix and a follow-up on an open pull request do not, but
-// take a worker.
+// take a worker, and no weekly token limit holds them.
 export function scopeRoom(scopes: Scope[], open: boolean): { room: number; by: string } {
   const terms = scopes.flatMap((s): [number, string][] => [
     ...(s.maxWorkers === undefined ? [] : [[s.maxWorkers - s.workers, `${s.name} maxWorkers ${s.maxWorkers} (${s.workers} running)`] as [number, string]]),
     ...(open ? [[s.maxOpenPullRequests - s.open - s.starting, `${s.name} maxOpenPullRequests ${s.maxOpenPullRequests} (${s.open} open, ${s.starting} starting)`] as [number, string]] : []),
   ]);
+  const week = open ? weekHeld(scopes) : null;
+  if (week !== null) return { room: 0, by: week };
   const [room, by] = terms.reduce((a, b) => (b[0] < a[0] ? b : a), [Infinity, 'no limit']);
   return { room: Math.max(room, 0), by };
 }
