@@ -165,6 +165,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         body: i.description ?? '',
         url: i.web_url,
         labels: (i.labels ?? []).map((name) => ({ name })),
+        assignees: (i.assignees ?? []).flatMap((a) => a?.username ?? []),
         createdAt: i.created_at,
         updatedAt: i.updated_at,
         closedAt: i.closed_at ?? null,

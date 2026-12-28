@@ -39,3 +39,22 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 - The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.flow.triggers.implement.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a user config written for the first time is readable by its owner alone (0600), in a folder created for its owner alone (0700), and gets no backup, and a refused change writes none.
+
+## `cedarloom config export <part>`
+
+Prints one part of the user config on stdout as a plain piece of `cedarloom.json`, to save as a file and pass on: `flow.triggers.<name>` (a trigger of your own, or what you set of a shipped one, which no import takes), `guard.rules.<id>`, `autonomy.levels.<name>`, `models.<role>` or `labels.<role>`. A part the user config does not set exits 1.
+
+- It leaves out what may name a repository, an account, a path of your machine or a secret, and prints the key of each on stderr: in a trigger `precheck` and the filters `authors`, `assignees`, `reviewers` and `query`; in a level the `repo` of an entry; in a model role a reviewer's `command`; and any text with an absolute or home path, a URL, an email address, a login your config names (`owners`, `repos`, `watch`, `trustedAuthors`) or a token of a known shape. A rule's texts, commands and examples also go where they hold any `a/b` or `@name`; a `path` from the repository root stays. Comments (`//` keys) go without a word.
+- An entry of a list goes whole, and so does an action of a level, which then asks: a rule or a level with half an entry would match or pass something else.
+- A text of another shape stays, such as a host name, a repository named without its owner or the name of the part itself: read the piece before you pass it on. A piece that lacks a field the config needs, such as an own rule's `reason`, needs a new one before an import takes it.
+
+## `cedarloom config import <file>`
+
+Checks a file as `config export` prints it, with one part or several, shows what it changes in the user config (`-` what goes, `+` what comes) and writes it after your `y`. It keeps the replaced file as `cedarloom.json.bak`, writes nothing the plugin's loader refuses and nothing where the user config changed since the difference was shown. Any other answer, and a run without a terminal, writes nothing and exits 1; no flag skips the question. An agent's session cannot run it: the [guard](../plugins/guard.md) refuses the call, and the command refuses to run in a session.
+
+- **A trigger** arrives switched off, whatever the file says: `cedarloom triggers enable <name>` switches it on. Check its filter first, as the export leaves accounts out of it. A shipped trigger is refused.
+- **A built-in guard rule** may only become stricter than what your user config makes of it (off, `allow`, `ask`, `refuse`). An own rule is added beside yours.
+- **An own level** never replaces one of yours and is in force nowhere until you name it in `autonomy.level`.
+- **A model role or a label** replaces yours. Read a label with care: one named by `labels.ready` starts work.
+- A trigger, an own rule or a level whose name is taken, for a trigger and a rule also in an `owners` or `repos` section, arrives as `<name>-2`.
+- **Everything else is refused**, each key named, and then nothing of the file is written: `autonomy.level` and `autonomy.actions`, merge rules, `trustedAuthors`, a command that runs on this machine (`precheck`, a reviewer's `command`), a guard rule switched off, `features`, `null`, which would remove a part, and every other key.

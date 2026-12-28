@@ -2,7 +2,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { ORIGINS, originOf } from '@cedarloom/contracts/names';
 import { inSession } from '@cedarloom/hosts/agents';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
@@ -17,20 +16,13 @@ import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { type Edit, type SetKey } from '../config-edit.mts';
 import { write } from '../config-write.mts';
 import { extensionFindings } from '../extensions.mts';
-import { isYes, offerRules } from '../host-offers.mts';
+import { answered, asked, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, SKILLS_PLUGIN, useAgent, useListedInstall, userFile, VERSION } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
-
-// What the user answers in the terminal, and whether it is yes.
-async function answered(question: string): Promise<string> {
-  const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  try { return (await terminal.question(question)).trim(); } finally { terminal.close(); }
-}
-export const asked = async (question: string) => isYes(await answered(question));
 
 // An item of the plan, as its cedarloom command says it.
 const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);

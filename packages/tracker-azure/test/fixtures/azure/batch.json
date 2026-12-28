@@ -14,6 +14,7 @@
           "System.Title": "User authentication updates",
           "System.Description": "Update session renewal flow.",
           "System.Tags": "cl:ready; auth",
+          "System.AssignedTo": { "displayName": "Norman Paulk", "uniqueName": "fabrikamfiber16@hotmail.com" },
           "System.CreatedDate": "2026-06-01T10:00:00Z",
           "System.ChangedDate": "2026-06-06T14:32:00Z",
           "System.CreatedBy": { "displayName": "Jamal Hartnett", "uniqueName": "fabrikamfiber4@hotmail.com" }

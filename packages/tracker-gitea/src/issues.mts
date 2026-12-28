@@ -207,6 +207,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         body: i.body ?? '',
         url: i.html_url,
         labels: (i.labels ?? []).map((l) => ({ name: l.name })),
+        assignees: (i.assignees ?? []).flatMap((a) => a?.login ?? []),
         createdAt: i.created_at,
         updatedAt: i.updated_at,
         closedAt: i.closed_at ?? null,

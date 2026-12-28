@@ -3,10 +3,13 @@ import type { Usage } from '@cedarloom/config/account-usage';
 import { configFacts, type Facts, overrideLabel } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
 import { classModels, labelSources, type OverrideStep, resolveRunModels, type RunModels, shownIgnored, type Source, storedSources } from '@cedarloom/config/model-override';
-import { ISSUE_PROVIDERS, type LabelHistory, type Post } from '@cedarloom/contracts/tracker';
+import { ISSUE_PROVIDERS, type LabelHistory, type ListedIssue, type Post } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
+import { onlyMine } from '@cedarloom/shared/order';
+import { authorLogin } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { issueLoginAt } from '../branch-rules.mts';
 import { keysOf } from '../caps.mts';
 import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
@@ -30,6 +33,13 @@ export const labelRunBranch = (role: LabelRun, n: number) => `${role}/${n}`;
 export const labelRunOf = (branch: string | null, n: number): LabelRun | null => LABEL_RUNS.find((role) => branch === labelRunBranch(role, n)) ?? null;
 // The newest 100 open issues of repo that carry label.
 export const labelledIssues = (repo: string, label: string) => trackerOf(repo).list(repo, { state: 'open', label, limit: 100 });
+// Those of labelledIssues the watcher may take: all, or with onlyMine those assigned to its login.
+export function takeableIssues(repo: string, label: string, cfg: Config, poll: Poll): ListedIssue[] {
+  const issues = labelledIssues(repo, label);
+  if (!onlyMine(cfg.watch, repo)) return issues;
+  const me = authorLogin(issueLoginAt(repo, poll));
+  return issues.filter((i) => i.assignees?.some((a) => authorLogin(a) === me));
+}
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 export const takenIn = (repo: string) => new Set(openFlowRuns().flatMap((r) => (sameRepo(issueHome(r), repo) ? [r.issue, ...(r.batch?.issues ?? [])] : [])));
 // The higher of two risk classes; b may be absent.

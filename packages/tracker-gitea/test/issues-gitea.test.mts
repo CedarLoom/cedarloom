@@ -77,6 +77,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
       body: 'The background worker process leaks memory when handling malformed payloads.',
       url: 'https://code.example.org/octocat/Hello-World/issues/42',
       labels: [{ name: 'kind/bug' }, { name: 'cl:ready' }],
+      assignees: ['hubot'],
       createdAt: '2026-06-05T08:30:15Z',
       updatedAt: '2026-06-06T14:20:00Z',
       closedAt: null,

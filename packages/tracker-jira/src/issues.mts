@@ -121,7 +121,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         else if (parsed.author) parts.push(`reporter = "${escapeJql(parsed.author)}"`);
       }
       const jql = `${parts.join(' AND ')} ORDER BY created DESC`;
-      const issues = searchIssues(jql, ['summary', 'description', 'status', 'labels', 'created', 'updated', 'resolutiondate'], limit);
+      const issues = searchIssues(jql, ['summary', 'description', 'status', 'labels', 'assignee', 'created', 'updated', 'resolutiondate'], limit);
       return issues.map((i): ListedIssue => {
         const parsed = parseKey(i.key);
         return {
@@ -131,6 +131,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           body: adfToMarkdown(i.fields.description),
           url: `${base}/browse/${i.key}`,
           labels: (i.fields.labels ?? []).map((name) => ({ name })),
+          assignees: [userLogin(i.fields.assignee) ?? []].flat(),
           createdAt: i.fields.created ?? '',
           updatedAt: i.fields.updated ?? '',
           closedAt: i.fields.resolutiondate ?? null,

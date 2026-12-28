@@ -948,6 +948,7 @@
             "type": "string",
             "enum": [
               "workMode",
+              "onlyMine",
               "priority",
               "autonomy.level",
               "autonomy.actions",
@@ -976,6 +977,15 @@
                 "type": "object",
                 "properties": {
                   "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
+              "onlyMine": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -1074,6 +1084,7 @@
             },
             "required": [
               "workMode",
+              "onlyMine",
               "merge",
               "priority",
               "autonomy.level",
@@ -13124,6 +13135,7 @@
             "type": "string",
             "enum": [
               "workMode",
+              "onlyMine",
               "priority",
               "autonomy.level",
               "autonomy.actions",
@@ -13152,6 +13164,16 @@
                 "type": "object",
                 "properties": {
                   "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
+              "onlyMine": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "boolean" },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -13260,6 +13282,7 @@
             },
             "required": [
               "workMode",
+              "onlyMine",
               "merge",
               "priority",
               "autonomy.level",

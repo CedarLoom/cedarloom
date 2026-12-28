@@ -1,7 +1,7 @@
 // A red default branch: its failed runs and their logs, the fix that repairs it (an adopted pull request or a flow run), the note that
 // says so and, once the fix is used up, the owner's step; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
 import type { Selected } from '@cedarloom/config/flow-select';
-import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
+import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { checkKey, redChecks } from '@cedarloom/config/merge';
 import type { Check, CiRun } from '@cedarloom/contracts/tracker';
@@ -138,15 +138,15 @@ const ownerStepOf = (repo: string, base: string, poll: Poll) => {
 // the trigger's flow, flow.select or flow.default gives (pickFlow) at RED_RISK, on the red task (redTask), once the fix of an earlier red commit has ended and its pull request
 // is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). fixes: the
 // repository's red fix runs, oldest first, each with the commit it fixes. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
-export function fixRed(repo: string, base: string, oid: string, failed: string[] | null | undefined, clone: () => string, cfg: Config, watchOnly: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
+export function fixRed(repo: string, base: string, oid: string, failed: string[] | null | undefined, clone: () => string, cfg: Config, wholeHeld: string | null, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
   const at = `${repo} ${base}`;
   const step = ownerStepOf(repo, base, poll);
   const red = redLine(oid, failed);
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
-  if (watchOnly) {
+  if (wholeHeld !== null) {
     delete mark.adopted;
     step.end();
-    noteHeld(poll, at, `${red}, no fix: ${inMode('watch')}`, 'merges');
+    noteHeld(poll, at, `${red}, no fix: ${wholeHeld}`, 'merges');
     return null;
   }
   if (!mark.checked) {

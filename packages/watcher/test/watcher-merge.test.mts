@@ -2084,6 +2084,20 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
   });
 });
 
+test('watcher merge: merge queue fault: with onlyMine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
+  await queuePolls(async (poll) => {
+    const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), cfg = JSON.parse(readFileSync(user, 'utf8'));
+    cfg.watch.repos['o/a'].onlyMine = true;
+    writeFileSync(user, JSON.stringify(cfg));
+    const { m, lines, enqueued } = await poll([TEN, ELEVEN]);
+    assert.deepEqual([queueRuns(), enqueued], [[], []], lines.join('\n'));
+    assert.ok(lines.some((l) => l.includes(' fix: ') && l.includes('queue yours again once it is fixed')), lines.join('\n'));
+    await poll([TEN, ELEVEN, FIX], { m });
+    const after = await poll([TEN, ELEVEN], { m, merged: { 12: '2026-12-10T00:00:00Z' } });
+    assert.deepEqual(after.enqueued, [`10 ${tip('feat/7-x')} false`, `11 ${tip('feat/8-x')} false`], after.lines.join('\n'));
+  });
+});
+
 // Last in this file: a 429 pauses every GitHub call of this process for a minute.
 test('watcher merge: a 429 at the merge is left to the next poll with no label', () => {
   writeFileSync(calls, '');
