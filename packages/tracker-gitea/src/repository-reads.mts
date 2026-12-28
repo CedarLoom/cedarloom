@@ -1,5 +1,6 @@
 // The reads of a Gitea or Forgejo repository apart from its pull requests: commits, files, workflow runs and the default branch.
-import { type AlertKind, type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
+import type { AlertKind } from '@cedarloom/contracts/alerts';
+import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtForgejoRun, type GtPr, type GtPrFile, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
 import { diffFiles } from './diff.mts';

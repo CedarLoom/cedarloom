@@ -493,3 +493,24 @@ test('github identity: a classic token\'s scopes tell whether it pushes, a fine-
   assert.equal(who('X-Other: 1', false)?.push, false);
   assert.deepEqual(who('', true, true), { login: null, push: null, keys: null });
 });
+
+test('github checkDetails: a check run without an Actions run gives its title, summary, text and annotations and a commit status its description, each with its link', () => {
+  const run = (over) => ({ name: 'build', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-12-08T00:00:00Z', completedAt: '2026-12-08T00:01:00Z', detailsUrl: 'https://ci.example.com/7', checkSuite: { app: { slug: 'ci-app', databaseId: 9 }, workflowRun: null }, title: null, summary: null, text: null, annotations: { nodes: [] }, ...over });
+  const note = (title, message) => ({ path: 'src/a.ts', location: { start: { line: 3 } }, title, message });
+  let asked = '';
+  const said = onHost(undefined, () => github((args) => {
+    asked = args.join(' ');
+    return [
+      run({ title: '2 failed', summary: 'See below', text: 'log end', annotations: { nodes: [note('TS2322', 'not a number'), note(null, 'unused')] } }),
+      run({ name: 'bare' }),
+      run({ name: 'unit', title: 'x', checkSuite: { workflowRun: { databaseId: 5, workflow: { name: 'ci' } } } }),
+      { context: 'ci/jenkins', state: 'ERROR', createdAt: '2026-12-08T00:00:00Z', targetUrl: 'https://jenkins.example.com/3', description: 'Build timed out', creator: null },
+    ].map((c) => JSON.stringify(c)).join('\n');
+  }).checkDetails('o/r', 'a'.repeat(40)));
+  assert.match(asked, /annotations\(first: 20\).*on StatusContext \{ description \}/);
+  assert.deepEqual(said.map(({ name, conclusion, url, title, summary, text, annotations }) => ({ name, conclusion, url, title, summary, text, annotations })), [
+    { name: 'build', conclusion: 'FAILURE', url: 'https://ci.example.com/7', title: '2 failed', summary: 'See below', text: 'log end', annotations: ['src/a.ts:3: TS2322: not a number', 'src/a.ts:3: unused'] },
+    { name: 'bare', conclusion: 'FAILURE', url: 'https://ci.example.com/7', title: '', summary: '', text: '', annotations: [] },
+    { name: 'ci/jenkins', conclusion: 'ERROR', url: 'https://jenkins.example.com/3', title: 'Build timed out', summary: '', text: '', annotations: [] },
+  ]);
+});

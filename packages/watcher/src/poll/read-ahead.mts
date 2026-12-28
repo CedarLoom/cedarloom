@@ -3,7 +3,7 @@
 // other: they decide, start, merge and write, and read all else themselves.
 import { inScope } from '@cedarloom/config/config';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
-import { ALERT_KINDS } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import { budget } from '@cedarloom/providers/registry';
 import { modeOf } from '@cedarloom/shared/order';
 import { commitDate, labelsOf, message, namesOf, note, type Poll, repoConfig, repositoryOf, trackerOf } from '../common.mts';
