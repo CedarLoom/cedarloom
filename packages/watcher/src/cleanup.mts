@@ -760,7 +760,7 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   return done;
 }
 
-// The runs (packages/flow/src/journal.mts) whose folders go, keptMs after: an ended run's end, but for a flow run with an open pull request (pullOpen), its recorded one or another of its branch, whose merge reads its journal, or with its worktree left, whose commits a poll still keeps by it (clearEndedRuns); a take's run (claimRun) with no active claim, once
+// The runs (packages/flow/src/journal.mts) whose folders go, keptMs after: an ended run's end, but for one whose job jobs.json still holds, as the merge of its open pull request reads its verdicts (review-gate.mts), and a flow run with an open pull request (pullOpen), its recorded one or another of its branch, whose merge reads its journal, or with its worktree left, whose commits a poll still keeps by it (clearEndedRuns); a take's run (claimRun) with no active claim, once
 // jobs.json no longer holds its job, after its release; any other open run without a claim, once
 // jobs.json no longer holds its job (its end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read: unreadable
 // names each with its error.
@@ -770,7 +770,7 @@ export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number
   return {
     runs: runs.filter((r) => {
       // An open flow run waits for its next step, a gate's decision too, however long: it holds its worktree and its issue's claim.
-      const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) || isFlowRun(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
+      const since = r.status === 'ended' ? (listed.has(r.runId) ? null : r.endedAt) : r.claim.active || listed.has(r.runId) || isFlowRun(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
       return since !== null && now - Date.parse(since) >= keptMs && !(isFlowRun(r.runId) && (existsSync(flowWorktree(r.runId)) || (r.repo !== null && pullOpen(r))));
     }).map((r) => r.runId),
     unreadable,

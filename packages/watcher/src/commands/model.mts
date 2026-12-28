@@ -33,7 +33,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // model that vendor does not serve. choices returns the class, the steps of its flow and each of choicesOf the class allows alone.
 // With --expect <time|none> an edit is refused where the task's override is not the one set at that time (none: no override): the
 // caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
-// task's repository, which name a grade's models (gradesOf).
+// task's repository, which name a grade's models (gradesOf); clear also whether there was one.
 export function modelCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${MODEL_USAGE}; --until is a future time`);
   let parsed;
@@ -77,7 +77,7 @@ export function modelCommand(args: string[]) {
     const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), ...(until === undefined ? {} : { until: new Date(until).toISOString() }), texts } } : file;
     const named = withGrades(next);
     writeJson(OVERRIDES, next);
-    return named;
+    return verb === 'clear' ? { ...named, cleared: was !== 'none' } : named;
   });
 }
 // The overrides with the grades of each task's repository (its config on its default branch): none for a task whose config is not read.
