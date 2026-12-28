@@ -6,8 +6,8 @@ import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { PLUGINS, setup } from './fixtures.mts';
 
-test('cli: start replaces a running watcher of another version, and refuses beside one of its own', (t) => {
-  const { home, cli } = setup('{}\n');
+test('cli: start replaces a running watcher of another version, and refuses beside one of its own; stop ends it with a user config cut off', (t) => {
+  const { home, file, cli } = setup('{}\n');
   stopAfter(t, home);
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -33,6 +33,14 @@ test('cli: start replaces a running watcher of another version, and refuses besi
   assert.match(replaced.stdout, /still runs; .+ replaces it\n[^]*watcher started/);
   assert.notEqual(pid(), old);
   assert.throws(() => process.kill(old, 0), 'the old supervisor ended');
+  const last = pid();
+  writeFileSync(file, '{ "watch": [');
+  const stopped = run('stop');
+  // 1, as the config's model servers were not read.
+  assert.equal(stopped.status, 1, stopped.stderr);
+  assert.match(stopped.stderr, /^warning: .*not valid JSON/m);
+  assert.match(stopped.stdout, /^watcher: stopped/);
+  assert.throws(() => process.kill(last, 0), 'the supervisor ended');
 });
 
 test('cli: start and restart in a worker on another account act on its listed install, and the watcher they start gets no plugin or temp folder of the worker', (t) => {
