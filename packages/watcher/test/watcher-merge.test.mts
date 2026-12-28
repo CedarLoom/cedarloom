@@ -8,7 +8,7 @@ import { noRules } from '@cedarloom/contracts/tracker';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import type { Risk } from '@cedarloom/shared/ranks';
 import type { Job, Memory } from '../src/common.mts';
-import { memory } from './poll-memory.mts';
+import { memory as fresh } from './poll-memory.mts';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-merge-'));
@@ -201,7 +201,9 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { gateCommand } = await import('../src/commands/gate.mts');
-const { notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
+const { logAt, notes, ownerLabel, ownerLift, writeJobs } = await import('../src/common.mts');
+// A fresh memory is a new watcher run, and so is the log's hold tracking, which leaves out a hold an earlier test logged.
+const memory = () => { logAt('info'); return fresh(); };
 const { merge } = await import('../src/poll.mts');
 const { NextPoll } = await import('../src/merge/land.mts');
 const { flowEnded } = await import('../src/issues.mts');
