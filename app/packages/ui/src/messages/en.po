@@ -305,7 +305,7 @@ msgstr "{sort, select, calls {Most calls first} tokens {Most tokens first} other
 
 #. js-lingui-explicit-id
 msgid "ui.usage.intro"
-msgstr "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no project, so the filter leaves them whole. The first read takes a minute or more."
+msgstr "From cedarloom report: what your agents did in the window, across Claude Code, Codex, Antigravity and OpenCode. The held starts and mishaps name no project, so the filter leaves them whole. The first read takes a minute or more."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"

@@ -6354,7 +6354,7 @@
       ", letzte 24 Stunden"
     ],
     "ui.usage.intro": [
-      "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Projekt, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
+      "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex, Antigravity und OpenCode. Angehaltene Starts und Pannen nennen kein Projekt, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
     ],
     "ui.usage.line": ["Linie bei ", ["line"]],
     "ui.usage.meter": [

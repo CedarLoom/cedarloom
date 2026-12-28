@@ -5992,7 +5992,7 @@
       ", last 24 hours"
     ],
     "ui.usage.intro": [
-      "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no project, so the filter leaves them whole. The first read takes a minute or more."
+      "From cedarloom report: what your agents did in the window, across Claude Code, Codex, Antigravity and OpenCode. The held starts and mishaps name no project, so the filter leaves them whole. The first read takes a minute or more."
     ],
     "ui.usage.line": ["Line at ", ["line"]],
     "ui.usage.meter": [
