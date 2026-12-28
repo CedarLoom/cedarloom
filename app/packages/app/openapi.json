@@ -8753,7 +8753,13 @@
       "TicketAddedInput": {
         "type": "object",
         "properties": {
-          "added": { "type": "array", "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" } }
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[^-\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]{0,99}$"
+            }
+          }
         },
         "required": ["added"]
       },
@@ -8768,7 +8774,10 @@
             "minItems": 1,
             "maxItems": 2,
             "type": "array",
-            "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^[^-\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]{0,99}$"
+            }
           }
         },
         "required": ["issue", "labels"],
@@ -21187,7 +21196,13 @@
       "TicketAdded": {
         "type": "object",
         "properties": {
-          "added": { "type": "array", "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" } }
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[^-\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]{0,99}$"
+            }
+          }
         },
         "required": ["added"],
         "additionalProperties": false
@@ -21203,7 +21218,10 @@
             "minItems": 1,
             "maxItems": 2,
             "type": "array",
-            "items": { "type": "string", "pattern": "^[^-\\p{Cc}][^\\p{Cc}]{0,99}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^[^-\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]{0,99}$"
+            }
           }
         },
         "required": ["issue", "labels"],

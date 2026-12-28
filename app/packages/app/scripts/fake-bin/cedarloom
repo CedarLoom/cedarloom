@@ -308,6 +308,10 @@ const answer =
   (args[0] === 'bench' && args[1] === 'diff' && args.at(-1) === '--json' ? () => recorded('bench-diff.json') : undefined) ??
   (args[0] === 'bench' && (args[1] === 'rescore' || (args[1] === 'run' && !args.includes('--dry-run'))) ? benchStarted : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  // task <owner/repo#n> --events --json: a task without events, whatever the task.
+  (args[0] === 'task' && args.length === 4 && args[2] === '--events' && args[3] === '--json'
+    ? () => JSON.stringify({ goneBefore: null, goneFrom: null, unread: 0, events: [] })
+    : undefined) ??
   // triage <owner/repo> --last --json: the recorded triage, whatever the repository.
   (args[0] === 'triage' && args[2] === '--last' && args[3] === '--json' && args.length === 4 ? () => recorded('triage-last.json') : undefined) ??
   (args[0] === 'model' && args[1] === 'choices' && args.length === 4 && args[3] === '--json' ? () => recorded('model-choices.json') : undefined) ??
