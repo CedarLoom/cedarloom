@@ -197,9 +197,8 @@ const cliRoutes = (
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/fix', fix, async ({ body }, reply) => {
     const done = await runCliFix(exec, body);
-    if (done.ok && (body.kind === 'watcher-start' || body.kind === 'watcher-stop')) {
-      forgetAnswers();
-    }
+    // A refused stop may have ended the watcher too, where only its model servers could not be read.
+    if (body.kind === 'watcher-start' || body.kind === 'watcher-stop') forgetAnswers();
     if (done.ok && body.kind === 'config-set') stale();
     return output(reply, done);
   });
