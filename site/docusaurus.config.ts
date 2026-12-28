@@ -101,6 +101,7 @@ export default async (): Promise<Config> => ({
     './settings-plugin.ts',
     './extension-plugin.ts',
     './flows-plugin.ts',
+    './llms-plugin.ts',
     // The published schemas, each at the URL its $id names: the project config's, a flow template's, and the CLI's JSON contract,
     // cli/contract/ (its version, and the schemas of the promised documents and of an extension's providers).
     () => ({
