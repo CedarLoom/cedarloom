@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type FeatureStates, partRefusal, scopeRefusal } from './config.ts';
-import { IssueRef, RepoName, WatcherOverview } from './watcher-control.ts';
+import { IssueRef, RepoName, TicketUnready, WatcherOverview } from './watcher-control.ts';
 import { Measures } from './measures.ts';
 
 const limits = [
@@ -260,5 +260,16 @@ describe('repo name azure', () => {
       expect([name, RepoName.safeParse(name).success]).toEqual([name, false]);
     expect(IssueRef.safeParse('contoso/fabrikam/web#12').success).toBe(true);
     expect(IssueRef.safeParse('acme/..#12').success).toBe(false);
+  });
+});
+
+const takes = (label: string): boolean => TicketUnready.safeParse({ issue: 'acme/site#1', labels: [label] }).success;
+
+describe('the labels a ticket loses', () => {
+  it('refuses a flag and every control character, and takes other names', () => {
+    for (const label of ['--force', '-x', '', '\u0000a', 'a\u0000', 'a\n', 'a\u001f', 'a\u007f', '\u0080a', 'a\u009f'])
+      expect(takes(label), JSON.stringify(label)).toBe(false);
+    for (const label of ['cl:ready-for-agent', 'good first issue', 'größe', 'a\u00a0b', '\u{1f680}'])
+      expect(takes(label), label).toBe(true);
   });
 });

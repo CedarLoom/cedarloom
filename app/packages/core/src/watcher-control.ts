@@ -383,8 +383,9 @@ export type HoldDone = z.infer<typeof HoldDone>;
 /** Adds the ready label to an issue (`cedarloom ready`), with `refine` the refine label too, so it is refined first. */
 export const TicketReady = z.strictObject({ issue: IssueRef, refine: z.boolean() });
 export type TicketReady = z.infer<typeof TicketReady>;
-// A label's name, never a flag.
-const LabelName = z.string().regex(/^[^-\p{Cc}][^\p{Cc}]{0,99}$/u);
+// A label's name, never a flag. The C0 and C1 controls as a range, which JSON Schema tools read, where \p{Cc} is not supported.
+// oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+const LabelName = z.string().regex(/^[^-\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]{0,99}$/u);
 /** The labels `cedarloom ready` added, which taking it back removes. */
 export const TicketAdded = z.object({ added: z.array(LabelName) });
 export type TicketAdded = z.infer<typeof TicketAdded>;
