@@ -75,14 +75,14 @@ const defaults = (): Sources => {
       }
       return answered ? [...names] : null;
     },
-    // shortcut: a CedarLoom process outside the watcher, its workers and the app counts, as resources.mts attributes it.
+    // A CedarLoom process outside the watcher, its workers and the app, whose parent has ended, as resources.mts attributes it.
     orphans: () => {
       const w = json<{ pid?: number; started?: string; supervisor?: { pid: number; started: string } }>(join(folder, 'watcher.json'));
       const up = (p?: { pid?: number; started?: string } | null) => (p?.pid !== undefined && startTime(p.pid, { excludeExited: true }) === p.started ? p.pid : null);
       const jobs = liveJobs(folder).map((j) => ({ job: j.job, repo: j.repo ?? '', number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started ?? '', worktree: j.worktree ?? null }));
       // A container's processes are in this process table on Linux alone: elsewhere they run in a VM, and their listing, which takes seconds on a loaded machine, tells nothing here.
       const rs = readResources({ jobs, supervisor: up(w?.supervisor), run: up(w), plugin: PLUGIN, folder }, undefined, undefined, undefined, process.platform === 'linux' ? undefined : () => null);
-      return rs.components.find((c) => c.id === 'other')?.processes ?? 0;
+      return rs.components.find((c) => c.id === 'other')?.orphans ?? 0;
     },
     goneStyles,
   };
@@ -96,7 +96,7 @@ const FIXES: Record<string, string> = {
   'watcher-alive': 'Start the watcher with `cedarloom start`.',
   'stale-claims': 'Release a claim nothing tracks with `cedarloom claim release --owner <name>`.',
   'leftover-containers': 'Stop the containers `podman ps` or `docker ps` lists that no worker uses.',
-  'orphan-processes': 'Stop the CedarLoom processes `cedarloom resources` lists under other, which no worker or the watcher owns.',
+  'orphan-processes': 'Stop the CedarLoom processes that `cedarloom resources` counts under other and whose parent process has ended.',
   'short-answers': 'Replace the output style your settings name, which no longer exists: `cedarloom setup` names the file and the new value.',
 };
 
