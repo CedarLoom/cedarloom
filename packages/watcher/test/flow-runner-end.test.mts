@@ -136,7 +136,7 @@ test('the retry of a run whose worker ended without a result goes on from the co
 });
 
 test('a retry pushes the commits a failed run kept to its branch and starts its issue again, --fresh starts on a new branch and leaves that one, and a change of a workflow stays unpushed', () => {
-  const labelled = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => /^issue edit|\/labels/.test(l) && /needs-human|cl:ready/.test(l));
+  const labelled = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => (l.startsWith('issue edit') || l.includes('/labels')) && /needs-human|cl:ready/.test(l));
   const failed = (change?: (tree: string) => void) => {
     const run = loose('checks'), origin = join(root, `origin-${n}`), { branch } = stateOf(run.runId);
     change?.(run.tree);
