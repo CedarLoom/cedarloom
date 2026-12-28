@@ -5,7 +5,7 @@ import { forward } from '../forward.mts';
 import { pluginScript } from '../plugin.mts';
 
 // ext's arguments: add <git url> [--id <id>] [--commit <sha>] [--json], list [--json],
-// approve <id> [--commit <sha>] [--confirm <id>], update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json], view <id> <view>
+// approve <id> [--commit <sha>] [--confirm <id>], update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--confirm] [--json] or <id> <check> --point <point>, view <id> <view>
 // [--json], remove <id>.
 // ext.mts checks the URL, commit, command, setting, row, input and id values.
 function ext(args: string[]): Ext {
@@ -28,8 +28,8 @@ function ext(args: string[]): Ext {
     return { name: 'ext', args };
   }
   if (sub === 'run') {
-    const usage = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]';
-    const s = scan(rest, { json: {}, confirm: {}, input: text, row: text, commit: text }, usage, { max: 2 });
+    const usage = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | ext run <id> <check> --point <point>';
+    const s = scan(rest, { json: {}, confirm: {}, input: text, row: text, commit: text, point: plain }, usage, { max: 2 });
     if (s.positionals.length !== 2) throw new Usage(usage);
     // A JSON value may start with - (-5), which ext.mts reads only as --flag=value.
     return { name: 'ext', args: ['run', ...s.positionals, ...s.forwarded([], true)] };
@@ -41,7 +41,7 @@ function ext(args: string[]): Ext {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url> [--id <id>] [--commit <sha>] [--json], ext list [--json], ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url> [--id <id>] [--commit <sha>] [--json], ext list [--json], ext approve <id> [--commit <sha>] [--confirm <id> | --dry-run], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json], ext run <id> <check> --point <point>, ext view <id> <view> [--json] or ext remove <id>');
 }
 
 // The first argument after the subcommand that is no flag and no flag's value, else the first that is no flag.
@@ -68,6 +68,9 @@ export default command({
   ext revoke <id> <action>         have the app ask before each run of that action again
   ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
+  ext run <id> <check> --point <point>
+                                   run a check of an approved extension as the watcher runs it at that flow point, with the point's JSON
+                                   document on standard input, and print its answer
   ext view <id> <view> [--json]    print a view's data as ext run prints it: the watcher's last refresh of a view with refresh
                                    while younger than twice its interval, else its command's output now
   ext remove <id>                  delete an extension's folder and record from the user-scope store; for one that ships with CedarLoom, only a
