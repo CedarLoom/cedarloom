@@ -4,7 +4,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { keysOf } from '../caps.mts';
 import { isTaken, edited, type Job, JOBS, logAt, message, missingJob, readJobs, writeJson } from '../common.mts';
 import { ENTRY } from '../queue.mts';
-import { takeClaims } from '../records/takes.mts';
+import { readActiveTakes, stoppedByTake, takeClaims } from '../records/takes.mts';
 import { stopFlowRun } from '../runs/end.mts';
 import { flowHooks } from '../runs/ended.mts';
 import { openFlowRuns } from '../runs/facts.mts';
@@ -41,9 +41,11 @@ export function cancelCommand(target: string, only?: string) {
     stopFlowRun(flow.runId, flowHooks);
     return { task: key, run: flow.runId, stopped: true };
   }
-  let stopped = false;
+  const say = (line: string) => console.error(line);
+  // The take of a person stopped the worker already.
+  let stopped = stoppedByTake(readActiveTakes(say), matched);
   // A job waiting on a usage limit has no live worker process; every other job (including a non-limited set-aside job) stops its worker.
-  if (!matched.limited) {
+  if (!matched.limited && !stopped) {
     try {
       const out = provider(matched.sessionProvider, 'stop', matched.job) as { stopped?: boolean };
       stopped = out.stopped === true;
@@ -60,7 +62,6 @@ export function cancelCommand(target: string, only?: string) {
       }
     }
   }
-  const say = (line: string) => console.error(line);
   const now = Date.now();
   // Publish cancellation and release active run-journal claims immediately under JOBS lock so a concurrent poll never finalizes
   // the stopped worker as an ordinary end while the transcript scan runs outside the lock.

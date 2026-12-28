@@ -97,6 +97,11 @@ export const releaseOf = (takes: TakesSnapshot, job: Job) => {
   const claim = takes.runs.find((r) => r.runId === claimRun(job.job))?.claim;
   return claim && !claim.active && claim.acquiredAt !== null && claim.releasedAt !== null ? (claim as typeof claim & { acquiredAt: string; releasedAt: string }) : undefined;
 };
+// Whether a take stopped job's worker and no poll went on from its handback since: there is no worker left to stop.
+export const stoppedByTake = (takes: TakesSnapshot, job: Job) => {
+  const claim = takes.runs.find((r) => r.runId === claimRun(job.job))?.claim;
+  return claim?.state === 'taken' && (claim.active || (claim.releasedAt !== null && !(Date.parse(claim.releasedAt) <= Date.parse(job.released ?? ''))));
+};
 // Marks job for the take at (null: none): a new take sets takenAt and clears the last release and its stage, and a follow-up the
 // machine's limits paused is paused no more once its take is recorded taken (stopped, or a release of a taken claim), as the take
 // stopped its worker. The end of a
