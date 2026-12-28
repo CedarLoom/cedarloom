@@ -38,11 +38,11 @@
   }
 
   .home-running th:nth-child(1) {
-    width: 17%;
+    width: 15%;
   }
 
   .home-running th:nth-child(2) {
-    width: 10%;
+    width: 12%;
   }
 
   .home-running th:nth-child(4) {

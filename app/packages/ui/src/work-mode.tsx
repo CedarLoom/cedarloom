@@ -139,7 +139,7 @@ export const WorkModeControl = ({
             {text('ui.work-mode', { mode })}
           </Button>
         </Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown maw="calc(100vw - 2rem)">
           <Modes mode={mode} pick={pick} />
         </Menu.Dropdown>
       </Menu>
