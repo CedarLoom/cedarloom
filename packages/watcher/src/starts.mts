@@ -562,7 +562,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
     runStarted(record, kindOf(record), poll.jobs, poll.takes);
     return record;
   } catch (e) {
-    // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
+    // Exit 3: the agent's CLI is not on PATH, or the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
     if ((e as { status?: unknown }).status === 3 && !modelServer) poll.refused.set(candidate.agent, { why: message(e), at: Date.now() });
     throw e;
   } finally {
