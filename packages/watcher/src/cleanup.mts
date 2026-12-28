@@ -719,7 +719,7 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   if (parts.length) done.push(`${parts.length} log parts`);
   const old = (at: unknown) => typeof at === 'string' && Date.parse(at) < Date.parse(cutoff);
   // Under the lock each writer of the file takes, so no line written meanwhile is lost.
-  const drop = <T,>(file: string, what: string, lines: (file: string) => T[], stale: (lines: T[]) => ReadonlySet<T>) => edited(file, () => {
+  const drop = <T,>(file: string, what: string, lines: (file: string) => T[], stale: (lines: T[]) => ReadonlySet<T>) => existsSync(file) && edited(file, () => {
     const all = lines(file), gone = stale(all);
     if (!gone.size) return;
     writeFileAtomic(file, all.filter((l) => !gone.has(l)).map((l) => `${JSON.stringify(l)}\n`).join(''));
