@@ -287,6 +287,10 @@ test("pictures of a ticket: an upload on the tracker's own host becomes a file, 
   assert.deepEqual(readFileSync(join(folder, 'picture-2.png')), Buffer.concat([png, Buffer.from('none')]));
   assert.equal(existsSync(join(folder, 'picture-3.png')), false);
 
+  // Each link reaches the tracker whole; a label nothing defines names no picture.
+  const links = ['![shot][S]', '![b][]', '![c]', '![d][none]', '![e](</uploads/e (1).png>)', '![f](/uploads/f(1).png "title")', '', '[s]: /uploads/a.png', '> [b]: </uploads/b(1).png>', '[c]:', '  /uploads/c.png', '[s]: /uploads/second.png'].join('\n');
+  assert.deepEqual(loadPictures({ picture: () => null }, 'o/r', links, folder).map((p) => p.link), ['/uploads/a.png', '/uploads/b(1).png', '/uploads/c.png', '/uploads/e (1).png', '/uploads/f(1).png']);
+
   const many = loadPictures(issues, 'o/r', Array.from({ length: 11 }, (_, i) => `![](${upload(i + 10)})`).join('\n'), join(root, 'many'));
   assert.deepEqual([many.filter((p) => 'file' in p).length, many[10]], [10, { link: upload(20), why: 'a worker gets 10 pictures at most' }]);
   assert.deepEqual(loadPictures(issues, 'o/r', `![](${upload(1)})`, null), [{ link: upload(1), why: 'the session provider gives its workers no folder to read' }]);
@@ -306,6 +310,7 @@ test('pictures of a ticket: each tracker takes a link of its own host alone, and
   assert.deepEqual(of('gitlab').picture('g/p', `/uploads/${secret}/a.png`), { url: `https://gitlab.com/api/v4/projects/g%2Fp/uploads/${secret}/a.png`, headers: { 'PRIVATE-TOKEN': 'gl' } });
   assert.deepEqual(of('linear').picture('ENG', `https://uploads.linear.app/${id}/${id}`), { url: `https://uploads.linear.app/${id}/${id}`, headers: { Authorization: 'lin' } });
   assert.deepEqual(of('azure').picture('org/p/r', `https://dev.azure.com/org/p/_apis/wit/attachments/${id}?fileName=a.png`), { url: `https://dev.azure.com/org/p/_apis/wit/attachments/${id}?api-version=7.1`, headers: { Authorization: 'Basic OmF6' } });
+  assert.equal(of('azure').picture('org/p/r', `/org/p/_apis/wit/attachments/${id}?fileName=a.png`)?.url, `https://dev.azure.com/org/p/_apis/wit/attachments/${id}?api-version=7.1`);
   for (const [issues, repo, link] of [
     ['github', 'o/r', `https://github.com.evil.example/user-attachments/assets/${id}`],
     ['github', 'o/r', `https://github.com@evil.example/user-attachments/assets/${id}`],
@@ -314,6 +319,8 @@ test('pictures of a ticket: each tracker takes a link of its own host alone, and
     ['gitlab', 'g/p', `//evil.example/uploads/${secret}/a.png`],
     ['linear', 'ENG', `https://uploads.linear.app.evil.example/${id}`],
     ['azure', 'org/p/r', `https://dev.azure.com/other/p/_apis/wit/attachments/${id}`],
+    ['azure', 'org/p/r', `/other/p/_apis/wit/attachments/${id}`],
+    ['azure', 'org/p/r', `//evil.example/org/p/_apis/wit/attachments/${id}`],
   ] as const) assert.equal(of(issues).picture(repo, link), null, link);
 });
 

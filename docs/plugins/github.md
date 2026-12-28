@@ -252,11 +252,11 @@ Without a [sandbox](../providers/sandbox.md), nothing but its worktree isolates 
 
 ### Pictures
 
-Before each step's worker starts, the watcher loads the pictures of the trusted thread, each a Markdown image or an `<img>` tag (`packages/providers/src/tracker/pictures.mts`). The files go into the folder of the step's own beside the run's worktree, which a sandboxed worker reads and cannot write.
+Before each step's worker starts, the watcher loads the pictures of the trusted thread, each a Markdown image, with its link or by reference, or an `<img>` tag (`packages/providers/src/tracker/pictures.mts`). The files go into the folder of the step's own beside the run's worktree, which a sandboxed worker reads and cannot write.
 
 - **Host.** Only an upload on the tracker's own host: GitHub's `github.com/user-attachments/assets/`, GitLab's `/uploads/`, `/attachments/` of Gitea and Forgejo, a work item attachment of Azure DevOps and `uploads.linear.app`. The tracker's login goes to that host alone; a redirect to its file storage is followed without it. GitHub gets no token for a picture: it signs the link itself.
 - **Type.** PNG, JPEG, GIF and WebP, told by the content.
-- **Limits.** The first 10 uploads, each of at most 5 MB, all within 60 seconds.
+- **Limits.** The first 10 uploads, each of at most 5 MB, all within 60 seconds, the call that signs a GitHub link included.
 - **Left out.** The brief names every other picture by its link with the reason, as one on another host, one that failed or, on a session provider without the `read` capability, each one. A file attached to a Jira issue is not named, as the text CedarLoom reads from Jira leaves it out.
 
 ### Agent text images

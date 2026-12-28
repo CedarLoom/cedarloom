@@ -674,7 +674,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     picture: (repo, link) => {
       const { base, project } = targetOf(repo);
-      const id = /^\/(?:[^/?#]+\/)?_apis\/wit\/attachments\/([0-9a-f-]{36})(?:\?|$)/i.exec(pathBelow(base, link) ?? '')?.[1];
+      // A link without the host still holds the organization, a part of base.
+      const id = /^\/(?:[^/?#]+\/)?_apis\/wit\/attachments\/([0-9a-f-]{36})(?:\?|$)/i.exec(pathBelow(base, link.startsWith('/') ? `${new URL(base).origin}${link}` : link) ?? '')?.[1];
       return id ? { url: `${base}/${encodeURIComponent(project)}/_apis/wit/attachments/${id}?api-version=${API_VERSION}`, headers: azureAccess().headers } : null;
     },
 

@@ -20,8 +20,8 @@ import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
 // stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
-// and stderr; a runner without it, as a test's, runs every tool.
-export type Run = ((args: string[], input?: string) => string) & { of?: (tool: string) => Run };
+// and stderr; a runner without it, as a test's, runs every tool. ms: the time limit of this call, by default the runner's.
+export type Run = ((args: string[], input?: string, ms?: number) => string) & { of?: (tool: string) => Run };
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
 const REPOSITORY_EVENTS: readonly TriggerEvent[] = [
@@ -779,8 +779,8 @@ export type IssueProvider = {
   comments(repo: string, n: number, cached: boolean): Post[];
   comment(repo: string, n: number, body: string): string;
   // The request that reads the picture a link in the text of an issue of repo names, where it is an upload on the tracker's own host: its
-  // address and the login that goes with it, to that address alone; null for any other link.
-  picture(repo: string, link: string): { url: string; headers: Record<string, string> } | null;
+  // address and the login that goes with it, to that address alone; null for any other link. ms: the time a call for it may take.
+  picture(repo: string, link: string, ms?: number): { url: string; headers: Record<string, string> } | null;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (packages/shared/src/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
   // pages too while it is open, carries label and the viewer can push. The other providers build it from their own operations

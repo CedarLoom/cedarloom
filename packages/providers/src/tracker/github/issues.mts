@@ -395,10 +395,10 @@ export const githubIssues = (run: Run): IssueProvider => {
     comments: (repo, n, cached) => attributed(gh, read<Omit<Post, 'editors'> & { node: string; edited: boolean }>(repo, n, 'comments', `.[] | ${POST} + {${NODE(CHANGED)}}`, cached)),
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     // GitHub serves an upload by its link to a browser's login alone, but signs the link in Markdown it renders for a login that may see it.
-    picture: (repo, link) => {
+    picture: (repo, link, ms) => {
       const upload = /^https:\/\/([^/?#]+)\/user-attachments\/assets\/[0-9a-f-]{36}$/i.exec(link);
       if (!upload || upload[1]!.toLowerCase() !== githubHost()) return null;
-      const signed = /"(https:\/\/private-user-images\.githubusercontent\.com\/[^"\s]+)"/.exec(gh('api', 'markdown', '-f', `text=![](${link})`, '-f', 'mode=gfm', '-f', `context=${repo}`))?.[1];
+      const signed = /"(https:\/\/private-user-images\.githubusercontent\.com\/[^"\s]+)"/.exec(run(['api', 'markdown', '-f', `text=![](${link})`, '-f', 'mode=gfm', '-f', `context=${repo}`], undefined, ms))?.[1];
       if (!signed) throw new Error('GitHub gave no signed link for it');
       return { url: signed.replaceAll('&amp;', '&'), headers: {} };
     },
