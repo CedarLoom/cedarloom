@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
+import { NO_PHASES, NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { expect, it } from 'vitest';
 import type { components } from './openapi.d.ts';
 import { openRunOf } from './live-log.tsx';
@@ -26,7 +26,7 @@ const task: FullTask = {
   outcome: null,
   start: START,
   end: null,
-  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  phases: NO_PHASES,
   counts: QUIET_COUNTS,
   jobs: [],
   score: null,

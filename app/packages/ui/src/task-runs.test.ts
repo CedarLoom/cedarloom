@@ -1,4 +1,4 @@
-import { NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
+import { NO_PHASES, NO_WAITS, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { githubPages } from './fixtures/pages.ts';
@@ -21,7 +21,7 @@ const task: FullTask = {
   outcome: null,
   start: '2026-12-11T09:00:00.000Z',
   end: null,
-  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  phases: NO_PHASES,
   counts: { ...QUIET_COUNTS, followUps: 1 },
   jobs: [],
   score: null,
