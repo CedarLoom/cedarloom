@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { isMain } from './main.mjs';
 // By path, not by name: the bench writes a version's host files in a checkout without an install (bench.mts pluginAt).
 import { AGENTS, HOSTS } from '../../packages/hosts/src/registry.mts';
+import { FEATURES } from '../../packages/config/src/settings-guard.mts';
 import { BUILT_IN_EXTENSIONS, digestOf } from '../../packages/contracts/src/built-in.mts';
 import { flag, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
 
@@ -70,23 +71,37 @@ export function handlers(agent) {
   return out;
 }
 
-// docs/plugins/index.md with its hook table written from the hosts' hooks: each Claude Code hook and what each other host runs it on.
-const HOOKS_DOC = join(root, 'docs/plugins/index.md');
-function hooksDoc(text = readFileSync(HOOKS_DOC, 'utf8')) {
-  const [start, end] = ['<!-- generated:hooks -->', '<!-- /generated:hooks -->'];
+const PLUGIN_DOC = join(root, 'docs/plugins/index.md');
+// text with what stands between the marker lines of name replaced by the lines of write, which gets what stood there.
+function marked(text, name, write) {
+  const [start, end] = [`<!-- generated:${name} -->`, `<!-- /generated:${name} -->`];
   const [before, rest] = text.split(start);
-  const after = rest?.split(end)[1];
-  if (after === undefined) throw new Error(`docs/plugins/index.md: add the lines ${start} and ${end} around the hook table`);
+  const [now, after] = rest?.split(end) ?? [];
+  if (after === undefined) throw new Error(`docs/plugins/index.md: add the lines ${start} and ${end} around the table of the ${name}`);
+  return `${before}${start}\n${write(now).join('\n')}\n${end}${after}`;
+}
+// docs/plugins/index.md with its two tables written from the code.
+const pluginDoc = () => marked(marked(readFileSync(PLUGIN_DOC, 'utf8'), 'hooks', hookTable), 'features', featureTable);
+// The features with their defaults and whether they call a model; what each switches is the page's own text.
+function featureTable(now) {
+  const rows = Object.entries(FEATURES).map(([name, f]) => {
+    const switches = new RegExp(`^\\| \`${name}\` \\| \\w+ \\| \\w+ \\| (.+) \\|$`, 'm').exec(now)?.[1];
+    if (!switches) throw new Error(`docs/plugins/index.md: the feature ${name} has no row: add | \`${name}\` | off | no | <what it switches> |`);
+    return `| \`${name}\` | ${f.default ? 'on' : 'off'} | ${f.model ? 'yes' : 'no'} | ${switches} |`;
+  });
+  return ['| Feature | Default | Calls a model | Switches |', '|---|---|---|---|', ...rows];
+}
+// Each Claude Code hook and what each other host runs it on.
+function hookTable() {
   const cell = (on) => (on === true ? 'yes' : on.lacks ? `no: ${on.lacks}` : `yes: ${[on].flat().map((t) => `\`${t}\``).join(', ')}`);
   const row = (kind, key) => OTHERS.map((agent) => cell(HOSTS[agent].hooks[kind][key]));
   const { events, tools } = HOSTS.claude.hooks;
   const rows = [...Object.keys(events).map((key) => [key, ...row('events', key)]), ...Object.keys(tools).map((key) => [`PreToolUse ${key.replace(' ', ' on ')}`, ...row('tools', key)])];
-  const table = [
+  return [
     `| ${['Claude Code hook', ...OTHERS.map((agent) => HOSTS[agent].name)].join(' | ')} |`,
     `|${' --- |'.repeat(OTHERS.length + 1)}`,
     ...rows.map((cells) => `| ${cells.map((c) => c.replace(/[\\|]/g, '\\$&')).join(' | ')} |`),
   ];
-  return `${before}${start}\n${table.join('\n')}\n${end}${after}`;
 }
 
 // hooks/codex.json: Claude Code's groups, the scripts started through $PLUGIN_ROOT.
@@ -282,8 +297,8 @@ if (isMain(import.meta.url)) {
   if (!check) {
     writeFiles();
     writeFileSync(join(root, 'packages/extensions/src/built-in.json'), digests((id) => join(root, 'extensions', id)));
-    const doc = hooksDoc();
-    if (readFileSync(HOOKS_DOC, 'utf8') !== doc) writeFileSync(HOOKS_DOC, doc);
+    const doc = pluginDoc();
+    if (readFileSync(PLUGIN_DOC, 'utf8') !== doc) writeFileSync(PLUGIN_DOC, doc);
   }
   // --check also builds every file, so a source the generator refuses fails it.
   else for (const [path, content] of files()) {
@@ -293,8 +308,8 @@ if (isMain(import.meta.url)) {
     }
   }
   if (check) {
-    if (readFileSync(HOOKS_DOC, 'utf8') !== hooksDoc()) {
-      console.log('::error::docs/plugins/index.md: its hook table differs from the hooks in packages/hosts: run node .github/scripts/agent-files.mjs');
+    if (readFileSync(PLUGIN_DOC, 'utf8') !== pluginDoc()) {
+      console.log('::error::docs/plugins/index.md: its hook or feature table differs from packages/hosts or FEATURES in packages/config: run node .github/scripts/agent-files.mjs');
       stale = true;
     }
     // A host file git holds after all, such as one added with git add -f: the bundles would ship it unchecked.

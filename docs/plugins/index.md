@@ -65,6 +65,7 @@ This table is the source of the differences between agents. The Copilot CLI colu
 
 The plugin has one `features` block in `cedarloom.json`. Each feature switches one hook, for `scores` one count, for `judge` and `bench` one script, for `kaizen` one skill step and for `cswap` and `ponytail` one extension, and what depends on it:
 
+<!-- generated:features -->
 | Feature | Default | Calls a model | Switches |
 |---|---|---|---|
 | `rules` | on | no | the [working rules](rules.md#working-rules) added at session start, and rules 4 to 6 of them to a Claude Code, Codex or Copilot CLI subagent |
@@ -76,6 +77,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `kaizen` | off | yes | the kaizen skill's [improvement step](../monitor.md#improvements): it groups the week's failures by cause and files one [plan issue](questions.md#plan-issues) in the CedarLoom repository, at most three items, labelled `cl:from-improve` and `cl:needs-human` |
 | `cswap` | off | no | the [cswap extension](../extensions/cswap.md): the accounts provider `cswap/cswap` and its controls in the app |
 | `ponytail` | off | no | the [ponytail extension](../extensions/ponytail.md): its agent plugin for workers and its page in the app |
+<!-- /generated:features -->
 
 - The block sits in the user config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local config) and in the project config (`cedarloom.json`). Each feature comes from the last layer that sets it.
 - The project config may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a project `false`. Turn a feature off in the user or local config. It may not set a feature that calls a model, which spends this machine's usage: turn `judge` or `bench` on in the user or local config. `kaizen`, which files issues from this machine, and `cswap` and `ponytail`, which run an extension on it, only the user config sets: the loader refuses them in a local or project config.
