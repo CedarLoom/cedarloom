@@ -251,7 +251,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
       ?? actual.models.review[0];
     const reviewTarget = modelTarget('review', reviewEntry);
     rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), modelFix('review', reviewEntry, reviewTarget), reviewTarget));
-    rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
+    rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate, without one its first that runs a model'));
     // Each level a per-level map sets (models.<role>.<risk>), beside the suggested config's level.
     for (const role of ['build', 'review', 'verify'] as const) {
       for (const [risk, level] of Object.entries(actual.models.levels[role])) {
