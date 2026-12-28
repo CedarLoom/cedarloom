@@ -19,6 +19,7 @@ import { byLine, counted } from '@cedarloom/config/account-usage';
 import { accountsMap, GRADES, listedModels, resolveConfig, withEffort } from '@cedarloom/config/config';
 import { readAccounts } from '@cedarloom/config/provider-reads';
 import { help } from '@cedarloom/shared/help';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
 type Candidate = { agent: string; model: string; effort?: string; size?: string; bench?: string };
@@ -29,7 +30,9 @@ type Value = Grade | Spec | Candidate[];
 type Reviewer = Value | { command: string };
 // The monitor roles; propose() takes those its caller gives.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze', 'triage'] as const;
-type Models = { build: Value; review: Reviewer[]; light: Value } & Partial<Record<(typeof MONITOR_ROLES)[number], Value>>;
+// A role's value for every risk class, or one for each where they differ.
+type PerClass<T> = T | Record<Risk, T>;
+type Models = { build: PerClass<Value>; review: PerClass<Reviewer[]>; light: Value } & Partial<Record<(typeof MONITOR_ROLES)[number], Value>>;
 // OpenCode's grade lists open models, each run on the route a pick finds at run time.
 type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string } | { model: string }[]>>>;
 
@@ -46,6 +49,14 @@ const rows = (agent: string, grade: Grade, table: Table) => {
   const found = table[agent]?.[grade];
   return (Array.isArray(found) ? found : found ? [found] : []).map((r) => plain({ ...r, agent }));
 };
+
+const byClass = <T,>(v: PerClass<T>): v is Record<Risk, T> => typeof v === 'object' && v !== null && 'critical' in v;
+const everyClass = <T,>(of: (risk: Risk) => T): PerClass<T> => {
+  const each = RISKS.map((risk): [Risk, T] => [risk, of(risk)]);
+  return new Set(each.map(([, v]) => JSON.stringify(v))).size === 1 ? each[0]![1] : (Object.fromEntries(each) as Record<Risk, T>);
+};
+// The distinct values, each with its classes, which none names where all share one.
+const classesOf = <T,>(v: PerClass<T>): [classes: string, value: T][] => (byClass(v) ? [...Map.groupBy(RISKS, (risk) => JSON.stringify(v[risk])).values()].map((risks) => [`${risks.join(', ')}: `, v[risks[0]!]]) : [['', v]]);
 
 // The weakest grade whose row ranks at least the list's first candidate without a size on a host that ranks its models, so a list never
 // moves to a weaker model; undefined where no grade does or the list names no such candidate.
@@ -69,9 +80,10 @@ function strict(v: Value, agents: string[], table: Table): Candidate[] {
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
 export function propose(current: Models, mode: 'balanced' | 'strict', agents: string[], table: Table): Models {
   const one = (v: Value): Value => (mode === 'balanced' ? balanced(v, agents, table) : strict(v, agents, table));
-  const review = current.review.map((r) => (isGrade(r) || Array.isArray(r) ? one(r) : r)).filter((r, i, all) => all.findIndex((s) => JSON.stringify(s) === JSON.stringify(r)) === i);
+  const reviewers = (list: Reviewer[]) => list.map((r) => (isGrade(r) || Array.isArray(r) ? one(r) : r)).filter((r, i, all) => all.findIndex((s) => JSON.stringify(s) === JSON.stringify(r)) === i);
+  const { build, review } = current;
   const monitor = Object.fromEntries(MONITOR_ROLES.flatMap((role) => { const v = current[role]; return v === undefined ? [] : [[role, one(v)]]; }));
-  return { build: one(current.build), review, light: one(current.light), ...monitor };
+  return { build: everyClass((risk) => one(byClass(build) ? build[risk] : build)), review: everyClass((risk) => reviewers(byClass(review) ? review[risk] : review)), light: one(current.light), ...monitor };
 }
 
 // PATH for a program started through /usr/bin/env.
@@ -139,7 +151,7 @@ function main() {
   const { models: resolved, grades } = config;
   const value = (r: { grade?: Grade; effort?: { low: string; high: string }; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => (r.grade && r.effort ? { grade: r.grade, effort: r.effort.low === r.effort.high ? r.effort.low : [r.effort.low, r.effort.high] } : r.grade) ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
   const monitor = Object.fromEntries(MONITOR_ROLES.map((role) => [role, value(resolved[role])]));
-  const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light), ...monitor };
+  const current: Models = { build: everyClass((risk) => value(resolved.levels.build[risk])), review: everyClass((risk) => resolved.levels.review[risk].map((r) => ('command' in r ? { command: r.command } : value(r)))), light: value(resolved.light), ...monitor };
   const notProposed: string[] = [];
   const proposable: string[] = [];
   for (const { agent, names } of others) {
@@ -154,7 +166,7 @@ function main() {
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const own = (r: { layer: string }) => r.layer !== 'default';
-  const set: Partial<Record<keyof Models, boolean>> = { build: own(resolved.build), review: resolved.review.some((r) => r.layer !== 'default'), light: own(resolved.light), ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, own(resolved[role])])) };
+  const set: Partial<Record<keyof Models, boolean>> = { build: RISKS.some((risk) => own(resolved.levels.build[risk])), review: RISKS.some((risk) => resolved.levels.review[risk].some(own)), light: own(resolved.light), ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, own(resolved[role])])) };
   const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
   const modes = (['balanced', 'strict'] as const).map((mode) => {
     const models = propose(current, mode, agents, grades);
@@ -168,12 +180,12 @@ function main() {
   for (const { mode, models, doc } of modes) {
     lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its rows on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
-    role('build', models.build);
-    models.review.forEach((r, i) => {
-      const head = ` ${(i ? '' : 'review').padEnd(10)}reviewer ${i + 1}: `;
+    classesOf(models.build).forEach(([classes, v], n) => shown(v).forEach((line, i) => lines.push(` ${(n || i ? '' : 'build').padEnd(10)}${i ? ''.padEnd(classes.length) : classes}${line}`)));
+    classesOf(models.review).forEach(([classes, list], n) => list.forEach((r, i) => {
+      const head = ` ${(n || i ? '' : 'review').padEnd(10)}${classes}reviewer ${i + 1}: `;
       if (!isGrade(r) && !Array.isArray(r)) lines.push(`${head}command ${r.command} (kept)`);
       else shown(r).forEach((line, j) => lines.push(`${j ? ''.padEnd(head.length) : head}${line}`));
-    });
+    }));
     role('light', models.light);
     for (const name of MONITOR_ROLES) { const v = models[name]; if (v !== undefined) role(name, v); }
     lines.push(` ${'verifier'.padEnd(10)}${verifierOf(doc, grades)} (derived)`);
