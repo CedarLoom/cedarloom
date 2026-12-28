@@ -123,7 +123,9 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number'>[], poll: Poll
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        task(closeTask(repo, job.pr, flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null));
+        const closed = closeTask(repo, job.pr, flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null);
+        // jobs.json holds closed only after the cleanup below: a watcher that ended before that has written this event already.
+        if (!readTasks(TASKS).some((e) => e.event === 'closed' && sameRepo(e.repo, repo) && e.pr === job.pr && e.at === closed.at)) task(closed);
         for (const j of same) j.closed = true;
       }
       // A stopped worker frees its slot for the starts later in this poll. A handled job holds none: a running follow-up on the same pull

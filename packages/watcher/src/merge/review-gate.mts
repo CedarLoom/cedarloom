@@ -3,12 +3,13 @@ import { BRANCH } from '@cedarloom/config/policy';
 import { freshness, holdsHuman, ownerCleared, ruleHashOf, standing, type Standing } from '@cedarloom/config/verdict';
 import { blockedPaths } from '@cedarloom/contracts/owner-paths';
 import type { ComparedFile } from '@cedarloom/contracts/tracker';
+import { runDir } from '@cedarloom/flow/journal';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { RoundGate } from '@cedarloom/shared/task-record';
 import { comment, type Config, log, message, note, type Poll, repositoryOf } from '../common.mts';
-import { runsOf } from '../records/flow-runs.mts';
+import { runsOf, unreadOf } from '../records/flow-runs.mts';
 import type { Decision, Pr } from '../records/pull-request.mts';
 import { prKeys } from '../records/takes.mts';
 import { type Finding, handedOver, publish, recorded } from '../review-record.mts';
@@ -45,13 +46,18 @@ export const verdictsOf = (poll: Poll, repo: string, pr: Pr) => runsOf(poll).fil
 // The review gate of pr at risk (decide's review), null where required, the class it needs a review at (reviewAfter), is null and no needs-human verdict holds: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch; a needs-human one the owner answered by removing the label counts as a pass, ownerCleared) under the gates of risk or a higher class
 // (packages/config/src/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
-// request waits for the next poll. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
+// request waits for the next poll, and so does one that would merge while a run of it cannot be read (unreadOf), as its verdict may ask for
+// a fix or for the owner. A recheck since a commit that is no ancestor of the head, as after a force push, takes a full review.
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 export function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk, required: Risk | null, answered: () => { labelled: string | null; unlabelled: string | null }): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   const rules = new Set(RISKS.slice(rankOf(risk, RISKS)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = ((v) => (holdsHuman(v) ? ownerCleared(v, answered().labelled, answered().unlabelled) : v))(verdictsOf(poll, repo, pr).filter((v) => rules.has(v.ruleHash)));
-  if (!required && !holdsHuman(verdicts)) return null;
+  const allRead = () => {
+    const lost = unreadOf(poll, repo, pr);
+    if (lost) throw new Error(`review gate: the journal of run ${lost.runId} cannot be read, so a verdict in it may be missing: repair or remove ${runDir(lost.runId)}: ${lost.error}`);
+  };
+  if (!required && !holdsHuman(verdicts)) { allRead(); return null; }
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone());
@@ -63,6 +69,7 @@ export function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Confi
   const at = { headSha: head, baseSha: git('merge-base', head, base).trim() };
   const sensitive = sensitiveOn(repo, () => base, cfg);
   const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: at.baseSha }, required ? gate.review : 0, (v) => freshness(git, v, at, { recheckShare: cfg.flow.recheckShare, sensitive }));
+  if (found.valid) allRead();
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
 }
