@@ -28,7 +28,9 @@ const clone = (name: string) => {
   Object.assign(process.env, sshOrigin(root, path, `o/${name}`));
   return path;
 };
-const provider = installSessionProvider(`const args = process.argv.slice(2);
+const provider = installSessionProvider(`import { copyFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'start') copyFileSync(args[args.indexOf('--brief-file') + 1], ${JSON.stringify(join(root, 'brief'))});
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: args[1] === 'ended' ? 'done' : 'running', result: null } : { job: args[1], stopped: true }));
 `);
@@ -82,6 +84,7 @@ const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
 const { acquireClaim, appendEvent, listRuns } = await import('@cedarloom/flow/journal');
 const { advanceFlowRun, alertsOf } = await import('../src/flow-runner.mts');
+const { recordRetry, retryOf } = await import('../src/records/retries.mts');
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number: number, headRefName: string) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
 // The log lines of one cycle from the running jobs given, and the flow runs it started for issues, as [repository, issue], each cycle
@@ -336,6 +339,20 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
     await run();
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
+});
+
+test('watcher retry: an issue the owner retried starts on the branch its retry names, and its first worker alone gets the note', async () => {
+  writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } }, watch: { repos: { 'o/hi': { workMode: 'build', path: join(root, 'hi'), priority: 'high' }, 'o/lo': { workMode: 'off' } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, ['cl:risk:high'], '2026-11-01T00:00:00Z')}]`);
+  recordRetry('o/hi', 2, { branch: 'feat/2-issue-2-2', note: 'mind the lockfile' });
+  try {
+    await run();
+    assert.deepEqual(listRuns().runs.map((r) => [r.issue, r.branch]), [[2, 'feat/2-issue-2-2']]);
+    await buildAgents();
+    assert.match(readFileSync(join(root, 'brief'), 'utf8'), /## Note from the user[^#]*mind the lockfile/);
+    assert.deepEqual([retryOf('o/hi', 2)?.branch, retryOf('o/hi', 2)?.note], ['feat/2-issue-2-2', undefined]);
+  } finally { rmSync(join(dir, 'retries.json')); rmSync(join(root, 'issues-hi.json')); }
 });
 
 test('watcher new steps: the runs a round begins get their first workers once advanced, no more than the room allows, and no held step is taken twice', async () => {
