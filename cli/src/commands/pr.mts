@@ -64,7 +64,7 @@ type Read = { title: string; author: { login: string } | null; createdAt: string
 async function view(ref: Ref) {
   const { repo, n } = ref, target = `${repo}#${n}`;
   // The reads of todo (prOf, blocked) and overview (the comments).
-  const [[, , pr], labels, record, jobs] = await Promise.all([prOf(target), labelsFor(repo), taskOf(ref), jobsNow()]);
+  const [[, , pr], labels, record, jobs] = await Promise.all([prOf(target).catch((e: Error) => { throw /\bHTTP 404\b/.test(e.message) ? new Error(`${target} is no pull request`) : e; }), labelsFor(repo), taskOf(ref), jobsNow()]);
   const read = pr as typeof pr & Read;
   const [login, bots, comments, paths] = await Promise.all([
     host<string>('repository', 'login', null),

@@ -37,7 +37,7 @@ function issueArgs(args: string[]): Issue {
     if (!rest.length) throw new Usage(`issue ${sub}: missing arguments`);
     return { name: 'issue', args: [sub, ...rest] };
   }
-  throw new Usage('issue new <owner/repo> <file> | issue view <ref> [--json] | issue edit <ref> [options] | issue split <ref> <file>... [options] | issue block <ref> <blocker> [--remove] [--json]');
+  throw new Usage('issue new <owner/repo> <file> | issue view <ref> [--json] | issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json] | issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json] | issue block <ref> <blocker> [--remove] [--json]');
 }
 
 type Issue = { name: 'issue new'; repo: string; file: string } | { name: 'issue'; args: string[] };
@@ -45,7 +45,9 @@ export default command({
   help: { order: 190, text: `  issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
                                    check of a spec; prints the issue's link, else the failures, and files nothing
   issue view <ref> [--json]        read an issue, its comments and blockers through the configured IssueProvider
-  issue edit <ref> [options]       edit an issue's title, body, labels or milestone through the configured IssueProvider
+  issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]...
+             [--milestone <name> | --clear-milestone] [--json]
+                                   edit an issue's title, body, labels or milestone through the configured IssueProvider
   issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
                                    create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
   issue block <ref> <blocker> [--remove] [--json]

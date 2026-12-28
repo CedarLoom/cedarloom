@@ -347,7 +347,7 @@ if (isMain()) {
     main();
   } catch (e) {
     report(e, e instanceof BadInput);
-    console.error(escaped(e instanceof Error ? e.message : String(e)));
+    for (const line of (e instanceof Error ? e.message : String(e)).split('\n')) console.error(escaped(line));
     process.exitCode = e instanceof BadInput ? 2 : 1;
   }
 }

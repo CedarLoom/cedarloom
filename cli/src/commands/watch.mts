@@ -86,7 +86,11 @@ export default command({
     if (c.name === 'watch list') return watchList(c.json);
     if (c.name === 'watch remove' && c.target.includes('/')) await refuseUnknown(c.target);
     write(c);
-    if (c.name === 'watch add') startMode(c.target);
+    if (c.name !== 'watch add') return;
+    startMode(c.target);
+    if (c.path !== undefined && !(await watcherAsync<Record<string, { cloned: boolean }>>('clones', JSON.stringify([c.target])))[c.target]?.cloned) {
+      console.log(`${c.path} is no clone of ${c.target} yet: no worker starts there until it is`);
+    }
   },
   action: (c) => (c.name === 'watch list' ? undefined : { command: c.name, target: c.target }),
 });

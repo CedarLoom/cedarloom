@@ -20,6 +20,7 @@ import { isMain } from '../../../lib/main.mts';
 import { RISK_LABEL_USAGE, formatCommand, labelCall, namesRiskLabel, normalizeLabels, riskLabelCommand, riskPrefix, ticketLabels } from '../../../lib/labels.mts';
 import { Refused, prepareLocalFolder } from '../../../lib/local-folder.mts';
 import { shown } from '@cedarloom/shared/prose';
+import { escaped } from '@cedarloom/shared/child';
 import { BadInput, printable, readRegularFile, readyCommand } from '../../../lib/ready-check.mts';
 import { crossSpawn } from '../../../lib/start.mts';
 
@@ -1742,7 +1743,7 @@ if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {
-    console.error(printable(firstLine(e)));
+    console.error(escaped(firstLine(e)));
     process.exitCode = e instanceof Refused || e instanceof RateLimited ? 1 : e instanceof BadInput ? 2 : 3;
   }
 }

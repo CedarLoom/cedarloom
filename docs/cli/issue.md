@@ -15,9 +15,9 @@ Reads an issue, its comments and its blockers through the configured `IssueProvi
 - `<ref>` is `<repo>#<n>` (`owner/repo#42`, `group/sub/project#42`, `org/project/repo#42`) or `<KEY>-<n>` (`ENG-42`, `PROJ-42`).
 - `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`.
 
-## `cedarloom issue edit <ref> [options]`
+## `cedarloom issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]`
 
-Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
+Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`.
 
 - Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`, and any `cl:model:`, `cl:effort:` or `cl:vendor:` label), and removing any `cl:risk:` label, with exit 2 unless the guard rule `cedarloom-owner-label` is [off or allows](../plugins/guard.md#change-a-rule), and enforces the guard's GitLab quick-action rules while `features.guard` is on or a [lock](../plugins/guard.md#locked-settings) keeps the guard on.
 - With the guard on, a new body on GitHub, Gitea, Forgejo and Linear, which keep the old text, is logged in `watcher.log` with the Done when items it drops. On GitLab, Azure DevOps and Jira a new body needs `autonomy.actions.removals` ([GitHub](../plugins/github.md#removals-need-your-consent)).

@@ -489,7 +489,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = main(process.argv.slice(2), (text) => console.log(text));
   } catch (e) {
-    const code = (e as { code?: unknown }).code, reason = escaped((e as Error).message.split('\n')[0] ?? '');
+    const { code, path } = e as NodeJS.ErrnoException, reason = escaped(code === 'ENOENT' && path !== undefined ? `${path}: no such file` : (e as Error).message.split('\n')[0] ?? '');
     const wrongArguments = e instanceof BadInput || code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' || code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL';
     const error = wrongArguments ? undefined : codeOf(e, reason, ...process.argv.slice(2, 4));
     report(error ? new Failure(reason, error) : e, wrongArguments);

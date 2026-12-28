@@ -63,7 +63,7 @@ async function todo(c: Todo) {
 
 // todo [--json | --script <file>] [--refresh | --local], and the script's own todo --check <kind> [<target>].
 function todoArgs(args: string[]): Todo {
-  const [first, second, third] = args, usage = 'todo [--json | --script <file>] [--refresh | --local]';
+  const [first, second, third] = args, usage = 'todo [--json | --script <file>] [--refresh | --local] | todo --check <kind> [<target>]';
   if (first === '--check') {
     if (!second || args.length > 3) throw new Usage(usage);
     return { name: 'todo', json: false, refresh: false, local: false, check: { kind: second, target: third ?? '' } };

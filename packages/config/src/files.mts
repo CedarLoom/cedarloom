@@ -63,7 +63,7 @@ export function readFile(path: string, { link = true }: { link?: boolean } = {})
 }
 
 // A file as errors name it; - is the project config on stdin.
-export const named = (path: string) => (path === '-' ? 'cedarloom.json from stdin' : path);
+export const named = (path: string) => (path === '-' ? 'cedarloom.json' : path);
 
 // The parsed file, or undefined when it does not exist; path - is stdin, unless its text is given.
 export function readJson(path: string, given?: string): unknown {

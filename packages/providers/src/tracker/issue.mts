@@ -545,7 +545,7 @@ if (isMain()) {
       process.exitCode = runIssue(argv);
     } catch (error) {
       report(error, error instanceof BadInput && !(error instanceof Refused));
-      console.error(`issue: ${safeLine(firstLine(error))}`);
+      console.error(safeLine(firstLine(error)));
       process.exitCode = error instanceof BadInput ? 2 : 1;
     }
   }
