@@ -29,7 +29,7 @@ function setup(auto?: object, answer = '{"label":"concise","reason":"short"}') {
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), [ended(1, 'done', ['s-1']), ended(2, 'done', ['s-2']), ended(3, 'failed', []), ended(4, 'failed', [])].map((e) => `${JSON.stringify(e)}\n`).join(''));
   for (const s of ['s-1', 's-2']) writeFileSync(join(projects, `${s}.jsonl`), `${JSON.stringify({ type: 'user', message: { content: 'Fix the page.' } })}\n`);
   const calls = join(home, 'calls');
-  const causes = JSON.stringify([{ cause: 'tests left out', surface: 'AGENTS.md', runs: ['acme/widget#3', 'acme/widget#4'], rule: null, change: 'say that a fix runs its test' }]);
+  const causes = JSON.stringify([{ cause: 'tests left out', surface: 'AGENTS.md', runs: ['acme/widget#3', 'acme/widget#4'], rule: null, step: null, moment: { session: null, quote: 'failed' }, change: 'say that a fix runs its test' }]);
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}
 const grades = require('node:fs').readFileSync(0, 'utf8').startsWith('You grade');
 require('node:fs').appendFileSync(${JSON.stringify(calls)}, grades ? 'grade\\n' : 'group\\n');

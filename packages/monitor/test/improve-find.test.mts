@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from '../../shared/test/git-repo.mts';
 
 const IMPROVE = fileURLToPath(new URL('../src/improve.mts', import.meta.url));
-const CAUSE = { cause: 'tests left out', surface: 'docs/AGENTS.md', runs: ['acme/widget#1', 'acme/widget#2'], rule: null, change: 'say that a fix runs its test' };
+const CAUSE = { cause: 'tests left out', surface: 'docs/AGENTS.md', runs: ['acme/widget#1', 'acme/widget#2'], rule: null, step: null, moment: { session: null, quote: 'failed' }, change: 'say that a fix runs its test' };
 
 // Two failed jobs of acme/widget and one of other/x, a clone of acme/widget whose docs/AGENTS.md is committed and then changed in the
 // working tree, and a fake claude that keeps its prompt and answers causes.
