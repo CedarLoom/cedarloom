@@ -33,18 +33,19 @@ export function changeOf(scope: string, c: Edit | Edit[], before: Doc, after: Do
   return { scope, key: path.join('.'), before: redacted ? null : was, after: redacted ? null : now, redacted, repo };
 }
 
-const REPO = /^[\w.-]+\/[\w.-]+(?:#\d+)?$/;
-// The first line of a refusal that says why: past the loader's header.
+const REPO = /^([\w.-]+\/[\w.-]+)(?:#\d+)?$/;
+// The first line of a refusal that says why, past the loader's header, with the next one where it ends in a colon.
 const reasonOf = (error: string) => {
   const lines = error.split('\n').map((l) => l.trim()).filter(Boolean);
-  return (lines.find((l) => !l.startsWith('not written: the loader refuses')) ?? lines[0] ?? '').slice(0, 200) || null;
+  const from = Math.max(0, lines.findIndex((l) => !l.startsWith('not written: the loader refuses')));
+  return lines.slice(from, lines[from]?.endsWith(':') ? from + 2 : from + 1).join(' ').slice(0, 200) || null;
 };
 
 // Records the write command c, which refused with error or ended ok, through the plugin's history script. A failed record warns and
 // never changes the command's own result.
 export function record(what: Action, error: string | undefined, config: ConfigChange | undefined) {
   const { repo: scoped, ...shown } = config ?? { repo: null };
-  const row = { actor: process.env['CEDARLOOM_ACTOR'] === 'app' ? 'app' : 'cli', ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[0] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
+  const row = { actor: process.env['CEDARLOOM_ACTOR'] === 'app' ? 'app' : 'cli', ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[1] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
   try {
     const out = run(process.execPath, [pluginScript('packages/watcher/src/history.mts'), 'record', JSON.stringify(row)]);
     if (out.status !== 0) throw new Error(out.stderr.trim() || `exit status ${out.status}`);
