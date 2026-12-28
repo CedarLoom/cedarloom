@@ -1,5 +1,5 @@
 // The subcommands take and handback: a person takes a task from its worker and hands it back.
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, resolve as resolvePath } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BRANCH } from '@cedarloom/config/policy';
@@ -145,9 +145,9 @@ function handBack(args: string[]) {
     else {
       try { git('fetch', '--quiet', '--no-tags', fetchUrl, `refs/heads/${job.branch}`); } catch (e) { throw new Error(`${target}: ${job.branch} not fetched from origin, nothing reset: ${message(e)}`); }
       // The checkout ends a merge or a cherry-pick the person left unfinished, but no rebase and no `git am`.
-      const left = (name: string) => existsSync(git('rev-parse', '--path-format=absolute', '--git-path', name).trim());
-      if (left('rebase-apply/applying')) git('am', '--quit');
-      else if (left('rebase-merge') || left('rebase-apply')) git('rebase', '--quit');
+      // Their state is removed here: git's --quit and an absolute --git-path both follow a link in its place.
+      const gitDir = git('rev-parse', '--absolute-git-dir').trim();
+      for (const state of ['rebase-merge', 'rebase-apply']) rmSync(join(gitDir, state), { recursive: true, force: true });
       // Detached, as the worker's start left it: no branch of the clone moves.
       git('checkout', '--quiet', '--force', '--detach', 'FETCH_HEAD');
       git('clean', '--quiet', '-fd');
