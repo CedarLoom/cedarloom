@@ -27,11 +27,12 @@ const path = (relative: string): string => fileURLToPath(new URL(relative, impor
 const { server, url, port } = await startApp(root, env);
 try {
   const base = `http://127.0.0.1:${port}`;
-  const { cookie, csrf } = await openSession(url, fetch);
-  // Every operation documents its 4XX answers, so a run whose cookie or CSRF header the server refuses would still pass.
-  const credentials = { cookie, 'x-cedarloom-csrf': csrf };
+  const { cookie, csrf, key } = await openSession(url, fetch);
+  // Every operation documents its 4XX answers, so a run whose cookie, key or CSRF header the server refuses would still pass.
+  const credentials = { cookie, 'x-cedarloom-session': key, 'x-cedarloom-csrf': csrf };
   const session = await fetch(`${base}/api/session`, { headers: credentials });
-  if (session.status !== 200) throw new Error(`GET /api/session with the cookie answered ${session.status}`);
+  if (session.status !== 200)
+    throw new Error(`GET /api/session with the cookie and the key answered ${session.status}`);
   // Only unsafe methods check the CSRF header; a revert of a history entry that does not exist passes it and answers 404.
   const unsafe = await fetch(`${base}/api/history/revert`, {
     method: 'POST',
@@ -41,7 +42,8 @@ try {
   if (unsafe.status !== 404) throw new Error(`POST /api/history/revert with the CSRF header answered ${unsafe.status}`);
   // unsupported_method expects 405 with Allow; the server answers every method it does not route with 404 api.not-found.
   const checks = ['--checks', 'all', '--exclude-checks', 'unsupported_method', '--workers', '4'];
-  const headers = ['-H', `Cookie: ${cookie}`, '-H', `x-cedarloom-csrf: ${csrf}`, '-H', `Host: 127.0.0.1:${port}`];
+  const sent = { ...credentials, host: `127.0.0.1:${port}` };
+  const headers = Object.entries(sent).flatMap(([name, value]) => ['-H', `${name}: ${value}`]);
   const config = ['--config-file', path('schemathesis.toml')];
   const run = spawn('schemathesis', [...config, 'run', path('../openapi.json'), '--url', base, ...headers, ...checks], {
     cwd: root,

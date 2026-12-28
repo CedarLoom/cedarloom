@@ -11853,6 +11853,12 @@
         "required": ["csrf", "readOnly"],
         "additionalProperties": false
       },
+      "SessionOpenedInput": {
+        "type": "object",
+        "properties": { "csrf": { "type": "string" }, "readOnly": { "type": "boolean" }, "key": { "type": "string" } },
+        "required": ["csrf", "readOnly", "key"],
+        "additionalProperties": false
+      },
       "SessionProofInput": {
         "type": "object",
         "properties": { "proof": { "type": ["string", "null"] } },
@@ -24328,6 +24334,12 @@
         "required": ["csrf", "readOnly"],
         "additionalProperties": false
       },
+      "SessionOpened": {
+        "type": "object",
+        "properties": { "csrf": { "type": "string" }, "readOnly": { "type": "boolean" }, "key": { "type": "string" } },
+        "required": ["csrf", "readOnly", "key"],
+        "additionalProperties": false
+      },
       "SessionProof": {
         "type": "object",
         "properties": { "proof": { "type": ["string", "null"] } },
@@ -24405,7 +24417,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionCsrf" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionOpened" } } }
           },
           "4XX": {
             "description": "Default Response",

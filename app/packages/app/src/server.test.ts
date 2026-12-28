@@ -19,7 +19,7 @@ vi.mock('@cedarloom/use-cases', async (load) => {
 // Not listening, the server's port is 0: its Host is 127.0.0.1:0 and its cookie cedarloom_session_0.
 const HOST = '127.0.0.1:0';
 const CSP =
-  "default-src 'self';style-src 'self' 'unsafe-inline';object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
+  "default-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' blob:;object-src 'none';base-uri 'none';form-action 'none';frame-ancestors 'none'";
 
 // A built UI in base/ui, a file beside it, base/ui/assets/out linking to a folder outside it and base/ui/assets/up to base/ui.
 const base = mkdtempSync(join(tmpdir(), 'cedarloom-ui-'));
@@ -39,7 +39,7 @@ const linked = join(base, 'linked');
 mkdirSync(linked);
 symlinkSync(join(base, 'outside'), join(linked, 'assets'), 'junction');
 
-// Secrets in order: the URL token secret-0, then the cookie secret-1 and the CSRF value secret-2.
+// Secrets in order: the URL token secret-0, then the cookie secret-1, the CSRF value secret-2 and the key secret-3.
 // Most tests have no UI built: the folder does not exist.
 const server = async (ui = join(base, 'missing')) => {
   let now = 0;
@@ -65,15 +65,16 @@ const server = async (ui = join(base, 'missing')) => {
 type App = Awaited<ReturnType<typeof server>>['app'];
 const exchange = (app: App, token: string, headers: Record<string, string> = {}) =>
   app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST, ...headers }, payload: { token } });
-const withCookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+const cookieAlone = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+const reader = { ...cookieAlone, 'x-cedarloom-session': 'secret-3' };
 
 describe('session exchange', () => {
-  it('sets the cookie with HttpOnly, SameSite=Strict and Path=/ and returns the CSRF value', async () => {
+  it('sets the cookie with HttpOnly, SameSite=Strict and Path=/ and returns the CSRF value and the key', async () => {
     const { app } = await server();
     const reply = await exchange(app, 'secret-0');
     expect(reply.statusCode).toBe(200);
     expect(reply.headers['set-cookie']).toBe('cedarloom_session_0=secret-1; HttpOnly; SameSite=Strict; Path=/');
-    expect(reply.json()).toEqual({ csrf: 'secret-2', readOnly: false });
+    expect(reply.json()).toEqual({ csrf: 'secret-2', readOnly: false, key: 'secret-3' });
   });
 
   it('refuses a second exchange with 401 session.token', async () => {
@@ -127,7 +128,7 @@ describe('request guard', () => {
     const reply = await app.inject({
       method: 'GET',
       url: '/api/session',
-      headers: { ...withCookie, 'sec-fetch-site': 'same-site' },
+      headers: { ...reader, 'sec-fetch-site': 'same-site' },
     });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.origin', params: {} }]);
   });
@@ -151,9 +152,40 @@ describe('request guard', () => {
   ] as const)('refuses %s with 401 session.cookie', async (_case, method, url, cookie) => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const headers = cookie === undefined ? { host: HOST } : { host: HOST, cookie };
+    const headers = { host: HOST, 'x-cedarloom-session': 'secret-3', ...(cookie !== undefined && { cookie }) };
     const reply = await app.inject({ method, url, headers });
     expect([reply.statusCode, reply.json()]).toEqual([401, { code: 'session.cookie', params: {} }]);
+  });
+});
+
+describe('request guard, the key', () => {
+  it('refuses the cookie alone, or with a wrong key, on every API route, live streams included', async () => {
+    const { app } = await server();
+    await exchange(app, 'secret-0');
+    const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+    const routes = Object.entries(app.swagger().paths ?? {}).flatMap(([url, item]) =>
+      methods.filter((method) => method.toLowerCase() in (item ?? {})).map((method) => ({ method, url })),
+    );
+    expect(routes).toEqual(
+      expect.arrayContaining([
+        { method: 'GET', url: '/api/events' },
+        { method: 'GET', url: '/api/live/runs/{runId}/log' },
+      ]),
+    );
+    const answered = async (key: Record<string, string>): Promise<string[]> => {
+      const headers = { ...cookieAlone, 'x-cedarloom-csrf': 'secret-2', ...key };
+      const replies = await Promise.all(
+        routes.map(async ({ method, url }) => {
+          const reply = await app.inject({ method, url, headers });
+          return reply.body === '{"code":"session.cookie","params":{}}' ? [] : [`${method} ${url}`];
+        }),
+      );
+      return replies.flat().toSorted();
+    };
+    // The proof, which the page checks before it sends a restarted app its token, and the exchange itself.
+    const open = ['GET /api/session/proof', 'POST /api/session'];
+    expect(await answered({})).toEqual(open);
+    expect(await answered({ 'x-cedarloom-session': 'secret-1' })).toEqual(open);
   });
 });
 
@@ -203,24 +235,24 @@ describe('request guard, navigation from the redirect page', () => {
 });
 
 describe('request guard, CSRF and headers', () => {
-  it('returns the CSRF value again for the cookie', async () => {
+  it('returns the CSRF value again for the cookie and the key, and never the key', async () => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const reply = await app.inject({ method: 'GET', url: '/api/session', headers: withCookie });
+    const reply = await app.inject({ method: 'GET', url: '/api/session', headers: reader });
     expect([reply.statusCode, reply.json()]).toEqual([200, { csrf: 'secret-2', readOnly: false }]);
   });
 
   it.each(['POST', 'DELETE'] as const)('refuses %s without the CSRF header with 403 session.csrf', async (method) => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const reply = await app.inject({ method, url: '/api/history/revert', headers: withCookie });
+    const reply = await app.inject({ method, url: '/api/history/revert', headers: reader });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
 
   it('refuses a wrong CSRF value with 403 session.csrf', async () => {
     const { app } = await server();
     await exchange(app, 'secret-0');
-    const headers = { ...withCookie, 'x-cedarloom-csrf': 'secret-1' };
+    const headers = { ...reader, 'x-cedarloom-csrf': 'secret-1' };
     const reply = await app.inject({ method: 'POST', url: '/api/history/revert', headers });
     expect([reply.statusCode, reply.json()]).toEqual([403, { code: 'session.csrf', params: {} }]);
   });
@@ -230,7 +262,7 @@ describe('request guard, CSRF and headers', () => {
     const replies = [
       await app.inject({ method: 'OPTIONS', url: '/api/session', headers: { host: HOST, origin: 'http://x.test' } }),
       await exchange(app, 'secret-0'),
-      await app.inject({ method: 'GET', url: '/api/session', headers: withCookie }),
+      await app.inject({ method: 'GET', url: '/api/session', headers: reader }),
       await app.inject({ method: 'GET', url: '/api/session', headers: { host: HOST } }),
     ];
     for (const reply of replies) {
@@ -241,10 +273,10 @@ describe('request guard, CSRF and headers', () => {
 });
 
 describe('errors', () => {
-  const session = { ...withCookie, 'x-cedarloom-csrf': 'secret-2' };
+  const session = { ...reader, 'x-cedarloom-csrf': 'secret-2' };
 
   it.each([
-    ['/api/nope', withCookie],
+    ['/api/nope', reader],
     ['/nope', { host: HOST }],
   ])('answers the unknown path %s with 404 api.not-found', async (url, headers) => {
     const { app } = await server();
@@ -464,7 +496,7 @@ describe('errors inside routes', () => {
       throw thrown;
     });
     await exchange(app, 'secret-0');
-    const reply = await app.inject({ method: 'GET', url: '/api/throws', headers: withCookie });
+    const reply = await app.inject({ method: 'GET', url: '/api/throws', headers: reader });
     expect([reply.statusCode, reply.json()]).toEqual([500, { code: 'api.internal', params: {} }]);
     expect(log.join('')).toContain(logged);
   });
@@ -481,7 +513,7 @@ describe('unknown addresses', () => {
     async (url) => {
       const { app } = await server(built);
       await exchange(app, 'secret-0');
-      const reply = await app.inject({ method: 'GET', url, headers: withCookie });
+      const reply = await app.inject({ method: 'GET', url, headers: reader });
       expect([reply.statusCode, reply.json()]).toEqual([404, { code: 'api.not-found', params: {} }]);
     },
   );
@@ -542,7 +574,7 @@ describe('UI files', () => {
   });
 });
 
-// A listening server whose watcher state folder is `watcher`, its session exchanged: cookie secret-1.
+// A listening server whose watcher state folder is `watcher`, its session exchanged: cookie secret-1, key secret-3.
 const listening = async (watcher: string) => {
   let count = 0;
   const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
@@ -559,10 +591,11 @@ const listening = async (watcher: string) => {
   const port = portOf(app.server);
   const host = `127.0.0.1:${String(port)}`;
   await app.inject({ method: 'POST', url: '/api/session', headers: { host }, payload: { token: 'secret-0' } });
-  // GET /api/events, with the session cookie unless `cookie` is false; the stream closes with the test.
-  return (cookie = true): Promise<IncomingMessage> =>
+  // GET /api/events, with the session cookie, and its key unless `key` is false; the stream closes with the test.
+  return (key = true): Promise<IncomingMessage> =>
     new Promise((answered, failed) => {
-      const headers = { host, ...(cookie ? { cookie: `cedarloom_session_${String(port)}=secret-1` } : {}) };
+      const cookie = `cedarloom_session_${String(port)}=secret-1`;
+      const headers = { host, cookie, ...(key && { 'x-cedarloom-session': 'secret-3' }) };
       const request = get({ host: '127.0.0.1', port, path: '/api/events', headers }, (response) => {
         onTestFinished(() => void response.destroy());
         answered(response.setEncoding('utf8'));
@@ -588,7 +621,7 @@ const folder = (): string => {
 };
 
 describe('the event stream', () => {
-  it('events guard: refuses a request without the session cookie with 401 session.cookie', async () => {
+  it('events guard: refuses a request with the session cookie alone with 401 session.cookie', async () => {
     const open = await listening(folder());
     const response = await open(false);
     const body = await until(response, '}');
@@ -621,7 +654,7 @@ describe('the event stream', () => {
   });
 });
 
-const signedIn = { ...withCookie, 'x-cedarloom-csrf': 'secret-2' };
+const signedIn = { ...reader, 'x-cedarloom-csrf': 'secret-2' };
 const open = async () => {
   const made = await server();
   await exchange(made.app, 'secret-0');
@@ -634,7 +667,7 @@ const reported = (measures: Measure[]): Measure[] => measures.filter((m) => m.ki
 describe('metrics', () => {
   it('records each API route by its pattern, with its status', async () => {
     const { app, measures } = await open();
-    await app.inject({ method: 'GET', url: '/api/session', headers: withCookie });
+    await app.inject({ method: 'GET', url: '/api/session', headers: reader });
     expect(measures.flatMap((m) => (m.kind === 'route' ? [[m.route, m.status]] : []))).toEqual([
       ['/api/session', 200],
       ['/api/session', 200],
@@ -644,7 +677,7 @@ describe('metrics', () => {
   it('refuses a report without the CSRF value and one with an unknown kind', async () => {
     const { app, measures } = await open();
     const payload = { kind: 'render', view: 'v', ms: 1 };
-    const bare = await app.inject({ method: 'POST', url: '/api/metrics', headers: withCookie, payload });
+    const bare = await app.inject({ method: 'POST', url: '/api/metrics', headers: reader, payload });
     const odd = await app.inject({ method: 'POST', url: '/api/metrics', headers: signedIn, payload: { kind: 'x' } });
     expect([bare.statusCode, odd.statusCode, reported(measures)]).toEqual([403, 400, []]);
   });

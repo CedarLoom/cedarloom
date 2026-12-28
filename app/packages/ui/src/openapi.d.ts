@@ -66,7 +66,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['SessionCsrf'];
+            'application/json': components['schemas']['SessionOpened'];
           };
         };
         /** @description Default Response */
@@ -14262,6 +14262,11 @@ export interface components {
       csrf: string;
       readOnly: boolean;
     };
+    SessionOpenedInput: {
+      csrf: string;
+      readOnly: boolean;
+      key: string;
+    };
     SessionProofInput: {
       proof: string | null;
     };
@@ -20219,6 +20224,11 @@ export interface components {
     SessionCsrf: {
       csrf: string;
       readOnly: boolean;
+    };
+    SessionOpened: {
+      csrf: string;
+      readOnly: boolean;
+      key: string;
     };
     SessionProof: {
       proof: string | null;

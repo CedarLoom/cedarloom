@@ -22,7 +22,7 @@ import { lastAnswer } from './last-answer.ts';
 import { liveLogRoutes } from './live-log-route.ts';
 import { metricsRoutes, timeRoutes } from './metrics-api.ts';
 import type { Metrics } from './metrics.ts';
-import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
+import { cookieName, cookieValues, frameworkErrors, guard, KEY_HEADER, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
 import { type Machine } from './route-context.ts';
 import { watcherRoutes } from './watcher-api.ts';
@@ -75,26 +75,31 @@ const errors = (app: FastifyInstance, log: (text: string) => void): void => {
 const Exchange = z.strictObject({ token: z.string() }).meta({ id: 'SessionExchange' });
 // readOnly: whether the app refuses every change, so the page offers none that cannot be taken back.
 const Csrf = z.strictObject({ csrf: z.string(), readOnly: z.boolean() }).meta({ id: 'SessionCsrf' });
+// key: beside the cookie, what each later request needs; no other answer holds it.
+const Opened = Csrf.extend({ key: z.string() }).meta({ id: 'SessionOpened' });
 const Proof = z.strictObject({ proof: z.string().nullable() }).meta({ id: 'SessionProof' });
 
-/** POST exchanges the URL token for the cookie and the CSRF value; GET gives the CSRF value again for the cookie; the proof
- *  is the one a restart handed this app, which the page checks without a session before it sends the token. */
+/** POST exchanges the URL token for the cookie, the CSRF value and the key; GET gives the CSRF value again for the cookie and
+ *  the key; the proof is the one a restart handed this app, which the page checks without a session before it sends the token. */
 const sessionRoutes = (app: FastifyInstance, session: Session, readOnly: boolean): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.post(
     '/api/session',
-    { schema: { body: Exchange, response: { 200: Csrf, ...ERRORS } } },
+    { schema: { body: Exchange, response: { 200: Opened, ...ERRORS } } },
     async (req, reply) => {
       const grant = session.exchange(req.body.token);
       if (grant === null) return reply.code(401).send(refusal('session.token'));
       const name = cookieName(portOf(app.server));
       return reply
         .header('set-cookie', `${name}=${grant.cookie}; HttpOnly; SameSite=Strict; Path=/`)
-        .send({ csrf: grant.csrf, readOnly });
+        .send({ csrf: grant.csrf, readOnly, key: grant.key });
     },
   );
   routes.get('/api/session', { schema: { response: { 200: Csrf, ...ERRORS } } }, async (req, reply) => {
-    const grant = session.grantFor(cookieValues(req.headers.cookie, cookieName(portOf(app.server))));
+    const grant = session.grantFor(
+      cookieValues(req.headers.cookie, cookieName(portOf(app.server))),
+      req.headers[KEY_HEADER],
+    );
     return grant === null ? reply.code(401).send(refusal('session.cookie')) : { csrf: grant.csrf, readOnly };
   });
   routes.get('/api/session/proof', { schema: { response: { 200: Proof, ...ERRORS } } }, async () => ({
@@ -193,6 +198,8 @@ export const buildServer = async ({
       directives: {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
+        // The page fetches an artifact's image, as an img element sends no session key, and shows it from memory.
+        imgSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
         formAction: ["'none'"],

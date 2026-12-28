@@ -34,8 +34,11 @@ export async function startApp(cwd: string, env: NodeJS.ProcessEnv): Promise<Sta
   }
 }
 
-/** The session cookie and CSRF value for the one-time token of a printed URL. */
-export async function openSession(url: string, fetcher: typeof fetch): Promise<{ cookie: string; csrf: string }> {
+/** The session cookie, CSRF value and key for the one-time token of a printed URL. */
+export async function openSession(
+  url: string,
+  fetcher: typeof fetch,
+): Promise<{ cookie: string; csrf: string; key: string }> {
   const printed = new URL(url);
   const exchange = await fetcher(new URL('/api/session', printed), {
     method: 'POST',
@@ -44,6 +47,6 @@ export async function openSession(url: string, fetcher: typeof fetch): Promise<{
   });
   const [cookie] = exchange.headers.getSetCookie();
   if (!exchange.ok || cookie === undefined) throw new Error(`token exchange answered ${exchange.status}`);
-  const { csrf } = z.object({ csrf: z.string() }).parse(await exchange.json());
-  return { cookie: cookie.split(';')[0] ?? '', csrf };
+  const { csrf, key } = z.object({ csrf: z.string(), key: z.string() }).parse(await exchange.json());
+  return { cookie: cookie.split(';')[0] ?? '', csrf, key };
 }

@@ -6,6 +6,8 @@ import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 /** The URL token works once and for this long, so a printed link does not stay valid while the server runs. */
 export const TOKEN_MS = 10 * 60_000;
 const CSRF_HEADER = 'x-cedarloom-csrf';
+/** Carries the session key, which the page keeps in the storage of its origin: a browser binds that to the port, a cookie not. */
+export const KEY_HEADER = 'x-cedarloom-session';
 /** Named per port: browsers send a 127.0.0.1 cookie to every port, so two servers must not take each other's. */
 export const cookieName = (port: number): string => `cedarloom_session_${port}`;
 
@@ -30,16 +32,18 @@ export const cookieValues = (header: string | undefined, name: string): string[]
     .filter((part) => part.startsWith(`${name}=`))
     .map((part) => part.slice(name.length + 1));
 
-/** Where a session takes the time and a fresh 256-bit base64url value for each token, cookie and CSRF value; tests pass their own. */
+/** Where a session takes the time and a fresh 256-bit base64url value for each token, cookie, CSRF value and key; tests pass their own. */
 export interface SessionSource {
   now: () => number;
   nonce: () => string;
 }
 
-/** The session cookie value and CSRF value a browser holds once it exchanged the URL token. */
+/** The session cookie value, CSRF value and key a browser holds once it exchanged the URL token; only the exchange gives
+ *  the key out. */
 interface Grant {
   cookie: string;
   csrf: string;
+  key: string;
 }
 
 /** What an app that restarts itself hands to the app that follows: the URL token the page exchanges there, and the proof
@@ -49,7 +53,7 @@ export interface Handover {
   proof: string;
 }
 
-/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value. */
+/** One browser session: a URL token exchanged once, before it expires, for a session cookie value, a CSRF value and a key. */
 export class Session {
   readonly token: string;
   /** The proof of an app that a restart started, which the page checks before it sends the token; null otherwise. */
@@ -70,19 +74,19 @@ export class Session {
     this.#expires = source.now() + TOKEN_MS;
   }
 
-  /** The cookie value and CSRF value for the URL token, once and before it expires; null otherwise. */
+  /** The cookie value, CSRF value and key for the URL token, once and before it expires; null otherwise. */
   exchange(token: string): Grant | null {
     if (this.#pending === null || this.#source.now() >= this.#expires || !same(token, this.#pending)) return null;
     this.#pending = null;
-    this.#grant = { cookie: this.#source.nonce(), csrf: this.#source.nonce() };
+    this.#grant = { cookie: this.#source.nonce(), csrf: this.#source.nonce(), key: this.#source.nonce() };
     this.#spent();
     return this.#grant;
   }
 
-  /** The grant when the request sent the session's cookie and no other value under its name; null otherwise. */
-  grantFor(values: readonly string[]): Grant | null {
+  /** The grant when the request sent the session's key, and its cookie and no other value under its name; null otherwise. */
+  grantFor(values: readonly string[], key: unknown): Grant | null {
     const grant = this.#grant;
-    if (grant === null || values.length === 0) return null;
+    if (grant === null || values.length === 0 || !same(key, grant.key)) return null;
     return values.every((value) => same(value, grant.cookie)) ? grant : null;
   }
 }
@@ -122,7 +126,7 @@ const open = (req: FastifyRequest): boolean =>
 
 const outside = (req: FastifyRequest, session: Session, port: number): Denial | null => {
   if (open(req)) return null;
-  const grant = session.grantFor(cookieValues(req.headers.cookie, cookieName(port)));
+  const grant = session.grantFor(cookieValues(req.headers.cookie, cookieName(port)), req.headers[KEY_HEADER]);
   if (grant === null) return [401, 'session.cookie'];
   if (SAFE_METHODS.has(req.method) || same(req.headers[CSRF_HEADER], grant.csrf)) return null;
   return [403, 'session.csrf'];
@@ -145,7 +149,7 @@ const READING = new Set([
 export const writes = (req: FastifyRequest): boolean =>
   !SAFE_METHODS.has(req.method) && !(req.method === 'POST' && READING.has(req.routeOptions.url ?? ''));
 
-/** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie and the CSRF header, then,
+/** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie, its key and the CSRF header, then,
  *  with `readOnly`, that it changes nothing. */
 export const guard =
   (session: Session, readOnly: boolean) =>

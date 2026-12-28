@@ -62,13 +62,13 @@ const listeningFull = async (exec: Exec) => {
   const host = `127.0.0.1:${String(port)}`;
   await app.inject({ method: 'POST', url: '/api/session', headers: { host }, payload: { token: 'live-secret-0' } });
   const cookie = `cedarloom_session_${String(port)}=live-secret-1`;
+  const signedIn = { host, cookie, 'x-cedarloom-session': 'live-secret-3' };
   return {
     app,
-    host,
-    cookie,
-    open: (runId: string, withCookie = true): Promise<IncomingMessage> =>
+    signedIn,
+    open: (runId: string, withKey = true): Promise<IncomingMessage> =>
       new Promise((answered, failed) => {
-        const headers = withCookie ? { host, cookie } : { host };
+        const headers = withKey ? signedIn : { host, cookie };
         const req = get(
           { host: '127.0.0.1', port, path: `/api/live/runs/${encodeURIComponent(runId)}/log`, headers },
           (response) => {
@@ -99,7 +99,7 @@ const listeningFast = async (exec: Exec, pollMs = 15) => {
     });
 };
 
-it('live-log guard: refuses a request without the session cookie with 401 session.cookie', async () => {
+it('live-log guard: refuses a request with the session cookie alone with 401 session.cookie', async () => {
   const server = await listeningFull(async () => ok(runState('run-1', 'build')));
   const response = await server.open('run-1', false);
   const body = await readAll(response);
@@ -111,7 +111,7 @@ it('live-log guard: refuses an invalid runId with 400 api.bad-fields', async () 
   const reply = await server.app.inject({
     method: 'GET',
     url: '/api/live/runs/--bad/log',
-    headers: { host: server.host, cookie: server.cookie },
+    headers: server.signedIn,
   });
   expect([reply.statusCode, reply.json()]).toEqual([400, { code: 'api.bad-fields', params: { issues: ['runId'] } }]);
 });
@@ -127,14 +127,14 @@ it('live-log route: answers 404 run.unknown for a missing run and 502 for other 
   const missing = await server.app.inject({
     method: 'GET',
     url: '/api/live/runs/missing/log',
-    headers: { host: server.host, cookie: server.cookie },
+    headers: server.signedIn,
   });
   expect([missing.statusCode, missing.json()]).toEqual([404, { code: 'run.unknown', params: { run: 'missing' } }]);
 
   const denied = await server.app.inject({
     method: 'GET',
     url: '/api/live/runs/denied/log',
-    headers: { host: server.host, cookie: server.cookie },
+    headers: server.signedIn,
   });
   expect(denied.statusCode).toBe(502);
   expect(denied.json()).toMatchObject({ code: 'command.failed' });

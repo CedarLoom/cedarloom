@@ -1,12 +1,22 @@
 import { Refusal } from '@cedarloom/core';
 import createClient, { type Client, type Middleware } from 'openapi-fetch';
 import type { paths } from './openapi.d.ts';
+import { keyHeader } from './session-key.ts';
 
 /** A client of the app's server, typed by its OpenAPI document. */
 export type Api = Client<paths>;
 
-/** A client that sends `headers` with each request to the server the page came from. */
-export const api = (headers: Readonly<Record<string, string>> = {}): Api => createClient<paths>({ headers });
+/** A client that sends `headers` and the session's key with each request to the server the page came from. */
+export const api = (headers: Readonly<Record<string, string>> = {}): Api => {
+  const client = createClient<paths>({ headers });
+  client.use({
+    onRequest: ({ request }) => {
+      for (const [name, value] of Object.entries(keyHeader())) request.headers.set(name, value);
+      return request;
+    },
+  });
+  return client;
+};
 
 /** Sends no change while `lost` says that the server does not answer: what the page shows may be old by then. The caller
  *  gets what `fetch` throws where no answer comes. */

@@ -105,11 +105,12 @@ const replies = async (env: AppIo['env']) => {
   const result = await start({ ...io, env });
   if ('close' in result) servers.push(result.close);
   const { url } = JSON.parse(out.join('')).result;
-  const { cookie, csrf } = await openSession(url, fetch);
+  const { cookie, csrf, key } = await openSession(url, fetch);
+  const reader = { cookie, 'x-cedarloom-session': key };
   const send = async (method: string, path: string, body?: object) => {
     const reply = await fetch(new URL(path, url), {
       method,
-      headers: { cookie, 'x-cedarloom-csrf': csrf, ...(body && { 'content-type': 'application/json' }) },
+      headers: { ...reader, 'x-cedarloom-csrf': csrf, ...(body && { 'content-type': 'application/json' }) },
       ...(body && { body: JSON.stringify(body) }),
     });
     return [reply.status, JSON.parse(await reply.text()).code];
@@ -119,7 +120,7 @@ const replies = async (env: AppIo['env']) => {
   const unknown = await send('DELETE', '/api/none');
   const test = await send('POST', '/api/guard/test', { command: 'ls' });
   const stop = await send('POST', '/api/watcher/stop', { task: 'acme/app#1', job: 'w-1' });
-  const session = await fetch(new URL('/api/session', url), { headers: { cookie } });
+  const session = await fetch(new URL('/api/session', url), { headers: reader });
   const { readOnly } = JSON.parse(await session.text());
   return { writes: [write, unknown, stop], test, readOnly };
 };
@@ -152,7 +153,7 @@ describe('start', () => {
       headers: { 'content-type': 'application/json' },
       body: '{"token":"secret-0"}',
     });
-    expect([reply.status, await reply.json()]).toEqual([200, { csrf: 'secret-2', readOnly: false }]);
+    expect([reply.status, await reply.json()]).toEqual([200, { csrf: 'secret-2', readOnly: false, key: 'secret-3' }]);
     expect(await raw(port, 'GET /api/session HTTP/1.1\r\nConnection: close\r\n\r\n')).toMatch(
       /^HTTP\/1\.1 421 [^]*\r\n\r\n\{"code":"session\.host","params":\{\}\}$/,
     );
@@ -234,11 +235,12 @@ const updatedApp = async (io: AppIo, out: string[]) => {
     body: '{"token":"secret-0"}',
   });
   const cookie = String(exchanged.headers.get('set-cookie')).split(';')[0] ?? '';
+  const reader = { cookie, 'x-cedarloom-session': 'secret-3' };
   const updated = await fetch(`${base}/api/cli/update`, {
     method: 'POST',
-    headers: { cookie, 'x-cedarloom-csrf': 'secret-2' },
+    headers: { ...reader, 'x-cedarloom-csrf': 'secret-2' },
   });
-  return { result, port, base, bin, cookie, answer: [updated.status, await updated.json()] };
+  return { result, port, base, bin, reader, answer: [updated.status, await updated.json()] };
 };
 
 describe('start, handing over to the app that follows', () => {
@@ -259,14 +261,14 @@ describe('start, handing over to the app that follows', () => {
     const restart = { kind: 'restarting', version: '2.0.0', step: 'npx @cedarloom/app@2.0.0' };
     expect(answer).toEqual([
       200,
-      { output: 'updated\n', restart: { ...restart, token: 'secret-3', proof: 'secret-4' } },
+      { output: 'updated\n', restart: { ...restart, token: 'secret-4', proof: 'secret-5' } },
     ]);
     await handedOver.promise;
     expect(respawned).toEqual([
       [
         'node',
         [bin, '--port', String(port), '--no-open', '--resume', '--json'],
-        { token: 'secret-3', proof: 'secret-4' },
+        { token: 'secret-4', proof: 'secret-5' },
       ],
     ]);
     await expect(fetch(`${base}/api/session`)).rejects.toThrow();
@@ -282,17 +284,17 @@ describe('start, handing over to the app that follows', () => {
       respawned.push(command);
       return () => undefined;
     };
-    const { result, base, bin, cookie, answer } = await updatedApp(io, out);
+    const { result, base, bin, reader, answer } = await updatedApp(io, out);
     servers.push(result.close);
     const restart = { kind: 'manual', version: '2.0.0', from: bin, step: 'npx @cedarloom/app@2.0.0' };
     expect(answer).toEqual([200, { output: 'updated\n', restart }]);
-    const held = await fetch(`${base}/api/session`, { headers: { cookie } });
+    const held = await fetch(`${base}/api/session`, { headers: reader });
     expect([held.status, respawned]).toEqual([200, []]);
   });
 });
 
 describe('start, in any folder', () => {
-  it('answers a read with the cookie its token was exchanged for', async () => {
+  it('answers a read with the cookie and the key its token was exchanged for', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     const result = await start(io);
     if ('close' in result) servers.push(result.close);
@@ -302,7 +304,7 @@ describe('start, in any folder', () => {
       headers: { 'content-type': 'application/json' },
       body: '{"token":"secret-0"}',
     });
-    const headers = { cookie: `cedarloom_session_${port}=secret-1` };
+    const headers = { cookie: `cedarloom_session_${port}=secret-1`, 'x-cedarloom-session': 'secret-3' };
     const history = await fetch(`http://127.0.0.1:${port}/api/history`, { headers });
     expect([exchange.status, history.status, await history.json()]).toEqual([
       200,
