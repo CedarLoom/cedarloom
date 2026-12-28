@@ -206,7 +206,7 @@ const { merge } = await import('../src/poll.mts');
 const { NextPoll } = await import('../src/merge/land.mts');
 const { flowEnded } = await import('../src/issues.mts');
 const { RELEASE_PROVIDERS } = await import('../src/merge/release.mts');
-const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
+const { appendEvent, journalPath, readJournal, recordArtifact, reduceRun, runDir } = await import('@cedarloom/flow/journal');
 // The record of a head a flow run's gates judged to stand (runs/checks-gate.mts restand), at which the poll merges the run's pull request.
 const judged = (runId: string, head: string) => {
   const file = join(mkdtempSync(join(tmpdir(), 'judged-')), 'head');
@@ -977,6 +977,23 @@ test('watcher merge: flow run closed event: a flow run\'s merged pull request th
   }
 });
 
+test('watcher merge: a job\'s merged pull request keeps one closed event where the watcher ended before jobs.json said so', async () => {
+  holdsMain();
+  const jobsFile = join(dir, 'jobs.json'), tasksFile = join(dir, 'tasks.jsonl'), before = readFileSync(jobsFile, 'utf8');
+  writeFileSync(tasksFile, '');
+  try {
+    for (let start = 0; start < 2; start++) {
+      writeFileSync(jobsFile, JSON.stringify([{ job: 'j21', sessionProvider: providerScript, repo: 'o/a', pr: 21, followUp: true, branch: 'feat/21-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+      await gate([10], { files: A_TXT, built: false });
+    }
+    const events = readFileSync(tasksFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'closed');
+    assert.deepEqual(events.map((e) => [e.repo, e.pr, e.state]), [['o/a', 21, 'merged']]);
+  } finally {
+    writeFileSync(jobsFile, before);
+    writeFileSync(tasksFile, '');
+  }
+});
+
 test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const runId = 'flow-gate-77', other = 'flow-gate-mr-77', head = 'a'.repeat(40);
@@ -1485,6 +1502,29 @@ test('watcher merge: valid verdicts merge a high pull request of the watcher; wi
   assert.deepEqual(none!.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
   const [valid] = await reviewed(head);
   assert.ok(valid!.lines.some((l) => l.startsWith('o/a#10: merged ')), valid!.lines.join('\n'));
+});
+
+test('watcher merge: a run of the pull request whose journal cannot be read holds a merge its other verdicts allow, and the line names the run', async () => {
+  holdsMain();
+  const head = tip('feat/7-x'), runId = 'rv10', jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'high', pr: 10, branch: 'feat/7-x' });
+  appendEvent(runId, { event: 'verdict.recorded', step: 'follow-up', reviewer: 'codex', verdict: 'needs-human', reason: 'no rule for it', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('high', FLOW.gates.high) });
+  const started = readFileSync(journalPath(runId), 'utf8').split('\n')[0];
+  const held = async (journal: string) => {
+    writeFileSync(journalPath(runId), journal);
+    const [out] = await reviewed(head);
+    assert.ok(out!.lines.some((l) => l.startsWith('o/a#10: step failed at ') && l.includes('run rv10 cannot be read')), out!.lines.join('\n'));
+    assert.deepEqual(out!.gh.filter((c) => c.startsWith('pr merge')), []);
+  };
+  try {
+    await held(`${started}\n{"cut\n{}\n`);
+    // Without its first line, its job names the pull request.
+    writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: runId, sessionProvider: providerScript, repo: 'o/a', pr: 10, followUp: true, review: true, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+    await held('{"cut\n{}\n');
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
 });
 
 test('watcher merge: a pull request of a run that runs no reviews (builtin/implement) merges with no review verdicts at high, where one of builtin/implement-review waits for its review follow-up', async () => {

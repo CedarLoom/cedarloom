@@ -14,15 +14,22 @@ export const listedOf = (poll: Poll): ReturnType<typeof listRuns> => {
   return runsRead.get(poll) ?? { runs: [], unreadable: [] };
 };
 export const runsOf = (poll: Poll): RunState[] => listedOf(poll).runs;
-// The runs whose journal has a line that cannot be read, each as its first line, run.started, starts it, however long the journal is. What
-// the other lines say is unknown, so such a run counts as ended critical work of an unknown flow; one whose first line cannot be read
-// names no pull request, and is left out.
-const lostOf = (poll: Poll): RunState[] => listedOf(poll).unreadable.filter((u) => isFlowRun(u.runId)).flatMap(({ runId }) => {
+// A run whose journal has a line that cannot be read, as its first line, run.started, starts it, however long the journal is. What the
+// other lines say is unknown, so such a run counts as ended critical work of an unknown flow; one whose first line cannot be read names
+// no pull request, and gives none.
+const lostRun = (runId: string): RunState[] => {
   try {
     const fd = openSync(journalPath(runId), 'r'), head = Buffer.alloc(1 << 20);
     try { return [{ ...reduceRun(runId, [validateJournalEvent(storedRisks(JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? '')))]), status: 'ended' as const, risk: 'critical' as const, template: null }]; } finally { closeSync(fd); }
   } catch { return []; }
-});
+};
+const lostOf = (poll: Poll): RunState[] => listedOf(poll).unreadable.filter((u) => isFlowRun(u.runId)).flatMap((u) => lostRun(u.runId));
+// The first run that may hold a verdict on pr and whose journal cannot be read: by its first line, else by the job of the pull request it
+// is the run of; undefined without one.
+export function unreadOf(poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): { runId: string; error: string } | undefined {
+  const jobs = new Set(poll.jobs.flatMap((j) => (sameRepo(j.repo, repo) && j.pr === pr.number ? [j.flow?.run ?? j.job] : [])));
+  return listedOf(poll).unreadable.find(({ runId }) => jobs.has(runId) || lostRun(runId).some((r) => sameRepo(r.repo, repo) && (r.pr === pr.number || onBranch(r, pr))));
+}
 const onBranch = (r: RunState, pr: { headRefName: string; isCrossRepository?: boolean }) => !pr.isCrossRepository && r.branch === pr.headRefName;
 // The flow runs of repo whose pull request is pr, as this poll read the journals, an open one on its branch that recorded no pull
 // request yet (one it opened before the record), never for a fork's pull request, and one on its branch whose journal cannot be read
