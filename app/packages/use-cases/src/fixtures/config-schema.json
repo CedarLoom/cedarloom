@@ -570,7 +570,7 @@
                   }
                 }
               ],
-              "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
+              "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers, without one the first that runs a model, also runs the critical flow's recheck unless models.verify sets one.",
               "default": "frontier",
               "title": "Models that review"
             },
@@ -17533,12 +17533,10 @@
       "items": {
         "enum": ["claude", "codex", "antigravity", "opencode", "copilot"]
       },
+      "minItems": 1,
       "uniqueItems": true,
-      "contains": {
-        "const": "claude"
-      },
       "default": ["claude"],
-      "description": "The agents a graded role runs on, claude among them; each needs a grades row.",
+      "description": "The agents a graded role runs on, in order; each needs a grades row.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },

@@ -133,13 +133,13 @@ npm install --global @cedarloom/cli
 
 The command uses the CedarLoom plugin of Claude Code. If Claude Code does not have the plugin and one of Codex, Antigravity and Copilot CLI has it, the command uses that one by itself. OpenCode alone is not enough here.
 
-Name the agent only if several of them have the plugin and Claude Code does not, or if you want the command to use another one: `claude`, `codex`, `antigravity` or `copilot`.
+If several of them have it and Claude Code does not, it uses the first of them in the list of agents below. To choose another one, name it: `claude`, `codex`, `antigravity` or `copilot`.
 
 ```sh
 cedarloom config set pluginAgent codex
 ```
 
-Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`, and `claude` has to be in the list:
+Then name the agents you want to use, on this computer. The names are `claude`, `codex`, `antigravity`, `opencode` and `copilot`, and one is enough: with `["codex"]` everything runs on Codex, without Claude Code. A job that names no agent takes the first in the list:
 
 ```sh
 cedarloom config set agents '["claude","codex"]'
@@ -151,7 +151,7 @@ Check it:
 cedarloom config show | grep '^agents'
 ```
 
-You should see both names. The watcher then picks an agent for each ticket by the task and by the room left in your accounts. Workers on OpenCode and Copilot CLI are experimental.
+You should see the names you set. The watcher then picks an agent for each ticket by the task and by the room left in your accounts. Workers on OpenCode and Copilot CLI are experimental.
 
 ## If it does not work
 

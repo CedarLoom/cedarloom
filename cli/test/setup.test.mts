@@ -26,11 +26,13 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : []);
 
-  // Only the agents --agents selects: Antigravity alone gets no watch entry and no Claude Code steps.
+  // Only the agents --agents selects: Antigravity alone gets the watch entry too, and no Claude Code steps.
   const selected = run('--agents', 'agy');
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /agents: antigravity$/m);
-  assert.ok(!/watch add|statusLine/.test(selected.stdout), selected.stdout);
+  assert.match(selected.stdout, /set agents \["antigravity"\]/);
+  assert.ok(selected.stdout.includes(`watch add Acme/Site ${folder}`), selected.stdout);
+  assert.doesNotMatch(selected.stdout, /statusLine/);
 
   // Without --yes and without a terminal: the plan, and nothing applied.
   const plan = run();

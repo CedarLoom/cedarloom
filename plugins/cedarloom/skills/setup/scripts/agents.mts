@@ -2,9 +2,9 @@
 // Prints the agents on this machine (version, accounts provider, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose rows run on each proposed agent; strict names each role by a candidate list that gains the
-// grade's rows on each proposed agent it lacks. The proposed agents are Claude and each other selected agent whose model list reads and
-// holds every model of its grade rows; OpenCode and Copilot CLI have
-// no list, so setup proposes no roles on them until the user config's agents names them. Accounts are counted, never named.
+// grade's rows on each proposed agent it lacks. The proposed agents are Claude, where selected, and each other selected agent whose model
+// list reads and holds every model of its grade rows; OpenCode and Copilot CLI have no list, so setup proposes roles on them only where the
+// user config's agents names them or no other agent is proposed. Accounts are counted, never named.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -69,12 +69,13 @@ function gradeOf(list: Candidate[], table: Table): Grade | undefined {
 // A role in each mode: balanced its grade (a list without one, with a candidate on an agent outside agents or with a size's candidate,
 // stays), strict its list with its grade's row on each agent its candidates without a size lack.
 const balanced = (v: Value, agents: string[], table: Table): Value => (isGrade(v) || v.some((c) => !agents.includes(c.agent) || c.size !== undefined) ? v : (gradeOf(v, table) ?? v));
-// A list gains no row of open models: they get their route only when a grade runs them.
-function strict(v: Value, agents: string[], table: Table): Candidate[] {
+// A list gains no row of open models: they get their route only when a grade runs them, so a grade without another row stays.
+function strict(v: Value, agents: string[], table: Table): Value {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? gradeName(v) : gradeOf(v, table);
   const effort = isGrade(v) ? startEffort(v) : undefined;
-  return grade ? [...list, ...agents.filter((h) => !openModels(h) && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table).map((c) => (effort ? withEffort(c as Candidate & { agent: Agent }, effort) : c)))] : list;
+  const found = grade ? [...list, ...agents.filter((h) => !openModels(h) && !list.some((c) => c.agent === h && c.size === undefined)).flatMap((h) => rows(h, grade, table).map((c) => (effort ? withEffort(c as Candidate & { agent: Agent }, effort) : c)))] : list;
+  return found.length ? found : v;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -160,9 +161,12 @@ function main() {
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
   }
-  for (const name of AGENTS.filter((a) => !agent(a).models)) if (selected.includes(name) && program(hostOf(name).program) && !config.agents.includes(name)) notProposed.push(`${name} (no model list read; ${openModels(name) ? 'its sessions run the open models of each grade where a model provider is configured' : 'name it in agents in the user config to run its grade rows on it'})`);
-  // The current agents stay in their order, one with a model list only where proposable; one without a list stays.
-  const agents = [...config.agents.filter((h) => !agent(h).models || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
+  // The current agents stay in their order, one with a model list only where proposable, Claude only where selected; another without a list stays.
+  const agents = [...config.agents.filter((h) => (agent(h).models ? proposable.includes(h) : h !== 'claude' || selected.includes(h))), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
+  const unlisted = AGENTS.filter((a) => a !== 'claude' && !agent(a).models && selected.includes(a) && program(hostOf(a).program));
+  if (!agents.length) agents.push(...unlisted);
+  if (!agents.length) agents.push(...config.agents);
+  for (const name of unlisted) if (!agents.includes(name)) notProposed.push(`${name} (no model list read; ${openModels(name) ? 'its sessions run the open models of each grade where a model provider is configured' : 'name it in agents in the user config to run its grade rows on it'})`);
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const own = (r: { layer: string }) => r.layer !== 'default';
@@ -172,7 +176,7 @@ function main() {
     const models = propose(current, mode, agents, grades);
     const written = changed(models);
     // Only a grade reads agents, so strict leaves them as they are.
-    const withAgents = mode === 'balanced' && (agents.length > 1 || config.agents.length > 1);
+    const withAgents = mode === 'balanced' && (agents.length > 1 || config.agents.length > 1 || agents[0] !== config.agents[0]);
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 

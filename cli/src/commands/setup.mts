@@ -45,8 +45,8 @@ function otherHost(origin: string, repo: string, { providers, issueMap, sources 
 }
 
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
-// roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
-// owner discovery misses it, in the work mode the user picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
+// roles agents.mts proposes as balanced, and the repository's watch entry where owner discovery misses it, in the work mode the user
+// picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(command: Setup) {
   useListedInstall();
   // --apply: the plan --plan saved, whose path and agents this plan takes.
@@ -92,21 +92,21 @@ async function setupCommand(command: Setup) {
     for (const [role, value] of Object.entries(proposed.models ?? {})) if (!models || !Object.hasOwn(models, role)) items.push({ name: 'config set', scope: 'user', key: ['models', role], value });
   }
 
+  // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
+  const watched = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
+  const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
+  if (!watched && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
+  // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
+  if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
+    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+    else items.push({ name: 'mode', target: repo, mode: (await asked(`May CedarLoom build tickets marked ready here (${repo})? [y/N] `)) ? 'build' : 'fix' });
+  }
   if (agents.includes('claude')) {
-    // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
-    const named = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
-    const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
-    if (!named && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
-    // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
-    if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
-      if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
-      else items.push({ name: 'mode', target: repo, mode: (await asked(`May CedarLoom build tickets marked ready here (${repo})? [y/N] `)) ? 'build' : 'fix' });
-    }
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
     if (settings?.['attribution'] === undefined && settings?.['includeCoAuthoredBy'] === undefined) steps.push(`attribution: Claude Code names itself in commits and pull requests; for none, add "attribution": { "commit": "", "pr": "", "sessionUrl": false } to ${settingsFile}`);
-  } else steps.push('watcher: not set up, as it needs Claude Code: claude on the PATH, and among --agents where you name agents');
+  }
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
 

@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_AGENT, isAgent } from '@cedarloom/hosts/registry';
+import { isAgent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
 import { skillScript } from '@cedarloom/shared/skills';
@@ -31,7 +31,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { findings, read, since } from '@cedarloom/watcher/tasks';
 import { type Event } from '@cedarloom/shared/task-record';
 import type { Text } from '@cedarloom/watcher/watch';
-import { resolveConfig } from '@cedarloom/config/config';
+import { hookSettings, resolveConfig } from '@cedarloom/config/config';
 import { CHILDREN, improverOf, runChild } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
@@ -276,7 +276,7 @@ function clipTranscript(text: string, max: number): string {
 
 // The condensed transcript of a session of a failed job, undefined when the failure is no job's or the transcript cannot be read.
 function sessionOf(f: Failure, id: string, env: Record<string, string | undefined>): string | undefined {
-  const on = f['agent'] ?? DEFAULT_AGENT;
+  const on = f['agent'] ?? hookSettings('.', env).agents[0];
   if (f.source !== 'job' || !isAgent(on)) return undefined;
   const raw = transcriptOf(env, id, on);
   return raw === undefined ? undefined : condense(raw);
@@ -306,7 +306,7 @@ function withTranscripts(found: Failure[], env: Record<string, string | undefine
   });
 }
 
-// Groups the failures of no known cause on the improve role's first candidate on a child agent (claude or codex), records the run's tokens as a group
+// Groups the failures of no known cause on the improve role's first candidate on a child agent (CHILDREN), records the run's tokens as a group
 // row in improvements.jsonl, and returns the checked causes that rank reads.
 function group(
   found: { window?: unknown; failures: Failure[] },
@@ -316,7 +316,7 @@ function group(
   if (!failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = improverOf(role);
-  if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(' or ')}, the agents improve.mts group runs on`);
+  if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(', ')}, the agents improve.mts group runs on`);
   const sent = withTranscripts(failures, env);
   const { text, tokens } = runChild(candidate, groupPrompt(sent, surfaces.files()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });

@@ -28,6 +28,7 @@ import { acceptedVerdicts } from './changes.mts';
 import { DATA_LINE, dataBlock, DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft.mts';
 import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, unbuilt } from './facts.mts';
 import { type AgentStep, mergeTargetsOf, type Place, placeName, planStep } from './places.mts';
+import { withOpen } from '../starts.mts';
 import { authors, instructionOf, runPlan } from './plan.mts';
 import { loopBrief, roundOf } from './review-loop.mts';
 import { baseCommitsOf, fillText } from './scripts.mts';
@@ -86,7 +87,9 @@ export function candidatesOf(p: AgentStep, cfg: Resolved, risk: Risk, onServer: 
   const why = ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? raisedWhy(p) : null;
   // buildFor gives the role's own candidates where none is sized for the issue, which then go through the role's effort range.
   const sizedStart = own !== null && own !== models.levels.build[risk].candidates && (onServer ? own : hostedCandidates(own, cfg.modelServers)).length > 0;
-  const found = sizedStart ? own : ranged.flatMap((r) => candidatesAt(r, why !== null));
+  const listed = sizedStart ? own : ranged.flatMap((r) => candidatesAt(r, why !== null));
+  // A grade holds no OpenCode candidate, so where OpenCode is the only agent the step runs on the open model a route takes now.
+  const found = listed.length ? listed : ranged.flatMap((r) => withOpen(r, cfg));
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   const efforts = [...new Set(found.flatMap((c) => (c.effort === undefined ? [] : [c.effort])))].join(' or ');
   return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false, ...(!sizedStart && ranged.some((r) => r.effort && r.effort.low !== r.effort.high) ? { effort: `effort ${efforts}: ${why ?? 'the low end of its range'}` } : {}) };

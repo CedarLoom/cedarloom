@@ -7,7 +7,7 @@ import type { PickedAccount } from '@cedarloom/contracts/accounts';
 import { pickAccount } from '@cedarloom/providers/accounts/registry';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { FABLE } from '@cedarloom/hosts/claude';
-import { DEFAULT_AGENT, HOSTS, isAgent, runs, type Agent } from '@cedarloom/hosts/registry';
+import { HOSTS, isAgent, runs, type Agent } from '@cedarloom/hosts/registry';
 import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { isExtensionProvider } from '@cedarloom/contracts/names';
 import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/contracts/session';
@@ -105,7 +105,7 @@ const namedSession = (name: string) => (NAME.test(name) || isExtensionProvider(n
 // When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
 // unread (logged), on another agent (as stalled reads them), and for one the watcher stopped out of time, whose stop is its exit.
 function exitOf(job: Job, say: (line: string, level: Level) => void = log): string | null {
-  const on = job.agent ?? DEFAULT_AGENT;
+  const on = job.agent ?? hookSettings().agents[0];
   if (!job.worktree || !isAgent(on) || !HOSTS[on].projectFolders || job.outOfTime) return null;
   let at: number | null;
   // The log names no folder: a session profile's name can hold an address.
@@ -230,7 +230,7 @@ function keptRoutes(models: string[]) {
 }
 // A graded build's candidates with OpenCode's at its place in agents: the grade's first open model a route takes (rowsOn), none where no
 // route takes one. A sized or listed build names its own.
-function withOpen(build: Build, cfg: Config): Candidate[] {
+export function withOpen(build: Build, cfg: Config): Candidate[] {
   if (build.grade === undefined || !cfg.agents.includes('opencode')) return build.candidates;
   const [row] = rowsOn(cfg.grades, 'opencode', build.grade as Grade, keptRoutes);
   if (!row) return build.candidates;

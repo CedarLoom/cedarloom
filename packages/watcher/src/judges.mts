@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { resolveConfig } from '@cedarloom/config/config';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent } from '@cedarloom/hosts/registry';
+import { lastJson } from '@cedarloom/hosts/agent/usage';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { program } from '@cedarloom/shared/git';
 
@@ -16,12 +17,15 @@ export type Tokens = { input: number; output: number; cacheWrite: number };
 // A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
 export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 
-// The agents a child run uses (the rubric judge, kaizen's improve step and a ticket's triage), each with what reads its answer and its JSON print
-// mode's arguments after the program: no hook, MCP server, user config or kept session, and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
-// shortcut: Antigravity, OpenCode and Copilot CLI child runs are not run; add their print mode once one is the only other vendor a user enables.
-export const CHILDREN: Record<string, { answer: (out: string) => ReturnType<Judge>; args: (c: Candidate) => string[] }> = {
+// The agents a child run uses (the rubric judge, kaizen's improve step and a ticket's triage), each with what reads its answer, its JSON print
+// mode's arguments after the program and its stdin where that is not the prompt itself: no hook, MCP server, user config or kept session, and no tool on
+// Claude Code; Codex keeps its shell in its read-only sandbox. Antigravity has no switch for any of these: its plan mode denies commands and file writes.
+// shortcut: OpenCode and Copilot CLI, both experimental, run no child; add their print mode once a live run shows that it can hold their tools back.
+export const CHILDREN: Record<string, { answer: (out: string) => ReturnType<Judge>; args: (c: Candidate) => string[]; input?: (prompt: string) => string }> = {
   claude: { answer: claudeAnswer, args: (c) => ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''] },
   codex: { answer: codexAnswer, args: (c) => ['exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'] },
+  // https://antigravity.google/docs/cli/headless: only stream-json reads the prompt from stdin, and it drops the one -p takes.
+  antigravity: { answer: antigravityAnswer, args: (c) => ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'plan', '--model', c.model, '-p', ''], input: (prompt) => `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n` },
 };
 
 // Claude Code's -p --output-format json answer: its result text and the call's usage.
@@ -58,6 +62,14 @@ function codexAnswer(out: string): { text: string; tokens: Tokens | null } {
   return { text, tokens: readAny ? { input, output, cacheWrite } : null };
 }
 
+// Antigravity's stream-json answer: the response and usage of its result event, whose input_tokens leave cached reads out; it names no cache write.
+function antigravityAnswer(out: string): { text: string; tokens: Tokens | null } {
+  const result = lastJson(out, (v) => v['event'] === 'result')?.['result'] as { status?: unknown; response?: unknown; usage?: Record<string, unknown> } | undefined;
+  if (result?.status !== 'SUCCESS' || typeof result.response !== 'string') throw new Error('the child answered no result');
+  const { input_tokens: input, output_tokens: output } = result.usage ?? {};
+  return { text: result.response, tokens: typeof input === 'number' && typeof output === 'number' ? { input, output, cacheWrite: 0 } : null };
+}
+
 // One child run on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin, for at most ms.
 export const runChild = (c: Candidate, text: string, ms = 600_000): ReturnType<Judge> => {
   const child = Object.hasOwn(CHILDREN, c.agent) ? CHILDREN[c.agent] : undefined;
@@ -67,7 +79,7 @@ export const runChild = (c: Candidate, text: string, ms = 600_000): ReturnType<J
   if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-child-'));
   try {
-    const out = execFileSync(file, child.args(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    const out = execFileSync(file, child.args(c), { cwd: dir, input: child.input?.(text) ?? text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
     return child.answer(out);
   } finally {
     rmSync(dir, { recursive: true, force: true });

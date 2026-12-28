@@ -349,7 +349,7 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) {
       if (plan && judged.length < due.length) plan.push({ job: run.job, scorers: due.filter((s) => !judged.includes(s)).map((s) => s.name), tokens: 0 });
-      log(`${named(run)}: not graded: models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
+      log(`${named(run)}: not graded: models.judge names no candidate on ${Object.keys(CHILDREN).join(', ')}, the agents a judge runs on, nor a batch provider's model`);
       continue;
     }
     if (agents && !agents.includes(c.agent)) continue;

@@ -143,6 +143,20 @@ void test('config: a grade names its row on each agent of the user config\'s age
   assert.deepEqual(resolveConfig(project).models.light, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-y', 'high')], layer: 'project' });
 });
 
+void test('config: without claude among agents every role runs on the agents named, the verifier too, and a project config\'s Claude lists are left out', () => {
+  const { models, verifier, agents, errors } = resolveConfig(setup({
+    user: { agents: ['codex'] },
+    project: { models: { build: pair('fable', 'high'), review: [pair('fable', 'high')], light: pair('opus', 'high') } },
+  }));
+  assert.deepEqual(agents, ['codex']);
+  const all = [models.build, models.light, models.triage, models.judge, ...models.levels.review.critical, models.levels.verify.critical].flatMap((r) => ('candidates' in r ? r.candidates : []));
+  assert.deepEqual(all.map((c) => `${c.agent} ${c.model}`), ['codex gpt-6.2-sol', 'codex gpt-6.1-terra', 'codex gpt-6-luna', 'codex gpt-6-luna', 'codex gpt-6.2-sol', 'codex gpt-6.2-sol']);
+  assert.deepEqual(verifier, candidate('codex', 'gpt-6.2-sol', 'high'));
+  assert.match(errors.join('\n'), /models\.review, models\.build, models\.light: left out, as it names Claude candidates/);
+  // OpenCode's grades hold no candidate: a start finds the route of their open models.
+  assert.equal(resolveConfig(setup({ user: { agents: ['opencode'] } })).verifier.agent, 'opencode');
+});
+
 void test('config: a candidate whose model its agent does not list is refused, and one is taken unchecked where the list cannot be read', () => {
   const bin = mkdtempSync(join(tmpdir(), 'config-bin-'));
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\necho "Fetching available models..."\nprintf "gemini-x-high\\tGemini X (High)\\n"\n', { mode: 0o755 });
@@ -323,8 +337,8 @@ void test('config: a file is refused for a key outside the model roles, a value 
     [{ user: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
     [{ user: { grades: { antigravity: { fast: { model: 'gemini-x-high' } } } } }, /grades\.antigravity\.fast: must be a non-empty list of models \{ model \}/],
-    [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, copilot, each once, claude among them/],
-    [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
+    [{ user: { agents: [] } }, /agents: must be a non-empty list of agents from claude, codex, antigravity, opencode, copilot, each once/],
+    [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a non-empty list of agents/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, owners, repos/],
@@ -1211,7 +1225,7 @@ void test('config: sandbox config refusals', (t) => {
     [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt holds a terminal session's worker on Linux only, as on darwin it would reach every terminal of the user: use session plain for a sandboxed worker there, and session is terminal/],
     [{ sandbox: 'podman', session: 'terminal' }, /sandbox: podman runs the plain session provider's workers only, and the terminal one's under srt on Linux, and session is terminal/],
     [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt, podman, docker$/],
-    [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, copilot, each once, claude among them/],
+    [{ sandbox: 'srt', agents: ['codex'] }, /sandbox: srt runs Claude Code workers only, and agents holds no claude/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
     [{ sandboxDomains: 'example.com' }, domainRule],
     // An empty list would open the network it seems to close; a list without srt holds no worker to it.

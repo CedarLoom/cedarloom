@@ -51,13 +51,13 @@ test('setup agents: room counts the accounts under both of their lines and per m
   assert.deepEqual(accountsRoom({ agent: 'claude', reader: 'pool/acc', state: 'read', accounts }, { fiveHour: 90, weekly: 95 }), { accounts: '6 accounts', room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
 });
 
-test('setup agents: an OpenCode row with its version, and no roles proposed on it', () => {
+test('setup agents: an OpenCode row with its version, and roles proposed on it where no other agent is', () => {
   const bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\necho 2.1.4\n', { mode: 0o755 });
   const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^ opencode +2\.1\.4 +signed-in, 1 account +unknown$/m);
-  assert.match(out.stdout, /balanced: unchanged/);
+  assert.match(out.stdout, /\nbalanced:\n\{\n {2}"agents": \[\n {4}"opencode"\n {2}\]\n\}/);
 });
 
 test('setup agents: Copilot CLI is not proposed until agents names it, and the output says so', () => {
