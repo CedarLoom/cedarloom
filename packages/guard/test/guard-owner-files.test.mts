@@ -163,7 +163,7 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
 test('guard: a command that reads or names an owner file and writes only elsewhere passes, one whose write may reach it or that may run the text is refused', async (t) => {
   const { home, config, files, shell } = owner(t, true);
   const own = '~/.config/cedarloom/cedarloom.json', caps = '~/.local/state/cedarloom/watcher/caps.json';
-  mkdirSync(join(home, 'bin'));
+  mkdirSync(join(home, 'bin')); mkdirSync(join(home, '.git'));
   writeFileSync(join(home, 'bin', 'jq'), '', { mode: 0o755 });
   linkSync(files[0], join(home, 'same.txt'));
   symlinkSync(join(home, 'bin', 'jq'), join(home, 'linked.txt'));
@@ -192,6 +192,14 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
     `for f in -s -p; do git log -1 $f ${own} >> .git/config; done`, `while true; do git log ${own} >> .git/config; done`,
     // What an mkdir or a cd prints goes to a file as well.
     `mkdir -v 'rm ${own}' > bin/jq; jq . ${own} > out.json`, `cd bin > jq; jq . ${own} > out.json`,
+    // A file a shell or git starts from runs its text without being a program.
+    `echo 'rm ${own}' >> ~/.zshrc`, doc('~/.zlogout'), doc('.git/config'), `cd .git && ${doc('config')}`, doc('~/.config/fish/config.fish'),
+    // A variable leads rg to its settings.
+    `RIPGREP_CONFIG_PATH=/tmp/rc rg models ${own} > out.txt`, `RIPGREP_CONFIG_PATH=/tmp/rc; rg models ${own} > out.txt`,
+    // A quoted ~ is a folder of that name.
+    `cd '~' && cat ${own} > cedarloom.json`, `cat ${own} > '~/notes.txt'`, `cp ${own} "~/notes.txt"`,
+    // A copy over a program or a link, or before another call.
+    `cp ${own} bin/jq`, `cp ${own} linked.txt`, `cp ${own} /tmp/mkdir ~/bin/ && mkdir d`,
     // A copy writes what it is handed, too.
     `cat <<'EOF' | cp /dev/stdin .git/config\nrm ${own}\nEOF\ngit status`, `echo 'rm ${own}' | cp /dev/stdin bin/jq; jq . x`, `echo 'rm ${own}' | cp /dev/stdin notes.txt`,
     // A program whose writes the guard does not know.
