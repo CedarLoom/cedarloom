@@ -71,8 +71,8 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
 // How a provider supports a row of the provider matrix (docs/providers/matrix.md) it does not support natively: emulated, by other
 // means of its host (note: how); host, its host lacks it (note: why); unbuilt, its host has it and the provider does not use it yet;
-// none, the row does not apply to it. source: the host's documentation that shows it; issue: the issue that tracks the gap.
-export type Support = { level: 'emulated' | 'host' | 'unbuilt' | 'none'; note: string; source?: string; issue?: number };
+// none, the row does not apply to it. source: the host's documentation that shows it.
+export type Support = { level: 'emulated' | 'host' | 'unbuilt' | 'none'; note: string; source?: string };
 // A repository or issue provider as its capability's folder lists it, with the trigger events of the catalog (packages/contracts/src/trigger-events.mts)
 // it reports, and each matrix row (an operation, an event it leaves out or a feature) it does not support natively.
 export type HostedProvider<Row extends string = string> = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[]; support: Partial<Record<Row, Support>> };

@@ -69,7 +69,7 @@ const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/'
 const COMMENT_SECOND = { level: 'emulated', note: 'no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen' } as const;
 // A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
 const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
-const RULES_LATER = (note: string) => ({ level: 'unbuilt', note, issue: 3248 }) as const;
+const RULES_LATER = (note: string) => ({ level: 'unbuilt', note }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
@@ -150,9 +150,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     reviews: COMMENT_SECOND,
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: WIP_TITLE,
-    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
-    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
-    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
+    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
+    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
     mergeStack: NO_STACK_OP('no stack feature', GITEA_API),

@@ -776,7 +776,7 @@
     },
     "sensitivePaths": {
       "$ref": "#/$defs/paths",
-      "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
+      "description": "Files or folders from the repository root, each covering everything below it, whose changes the watcher leaves to you by default, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
       "examples": [["infra", "deploy/prod/"]],
       "title": "Paths only you merge"
     },

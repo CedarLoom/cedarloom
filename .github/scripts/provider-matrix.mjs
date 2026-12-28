@@ -19,7 +19,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PAGE = 'docs/providers/matrix.md';
 const START = '<!-- generated:provider-matrix -->';
 const END = '<!-- /generated:provider-matrix -->';
-const ISSUES = 'https://github.com/CedarLoom/cedarloom/issues/';
 const TITLES = { github: 'GitHub', linear: 'Linear', jira: 'Jira', gitlab: 'GitLab', gitea: 'Gitea', forgejo: 'Forgejo', azure: 'Azure DevOps' };
 const LEVELS = { native: 'native', emulated: 'emulated', host: 'host lacks', unbuilt: 'not built', none: 'n/a' };
 const CAPABILITIES = {
@@ -64,7 +63,6 @@ function matrix(capability) {
     return own ?? { level: 'native' };
   };
   for (const p of providers) for (const key of Object.keys(declared[p].support)) if (!keys.has(key)) errors.push(`${capability} ${p}: support names ${key}, which is no row`);
-  for (const p of providers) for (const [key, s] of Object.entries(declared[p].support)) if (s.level === 'unbuilt' && !s.issue) errors.push(`${capability} ${p}: ${key} is not built and names no issue`);
   return { providers, groups: groups.map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...r, cells: providers.map((p) => cell(p, r.key)) })) })), errors };
 }
 
@@ -78,21 +76,20 @@ function counts(m) {
 }
 
 const row = (cells) => `| ${cells.join(' | ')} |`;
-const issue = (n) => `[#${n}](${ISSUES}${n})`;
-// A native cell carries its note; another links its issue, and its note goes below the table.
-const text = (s) => (s.level === 'native' ? `native${s.note ? `, ${s.note}` : ''}` : `${LEVELS[s.level]}${s.issue ? ` (${issue(s.issue)})` : ''}`);
-// The notes of a row group, one line for each row, level, note and issue, naming its providers each with its source.
+// A native cell carries its note; another's note goes below the table.
+const text = (s) => (s.level === 'native' ? `native${s.note ? `, ${s.note}` : ''}` : LEVELS[s.level]);
+// The notes of a row group, one line for each row, level and note, naming its providers each with its source.
 function notes(providers, rows) {
   const lines = new Map();
   for (const r of rows) r.cells.forEach((s, i) => {
     if (s.level === 'native') return;
-    const key = JSON.stringify([r.label, s.level, s.note, s.issue]);
+    const key = JSON.stringify([r.label, s.level, s.note]);
     const at = `${TITLES[providers[i]]}${s.source ? ` ([docs](${s.source}))` : ''}`;
     lines.set(key, [...(lines.get(key) ?? []), at]);
   });
   return [...lines].map(([key, at]) => {
-    const [label, level, note, n] = JSON.parse(key);
-    return `- ${label} on ${at.join(', ')}: ${LEVELS[level]}, ${note}${n ? `, ${issue(n)}` : ''}.`;
+    const [label, level, note] = JSON.parse(key);
+    return `- ${label} on ${at.join(', ')}: ${LEVELS[level]}, ${note}.`;
   });
 }
 

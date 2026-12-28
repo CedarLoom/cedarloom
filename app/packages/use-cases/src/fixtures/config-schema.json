@@ -966,7 +966,7 @@
         },
         "sensitivePaths": {
           "$ref": "#/$defs/project/$defs/paths",
-          "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
+          "description": "Files or folders from the repository root, each covering everything below it, whose changes the watcher leaves to you by default, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
           "examples": [["infra", "deploy/prod/"]],
           "title": "Paths only you merge"
         },
@@ -6238,7 +6238,7 @@
                 "description": "A path from the repository root."
               },
               "default": [],
-              "description": "Paths the watcher never merges a change to, besides its built-in list; they add up over the layers."
+              "description": "Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers."
             },
             "generated": {
               "title": "Files tools generate",
@@ -10182,7 +10182,7 @@
                 "description": "A path from the repository root."
               },
               "default": [],
-              "description": "Paths the watcher never merges a change to, besides its built-in list; they add up over the layers."
+              "description": "Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers."
             },
             "generated": {
               "title": "Files tools generate",
@@ -15463,7 +15463,7 @@
         "description": "A path from the repository root."
       },
       "default": [],
-      "description": "Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.",
+      "description": "Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers.",
       "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
