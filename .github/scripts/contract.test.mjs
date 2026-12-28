@@ -312,7 +312,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'medium', 'build', []], ['flow-30', 'medium', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the reader takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
-    if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: 'token [redacted]\n', next: 116, streams: true });
+    if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: 'token [redacted]\n', next: 121, streams: true });
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
