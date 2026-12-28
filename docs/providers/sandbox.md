@@ -2,15 +2,27 @@
 
 A worker in the `srt`, `podman` or `docker` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the install, the network, the credentials and the [limits](#limits). The `podman` and `docker` backends have [a section of their own](#the-container-sandboxes).
 
+## Which sandbox for my computer
+
+| Your computer | Simplest | For Codex or Antigravity workers too | Stronger |
+|---|---|---|---|
+| macOS | `srt`, for Claude Code workers | `podman` or `docker` | [a Podman machine of its own](#a-podman-machine-of-its-own-on-a-mac) |
+| Linux | `srt`, for Claude Code workers | `podman` or `docker`, each rootless | another container runtime, such as gVisor ([`sandboxRuntime`](#its-runtime), experimental) |
+| Windows | in WSL2, as on Linux (untested) | the same | the same |
+
+The sandbox is optional. In a container, Codex and Antigravity (experimental) need an API key. OpenCode and Copilot CLI workers run with `none` only.
+
+Run unattended work only on a dedicated machine or VM you can wipe and restore, and give it tokens that reach only the repositories it needs.
+
 ## Backends
 
 The user config's `sandbox` picks the backend for every worker:
 
-| Session provider | Claude Code | Codex | Antigravity |
-|---|---|---|---|
-| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker` (experimental, untested live); srt refuses it, as Antigravity starts a sandbox of its own |
-| terminal | `srt` on Linux only ([The terminal provider](session.md#the-terminal-provider)); refused on macOS, where srt's `allowPty`, which an interactive worker needs there, opens every terminal of the user to it | srt refuses it, as Codex starts a sandbox of its own | srt refuses it, as Antigravity starts a sandbox of its own |
-| orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
+| Session provider | Claude Code | Codex | Antigravity | OpenCode, Copilot CLI |
+|---|---|---|---|---|
+| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker` (experimental, untested live); srt refuses it, as Antigravity starts a sandbox of its own | none; every sandbox refuses it |
+| terminal | `srt` on Linux only ([The terminal provider](session.md#the-terminal-provider)); refused on macOS, where srt's `allowPty`, which an interactive worker needs there, opens every terminal of the user to it | srt refuses it, as Codex starts a sandbox of its own | srt refuses it, as Antigravity starts a sandbox of its own | none; every sandbox refuses it |
+| orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue | none |
 
 The loader refuses a `sandbox` other than `"none"` with another session provider than `plain`, but `"srt"` with `terminal` on Linux ([config](../watcher/config.md)).
 
@@ -191,7 +203,7 @@ While `approve` is on, the [guard](../plugins/github.md#guard) refuses an approv
 
 Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The values stay in memory, and an App's token in `app/token` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone. The terminal provider's runner differs: it starts in the worktree, in the window's environment without `NODE_OPTIONS`, and reads the tokens from a FIFO in the job folder ([The terminal provider](session.md#the-terminal-provider)).
 
-Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
+OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 
 ## Inside the sandbox
 
@@ -249,7 +261,7 @@ srt narrows what a worker reads, writes and connects to, through macOS's Seatbel
 
 ## The container sandboxes
 
-With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity (experimental, untested live) worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
+With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity (experimental, untested live) worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode or Copilot CLI worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
 
 A Codex worker signs in with an OpenAI API key, which OpenAI bills per use at API rates, not with your ChatGPT login: parallel workers on one login file would break each other's sign-in and yours. Create a key for workers alone in the OpenAI platform and keep it as [Set them up](#set-them-up) says.
 

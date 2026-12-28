@@ -127,7 +127,7 @@ export function Lifecycle(): ReactNode {
         {
           icon: 'eye',
           title: 'Verify',
-          text: "Fresh review subagents and the project's checks.",
+          text: "The project's checks, and review subagents where the flow has them.",
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Ship'},
             {kind: 'back', when: 'findings', to: 'Build', note: 'fix, re\u2011reviewed after a Blocking fix; two rounds when critical'},
@@ -191,6 +191,7 @@ export function ConfigScopes(): ReactNode {
       steps={[
         {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
         {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
+        {icon: 'person', title: 'Owner config', text: "The user config's owners section for one login."},
         {icon: 'folder', title: 'Local config', text: "The user config's repos section for one repository, yours alone."},
         {
           icon: 'shield',
@@ -228,7 +229,7 @@ export function ImproveLoop(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build session; in the default flow, one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one or rejected one; critical changes get a re-check per round, two at most."
+      caption="The review loop of /workflow and of the flow Implement with review: one review, one fix round, a re-review after a Blocking fix or a rejected finding; critical changes get up to two rounds, each reviewed again."
       steps={[
         {icon: 'code', title: 'Build session'},
         {
@@ -284,7 +285,7 @@ const riskClasses: [string, string[]][] = [
   ['low', ['build', 'one review', 'one fix round']],
   ['medium', ['build', 'one review', 'one fix round']],
   ['high', ['build', 'one review', 'one fix round']],
-  ['critical', ['spec', 'completion check', 'review rounds', 'security']],
+  ['critical', ['spec', 'build', 'completion check', 'review rounds', 'security']],
 ];
 
 export function RiskMap(): ReactNode {
@@ -404,10 +405,10 @@ export function BuildToMerge(): ReactNode {
       messages={[
         ['you', 'watcher', 'the ready label on an issue', false],
         ['watcher', 'worker', 'brief, own worktree, through the session provider', false],
-        ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
+        ['worker', 'worker', 'build, a review where the flow has one, open the pull request', false],
         ['worker', 'watcher', 'pull request, summary, question', true],
         ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
-        ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
+        ['watcher', 'watcher', 'merge on, autonomy allows, checks green, no sensitive path: merge', false],
         ['watcher', 'you', 'a sensitive path or a refused merge: cl:needs-human', false],
       ]}
     />
@@ -429,7 +430,7 @@ export function Architecture(): ReactNode {
         ['you', 'watcher', 'cedarloom start, from the CLI', false],
         ['watcher', 'github', 'each poll: pull requests, ready issues, alerts', false],
         ['watcher', 'provider', "the provider's start: worktree and brief", false],
-        ['provider', 'session', 'an agent headless, or in a terminal or Orca', false],
+        ['provider', 'session', 'an agent headless, or in a terminal or Orca, in a sandbox where one is set', false],
         ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
         ['session', 'github', 'push, open the pull request', false],
         ['provider', 'watcher', "each poll: the worker's status and result", false],

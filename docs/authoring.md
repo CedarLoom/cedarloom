@@ -24,7 +24,7 @@ Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.
 
 ## Invocation
 
-- Every skill sets `disable-model-invocation: true` ([Skills](skills.md)): Claude Code leaves it out of the model's listing and its Skill tool refuses it. For Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML, beside `interface.display_name` and `interface.short_description` for the Codex picker ([Codex skills](https://developers.openai.com/codex/skills)).
+- Every skill sets `disable-model-invocation: true` ([Skills](skills.md)): Claude Code leaves it out of the model's listing and its Skill tool refuses it. For Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML, beside `interface.display_name` and `interface.short_description` for the Codex picker ([Codex skills](https://learn.chatgpt.com/docs/build-skills)).
 - A text never tells the agent to start another skill. It has the agent read that skill's file ("read the file it prints and follow it") or run its script. For a skill of `@cedarloom/skills`, `skill-file.mts <skill> [<script>]` of the `workflow` skill prints the path of either.
 
 ## Writing

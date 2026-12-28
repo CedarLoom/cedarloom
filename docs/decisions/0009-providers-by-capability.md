@@ -2,7 +2,7 @@
 
 ## Context
 
-CedarLoom works with several interchangeable integrations. Workers run in Claude Code, Codex or Antigravity. A tool hosts each worker's session: headless, a terminal window or Orca. A worker may start its dev container through a shared image. Issues and pull requests live on GitHub.
+CedarLoom works with several interchangeable integrations. Workers run in one of the supported agents. A tool hosts each worker's session: headless, a terminal window or Orca. A worker may start its dev container through a shared image. Issues and pull requests live on a host, GitHub or another.
 
 Each integration does one kind of work that another could do instead. When each kind has its own name and its own layout, a reader cannot tell which code is core and which is one integration among several.
 
@@ -12,9 +12,9 @@ The core keeps the registry, the configuration and the lifecycle. The watcher is
 
 - **agent**: the CLI a worker runs, such as Claude Code or Codex.
 - **session**: the tool that hosts a worker's session. A session provider starts, watches, stops, continues and cleans up one worker session.
-- **sandbox**: what a worker runs inside: nothing more (`none`) or the pinned srt (`srt`) for a plain session worker's agent CLI.
-- **issues**: the work queue and its labels. GitHub is the only implementation.
-- **repository**: branches, pull requests, checks and merges. GitHub is the only implementation.
+- **sandbox**: what a worker runs inside, or nothing more ([Sandbox](../providers/sandbox.md)).
+- **issues**: the work queue and its labels ([Provider matrix](../providers/matrix.md)).
+- **repository**: branches, pull requests, checks and merges ([Provider matrix](../providers/matrix.md)).
 - **notify**: where a notification goes beyond the watcher's log: the desktop (`desktop`), an ntfy topic (`ntfy`) and a command of the user config (`command`).
 - **model**: the route an open-weight model runs on: a hosted API, such as OpenRouter or a maker's, or an OpenAI-compatible endpoint of the user's own.
 

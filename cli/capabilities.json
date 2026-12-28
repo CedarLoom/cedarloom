@@ -70,6 +70,36 @@
       "id": "cli",
       "text": "Starts, stops and steers the watcher and edits the user config from any terminal.",
       "owner": "@cedarloom/cli"
+    },
+    {
+      "id": "app",
+      "text": "Shows your projects and the watcher's work in the browser, on your own computer.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "flows",
+      "text": "Runs each task by a flow template, a shipped one or your own, step by step with a record of the run.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "triggers",
+      "text": "Starts a flow on an event or at a time, each trigger with its own switch.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "bench",
+      "text": "Runs finished tasks again to compare models, efforts, flows and settings by solved tasks, tokens and time.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "usage-report",
+      "text": "Reports sessions, tool calls, tokens and cost of your agents from the logs on your computer.",
+      "owner": "cedarloom"
+    },
+    {
+      "id": "extensions",
+      "text": "Adds commands, app views, settings and providers from extensions you approve, each pinned to one commit.",
+      "owner": "@cedarloom/cli"
     }
   ]
 }

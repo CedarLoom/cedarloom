@@ -16,12 +16,12 @@ Here is an example. You want nobody to push straight to `main`. You set that up 
 |---|---|---|
 | Protecting the default branch | A ruleset: no deletion, no force push, changes through pull requests | Workers push their own branches and open pull requests. The watcher merges only a pull request GitHub calls `CLEAN`, never with `--admin`, and where your branch requires a merge queue it adds the pull request to the queue instead ([Principles](/principles#enforced-by-code-or-by-instructions)). |
 | Required checks | The ruleset's required status checks | The watcher waits for them to stay green before it merges. A failed check on its pull request starts a follow-up worker that fixes it ([Follow-ups](/reference/watcher/follow-ups)). |
-| Required reviews and code owners | The ruleset's pull request rule, `CODEOWNERS` | CedarLoom reviews each change before its pull request. That review adds to yours: an approval your ruleset asks for stays a person's. |
-| Signed commits, linear history, merge methods | Ruleset rules and repository settings | Unsigned commits on a pull request start a follow-up that signs them. Other rules show up at merge time ([CedarLoom/cedarloom#2575](https://github.com/CedarLoom/cedarloom/issues/2575)). |
+| Required reviews and code owners | The ruleset's pull request rule, `CODEOWNERS` | A review by CedarLoom, where the flow has one, adds to yours: an approval your ruleset asks for stays a person's. |
+| Signed commits, linear history, merge methods | Ruleset rules and repository settings | The worker reads the branch's rules before its first commit and meets those it can; one only you can meet is listed for you (`cedarloom todo`). |
 | Secrets and environments | Environments with their branches and reviewers | The guard refuses a session's writes to secrets, variables and environments ([Guard](/reference/plugins/github#guard)). |
 | Release and deploy approvals | Environments, release-please, tag rulesets | Releases and tags stay with you ([Owner-only decisions](/principles#owner-only-decisions)). |
 | Dependency updates | Dependabot or Renovate | With the trigger `alerts` on, the watcher fixes a vulnerable dependency for which Dependabot brings no fix; scheduled updates stay with your update bot ([Scheduled work](/reference/watcher/scheduled)). |
-| Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher reads code scanning alerts and fixes or reports them. |
+| Code scanning | CodeQL on every pull request, a ruleset's code scanning rule | The watcher opens an issue for you for each code scanning alert. |
 | Who has access | Organization members, teams, two-factor, tokens | CedarLoom acts as your `gh` login or the token you give it. Give it the narrowest one that does the job. |
 
 The other forges have their own form of most rows: GitLab protected branches and approval rules, Gitea and Forgejo branch protection, Azure DevOps branch policies. What CedarLoom supports on each: [Providers](/reference/providers) and the [provider matrix](/reference/providers/matrix).
@@ -86,7 +86,7 @@ The full table per agent, with the guard and the question switch: [Agents](/refe
 
 ### The `@cedarloom/skills` plugin
 
-It adds general skills you can use without the watcher: `audit`, `backlog`, `kaizen`, `maintain`, `refine`, `research`, `restructure`, `scout`, `shape` and `spec` ([Skills](/skills)). On Claude Code, Codex and Antigravity, its session-start hook adds one line on how to record a mishap in the [mishap log](/reference/plugins/rules#mishap-log); OpenCode and Copilot CLI get the skills alone.
+It adds general skills you can use without the watcher ([Skills](../../docs/skills.md)). On Claude Code, Codex and Antigravity, its session-start hook adds one line on how to record a mishap in the [mishap log](/reference/plugins/rules#mishap-log); OpenCode and Copilot CLI get the skills alone.
 
 ### Turning parts off
 
@@ -97,6 +97,6 @@ It adds general skills you can use without the watcher: `audit`, `backlog`, `kai
 | Away mode and the question switch | `cedarloom config set features.away false` |
 | The session log | `cedarloom config set monitor.scripts false` |
 | The mishap line | `cedarloom config set monitor.mishaps false`; without the `cedarloom` command, set `"monitor": { "mishaps": false }` in `~/.config/cedarloom/cedarloom.json`, or `CEDARLOOM_MISHAPS=0` in the environment |
-| Every part | uninstall the plugin ([Uninstall](/reference#uninstall)) |
+| Every part | uninstall the plugin ([Uninstall](../../docs/cli/update.md#uninstall)) |
 
 Your own instructions sit beside these, or replace them: your `AGENTS.md` or `CLAUDE.md`, and an organization rules file that every session loads ([Organization rules](/reference/plugins/rules#working-rules)). The `cedarloom` plugin installs `@cedarloom/skills` with it, since its flows use those skills. [Installed on its own](/reference/skills#install-the-skills-alone), `@cedarloom/skills` needs nothing else, and you can use any skills of your own instead.

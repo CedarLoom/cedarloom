@@ -109,7 +109,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 ## Fix rounds
 
 - A round fixes the real Blocking and Important findings of all reviewers in one fix.
-- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. The default flow runs one round, rechecked only when it fixed a Blocking finding or rejected a finding (the table above).
+- In the standard flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. The default flow runs one round, rechecked only when it fixed a Blocking finding or rejected a finding (the table above).
 - In the critical flow, a fresh recheck subagent reads only the fix range and the code it calls or that calls it. Per earlier finding it says fixed, not fixed, or dropped, and it drops one only with evidence at the cited line or in command output.
 - A new finding of the recheck counts only on a line the fix changed and with a failure scenario. A defect on an unchanged line is a follow-up, unless it is Blocking.
 - The recheck reads the rules and the review checklist as the start of the reviewed range has them, not the fix range's start.
@@ -120,7 +120,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 
 ## The review loop of a flow
 
-A [flow template](workflow.md#the-default-flow) of your own can hold a review loop: it reviews the whole change, fixes what the review found, and reviews the whole change again, until a round finds nothing or the rounds are used up. Its first review step names it with `loop`; `rounds` is 1 to 10, 3 by default (`"loop": {}`).
+A [flow template](workflow.md#the-standard-flow) of your own can hold a review loop: it reviews the whole change, fixes what the review found, and reviews the whole change again, until a round finds nothing or the rounds are used up. Its first review step names it with `loop`; `rounds` is 1 to 10, 3 by default (`"loop": {}`).
 
 ```json
 { "id": "review", "kind": "skill", "skill": "workflow", "writeAccess": "read-only", "role": "review", "modelRole": "review", "loop": { "rounds": 3 },
@@ -187,7 +187,7 @@ Each finding and each comment gets one answer, or one fix per round.
 | Minor | drops |
 | Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |
 
-This holds after the last round of the default flow. In the critical flow, every finding left after the last round, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
+This holds after the last round of the standard flow. In the critical flow, every finding left after the last round, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
 
 Example: in the recheck of a critical change's round 2, the reviewer finds the fix of an Important finding still incomplete. The pull request opens, and one follow-up issue names it and the finding.
 

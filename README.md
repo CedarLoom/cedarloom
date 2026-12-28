@@ -17,15 +17,24 @@
 
 CedarLoom makes your coding agent plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. You use it in one of two ways:
 
-- **In a chat:** type `/workflow` with a change in Claude Code, and follow it to the pull request ([quick start](#quick-start)).
+- **In a chat:** type `/workflow` with a change in your agent, and follow it to the pull request ([quick start](#quick-start)).
 - **Unattended, with the watcher:** label a GitHub issue, and a program on your computer starts a worker that builds it and opens the pull request ([hand issues to workers](#hand-issues-to-workers-optional)).
 
-It is one free plugin, for developers who work on GitHub repositories. It needs no app: the [app](https://cedarloom.github.io/cedarloom/app/getting-started) that shows your projects in a browser is optional. How it works: [Concepts](https://cedarloom.github.io/cedarloom/concepts). What is not ready yet: [Experimental](https://cedarloom.github.io/cedarloom/experimental). What stays stable: [What 1.0 keeps](https://cedarloom.github.io/cedarloom/what-1-0-keeps).
+It is free and has four parts: a plugin for your agent with its skills, the `cedarloom` command, an optional watcher that builds your issues, and an optional [app](https://cedarloom.github.io/cedarloom/app/getting-started) that shows your projects in the browser. How it works: [Concepts](https://cedarloom.github.io/cedarloom/concepts). What is not ready yet: [Experimental](https://cedarloom.github.io/cedarloom/experimental). What stays stable: [What 1.0 keeps](https://cedarloom.github.io/cedarloom/what-1-0-keeps).
+
+## Requirements
+
+- One supported agent, installed and signed in: [Claude Code](https://code.claude.com/docs/en/setup) 2.1.345 or later, Codex, Antigravity, OpenCode 2 or later, or Copilot CLI 1.0.119 or later (experimental). The watcher also needs Claude Code on this computer. The `cedarloom` command needs the plugin in Claude Code, Codex, Antigravity or Copilot CLI. What differs per agent: [Agents](docs/plugins/index.md#agents).
+- [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later. Node.js 26 is recommended, as the app needs it. Check with `node --version` in the shell your agent starts from.
+- [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
+
+Tests run on Linux and macOS; Windows is untested.
 
 ## Quick start
 
-1. Check that you have the [requirements](#requirements). In a terminal, `claude --version` should print 2.1.345 or later, `node --version` 22.18.0 or later in the 22 line, or 24.3.0 or later, and `gh --version` any version.
-2. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
+These steps use Claude Code. Another agent: [Use another agent](https://cedarloom.github.io/cedarloom/guides/use-another-agent).
+
+1. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
 
    ```text
    /plugin marketplace add CedarLoom/cedarloom#stable
@@ -33,176 +42,34 @@ It is one free plugin, for developers who work on GitHub repositories. It needs 
    ```
 
    The first line adds CedarLoom's plugin marketplace; the second installs `cedarloom` and with it `cedarloom-skills`, the skills its flows use. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
-3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` or `/cedarloom-skills:` to see the new commands.
-4. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
-5. Optional, once per repository: install the `cedarloom` command with `npm install --global @cedarloom/cli`, then run `cedarloom setup` in the repository's folder ([command](docs/cli/setup.md)). It needs a remote named `origin` and a signed-in `gh`. It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/setup` is one guided sequence around it, which ends with the `cedarloom setup` command for you to run: it finds what is missing on this computer and offers to install it, asks which areas to set up (CedarLoom's settings, sandbox, issue tracker, models, review bots, rules, dev container, `AGENTS.md`, releases) and in which scope (user, project or local, as in Claude Code), then asks only the questions your answers open. `/setup <area>` starts with that area, such as `agents-md`, `devcontainer` or `release`.
+2. Run `/reload-plugins`, or start a new session.
+3. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
+4. Optional, once per repository: `npm install --global @cedarloom/cli`, then `cedarloom setup` in the repository's folder. It shows one plan and changes nothing until you approve ([setup](docs/cli/setup.md)).
 
-## What happens next
+A chat gets a flow only when you type `/workflow`. The agent then writes one line before its first edit, such as `Risk: high (dependency major)`: the risk class sets how much checking the change gets ([Concepts](https://cedarloom.github.io/cedarloom/concepts#kind-and-risk-class)). At the end you get a short report with each check and its result.
 
-A chat gets a flow only when you type `/workflow` with the task. Claude then classifies the change before it edits anything, and writes one line you can check, such as `Risk: high (dependency major)`. The risk class picks how much checking the change gets:
+In every session, the plugin also adds six short [working rules](plugins/cedarloom/instructions/global.md), and a guard refuses merges, releases, changes of repository settings and commands that print your GitHub token. The guard has [limits](docs/plugins/github.md#guard), so also protect your main branch and release tags on GitHub.
 
-| Risk class | Used for | What Claude does |
-|---|---|---|
-| low | nothing runs differently, undone in a minute: docs, comments, a test | the default flow: builds the change, has a fresh reviewer check it once, fixes in one round, rechecked when it fixed a Blocking finding or rejected one, opens the pull request and ends there, leaving red CI and review threads to the watcher's follow-ups; a change of plain text files that nothing follows, runs or reads skips the review, comments and renames in code keep it |
-| medium | the behavior of one part changes, easy to undo: a fix in one view | the default flow |
-| high | a mistake can break the build, the release or another part, or the change touches shared behavior or a dependency: a shared module | the default flow |
-| critical | a mistake can harm people, security, data or money, or cannot be undone: the guard, a migration | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
-
-These are the defaults: the `flow` key of the config sets the review depth per class, and a repository's `cedarloom.json` may only tighten it.
-
-At the end you get a short report: each check Claude ran and its result.
-
-The plugin also changes two things in every session:
-
-- Your agent gets six short [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses these calls, refuses a command it cannot read, and refuses the call when the guard itself fails. It has limits, and a command written to get around it can still pass, so also protect your main branch and release tags on GitHub ([limits](docs/plugins/github.md#guard)).
-
-## Useful commands
-
-You can just describe a task. These commands start a specific kind of work:
-
-| Command | What it does |
-|---|---|
-| `/spec <task>` | Talks a bigger task through with you and writes a spec before any code. |
-| `/away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/away 2h`. This applies to every Claude Code session on this computer. |
-| `/away off` | Ends away mode and asks you every saved question in one message. |
-| `/setup` | Prepares a repository and this computer for agents, step by step: it offers to install what is missing, asks what to set up and whether each setting is for you, the team or this repository alone, then asks only what your answers open. It shows a plan and changes nothing until you approve it. |
-
-[All commands](#all-commands) are listed further down.
+All commands, and what each one writes: [Skills](docs/skills.md). The skills also run without CedarLoom: [Install the skills alone](docs/skills.md#install-the-skills-alone).
 
 ## Hand issues to workers (optional)
 
-The orchestration part of the plugin starts a Claude Code, Codex, Antigravity, OpenCode or Copilot CLI worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests. The OpenCode and Copilot CLI workers are [experimental](docs/providers/session.md).
+The watcher starts a Claude Code, Codex, Antigravity, OpenCode or Copilot CLI worker for each issue you hand it and looks after the pull requests. It merges nothing until you allow it, and releases always stay yours. From the setup to the first pull request: [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets).
 
-Step by step, from the setup to the first pull request: [Let CedarLoom build your tickets](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets).
+Without a [sandbox](docs/providers/sandbox.md), nothing but its worktree isolates a worker.
 
-- An issue with the ready label (`cl:ready-for-agent` by default) starts one worker ([Ready issues](docs/watcher/start-order.md#ready-issues)). The trigger `implement` does this and is on; `flow.triggers.implement.enabled` `false` switches it off ([`flow.triggers`](docs/watcher/config.md#flowtriggers)).
-- The watcher merges only where you turned `merge` on in your user config and your [`autonomy.level`](docs/watcher/config.md#autonomy) lets it (at the default, `none`, every merge waits for you), never a change to a [sensitive path](docs/watcher/follow-ups.md#sensitive-paths), and it holds or times each merge by a [merge grade](docs/watcher/follow-ups.md#merge-grade). Releases always stay yours.
-- With the trigger `maintain` or `backlog` on, it also runs that audit on its schedule.
+## Update and uninstall
 
-The Implement flow (`builtin/implement`) builds an issue by its labels: without a risk label a short model call sets one first and asks you where the text is too thin ([Triage and refine](docs/watcher/start-order.md#triage-and-refine)), then one worker builds by the repository's own rules, with no spec, review, fix round or recheck before the pull request. To run the Implement with review flow (`builtin/implement-review`) for every issue, set it with `cedarloom config set flow.default builtin/implement-review`; for some issues, add a [`flow.select`](docs/watcher/config.md#flowselect) rule.
-
-`cedarloom list` shows where the workers stand.
-
-What isolates a worker today is the optional `sandbox` key ([Sandbox](docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended work only on a machine or VM you can wipe and restore, and give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
-
-How to stop it, undo a change and limit the cost: [Stop, undo, cost](https://cedarloom.github.io/cedarloom/guides/let-cedarloom-build-your-tickets#stop-undo-cost). How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
-
-## Requirements
-
-- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.345 or later. Check with `claude --version`.
-- [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; Node.js 26, an LTS release, is recommended, as the optional [app](https://cedarloom.github.io/cedarloom/app/getting-started) needs it. On a Mac, the build from nodejs.org starts about 40 ms faster per hook than Homebrew's. Check with `node --version` in the shell Claude Code starts from. Other versions are not supported.
-- [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
-
-## Install
-
-The [quick start](#quick-start) installs both plugins of the marketplace: `cedarloom`, and `cedarloom-skills`, which it depends on. The same from a shell:
-
-```sh
-claude plugin marketplace add CedarLoom/cedarloom#stable
-claude plugin install cedarloom@cedarloom
-```
-
-`#stable` is the generated branch that moves to each release, with the packages the plugins bundle ([Releasing](docs/releasing.md#plugin-bundle)).
-
-The skills also run without CedarLoom: [Install the skills alone](docs/skills.md#install-the-skills-alone).
-
-CedarLoom also runs in Codex, Antigravity, OpenCode and Copilot CLI. Their install commands and what differs there: [Use another agent](https://cedarloom.github.io/cedarloom/guides/use-another-agent). Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
-
-The plugin holds these parts. The [features](docs/plugins/index.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
-
-| Part | What it gives you | Switch |
-|---|---|---|
-| Workflow | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `features.away`, `features.guard` |
-| Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes, and a scout of what its tools and dependencies changed. Each change is a plan item you approve first. The scout is the exception for its own folder `.cedarloom/scout/` and that folder's line in `.git/info/exclude`: it writes both on every run, before it asks you to confirm its sources, and keeps them when you decline. | none |
-| Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher/index.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
-| Rules | The working rules for every session. | `features.rules` |
-| Session providers | Run the workers in [Orca](docs/providers/orca.md) instead of the default provider ([Session providers](docs/providers/session.md)). It needs the Orca app. | `session` |
-| Monitor | A mishap log, one file per cause, and `/kaizen` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, on by default) and `monitor.context` (the report's context sections, on by default) in the user config, the trigger `analyze` (the weekly analysis, off by default), `features.scores` for the task score's efficiency part |
-
-## All commands
-
-| Command | What it does |
-|---|---|
-| `/workflow <task>` | Picks the task's flow by its risk class and works by it, up to the pull request. |
-| `/research <task>` | Runs the task as research, without Claude guessing the kind of task. |
-| `/spec <task>` | Settles one task with you and writes the spec. |
-| `/shape [<goal>...]` | Plans one or more goals and shows the settled decisions and the open questions in one message. |
-| `/refine [split] <ticket>` | Refines one ticket into a spec that is ready to build, with checks, risk class and size; with `split`, splits a large one. |
-| `/second-opinion <question> [<paths>]` | Asks models of several vendors the same question, read-only, and compares their answers. |
-| `/catch-up` | Says in a few lines what the current chat or worker is for, where it stands and whether it is still needed. |
-| `/revive <pull request or branch>` | Checks whether an old pull request or branch is still needed and gives one verdict: update, rework or close. An update merges the default branch in and pushes to that branch. |
-| `/away` | Every session on this computer works alone until `off` or for a span. |
-| `/away off` | Comes back and asks you every saved question in one message. |
-| `/setup [<area>...]` | Sets up or updates a repository for agents as a guided sequence: the areas you pick, each in its scope, asking only what your answers open. |
-| `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
-| `/restructure [map \| plan \| file \| build] [<scope path>]` | Restructures a codebase into layers: maps it, plans the target, files the issues and builds them as pull requests. |
-| `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
-| `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
-| `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
-| `/kaizen` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, ranks the mishap log's causes, and proposes changes for you to decide. |
-| `/flows [<request>]` | Creates or changes a flow, one of its steps or the rule that picks the flow for a task, once you approve it. |
-| `/triggers [<request>]` | Creates, changes, switches, tests or removes a trigger, which starts a flow on an event or at a time. |
-| `/flow-build`, `/flow-review`, `/flow-security-review`, `/flow-fix`, `/flow-recheck` | The single steps of a flow run. The flow starts them; for a whole task, use `/workflow`. |
-| `cedarloom <command>` | In a terminal: starts, stops and checks the [watcher](docs/watcher/index.md) and edits the user config; `cedarloom start`, `restart`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](docs/cli/), installed with `npm install --global @cedarloom/cli`. |
-
-Each command also runs by its long form, which works even where another plugin has a command of the same name: `/cedarloom:<name>` for `cedarloom` skills (such as `/cedarloom:setup`) and `/cedarloom-skills:<name>` for `@cedarloom/skills` skills (such as `/cedarloom-skills:spec`). What each command writes: [Skills](docs/skills.md).
-
-## Recommended add-on: Ponytail
-
-[Ponytail](https://github.com/DietrichGebert/ponytail) is a separate plugin that steers the agent to write only the code a task needs. CedarLoom works without it and does not install it. In Claude Code, paste these two lines one at a time:
-
-```text
-/plugin marketplace add DietrichGebert/ponytail
-/plugin install ponytail@ponytail
-```
-
-For other agents, follow its own README.
-
-## Update
-
-Plugins from this marketplace do not update on their own. To update:
-
-```sh
-claude plugin marketplace update cedarloom
-claude plugin update cedarloom@cedarloom
-```
-
-With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does both and restarts a running watcher; its workers keep running, and the restarted watcher picks them up. Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one. Background: [Claude Code docs](https://code.claude.com/docs/en/discover-plugins#keep-plugins-updated).
-
-When `cedarloom update` stops partway, update the command first, then run it again: `npm install --global @cedarloom/cli@latest`, then `cedarloom update`.
-
-## Uninstall
-
-If you started the watcher, stop it first. This also removes the service that starts it again, and works only while the plugin is installed:
-
-```sh
-cedarloom stop
-```
-
-Then remove the plugin in Claude Code:
-
-```text
-/plugin uninstall cedarloom@cedarloom
-/plugin marketplace remove cedarloom
-```
-
-Removing the marketplace uninstalls the plugin. Last, remove the `cedarloom` command and the app, if you installed them:
-
-```sh
-npm uninstall --global @cedarloom/cli @cedarloom/app
-```
-
-Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. So do your settings and CedarLoom's state on this computer ([where they are](docs/architecture.md#state)). Delete them yourself if you do not want them.
+`cedarloom update` brings the plugins, the command, the app and a running watcher to the newest release. How to update without the command, and how to remove CedarLoom: [cedarloom update](docs/cli/update.md).
 
 ## More
 
-- [Guide](https://cedarloom.github.io/cedarloom/concepts): how CedarLoom works, with diagrams and the [terms](https://cedarloom.github.io/cedarloom/concepts#terms) each page uses
+- [Guides](https://cedarloom.github.io/cedarloom/guides): one task at a time, from the first change to several agents
 - [The plugin](docs/plugins/index.md): the features, the hooks, their settings and their limits
-- [Skills](docs/skills.md): what each skill does, who starts it and what it writes
+- [The `cedarloom` command](cli/README.md) and [the watcher](docs/watcher/index.md)
+- [Settings](https://cedarloom.github.io/cedarloom/settings): every key of `cedarloom.json`
 - [Stack](docs/stack.md): the tools CedarLoom works with
-- [Architecture](docs/architecture.md): how the parts fit together, from issue to merge, where state lives and the trust boundaries
+- [Architecture](docs/architecture.md): how the parts fit together, where state lives and the trust boundaries
 - [How to report a vulnerability](SECURITY.md)
 
 ## Acknowledgements

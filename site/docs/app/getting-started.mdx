@@ -43,7 +43,8 @@ The first view, [Home](/app/web-ui#home), says what needs you. [Health](/app/web
 
 ## Where state lives
 
-The app writes nothing to your project. Its state folder holds the short-lived start page that carries the one-time token and a record of how the app performs:
+By itself the app writes nothing to your project; a setting, flow or bench task you save for a project goes to its `cedarloom.json` or `.cedarloom/`. Its state folder holds the short-lived start page that carries the one-time token and a record of how the app performs:
 
 - The state folder is `CEDARLOOM_STATE_DIR` when it is an absolute path, else `cedarloom` in an absolute `XDG_STATE_HOME`, else `~/.local/state/cedarloom`.
+- Its `app-answers/` keeps the last answer of each slow read.
 - Its `app-metrics.jsonl` records how the app performs: its startup time, each API route's latency, each view's render time and each error the page throws, one JSON line each, the newest 2000 to 4000 kept. Nothing leaves the machine; [`cedarloom health`](../../../docs/cli/health.md#cedarloom-health---json) reads it for its `app` area, and with the trigger `analyze` on, the weekly analysis reads that report's figures (the startup time, the 95th percentiles and the error count, not the lines).

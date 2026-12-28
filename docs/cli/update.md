@@ -22,3 +22,38 @@ Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom
 - A watcher still in a step of its round after 60 seconds ends after it: the update says that it waits, then starts it again. The restart runs in a process group of its own, so it goes on when you interrupt the command or the app ends it at its time limit. `cedarloom stop` meanwhile keeps the watcher stopped.
 - Antigravity's and Copilot CLI's install replaces the folder the watcher runs from, so with `antigravity` or `copilot` as `pluginAgent` the watcher ends before the install, after the same wait, and starts again after it, also when a step fails. An update interrupted during that wait installs and starts nothing.
 - Then, where npm's global folder holds the app, it installs with `npm install --global` the `@cedarloom/app` at the cedarloom version installed after this update, the only command version the app reads. It prints the app's version before and after, asking to restart a running app. While npm does not serve the app at that version the app stays and a line says why; a linked app stays; an app not installed there (one started with `npx`, say) is left alone. A failed read or install warns, exits 1 at the end and stops nothing else.
+
+When it stops partway, update the command first, then run it again: `npm install --global @cedarloom/cli@latest`, then `cedarloom update`.
+
+## Update without the command
+
+Plugins from this marketplace do not update on their own. In Claude Code:
+
+```sh
+claude plugin marketplace update cedarloom
+claude plugin update cedarloom@cedarloom
+```
+
+Or, in a session, open `/plugin`, go to the Marketplaces tab, select `cedarloom` and choose Update marketplace; the same menu can turn on auto-update. A running session keeps its old version until you run `/reload-plugins` or start a new one ([Claude Code docs](https://code.claude.com/docs/en/plugins/install)). In Codex, Antigravity and Copilot CLI, use `cedarloom update`. OpenCode loads a clone, which `git pull` updates ([OpenCode](https://cedarloom.github.io/cedarloom/guides/use-another-agent#opencode)).
+
+## Uninstall
+
+If you started the watcher, stop it first. This also removes the service that starts it again, and works only while the plugin is installed:
+
+```sh
+cedarloom stop
+```
+
+Then remove the plugin in Claude Code; removing the marketplace uninstalls it:
+
+```text
+/plugin marketplace remove cedarloom
+```
+
+Last, remove the `cedarloom` command and the app, if you installed them:
+
+```sh
+npm uninstall --global @cedarloom/cli @cedarloom/app
+```
+
+Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. So do your settings and CedarLoom's state on this computer ([where they are](../architecture.md#state)). Delete them yourself if you do not want them.
