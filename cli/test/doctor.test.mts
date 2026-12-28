@@ -26,7 +26,7 @@ test('cli: doctor --json fails a Claude Code below the minimum', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  // 2.1.4 sorts after 2.1.345 as text, before it as a version.
+  // 2.1.4 sorts after 2.1.354 as text, before it as a version.
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.1.4 (Claude Code)"\n', { mode: 0o755 });
   const out = cli.env({ PATH: bin })('doctor', '--json');
   assert.equal(out.status, 1, out.stderr);
@@ -67,7 +67,7 @@ test('cli: doctor and status name why Claude Code refuses to load the plugin', (
   mkdirSync(bin);
   const reason = 'Dependency "cedarloom-skills@cedarloom" is not installed';
   const list = [{ id: 'cedarloom-skills@cedarloom', errors: [] }, { id: 'cedarloom@cedarloom', errors: [reason] }];
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1 $2" = "plugin list" ]; then echo '${JSON.stringify(list)}'; else echo "2.1.346 (Claude Code)"; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1 $2" = "plugin list" ]; then echo '${JSON.stringify(list)}'; else echo "2.1.354 (Claude Code)"; fi\n`, { mode: 0o755 });
   const plugin = JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'plugin');
   assert.equal(plugin.status, 'fail');
   assert.ok(plugin.text.endsWith(`failed to load: ${reason}`), plugin.text);

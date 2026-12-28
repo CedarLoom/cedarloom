@@ -25,7 +25,7 @@ const { running, startTime } = await import('@cedarloom/shared/lock');
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList('"${FAKE_PLUGINS:-[]}"')}
 echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
@@ -312,7 +312,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   const bin = join(root, 'bin');
   mkdirSync(bin);
   // A Claude Code that passes the version and plugin checks of a start, then kills itself.
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\n${pluginList()}\nkill -9 $$\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi\n${pluginList()}\nkill -9 $$\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args: string[]) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   writeFileSync(join(root, 'brief.md'), 'brief');
@@ -323,7 +323,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   // A stop signals the job's process group: the CLI's end is logged too. The stop waits for the CLI to run, as a signal before then
   // ends the job's process before it runs the CLI, with no end to log.
   const ran = join(root, 'ran');
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\n${pluginList()}\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi\n${pluginList()}\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
   const slow = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
   assert.deepEqual(provider('stop', slow.job), { job: slow.job, stopped: true });
@@ -571,7 +571,7 @@ function resumeRig(name: string) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 brief=$(cat .cedarloom/brief.md)
 case "$*" in *"--resume "*) printf '%s\\n' "$@" > '${root}/resumed.args'
@@ -728,7 +728,7 @@ test('plain provider: a Claude Code worker resumes once after an end without res
   assert.equal(existsSync(join(root, 'resumed.args')), false);
 });
 
-test('plain provider: a Claude Code start without claude on PATH, or whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 and leaves no worktree', () => {
+test('plain provider: a Claude Code start without claude on PATH, or whose claude version is below 2.1.354, by number and not by text, is refused with exit 3 and leaves no worktree', () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-version-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -753,11 +753,11 @@ test('plain provider: a Claude Code start without claude on PATH, or whose claud
   assert.equal(worktrees(), 1);
   env.PATH = `${bin}${delimiter}${process.env['PATH']}`;
 
-  // 2.1.99 sorts after 2.1.345 as text.
-  for (const version of ['2.1.344', '2.1.99']) {
+  // 2.1.99 sorts after 2.1.354 as text.
+  for (const version of ['2.1.353', '2.1.99']) {
     const refused = start(version);
     assert.equal(refused.status, 3, version);
-    assert.match(refused.stderr, /2\.1\.345/);
+    assert.match(refused.stderr, /2\.1\.354/);
     assert.equal(worktrees(), 1);
   }
   assert.equal(start('2.1.1000').status, 0);
@@ -900,7 +900,7 @@ test('plain provider: under sandbox none the worker credentials of the user conf
   const CREDENTIALS = /^(CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|GH_CONFIG_DIR|GIT_CONFIG_|GIT_AUTHOR_|GIT_COMMITTER_|CEDARLOOM_)/;
   for (const key of Object.keys(env)) if (CREDENTIALS.test(key)) delete env[key];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 printf '%s\\n' "$@"
 env | sort
@@ -940,7 +940,7 @@ env | sort
 test('plain provider: worker temp: a worker runs with TMPDIR, an existing folder in its job folder, which status names', async () => {
   const { root, bin, env, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 [ -d "$TMPDIR" ] && echo "$TMPDIR"
 `, { mode: 0o755 });
@@ -973,7 +973,7 @@ test('plain provider: pause and resume freeze and continue a running worker proc
   const tick = join(root, 'tick');
   // Writes a line to tick once gate exists, then writes result.json and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 while [ ! -f '${gate}' ]; do sleep 0.05; done
 echo ran > '${tick}'
@@ -998,7 +998,7 @@ printf '{"pr":null,"summary":"resumed","followUps":[]}\\n' > .cedarloom/result.j
   assert.equal(existsSync(tick), true);
   // A second worker paused and then stopped ends cleanly without hanging.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 exec sleep 60
 `, { mode: 0o755 });
@@ -1035,7 +1035,7 @@ test('plain provider: lingering process after result ends: a worker whose CLI wr
   const child = join(root, 'child');
   // Writes the result file, leaves a sleep in the job's process group that holds no pipe, and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"built","followUps":[]}\\n' > .cedarloom/result.json
@@ -1060,7 +1060,7 @@ echo $! > '${child}'
 test('plain provider: leftover group after a failed end: a worker whose CLI exits without a result and leaves a process in its group reads failed, and stop ends that process', async (t) => {
   const { root, bin, env, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 sleep 300 >/dev/null 2>&1 &
 `, { mode: 0o755 });
@@ -1085,7 +1085,7 @@ test('plain provider: detached process ends with its worker: after a result, a s
   stopAfter(t, root);
   // Detaches a node process, writes its pid to the job's temp folder and ends with a result, or runs on where the brief says wait.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 '${process.execPath}' -e 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)", "left-server"], { detached: true, stdio: "ignore" }); require("node:fs").writeFileSync(process.env.TMPDIR + "/pid", String(c.pid)); c.unref()'
 if [ "$(cat .cedarloom/brief.md)" = wait ]; then exec sleep 120; fi
@@ -1145,7 +1145,7 @@ test('plain provider: status names the session for Claude Code and Codex, and nu
   const tid = '66666666-7777-8888-9999-aaaaaaaaaaaa';
   const { root, bin, env, repo, start } = withClaude([]);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
