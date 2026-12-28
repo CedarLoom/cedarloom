@@ -87,12 +87,23 @@ export function jobCosts(tasks: Task[], later = false): Costs {
   return new Map(Object.entries(kept.jobs));
 }
 
-// The tasks with cost_usd per job and per task: null where a job's tokens are not known or one of its models has no price; later: as in jobCosts.
-export function withCosts(tasks: Task[], later = false): (Task & { cost_usd: number | null })[] {
+// A sum with an unknown part is unknown.
+export const sum = (parts: (number | null)[]) => parts.reduce<number | null>((n, part) => (n === null || part === null ? null : n + part), 0);
+
+type TokenRow = NonNullable<Task['jobs'][number]['tokens']>[number];
+type CostedJob = Omit<Task['jobs'][number], 'tokens'> & { tokens: (TokenRow & { cost_usd: number | null })[] | null; cost_usd: number | null };
+
+// The tasks with cost_usd per token row (each of one step), job and task: null where a job's tokens are not known or one of its models has no
+// price; later: as in jobCosts.
+export function withCosts<T extends Task>(tasks: T[], later = false): (Omit<T, 'jobs'> & { jobs: CostedJob[]; cost_usd: number | null })[] {
   const costs = jobCosts(tasks, later);
-  const sum = (parts: (number | null)[]) => parts.reduce((n, part) => (n === null || part === null ? null : n + part), 0);
   return tasks.map((t) => {
-    const jobs = t.jobs.map((j) => ({ ...j, cost_usd: j.tokens && sum(costs.get(j.job) ?? [null]) }));
+    const jobs = t.jobs.map((j) => {
+      // Costs kept for other rows are of no use: they would land on the wrong step.
+      const kept = costs.get(j.job), row = kept?.length === j.tokens?.length ? kept : undefined;
+      const tokens = j.tokens && j.tokens.map((r, i) => ({ ...r, cost_usd: row?.[i] ?? null }));
+      return { ...j, tokens, cost_usd: tokens && sum(tokens.map((r) => r.cost_usd)) };
+    });
     return { ...t, jobs, cost_usd: sum(jobs.map((j) => j.cost_usd)) };
   });
 }

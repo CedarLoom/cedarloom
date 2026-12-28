@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { githubOrigin, gitlabOrigin } from '@cedarloom/contracts/origins';
 import { ID } from '@cedarloom/shared/question';
-import { TEST_FILE } from '@cedarloom/shared/test-files';
+import { addedSkips, isTestFile } from '@cedarloom/shared/test-files';
 import { nextLink } from '@cedarloom/providers/tracker/http';
 import { uncommented } from '@cedarloom/shared/prose';
 import { changedOwners, codeOwners, generatedOnly } from '../src/watch.mts';
@@ -13,9 +13,20 @@ import { quick } from '../../shared/test/quick.mts';
 test('test files: named *.test.* or *.spec.*, or under a test folder, and quick on a long path', () => {
   const tests = ['a.test.ts', 'src/a.spec.jsx', 'src/a.test.d.mts', 'x.test.browser.tsx', 'test/a.js', 'pkg/tests/deep/a.cjs', '__tests__/b.tsx', 'a/test/.ts', 'new\nline/test/a.ts'];
   const others = ['a.ts', 'latest/a.ts', 'src/test.ts', 'a.test.json', 'test/readme.md', 'a.test.mtsx', 'a.test.x/b.ts', 'contest/a.js', 'a.test', 'test/new\nline.ts'];
-  assert.deepEqual([...tests, ...others].filter((f) => TEST_FILE.test(f)), tests);
-  assert.equal(quick(() => TEST_FILE.test(`${'.spec.'.repeat(60_000)}/x`)), false);
-  assert.equal(quick(() => TEST_FILE.test(`${'/test/'.repeat(60_000)}x`)), false);
+  assert.deepEqual([...tests, ...others].filter(isTestFile), tests);
+  assert.equal(quick(() => isTestFile(`${'.spec.'.repeat(60_000)}/x`)), false);
+  assert.equal(quick(() => isTestFile(`${'/test/'.repeat(60_000)}x`)), false);
+  for (const ext of ['py', 'go', 'rs', 'rb', 'java', 'kt', 'cs', 'php']) for (const part of ['/Test', '/Tests.', '/test_', '/src/a', '_test.', 'a/'])
+    assert.equal(typeof quick(() => isTestFile(`${part.repeat(60_000)}\n.${ext}`)), 'boolean');
+});
+
+test('added skips: a long hostile line is quick in every language', () => {
+  const parts = [' ', '\r', 'if ', 'if (', '} else ', '.skip(', '@a.', '@Test(', '.config(enabled ', 'cfg_attr(', 'cfg_attr(a, ', '#[', '{ ', ', ', 'it , ', 'skip "', "skip '' ", 'raise ', 'raise a', 'mark.skipif( ', '[ ', 'Fact(', 'Fact(Skip ', 'Data', 'Skip.If( ', '->skip( ', 'not '];
+  for (const path of ['a.test.ts', 'test_a.py', 'a_test.go', 'tests/a.rs', 'a_spec.rb', 'ATest.kt', 'ATests.cs', 'ATest.php']) for (const part of parts) {
+    const text = part.repeat(30_000);
+    quick(() => addedSkips(path, `@@ -0,0 +1,2 @@\n+${text}\n+${text}`));
+    quick(() => addedSkips(path, `@@ -0,0 +1 @@\n+if ${' '.repeat(30_000)}${part}`));
+  }
 });
 
 test('CODEOWNERS: a comment names no owner, and a long line of comment signs is quick', () => {

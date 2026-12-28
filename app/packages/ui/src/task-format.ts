@@ -25,6 +25,15 @@ export const costText = (usd: number | null): string => {
     : dollars.format(usd);
 };
 
+/** The dollars of a sum's parts: a part nobody knows is named, never counted as zero. */
+export const costSumText = (parts: readonly (number | null)[]): string => {
+  const known = parts.filter((part) => part !== null);
+  if (parts.length === 0) return text('ui.tasks.none');
+  if (known.length === 0) return text('ui.tasks.cost', { kind: 'unknown', known: '' });
+  const usd = costText(known.reduce((sum, part) => sum + part, 0));
+  return known.length === parts.length ? usd : text('ui.tasks.cost', { kind: 'partial', known: usd });
+};
+
 /** A time span in minutes below an hour, else in hours. */
 export const durationText = (ms: number | null): string => {
   if (ms === null) return text('ui.tasks.none');

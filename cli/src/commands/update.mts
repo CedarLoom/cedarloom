@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { exactly } from '../arguments.mts';
+import { codexAgentsCurrent } from '../codex-agents.mts';
 import { command } from '../command.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
-import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, useListedInstall, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
+import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath, MARKETPLACE, missingFile, PACKAGE, PACKAGE_FOLDER, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, resolved, stateFolder, useListedInstall, userFile, VERSION, versionOf, watcher } from '../plugin.mts';
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
@@ -86,12 +87,21 @@ async function updateSteps(step: Step) {
   const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
   const installed = all.filter((h) => installOf(h) !== undefined || (stopped.includes(h) && onPath(PLUGIN_AGENTS[h].program)));
   const added = all.filter((h) => !installed.includes(h) && configuredHosts().includes(h) && onPath(PLUGIN_AGENTS[h].program));
+  // A first install is setup's, which asks before it installs.
+  if (handedOn === undefined && !installed.length) {
+    complain(`no agent has the plugin ${PLUGIN}@${MARKETPLACE} yet: run cedarloom setup in your repository's folder`);
+    process.exitCode = 1;
+    return;
+  }
   const wanted = named ? (named as PluginAgent[]) : [...installed, ...added];
   const hosts = wanted.length ? wanted : [active];
   const latest = await latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
-  const whole = () => hosts.every((h) => missingFile(installOf(h)?.folder ?? '') === undefined);
+  const whole = () => hosts.every((h) => {
+    const folder = installOf(h)?.folder ?? '';
+    return missingFile(folder) === undefined && (h !== 'codex' || codexAgentsCurrent(folder));
+  });
   if (newerWaiting && allAtNpm && handedOn === undefined && !existsSync(unfinished) && whole()) {
     // The command stays at npm's version: the app follows the command's version.
     updateApp(npm!, npmGlobalFolder(npm!), VERSION);

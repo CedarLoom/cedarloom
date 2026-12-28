@@ -231,6 +231,7 @@ export {
   Report,
   ReportData,
   ReportGroups,
+  CostedTasks,
   TaskEnds,
   TaskHours,
   TaskList,

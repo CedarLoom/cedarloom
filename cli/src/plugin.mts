@@ -231,6 +231,8 @@ function unnamedAgent(agents?: unknown): PluginAgent {
   }
   return unnamed;
 }
+// setup's first install picks it for this run, before the user config names the agents it installed in.
+export const useAgent = (agent: PluginAgent) => { unnamed = agent; };
 // The agent whose install this command runs: Claude Code where NAMED names its plugin's folder, else the user config's pluginAgent, read
 // here since the loader is the plugin's own, else unnamedAgent. Any other value is refused, as the loader refuses it.
 export function pluginAgent(): PluginAgent {

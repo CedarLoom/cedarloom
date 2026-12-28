@@ -286,6 +286,22 @@ test('cli: doctor checks the Codex hooks only while the user config\'s agents li
   assert.equal(codexHooks('{ "agents": ["claude", "codex"] }').status, 'fail');
 });
 
+test('cli: doctor names a missing and a changed review agent of Codex', () => {
+  const { home, cli } = setup('{}');
+  const agents = join(home, 'codex', 'agents'), shipped = join(home, 'codex', 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION, 'codex', 'agents');
+  for (const folder of [agents, shipped]) {
+    mkdirSync(folder, { recursive: true });
+    for (const name of ['recheck', 'review', 'verify']) writeFileSync(join(folder, `cedarloom-${name}.toml`), name);
+  }
+  const check = () => JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'codex-agents');
+  assert.equal(check().status, 'pass');
+  rmSync(join(agents, 'cedarloom-review.toml'));
+  writeFileSync(join(agents, 'cedarloom-verify.toml'), 'old');
+  const { status, text } = check();
+  assert.equal(status, 'warn');
+  assert.ok(text.endsWith(': cedarloom-review.toml missing, cedarloom-verify.toml changed; to repair them: cedarloom update'), text);
+});
+
 test('cli: doctor runs the Copilot CLI hooks with Copilot\'s input, and fails them while Copilot has every hook off', () => {
   const { home, cli } = setup('{ "agents": ["claude", "copilot"], "pluginAgent": "copilot" }');
   const bin = join(home, 'bin');

@@ -37,6 +37,7 @@ import { hasLabel } from './records/pull-request.mts';
 import { markNoted, noteSection, notesOf } from './records/notes.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
+import { beforeRemoval, takeLines } from './starts/action-lines.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 
@@ -129,6 +130,7 @@ export const kindOf = (job: Pick<Job, 'followUp' | 'conflict' | 'review' | 'flow
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;
+  takeLines(job.sessionProvider, job, say);
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
@@ -184,12 +186,14 @@ const refusal = (e: unknown) => {
 };
 export function provider(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  beforeRemoval(name, args);
   if (args[0] === 'continue') uncut();
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) { return refusal(e); }
 }
 // provider without holding the loop, as a worker's start and continue take, which can fetch and set up a worktree.
 export async function providerBeside(name: string, ...args: string[]) {
   const [file, lead] = registered('session', name);
+  beforeRemoval(name, args);
   if (args[0] === 'start' || args[0] === 'continue') uncut();
   try { return JSON.parse(await execBeside(file, [...lead, ...args])); } catch (e) { return refusal(e); }
 }

@@ -85,23 +85,103 @@ function shownLines(body: string): string[] {
 // The status a row of a pull request's Done when part states, the first one: at its start, in a table cell, or after the item and a colon
 // or dash. Not met and not checked, groups 1 and 2, also count after a bracket or the end of a sentence, where a met may be the item's own text.
 const ROW_STATUS = /(?:^(?:(?:[-*+\u2013\u2014]|\d+[.)]) )?(?:\[[ xX]?\] )?|[|:]| [-\u2013\u2014])[^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(?:(not (?:met|checked))(?!\p{L})|met(?= ?(?:[^\p{L}\p{N} ]|$)))|[.!?;(][^\p{L}\p{N}|:.!?;(\-\u2013\u2014]*(not (?:met|checked))(?!\p{L})/iu;
-// The lines of a text, each without its indentation, a status that wraps between its two words on one line.
-const rowLines = (text: string) => text.replace(/\b(not[*_`]*)[ \t]*\n[ \t>]*(?=[*_`]*(?:met|checked)\b)/gi, '$1 ').split('\n').map((line) => line.replace(/\s+/g, ' ').replace(/^[ >]+/, ''));
+// The lines of a text, a status that wraps between its two words on one line, and a line without its indentation.
+const unwrapped = (text: string) => text.replace(/\b(not[*_`]*)[ \t]*\n[ \t>]*(?=[*_`]*(?:met|checked)\b)/gi, '$1 ').split('\n');
+const rowLine = (line: string) => line.replace(/\s+/g, ' ').replace(/^[ >]+/, '');
 // Whether a done row, its wrapped lines and sub-items included, states a status.
-export const statesStatus = (row: string): boolean => rowLines(row).some((line) => ROW_STATUS.test(line));
-// The rows of a pull request's Done when parts that say not met or not checked, each as one line without its markup, whoever wrote the
-// text. A part under a heading runs to the next heading of its level or above, one under a label to the next heading or bold label.
-export function heldRows(body: string): string[] {
-  const rows: string[] = [];
+export const statesStatus = (row: string): boolean => unwrapped(row).some((line) => ROW_STATUS.test(rowLine(line)));
+// The lines of a pull request's Done when parts, whoever wrote the text, each with the column it starts at. A part under a heading runs to
+// the next heading of its level or above, one under a label to the next heading or bold label.
+function partLines(body: string): { line: string; at: number }[] {
+  const lines: { line: string; at: number }[] = [];
   let level = 0;
-  for (const line of rowLines(shownLines(body).join('\n'))) {
-    const heading = /^#{1,6}(?= )/.exec(line)?.[0].length, status = ROW_STATUS.exec(line);
+  for (const raw of unwrapped(shownLines(body).join('\n'))) {
+    const line = rowLine(raw), heading = /^#{1,6}(?= )/.exec(line)?.[0].length;
     if (/^[#*_ ]*Done when\b/i.test(line)) level = Math.min(level || 7, heading ?? 7);
-    else if (heading !== undefined ? heading <= level : level === 7 && !status && /^(?:\*\*|__)[^*_]+(?::(?:\*\*|__)|(?:\*\*|__):)/.test(line)) level = 0;
-    if (level && (status?.[1] ?? status?.[2]) !== undefined) rows.push(line.replace(/^(?:(?:[-*+]|\d+[.)]) )?(?:\[[ xX]?\] )?/, '').replace(/\*\*|__/g, '').trim());
+    else if (heading !== undefined ? heading <= level : level === 7 && !ROW_STATUS.test(line) && /^(?:\*\*|__)[^*_]+(?::(?:\*\*|__)|(?:\*\*|__):)/.test(line)) level = 0;
+    if (level) lines.push({ line, at: raw.search(/[^ >]|$/) });
   }
-  return rows;
+  return lines;
 }
+// A line of a list without its marker, checkbox and bold marks.
+const unmarked = (line: string) => line.replace(/^(?:(?:[-*+]|\d+[.)]) )?(?:\[[ xX]?\] )?/, '').replace(/\*\*|__/g, '').trim();
+// The rows of a pull request's Done when parts that say not met or not checked, each as one line without its markup.
+export const heldRows = (body: string): string[] => partLines(body).flatMap(({ line }) => {
+  const status = ROW_STATUS.exec(line);
+  return (status?.[1] ?? status?.[2]) === undefined ? [] : [unmarked(line)];
+});
+
+// A done row: its text on one line, whether it says met, the item it names and what it gives as proof: the text after its status and the
+// item's own Check:, or all of it where the status stands first.
+type DoneRow = { text: string; met: boolean; item: string; proof: string };
+const ITEM_CHECK = /\bCheck(?:, [^:`]*)?:.*$/;
+// The rows of a pull request's Done when parts that state a status, each with its wrapped lines and sub-items.
+function doneRows(body: string): DoneRow[] {
+  const rows: string[] = [];
+  let at = -1, blank = true;
+  for (const { line, at: column } of partLines(body)) {
+    if (line && (at < 0 || /^[|#]/.test(line) || (column <= at && (blank || /^(?:[-*+]|\d+[.)]) /.test(line))))) {
+      rows.push(line);
+      at = column;
+    } else if (line) rows[rows.length - 1] += ` ${line}`;
+    blank = !line;
+  }
+  return rows.flatMap((row) => {
+    const status = ROW_STATUS.exec(row);
+    if (!status) return [];
+    const before = row.slice(0, status.index), after = row.slice(status.index + status[0].length), named = /[\p{L}\p{N}]/u.test(before.replace(/^\d+[.)] /, ''));
+    return [{ text: unmarked(row), met: (status[1] ?? status[2]) === undefined, item: named ? before : after, proof: named ? `${ITEM_CHECK.exec(before)?.[0] ?? ''} ${after}` : after }];
+  });
+}
+
+// The share of words two wordings of one item have in common at least: of the item's words in the row, or of the row's own item in the
+// ticket's, as a row may shorten it. Merged pull requests put a reworded row above it and one of another item under it.
+const SAME_ITEM = 0.5;
+// The words that tell an item: those of four letters or more or with a digit, else all.
+const telling = (text: string): Set<string> => {
+  const all = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], long = all.filter((w) => w.length > 3 || /\d/.test(w));
+  return new Set(long.length ? long : all);
+};
+const share = (of: Set<string>, within: Set<string>) => (of.size ? [...of].filter((w) => within.has(w)).length / of.size : 0);
+// The Done when items of a ticket's text that no row of a pull request's text stands for, each as one line without its Check:. A row stands
+// for one item, so two items need two rows.
+export function missingItems(ticket: string, body: string): string[] {
+  const rows = doneRows(body).map((row) => ({ all: telling(row.text), item: telling(row.item.replace(ITEM_CHECK, '')) }));
+  const items = doneItems(ticket).map((item) => {
+    const line = unmarked(rowLine(item)), text = line.replace(ITEM_CHECK, '').trim() || line, words = telling(text);
+    const fits = rows.map((row, i) => ({ i, score: Math.max(share(words, row.all), row.item.size < 3 ? 0 : share(row.item, words)) })).filter(({ score }) => score >= SAME_ITEM).sort((a, b) => b.score - a.score);
+    return { text, fits };
+  });
+  // The best match first, so that of two alike items the one without its row is named; a taken row is given up where its item fits another.
+  const taken = new Map<number, (typeof items)[number]>();
+  const give = (item: (typeof items)[number], seen: Set<number>): boolean => item.fits.some(({ i }) => {
+    if (seen.has(i)) return false;
+    seen.add(i);
+    const holder = taken.get(i);
+    if (holder && !give(holder, seen)) return false;
+    taken.set(i, item);
+    return true;
+  });
+  const matched = new Set([...items].sort((a, b) => (b.fits[0]?.score ?? 0) - (a.fits[0]?.score ?? 0)).filter((item) => give(item, new Set())));
+  return items.filter((item) => !matched.has(item)).map(({ text }) => text);
+}
+
+// Names in backticks or quotes, one or a list.
+const NAMED = '[`"][^`"]+[`"](?:(?:,| and|, and) [`"][^`"]+[`"])*';
+const CI_CHECKS = new RegExp(String.raw`(\bCI(?:'s)? (?:runs )?(?:the )?)?(?:\b(?:job|check)s? (${NAMED})|(${NAMED}) (CI )?(?:job|check)s?\b)|\bCI runs (?:the )?(${NAMED})`, 'gi');
+// A test's name may hold quotes itself where its file follows.
+const CI_TESTS = /\bCI runs (".+?") in |(?<![-\w])(?:CI runs|tests?) ("[^"]+"(?:(?:,| and|, and) "[^"]+")*)/gi;
+const namesOf = (list: string) => list.replace(/^[`"]|[`"]$/g, '').split(/[`"](?:,| and|, and) [`"]/);
+// A path with a folder and an extension, or the name of a test file alone.
+const FILE = /^(?!.*\.\.)[\w@.+[\]][\w@.+[\]-]*(?:(?:\/[\w@.+[\]-]+)+\.[a-z]\w{0,7}|(?<=\w)\.(?:test|spec)\.[a-z]\w{0,7})$/i;
+// What a met row names as proof: CI checks (sure: said to be CI's, so one the head does not have is an error), tests and files.
+export type Proof = { row: string; checks: { name: string; sure: boolean }[]; tests: string[]; files: string[] };
+export const proofs = (body: string): Proof[] => doneRows(body).filter((row) => row.met).map(({ text, proof }) => ({
+  row: text,
+  checks: [...proof.matchAll(CI_CHECKS)].flatMap(([, ci, after, before, own, run]) => namesOf(after ?? before ?? run ?? '').map((name) => ({ name, sure: run === undefined && (ci ?? own) !== undefined }))),
+  tests: [...proof.matchAll(CI_TESTS)].flatMap(([, one, list]) => namesOf(one ?? list ?? '')),
+  files: [...new Set(proof.replace(/\w+:\/\/\S+/g, ' ').split(/[\s`"'(),;:|=#]+/).map((word) => word.replace(/^(?:\.{1,2}\/)+|\.+$/g, '')).filter((word) => FILE.test(word)))],
+}));
 
 // A GitHub issue form renders each field as a heading with its value on the lines below it (GitHub Docs, "Syntax for issue forms"),
 // and an optional field left empty as this text: no value.
