@@ -16,7 +16,7 @@ import { PROVIDER_SOURCES, type ProviderSettings, resolveProviderSettings } from
 import { resolveRoles, type RoleSettings } from './settings-roles.mts';
 import { resolveSession, type SessionSettings } from './settings-session.mts';
 import { resolveWatch, type WatchSettings } from './settings-watch.mts';
-import { isObject, type Layer, type Layers, Refused, setsField, valueAt } from './values.mts';
+import { type Layer, type Layers, Refused, setsField, valueAt } from './values.mts';
 
 export type Resolved = {
   files: Partial<Record<Layer, string>>;
@@ -24,8 +24,8 @@ export type Resolved = {
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
-  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a features.improve, and a flat
-  // models.build below the critical class's model, which critical work keeps.
+  // The errors that leave one value out and keep the rest of its file, each named by its file and path: a flat models.build
+  // below the critical class's model, which critical work keeps.
   errors: string[];
 } & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
 
@@ -101,7 +101,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       files,
       sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]]))), ...guard.guard.own.flatMap(({ id, layer }): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}`, layer]]))]),
       ignored: repoFile?.ignored ?? [],
-      errors: [...roles.errors, ...found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : []))],
+      errors: roles.errors,
       ...roles.settings,
       ...guard,
       ...resolveMonitor(all),

@@ -14,7 +14,7 @@ import { byAgent } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
-import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, currentWords, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
+import { CAP_MORE, CAP_STOP, CONFLICT, COUNT, DEFAULT, DEFAULT_HOLD, EDITED_LEFT, fenced, FINDINGS, gaveUpTo, MAX_NO_TRIES, MORE, namedHead, NO_LABEL, NO_RUNNER, ON_HEAD, OPEN, OUT_OF_TIME, PUSHED, RAISED, type Restart, RESTART_SLACK, REVIEW, REVIEW_FIX, REVIEW_TRIES, RULES_BROKEN, RULES_LEFT, STARTED, stop, stopComment, THREADS_LEFT, UNLISTED, UNSIGNED, WORKER } from './merge/comments.mts';
 import type { Approvable } from './merge/approve.mts';
 import { type Release, releaseOf } from './merge/release.mts';
 import type { RuleCheck, RulePart } from './merge/rule-check.mts';
@@ -87,7 +87,7 @@ export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean
 
 // The watcher's newest comment under heading (its login, agent text), if any.
 export const lastPost = (texts: Text[], self: string, heading: string) =>
-  texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && currentWords(t.body).startsWith(heading)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
+  texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(heading)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
 
 // The comment under heading that set needs-human, or null: the watcher's newest, when it came after the label's last removal and at
 // or before its last addition, as the watcher posts the comment and then labels.
@@ -570,7 +570,7 @@ function decided(pr: Pr, c: Context): Decision {
     if (!why) return c.watchOnly ? watching : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // Where nobody is asked, one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (unasked && !counts.some((t) => currentWords(t.body).includes(MORE))) return c.watchOnly ? watching : { action: 'follow-up', n, of: Math.max(n, c.followUps), head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (unasked && !counts.some((t) => t.body.includes(MORE))) return c.watchOnly ? watching : { action: 'follow-up', n, of: Math.max(n, c.followUps), head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return unasked ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
@@ -586,7 +586,7 @@ function decided(pr: Pr, c: Context): Decision {
     // Where nobody is asked, one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all, while at
     // most one conflict follow-up ran at this head. So a comment can only take one more away: one that says a worker is on it, reaching
     // the cap, cannot trade the spent one more at this head for the cap's.
-    if (!owner && unasked && (capped ? !all.some((t) => currentWords(t.body).includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.watchOnly ? watching : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && unasked && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.watchOnly ? watching : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return unasked ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.

@@ -71,17 +71,6 @@ test('a lower class is proposed to the user and never set', () => {
   assert.equal(both[1], 'run: gh issue edit 7 -R o/r --remove-label cl:risk:medium');
 });
 
-test('a label of a former class keeps its level and is replaced by the label of that level', () => {
-  assert.deepEqual(label('medium', [{ name: 'cl:risk:elevated' }]).lines.slice(0, 3), [
-    'risk label: cl:risk:high, replaces cl:risk:elevated',
-    'run: gh issue edit 7 -R o/r --add-label cl:risk:high',
-    'run: gh issue edit 7 -R o/r --remove-label cl:risk:elevated',
-  ]);
-  assert.equal(label('medium', [{ name: 'cl:risk:routine' }]).lines[0], 'risk label: cl:risk:medium, replaces cl:risk:routine');
-  const check = run(['ready-check', body('high'), '--ticket', file({ labels: ['cl:risk:routine'] })]);
-  assert.equal(check.stderr, 'warning: risk label: cl:risk:routine is lower than the Risk line (high)\n');
-});
-
 test('without CedarLoom, a repository without the label, or one not read, keeps the Risk line alone', () => {
   const none = label('critical', [{ name: 'cl:risk:medium' }], { repo: [{ name: 'bug' }, { name: 'cl:risk:medium' }] });
   assert.deepEqual(none, { status: 0, lines: ['risk label: none set, the issue keeps cl:risk:medium: the repository has no label cl:risk:critical'], stderr: '' });
@@ -172,7 +161,7 @@ test('ready-check with the ticket warns of a missing or lower risk label and sta
 
 test('a backlog plan refuses a risk label, which the session writes itself', () => {
   const plan = (action) => ({ id: 'p1', repo: 'o/r', actions: [{ id: 'a1', issue: 7, updatedAt: '2026-12-01T09:00:00Z', ...action }] });
-  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:medium'] }, { kind: 'defer', label: 'cl:risk:medium' }, { kind: 'labels', add: ['cl:risk:medium '] }, { kind: 'labels', remove: ['cl:risk:elevated'] }, { kind: 'labels', remove: ['cl:risk:routine'] }, { kind: 'labels', add: ['"cl:risk:medium"'] }, { kind: 'labels', add: ['x; cl:risk:medium'] }, { kind: 'labels', add: ['bug'], remove: ['cl:risk:critical\nx'] }]) {
+  for (const action of [{ kind: 'labels', add: ['cl:risk:critical'] }, { kind: 'labels', remove: ['CL:risk:medium'] }, { kind: 'defer', label: 'cl:risk:medium' }, { kind: 'labels', add: ['cl:risk:medium '] }, { kind: 'labels', add: ['"cl:risk:medium"'] }, { kind: 'labels', add: ['x; cl:risk:medium'] }, { kind: 'labels', add: ['bug'], remove: ['cl:risk:critical\nx'] }]) {
     assert.throws(() => parsePlan(plan(action)), /a plan carries no risk label/);
   }
   assert.throws(() => parsePlan(plan({ kind: 'labels', add: ['acme:medium'] }), undefined, 'acme:'), /a plan carries no risk label/);

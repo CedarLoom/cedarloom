@@ -14,7 +14,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
-import { currentWords, OPEN, STOPPED } from '../merge/comments.mts';
+import { OPEN, STOPPED } from '../merge/comments.mts';
 import { readyAt } from '../merge/objection.mts';
 import { restackDue, restackTo } from '../stack.mts';
 import { refusal } from '../starts/lost-runner.mts';
@@ -97,7 +97,7 @@ function gaveUp(repo: string, pr: { number: number; headRefOid: string; labels: 
   const { needsHuman } = labelsOf(repo), owner = pr.labels.some((l) => sameLabel(l.name, needsHuman));
   const heading = owner ? STOPPED : `${OPEN} ${pr.headRefOid}:`;
   const said = read(`the comments of #${pr.number}`, () => lastPost(repositoryOf(repo).pullRequestComments(repo, pr.number, true).map((c) => ({ ...c, kind: 'comment' as const })), login, heading));
-  if (said) return currentWords(said.body).slice(heading.length).split(/\. It(?:s safety stop| gets no) /)[0]!.trim();
+  if (said) return said.body.slice(heading.length).split(/\. It(?:s safety stop| gets no) /)[0]!.trim();
   return owner ? `it has the label ${needsHuman}` : null;
 }
 

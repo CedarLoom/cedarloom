@@ -712,7 +712,7 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
-test('cli: doctor names the skills plugin missing on Codex, Antigravity and Copilot CLI, and update moves an install from its earlier marketplace', () => {
+test('cli: doctor names the skills plugin missing on Codex, Antigravity and Copilot CLI, and update installs it on each', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -736,10 +736,6 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     COPILOT_HOME: copilot,
     FAKE_AGY_PLUGINS: JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION }]),
   };
-  // The skills from their earlier marketplace do not count.
-  mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true });
-  writeFileSync(join(codex, 'config.toml'), '[marketplaces.cedarloom-skills]\nsource = "x"\n[plugins."cedarloom-skills@cedarloom-skills"]\nenabled = true\n');
-  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ 'cedarloom-skills': { installLocation: join(home, 'market') } }));
   const envOld = {
     ...envMissing,
     FAKE_AGY_PLUGINS: JSON.stringify([
@@ -770,16 +766,8 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const updated = cli.env(envClean)('update');
   assert.equal(updated.status, 0, updated.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
-  // Each host's earlier copy goes once the new one is in.
-  assert.deepEqual(log.filter((l) => l.startsWith('codex ')).slice(-3), [
-    'codex plugin add cedarloom-skills@cedarloom',
-    'codex plugin remove cedarloom-skills@cedarloom-skills',
-    'codex plugin marketplace remove cedarloom-skills',
-  ]);
-  assert.deepEqual(log.filter((l) => l.startsWith('claude ')).slice(-2), [
-    'claude plugin install cedarloom-skills@cedarloom --scope user',
-    'claude plugin marketplace remove cedarloom-skills',
-  ]);
+  assert.equal(log.findLast((l) => l.startsWith('codex ')), 'codex plugin add cedarloom-skills@cedarloom');
+  assert.equal(log.findLast((l) => l.startsWith('claude ')), 'claude plugin install cedarloom-skills@cedarloom --scope user');
   assert.ok(log.includes(`agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v${VERSION}/plugins/cedarloom-skills`));
   // Copilot keys a marketplace by its name and refuses a second add, so the one at the old tag goes first.
   assert.deepEqual(log.filter((l) => l.startsWith('copilot ')), [
@@ -787,17 +775,14 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     `copilot plugin marketplace add CedarLoom/cedarloom#plugin-v${VERSION}`,
     'copilot plugin install cedarloom@cedarloom',
     'copilot plugin install cedarloom-skills@cedarloom',
-    'copilot plugin marketplace remove cedarloom-skills --force',
   ]);
 
-  // Without the plugin in Copilot CLI, update leaves Copilot alone, its skills too; with no earlier copy left, no step names one.
+  // Without the plugin in Copilot CLI, update leaves Copilot alone, its skills too.
   rmSync(calls, { force: true });
   rmSync(join(copilot, 'installed-plugins'), { recursive: true });
-  rmSync(join(codex, 'config.toml'));
-  writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), '{}');
   const again = cli.env(envClean)('update');
   assert.equal(again.status, 0, again.stderr);
-  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('copilot ') || (l.includes(' remove ') && l.includes('cedarloom-skills'))), []);
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('copilot ')), []);
 });
 
 test('cli: update goes on past a Copilot CLI that fails or is missing, and names it when it is left without the plugin', () => {

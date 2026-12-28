@@ -19,7 +19,7 @@ import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
 import { continued, endedInQueue, KINDS, median, total, type BotThread, type Ci, type Event, type Findings, type Job, type Kind, type Review, type Span, type StepTokens, type Task, type TaskOrigin, type Tokens } from '@cedarloom/shared/task-record';
 import { countsOf, type Filter, FILTER_NAMES, pickedBy, type Picks, rounds } from '@cedarloom/shared/task-filters';
-import { RISKS, storedRisks } from '@cedarloom/shared/ranks';
+import { RISKS } from '@cedarloom/shared/ranks';
 import { NOT_PASSED } from './starts/failed-runs.mts';
 import { type Text } from './records/pull-request.mts';
 
@@ -249,7 +249,7 @@ export function fold(events: Event[], origins: Record<string, TaskOrigin> = {}):
     const es = all.filter((e, i) => i > back || (e.event !== 'queued' && e.event !== 'dequeued'));
     const left = es.every((e) => e.event === 'queued' || e.event === 'dequeued') ? es.findLast((e) => e.event === 'dequeued') : undefined;
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: e.risk ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
+    const jobs = attributed(ended.map((e): Job => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider ?? null, agent: e.agent ?? null, model: e.model ?? null, effort: e.effort ?? null, version: e.version ?? null, inventory: e.inventory ?? null, flow: e.flow ?? null, step: e.step ?? e.kind, risk: RISKS.find((r) => r === e.risk) ?? null, causes: e.causes ?? (e.kind === 'conflict' ? [{ kind: 'conflict', names: [] }] : []), causedBy: null, reviews: e.reviews ?? [], tokens: readAgain(e, ended) ? [] : Array.isArray(e.tokens) ? e.tokens.map((r) => ({ ...r, ...spentIn(e.kind, e.step ?? e.kind, r) })) : null, calls: e.calls === 'unreadable' ? null : e.calls ?? null, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null })));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -283,7 +283,7 @@ export function fold(events: Event[], origins: Record<string, TaskOrigin> = {}):
       priority: origin?.priority ?? null,
       size: origin?.size ?? null,
       flow: jobs.findLast((j) => j.flow !== null)?.flow ?? null,
-      risk: RISKS.findLast((r) => jobs.some((j) => j.risk === r)) ?? origin?.risk ?? null,
+      risk: RISKS.findLast((r) => jobs.some((j) => j.risk === r)) ?? RISKS.find((r) => r === origin?.risk) ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
       end: outcome === null ? null : left ? left.at : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
@@ -320,7 +320,7 @@ export function rows<T>(file: string): Partial<T>[] {
   return text.split('\n').flatMap((line) => {
     let e: Partial<T> | null;
     try { e = JSON.parse(line) as Partial<T> | null; } catch { return []; }
-    return e && typeof e === 'object' ? [storedRisks(e)] : [];
+    return e && typeof e === 'object' ? [e] : [];
   });
 }
 
@@ -337,9 +337,7 @@ export function tasksFile() {
 export const originsFile = () => join(dirname(tasksFile()), 'origins.json');
 export function readOrigins(): Record<string, TaskOrigin> {
   try {
-    const origins = JSON.parse(readFileSync(originsFile(), 'utf8')) as Record<string, TaskOrigin>;
-    Object.values(origins).forEach(storedRisks);
-    return origins;
+    return JSON.parse(readFileSync(originsFile(), 'utf8')) as Record<string, TaskOrigin>;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw e;

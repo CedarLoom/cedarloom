@@ -7,7 +7,7 @@ import { STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, type QuestionState, readArtifact, type RunState } from '@cedarloom/flow/journal';
 import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
-import { type Risk, RISKS, storedRisks } from '@cedarloom/shared/ranks';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes, recordAsk } from '../ends.mts';
@@ -32,7 +32,9 @@ type End = { outcome: TransitionOutcome; output?: unknown };
 
 const foundOf = (state: RunState): Found | null => {
   const art = state.artifacts.findLast((a) => a.kind === TRIAGE);
-  return art ? storedRisks(JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as Found) : null;
+  const found = art ? JSON.parse(readArtifact(state.runId, art.id).toString('utf8')) as Found : null;
+  // One of a class this version does not name counts as none, as no answer is set for it.
+  return found && 'risk' in found && !RISKS.includes(found.risk) ? null : found;
 };
 // What the owner of a ticket reads where its triage ended the run: no class came of it, or its text is too thin and no question can be asked
 // there, or its owner drops it. Null for any other run.

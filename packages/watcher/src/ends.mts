@@ -20,7 +20,7 @@ import { type CareHeld, careHeldOf } from './care.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks } from './tasks.mts';
 import { type Event, type WaitCause } from '@cedarloom/shared/task-record';
-import { currentWords, TOOK } from './merge/comments.mts';
+import { TOOK } from './merge/comments.mts';
 import { conflictHeld } from './merge/conflicts.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
@@ -138,7 +138,7 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
     // Out of the queue first: a failed write throws before the comment, so the next poll tries both again.
     if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && sameRepo(q.tracker, repo) && q.n === n); })));
     const posts = trackerOf(repo).comments(repo, n, false);
-    const said = posts.some((p) => (leftOpen.self === null || p.author?.toLowerCase() === leftOpen.self.toLowerCase()) && byAgent(p.body ?? '') && currentWords(p.body ?? '').startsWith(TOOK) && Date.parse(p.at) >= Date.parse(leftOpen.since));
+    const said = posts.some((p) => (leftOpen.self === null || p.author?.toLowerCase() === leftOpen.self.toLowerCase()) && byAgent(p.body ?? '') && (p.body ?? '').startsWith(TOOK) && Date.parse(p.at) >= Date.parse(leftOpen.since));
     const retry = queued ? 'queue it again with `cedarloom queue add`' : `add \`${ready}\` again`;
     if (!said && why !== null) defaulted({ repo, n, issue: true, kind: 'issue open', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
     return false;

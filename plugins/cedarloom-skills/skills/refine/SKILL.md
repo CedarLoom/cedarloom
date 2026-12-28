@@ -33,7 +33,7 @@ When CedarLoom is active (`CedarLoom: active` in session context, `CEDARLOOM_ACT
    - `**Goal:**` the desired outcome in one to three sentences.
    - `**Why:**` (optional) the problem or reason now.
    - `**Done when:**` observable items, each ending with `` Check: `<command>` `` in a code span. Every check must be fast, runnable, fail before the work is done, and pass once the goal holds.
-   - `**Risk:**` `<low|medium|high|critical> (<reason>)` by the risk classes in `<skill folder>/../spec/references/risk-classes.md`; keep a class the ticket (its risk label included) or user gives, or raise it; an older `routine` counts as `medium`, `elevated` as `high`.
+   - `**Risk:**` `<low|medium|high|critical> (<reason>)` by the risk classes in `<skill folder>/../spec/references/risk-classes.md`; keep a class the ticket (its risk label included) or user gives, or raise it.
    - `**Size:**` `S`, `M` or `L`; aim for `M`: related small changes in the same area or files are one ticket, since each ticket costs a full review, CI run and merge. `L` is one coherent change whose parts touch the same files or cannot ship alone. A change that would pass 80 changed files (100 is the hard bound, generated screenshot baselines not counted) must be split. When an `L` ticket also has independent deliverables, say so and propose the split (the parts and their `blocked-by` edges); write no split tickets.
    - `**Not in scope:**` what stays out.
    - `**Links:**` related issues, pull requests, plans, or docs with what each is.

@@ -9,7 +9,7 @@ import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
 import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { ownLevels, rowOrderErrors } from './action-rows.mts';
-import { autonomyErrors, oldAutonomyErrors } from './settings-actions.mts';
+import { autonomyErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
@@ -22,7 +22,6 @@ import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-
 import { rulesErrors, rulesFolder } from './settings-rules.mts';
 import { sandboxErrors } from './settings-session.mts';
 import { LOGIN, mergeHoursErrors, repoKeyErrors, watchErrors } from './settings-watch.mts';
-import { oldRiskErrors, riskPrefixes } from './risk-names.mts';
 import { entries, type Env, type Found, isObject, type Layer, Refused, shown, unknownKeys } from './values.mts';
 
 export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
@@ -59,8 +58,6 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
 // and watch.repos keyed by owner/repo.
 export function userErrors(doc: unknown, rulesIn?: string): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, riskPrefixes(doc))];
-  if (old.length) return old;
   const errors = [
     ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
     ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models')),
@@ -106,10 +103,8 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 
 // The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
-// named instead of refusing the file. A user config key the project config may not hold is known and refused. prefixes: the user config's of risk labels.
-function projectErrors(doc: Record<string, unknown>, ignored: string[], prefixes: string[]): string[] {
-  const old = [...oldAutonomyErrors(doc), ...oldRiskErrors(doc, prefixes)];
-  if (old.length) return old;
+// named instead of refusing the file. A user config key the project config may not hold is known and refused.
+function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
   for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const errors = [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
@@ -117,13 +112,13 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[], prefixes
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
-function readProject(path: string, text: string | undefined, prefixes: string[]): { doc: Record<string, unknown>; ignored: string[] } | undefined {
+function readProject(path: string, text: string | undefined): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
     const doc = readJson(path, text);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
     const ignored: string[] = [];
-    const errors = projectErrors(doc, ignored, prefixes);
+    const errors = projectErrors(doc, ignored);
     if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
     return { doc, ignored };
   } catch (error) {
@@ -165,7 +160,7 @@ export function layers({ project, repository: given, text, repo, env, userAt, sk
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
   const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const read = projectPath ? readProject(projectPath, text, riskPrefixes(userDoc)) : undefined;
+  const read = projectPath ? readProject(projectPath, text) : undefined;
   if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
   // readProject has checked the project models already.
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));

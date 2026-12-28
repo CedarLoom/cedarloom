@@ -17,7 +17,7 @@ import type { Check, CheckState, HostAnswers, OwnedRepository, StoppedJob } from
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import type { Flow } from '@cedarloom/config/flow';
-import { type Risk, storedRisks } from '@cedarloom/shared/ranks';
+import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { hosted, posting } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
@@ -262,7 +262,8 @@ export const uncut = () => { try { writeJson(UNCUT, { pid: process.pid }); } cat
 // jobs.json's records (all), and those that name a session provider (jobs): one without has nothing to check, stop or clean it with, and the poll drops it (cycle).
 export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
-  for (const j of all) storedRisks(j.role);
+  // A class this version does not name counts as critical, as no answer or gate is set for it.
+  for (const { role } of all) if (role?.risk !== undefined && !RISKS.includes(role.risk)) role.risk = 'critical';
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
 function applyCancellation(job: Job, c: Job) {
