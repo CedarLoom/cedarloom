@@ -780,9 +780,11 @@ export const MESSAGE_IDS = [
   'ui.health.unread',
   'ui.health.verdict',
   'ui.history.actor',
+  'ui.history.all-tasks',
   'ui.history.filter',
   'ui.history.kind',
   'ui.history.none',
+  'ui.history.open-task',
   'ui.history.outcome',
   'ui.history.pane',
   'ui.history.redacted',
@@ -2292,9 +2294,11 @@ export interface MessagePlaceholders {
   'ui.health.unread': never;
   'ui.health.verdict': 'failed' | 'warned';
   'ui.history.actor': 'actor';
+  'ui.history.all-tasks': never;
   'ui.history.filter': 'filter';
   'ui.history.kind': 'kind';
   'ui.history.none': never;
+  'ui.history.open-task': 'task';
   'ui.history.outcome': 'outcome';
   'ui.history.pane': never;
   'ui.history.redacted': never;

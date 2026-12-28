@@ -14275,9 +14275,10 @@ export interface components {
         /** Format: date-time */
         at: string;
         /** @enum {string} */
-        kind: 'action' | 'task' | 'choice';
+        kind: 'action' | 'task' | 'choice' | 'refusal' | 'decision';
+        task: string | null;
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher' | 'owner';
         agent: string | null;
         session: string | null;
         repo: string | null;
@@ -20240,9 +20241,10 @@ export interface components {
         /** Format: date-time */
         at: string;
         /** @enum {string} */
-        kind: 'action' | 'task' | 'choice';
+        kind: 'action' | 'task' | 'choice' | 'refusal' | 'decision';
+        task: string | null;
         /** @enum {string} */
-        actor: 'cli' | 'app' | 'agent' | 'watcher';
+        actor: 'cli' | 'app' | 'agent' | 'watcher' | 'owner';
         agent: string | null;
         session: string | null;
         repo: string | null;

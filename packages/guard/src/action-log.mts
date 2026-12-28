@@ -203,7 +203,7 @@ export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = proc
   }
 }
 
-type Line = { at: string; action: string; kind: string; command: string };
+type Line = { at: string; action: string; kind: string; command: string; refused?: unknown; rule?: unknown };
 // The days from from on with an action file in the watcher's folder, newest first.
 function logged(env: NodeJS.ProcessEnv, from: string) {
   let names: string[] = [];
@@ -223,6 +223,21 @@ function days(env: NodeJS.ProcessEnv, from = '') {
 export const actionCounts = (from: string, env: NodeJS.ProcessEnv = process.env) => ({
   days: days(env, from.slice(0, 10)).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => { c[l.action] = (c[l.action] ?? 0) + 1; return c; }, {}) })),
 });
+
+// The refused calls since the time from (an ISO time, or '' for all), for cedarloom history: a refused command leaves a line per call, all
+// of one time and rule.
+export function refusedCalls(from: string, env: NodeJS.ProcessEnv = process.env) {
+  const found = new Map<string, { at: string; rule: string | null; commands: string[] }>();
+  for (const { lines } of days(env, from.slice(0, 10))) {
+    for (const l of lines) {
+      if (l.refused !== true || Number.isNaN(Date.parse(l.at)) || l.at < from) continue;
+      const rule = typeof l.rule === 'string' ? l.rule : null;
+      const call = found.get(`${l.at} ${rule}`) ?? found.set(`${l.at} ${rule}`, { at: l.at, rule, commands: [] }).get(`${l.at} ${rule}`)!;
+      call.commands.push(l.command);
+    }
+  }
+  return [...found.values()];
+}
 
 /** One refused call: when, and the commands the log holds of it, or the files it would have written. */
 type Refusal = { at: string; commands: string[] };

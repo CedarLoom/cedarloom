@@ -608,6 +608,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(12),
         kind: 'action',
+        task: null,
         actor: 'app',
         agent: null,
         session: null,
@@ -621,6 +622,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(95),
         kind: 'task',
+        task: `${TIDE}#101`,
         actor: 'watcher',
         agent: null,
         session: null,
@@ -634,6 +636,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(130),
         kind: 'action',
+        task: `${APP}#91`,
         actor: 'cli',
         agent: null,
         session: null,
@@ -647,6 +650,7 @@ export const ANSWERS: Record<string, unknown> = {
       {
         at: minutesBefore(210),
         kind: 'choice',
+        task: `${APP}#89`,
         actor: 'watcher',
         agent: null,
         session: null,

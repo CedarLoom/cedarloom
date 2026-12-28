@@ -31,3 +31,27 @@ test('cli: history lists each write command after it ran, with a config write\'s
   assert.deepEqual(JSON.parse(cli('history', '--json').stdout).at(-1).kind, 'choice');
   assert.equal(JSON.parse(cli('history', '--json', '--repo', 'o/a').stdout).length, 1);
 });
+
+test('cli: history gives the guard\'s refusals and the decisions of runs, and keeps those of one task by its issue or pull request', () => {
+  const { home, cli } = setup('{}');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  const run = join(state, 'runs', 'j1.take');
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  const line = (v: object) => `${JSON.stringify(v)}\n`;
+  const refused = { at: '2026-12-01T09:00:00.000Z', action: 'other', kind: 'git push', refused: true, rule: 'git.force-push', answer: 'refuse', layer: 'builtin' };
+  writeFileSync(join(state, 'actions-2026-12-01.jsonl'), line({ ...refused, command: 'git push -f' }) + line({ ...refused, refused: false, command: 'git push' }));
+  writeFileSync(join(run, 'journal.jsonl'), [
+    { event: 'run.started', repo: 'o/a', template: 'builtin/implement-review', risk: 'medium', issue: 5, pr: 9 },
+    { event: 'claim.acquired', holder: 'owner', generation: 1 },
+    { event: 'claim.released', holder: 'owner', generation: 1, reason: 'handback', summary: 'fixed it' },
+  ].map((e, i) => line({ seq: i + 1, at: `2026-12-01T1${i}:00:00.000Z`, ...e })).join(''), { mode: 0o600 });
+  const list = (...args: string[]) => {
+    const out = cli('history', '--json', ...args);
+    assert.equal(out.status, 0, out.stderr);
+    return JSON.parse(out.stdout).map((e: Record<string, unknown>) => [e['kind'], e['actor'], e['command'], e['task'], e['target']]);
+  };
+  const decisions = [['decision', 'owner', 'hand back', 'o/a#5', 'o/a#5'], ['decision', 'owner', 'take', 'o/a#5', 'o/a#5']];
+  assert.deepEqual(list(), [...decisions, ['refusal', 'agent', 'git.force-push', null, 'git push -f']]);
+  assert.deepEqual(list('--task', 'o/a#9'), decisions);
+  assert.deepEqual(list('--task', 'o/a#6'), []);
+});

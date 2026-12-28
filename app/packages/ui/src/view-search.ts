@@ -190,16 +190,18 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
   after: runId(search['after']),
 });
 
-/** The window of History and the actor and kind it keeps, every one where none is named. */
+/** The window of History and the actor, kind and task it keeps, every one where none is named. */
 export type HistorySearch = {
   since?: HistoryQuery['since'] | undefined;
-  actor?: 'cli' | 'app' | 'agent' | 'watcher' | undefined;
-  kind?: 'action' | 'task' | 'choice' | undefined;
+  actor?: 'cli' | 'app' | 'agent' | 'watcher' | 'owner' | undefined;
+  kind?: 'action' | 'task' | 'choice' | 'refusal' | 'decision' | undefined;
+  task?: string | undefined;
 };
 export const historySearch = (search: Record<string, unknown>): HistorySearch => ({
   since: oneOf(HistoryQuery.shape.since.options, search['since']),
-  actor: oneOf(['cli', 'app', 'agent', 'watcher'] as const, search['actor']),
-  kind: oneOf(['action', 'task', 'choice'] as const, search['kind']),
+  actor: oneOf(['cli', 'app', 'agent', 'watcher', 'owner'] as const, search['actor']),
+  kind: oneOf(['action', 'task', 'choice', 'refusal', 'decision'] as const, search['kind']),
+  task: named(search['task']),
 });
 
 const asNumber = (value: unknown): number => {

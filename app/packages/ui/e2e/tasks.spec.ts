@@ -811,3 +811,52 @@ for (const locale of ['en-US', 'de-DE']) {
     }
   });
 }
+
+const loggedAt = (hour: number, extra: object) => ({
+  at: `2026-12-10T0${String(hour)}:00:00.000Z`,
+  agent: null,
+  session: null,
+  outcome: null,
+  reason: null,
+  config: null,
+  ...extra,
+});
+
+test('history shows the refusals and decisions of runs, and a task and its history link to each other', async ({
+  page,
+}) => {
+  const entries = [
+    loggedAt(3, {
+      kind: 'decision',
+      actor: 'owner',
+      command: 'approved',
+      repo: 'acme/site',
+      task: 'acme/site#7',
+      target: 'acme/site#7',
+    }),
+    loggedAt(2, {
+      kind: 'refusal',
+      actor: 'agent',
+      command: 'git.force-push',
+      repo: null,
+      task: null,
+      target: 'git push -f',
+      outcome: 'refused',
+    }),
+  ];
+  const panel = await tasksView(page, { 'GET /api/history': () => [200, { entries }] });
+  await page.goto(new URL('/history', target.url).href);
+  const rows = panel.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('Run decision: approved');
+  // A refusal names no task, so it has no link.
+  await expect(rows.nth(2)).toContainText('Guard refusal: git.force-push');
+  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
+  await rows.nth(1).getByRole('link', { name: 'Open task acme/site#7' }).click();
+  await expect(panel.getByRole('heading', { name: 'Export hangs on an empty page' })).toBeVisible();
+  await panel.getByRole('link', { name: 'History' }).click();
+  await expect(page).toHaveURL(/\/history\?.*task=acme/);
+  await expect(page.getByLabel('Task', { exact: true })).toHaveValue('acme/site#7');
+  await expect(rows).toHaveCount(2);
+  await accessibleInBoth(page);
+});

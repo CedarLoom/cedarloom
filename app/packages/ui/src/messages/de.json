@@ -3214,11 +3214,15 @@
           "app": ["App"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
+          "owner": ["Besitzer"],
           "other": [["actor"]]
         }
       ]
     ],
-    "ui.history.filter": [["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "other": ["Art"] }]],
+    "ui.history.all-tasks": ["Alle Aufgaben"],
+    "ui.history.filter": [
+      ["filter", "select", { "since": ["Zeitraum"], "actor": ["Akteur"], "task": ["Aufgabe"], "other": ["Art"] }]
+    ],
     "ui.history.kind": [
       [
         "kind",
@@ -3228,11 +3232,14 @@
           "action": ["Aktion"],
           "task": ["Task-Ereignis"],
           "choice": ["Übernommener Standard"],
+          "refusal": ["Guard-Ablehnung"],
+          "decision": ["Entscheidung im Lauf"],
           "other": [["kind"]]
         }
       ]
     ],
-    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art und Filter behalten."],
+    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
+    "ui.history.open-task": ["Aufgabe ", ["task"], " öffnen"],
     "ui.history.outcome": [
       [
         "outcome",

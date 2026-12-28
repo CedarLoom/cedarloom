@@ -2,7 +2,7 @@ import { HistoryQuery, revertable } from '@cedarloom/core';
 import './inbox.css';
 import './pulls.css';
 import { Anchor, Box, Button, Code, Group, Stack, Text } from '@mantine/core';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { diffLines } from 'diff';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
@@ -13,7 +13,7 @@ import { FilterChips } from './filter-chips.tsx';
 import { SidePane } from './frame.tsx';
 import { entriesOf, type HistoryEntry } from './history-kept.ts';
 import { Listing, ListingSkeleton, None } from './listing.tsx';
-import { focusedInPlace, Shown, useAnswer } from './load.tsx';
+import { dataOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import { ShowMore } from './show-more.tsx';
@@ -27,8 +27,8 @@ const FIRST = 100;
 const COLUMNS = ['time', 'actor', 'what', 'outcome'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
-const ACTORS = ['cli', 'app', 'agent', 'watcher'] as const;
-const KINDS = ['action', 'task', 'choice'] as const;
+const ACTORS = ['cli', 'app', 'agent', 'watcher', 'owner'] as const;
+const KINDS = ['action', 'task', 'choice', 'refusal', 'decision'] as const;
 
 // The watcher writes while the view shows; a minute keeps it current.
 const REFRESH_MS = 60_000;
@@ -151,7 +151,7 @@ const Details = ({ client, entry, entries, done, close }: RowProps & { close: ()
 // The whole entry: several can share their time, command and target.
 const keyOf = (entry: HistoryEntry): string => JSON.stringify(entry);
 
-// An entry as a row: its time, its actor, its target, which opens it, over what was done, and its outcome.
+// An entry as a row: its time, its actor, its target, which opens it, over what was done and its task's page, and its outcome.
 const rowOf = (entry: HistoryEntry, show: (key: string) => void) =>
   [
     keyOf(entry),
@@ -166,6 +166,14 @@ const rowOf = (entry: HistoryEntry, show: (key: string) => void) =>
       <Text size="xs" c="dimmed">
         {actionOf(entry)}
       </Text>
+      {entry.task !== null && (
+        <Anchor
+          size="xs"
+          renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId: entry.task }} {...props} />}
+        >
+          {text('ui.history.open-task', { task: entry.task })}
+        </Anchor>
+      )}
     </Stack>,
     entry.outcome === null ? null : <Outcome outcome={entry.outcome} />,
   ] as const;
@@ -198,16 +206,20 @@ const Entries = ({
   );
 };
 
-// The window, actor and kind the view keeps, each changed in the address.
+// The window, actor, kind and task the view keeps, each changed in the address.
 const Filters = ({
   since,
   actor,
   kind,
+  task,
+  tasks,
   choose,
 }: {
   since: HistoryQuery['since'];
   actor: HistoryEntry['actor'] | undefined;
   kind: HistoryEntry['kind'] | undefined;
+  task: string | undefined;
+  tasks: readonly string[];
   choose: (next: HistorySearch) => void;
 }): ReactNode => (
   <Group align="flex-end">
@@ -231,23 +243,31 @@ const Filters = ({
       label={(value) => text('ui.history.kind', { kind: value })}
       choose={(value) => choose({ kind: value === ALL ? undefined : value })}
     />
+    <Choice
+      name={text('ui.history.filter', { filter: 'task' })}
+      value={task ?? ALL}
+      // The task of the address stays a choice where the window holds none of its entries.
+      values={[ALL, ...new Set([...(task === undefined ? [] : [task]), ...tasks])]}
+      label={(value) => (value === ALL ? text('ui.history.all-tasks') : value)}
+      choose={(value) => choose({ task: value === ALL ? undefined : value })}
+    />
   </Group>
 );
 
 /**
  * What was done through the cedarloom command and the app and what the watcher did, from `cedarloom history --json`,
- * newest first: the entries of the window, actor and kind the address names and of the repositories the filter keeps. A
+ * newest first: the entries of the window, actor, kind and task the address names and of the repositories the filter keeps. A
  * config write opens to its key and the values before and after, which Revert puts back.
  */
 export const History = ({ client }: { client: Api }): ReactNode => {
   const current = useSearch({ from: '/history' });
-  const { since = '7d', actor, kind } = current;
+  const { since = '7d', actor, kind, task } = current;
   const navigate = useNavigate();
   const [reverted, setReverted] = useState(false);
   const choose = (next: HistorySearch): void =>
     void navigate({
       to: '/history',
-      search: ({ org, repo }) => ({ org, repo, since: current.since, actor, kind, ...next }),
+      search: ({ org, repo }) => ({ org, repo, since: current.since, actor, kind, task, ...next }),
       replace: true,
     });
   const asked = useAnswer(
@@ -257,7 +277,14 @@ export const History = ({ client }: { client: Api }): ReactNode => {
   );
   return (
     <Stack gap="xl">
-      <Filters since={since} actor={actor} kind={kind} choose={choose} />
+      <Filters
+        since={since}
+        actor={actor}
+        kind={kind}
+        task={task}
+        tasks={dataOf(asked.answered)?.entries.flatMap((one) => one.task ?? []) ?? []}
+        choose={choose}
+      />
       {reverted && <SentAnswer shown={text('ui.history.reverted')} focus />}
       <Shown {...asked} pending={<ListingSkeleton columns={COLUMNS} lines={2} />}>
         {({ entries }) => (
@@ -265,7 +292,7 @@ export const History = ({ client }: { client: Api }): ReactNode => {
             {(keep) => (
               <Entries
                 client={client}
-                shown={entriesOf(entries, { actor, kind }, keep)}
+                shown={entriesOf(entries, { actor, kind, task }, keep)}
                 entries={entries}
                 // The reload takes the entry's details away, so the view says that it worked.
                 done={() => {
