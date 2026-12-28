@@ -4,7 +4,7 @@ import { claude as host, MODELS } from '../claude.mts';
 import { program } from '@cedarloom/shared/git';
 import type { Account, AgentUsage, Window, Windows, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { boundedReset, converse, iso, isObject, lastJson, MONTHS, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, unknown } from './usage.mts';
+import { boundedReset, converse, iso, isObject, lastJson, MONTHS, nextClock, percent, reading, SESSION_ID, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
 
@@ -79,21 +79,34 @@ function limitMessage(said: string, at: number, anchored: boolean): { resetsAt: 
   return { resetsAt: boundedReset(parsed, at) };
 }
 
-// One entry per run in output, from its result object.
-type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
-const turns = (output: string) => output.split('\n').flatMap((line) => {
-  let v: ResultObject;
-  try { v = JSON.parse(line) as ResultObject; } catch { return []; }
-  if (v?.type !== 'result') return [];
-  // Only a session id of Claude Code's form reaches --resume: the worker's output names it.
-  return [{ session: typeof v.session_id === 'string' && SESSION_ID.test(v.session_id) ? v.session_id : null, stopped: Number(v.subagent_stats?.killed?.system) > 0 }];
-});
+// One entry per run in output, from its last result object: a run prints one more, with the next result_index, for each turn a finished
+// background task starts (https://code.claude.com/docs/en/headless).
+type ResultObject = { type?: unknown; result_index?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
+function turns(output: string) {
+  const runs: { session: string | null; stopped: boolean }[] = [];
+  for (const line of output.split('\n')) {
+    let v: ResultObject;
+    try { v = JSON.parse(line) as ResultObject; } catch { continue; }
+    if (v?.type !== 'result') continue;
+    if (Number(v.result_index) > 0) runs.pop();
+    // Only a session id of Claude Code's form reaches --resume: the worker's output names it.
+    runs.push({ session: typeof v.session_id === 'string' && SESSION_ID.test(v.session_id) ? v.session_id : null, stopped: Number(v.subagent_stats?.killed?.system) > 0 });
+  }
+  return runs;
+}
+
+// The text and tool calls of an assistant message, a subagent's too, and the error a run ended with; its result repeats the last message.
+function said(event: Record<string, unknown>): string[] {
+  if (event['type'] === 'result') return event['is_error'] === true ? [text(event['result']), ...(Array.isArray(event['errors']) ? event['errors'].map(text) : [])] : [];
+  const content = event['type'] === 'assistant' && isObject(event['message']) ? event['message']['content'] : undefined;
+  return (Array.isArray(content) ? content : []).filter(isObject).flatMap((b) => (b['type'] === 'text' ? [text(b['text'])] : b['type'] === 'tool_use' ? [toolCall(b['name'], b['input'])] : []));
+}
 
 export const claude = {
   program: host.program,
   token: host.token,
   flags,
-  args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, text],
+  args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'stream-json', '--verbose'] : []), ...flags(w), ...extra, text],
   // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover. --add-dir alone
   // would load the checkout's skills, so only the user's settings count. --add-dir takes every word up to the next option.
   reviewRun: (model, effort, checkout) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', ...(checkout === undefined ? [] : ['--setting-sources', 'user', '--add-dir', checkout]), ...flags({ agent: 'claude', model, ...(effort === undefined ? {} : { effort }) })],
@@ -108,6 +121,7 @@ export const claude = {
     const r = lastJson(output, (v) => v['type'] === 'result');
     return limitMessage(r?.['is_error'] === true ? text(r['result']) : '', at, true);
   },
+  said,
   limitInText: (output, at) => limitMessage(output, at, false),
   readUsage,
   // A branch's hooks refuse a Codex worker only.

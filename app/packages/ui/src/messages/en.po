@@ -4740,6 +4740,10 @@ msgid "ui.runs.live-log-waiting"
 msgstr "Waiting for output."
 
 #. js-lingui-explicit-id
+msgid "ui.runs.live-log-none"
+msgstr "This agent runs in a window of its own, which sends no output here."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.models-link"
 msgstr "Edit models in the Agents tab"
 

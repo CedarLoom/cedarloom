@@ -1149,6 +1149,7 @@ export const MESSAGE_IDS = [
   'ui.runs.last-output-title',
   'ui.runs.live-log-count',
   'ui.runs.live-log-label',
+  'ui.runs.live-log-none',
   'ui.runs.live-log-stopped',
   'ui.runs.live-log-title',
   'ui.runs.live-log-waiting',
@@ -2662,6 +2663,7 @@ export interface MessagePlaceholders {
   'ui.runs.last-output-title': 'step';
   'ui.runs.live-log-count': 'count';
   'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-none': never;
   'ui.runs.live-log-stopped': never;
   'ui.runs.live-log-title': 'step';
   'ui.runs.live-log-waiting': never;
