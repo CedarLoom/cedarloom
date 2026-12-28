@@ -146,7 +146,7 @@ function provider(engine: string): SandboxProvider {
       if (!file) return { refused: `${engine} is in no absolute folder of PATH: install it` };
       const shut = writable.find((folder) => within(file, folder) || within(folder, file));
       if (shut !== undefined) return { refused: `${engine}'s ${file} lies in ${shut}, which a worker can write` };
-      for (const tool of ['devcontainer', 'tar']) if (!executable(tool)) return { refused: `${tool} is in no absolute folder of PATH, and a ${engine} sandbox needs it` };
+      for (const tool of ['devcontainer', 'tar']) if (!executable(tool)) return { refused: `${tool} is in no absolute folder of PATH, and a ${engine} sandbox needs it: install it` };
       // Podman takes the runtime for this call and names the one it would use; Docker lists those its daemon knows.
       const args = !runtime ? ['info'] : engine === 'podman' ? ['--runtime', runtime, 'info', '--format', '{{.Host.OCIRuntime.Name}}'] : ['info', '--format', '{{json .Runtimes}}'];
       const ran = spawnSync(file, args, { env: engineEnv(process.env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL' });

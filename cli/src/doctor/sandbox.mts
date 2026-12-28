@@ -21,7 +21,7 @@ function sandboxChecks(r: Resolved): Check[] {
   const box = sandbox(name), checked = box.check(writableFolders([], r.watch), r.sandboxRuntime);
   const refused = r.agents.filter((a) => !runsAgent(box, HOSTS[a as Agent]));
   return [
-    line('sandbox:program', !('refused' in checked), `sandbox: ${'refused' in checked ? checked.refused : `${name} can start workers`}`),
+    line('sandbox:program', !('refused' in checked), `sandbox: ${'refused' in checked ? checked.refused : `${name} passes the start check`}`),
     ...(refused.length ? [{ id: 'sandbox:agents', status: 'warn', text: `sandbox: ${name} cannot run ${refused.join(', ')}, which agents lists: remove it there or set another sandbox` } as const] : []),
     ...secretFiles(r.workers, 'workers').flatMap(([key, path]) => {
       try { closeSync(openSecret(path)); return []; } catch (e) { return [line(`sandbox:secret:${key}`, false, `sandbox: ${key}: ${(e as Error).message}`)]; }
