@@ -232,7 +232,10 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const reset = new Date(stopped.limit.resetsAt);
   assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
 
-  const next = JSON.parse(provider('continue', first.job, '--sandbox', 'none', '--agent', 'codex', '--permission-mode', 'auto').stdout);
+  const note = join(root, 'note.md');
+  writeFileSync(note, '> keep the parser\n');
+  const next = JSON.parse(provider('continue', first.job, '--sandbox', 'none', '--agent', 'codex', '--permission-mode', 'auto', '--note-file', note).stdout);
+  assert.equal(readFileSync(join(next.worktree, '.cedarloom', 'brief.md'), 'utf8'), "build\n\nThe previous run stopped before its end; continue from the worktree's state.\n\n> keep the parser\n");
   assert.notEqual(next.job, first.job);
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);

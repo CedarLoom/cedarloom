@@ -20,7 +20,7 @@ export default command({
                                    pushes the worktree's head to the job's branch, --discard first resets the worktree to the
                                    head origin holds; --stage build continues the worker, review starts a review follow-up on the
                                    head, merge starts no follow-up and leaves the pull request to the merge checks; --summary
-                                   records what you did` },
+                                   records what you did and gives it to the next worker in its brief` },
   parse([task, ...args]): Handback {
     const usage = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]';
     const flags = scan(args, { push: {}, discard: {}, json: {}, summary: { value: 'any' }, stage: { value: 'plain' } }, usage);
@@ -30,5 +30,5 @@ export default command({
     return { name: 'handback', task: issueArg(task, 'a task'), push: flags.has('push'), discard: flags.has('discard'), json: flags.has('json'), ...(summary === undefined ? {} : { summary }), ...(stage === undefined ? {} : { stage }) };
   },
   run: handback,
-  action: (c) => ({ command: c.name, target: c.task }),
+  action: (c) => ({ command: c.name, target: c.task, ...(c.summary === undefined ? {} : { note: c.summary }) }),
 });

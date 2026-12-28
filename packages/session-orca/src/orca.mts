@@ -1,6 +1,6 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
 // Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--read <folder>]... | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--brief-file <path>]
+// | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--brief-file <path>] [--note-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -384,16 +384,16 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
 }
 
 // A new run of an ended job, after its run stopped at its usage limit or its usage cap or a take stopped it, on the agent, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
-// Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
+// Its brief is the --brief-file's text, else the old job's copy with CONTINUE added, then the --note-file's (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
 // A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and leaves the old job as it was but for that closed agent.
 function continueJob(id: string, argv: string[]) {
   const old = readJob(id);
   const { status: now } = jobStatus(old);
   if (now === 'running' || now === 'needs-you') throw new Error(`the worker is ${now}; stop it first`);
   if (!existsSync(old.worktree)) throw new Error(`the worktree ${old.worktree} is gone`);
-  const { values } = parseArgs({ args: argv, options: strings(WORKER_OPTIONS), strict: true });
+  const { values } = parseArgs({ args: argv, options: strings([...WORKER_OPTIONS, 'note-file']), strict: true });
   const worker = workerFrom(values);
-  const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
+  const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'), values['note-file']);
   agent(worker.agent).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
@@ -517,7 +517,7 @@ function refuseUnlaunched(name: Agent) {
 function capabilities(argv: string[]): Capabilities {
   const name = capabilitiesAgent(argv);
   refuseUnlaunched(name);
-  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: Boolean(agent(name).limitInText), link: true, account: false, worktree: true, read: true };
+  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: Boolean(agent(name).limitInText), link: true, account: false, worktree: true, read: true, note: true };
 }
 
 const [command, ...rest] = process.argv.slice(2);

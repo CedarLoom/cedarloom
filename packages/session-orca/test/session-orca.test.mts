@@ -339,6 +339,13 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(last.code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 
+  // The user's note follows the old brief and its continue line.
+  provider('stop', last.out.job);
+  writeFileSync(join(root, 'note.md'), '> keep the parser\n');
+  const told = provider('continue', last.out.job, '--agent', 'claude', '--note-file', join(root, 'note.md'));
+  assert.equal(told.code, 0);
+  assert.equal(prompts().at(-1), "--prompt=the follow-up\n\nThe previous run stopped before its end; continue from the worktree's state.\n\n> keep the parser\n");
+
   // The transcript of a run before it does not hide the terminal's output; its own comes first.
   provider.env['CLAUDE_CONFIG_DIR'] = join(root, 'claude');
   const transcripts = join(root, 'claude', 'projects', worktree.replace(/[^a-zA-Z0-9]/g, '-')), transcript = join(transcripts, 's.jsonl');
@@ -346,7 +353,7 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   writeFileSync(transcript, `${JSON.stringify({ type: 'user', cwd: worktree })}\n`);
   const at = (path: string, time: string) => utimesSync(path, new Date(time), new Date(time));
   orca({ terminals: orca().terminals.map((t) => ({ ...t, lastOutputAt: Date.parse('2099-12-11T14:00:00.000Z') })) });
-  const output = () => provider('status', last.out.job).out.lastOutput;
+  const output = () => provider('status', told.out.job).out.lastOutput;
   at(transcript, '2026-12-11T13:00:00.000Z');
   assert.equal(output(), '2099-12-11T14:00:00.000Z');
   at(transcript, '2099-12-11T13:00:00.000Z');
@@ -358,7 +365,7 @@ test('orca provider: capabilities reports limit true for every supported agent',
   for (const a of ['claude', 'codex', 'antigravity']) {
     const out = JSON.parse(cap('--agent', a).stdout) as object;
     fits('capabilities', out);
-    assert.deepEqual(out, { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true });
+    assert.deepEqual(out, { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: true, link: true, account: false, worktree: true, read: true, note: true });
   }
   assert.equal(cap('--agent', 'opencode').status, 2);
 });

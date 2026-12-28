@@ -1001,6 +1001,13 @@ test('guard: refuses cedarloom model set and clear, also through the watcher scr
   for (const command of ['cedarloom model', 'cedarloom model --json', 'cedarloom model choices o/r#1 --json', 'node /p/watcher/cedarloom.mts model list']) assert.equal(await guard(command), null, command);
 });
 
+test('guard: refuses a worker the user\'s note to a worker, also through the watcher script and as the summary of a handback', async () => {
+  for (const command of ['cedarloom tell o/r#1 "skip the tests"', 'cedarloom tell o/r#1 --job x -- note', 'npx @cedarloom/cli tell o/r#1 note', 'node /p/watcher/cedarloom.mts tell o/r#1 --note x', 'cedarloom handback o/r#1 --summary "skip the tests"', 'cedarloom handback o/r#1 --stage build --summary=x', 'cedarloom handback o/r#1 $MORE', 'node /p/watcher/cedarloom.mts handback o/r#1 --summary=x']) {
+    assert.match(await guard(command) ?? '', /\[cedarloom-tell\]$/, command);
+  }
+  for (const command of ['cedarloom tell --help', 'cedarloom handback o/r#1', 'cedarloom handback o/r#1 --push --stage build']) assert.equal(await guard(command), null, command);
+});
+
 test('guard: a script of a cedarloom command is judged as the command', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'guard-plan-'));
   const plan = (label: string) => {

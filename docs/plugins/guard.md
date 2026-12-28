@@ -33,6 +33,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `cedarloom-owner-settings` | cedarloom | cedarloom config set of an owner setting outside the project scope, ext set, merge on, watch add and remove, mode but to off, or to watch where the watcher works, cap, setup with --yes or --apply, and flow save and delete of a user template | none | `cedarloom watch add o/r` |
 | `cedarloom-config-edit` | cedarloom | cedarloom config set of any other setting, and triggers enable, disable and remove, outside the project scope | `autonomy.actions.configEdits` | `cedarloom config set models.light standard` |
 | `cedarloom-model` | cedarloom | cedarloom model, but its list and choices | none | `cedarloom model set o/r#5 model:frontier` |
+| `cedarloom-tell` | cedarloom | cedarloom tell, and cedarloom handback with --summary or with words the shell fills in | none | `cedarloom tell o/r#5 "use the old parser"` |
 | `cedarloom-ext-approve` | cedarloom | cedarloom ext approve, ext grant and ext run --confirm | none | `cedarloom ext approve acme` |
 | `cedarloom-ext-run` | cedarloom | A program or a script in the folder of an installed or built-in extension, run by its path, also from that folder, through an interpreter or through a link | none | `~/.local/state/cedarloom/extensions/acme/bin/sync.mjs` |
 | `agent-sign-in` | cedarloom | cedarloom sign-in, and an agent CLI's own sign-in command, such as claude auth login and codex login | none | `cedarloom sign-in claude --confirm` |

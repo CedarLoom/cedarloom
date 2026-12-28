@@ -6,6 +6,7 @@ export const cedarloom = {
   'cedarloom-owner-settings': { kind: 'check' },
   'cedarloom-config-edit': { kind: 'check', action: 'configEdits' },
   'cedarloom-model': { kind: 'check' },
+  'cedarloom-tell': { kind: 'check' },
   'cedarloom-ext-approve': { kind: 'pattern' },
   'cedarloom-ext-run': { kind: 'check' },
   'agent-sign-in': { kind: 'pattern' },

@@ -7,6 +7,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
 import { ACTIONS, append } from './common.mts';
 import { choicesFile, readChoices } from './choices.mts';
@@ -14,10 +15,10 @@ import { read, rows, since, tasksFile } from './tasks.mts';
 import { scope } from '@cedarloom/config/scope';
 
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
-// key, or a value holding a URL with a path) or unset.
+// key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, handback --summary).
 type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
-type Recorded = { at: string; actor: 'cli' | 'app'; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; config: Config | null };
-type Entry = { at: string; kind: 'action' | 'task' | 'choice'; actor: 'cli' | 'app' | 'watcher'; repo: string | null; command: string; target: string; outcome: string | null; reason: string | null; config: Config | null };
+type Recorded = { at: string; actor: 'cli' | 'app'; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; note?: string; config: Config | null };
+type Entry = { at: string; kind: 'action' | 'task' | 'choice'; actor: 'cli' | 'app' | 'watcher'; repo: string | null; command: string; target: string; outcome: string | null; reason: string | null; note?: string; config: Config | null };
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const safe = (v: unknown) => { const t = text(v); return t === null ? null : redact(t); };
@@ -25,10 +26,10 @@ const safe = (v: unknown) => { const t = text(v); return t === null ? null : red
 // The line of a recorded action, from the command's JSON: only its own fields, so no other text reaches the file.
 function recorded(json: string, at = new Date().toISOString()): Recorded {
   const r = JSON.parse(json) as Record<string, unknown>;
-  const c = r['config'] as Record<string, unknown> | null | undefined;
+  const c = r['config'] as Record<string, unknown> | null | undefined, note = safe(r['note']);
   if (!['cli', 'app'].includes(String(r['actor'])) || !['ok', 'refused'].includes(String(r['outcome'])) || !text(r['command']) || !text(r['target'])) throw new Error('not an action: actor, command, target and outcome are required');
   return {
-    at, actor: r['actor'] as Recorded['actor'], command: text(r['command'])!, target: safe(r['target'])!, repo: text(r['repo']), outcome: r['outcome'] as Recorded['outcome'], reason: safe(r['reason']),
+    at, actor: r['actor'] as Recorded['actor'], command: text(r['command'])!, target: safe(r['target'])!, repo: text(r['repo']), outcome: r['outcome'] as Recorded['outcome'], reason: safe(r['reason']), ...(note === null ? {} : { note }),
     config: c ? { scope: String(c['scope']), key: String(c['key']), before: c['before'] ?? null, after: c['after'] ?? null, redacted: c['redacted'] === true } : null,
   };
 }
@@ -37,7 +38,7 @@ function recorded(json: string, at = new Date().toISOString()): Recorded {
 function history(from: string, repo?: string): Entry[] {
   const keep = scope(repo === undefined ? [] : [repo], []);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
-    .map((a): Entry => ({ at: a.at, kind: 'action', actor: a.actor === 'app' ? 'app' : 'cli', repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
+    .map((a): Entry => ({ at: a.at, kind: 'action', actor: a.actor === 'app' ? 'app' : 'cli', repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, ...(typeof a.note === 'string' ? { note: a.note } : {}), config: a.config ?? null }));
   const tasks = read(tasksFile()).map((e): Entry => ({
     at: e.at, kind: 'task', actor: 'watcher', repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
     outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
@@ -56,7 +57,7 @@ function main(args: string[]) {
   const list = history(values.since === undefined ? '' : since(values.since), values.repo);
   if (values.json) return console.log(JSON.stringify(list, null, 2));
   if (!list.length) return console.log('no history');
-  for (const e of list) console.log(`${e.at.slice(0, 16).replace('T', ' ')}  ${e.actor.padEnd(7)}  ${e.command}  ${e.target}${e.outcome ? `  ${e.outcome}` : ''}`);
+  for (const e of list) console.log(`${e.at.slice(0, 16).replace('T', ' ')}  ${e.actor.padEnd(7)}  ${e.command}  ${e.target}${e.outcome ? `  ${e.outcome}` : ''}${e.note === undefined ? '' : `  ${escaped(e.note.replace(/\s+/g, ' '))}`}`);
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

@@ -34,6 +34,7 @@ import { CAPPED } from './merge/comments.mts';
 import { flowPart } from './records/cause.mts';
 import { inventoryOf } from './records/inventory.mts';
 import { hasLabel } from './records/pull-request.mts';
+import { markNoted, noteSection, notesOf } from './records/notes.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '@cedarloom/flow/journal';
 import { standingIn } from './starts/stand-in.mts';
@@ -472,7 +473,9 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   const owner = capOf(readCaps(), job, poll.jobs);
   // The time before the provider's start, so the brief's stop time is never later than the one counted from the recorded start.
   const limits = limitsBlock({ ...job, ...(stall === undefined ? {} : { stall }) }, Date.now(), applied(owner, caps, on), owner);
-  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
+  // What a person left the task's next worker as they handed it back, unless the worker they handed it to took it (continueLimited).
+  const taskKeys = keysOf(job, poll.jobs), notes = notesOf(poll, poll.jobs.filter((j) => !j.starting && keysOf(j, poll.jobs).some((k) => taskKeys.includes(k))));
+  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${notes.length ? `${noteSection(notes)}\n\n` : ''}${into ? `${continuesCapped(job.branch, into, merge)}\n\n` : ''}${limits}`);
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
@@ -538,6 +541,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
       if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
     const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, launched: new Date(begun).toISOString(), started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    markNoted(notes);
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
