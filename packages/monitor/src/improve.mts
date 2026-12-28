@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_AGENT, HOSTS, isAgent } from '@cedarloom/hosts/registry';
+import { DEFAULT_AGENT, isAgent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
 import { skillScript } from '@cedarloom/shared/skills';
@@ -66,12 +66,19 @@ const ALL_TRANSCRIPTS = 80_000;
 // The most characters of a project's instruction files in one group call, about twice the plugin's own, and the characters one token stands for.
 const PROJECT_FILES = 200_000;
 const ESTIMATE = 4;
+// The most characters of a cause's quote, and of the ignored rule where a one-line reason names it.
+const QUOTE = 200;
+// The steps of the kaizen skill's ladder above a written rule, strongest first (its SKILL.md, Mishaps): what an ignored rule's cause proposes.
+const STEPS = { design: 'a design in which the mistake cannot happen', type: 'a type that rejects it', guard: 'a lint rule, guard or check script whose message names the fix', test: 'a test' };
+// The fields of a failure a cause may quote from, besides its transcript.
+const EVIDENCE = ['reason', 'outcome', 'title', 'review', 'reply', 'note', 'reasons'];
 
 // The instruction files a cause may name: whether a value is one, what they are called, each with its text, the path a public issue gives one, and what was left out, if any.
 type Surfaces = { has: (path: unknown) => path is string; named: string; files: () => { path: string; text: string }[]; publicPath: (path: string) => string; note?: string };
 type Failure = { run: string; at?: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
-type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
-type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
+type Moment = { session: string | null; quote: string };
+type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; step: keyof typeof STEPS | null; moment: Moment; change: string };
+type Ranked = Omit<Cause, 'runs'> & { runs: number; severity: number; score: number; proposal: boolean; reason: string; title: string };
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
 
 // Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
@@ -219,10 +226,12 @@ function surfacesOf(repo: string, clones: { repo: string; clone: string }[]): Su
 function groupPrompt(found: Failure[], surfaces: { path: string; text: string }[]): string {
   return [
     'You group failures of coding agent runs by cause for CedarLoom. Answer with one JSON array and nothing else:',
-    '[{"cause": "<short name>", "surface": "<one file path from surfaces below>", "runs": ["<run from failures>"], "rule": null, "change": "<one line: which text the change replaces, and with what>"}]',
+    '[{"cause": "<short name>", "surface": "<one file path from surfaces below>", "runs": ["<run from failures>"], "rule": null, "step": null, "moment": {"session": null, "quote": "<short quote>"}, "change": "<one line: which text the change replaces, and with what>"}]',
     '',
     '- One cause is one thing an instruction made an agent do wrong, not one failure. Leave out a failure whose cause no instruction text controls, such as an agent outage or an owner reply that corrects nothing. A `review` failure\'s cause is the review agent\'s, in its `surface`. A `reverted` or `fixed` failure is a merged change that a later commit reverted or fixed, with that commit title in `title`. An `owner` failure is the owner\'s own low score of a finished task, with what was wrong in `reasons` and `note`.',
-    '- Pick the one Markdown file from `<surfaces>` where the cause lives. When a line there already states the rule the runs broke, the rule was ignored: quote that line in `rule`; otherwise set `rule` to `null`.',
+    '- Pick the one Markdown file from `<surfaces>` where the cause lives. When a line there already states the rule the runs broke, the rule was ignored: quote that line in `rule`; otherwise set `rule` and `step` to `null`.',
+    `- More text does not help an ignored rule. Set \`step\` to the first of these that can catch it: ${Object.entries(STEPS).map(([step, what]) => `"${step}" (${what})`).join(', ')}. \`change\` then says in one line what to build, and adds or rewords no instruction text.`,
+    `- \`moment\` shows the cause: \`quote\` is at most ${QUOTE} characters copied exactly from the ${EVIDENCE.join(', ')} or transcript of a failure in \`runs\`, and \`session\` is the id in that failure's \`sessions\` whose part of \`transcript\` holds it, or \`null\` for a quote from another field.`,
     '- `runs` holds the `run` value of each failure in that cause. Two causes may not share the same kebab-case `cause` and `surface`.',
     '- `cause` and `change` go into a public issue: name no repository, login or local path.',
     '- When no failure has an instruction cause, answer `[]`.',
@@ -265,16 +274,22 @@ function clipTranscript(text: string, max: number): string {
   return `${text.slice(0, head)}\n[${text.length - room} characters left out]\n${text.slice(-tail)}`;
 }
 
-// Enriches job failures with bounded condensed Claude Code transcripts for the grouping child, keeping every existing failure field.
-// shortcut: only Claude Code transcripts are read ; other agents' job failures still carry their tasks.jsonl reason.
+// The condensed transcript of a session of a failed job, undefined when the failure is no job's or the transcript cannot be read.
+function sessionOf(f: Failure, id: string, env: Record<string, string | undefined>): string | undefined {
+  const on = f['agent'] ?? DEFAULT_AGENT;
+  if (f.source !== 'job' || !isAgent(on)) return undefined;
+  const raw = transcriptOf(env, id, on);
+  return raw === undefined ? undefined : condense(raw);
+}
+
+const sessionsOf = (f: Failure): string[] => (Array.isArray(f['sessions']) ? [...new Set(f['sessions'].filter((id): id is string => typeof id === 'string'))] : []);
+
+// Enriches job failures with bounded condensed transcripts for the grouping child, keeping every existing failure field.
 function withTranscripts(found: Failure[], env: Record<string, string | undefined>): Failure[] {
   const condensed = found.map((f) => {
-    const on = f['agent'] ?? DEFAULT_AGENT;
-    if (f.source !== 'job' || !isAgent(on) || !HOSTS[on].projectFolders || !Array.isArray(f['sessions'])) return null;
-    const ids = [...new Set(f['sessions'].filter((id): id is string => typeof id === 'string'))];
-    const parts = ids.flatMap((id) => {
-      const raw = transcriptOf(env, id, on);
-      return raw === undefined ? [] : [`session ${id}:\n${condense(raw)}`];
+    const parts = sessionsOf(f).flatMap((id) => {
+      const text = sessionOf(f, id, env);
+      return text === undefined ? [] : [`session ${id}:\n${text}`];
     });
     return parts.length ? parts.join('\n\n') : null;
   });
@@ -302,16 +317,33 @@ function group(
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = improverOf(role);
   if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILDREN).join(' or ')}, the agents improve.mts group runs on`);
-  const { text, tokens } = runChild(candidate, groupPrompt(withTranscripts(failures, env), surfaces.files()));
+  const sent = withTranscripts(failures, env);
+  const { text, tokens } = runChild(candidate, groupPrompt(sent, surfaces.files()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
   appendFileSync(join(stateFolder(env), 'improvements.jsonl'), `\n${JSON.stringify({ at: new Date().toISOString(), kind: 'group', window: found.window ?? null, improve: candidate, tokens })}`);
-  return causesOf(parseCauses(text), new Set(failures.map((f) => f.run)), surfaces);
+  return causesOf(parseCauses(text), sent, surfaces, env);
+}
+
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
+const textsOf = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : []);
+
+// Whether one of the failures holds the quote: in its evidence, or with a session, in that session's transcript as it was sent.
+function shown({ session, quote }: Moment, found: Failure[], env: Record<string, string | undefined>): boolean {
+  const wanted = squash(quote);
+  const holds = (text: string) => squash(text).includes(wanted);
+  return found.some((f) => {
+    if (session !== null && !sessionsOf(f).includes(session)) return false;
+    if (EVIDENCE.flatMap((key) => textsOf(f[key])).some(holds)) return true;
+    return session !== null && typeof f['transcript'] === 'string' && holds(f['transcript']) && holds(sessionOf(f, session, env) ?? '');
+  });
 }
 
 // The causes of the model, checked against the failures they group: each names one of surfaces, the runs of the
-// failures it groups and, where the plugin already states a rule against it, that rule.
-function causesOf(value: unknown, known: Set<string>, surfaces = PLUGIN_SURFACES): Cause[] {
+// failures it groups, a quote of them that shows it and, where the plugin already states a rule against it, that rule and
+// the step that enforces it.
+function causesOf(value: unknown, failures: Failure[], surfaces = PLUGIN_SURFACES, env: Record<string, string | undefined> = process.env): Cause[] {
+  const known = new Set(failures.map((f) => f.run));
   if (!Array.isArray(value)) throw new Error('the causes file must hold a JSON array');
   const titles = new Map<string, number>();
   return value.map((c: Partial<Cause>, i) => {
@@ -326,12 +358,16 @@ function causesOf(value: unknown, known: Set<string>, surfaces = PLUGIN_SURFACES
     const unknown = c.runs.filter((r) => !known.has(r));
     if (unknown.length) throw new Error(`${at}: the failures hold no run ${unknown.join(', ')}`);
     if (c.rule !== null && !isString(c.rule)) throw new Error(`${at}: rule must be null or the rule it ignored`);
-    return { cause: c.cause, surface: c.surface, runs: [...new Set(c.runs)], rule: c.rule, change: c.change };
+    if (c.rule === null ? c.step !== null : !Object.hasOwn(STEPS, c.step ?? '')) throw new Error(`${at}: step must be ${c.rule === null ? 'null without an ignored rule' : `one of ${Object.keys(STEPS).join(', ')} for an ignored rule`}`);
+    const { session, quote } = c.moment ?? {};
+    if ((session !== null && !isString(session)) || !isString(quote) || quote.length > QUOTE) throw new Error(`${at}: moment must hold a session or null, and a quote of at most ${QUOTE} characters`);
+    if (!shown({ session, quote }, failures.filter((f) => c.runs!.includes(f.run)), env)) throw new Error(`${at}: its failures hold no quote ${JSON.stringify(quote)}${session === null ? '' : ` in session ${session}`}`);
+    return { cause: c.cause, surface: c.surface, runs: [...new Set(c.runs)], rule: c.rule, step: c.step!, moment: { session, quote }, change: c.change };
   });
 }
 
 // The causes ranked by the runs they affect times their severity, each with whether it yields a proposal and why. A cause qualifies
-// when seen in MIN_RUNS runs and no existing rule against it was ignored; the top MAX_PROPOSALS that qualify become proposals.
+// when seen in MIN_RUNS runs; the top MAX_PROPOSALS that qualify become proposals, one of an ignored rule for its step, not for text.
 function rank(found: Failure[], causes: Cause[]): Ranked[] {
   const severityOf = new Map<string, number>();
   for (const f of found) severityOf.set(f.run, Math.max(severityOf.get(f.run) ?? 0, SEVERITY[f.source]));
@@ -343,12 +379,12 @@ function rank(found: Failure[], causes: Cause[]): Ranked[] {
     })
     .sort((a, b) => b.score - a.score || b.runs.length - a.runs.length || a.cause.localeCompare(b.cause))
     .map((c) => {
-      const why = c.rule !== null ? `an existing rule was ignored, so more text would not prevent it: ${c.rule}`
-        : c.runs.length < MIN_RUNS ? `seen in ${c.runs.length} run, a proposal needs ${MIN_RUNS}`
+      const why = c.runs.length < MIN_RUNS ? `seen in ${c.runs.length} run, a proposal needs ${MIN_RUNS}`
         : proposals >= MAX_PROPOSALS ? `ranked below the top ${MAX_PROPOSALS} proposals`
         : null;
       if (why === null) proposals++;
-      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}`, change: c.change, title: titleOf(c.cause, c.surface) };
+      const rule = c.rule === null ? '' : `; an ignored rule, so the change is ${STEPS[c.step!]}, not more text: ${c.rule.length > QUOTE ? `${c.rule.slice(0, QUOTE)}...` : c.rule}`;
+      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}${rule}`, rule: c.rule, step: c.step, moment: c.moment, change: c.change, title: titleOf(c.cause, c.surface) };
     });
 }
 
@@ -368,12 +404,13 @@ function issues(gh: Run): Map<string, Issue> {
 function planItems(ranked: Ranked[], hidden: string[], surfaces = PLUGIN_SURFACES): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
-  for (const r of proposals) if (!isString(r.cause) || !surfaces.has(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
+  const ladder = (r: Ranked) => (r.rule === null ? r.step === null : isString(r.rule) && Object.hasOwn(STEPS, r.step ?? ''));
+  for (const r of proposals) if (!isString(r.cause) || !surfaces.has(r.surface) || r.title !== titleOf(r.cause, r.surface) || !ladder(r)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
   const items: Item[] = [];
   const unfit: { title: string; why: string }[] = [];
   for (const r of proposals) {
-    // The model wrote cause and change; the rest is this script's text, which names a surface such as skills/ a repository may share.
-    const problem = publicProblem(`${r.cause}\n${r.change}`, hidden);
+    // The model wrote cause, change and rule; the rest is this script's text, which names a surface such as skills/ a repository may share.
+    const problem = publicProblem(`${r.cause}\n${r.change}\n${r.rule ?? ''}`, hidden);
     if (problem) { unfit.push({ title: r.title, why: `not proposed: it ${problem}` }); continue; }
     try {
       items.push(checkItem({
@@ -381,7 +418,8 @@ function planItems(ranked: Ranked[], hidden: string[], surfaces = PLUGIN_SURFACE
         why: r.cause,
         impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
         evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`${surfaces.publicPath(r.surface)}\``,
-        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`${surfaces.publicPath(r.surface)}\``].join('\n'),
+        // The moment stays out: it quotes a session, and this issue is public.
+        body: [`**Goal:** ${r.rule === null ? '' : `Add ${STEPS[r.step!]}, and no instruction text: `}${r.change}`, '', ...(r.rule === null ? [] : [`**Ignored rule:** ${r.rule}`, '']), `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`${surfaces.publicPath(r.surface)}\``].join('\n'),
       }, r.title));
     } catch (e) { unfit.push({ title: r.title, why: `not proposed: ${(e as Error).message}` }); }
   }
@@ -499,7 +537,8 @@ function main(args: string[]) {
   } else if (command === 'rank' && rest.length === 2) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
-    const ranked = rank(found.failures, causesOf(given, new Set(found.failures.map((f: Failure) => f.run))));
+    // Checked against the failures group sent: those of no known cause, with their transcripts.
+    const ranked = rank(found.failures, causesOf(given, withTranscripts((found.failures as Failure[]).filter((f) => !knownCause(f)), process.env)));
     const at = new Date().toISOString();
     keep(ranked.map((r) => ({ at, window: found.window, ...r })));
     console.log(JSON.stringify(ranked, null, 2));

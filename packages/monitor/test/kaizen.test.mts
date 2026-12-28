@@ -96,27 +96,27 @@ function improve(args: string[], cwd = tmpdir(), home = mkdtempSync(join(tmpdir(
 // rank over these failures (run and source each) and the model's causes, from files.
 function rank(failures: [run: string, source: string][], causes: object[]): { ranked: { cause: string; runs: number; severity: number; score: number; proposal: boolean; reason: string }[]; state: string } {
   const dir = mkdtempSync(join(tmpdir(), 'rank-'));
-  writeFileSync(join(dir, 'failures.json'), JSON.stringify({ window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, failures: failures.map(([run, source]) => ({ run, source, repo: 'acme/widget', pr: null })) }));
+  writeFileSync(join(dir, 'failures.json'), JSON.stringify({ window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, failures: failures.map(([run, source]) => ({ run, source, repo: 'acme/widget', pr: null, reason: 'the gate failed' })) }));
   writeFileSync(join(dir, 'causes.json'), JSON.stringify(causes));
   const r = improve(['rank', join(dir, 'failures.json'), join(dir, 'causes.json')]);
   assert.equal(r.status, 0, r.stderr);
   return { ranked: JSON.parse(r.stdout), state: r.state };
 }
-const cause = (name: string, runs: string[], rule: string | null = null) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs, rule, change: `replace the line on ${name}` });
+const cause = (name: string, runs: string[], rule: string | null = null) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs, rule, step: rule === null ? null : 'guard', moment: { session: null, quote: 'gate failed' }, change: `replace the line on ${name}` });
 
-test('improve: the improvement bar takes a cause seen in two runs, and neither one seen once nor an ignored existing rule', () => {
+test('improve: the improvement bar takes a cause seen in two runs, and an ignored existing rule among them, and not one seen once', () => {
   const { ranked, state } = rank([['acme/widget b1', 'job'], ['acme/widget b2', 'job'], ['acme/widget b3', 'score']], [
     cause('once', ['acme/widget b3']),
     cause('twice', ['acme/widget b1', 'acme/widget b2']),
     cause('ruled', ['acme/widget b1', 'acme/widget b2'], 'Run the full gate before the push.'),
   ]);
   assert.deepEqual(ranked.map((c) => [c.cause, c.proposal, c.reason]), [
-    ['ruled', false, 'an existing rule was ignored, so more text would not prevent it: Run the full gate before the push.'],
+    ['ruled', true, 'seen in 2 runs at severity 3; an ignored rule, so the change is a lint rule, guard or check script whose message names the fix, not more text: Run the full gate before the push.'],
     ['twice', true, 'seen in 2 runs at severity 3'],
     ['once', false, 'seen in 1 run, a proposal needs 2'],
   ]);
   const rows = readFileSync(join(state, 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since, r.title]), [['ruled', false, '2026-11-01T00:00:00.000Z', 'improve: ruled in skills/workflow/SKILL.md'], ['twice', true, '2026-11-01T00:00:00.000Z', 'improve: twice in skills/workflow/SKILL.md'], ['once', false, '2026-11-01T00:00:00.000Z', 'improve: once in skills/workflow/SKILL.md']]);
+  assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since, r.title]), [['ruled', true, '2026-11-01T00:00:00.000Z', 'improve: ruled in skills/workflow/SKILL.md'], ['twice', true, '2026-11-01T00:00:00.000Z', 'improve: twice in skills/workflow/SKILL.md'], ['once', false, '2026-11-01T00:00:00.000Z', 'improve: once in skills/workflow/SKILL.md']]);
 });
 
 // A gh on PATH that lists the CedarLoom plans given for gh issue list, prints a new issue's URL for gh issue create, and fails for any
@@ -138,7 +138,7 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
   const title = (name: string) => `improve: ${name.replace(' ', '-')} in skills/workflow/SKILL.md`;
   const calls = fakeGh(join(home, 'bin'), []);
-  const ranked = (name: string, proposal: boolean, change = `replace the line on ${name}`) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', change, title: title(name) });
+  const ranked = (name: string, proposal: boolean, change = `replace the line on ${name}`) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', rule: null, step: null, change, title: title(name) });
   const run = (entries: object[]) => {
     writeFileSync(join(home, 'ranked.json'), JSON.stringify(entries));
     writeFileSync(join(home, 'failures.json'), JSON.stringify({ window: {}, failures: [{ run: 'acme/billing#3', source: 'job', repo: 'acme/billing', pr: null }] }));

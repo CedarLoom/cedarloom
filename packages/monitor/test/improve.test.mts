@@ -32,7 +32,7 @@ function setup(config: object, { failures = FAILURES, cwd, extraEnv = {} }: { fa
 }
 
 test('kaizen group child run: runs the improve role on claude or codex in an empty folder and records tokens', () => {
-  const expectedCause = { cause: 'skipped gate', surface: 'skills/workflow/SKILL.md', runs: ['acme/widget#1', 'acme/widget#2'], rule: null, change: 'require running the gate before push' };
+  const expectedCause = { cause: 'skipped gate', surface: 'skills/workflow/SKILL.md', runs: ['acme/widget#1', 'acme/widget#2'], rule: null, step: null, moment: { session: null, quote: 'failed' }, change: 'require running the gate before push' };
 
   // Claude Code candidate on models.improve.
   const claude = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } });
@@ -246,4 +246,42 @@ test('improve groups known causes without a model', () => {
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout), []);
   assert.throws(() => m.rows(), /ENOENT/);
+});
+
+test('kaizen: an ignored rule seen in two runs proposes a check, its Codex transcript reaches the grouping, and an invented quote is refused', () => {
+  const job = (n: number) => ({ run: `acme/widget#${n}`, source: 'job', repo: 'acme/widget', pr: n, outcome: 'failed', agent: 'codex', sessions: [`sess-${n}`] });
+  const failures = { window: WINDOW, failures: [job(1), job(2)] };
+  const s = setup({ agents: ['claude', 'codex'], models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }, { failures });
+  const sessions = join(s.home, 'codex', 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  writeFileSync(join(sessions, 'rollout-2026-11-05-sess-1.jsonl'), JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ text: 'I push without the gate.' }] } }));
+  const prompt = join(s.home, 'prompt.txt');
+  const answer = join(s.home, 'answer.json');
+  writeFileSync(join(s.bin, 'claude'), `#!${process.execPath}
+const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(prompt)}, fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ type: 'result', result: fs.readFileSync(${JSON.stringify(answer)}, 'utf8'), usage: { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0 } }));
+`, { mode: 0o755 });
+  const env = { CODEX_HOME: join(s.home, 'codex') };
+  const run = (...args: string[]) => spawnSync(process.execPath, [IMPROVE, ...args], { env: { ...process.env, XDG_CONFIG_HOME: join(s.home, 'config'), XDG_STATE_HOME: join(s.home, 'state'), PATH: `${s.bin}:${process.env['PATH']}`, ...env }, encoding: 'utf8' });
+  const cause = { cause: 'gate skipped', surface: 'skills/workflow/SKILL.md', runs: ['acme/widget#1', 'acme/widget#2'], rule: 'Run the gate before the push.', step: 'guard', moment: { session: 'sess-1', quote: 'push without the gate' }, change: 'refuse a push without a passed gate' };
+  const group = (given: object) => { writeFileSync(answer, JSON.stringify([given])); return run('group', s.failuresFile); };
+
+  const grouped = group(cause);
+  assert.equal(grouped.status, 0, grouped.stderr);
+  assert.match(readFileSync(prompt, 'utf8'), /session sess-1:\\nassistant: I push without the gate\./);
+  for (const moment of [{ session: 'sess-1', quote: 'the gate passed' }, { session: 'sess-2', quote: 'push without the gate' }]) {
+    const refused = group({ ...cause, moment });
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /its failures hold no quote/);
+  }
+
+  const causes = join(s.home, 'causes.json');
+  writeFileSync(causes, grouped.stdout);
+  const ranked = run('rank', s.failuresFile, causes);
+  assert.equal(ranked.status, 0, ranked.stderr);
+  const [proposal] = JSON.parse(ranked.stdout);
+  assert.equal(proposal.proposal, true);
+  assert.equal(proposal.step, 'guard');
+  assert.match(proposal.reason, /not more text: Run the gate before the push\./);
 });
