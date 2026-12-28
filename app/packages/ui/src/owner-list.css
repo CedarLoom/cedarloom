@@ -100,3 +100,10 @@
     min-width: var(--cl-size-target-coarse);
   }
 }
+
+/* The links go below the owner's name, which they would push out of a phone's width. */
+@media (max-width: 48em) {
+  .owner-header {
+    flex-wrap: wrap;
+  }
+}
