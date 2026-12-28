@@ -9,7 +9,7 @@ metadata:
 
 # Shape
 
-Plans and refines one or multiple goals into settled decisions and one bulk message of open questions (`1 yes, 2 B, override D1: ...`, or `ok`), editing nothing in the repository. `shape` below is `node <skill folder>/scripts/shape.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`).
+Plans and refines one or multiple goals into settled decisions and one bulk message of open questions (`1 yes, 2 B, override D1: ...`, or `ok`), editing nothing in the repository. `shape` below is `node <skill folder>/scripts/shape.mjs` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`).
 
 ## Modes
 

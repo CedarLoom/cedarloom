@@ -1,0 +1,8 @@
+{
+  "name": "@cedarloom/bench",
+  "private": true,
+  "description": "The bench: replays tasks to compare models, plugins and versions.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {}
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@cedarloom/session-orca",
+  "private": true,
+  "description": "The session provider that runs workers in Orca.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {}
+}
