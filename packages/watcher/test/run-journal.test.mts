@@ -93,6 +93,8 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   const day = 86_400_000, now = Date.now() + 8 * day;
   // d runs and holds its take; e's take was released and its job is gone; a ended; c is unreadable.
   assert.deepEqual(expiredRuns([d], now, 7 * day, open).runs.sort(), ['a', 'e.take', 'flow-h']);
+  // An ended run whose job jobs.json still lists, as its pull request is open, keeps its review verdicts for the merge.
+  assert.deepEqual(expiredRuns([d, job('a')], now, 7 * day, open).runs.sort(), ['e.take', 'flow-h']);
   assert.deepEqual(expiredRuns([d], now, 7 * day, open).unreadable.map((u) => u.runId), ['c']);
   assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day, open).runs, []);
   // Once jobs.json no longer holds d, its open run without an end goes too; its take, still claimed, stays.
