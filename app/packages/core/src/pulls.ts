@@ -37,7 +37,6 @@ const TaskJob = AttributedTasks.element.shape.jobs.element.extend({
 
 /** `cedarloom task <ref> --json`: a task record with its cost, its score's parts and the workers on it now. */
 export const TaskView = AttributedTasks.element.extend({
-  tracker: z.string().nullable(),
   bots: z.array(BotThread),
   jobs: z.array(TaskJob),
   scoreParts: z

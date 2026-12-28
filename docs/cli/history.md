@@ -8,4 +8,4 @@ What was done and what happened, newest first: per entry its time, `kind`, `acto
 - `kind` `task` and `choice`: the watcher's [task events](../monitor.md#task-records) and [defaults](../monitor.md#choices), `actor` `watcher`.
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the entries since then; `--repo` those of one repository.
 - `--json` prints them as a JSON array.
-- It reads `actions.jsonl`, `tasks.jsonl` and `choices.jsonl` in the watcher's state folder and nothing else. The daily cleanup deletes the actions older than `watch.logDays`.
+- It reads `actions.jsonl`, `tasks.jsonl` and `choices.jsonl` in the watcher's state folder and nothing else. The daily cleanup deletes the actions and choices older than `watch.logDays`.

@@ -583,7 +583,7 @@ describe('plugins page installed lifecycle', () => {
 
 const START = '2026-12-11T09:00:00.000Z';
 const LIST = `cedarloom run list --since ${START} --json`;
-const task = { repo: 'acme/site', issue: 70, pr: 71, start: START, end: null };
+const task = { repo: 'acme/site', tracker: null, issue: 70, pr: 71, start: START, end: null };
 const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker: string | null = null) => ({
   runId,
   repo: 'acme/site',

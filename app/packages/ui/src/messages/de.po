@@ -2845,7 +2845,7 @@ msgstr "Ausgenommene Wartezeiten: Warteschlange {queue} h, Eigentümer {owner} h
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens"
-msgstr "{total} Tokens (Bau {build}, Nacharbeit {fix})"
+msgstr "{total} Tokens (Bau {build}, Review {review}, Nacharbeit {fix})"
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens-total"

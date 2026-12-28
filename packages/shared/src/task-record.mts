@@ -29,6 +29,9 @@ export type Calls = { failed: number; repeated: number };
 export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'branch moved' | 'gate floor' | 'merge queue' | 'fixed elsewhere' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 export type Ci = { start: string; end: string; result: 'red' | 'green' };
 export type Review = { start: string; end: string; findings: Findings };
+// A pull request's times from GitHub's data: its first push, when it opened, its CI rounds and reviews, the watcher's questions on it and its
+// needsHuman label's spans (packages/watcher/src/tasks.mts reviewed).
+export type PullTimes = { pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] };
 // What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
 // (docs/watcher/start-order.md#active-time).
 export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
@@ -40,7 +43,7 @@ export type RoundGate = { wouldStart: number; wouldSkip: number };
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
-// of the watcher that started it; inventory: the hash of what was active in its first session (docs/monitor.md#inventory); flow, step and risk: the flow it ran in, its step there and the run's risk class; causes: what made a follow-up or fix start, the one its tokens count against first; reviews: the verdicts its reviewers gave; tracker: the outside tracker whose issue the job built, where repo is the build repository; roundGate: a second or later follow-up's round gate shadow counts, roundGate; references: the skills' reference files its sessions read, as <skill>/<file>.md, absent where the scan could not read them); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
+// of the watcher that started it; inventory: the hash of what was active in its first session (docs/monitor.md#inventory); flow, step and risk: the flow it ran in, its step there and the run's risk class; causes: what made a follow-up or fix start, the one its tokens count against first; reviews: the verdicts its reviewers gave; tracker: the outside tracker whose issue the job built, where repo is the build repository; roundGate: a second or later follow-up's round gate shadow counts, roundGate; references: the skills' reference files its sessions read, as <skill>/<file>.md, absent where the scan could not read them); open: its open pull request with what GitHub holds of it so far, the last one counts until it closes; closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
 // reverts the merge commit of a merged task; fixed-after: a later default-branch commit that fixes or reverts, at its time, changes a line
 // the merge of a merged task wrote (fixesAfter); title: that commit's title; dequeued: the held issue left the queue before the watcher built it, at that time: closed, where closedBy
@@ -48,7 +51,8 @@ export type RoundGate = { wouldStart: number; wouldSkip: number };
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string; inventory?: string; flow?: string; step?: string; risk?: Risk; causes?: Cause[]; reviews?: Reviewed[]; roundGate?: RoundGate; tracker?: string; references?: string[] }
-  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null; bots?: BotThread[] }
+  | ({ event: 'open' } & PullTimes)
+  | ({ event: 'closed'; state: 'merged' | 'closed'; mergeCommit?: string | null; bots?: BotThread[] } & PullTimes)
   | { event: 'reverted'; merge: string; commit: string; title: string }
   | { event: 'fixed-after'; merge: string; commit: string; title: string }
   | { event: 'dequeued'; state: 'closed' | 'stopped'; closedBy: number | null }

@@ -2845,7 +2845,7 @@ msgstr "Waits excluded from score: queue {queue} h, owner {owner} h, CI {ci} h, 
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens"
-msgstr "{total} tokens (build {build}, fix {fix})"
+msgstr "{total} tokens (build {build}, review {review}, fix {fix})"
 
 #. js-lingui-explicit-id
 msgid "ui.details.score.tokens-total"

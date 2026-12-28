@@ -10,6 +10,7 @@ import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Line, linesOf, openingOrder } from './running.ts';
+import { stepText } from './run-progress.ts';
 import { silenceText } from './silence-text.ts';
 import { isStuck, longestSilence, type Silence } from './silence.ts';
 import { type ItemKind, shortRepoOf, useLinks } from './github-page.ts';
@@ -113,15 +114,19 @@ const stateOf = ({ job, ended }: Line, step: string, stuck: boolean): Shown['sta
   return /review|recheck/.test(`${job.kind} ${step}`) ? 'review' : 'working';
 };
 
-// The open run whose output the side column follows, none for an ended line.
-const liveOf = ({ ended }: Line, record: Task | undefined, journal: Journal | null): Shown['live'] =>
-  ended || record === undefined || journal === null ? null : openRunOf(record, journal.runs);
+// The open run whose output the side column follows, the job's own before its task has a record; none for an ended line.
+const liveOf = ({ job, ended }: Line, record: Task | undefined, journal: Journal | null): Shown['live'] => {
+  if (ended || journal === null) return null;
+  const own = journal.runs.find(({ runId }) => runId === job.run);
+  if (own !== undefined) return own.step === null ? null : { ...own, step: own.step };
+  return record === undefined ? null : openRunOf(record, journal.runs);
+};
 
 const shownOf = (line: Line, { overview, tasks, journal, stuckMinutes, now }: Sources): Shown => {
   const { job } = line;
   const run = journal?.runs.find(({ runId }) => runId === job.run);
   const record = recordOf(job, tasks);
-  const step = run?.step ?? workText(job.kind);
+  const step = (run === undefined ? null : stepText(run)) ?? workText(job.kind);
   const silence = line.ended ? null : longestSilence(overview, [job], now);
   const state = stateOf(line, step, isStuck(silence, stuckMinutes));
   const [number] = job.numbers;

@@ -3191,6 +3191,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -3466,6 +3467,7 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
                 "title",
@@ -3589,6 +3591,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -4023,6 +4026,7 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
                   "title",
@@ -15311,6 +15315,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -15598,6 +15603,7 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
                 "title",
@@ -15728,6 +15734,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -16181,6 +16188,7 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
                   "title",
@@ -27003,6 +27011,7 @@
             "name": "repo",
             "required": true
           },
+          { "schema": { "type": "string", "minLength": 1 }, "in": "query", "name": "tracker", "required": false },
           {
             "schema": { "type": "string", "pattern": "^[1-9][0-9]{0,9}$" },
             "in": "query",

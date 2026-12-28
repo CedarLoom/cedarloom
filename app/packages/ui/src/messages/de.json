@@ -2099,7 +2099,16 @@
     ],
     "ui.details.score.time": [["hours"], " gesamt; gewertete Phasen: ", ["phases"]],
     "ui.details.score.time-clean": [["hours"], " gesamt; innerhalb der freien Stunde"],
-    "ui.details.score.tokens": [["total"], " Tokens (Bau ", ["build"], ", Nacharbeit ", ["fix"], ")"],
+    "ui.details.score.tokens": [
+      ["total"],
+      " Tokens (Bau ",
+      ["build"],
+      ", Review ",
+      ["review"],
+      ", Nacharbeit ",
+      ["fix"],
+      ")"
+    ],
     "ui.details.score.tokens-total": [["total"], " Tokens"],
     "ui.details.score.waits": [
       "Ausgenommene Wartezeiten: Warteschlange ",

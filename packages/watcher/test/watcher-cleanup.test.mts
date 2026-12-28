@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import type { Status } from '@cedarloom/contracts/session';
 import { SKILLS } from '../../shared/test/bundled.mts';
 import { jobContainers, removeContainers, removeFolderImages } from '@cedarloom/providers/session/containers';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, cleanupDue, heldPaths, jobsAt, mergedLookup, projectGone, pruneDependencies, pruneUnlisted, retain, retire, salvageDue, staleContainers, sweepCompileCache, sweepConversations, sweepSessions, unlisted, walk } from '../src/cleanup.mts';
+import { edited } from '../src/common.mts';
 import { readLog, rotate } from '@cedarloom/shared/log';
 import { decide, salvage } from '@cedarloom/providers/session/salvage';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
@@ -1144,4 +1146,41 @@ test('log retention: a log over 10 MB rotates, and parts, session lines, tasks a
   assert.deepEqual(readFileSync(join(state, 'sessions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).session), ['b', 'c']);
   // Nothing more past the days: no file is written again.
   assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), []);
+});
+
+test('log retention: a line that another process writes while old ones go stays, in each record', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'retention-race-')));
+  const state = join(root, 'cedarloom'), dir = join(state, 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const files = { tasks: join(dir, 'tasks.jsonl'), actions: join(dir, 'actions.jsonl'), choices: join(dir, 'choices.jsonl'), sessions: join(state, 'sessions.jsonl') };
+  const old = '2026-01-01T00:00:00.000Z', recent = '2026-07-01T00:00:00.000Z';
+  // Many lines, so that most writes fall between the cleanup's read and its rename.
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `${JSON.stringify({ event: 'claimed', at: recent, repo: 'o/r', issue: i + 1, pr: null })}\n`).join('');
+  for (const file of Object.values(files)) writeFileSync(file, many(file === files.sessions || file === files.choices ? 60_000 : 10_000));
+  const src = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
+  // Each with a pause between its lines, so they spread over the cleanups.
+  const writer = (setup: string, write: string) => ['--input-type=module', '-e', `${setup}\nfor (let i = 0; i < 25; i++) { ${write}; await new Promise((r) => setTimeout(r, 20)); }`];
+  const appending = writer(`const { append } = await import(${src('../src/common.mts')});`, `for (const file of ${JSON.stringify([files.tasks, files.actions, files.choices])}) append(file, { event: 'claimed', at: '${recent}', repo: 'new/' + i, issue: 1, pr: null })`);
+  const readying = writer(`const { logReady } = await import(${src('../../config/src/ready-label.mts')});`, "logReady({ repo: 'ready/' + i, issue: null, command: '', answer: 'notify', level: 'full', risk: 'low' })");
+  const env = { ...process.env, XDG_STATE_HOME: root, XDG_CONFIG_HOME: join(root, 'config') };
+  const run = (args: string[], input = '') => new Promise<void>((done, fail) => {
+    const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['pipe', 'ignore', 'inherit'] });
+    child.on('error', fail).on('exit', (code) => (code === 0 ? done() : fail(new Error(`exit ${code}`))));
+    child.stdin.end(input);
+  });
+  const hook = fileURLToPath(new URL('../../../plugins/cedarloom/hooks/monitor.mts', import.meta.url));
+  let writing = true;
+  const writers = Promise.all([
+    run(appending),
+    run(readying),
+    ...Array.from({ length: 6 }, (_, i) => run([hook], JSON.stringify({ hook_event_name: 'SessionStart', session_id: `s${i}`, cwd: root }))),
+  ]).finally(() => { writing = false; });
+  while (writing) {
+    for (const file of Object.values(files)) edited(file, () => appendFileSync(file, `\n${JSON.stringify({ event: 'claimed', at: old, repo: 'o/old', issue: 1, pr: null })}\n`));
+    assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 task events', '1 session lines', '1 recorded actions', '1 choices']);
+    await setTimeout(5);
+  }
+  await writers;
+  const count = (file: string, has: string) => readFileSync(file, 'utf8').split(has).length - 1;
+  assert.deepEqual([count(files.tasks, '"new/'), count(files.actions, '"new/'), count(files.choices, '"new/'), count(files.choices, '"ready/'), count(files.sessions, '"session":"s')], [25, 25, 25, 25, 6]);
 });

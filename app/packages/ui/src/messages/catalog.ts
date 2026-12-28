@@ -1880,7 +1880,7 @@ export interface MessagePlaceholders {
   'ui.details.score.status': 'status';
   'ui.details.score.time': 'hours' | 'phases';
   'ui.details.score.time-clean': 'hours';
-  'ui.details.score.tokens': 'build' | 'fix' | 'total';
+  'ui.details.score.tokens': 'build' | 'fix' | 'review' | 'total';
   'ui.details.score.tokens-total': 'total';
   'ui.details.score.waits': 'ci' | 'limit' | 'owner' | 'queue';
   'ui.details.tool.back': never;
