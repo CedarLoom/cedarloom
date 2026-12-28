@@ -16,7 +16,7 @@ A wrong change's worst outcome sets its care. Before the first edit or command, 
 - Text that steers machines (prompts, agent instructions, CI workflows, policy files) takes the class of what it controls.
 - Between two classes, take the higher.
 - Unsure whether critical: classify as critical.
-- Keep a class the user or a spec gives, or raise it. Never lower it without the user's explicit agreement. An older `routine` counts as `medium`, `elevated` as `high`.
+- Keep a class the user or a spec gives, or raise it. Never lower it without the user's explicit agreement.
 - When work grows riskier during execution, write a new `Risk:` line before the next edit.
 - Classify by the harm the change itself can cause. A risk the user chooses to take with their own data or tools gets a one-line warning.
 

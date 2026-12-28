@@ -125,21 +125,11 @@ export const NO_LABEL = 'It gets no owner label.';
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
 export const TOOK = 'CedarLoom decided without asking:';
-// The same words in the comments posted before this version, which open pull requests and issues still carry; every reader of TOOK, MORE
-// or OPEN reads a body through currentWords, or it posts the comment and takes its default again.
-// Plain string searches, not a regular expression: a body of many repeated headings would take one quadratic time.
-const OLD_TOOK = 'CedarLoom took (needsHuman never): ';
-const OLD_TAIL = ' instead of asking';
-export const currentWords = (body: string) => body.split('\n').map((line) => line.split(OLD_TOOK).map((part, i) => {
-  if (i === 0) return part;
-  const at = part.indexOf(OLD_TAIL, 1);
-  return at < 0 ? `${OLD_TOOK}${part}` : `${TOOK} ${part.slice(0, at)}${part.slice(at + OLD_TAIL.length)}`;
-}).join('')).join('\n');
 export const MORE = `${TOOK} one more follow-up`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 export const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
-export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(currentWords(body))?.[1] ?? null;
+export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
 export const OPEN = `${TOOK} leaving it open at`;
 // The comment of a worker that ran out of time on a pull request, which sets the needsHuman label, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';

@@ -113,8 +113,7 @@ export function featureErrors(section: Record<string, unknown>, prefix: string, 
   const found: string[] = [];
   const features = section['features'];
   if (features !== undefined) {
-    // features.improve refuses no file and is never read: its error in errors (resolveConfig) names features.kaizen.
-    const bad = unknownKeys(features, `${prefix}features`, [...Object.keys(FEATURES), 'improve'], ignored);
+    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES), ignored);
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
@@ -323,7 +322,7 @@ function ruleMap(builtIn: Schema, description: string): Schema {
   return { ...map, patternProperties: { ...(map['patternProperties'] as object), '^custom-': OWN_RULE_FORM } };
 }
 export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
-  features: named('Hooks and features', inCode('the layer that sets a feature decides, and features.improve is named and ignored', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, named(FEATURE_TITLES[name as keyof Features], {
+  features: named('Hooks and features', inCode('the layer that sets a feature decides', fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, named(FEATURE_TITLES[name as keyof Features], {
     ...bool(`The ${name} feature.`, f.default),
     'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local', ...(f.model ? [] : ['project'])])],
     ...(f.model || 'userOnly' in f ? {} : { 'x-on-only': true }),

@@ -764,9 +764,6 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...never })).action, 'follow-up');
   const more = conflict('d', 'CedarLoom decided without asking: one more follow-up (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...never })).action, 'wait');
-  // One in the words posted before this version marks it taken too.
-  const old = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
-  assert.equal(decide(conflicting, ctx({ texts: [...three, old], ...at('e'), ...never })).action, 'wait');
   // Taken with any count of workers: one more comment saying a worker is on it makes its reason name 4, not a second one more.
   const more4 = conflict('d', 'CedarLoom decided without asking: one more follow-up (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more4], ...at('f'), ...never })).action, 'wait');
@@ -938,7 +935,7 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   assert.deepEqual(followUp.texts, [ask]);
 });
 
-test('watch: at elevated a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
+test('watch: at medium a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
   const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'medium')}${AGENT}`, '2026-12-01T10:00:00Z');
   const now = (time: string) => Date.parse(`2026-12-01T${time}Z`);
   assert.equal(decide(pr(), ctx({ texts: [taken], level: 'medium', now: now('11:59:00') })).action, 'wait');

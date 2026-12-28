@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { shown } from '@cedarloom/shared/prose';
-import { RISKS, type Risk, storedRisk } from '@cedarloom/shared/ranks';
+import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { cedarLoomJson, detectCedarLoom } from './detect.mts';
 import type { DetectOptions } from './detect.mts';
 import { BadInput, readRegularFile, readyCheck } from './ready-check.mts';
@@ -127,9 +127,8 @@ export function riskPrefix(options: DetectOptions = {}): { readonly prefix: stri
   return { prefix: DEFAULT_PREFIX, active: true };
 }
 
-// Labels set before the four levels still count, at the level that replaced their class, until a new one replaces them.
 const levelOf = (name: string, prefix: string): number =>
-  RISKS.findIndex((level) => same(name.slice(0, prefix.length), prefix) && storedRisk(name.slice(prefix.length).toLowerCase()) === level);
+  RISKS.findIndex((level) => same(name.slice(0, prefix.length), prefix) && name.slice(prefix.length).toLowerCase() === level);
 const isRiskLabel = (name: string, prefix: string): boolean => levelOf(name, prefix) >= 0;
 // Whether a label name a CLI gets sets a risk label, also inside a list or quotes the CLI would take apart. A `;` parts
 // Azure tags, but CedarLoom also allows one in a prefix.

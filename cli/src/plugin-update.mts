@@ -1,12 +1,11 @@
 // How cedarloom update moves the plugin and the skills plugin of each host to a release.
 import { type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { NPM_LIMITS } from './npm.mts';
 import { claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeInstall, claudeUserMarketplaceRef, copilotHome, installOf, MARKETPLACE, missingFile, PLUGIN, PLUGIN_AGENTS, type PluginAgent, scriptIn, SKILLS_PLUGIN, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
-import { codexTables } from './skills-bundle.mts';
 import { complain } from './update-log.mts';
 
 // The release and its marketplace tag; step.next, the command that gets the user further should the update stop; run, a command of the
@@ -18,14 +17,6 @@ function runAll(u: Updating, agent: PluginAgent, commands: Args[], at: SpawnSync
   for (const { args, optional } of commands) {
     const out = u.run(args, { stdio: 'inherit', ...NPM_LIMITS, ...at });
     if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[agent].program} ${args.join(' ')} failed`);
-  }
-}
-// The marketplace earlier releases installed the skills plugin from. An update takes it out where it still is, with the plugin from it,
-// once the skills of this release are in: both would offer the same commands. A failure leaves the old copy, which a warning names.
-const OLD_SKILLS = 'cedarloom-skills';
-function dropOldSkills(u: Updating, agent: PluginAgent, commands: string[][], at: SpawnSyncOptions = {}) {
-  for (const args of commands) {
-    if (u.run(args, { stdio: 'inherit', ...NPM_LIMITS, ...at }).status !== 0) complain(`warning: ${PLUGIN_AGENTS[agent].program} ${args.join(' ')} failed: the earlier skills plugin stays beside the new one until you run it`);
   }
 }
 // Returns the settings file that kept Claude Code at another version, if one did.
@@ -81,7 +72,6 @@ function updateClaude(u: Updating): string | undefined {
     // A marketplace kept at another version may hold a release without the skills.
     if (!drifted) {
       claude(['plugin', claudeInstall(SKILLS_PLUGIN) ? 'update' : 'install', `${SKILLS_PLUGIN}@${MARKETPLACE}`, '--scope', 'user']);
-      if (claudeHasKnownMarketplace(OLD_SKILLS)) dropOldSkills(u, 'claude', [['plugin', 'marketplace', 'remove', OLD_SKILLS]], claudeOpts);
     }
   } finally {
     rmSync(claudeCwd, { recursive: true, force: true });
@@ -97,11 +87,6 @@ function updateCodex(u: Updating) {
   // Before the skills steps, whose failure ends the update.
   hooksToTrust();
   runAll(u, 'codex', [{ args: ['plugin', 'add', `${SKILLS_PLUGIN}@${MARKETPLACE}`] }]);
-  const id = `${SKILLS_PLUGIN}@${OLD_SKILLS}`, tables = codexTables();
-  dropOldSkills(u, 'codex', [
-    ...(tables.has(`plugins."${id}"`) ? [['plugin', 'remove', id]] : []),
-    ...(tables.has(`marketplaces.${OLD_SKILLS}`) ? [['plugin', 'marketplace', 'remove', OLD_SKILLS]] : []),
-  ]);
   return undefined;
 }
 // Codex trusts a plugin's hooks for the folder's files as they were; a call it refuses because they changed names no reason to the agent.
@@ -131,7 +116,6 @@ function updateCopilot(u: Updating) {
       { args: ['plugin', 'install', `${PLUGIN}@${MARKETPLACE}`] },
       { args: ['plugin', 'install', `${SKILLS_PLUGIN}@${MARKETPLACE}`] },
     ], at);
-    if (existsSync(join(copilotHome(), 'installed-plugins', OLD_SKILLS))) dropOldSkills(u, 'copilot', [['plugin', 'marketplace', 'remove', OLD_SKILLS, '--force']], at);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
   return undefined;
 }

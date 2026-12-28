@@ -12,26 +12,25 @@ import { emptyPool, planServer } from '../src/model-servers.mts';
 import type { Pr } from '../src/records/pull-request.mts';
 import { reviewAfterOf } from '../src/starts/brief.mts';
 
-// What each of the three classes gave before there were four, and the classes that must give at least that now: low and medium what
-// routine gave, high what elevated gave. Every value is written out, so no change of a list or a comparison loosens a class unseen.
+// What each class gives, every value written out, so no change of a list or a comparison loosens a class unseen.
 const GATE = { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false };
-const BEFORE = [
+const GIVES = [
   {
-    was: 'routine', now: ['low', 'medium'], gate: GATE, build: 'standard medium-high', skips: true, server: true, reviewAfter: false, merge: 'low', batch: true, userFixRounds: true,
+    classes: ['low', 'medium'], gate: GATE, build: 'standard medium-high', skips: true, server: true, reviewAfter: false, merge: 'low', batch: true, userFixRounds: true,
   },
   {
-    was: 'elevated', now: ['high'], gate: GATE, build: 'standard medium-high', skips: false, server: false, reviewAfter: true, merge: 'medium', batch: true, userFixRounds: true,
+    classes: ['high'], gate: GATE, build: 'standard medium-high', skips: false, server: false, reviewAfter: true, merge: 'medium', batch: true, userFixRounds: true,
   },
   {
-    was: 'critical', now: ['critical'], gate: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true }, build: 'frontier medium-high', skips: false, server: false, reviewAfter: true, merge: 'high', batch: false, userFixRounds: false,
+    classes: ['critical'], gate: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true }, build: 'frontier medium-high', skips: false, server: false, reviewAfter: true, merge: 'high', batch: false, userFixRounds: false,
   },
 ] as const;
 const LINES = `## ${MERGE_RISK}\n\n- Alignment: low - a\n- Impact: low - b\n- Verification: low - c\n- Door: two-way - d\n- Error detection: low - e\n`;
 
-test('risk levels: each class keeps the gates, models and batch rules of the class it replaces', () => {
+test('risk levels: each class keeps its gates, models and batch rules', () => {
   const home = mkdtempSync(join(tmpdir(), 'risk-levels-'));
   const { models, flow } = resolveConfig({ project: home, repo: 'o/r', env: { HOME: home, XDG_CONFIG_HOME: home } });
-  for (const { was, now, ...row } of BEFORE) for (const risk of now) {
+  for (const { classes, ...row } of GIVES) for (const risk of classes) {
     const build = models.levels.build[risk];
     const pools = { lab: emptyPool('lab-ext/vllm') };
     assert.deepEqual({
@@ -43,12 +42,12 @@ test('risk levels: each class keeps the gates, models and batch rules of the cla
       merge: grade({ body: LINES, issues: [{ ref: 'o/r#1', risk }], critical: false, revert: null }).grade,
       batch: Object.hasOwn(flow.batch.flow, risk),
       userFixRounds: looser(risk, 'fixRounds', 3, 2) !== null,
-    }, row, `${risk}, ${was} before`);
+    }, row, risk);
   }
 });
 
 test('risk levels: every built-in sensitive path still raises a run to critical', () => {
-  // The list as it was with three classes, a file under each folder of it (sensitiveFiles gives the files that raise a run, step-ends.mts escalate).
+  // A file under each folder of the list (sensitiveFiles gives the files that raise a run, step-ends.mts escalate).
   const files = [
     '.github/workflows/a.yml', '.github/actions/a/action.yml', '.github/agents/a.md', '.gitlab-ci.yml', '.gitlab/a.yml', '.gitea/workflows/a.yml', '.gitea/actions/a.yml', '.forgejo/workflows/a.yml', '.forgejo/actions/a.yml', 'azure-pipelines.yml', 'azure-pipelines.yaml', '.azuredevops/a.yml',
     'orca.yaml', '.github/hooks/a', '.github/copilot/a', '.github/mcp.json', '.github/lsp.json', '.github/extensions/a', '.github/skills/a', 'a/.claude/a', 'a/.copilot/a', 'a/.opencode/a', 'a/opencode.json', 'a/opencode.jsonc', 'a/.gemini/a', 'a/.agents/a', 'a/.mcp.json', 'a/.codex/a', 'a/.cursor/a', 'a/.vscode/a', 'a/.husky/a', 'a/.githooks/a', 'a/.pre-commit-config.yaml', 'a/.devcontainer/a', 'a/.devcontainer.json',

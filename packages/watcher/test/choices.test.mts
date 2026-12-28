@@ -41,13 +41,11 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   defaulted({ repo: 'o/a', n: 12, kind: 'safety stop', ask: 'full', reason: 'a follow-up left the head at abc' }, () => 'https://github.com/o/a/pull/12#issuecomment-3\n');
   defaulted({ repo: 'o/a', n: 13, kind: 'outside threads', ask: 'full', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }, () => '');
   defaulted({ repo: 'o/a', n: 14, kind: 'worker', ask: 'high', reason: 'a question of its worker', choice: 'Port 8080.' }, () => 'https://github.com/o/a/pull/14#issuecomment-4\n');
-  // A line written before autonomy reads by the new names, also from when always was named every.
-  appendFileSync(file, '\n{"at":"2026-12-14T08:00:00.000Z","task":"o/a#7","reason":"y","ask":"elevated","asks":"every","choice":"one more build worker","url":null,"risk":"medium"}');
   // A line with a level this version does not name is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T09:00:00.000Z","task":"o/a#8","reason":"x","ask":"bypass","asks":"auto","choice":"merge","url":null,"risk":"critical"}');
   // A stop for the owner and a default an allow answer took are skipped, as the owner was told of neither here.
   appendFileSync(file, '\n{"at":"2026-12-14T09:30:00.000Z","task":"o/a#22","reason":"x","pull":22,"row":{"action":"merge","risk":"medium","answer":"ask"}}');
-  appendFileSync(file, '\n{"at":"2026-12-14T09:40:00.000Z","task":"o/a#23","reason":"x","ask":"never","asks":"critical","choice":"merge","url":null,"risk":"critical","pull":23,"row":{"action":"merge","risk":"critical","answer":"allow"}}');
+  appendFileSync(file, '\n{"at":"2026-12-14T09:40:00.000Z","task":"o/a#23","reason":"x","ask":"full","asks":"high","choice":"merge","url":null,"risk":"critical","pull":23,"row":{"action":"merge","risk":"critical","answer":"allow"}}');
   // A line a crash cut off is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T10:00:00.000Z","task":"o/a#9"');
   defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'full', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');
@@ -63,7 +61,6 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
     { task: 'o/a#12', reason: 'a follow-up left the head at abc', ask: 'full', asks: 'high', choice: 'one more follow-up', url: 'https://github.com/o/a/pull/12#issuecomment-3', risk: 'high' },
     { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'full', asks: 'high', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
     { task: 'o/a#14', reason: 'a question of its worker', ask: 'high', asks: 'medium', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'high' },
-    { task: 'o/a#7', reason: 'y', ask: 'medium', asks: 'none', choice: 'one more build worker', url: null, risk: 'medium' },
     { task: 'o/a#15', reason: 'a question of its worker', ask: 'full', asks: 'high', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
     { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'full', asks: 'high', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
     { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'full', asks: 'high', choice: 'merge', url: null, risk: 'critical' },

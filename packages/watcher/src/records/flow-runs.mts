@@ -1,7 +1,6 @@
 // The flow runs of this poll, read once, and those of one pull request.
 import { closeSync, openSync, readSync } from 'node:fs';
 import { journalPath, listRuns, reduceRun, type RunState, validateJournalEvent } from '@cedarloom/flow/journal';
-import { storedRisks } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Poll } from '../common.mts';
 import { isFlowRun } from '../runs/facts.mts';
@@ -20,7 +19,7 @@ export const runsOf = (poll: Poll): RunState[] => listedOf(poll).runs;
 const lostRun = (runId: string): RunState[] => {
   try {
     const fd = openSync(journalPath(runId), 'r'), head = Buffer.alloc(1 << 20);
-    try { return [{ ...reduceRun(runId, [validateJournalEvent(storedRisks(JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? '')))]), status: 'ended' as const, risk: 'critical' as const, template: null }]; } finally { closeSync(fd); }
+    try { return [{ ...reduceRun(runId, [validateJournalEvent({ ...JSON.parse(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0] ?? ''), risk: 'critical' })]), status: 'ended' as const, template: null }]; } finally { closeSync(fd); }
   } catch { return []; }
 };
 const lostOf = (poll: Poll): RunState[] => listedOf(poll).unreadable.filter((u) => isFlowRun(u.runId)).flatMap((u) => lostRun(u.runId));

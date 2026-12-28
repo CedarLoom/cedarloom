@@ -13,21 +13,6 @@ export const RISK_MEANS: Readonly<Record<Risk, { means: string; example: string 
 };
 // Whether risk is below high: work that may skip a review, take a model server and carry no review follow-up.
 export const belowHigh = (risk: Risk) => RISKS.indexOf(risk) < RISKS.indexOf('high');
-// The names two classes had while there were three, each with the class it reads as in a stored record. A config or a label may not use them.
-export const OLD_RISKS: Readonly<Record<string, Risk>> = { routine: 'medium', elevated: 'high' };
-// A risk class as a stored record names it. storedRisks reads the class fields of a record (a run journal's event, a line of tasks.jsonl, choices.jsonl or bench.jsonl, a
-// job's role) so.
-export const storedRisk = <T,>(value: T): T | Risk => (Object.hasOwn(OLD_RISKS, String(value)) ? OLD_RISKS[String(value)]! : value);
-export function storedRisks<T>(record: T): T {
-  const fields = record as Record<string, unknown> | null | undefined;
-  for (const key of ['risk', 'fromRisk', 'toRisk']) if (typeof fields?.[key] === 'string') fields[key] = storedRisk(fields[key]);
-  return record;
-}
-// A stored table with one value per class: one from before there were four gives low and medium the value of routine and high that of elevated.
-export function storedByRisk(table: unknown): unknown {
-  const t = table as Record<string, unknown> | null | undefined;
-  return typeof t === 'object' && t !== null && Object.keys(OLD_RISKS).every((name) => Object.hasOwn(t, name)) ? { low: t['routine'], medium: t['routine'], high: t['elevated'], critical: t['critical'] } : table;
-}
 // When a fix round is reviewed again, the loosest first.
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 // The answers of an action, the loosest first: allow does it and logs it, notify also lists it in the choices made for the owner, ask

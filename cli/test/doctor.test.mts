@@ -212,11 +212,10 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
-test('cli: doctor names a default branch without a required check while merge is on, each kind of security alert that is off or not readable, and the issues with a risk label of an old class name', () => {
+test('cli: doctor names a default branch without a required check while merge is on and each kind of security alert that is off or not readable', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, watch: { repos: { 'o/bare': {}, 'o/held': {}, 'o/own': {}, 'o/still': {} } }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] } }, 'o/still': { merge: false, alerts: { enabled: false } } } }));
   fakeHost(home, (_capability, operation, repo, args) => {
     if (operation === 'defaultBranch') return { name: 'main', head: null, files: [null] };
-    if (operation === 'list') return repo === 'o/held' && (args[1] as { label?: string }).label === 'cl:risk:routine' ? [{ number: 7 }] : [];
     if (operation !== 'alerts') return undefined;
     if (repo === 'o/bare' && args[1] === 'dependabot') return new Error('gh: Dependabot alerts are disabled for this repository. (HTTP 403)');
     if (repo === 'o/bare' && args[1] === 'secret-scanning') return new Error('gh: Resource not accessible by personal access token (HTTP 403)');
@@ -228,8 +227,8 @@ test('cli: doctor names a default branch without a required check while merge is
   rmSync(watcher);
   cpSync(own, watcher, { recursive: true, filter: (from) => !from.includes('/test') });
   writeFileSync(join(watcher, 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
-  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(merge-level|(required-check|alerts|risk-labels):.*)$/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
-  assert.deepEqual(checks, [['merge-level', 'advice'], ['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn'], ['risk-labels:o/held:cl:risk:routine', 'warn']]);
+  const checks = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c: { id: string }) => /^(merge-level|(required-check|alerts):.*)$/.test(c.id)).map((c: { id: string; status: string }) => [c.id, c.status]);
+  assert.deepEqual(checks, [['merge-level', 'advice'], ['required-check:o/bare', 'warn'], ['alerts:o/bare:dependabot', 'advice'], ['alerts:o/bare:secret-scanning', 'warn']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted call through', () => {

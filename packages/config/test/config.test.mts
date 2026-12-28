@@ -779,15 +779,7 @@ void test('config: autonomy.level is the user config\'s, the watch entry\'s goes
   assert.match(facts(resolved()), /^- autonomy: none: a question goes in/m);
   assert.throws(() => resolved(undefined, at('full')), /cedarloom\.json: autonomy\.level: "full" is set only in the user config/);
   assert.throws(() => resolved({ repos: { 'owner/repo': at('low') } }), /repos\["owner\/repo"\]\.autonomy: unknown key/);
-  for (const [user, project, error] of [[at('loose'), undefined, /autonomy\.level: must be one of none, low, medium, high, full/], [owner({}, at('always')), undefined, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.autonomy\.level: must be one of/], [undefined, at('strict'), /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high(?!,)/]] as const) assert.throws(() => resolved(user, project), error);
-});
-
-void test('config: the keys autonomy took the place of are refused with one error that names each place, in the project config too', () => {
-  const load = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
-  assert.throws(() => load({ needsHuman: 'never', levels: {}, watch: { owners: { owner: { actions: {}, repos: { repo: { needsHuman: 'elevated' } } } }, repos: { 'owner/repo': { needsHuman: 'always' } } } }),
-    /needsHuman, levels, watch\.repos\["owner\/repo"\]\.needsHuman, watch\.owners\["owner"\]\.actions, watch\.owners\["owner"\]\.repos\["repo"\]\.needsHuman: autonomy\.level, autonomy\.levels and autonomy\.actions take the place of/);
-  assert.throws(() => load(undefined, { needsHuman: 'always', newer: 1 }), /cedarloom\.json: needsHuman: autonomy\.level/);
-  assert.throws(() => load(undefined, { actions: { merge: 'ask' } }), /cedarloom\.json: actions: autonomy\.level/);
+  for (const [user, project, error] of [[at('loose'), undefined, /autonomy\.level: must be one of none, low, medium, high, full/], [owner({}, at('loose')), undefined, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.autonomy\.level: must be one of/], [undefined, at('strict'), /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high(?!,)/]] as const) assert.throws(() => resolved(user, project), error);
 });
 
 void test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
@@ -961,29 +953,6 @@ void test('config: the project config from stdin at a commit, so a working-tree 
   const { models } = JSON.parse(looked.stdout);
   assert.deepEqual(models.light, role('sonnet', 'high', 'project'));
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
-});
-
-void test('config: a risk class name of before is refused with one error that names each place that holds it, in the user config and in a project config', () => {
-  const user = {
-    models: { build: { routine: 'standard' } },
-    autonomy: { levels: { careful: { merge: { elevated: 'ask', critical: 'ask' } } }, actions: { ready: { block: [{ label: 'CL:risk:routine' }] } } },
-    repos: { 'owner/repo': { flow: { gates: { elevated: { spec: true } }, select: [{ when: { risk: ['routine', 'critical'] }, template: 'builtin/implement' }] } } },
-    watch: { owners: { owner: { repos: { app: { flow: { batch: { flow: { routine: 'builtin/implement' } } } } } } } },
-    owners: { guard: { flow: { select: [{ when: { labels: ['cl:risk:routine'] }, template: 'builtin/implement' }] } } },
-    // A risk label in a rule or a block list would match no issue under its new name.
-    flow: { select: [{ when: { labels: ['bug', 'cl:risk:elevated'] }, template: 'builtin/implement' }] },
-  };
-  assert.throws(() => resolveConfig(setup({ user })), (e) => {
-    const said = refusal(e).message;
-    for (const place of ['models.build.routine', 'autonomy.levels["careful"].merge.elevated', 'repos["owner/repo"].flow.gates.elevated', 'repos["owner/repo"].flow.select[0].when.risk: routine', 'watch.owners["owner"].repos["app"].flow.batch.flow.routine', 'flow.select[0].when.labels[1]: cl:risk:elevated', 'owners.guard.flow.select[0].when.labels[0]: cl:risk:routine', 'actions.ready.block[0].label: CL:risk:routine']) assert.ok(said.includes(place), `${place} in ${said}`);
-    assert.equal(said.split('"routine" is now "medium", the risk class "elevated" is now "high"').length, 2, said);
-    return true;
-  });
-  assert.throws(() => resolveConfig(setup({ project: { flow: { gates: { elevated: { spec: true } } } } })), /flow\.gates\.elevated: .*"elevated" is now "high"/);
-  // A project's block list by a glob, and by the prefix the user config gives risk labels; a glob that holds the new name too stays.
-  const blocked = (label: string) => ({ user: { labels: { risk: 'sev' } }, project: { autonomy: { actions: { ready: { block: [{ label }] } } } } });
-  for (const label of ['cl:risk:elev*', 'sev:routine']) assert.throws(() => resolveConfig(setup(blocked(label))), /actions\.ready\.block\[0\]\.label: /);
-  assert.doesNotThrow(() => resolveConfig(setup(blocked('cl:risk:*'))));
 });
 
 void test('config: replay answers each recorded decision by the picked level, own levels and changed rows included, and counts one it cannot tell', () => {

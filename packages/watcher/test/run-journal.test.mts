@@ -20,6 +20,8 @@ const { runEnded, runStarted } = await import('../src/run-journal.mts');
 const { flowPart } = await import('../src/records/cause.mts');
 const { readActiveTakes } = await import('../src/records/takes.mts');
 const { expiredRuns, sweepRuns } = await import('../src/cleanup.mts');
+const { readJobs } = await import('../src/common.mts');
+const { flowRunsOf } = await import('../src/records/flow-runs.mts');
 
 const started = '2026-12-16T10:00:00.000Z';
 const job = (id: string, over: Partial<Job> = {}): Job => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started, agent: 'claude', model: 'opus', ...over });
@@ -304,4 +306,13 @@ test('run journal: run list says why an open gate takes no answer once a worker 
   rmSync(join(dir, 'jobs.json'));
   assert.equal(listed.status, 0, listed.stderr);
   assert.equal(JSON.parse(listed.stdout).runs.find((l: { runId: string }) => l.runId === 'refused').gateRefusal, 'worker loose ran without a sandbox');
+});
+
+test('run journal: a job and a flow run of a class this version does not name count as critical, so nothing of theirs merges or answers by a looser one', () => {
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ ...job('severe-job'), role: { build: 'high', risk: 'severe' } }]));
+  assert.equal(readJobs().jobs[0]?.role?.risk, 'critical');
+  appendEvent('flow-severe', { event: 'run.started', repo: 'o/r', template: 'builtin/implement', risk: 'medium', issue: 5, branch: 'feat/5-severe' });
+  const file = join(dir, 'runs', 'flow-severe', 'journal.jsonl');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"risk":"medium"', '"risk":"severe"'));
+  assert.equal(flowRunsOf({} as Parameters<typeof flowRunsOf>[0], 'o/r', { number: 9, headRefName: 'feat/5-severe' }).critical, true);
 });

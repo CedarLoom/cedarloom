@@ -11,7 +11,7 @@ import { type Handled, issueText } from '../alerts.mts';
 import { issueLoginAt, loginAt } from '../branch-rules.mts';
 import { addLabel, ALERTS, answersOf, comment, dropLabel, edited, labelsOf, type Item, log, message, ownerLabel, readJson, repoConfig, repositoryOf, runFailed, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { defaulted, headOf, ownerAnswer, ownerIssue, recordAsk, retryOnce, toOwner } from '../ends.mts';
-import { currentWords, fenced, TOOK } from '../merge/comments.mts';
+import { fenced, TOOK } from '../merge/comments.mts';
 import { filedAnalysis, filedPlan } from '../runs.mts';
 import { labelRunOf } from '../select/issue-reads.mts';
 import { redRunEnded } from '../select/red.mts';
@@ -176,7 +176,7 @@ function leavePullRequest(state: RunState): Left {
     return { asked: true, stop: cancelled ? NOT_ASKED.stop : () => recordAsk({ repo, n: pr, reason: why, action: 'questions', risk: 'critical' }, answers) };
   }
   const heading = `${TOOK} leaving it open: flow run ${state.runId}`;
-  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && currentWords(p.body ?? '').startsWith(`${heading} ended`))) return NOT_ASKED;
+  if (repositoryOf(repo).pullRequestComments(repo, pr, false).some((p) => byAgent(p.body) && (p.body ?? '').startsWith(`${heading} ended`))) return NOT_ASKED;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
   defaulted({ repo, n: pr, kind: 'left open', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and nothing merges or follows up this head; a head you push goes on by the usual rules. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
   return NOT_ASKED;

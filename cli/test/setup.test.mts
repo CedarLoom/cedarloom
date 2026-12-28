@@ -92,12 +92,6 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--apply', plan);
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(readFileSync(existing, 'utf8').split('\n').filter(Boolean).sort(), [...all].sort());
-  // A risk label by a class's old name is a step to rename it, and its new name is not created, as the rename would then fail.
-  writeFileSync(existing, all.map((l) => (l === 'cl:risk:medium' ? 'cl:risk:routine' : l)).join('\n'));
-  const renaming = run(folder, '--agents', 'claude');
-  assert.equal(renaming.status, 0, renaming.stderr);
-  assert.match(renaming.stdout, /label cl:risk:routine: .* rename it to cl:risk:medium/);
-  assert.doesNotMatch(renaming.stdout, /^ {2}cl:risk:medium/m);
 });
 
 test('cli: setup writes nothing when the user config changed after it read it', () => {
