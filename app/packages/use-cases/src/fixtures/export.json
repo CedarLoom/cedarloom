@@ -15,7 +15,7 @@
   "agents": [
     {
       "agent": "claude",
-      "versions": ["2.1.345"],
+      "versions": ["2.1.354"],
       "sessions": 41,
       "jobs": 36
     },

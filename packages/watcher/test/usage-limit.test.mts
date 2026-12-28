@@ -187,7 +187,7 @@ test('accounts report: each agent prints its provider and reader and each accoun
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
 // last line, finds the edit and ends done.
 const FAKE = (limit: string) => `#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList()}
 brief=$(tail -n 1 .cedarloom/brief.md)
 if [ "$brief" = build ]; then

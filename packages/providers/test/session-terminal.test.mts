@@ -210,7 +210,7 @@ function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "
   symlinkSync(join(pkg, 'dist', 'cli.js'), join(bin, 'srt'));
   for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; esac\n${pluginList()}\nWORKER=${JSON.stringify(join(root, 'worker'))}\n${work}`, { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ncase "$1" in --version) echo '2.1.354 (Claude Code)'; exit 0 ;; esac\n${pluginList()}\nWORKER=${JSON.stringify(join(root, 'worker'))}\n${work}`, { mode: 0o755 });
   const secrets = join(root, 'home', '.local', 'share', 'cedarloom-secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   writeFileSync(join(secrets, 'claude'), `${TOKEN}\n`, { mode: 0o600 });

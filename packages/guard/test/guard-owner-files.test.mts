@@ -187,6 +187,12 @@ test('guard: a read in a worktree below the state folder passes beside the word 
   ]) assert.match(await shell(command) ?? '', REFUSED, command);
 });
 
+test('guard: the refusal of a shell command that names an owner file names the file tool as the way to write another file', async (t) => {
+  const { shell } = owner(t, false);
+  assert.match(await shell('jq . ~/.config/cedarloom/cedarloom.json > out.json') ?? '', /file tool, such as Write or Edit.*\[guard-files\]$/);
+  assert.match(await shell('jq . ~/.local/state/cedarloom/watcher/caps.json > out.json') ?? '', /file tool, such as Write or Edit.*\[owner-files\]$/);
+});
+
 test('guard: an owner file of each kind is refused by a path that leads back to the folder', async (t) => {
   const { shell } = owner(t, false);
   const config = '~/.config/cedarloom', state = '~/.local/state/cedarloom';

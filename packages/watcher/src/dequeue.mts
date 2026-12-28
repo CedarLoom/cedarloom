@@ -3,7 +3,7 @@
 import type { ClosingPullRequest } from '@cedarloom/contracts/tracker';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { Event, Task } from '@cedarloom/shared/task-record';
-import { HOUR, homeOf, key, labelsOf, message, note, type Poll, QUEUE, readJson, record, repositoryOf, sameLabel, TASKS, trackerOf } from './common.mts';
+import { HOUR, homeOf, key, labelsOf, message, note, type Poll, QUEUE, readJson, record, repositoryOf, sameLabel, TASKS, trackerOf, unlistedOwners } from './common.mts';
 import { labelledIssues, takenIn } from './select/issue-reads.mts';
 import { fold, read as readTasks } from './tasks.mts';
 
@@ -85,7 +85,7 @@ export function missing(repo: string): boolean {
 // repositories were not listed since the watcher started.
 export function endUnpolled(repos: string[], unread: string[], poll: Poll) {
   const watched = new Set(repos.map((repo) => repo.toLowerCase()));
-  const unlisted = new Set(Object.entries(poll.cfg.watch.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !poll.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
+  const unlisted = unlistedOwners(poll.cfg, poll);
   const held = fold(readTasks(TASKS)).filter(waits).filter((t) => t.outcome === null);
   for (const [repo, tasks] of Map.groupBy(held, (t) => t.repo.toLowerCase())) {
     if (watched.has(repo) ? !unread.includes(repo) : unlisted.has(repo.split('/')[0] ?? '')) continue;

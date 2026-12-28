@@ -203,7 +203,7 @@ printf '%s\\t%s\\t%s\\n' "$slot" "\${CLAUDE_CONFIG_DIR:-UNSET}" "$*" >> ${JSON.s
 exec ${JSON.stringify(join(bin, 'claude'))} "$@"
 `;
   const fakeClaude = `#!/bin/sh
-if [ "$1" = "--version" ]; then echo '2.1.346 (Claude Code)'; exit 0; fi
+if [ "$1" = "--version" ]; then echo '2.1.354 (Claude Code)'; exit 0; fi
 ${pluginList('\'[{"id":"cedarloom@cedarloom"},{"id":"extra@market"},{"id":"cc-plugin@builtin"}]\'')}
 printf '%s\\n' "$*" >> ${JSON.stringify(claudeLog)}
 case "$*" in

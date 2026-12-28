@@ -95,7 +95,7 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
       const beside = readCalls(rest);
       owned = namesOwnerFile(rest, beside.calls.map(plain), beside.redirects, cwd, env, keys);
     }
-    if (owned) return stop(owned.rule, command, { ...textOf(owned.rule), reason: `The path that matched is \`${shown(owned.path).slice(0, 200)}\`. ${textOf(owned.rule).reason}` });
+    if (owned) return stop(owned.rule, command, { ...textOf(owned.rule), reason: `The path that matched is \`${shown(owned.path).slice(0, 200)}\`. ${textOf(owned.rule).reason} Write a file that is not protected with your file tool, such as Write or Edit; it refuses a protected one too.` });
   }
   const switched = switchedByShell(command, calls, written, cwd, env, keys);
   if (switched) return stop(switched, command);

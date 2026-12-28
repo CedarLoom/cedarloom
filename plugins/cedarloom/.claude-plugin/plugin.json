@@ -11,7 +11,7 @@
   "repository": "https://github.com/CedarLoom/cedarloom",
   "license": "MIT",
   "engines": {
-    "claude-code": ">=2.1.345"
+    "claude-code": ">=2.1.354"
   },
   "dependencies": [
     {

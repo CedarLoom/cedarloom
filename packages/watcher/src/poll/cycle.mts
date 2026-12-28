@@ -7,7 +7,7 @@ import { budget, calls } from '@cedarloom/providers/registry';
 import { onOf } from '@cedarloom/shared/metrics';
 import { loginAt } from '../branch-rules.mts';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
-import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, pending, type Poll, readJobs, repositoryOf, setUserConfig, watched, writeJobs, writeJson } from '../common.mts';
+import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log, type Memory, message, note, notes, pending, type Poll, readJobs, repositoryOf, setUserConfig, unlistedOwners, watched, writeJobs, writeJson } from '../common.mts';
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { openFlowRuns, queueFlowSteps } from '../flow-runner.mts';
@@ -275,8 +275,11 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   const unhandled = jobs.filter((j) => !j.handled);
   const p: JobsPoll = { cfg, on, memory, jobs, caps, takes, appBot, wall, before, dropped, ends, running, waiting, aside, merging };
   endUnlisted(jobs, (j) => j.unlisted === true);
+  // A listing at or after listedFrom is this poll's own.
+  const listedFrom = Date.now();
+  const listedRepos = watched(cfg, memory);
   // Before anything of this poll labels: a label set again after its step was settled is told again.
-  settleSteps(memory);
+  settleSteps(memory, listedRepos.map(([repo]) => repo), unlistedOwners(cfg, memory));
   // Those this round reads again have no turn left of the round before.
   memory.late ??= new Set();
   memory.came = [];
@@ -290,9 +293,6 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   // This poll's: a `poll` during it counts for the next one.
   const asked = memory.asked === true;
   memory.asked = false;
-  // A listing at or after listedFrom is this poll's own.
-  const listedFrom = Date.now();
-  const listedRepos = watched(cfg, memory);
   for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
   await readHeads(listedRepos, memory);
   // Before queueDue: a model server left up has the queue read on this poll.
