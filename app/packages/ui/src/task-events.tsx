@@ -67,22 +67,55 @@ const useHeld = (events: readonly Line[]): { shown: Line[]; late: number; show: 
   return { shown, late: events.length - shown.length, show: () => setAccepted(new Set(events.map(keyOf))) };
 };
 
+const Retention = ({ goneBefore, goneFrom }: Pick<Events, 'goneBefore' | 'goneFrom'>): ReactNode => (
+  <>
+    {goneBefore !== null && <Text size="sm">{text('ui.task.events.gone', { time: timeText(goneBefore) })}</Text>}
+    {goneFrom !== null && (
+      <Text size="sm" c="dimmed">
+        {text('ui.task.events.kept', { time: timeText(goneFrom) })}
+      </Text>
+    )}
+  </>
+);
+
+const StepLines = ({ step, lines }: Omit<StepGroup, 'id'>): ReactNode => (
+  <Stack gap="xs" w="100%" role="group" aria-label={step ?? text('ui.task.events.no-step')}>
+    <Title order={3} size="h5">
+      {step ?? text('ui.task.events.no-step')}
+    </Title>
+    <ShowMore items={lines} count={FOLDED}>
+      {(visible) => (
+        <List listStyleType="none" spacing={4}>
+          {visible.map((line, index) => (
+            <List.Item key={`${keyOf(line)} ${String(index)}`}>
+              <EventLine line={line} />
+            </List.Item>
+          ))}
+        </List>
+      )}
+    </ShowMore>
+  </Stack>
+);
+
 // The events of a task by step, filtered by kind.
 const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
   const { shown, late, show } = useHeld(events);
+  if (events.length === 0) {
+    if (goneBefore === null && goneFrom === null) return null;
+    return (
+      <Stack align="flex-start" w="100%">
+        <Retention goneBefore={goneBefore} goneFrom={goneFrom} />
+      </Stack>
+    );
+  }
   const groups = groupsOf(shown).flatMap((group) => {
     const lines = group.lines.filter((line) => filter === 'all' || line.kind === filter);
     return lines.length === 0 ? [] : [{ ...group, lines }];
   });
   return (
     <Stack align="flex-start" w="100%">
-      {goneBefore !== null && <Text size="sm">{text('ui.task.events.gone', { time: timeText(goneBefore) })}</Text>}
-      {goneFrom !== null && (
-        <Text size="sm" c="dimmed">
-          {text('ui.task.events.kept', { time: timeText(goneFrom) })}
-        </Text>
-      )}
+      <Retention goneBefore={goneBefore} goneFrom={goneFrom} />
       <FilterChips
         name={text('ui.task.events.filter')}
         values={FILTERS}
@@ -92,22 +125,7 @@ const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
       />
       {groups.length === 0 && <Empty>{text('ui.empty')}</Empty>}
       {groups.map(({ id, step, lines }) => (
-        <Stack key={id} gap="xs" w="100%" role="group" aria-label={step ?? text('ui.task.events.no-step')}>
-          <Title order={3} size="h5">
-            {step ?? text('ui.task.events.no-step')}
-          </Title>
-          <ShowMore items={lines} count={FOLDED}>
-            {(visible) => (
-              <List listStyleType="none" spacing={4}>
-                {visible.map((line, index) => (
-                  <List.Item key={`${keyOf(line)} ${String(index)}`}>
-                    <EventLine line={line} />
-                  </List.Item>
-                ))}
-              </List>
-            )}
-          </ShowMore>
-        </Stack>
+        <StepLines key={id} step={step} lines={lines} />
       ))}
       {late > 0 && (
         <Button variant="default" size="compact-sm" onClick={show}>

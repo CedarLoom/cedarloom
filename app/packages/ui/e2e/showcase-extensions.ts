@@ -1,4 +1,4 @@
-import { ExtensionList, type ExtensionViewData, UsageResult } from '@cedarloom/core';
+import { ExtensionList, type ExtensionViewData, TaskEvents, UsageResult } from '@cedarloom/core';
 import { iso, minutesBefore, NOW } from './showcase-tasks.ts';
 
 // The invented extensions that the extension docs show (site/docs/extensions/where-to-hook-in.mdx), one per picture, by
@@ -70,32 +70,36 @@ export const BOARD = answers(
   { 'deploys/waiting': { kind: 'stat', data: { stats: [{ label: 'Waiting for a deploy', value: 2 }] } } },
 );
 
-export const TASK = answers(
-  [
-    extension('checklist', 'Shows our release checklist on each task.', {
-      views: [{ name: 'checklist', kind: 'list', command: 'checklist', slot: 'task.detail' }],
-      actions: [
-        {
-          name: 'second-review',
-          description: 'Ask the team for a second review.',
-          slot: 'task.detail',
-          when: { risk: ['high', 'critical'] },
-        },
-      ],
-    }),
-  ],
-  {
-    'checklist/checklist': {
-      kind: 'list',
-      data: {
-        items: [
-          { label: 'Try it on a phone', detail: 'Both screen directions' },
-          { label: 'Read the release notes', detail: 'One line per change' },
+export const TASK = {
+  ...answers(
+    [
+      extension('checklist', 'Shows our release checklist on each task.', {
+        views: [{ name: 'checklist', kind: 'list', command: 'checklist', slot: 'task.detail' }],
+        actions: [
+          {
+            name: 'second-review',
+            description: 'Ask the team for a second review.',
+            slot: 'task.detail',
+            when: { risk: ['high', 'critical'] },
+          },
         ],
+      }),
+    ],
+    {
+      'checklist/checklist': {
+        kind: 'list',
+        data: {
+          items: [
+            { label: 'Try it on a phone', detail: 'Both screen directions' },
+            { label: 'Read the release notes', detail: 'One line per change' },
+          ],
+        },
       },
     },
-  },
-);
+  ),
+  // The extension picture shows its slot under the task's tabs, without the events of another task.
+  'GET /api/task-events': TaskEvents.parse({ goneBefore: null, goneFrom: null, events: [] }),
+};
 
 const used = (pct: number, hours: number) => ({ pct, resetsAt: iso(NOW.getTime() + hours * 3_600_000) });
 const account = (id: string, active: boolean, five: number, seven: number) => ({
