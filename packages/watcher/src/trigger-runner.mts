@@ -36,6 +36,7 @@ import { admitted, MIN_ROOM, queue } from './starts.mts';
 import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './records/pull-request.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { weekHold } from './week.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
 const SUBJECTS: Partial<Record<string, 'issue' | 'pull-request' | 'run'>> = { issues: 'issue', 'pull-requests': 'pull-request', runs: 'run' };
@@ -318,6 +319,8 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       held = said(`held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
       break;
     }
+    const week = weekHold(poll, repo);
+    if (week !== null) { held = said(`held: ${week}`); break; }
     // A run.ended event's run follows the run that ended, on that run's issue of repo, if any, one deeper in its chain.
     const parent = ended?.runs.get(m.key) ?? null;
     const depth = parent === null ? null : parent.chainDepth + 1;

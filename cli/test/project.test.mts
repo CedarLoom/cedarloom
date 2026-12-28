@@ -24,6 +24,7 @@ test('cli: project prints each setting of a watched repository with the layer it
     // The entry's own, though the default is the same.
     maxWorkers: { value: 'auto', layer: 'user', key: [...entry, 'maxWorkers'] },
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...entry, 'maxOpenPullRequests'] },
+    maxTokensPerWeek: { value: false, layer: 'default', key: [...entry, 'maxTokensPerWeek'] },
     areas: { value: { web: { paths: ['web/**'], maxWorkers: 1 } }, layer: 'user', key: [...entry, 'areas'] },
     'flow.default': { value: 'builtin/implement', layer: 'local', key: ['repos', 'Acme/site', 'flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: ['repos', 'Acme/site', 'flow', 'select'] },

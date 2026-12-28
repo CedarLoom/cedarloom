@@ -23,7 +23,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { type Level } from '@cedarloom/shared/log';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '@cedarloom/config/config';
 import { openRoutes } from '@cedarloom/config/provider-reads';
-import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Limits, type Scope } from '@cedarloom/shared/order';
+import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, sourceOf, startInOrder, type Limits, type Scope, weekHeld } from '@cedarloom/shared/order';
 import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from '@cedarloom/shared/metrics';
@@ -42,6 +42,7 @@ import { beforeRemoval, takeLines } from './starts/action-lines.mts';
 import { continuesCapped } from './starts/continued.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { weeksOf } from './week.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -682,11 +683,11 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[])
     for (const [k, s] of poll.scoped) if (match(k)) u.open += s.mine.filter((pr) => !hasLabel(pr, labelsOf(k).needsHuman)).length;
     return u;
   };
-  const limits = limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests);
+  const limits = limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests), weeks = weeksOf(poll, repo);
   return [
-    { name: 'host', maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
-    { name: `owner ${owner}`, ...scopeCaps(limits.owner), ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },
-    { name: `repo ${repo}`, ...scopeCaps(poll.scoped.get(repo.toLowerCase())?.limits ?? limits.repo), ...of((k) => k === repo.toLowerCase()) },
+    { name: 'host', ...weeks.host, maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
+    { name: `owner ${owner}`, ...weeks.owner, ...scopeCaps(limits.owner), ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },
+    { name: `repo ${repo}`, ...weeks.repo, ...scopeCaps(poll.scoped.get(repo.toLowerCase())?.limits ?? limits.repo), ...of((k) => k === repo.toLowerCase()) },
     ...(named ? areaScopes(poll, repo, named) : []),
   ];
 }
@@ -702,7 +703,7 @@ export const scopeHeld = (poll: Poll, repo: string, open: boolean, named?: strin
 // How long a start check stands for the host's room: ready issues, which ask for one, are read every 10 minutes.
 const ROOM_KEPT = 15 * 60_000;
 // Each scope's use against its limits, for `status`: the host, with the room its last start check found (null without a recent one),
-// and each owner and repository with a worker or an open pull request.
+// and each owner and repository with a worker, an open pull request or a weekly token limit that holds it.
 export function scopesNow(poll: Poll): (Scope & { room?: Room | null })[] {
   const { at = 0, ...checked } = poll.machine.room ?? {};
   const room = Date.now() - at < ROOM_KEPT ? checked as Room : null;
@@ -712,7 +713,7 @@ export function scopesNow(poll: Poll): (Scope & { room?: Room | null })[] {
   const all = new Map<string, Scope>();
   for (const repo of names.values()) for (const s of scopesOf(poll, repo, use)) if (!all.has(s.name.toLowerCase())) all.set(s.name.toLowerCase(), s);
   // A worker that ended since the check leaves room, and then no memory holds a start.
-  return [...all.values()].flatMap((s) => (s.name === 'host' ? [{ ...s, room: room && s.workers < room.limit ? { ...room, other: null } : room }] : s.workers || s.open ? [s] : []));
+  return [...all.values()].flatMap((s) => (s.name === 'host' ? [{ ...s, room: room && s.workers < room.limit ? { ...room, other: null } : room }] : s.workers || s.open || weekHeld([s]) ? [s] : []));
 }
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;

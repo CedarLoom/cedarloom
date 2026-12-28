@@ -41,6 +41,11 @@
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "maxOpenPullRequests"]
     },
+    "maxTokensPerWeek": {
+      "value": false,
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "maxTokensPerWeek"]
+    },
     "areas": {
       "value": {},
       "layer": "default",

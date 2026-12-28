@@ -4,7 +4,7 @@ import type { Mode } from '@cedarloom/shared/order';
 import { type Doc, isObject, same } from './values.mts';
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos, as the loader takes them (WATCH_REPO in the plugin's packages/config/src/settings-watch.mts).
-const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'onlyMine', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'onlyMine', 'session', 'maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek', 'areas'];
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;

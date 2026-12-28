@@ -37,7 +37,7 @@ const SOURCE_KEYS = [
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
-// { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, maxTokensPerWeek, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone where it sets none); the user config's grades replace the default rows one by one. A repo

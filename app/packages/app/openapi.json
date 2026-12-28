@@ -955,6 +955,7 @@
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
+              "maxTokensPerWeek",
               "areas"
             ]
           },
@@ -1050,6 +1051,20 @@
                 },
                 "required": ["value", "layer", "key"]
               },
+              "maxTokensPerWeek": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                      { "type": "boolean", "const": false }
+                    ]
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
               "areas": {
                 "type": "object",
                 "properties": {
@@ -1091,6 +1106,7 @@
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
+              "maxTokensPerWeek",
               "areas",
               "flow.default",
               "flow.select"
@@ -13142,6 +13158,7 @@
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
+              "maxTokensPerWeek",
               "areas"
             ]
           },
@@ -13245,6 +13262,21 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
+              "maxTokensPerWeek": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                      { "type": "boolean", "const": false }
+                    ]
+                  },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
               "areas": {
                 "type": "object",
                 "properties": {
@@ -13289,6 +13321,7 @@
               "session",
               "maxWorkers",
               "maxOpenPullRequests",
+              "maxTokensPerWeek",
               "areas",
               "flow.default",
               "flow.select"

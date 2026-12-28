@@ -9,7 +9,7 @@ import { startTime } from '../../shared/src/lock.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { gone } from '../../shared/test/leftovers.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { memory } from './poll-memory.mts';
+import { memory, pollOf } from './poll-memory.mts';
 import { UNEDITED } from './unedited.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -38,6 +38,7 @@ console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new'
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
 const { cycle } = await import('../src/poll/cycle.mts');
+const { scopeHeld, scopesNow } = await import('../src/starts.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', async () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }] } };
@@ -155,6 +156,42 @@ setInterval(() => {}, 1000);
   const [first, ...rest] = text.toString('utf8').trim().split('\n');
   assert.ok(await gone(Number(first!.split(' ')[1])), 'the grandchild still runs');
   assert.deepEqual(rest, ['run exit 1']);
+});
+
+test('weekly token limit: a reached one holds new work of its host, owner or repository only, says until when, and holds no repair; unread records hold new work where a limit is set', () => {
+  const DAY = 24 * 3_600_000, now = Date.now(), at = (days: number) => new Date(now + days * DAY).toISOString();
+  // An output token weighs 5.
+  const ended = (job: string, repo: string, days: number, output: number, over = {}) => ({ event: 'ended', at: at(days), repo, issue: null, pr: null, job, kind: 'build', start: at(days), outcome: 'done', tokens: [{ agent: 'claude', model: 'opus', account: 'a', subagent: false, reviewer: false, input_tokens: 0, output_tokens: output, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }], sessions: [job], ...over });
+  const records = [
+    ended('past', 'o/busy', -8, 9000), ended('early', 'O/Busy', -6, 100), ended('late', 'o/busy', -2, 20),
+    // The running job goes on in this one's session, whose tokens its own read counts again.
+    ended('cut', 'o/busy', -1, 60, { outcome: 'limit' }),
+    ended('else', 'o/other', -3, 200), ended('far', 'x/y', -4, 40),
+  ];
+  const running = { job: 'goes', first: 'cut', sessionProvider: provider, repo: 'o/busy', branch: 'feat/1-x', started: at(-1), spent: { tokens: 600, sessions: ['cut', 'goes'] } };
+  writeFileSync(join(dir, 'tasks.jsonl'), records.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  const poll = (host: number | false, owner: number | false, repo: number | false) => pollOf({ maxOpenPullRequests: 20, maxNeedsOwner: 10, maxTokensPerWeek: host, watch: { owners: { o: { maxTokensPerWeek: owner, repos: { 'o/busy': { maxTokensPerWeek: repo } } } }, repos: {} } } as unknown as Parameters<typeof pollOf>[0], { jobs: [running], running: new Set(['o/busy@feat/1-x']) });
+  const held = (p: ReturnType<typeof poll>) => ['o/busy', 'o/other', 'x/y'].map((repo) => scopeHeld(p, repo, true));
+  const until = (days: number) => `until ${at(days).slice(0, 16)}Z at the earliest`;
+
+  assert.deepEqual(held(poll(false, false, false)), [null, null, null]);
+  assert.deepEqual(held(poll(2401, 2201, 1201)), [null, null, null]);
+  // 500 + 100 + 600: it has room once the oldest job is 7 days past.
+  const busy = poll(false, false, 1200);
+  assert.deepEqual(held(busy), [`repo o/busy maxTokensPerWeek 1200 (1200 used in 7 days), ${until(1)}`, null, null]);
+  assert.equal(scopeHeld(busy, 'o/busy', false), null);
+  assert.deepEqual(scopesNow(busy).map((s) => [s.name, s.week]), [['host', undefined], ['owner o', undefined], ['repo o/busy', { limit: 1200, tokens: 1200, until: at(1) }]]);
+  // The oldest two leave 1100 of 2200, the running one's 600 for a week.
+  const owner = `owner o maxTokensPerWeek 1200 (2200 used in 7 days), ${until(4)}`;
+  assert.deepEqual(held(poll(false, 1200, false)), [owner, owner, null]);
+  const host = `host maxTokensPerWeek 600 (2400 used in 7 days), until `;
+  assert.ok(held(poll(600, false, false)).every((h) => h?.startsWith(host)));
+
+  rmSync(join(dir, 'tasks.jsonl'));
+  mkdirSync(join(dir, 'tasks.jsonl'));
+  const log = console.log;
+  console.log = () => {};
+  try { assert.deepEqual(held(poll(false, false, 1200)), ['repo o/busy maxTokensPerWeek 1200 (its use not read)', null, null]); } finally { console.log = log; rmSync(join(dir, 'tasks.jsonl'), { recursive: true }); }
 });
 
 test('watcher onlyMine: takes the tickets of its login and the pull requests of its login or App alone, starts no fix of a red default branch, renews its claims and releases none of another login', async () => {

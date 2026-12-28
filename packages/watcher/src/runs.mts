@@ -22,6 +22,7 @@ import { healthIssues } from './health-issues.mts';
 import { issueLoginAt, loginAt } from './branch-rules.mts';
 import { type Candidate, type Config, DIR, exec, HEALTH, KAIZEN, labelsOf, KAIZEN_AUTO, KAIZEN_AUTO_LOG, type Listing, loader, log, type Memory, message, note, noteHeld, ownerStep, type Poll, readJson, repoConfig, repositoryOf, trackerOf, watched, writeJson } from './common.mts';
 import { hostRoom } from './starts.mts';
+import { weekHold } from './week.mts';
 
 // The names an issue filed in repo must not name: the watched repositories and the other repositories of the watched owners (watched() lists
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the analysis's rows name, each as owner/repo,
@@ -129,6 +130,8 @@ export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   }
   if (!auto || (auto.hours !== null && !inHours(auto.hours, now)) || now.getTime() - Date.parse(last ?? '') < EVERY) return;
   if (waits) return noteHeld(poll, at, `held: a start waits (${waits})`);
+  const week = weekHold(poll, null);
+  if (week !== null) return noteHeld(poll, at, `held: ${week}`);
   // A batch provider's judge has no usage room to read, so cedarloom score runs it.
   const candidates = [...(auto.actions.includes('score') ? judgesOf() : []), ...(auto.actions.includes('causes') && hookSettings().features.kaizen ? improvers() : [])];
   const models = [...new Map(candidates.filter((c) => Object.hasOwn(CHILDREN, c.agent)).map((c) => [modelName(c), c as Candidate]))];

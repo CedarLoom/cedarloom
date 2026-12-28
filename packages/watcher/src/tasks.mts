@@ -236,7 +236,7 @@ function attributed(jobs: Job[]): Job[] {
 export type EndedStep = Extract<Event, { event: 'ended' }>;
 // Whether the scan of a later run of e's job, which keeps its start, read e's sessions again: where both ran on one agent in one worktree.
 // Their tokens count in that run alone.
-export function readAgain(e: EndedStep, all: EndedStep[]): boolean {
+export function readAgain(e: EndedStep, all: Pick<EndedStep, 'at' | 'job' | 'first' | 'sessions'>[]): boolean {
   const { sessions } = e;
   if (!continued(e.outcome) || !Array.isArray(sessions) || !sessions.length) return false;
   return all.some((o) => o.at > e.at && (o.first ?? o.job) === (e.first ?? e.job) && sessions.every((s) => Array.isArray(o.sessions) && o.sessions.includes(s)));

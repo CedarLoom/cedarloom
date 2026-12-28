@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
-import { areasOf, entryValue, onlyMine, priorityOf } from '@cedarloom/shared/order';
+import { areasOf, entryValue, onlyMine, priorityOf, weekLimitsOf } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { keyOf } from '../config-edit.mts';
@@ -31,7 +31,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   const section = ['repos', keyOf(isObject(doc['repos']) ? doc['repos'] : {}, repo)];
   const at = (value: unknown, layer: string | undefined, key: string[]): Setting => ({ value, layer: layer ?? 'default', key });
   const set = entryValue(watch, repo, 'priority'), priority = priorityOf(watch, repo, cfg.priority);
-  const areas = areasOf(watch, repo);
+  const areas = areasOf(watch, repo), week = weekLimitsOf(watch, repo).repo;
   // An entry that sets the default's value sets it all the same.
   const session = (sources['session'] ?? 'default') === 'default' && entryValue(watch, repo, 'session') !== undefined ? 'user' : sources['session'];
   return {
@@ -43,6 +43,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
     session: at(cfg.session, session, [...entry, 'session']),
     maxWorkers: at(limits?.maxWorkers, sources['limits.maxWorkers'], [...entry, 'maxWorkers']),
     maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], [...entry, 'maxOpenPullRequests']),
+    maxTokensPerWeek: at(week, week === false ? 'default' : 'user', [...entry, 'maxTokensPerWeek']),
     areas: at(Object.fromEntries(areas.map((a) => [a.name, { paths: a.paths, ...a.limits }])), areas.length ? 'user' : 'default', [...entry, 'areas']),
     'flow.default': at(cfg.flow.default, sources['flow.default'], [...section, 'flow', 'default']),
     'flow.select': at(cfg.flow.select, cfg.flow.select[0]?.layer, [...section, 'flow', 'select']),

@@ -103,6 +103,7 @@ export const EntrySetting = z.enum([
   'session',
   'maxWorkers',
   'maxOpenPullRequests',
+  'maxTokensPerWeek',
   'areas',
 ]);
 export type EntrySetting = z.infer<typeof EntrySetting>;
@@ -128,6 +129,8 @@ export const ProjectSettings = z.object({
     // auto: no limit of its own, the host's worker cap decides.
     maxWorkers: projectSetting(z.union([z.int().min(1), z.literal('auto')])),
     maxOpenPullRequests: projectSetting(z.int().min(1)),
+    // false: no limit of its own.
+    maxTokensPerWeek: projectSetting(z.union([z.int().min(1), z.literal(false)])),
     areas: projectSetting(z.record(z.string(), z.json())),
     'flow.default': projectSetting(z.string()),
     'flow.select': projectSetting(z.array(z.json())),

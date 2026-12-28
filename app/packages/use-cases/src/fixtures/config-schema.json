@@ -18169,6 +18169,23 @@
       "description": "The open pull requests of the watcher's workers with the needs-human label at which no ready issue starts.",
       "x-scopes": ["user"]
     },
+    "maxTokensPerWeek": {
+      "title": "Weekly token limit",
+      "anyOf": [
+        {
+          "const": false
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Tokens"
+        }
+      ],
+      "default": false,
+      "description": "The tokens used on this machine in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit.",
+      "x-scopes": ["user"]
+    },
     "mergeHours": {
       "title": "Hours for merging",
       "anyOf": [
@@ -20288,6 +20305,22 @@
                   "maximum": 1000,
                   "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
                 },
+                "maxTokensPerWeek": {
+                  "title": "Weekly token limit",
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "Tokens"
+                    }
+                  ],
+                  "default": false,
+                  "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit."
+                },
                 "repos": {
                   "title": "Repository overrides",
                   "type": "object",
@@ -21751,6 +21784,22 @@
                           "minimum": 1,
                           "maximum": 1000,
                           "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+                        },
+                        "maxTokensPerWeek": {
+                          "title": "Weekly token limit",
+                          "anyOf": [
+                            {
+                              "const": false
+                            },
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991,
+                              "description": "Tokens"
+                            }
+                          ],
+                          "default": false,
+                          "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit."
                         },
                         "areas": {
                           "title": "Code areas",
@@ -23293,6 +23342,22 @@
                   "minimum": 1,
                   "maximum": 1000,
                   "description": "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+                },
+                "maxTokensPerWeek": {
+                  "title": "Weekly token limit",
+                  "anyOf": [
+                    {
+                      "const": false
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "Tokens"
+                    }
+                  ],
+                  "default": false,
+                  "description": "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit."
                 },
                 "areas": {
                   "title": "Code areas",

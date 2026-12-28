@@ -70,6 +70,7 @@ const project: ProjectSettings = {
     session: { value: 'plain', ...by('default', 'session') },
     maxWorkers: { value: 2, ...by('user', 'maxWorkers') },
     maxOpenPullRequests: { value: 20, ...by('default', 'maxOpenPullRequests') },
+    maxTokensPerWeek: { value: false, ...by('default', 'maxTokensPerWeek') },
     areas: { value: {}, ...by('default', 'areas') },
     'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },

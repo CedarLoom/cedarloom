@@ -119,6 +119,7 @@ test('cap override: the next poll stops a job past the cap the owner set; a cap 
   spend('o1', 1100);
   const [polled] = await poll([job('o1', { issue: 1, caps: { tokens: 5000 } }), job('o2', { issue: 2 })]);
   assert.deepEqual(polled!.used, { tokens: 1105 });
+  assert.equal(polled!.spent?.tokens, 1105);
   assert.equal(script('cap', 'o/r#1', '1105').status, 2);
   assert.equal(existsSync(join(dir, 'caps.json')), false);
   assert.equal(script('cap', 'o/r#1', '1106').json.metrics.tokens.cap, 1106);
