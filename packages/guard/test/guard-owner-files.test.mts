@@ -171,7 +171,7 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
   const doc = (to: string, after = '') => `cat > ${to} <<'EOF'\nThe caps stand in ${caps}, it's the owner's.\nrm ${own}\nEOF${after}`;
   for (const command of [
     `jq .models ${own} > /tmp/models.json`, `jq '{a: .b}' < ${own} > out.json 2>/dev/null`, `cat ${own} | sort | head -5 >> notes.txt; wc -l notes.txt`, `rg -n models ${own} > found.txt`, `cd ~ && git log -- ${own} > log.txt`,
-    `mkdir -p backup && cp ${own} backup/ && ls backup`, `cp ${own} ${caps} /tmp`, `echo 'see ${own}' > notes.txt`,
+    `mkdir -p backup && cp ${own} backup/`, `cp ${own} ${caps} /tmp`, `echo 'see ${own}' > notes.txt`,
     doc('notes.txt'), doc('~/notes.txt', '\ncat ~/notes.txt'), `cd bin && mkdir -p docs && ${doc('"docs/my notes.md"', '\nls')}`, `cat <<'EOF' >> notes.txt\n${own}\nEOF`, `D=/tmp/x; mkdir -p $D; ${doc('$D/notes.md')}`,
   ]) assert.equal(await shell(command), null, command);
   for (const command of [
@@ -190,6 +190,8 @@ test('guard: a command that reads or names an owner file and writes only elsewhe
     `cd ~/.config && mkdir -p cedarloom/x && cd cedarloom/x && cd .. && jq . ${own} > cedarloom.json`, `mkdir -p bin/x && cd bin/x && cd .. && ${doc('jq', '\njq . x')}`, `mkdir -p bin/x && ${doc('bin/x/../jq', '\njq . x')}`,
     // A loop runs a program again after a write.
     `for f in -s -p; do git log -1 $f ${own} >> .git/config; done`, `while true; do git log ${own} >> .git/config; done`,
+    // A copy writes what it is handed, too.
+    `cat <<'EOF' | cp /dev/stdin .git/config\nrm ${own}\nEOF\ngit status`, `echo 'rm ${own}' | cp /dev/stdin bin/jq; jq . x`, `echo 'rm ${own}' | cp /dev/stdin notes.txt`,
     // A program whose writes the guard does not know.
     `python3 convert.py ${own} > out.json`, `awk 1 ${own} > out.json`, `sort -o ${own} x > out.json`, `sed -i s/a/b/ ${own} > out.json`, `cat ${own} | tee ${caps} > out.json`,
   ]) assert.match(await shell(command) ?? '', REFUSED, command);

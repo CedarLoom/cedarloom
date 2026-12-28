@@ -17,7 +17,7 @@ const DEVICE = /^\/+(?:dev|proc)(?:\/|$)/i;
 const WRITES = new Set(['>', '>>', '>|']);
 // Commands that stay in the text as they are: they write no text, and a cd leads the paths after it.
 const STAYS = new Set(['cd', 'mkdir']);
-// Programs that start others by settings the command may have written, and the one that hands on a file's mode.
+// Programs that start others by settings the command may have written, and the one that writes what it is handed: beside one stands nothing but STAYS.
 const ALONE = new Set(['git', 'rg', 'cp']);
 
 /** A command without that text, its redirections, cd and mkdir calls left as they stand; the command as it is where another program runs in it, which
@@ -29,8 +29,7 @@ export function withoutData(command: string, calls: string[][], cwd: string, env
   const fresh = (path: string) => { try { const at = lstatSync(path, { throwIfNoEntry: false }); return ![resolve(path), whole(path)].some((one) => DEVICE.test(one)) && (!at || (at.isFile() && at.nlink === 1 && !(at.mode & 0o111))); } catch { return false; } };
   const plain = (to: string) => { const path = expand(to, env); return PATH.test(to) && (isAbsolute(path) || !lost) && folders.every((folder) => fresh(from(folder, path))); };
   const cuts: { from: number; to: number; text: string }[] = [];
-  const others = read.statements.filter(({ words: [name] }) => !STAYS.has(name ?? ''));
-  const writers = others.filter(({ redirects }) => redirects.some(({ op, to }) => op.includes('>') && op !== '>&' && to !== '/dev/null'));
+  const alone = read.statements.filter(({ words: [name] }) => !STAYS.has(name ?? '')).length === 1;
   let made = false;
   for (const { args, words, redirects } of read.statements) {
     const [name, ...rest] = words;
@@ -41,7 +40,7 @@ export function withoutData(command: string, calls: string[][], cwd: string, env
     if (name === 'cd' && made) return command;
     made ||= name === 'mkdir';
     if (STAYS.has(name ?? '')) continue;
-    if (ALONE.has(name ?? '') && writers.length && others.length > 1) return command;
+    if (ALONE.has(name ?? '') && !alone) return command;
     if (name === 'cp') {
       if (redirects.length || rest.length < 2 || !rest.every((path) => PATH.test(path!) && !(made && UP.test(path!)))) return command;
       // The name of a source stays, as the copy takes it.
