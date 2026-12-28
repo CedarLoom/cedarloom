@@ -17,7 +17,7 @@ import { renewal, scrubbed, tokensOf, type App } from './credentials.mts';
 import { telemetryArgs, telemetryVars } from './otel.mts';
 import { repinEnv } from './pinned-env.mts';
 import { inBox } from './settings.mts';
-import { GRACE } from './status.mts';
+import { deniedReads, GRACE } from './status.mts';
 import { endLeftovers, NUDGE, withoutClaudeConfigDir, wrapped, type WorkerAccount } from './worker.mts';
 import { BRIEF, PROMPT, RESULT } from './worker-files.mts';
 
@@ -30,13 +30,13 @@ const STDERR_GRACE_MS = 2_000;
 const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(process.env['CEDARLOOM_LINGER_MS']) : 60_000;
 
 // The job's process, in the worktree: runs the worker's CLI, a Claude Code worker with the job's settings.json, and once more on its
-// session (the one nudge) when it ended its turn without the result file, since a headless session ends with its turn: with RESUME
-// after a turn that ended with a running subagent, else with NUDGE. The CLI writes to this process's stdout and stderr; each end of
-// the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
-// agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code). Each run of the CLI goes through the
-// sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts nothing. A sandbox other than none gets its tokens on this
-// process's stdin, which launch writes and closes and run reads first, with a GitHub App's renewal input (App) where the github token
-// came from one; its CLI's stderr reaches worker.log without them.
+// session (the one nudge), where its agent has resume, when it ended its turn without the result file, since a headless session ends
+// with its turn: with RESUME after a turn that ended with a running subagent, else with NUDGE. The CLI writes to this process's stdout
+// and stderr; each end of the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end
+// by a signal, one at the agent's usage limit, one whose file reads the agent denied, or a signal to this process (a stop, whose CLI
+// may exit with a code). Each run of the CLI goes through the sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts
+// nothing. A sandbox other than none gets its tokens on this process's stdin, which launch writes and closes and run reads first, with
+// a GitHub App's renewal input (App) where the github token came from one; its CLI's stderr reaches worker.log without them.
 export async function run(output: string, cli: string, json: string, name: string, boxJob: string, accountArg = '', providerArg = '') {
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
   const worker = inBox(JSON.parse(json) as Worker, box);
@@ -126,8 +126,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
       const text = readFileSync(output, 'utf8');
       const last = turns(text).at(-1);
       // The watcher may have switched the Claude account since the first run.
-      if (last?.session && !limitOf(text, Date.now())) {
-        await once([...before, ...args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, ...resume(last.session)])]);
+      if (last?.session && !limitOf(text, Date.now()) && !deniedReads(text)) {
+        await once([...before, ...resume(worker, last.session, last.stopped ? RESUME : NUDGE, extra)]);
         await turn();
       }
     }

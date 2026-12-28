@@ -6,7 +6,7 @@ import { program } from '@cedarloom/shared/git';
 import { agyInstall } from './installs.mts';
 import type { Account, AgentUsage, WorkerProvider } from './contract.mts';
 import type { Worker } from '../registry.mts';
-import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
+import { blank, boundedReset, call, iso, isObject, json, lastJson, LIST_MS, reading, SESSION_ID, sessions, text, TEXT_PREFIX, toolCall, unknown } from './usage.mts';
 
 const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 
@@ -124,6 +124,9 @@ export const antigravity = {
   flags,
   // agy's -p takes the prompt as its value.
   args: (w, how, text) => [...(how === 'print' ? ['--output-format', 'stream-json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', text],
+  // Each run's init event names its conversation, a resumed run's the same one again.
+  turns: (output) => sessions(output, (v) => (v['event'] === 'init' ? v['conversation_id'] : undefined), SESSION_ID).map((session) => ({ session, stopped: false })),
+  resume: (w, session, text) => ['--output-format', 'stream-json', ...flags(w), '--conversation', session, '-p', text],
   prompt: (text) => text,
   // agy takes its prompt as an argument, never from stdin, so the reviewer reads review.txt itself. Plan mode is read-only: it denies a
   // command or a file write even where the user's settings allow it.
