@@ -26,16 +26,26 @@ const SETTLES = /^(needs-human|owner merge|red default branch|step failed) (\S+)
 const PULLS = 200, ISSUES = 100;
 // Forgets each sent owner step that is settled, so the next of its kind is told again: its issue or pull request is open with the
 // needs-human label no more, or, for a failed step, its pull request is open no more. One list of each per repository with such a step.
-export function settleSteps(poll: Pick<Memory, 'seen'>) {
+// Only repos, those the watcher watches, and their outside trackers are asked; the sent steps of any other are forgotten without a call,
+// but for those of an owner in unlisted (common.mts unlistedOwners), which stay.
+export function settleSteps(poll: Pick<Memory, 'seen'>, repos: string[], unlisted: Set<string>) {
   let all: Noticed;
   try { all = readJson<Noticed>(NOTICES, {}); } catch (e) { log(`notices.json not read, no owner step settled: ${message(e)}`, 'error'); return; }
-  const repos = new Map<string, { id: string; step: string; n: number }[]>();
+  const watched = new Set(repos.map((repo) => repo.toLowerCase()));
+  const byRepo = new Map<string, { id: string; step: string; n: number }[]>();
   for (const [id, value] of Object.entries(all)) {
     const [, step, repo, n] = SETTLES.exec(id) ?? [];
-    if (typeof value === 'string' && step && repo) repos.set(repo, [...(repos.get(repo) ?? []), { id, step, n: Number(n) }]);
+    if (typeof value === 'string' && step && repo) byRepo.set(repo, [...(byRepo.get(repo) ?? []), { id, step, n: Number(n) }]);
   }
   const settled: string[] = [];
-  for (const [repo, steps] of repos) try {
+  for (const [repo, steps] of byRepo) try {
+    const homes = [repo, mappedOf(repo)?.repo ?? repo].map((r) => r.toLowerCase());
+    if (!homes.some((r) => watched.has(r))) {
+      if (homes.some((r) => unlisted.has(r.split('/')[0] ?? ''))) continue;
+      poll.seen.delete(`${repo} owner steps`);
+      settled.push(...steps.map((s) => s.id));
+      continue;
+    }
     const name = labelsOf(repo).needsHuman;
     // An outside tracker has no pull requests of its own.
     const pulls = mappedOf(repo) ? [] : repositoryOf(repo).pullRequests(repo, { state: 'open', limit: PULLS });

@@ -777,6 +777,9 @@ export function watched(cfg: Config, memory: Listing): [string, string | undefin
   for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (modeOf(cfg.watch, repo) !== 'off') all.set(lower, [repo, path]);
   return [...all.values()];
 }
+// The watch.owners logins, in lower case, whose repositories were not listed since the watcher started: which of them it watches is unknown.
+export const unlistedOwners = (cfg: Config, memory: Pick<Memory, 'discovered'>) =>
+  new Set(Object.entries(cfg.watch.owners).flatMap(([owner, o]) => (o?.workMode !== 'off' && !memory.discovered.has(owner.toLowerCase()) ? [owner.toLowerCase()] : [])));
 // A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
 // built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.
