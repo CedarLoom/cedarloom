@@ -93,7 +93,7 @@ const EventGroups = ({ events, goneBefore, goneFrom }: Events): ReactNode => {
       {groups.length === 0 && <Empty>{text('ui.empty')}</Empty>}
       {groups.map(({ id, step, lines }) => (
         <Stack key={id} gap="xs" w="100%" role="group" aria-label={step ?? text('ui.task.events.no-step')}>
-          <Title order={4}>{step ?? text('ui.task.events.no-step')}</Title>
+          <Title order={3} size="h5">{step ?? text('ui.task.events.no-step')}</Title>
           <ShowMore items={lines} count={FOLDED}>
             {(visible) => (
               <List listStyleType="none" spacing={4}>

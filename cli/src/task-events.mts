@@ -89,8 +89,10 @@ function addJobs(t: Found, events: TaskEvent[]) {
 // The workers on the task now, which no record holds yet, and the question one of them waits with.
 function addWorkers(workers: Worker[], events: TaskEvent[]) {
   const jobs = readJson(join(stateFolder(), 'jobs.json'));
+  // A flow run's journal already holds its running step.
+  const running = events.some((e) => e.kind === 'step' && e.end === null);
   for (const w of workers) {
-    if (!events.some((e) => e.kind === 'step' && e.end === null)) events.push({ at: iso(w.started), kind: 'step', step: w.kind, by: who(w.agent, w.model), detail: w.status, end: null, cost_usd: null });
+    if (!running) events.push({ at: iso(w.started), kind: 'step', step: w.kind, by: who(w.agent, w.model), detail: w.status, end: null, cost_usd: null });
     const job = (Array.isArray(jobs) ? jobs : []).find((j): j is { asked?: boolean; waited?: { cause: string; from: string }[] } => isObject(j) && j['job'] === w.job);
     const since = job?.asked ? job.waited?.findLast((x) => x.cause === 'owner')?.from : undefined;
     if (since) events.push({ at: iso(since), kind: 'question', step: null, by: who(w.agent, w.model), detail: '' });
