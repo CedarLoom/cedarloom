@@ -242,7 +242,7 @@ const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[])
 // What the organization of the repository's `entry` sets for each of its repositories: its entry is the one that holds repos, and
 // its limits count all its repositories together, so neither is a repository's.
 const ofOwner = (read: SettingsRead, entry: readonly string[], name: EntrySetting): JsonValue | undefined =>
-  entry.length > 3 && name !== 'maxWorkers' && name !== 'maxOpenPullRequests'
+  entry.length > 3 && name !== 'maxWorkers' && name !== 'maxOpenPullRequests' && name !== 'maxTokensPerWeek'
     ? valueAt(read.values.user, [...entry.slice(0, -2), ...name.split('.')])
     : undefined;
 

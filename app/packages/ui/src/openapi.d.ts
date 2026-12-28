@@ -9186,6 +9186,7 @@ export interface components {
         | 'session'
         | 'maxWorkers'
         | 'maxOpenPullRequests'
+        | 'maxTokensPerWeek'
         | 'areas';
       value: components['schemas']['JsonValueInput'];
     };
@@ -9232,6 +9233,12 @@ export interface components {
         };
         maxOpenPullRequests: {
           value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxTokensPerWeek: {
+          value: number | false;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
@@ -15172,6 +15179,7 @@ export interface components {
         | 'session'
         | 'maxWorkers'
         | 'maxOpenPullRequests'
+        | 'maxTokensPerWeek'
         | 'areas';
       value: components['schemas']['JsonValue'];
     };
@@ -15218,6 +15226,12 @@ export interface components {
         };
         maxOpenPullRequests: {
           value: number;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
+          key: string[];
+        };
+        maxTokensPerWeek: {
+          value: number | false;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
