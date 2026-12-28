@@ -112,7 +112,13 @@ const run = async (red: Memory['red'] | undefined, given?: Memory) => {
   // A fresh memory is a new watcher run, and so is the log's hold tracking.
   if (!given) logAt('info');
   const mem = given ?? memory(red!);
-  try { await cycle(mem); } finally { console.log = log; }
+  // A loaded machine reads a repository late, so its turn comes after the round (loop.mts).
+  let arrived = () => {};
+  const came = new Promise<void>((done) => { arrived = done; });
+  try {
+    const round = await cycle(mem, () => arrived());
+    if (round.late.size) { await came; await round.pass(); }
+  } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../src/poll/cycle.mts');
