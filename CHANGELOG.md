@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.71.0](https://github.com/CedarLoom/cedarloom/compare/v0.70.0...v0.71.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** send a note to a running worker ([#3630](https://github.com/CedarLoom/cedarloom/issues/3630))
+
+### Features
+
+* **app:** the History shows guard refusals and the decisions of runs, linked to their tasks ([#3633](https://github.com/CedarLoom/cedarloom/issues/3633)) ([ae1397c](https://github.com/CedarLoom/cedarloom/commit/ae1397c23ee3a8addc915c8cac572f1acc956865))
+* **app:** the task page shows the cost per task, job and step ([#3621](https://github.com/CedarLoom/cedarloom/issues/3621)) ([465abcd](https://github.com/CedarLoom/cedarloom/commit/465abcd062e6ba25da7bc83613beb23c9ba3a5a8))
+* **app:** what happened in a task is spread over several records, so one timeline shows it ([#3632](https://github.com/CedarLoom/cedarloom/issues/3632)) ([ad70b50](https://github.com/CedarLoom/cedarloom/commit/ad70b50d7c031eb570d10d6c8c0f98d3aceecbf1))
+* **cli:** doctor checks the sandbox before a worker fails on it ([#3628](https://github.com/CedarLoom/cedarloom/issues/3628)) ([d731325](https://github.com/CedarLoom/cedarloom/commit/d731325cc5ecd4e52b9dbd46fc7783a033c13ef3))
+* **cli:** retry a failed ticket or a stopped pull request in one step ([#3634](https://github.com/CedarLoom/cedarloom/issues/3634)) ([4653aa3](https://github.com/CedarLoom/cedarloom/commit/4653aa3d639508b2ee55269d7e50762ef5443324))
+* **cli:** send a note to a running worker ([#3630](https://github.com/CedarLoom/cedarloom/issues/3630)) ([7a5c3df](https://github.com/CedarLoom/cedarloom/commit/7a5c3dfb16db82bc5ef00fae8506c33608842333))
+* **cli:** setup and update install Codex's review agents, so none is missing or old unnoticed ([#3622](https://github.com/CedarLoom/cedarloom/issues/3622)) ([4333277](https://github.com/CedarLoom/cedarloom/commit/4333277850569336150c786b07ada0d5ad9d11e9))
+* **cli:** setup installs the plugin on a computer where no agent has it yet ([#3623](https://github.com/CedarLoom/cedarloom/issues/3623)) ([ada5ddb](https://github.com/CedarLoom/cedarloom/commit/ada5ddb409a0574cc20c5ab3c3970821fd5ac328))
+* **guard:** the action log names the session, repository and task of each line ([#3624](https://github.com/CedarLoom/cedarloom/issues/3624)) ([9e234ab](https://github.com/CedarLoom/cedarloom/commit/9e234abdd89f38dfef6e1a56c6b846676d36dd54))
+* **history:** an agent's writes no longer look like the user's own ([#3620](https://github.com/CedarLoom/cedarloom/issues/3620)) ([28d724d](https://github.com/CedarLoom/cedarloom/commit/28d724ddfe372b23e9199893daf84503ebfa3036))
+* **watcher:** a follow-up gets what a failed check outside GitHub Actions says ([#3627](https://github.com/CedarLoom/cedarloom/issues/3627)) ([e5893ed](https://github.com/CedarLoom/cedarloom/commit/e5893ed4febaf078a044b1506062370c5fc9cb6c))
+* **watcher:** a merge waits where the Done when list misses an item or names a proof that does not exist ([#3629](https://github.com/CedarLoom/cedarloom/issues/3629)) ([7272d71](https://github.com/CedarLoom/cedarloom/commit/7272d71733c9ea7ebe5112eb5c00c89dcaee17f3))
+* **watcher:** deleted and skipped tests of Python, Go, Rust, Ruby, Java, Kotlin, C# and PHP hold a merge ([#3626](https://github.com/CedarLoom/cedarloom/issues/3626)) ([a46356d](https://github.com/CedarLoom/cedarloom/commit/a46356df1dcbfed5420e1181da295b90ac79e886))
+
+
+### Bug fixes
+
+* **watcher:** a running task shows its CI, reviews and parallel steps, and the cleanup loses no record ([#3631](https://github.com/CedarLoom/cedarloom/issues/3631)) ([b86cd34](https://github.com/CedarLoom/cedarloom/commit/b86cd34b30dda88371fc91f3f008d0de0acbc06a))
+* **watcher:** the task page shows what every agent does while it works, one line per message and tool call ([#3625](https://github.com/CedarLoom/cedarloom/issues/3625)) ([94e8cf8](https://github.com/CedarLoom/cedarloom/commit/94e8cf8c10fb97586cc9a79037c4ecdec3806ce8))
+
 ## [0.70.0](https://github.com/CedarLoom/cedarloom/compare/v0.69.0...v0.70.0) (2026-12-28)
 
 
