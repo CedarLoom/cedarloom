@@ -36,6 +36,14 @@ test('setup agents: strict keeps each list and adds its grade\'s row on each pro
   assert.deepEqual(propose({ ...current, build: kept }, 'strict', ['claude', 'codex'], table).build, kept);
 });
 
+test('setup agents: the shipped build models, which differ by risk class, are proposed per class, so no class below critical moves to the frontier model', () => {
+  const home = mkdtempSync(join(tmpdir(), 'setup-agents-'));
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'claude'], { env: { ...process.env, PATH: home, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const { models } = JSON.parse(out.stdout.split('\nstrict:\n')[1] ?? '') as { models: { build: Record<string, { model: string }[]> } };
+  assert.deepEqual(Object.entries(models.build).map(([risk, list]) => [risk, list[0]?.model]), [['low', 'sonnet'], ['medium', 'sonnet'], ['high', 'sonnet'], ['critical', 'opus']]);
+});
+
 test('setup agents: room counts the accounts under both of their lines and per model group, leaving out disabled accounts and stale readings', () => {
   const window = (pct: number) => ({ pct, resetsAt: null });
   const account = (number: number, five: number, seven: number, fable: number, extra = {}) => ({ agent: 'claude' as const, id: String(number), active: number === 1, disabled: false, status: 'ok', age: 10, five: window(five), seven: window(seven), models: { fable: { five: null, seven: window(fable) } }, ...extra });
