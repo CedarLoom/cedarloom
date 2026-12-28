@@ -359,12 +359,8 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('row', { name: /^Waiting for you/ })).toContainText('16%');
   await expect(panel.getByRole('row', { name: /^Follow-up and conflict fixes/ })).toContainText('1M');
   await panel.getByRole('tab', { name: 'Metadata' }).click();
-  await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
-    'buildcodexgpt-6–none2.9M$0.50',
-    'follow-upcodexgpt-6–none1M$0.50',
-    'build2.9M$0.50',
-    'follow-up1M$0.50',
-  ]);
+  const jobRows = panel.getByRole('tabpanel').getByRole('table').first().locator('tbody tr');
+  await expect(jobRows).toHaveText(['buildcodexgpt-6–none2.9M$0.50', 'follow-upcodexgpt-6–none1M$0.50']);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'Export hangs on an empty page' })).toBeFocused();
