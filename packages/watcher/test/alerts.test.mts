@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type Alert, type AlertUpdates, type Handled, issueText, type OpenPr, reopen, reportText, retry, todo, triage, type Turn, turnOf } from '../src/alerts.mts';
-import type { AlertUpdate, SecurityAlert } from '@cedarloom/contracts/tracker';
+import type { AlertUpdate, SecurityAlert } from '@cedarloom/contracts/alerts';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 
 // Every group is the watcher's to fix.

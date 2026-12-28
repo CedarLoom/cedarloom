@@ -26,7 +26,7 @@ export type GtPr = {
   base?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
 };
 export type GtPrFile = { filename: string; previous_filename?: string; status?: string };
-export type GtStatus = { id?: number; status?: string; state?: string; context?: string; target_url?: string; created_at?: string; updated_at?: string };
+export type GtStatus = { id?: number; status?: string; state?: string; context?: string; target_url?: string; description?: string; created_at?: string; updated_at?: string };
 export type GtCombinedStatus = { state?: string; statuses?: GtStatus[] };
 // Gitea and Forgejo name no editor of a body or comment, and an issue's update time moves with any activity: a text changed since it was
 // created counts as edited by an unknown account, but for an issue whose body edits the host counts (textEditors).

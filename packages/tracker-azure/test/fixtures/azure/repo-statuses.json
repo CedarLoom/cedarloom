@@ -33,6 +33,7 @@
       {
         "id": 3,
         "state": "succeeded",
+        "description": "All signed",
         "context": {
           "name": "cla"
         },

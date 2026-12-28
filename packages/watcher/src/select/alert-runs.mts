@@ -2,7 +2,8 @@
 import type { Selected } from '@cedarloom/config/flow-select';
 import { inActiveHours, inMode, triggerState } from '@cedarloom/config/triggers';
 import { FlowValidationError } from '@cedarloom/config/flow';
-import { ALERT_KINDS, type AlertKind, type Issue, type SecurityAlert } from '@cedarloom/contracts/tracker';
+import { ALERT_KINDS, type AlertKind, type SecurityAlert } from '@cedarloom/contracts/alerts';
+import type { Issue } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun } from '@cedarloom/flow/journal';
 import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
