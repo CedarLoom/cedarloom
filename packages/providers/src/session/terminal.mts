@@ -18,7 +18,7 @@ import { accountOf, accountPlugins, pluginDirs, pluginFolders, pluginsOf, prepar
 import { boxJobOf, probe, runEnv, sandboxOf, startJob } from './start.mts';
 import { telemetryArgs, telemetryLines } from './otel.mts';
 import { quoted, repinEnv } from './pinned-env.mts';
-import { capabilitiesAgent, composeProject, endLeftovers, git, METER_HOOK, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
+import { agentCli, capabilitiesAgent, composeProject, endLeftovers, git, METER_HOOK, refusal, stateDir, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, PROMPT, readResult, writeBrief, type Result } from './worker-files.mts';
 import { groupAlive, signalGroup } from '@cedarloom/shared/process-group';
 import { readJob, writeJob } from './process.mts';
@@ -92,7 +92,7 @@ function start(argv: string[]) {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : requireProgram(first);
-    const cli = requireProgram(agent(worker.agent).program);
+    const cli = agentCli(worker.agent);
     const { stateFolder: hostFolder, stateVar, workerSettings } = HOSTS[worker.agent];
     writeBrief(worktree, brief);
     const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}), ...(account ? { account: true as const } : {}) };

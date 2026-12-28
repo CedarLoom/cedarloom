@@ -728,7 +728,7 @@ test('plain provider: a Claude Code worker resumes once after an end without res
   assert.equal(existsSync(join(root, 'resumed.args')), false);
 });
 
-test('plain provider: a Claude Code start whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 naming 2.1.345 and leaves no worktree', () => {
+test('plain provider: a Claude Code start without claude on PATH, or whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 and leaves no worktree', () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-version-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -739,11 +739,19 @@ test('plain provider: a Claude Code start whose claude version is below 2.1.345,
   mkdirSync(bin);
   writeFileSync(join(root, 'brief'), 'build');
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const begin = () => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   const start = (version: string) => {
     writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\n${pluginList()}\n`, { mode: 0o755 });
-    return spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+    return begin();
   };
   const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm)?.length;
+
+  // No claude on PATH: exit 3 too, by which the watcher takes the next agent.
+  env.PATH = '/usr/bin:/bin';
+  const missing = begin();
+  assert.equal(missing.status, 3, missing.stderr);
+  assert.equal(worktrees(), 1);
+  env.PATH = `${bin}${delimiter}${process.env['PATH']}`;
 
   // 2.1.99 sorts after 2.1.345 as text.
   for (const version of ['2.1.344', '2.1.99']) {

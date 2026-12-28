@@ -68,9 +68,11 @@ export function endLeftovers(dir: string, log: string) {
 // folder, the same for every worker, and would attach one worker to another's container. Compose takes [a-z0-9_-] only.
 export const composeProject = (repo: string, job: string) => `${basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '')}-${job.slice(0, 8)}`.replace(/^[-_]+/, '');
 
-// A start the agent refuses for the worker's mode, its CLI's version or its CedarLoom hooks turned off; main exits 3 with it, so the
+// A start the agent refuses for the worker's mode, its CLI missing or too old or its CedarLoom hooks turned off; main exits 3 with it, so the
 // watcher starts no other worker on that agent.
 export const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
+// The CLI of a worker's agent; one that is not on PATH refuses the start.
+export const agentCli = (name: Agent) => { try { return requireProgram(agent(name).program); } catch (e) { throw refusal(`refused start: ${(e as Error).message}`); } };
 
 // Whether path, a real path, is root or inside it.
 export const inside = (path: string, root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);

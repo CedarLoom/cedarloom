@@ -13,7 +13,7 @@ import type { RegenerateSpec } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { HOSTS, workerOf, type Worker } from '@cedarloom/hosts/registry';
 import { executable } from '@cedarloom/shared/git';
-import { requireProgram, running, startTime } from '@cedarloom/shared/lock';
+import { running, startTime } from '@cedarloom/shared/lock';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { signalGroup } from '@cedarloom/shared/process-group';
 import { claudeDependencyPluginDirs } from '@cedarloom/shared/skills';
@@ -28,7 +28,7 @@ import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
 import { accountOf, accountPlugins, inBox, pluginDirs, pluginFolders, pluginsOf, prepareClaude, refuseHooksOff, refuseOldCli, workerPlugin } from './settings.mts';
 import { ANY_SESSION, endLeft, jobsDir, tempOf, type Job } from './status.mts';
-import { checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
+import { agentCli, checkReads, COMMIT, composeProject, continuedBrief, git, inside, mergeArg, refusal, refuseFallback, workerEnv, wrapped, type WorkerAccount } from './worker.mts';
 import { EXCLUDED, readBrief, setAside, writeBrief } from './worker-files.mts';
 import { adoptJob, cloned, foreignGit, prepareJob } from './worktree.mts';
 
@@ -159,7 +159,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
-  const cli = requireProgram(agent(worker.agent).program);
+  const cli = agentCli(worker.agent);
   const folders = pluginFolders(plugin, dirs, account, credentials !== null);
   const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
   if (note) appendFileSync(join(dir, 'worker.log'), `${note}\n`, { mode: 0o600 });
@@ -202,8 +202,8 @@ export function start(argv: string[]) {
   let account: WorkerAccount | undefined;
   const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given, reads }) => {
-    refuseOldCli(requireProgram(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
-    refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
+    refuseOldCli(agentCli(worker.agent), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
+    refuseFallback(agentCli(worker.agent), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -315,8 +315,8 @@ export function continueJob(id: string, argv: string[]) {
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
-  refuseOldCli(requireProgram(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
-  refuseFallback(requireProgram(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
+  refuseOldCli(agentCli(worker.agent), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
+  refuseFallback(agentCli(worker.agent), inBox(worker, boxed.box), join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.
   if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');
