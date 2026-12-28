@@ -24,7 +24,6 @@ const task: FullTask = {
   counts: { ...QUIET_COUNTS, followUps: 1 },
   jobs: [],
   score: null,
-  cost_usd: null,
   shares: { time: {}, tokens: null },
   waits: NO_WAITS,
   ...UNREAD,

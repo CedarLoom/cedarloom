@@ -99,7 +99,9 @@ export function withCosts<T extends Task>(tasks: T[], later = false): (Omit<T, '
   const costs = jobCosts(tasks, later);
   return tasks.map((t) => {
     const jobs = t.jobs.map((j) => {
-      const tokens = j.tokens && j.tokens.map((r, i) => ({ ...r, cost_usd: costs.get(j.job)?.[i] ?? null }));
+      // Costs kept for other rows are of no use: they would land on the wrong step.
+      const kept = costs.get(j.job), row = kept?.length === j.tokens?.length ? kept : undefined;
+      const tokens = j.tokens && j.tokens.map((r, i) => ({ ...r, cost_usd: row?.[i] ?? null }));
       return { ...j, tokens, cost_usd: tokens && sum(tokens.map((r) => r.cost_usd)) };
     });
     return { ...t, jobs, cost_usd: sum(jobs.map((j) => j.cost_usd)) };

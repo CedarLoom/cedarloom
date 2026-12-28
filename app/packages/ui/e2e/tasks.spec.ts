@@ -92,28 +92,27 @@ const longOverview = {
   ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
 };
 
-// The page of a merged task with a follow-up, whose costs `jobs` sets.
-const costView = async (page: Page, taskCost: number | null, followUp: number | null) => {
+// The page of a merged task with a follow-up, whose second worker cost `followUp`.
+const costView = async (page: Page, followUp: number | null) => {
   const [, merged] = CostedTasks.parse(tasks);
   if (merged === undefined) throw new Error('the fixture holds no second task');
-  const jobs = merged.jobs.map((job, index) => {
-    const usd = index === 0 ? job.cost_usd : followUp;
-    return { ...job, cost_usd: usd, tokens: job.tokens?.map((row) => ({ ...row, cost_usd: usd })) ?? null };
-  });
+  const jobs = merged.jobs.map((job, index) =>
+    index === 0 ? job : { ...job, tokens: job.tokens?.map((row) => ({ ...row, cost_usd: followUp })) ?? null },
+  );
   await viewWith(
     page,
-    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [{ ...merged, cost_usd: taskCost, jobs }] }] },
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [{ ...merged, jobs }] }] },
     `/tasks/${encodeURIComponent(`${merged.repo} ${String(merged.issue)} ${String(merged.pr)} ${merged.start}`)}`,
   );
   return page.getByRole('main');
 };
 
-for (const [name, taskCost, followUp, total, job] of [
-  ['known prices', 1, 0.5, '$1.00', '$0.50'],
-  ['an unknown price', null, null, '$0.50 and an unknown part', 'unknown'],
+for (const [name, followUp, total, job] of [
+  ['known prices', 0.5, '$1.00', '$0.50'],
+  ['an unknown price', null, '$0.50 and an unknown part', 'unknown'],
 ] as const) {
   test(`a task page shows the cost of the task, its jobs and steps with ${name}`, async ({ page }) => {
-    const main = await costView(page, taskCost, followUp);
+    const main = await costView(page, followUp);
     await main.getByRole('tab', { name: 'Scores' }).click();
     await expect(main.getByText(`Cost (estimate): ${total}.`)).toBeVisible();
     await main.getByRole('tab', { name: 'Metadata' }).click();

@@ -177,13 +177,11 @@ export const TaskQuery = z.strictObject({
   start: z.iso.datetime().optional(),
 });
 export type TaskQuery = z.infer<typeof TaskQuery>;
-/** The records of `cedarloom tasks --json` with the cost of each task, job and token row, and the step that row was spent in. */
+/** The records of `cedarloom tasks --json` with the cost of each token row and the step it was spent in. */
 export const CostedTasks = z.array(
   TaskRecord.extend({
-    cost_usd: Cost,
     jobs: z.array(
       Jobs.element.extend({
-        cost_usd: Cost,
         tokens: z.array(Tokens.extend({ step: z.string(), cost_usd: Cost })).nullable(),
       }),
     ),

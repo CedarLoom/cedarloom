@@ -22,11 +22,9 @@ const within = (tasks: TaskRecords, since: string, now: Date): TaskRecords => {
 const Unknown = z.number().nullable().default(null);
 const Priced = z.array(
   z.looseObject({
-    cost_usd: Unknown,
     jobs: z.array(
       z.looseObject({
         step: z.string(),
-        cost_usd: Unknown,
         tokens: z.array(z.looseObject({ step: z.string().optional(), cost_usd: Unknown })).nullable(),
       }),
     ),

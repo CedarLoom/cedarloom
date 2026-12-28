@@ -488,17 +488,18 @@ const Scores = ({
   typical,
   now,
   client,
+  board,
   rubricFailed,
-}: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
-  const running = (useOpenedBoard(task, client)?.card?.running ?? null) !== null;
-  return (
-    <Stack gap="lg">
-      <TaskSummary task={task} running={running} />
-      <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
-      <Phases task={task} typical={typical} now={now} />
-    </Stack>
-  );
-};
+}: Pick<Detail, 'task' | 'typical' | 'now' | 'client'> & {
+  board: Board;
+  rubricFailed: readonly RubricFailure[];
+}): ReactNode => (
+  <Stack gap="lg">
+    <TaskSummary task={task} running={(board?.card?.running ?? null) !== null} />
+    <ScoreBreakdown client={client} task={task} rubricFailed={rubricFailed} />
+    <Phases task={task} typical={typical} now={now} />
+  </Stack>
+);
 
 // How often the Task detail page reads the open runs for the risk class its slot matches.
 const RUNS_MS = 60_000;
@@ -584,7 +585,7 @@ export const TaskDetail = ({
           <TaskRuns task={task} read={read} client={client} />
         </Tabs.Panel>
         <Tabs.Panel value="scores" pt="md">
-          <Scores task={task} typical={typical} now={now} client={client} rubricFailed={rubricFailed} />
+          <Scores {...{ task, typical, now, client, board, rubricFailed }} />
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">
           <Artifacts task={task} client={client} />

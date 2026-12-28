@@ -3977,8 +3977,7 @@
                             },
                             "required": ["from", "to"]
                           }
-                        },
-                        "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                        }
                       },
                       "required": [
                         "kind",
@@ -3989,8 +3988,7 @@
                         "tokens",
                         "calls",
                         "reason",
-                        "ownerWaits",
-                        "cost_usd"
+                        "ownerWaits"
                       ]
                     }
                   },
@@ -4025,8 +4023,7 @@
                       "limit": { "type": "number", "minimum": 0 }
                     },
                     "required": ["queue", "owner", "ci", "limit"]
-                  },
-                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                  }
                 },
                 "required": [
                   "repo",
@@ -4047,8 +4044,7 @@
                   "jobs",
                   "score",
                   "shares",
-                  "waits",
-                  "cost_usd"
+                  "waits"
                 ]
               },
               { "type": "null" }
@@ -16140,8 +16136,7 @@
                             "required": ["from", "to"],
                             "additionalProperties": false
                           }
-                        },
-                        "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                        }
                       },
                       "required": [
                         "kind",
@@ -16152,8 +16147,7 @@
                         "tokens",
                         "calls",
                         "reason",
-                        "ownerWaits",
-                        "cost_usd"
+                        "ownerWaits"
                       ],
                       "additionalProperties": false
                     }
@@ -16191,8 +16185,7 @@
                     },
                     "required": ["queue", "owner", "ci", "limit"],
                     "additionalProperties": false
-                  },
-                  "cost_usd": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                  }
                 },
                 "required": [
                   "repo",
@@ -16213,8 +16206,7 @@
                   "jobs",
                   "score",
                   "shares",
-                  "waits",
-                  "cost_usd"
+                  "waits"
                 ],
                 "additionalProperties": false
               },
