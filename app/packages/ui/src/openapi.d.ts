@@ -3506,6 +3506,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/tell': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['JobTellInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cli/compat': {
     parameters: {
       query?: never;
@@ -12763,6 +12820,11 @@ export interface components {
       task: string;
       job: string;
     };
+    JobTellInput: {
+      task: string;
+      job: string;
+      note: string;
+    };
     ModelOverridesInput: {
       grades: {
         [key: string]: {
@@ -14362,6 +14424,7 @@ export interface components {
         target: string;
         outcome: string | null;
         reason: string | null;
+        note?: string;
         config: {
           scope: string;
           key: string;
@@ -18748,6 +18811,11 @@ export interface components {
       task: string;
       job: string;
     };
+    JobTell: {
+      task: string;
+      job: string;
+      note: string;
+    };
     ModelOverrides: {
       grades: {
         [key: string]: {
@@ -20347,6 +20415,7 @@ export interface components {
         target: string;
         outcome: string | null;
         reason: string | null;
+        note?: string;
         config: {
           scope: string;
           key: string;

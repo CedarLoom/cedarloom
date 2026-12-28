@@ -20,7 +20,7 @@ import { retireClosed } from '../records/closed.mts';
 import { fillOrigins } from '../records/origin.mts';
 import { ownAnswers, pageAnswers } from '../records/page-answers.mts';
 import { writePulls } from '../records/pulls.mts';
-import { finishTake, markTaken, readActiveTakes, releaseOf, takenOf, takenStopped } from '../records/takes.mts';
+import { finishTake, markTaken, readActiveTakes, releaseOf, takenBeside, takenOf, takenStopped } from '../records/takes.mts';
 import { isTakeRun, unsandboxed } from '../run-journal.mts';
 import { pollKaizen } from '../runs.mts';
 import { clearEndedRuns } from '../runs/end.mts';
@@ -200,7 +200,7 @@ function reapServers({ jobs, running, serverPools: pools }: Poll) {
 }
 // Marks the unhandled jobs for the takes read (markTaken), and writes jobs.json where one changed.
 function markTakes(jobs: Job[], takes: Poll['takes']) {
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j))).includes(true)) writeJobs(jobs);
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(takes, j, jobs), takenStopped(takes, j, jobs), Date.now(), releaseOf(takes, j), takenBeside(takes, j))).includes(true)) writeJobs(jobs);
 }
 function queueSteps(poll: Poll, repos: Listed) {
   try { queueFlowSteps(poll, repos, { ...flowHooks, untrusted: (run) => unsandboxed(poll.jobs, run.startedAt ?? '') }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }

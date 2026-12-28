@@ -121,6 +121,9 @@ const Details = ({ client, entry, entries, done, close }: RowProps & { close: ()
     ...(entry.agent === null ? [] : [['agent', entry.agent] as const]),
     ['what', actionOf(entry)],
     ['outcome', entry.outcome === null ? <None inherit /> : <Outcome outcome={entry.outcome} />],
+    ...(entry.note === undefined
+      ? []
+      : [['note', <span style={{ whiteSpace: 'pre-wrap' }}>{entry.note}</span>] as const]),
   ] as const;
   return (
     <SidePane

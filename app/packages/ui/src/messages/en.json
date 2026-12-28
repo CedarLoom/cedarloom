@@ -5548,6 +5548,11 @@
         }
       ]
     ],
+    "ui.tell.about": ["The agent of ", ["task"], " stops, then goes on with your note. Its files stay as they are."],
+    "ui.tell.action": ["Send a note"],
+    "ui.tell.action-task": ["Send a note to the agent of ", ["task"]],
+    "ui.tell.confirm": ["Stop and send"],
+    "ui.tell.note": ["Your note"],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
     "ui.tickets.action": [
       [

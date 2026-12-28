@@ -18,7 +18,7 @@ mkdirSync(dir, { recursive: true, mode: 0o700 });
 const { acquireClaim, activeClaims, appendEvent, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('@cedarloom/flow/journal');
 const { runEnded, runStarted } = await import('../src/run-journal.mts');
 const { flowPart } = await import('../src/records/cause.mts');
-const { readActiveTakes } = await import('../src/records/takes.mts');
+const { markTaken, readActiveTakes, takenBeside } = await import('../src/records/takes.mts');
 const { expiredRuns, sweepRuns } = await import('../src/cleanup.mts');
 const { readJobs } = await import('../src/common.mts');
 const { flowRunsOf } = await import('../src/records/flow-runs.mts');
@@ -315,4 +315,11 @@ test('run journal: a job and a flow run of a class this version does not name co
   const file = join(dir, 'runs', 'flow-severe', 'journal.jsonl');
   writeFileSync(file, readFileSync(file, 'utf8').replace('"risk":"medium"', '"risk":"severe"'));
   assert.equal(flowRunsOf({} as Parameters<typeof flowRunsOf>[0], 'o/r', { number: 9, headRefName: 'feat/5-severe' }).critical, true);
+});
+
+test('take beside: the release of a take continues the step job it stopped, and no job of a parallel branch, whose worker ran on', () => {
+  const at = '2026-12-01T10:00:00.000Z', step = (job: string) => ({ job, takenAt: at, flow: { run: 'r', step: job, occurrence: 1, kind: 'build' } }) as unknown as Parameters<typeof markTaken>[0];
+  const takes = { runs: [{ runId: 'a.take', jobId: 'a', claim: { active: false, acquiredAt: at } }] } as unknown as Parameters<typeof takenBeside>[0];
+  const stage = (job: ReturnType<typeof step>) => { markTaken(job, null, false, Date.parse(at) + 60_000, undefined, takenBeside(takes, job)); return [job.stage, typeof job.released]; };
+  assert.deepEqual([stage(step('a')), stage(step('b'))], [['build', 'string'], [undefined, 'string']]);
 });

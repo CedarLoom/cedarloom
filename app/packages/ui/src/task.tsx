@@ -47,6 +47,7 @@ import { TaskLive, TaskSpec } from './task-live.tsx';
 import { type OpenedRead, useRecentTasks } from './task-reads.ts';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type AgentStop, StopAgent, useAgentStop } from './stop-agent.tsx';
+import { TellAgent } from './tell-agent.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 import { Answer, LastOutput } from './task-verdict.tsx';
 import { TASK_TABS, type TaskTab } from './view-search.ts';
@@ -353,7 +354,8 @@ export const agentOf = (task: Task, card: MatrixTask | undefined, { stopped }: A
   return card?.running ?? stopped.findLast((job) => refs.has(job.task.toLowerCase())) ?? null;
 };
 
-// What can be done with the task: its token limit and next step where the board holds it, its scores, and the stop of its agent.
+// What can be done with the task: its token limit and next step where the board holds it, its scores, a note to its agent and
+// the stop of it.
 const HeaderActions = ({
   task,
   card,
@@ -371,6 +373,7 @@ const HeaderActions = ({
       {card !== undefined && <TaskAction task={card} />}
       {card !== undefined && <HoldTask client={client} task={card} />}
       <TaskActions task={task} client={client} />
+      <TellAgent job={card?.running ?? null} client={client} home={stop.home} />
       <StopAgent job={agentOf(task, card, stop)} stop={stop} />
     </Group>
   </>

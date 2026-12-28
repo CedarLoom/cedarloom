@@ -1,7 +1,7 @@
 // Ending workers: a flow run's issue closed or retried (closeDone, retryOnce), a usage-limit end and its
 // continue (limitEnd, continueLimited), the owner's cap lifts (uncapped), and the stops of a job out of time or stalled.
-import { createHash } from 'node:crypto';
-import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { type Dirent, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Issue, LabelHistory } from '@cedarloom/contracts/tracker';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -28,6 +28,7 @@ import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type 
 import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
+import { noteSection, notesOf } from './records/notes.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { lacksRights } from './token-rights.mts';
 import { accountArgs, admitted, capabilitiesOf, ended, endWaits, faulted, HostFault, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, runningWorkers, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
@@ -334,7 +335,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
 }
 // Each job that waits after its usage limit, or handed back at build (its stage), continues as a new run on the next candidate with room, by the role it started on
 // (admitted, which leaves out the agents at their limit): its provider's continue hands the worktree and branch, uncommitted edits
-// included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
+// included, to the new run, whose brief adds the continue line and the user's note (records/notes.mts). The new run takes the job's place in jobs.json with its own id and
 // agent, its start kept, its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
 // A job its candidates hold, or whose old processes may still run (exit 4), waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
@@ -349,6 +350,7 @@ export function continueLimited(poll: Poll) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     // The candidate continue starts the new run on, which a refusal (exit 3) names.
     let c: AnyCandidate | null = null;
+    const noteFile = join(DIR, 'briefs', `note-${randomUUID()}.md`);
     const given = job.role ?? { build: poll.cfg.models.build };
     // Its brief names its agent's own review command, which no other agent has.
     const role = job.flow?.reviewCommand ? { ...given, build: { ...given.build, candidates: given.build.candidates.filter((x) => x.agent === job.agent) } } : given;
@@ -394,11 +396,16 @@ export function continueLimited(poll: Poll) {
       if (takeMoved(poll.takes, keysOf(job, poll.jobs))) { note(poll, at, 'skip: taken'); continue; }
       const roomUsage = 'usage' in room ? room.usage : undefined;
       const picked = pickedAccountOf(poll, c, roomUsage, caps);
-      const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+      const notes = notesOf(poll, [job]), noted = notes.length > 0 && caps.note === true;
+      if (noted) {
+        mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
+        writeFileSync(noteFile, noteSection(notes), { mode: 0o600 });
+      }
+      const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox), ...(noted ? ['--note-file', noteFile] : [])) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), launched: new Date(begun).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'halted', 'capped', 'stalled', 'roundGate', 'pauseSpent', 'lastOutput'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'unended', 'halted', 'capped', 'stalled', 'roundGate', 'pauseSpent', 'lastOutput', 'noted'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -419,6 +426,7 @@ export function continueLimited(poll: Poll) {
       poll.started[c.agent] = (poll.started[c.agent] ?? 0) + 1;
       runStarted(next, kindOf(next), poll.jobs, poll.takes);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.agent} ${c.model}${leftOf(out)}`);
+      if (notes.length && !noted) log(`${at}: worker ${out.job} did not get the summary of its handback: its session provider ${job.sessionProvider} cannot give a continued worker a note`, 'warn');
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {
         reserved(DIR, begun, out.job);
@@ -441,6 +449,8 @@ export function continueLimited(poll: Poll) {
       delete job.outcome;
       writeJobs(poll.jobs);
       note(poll, at, `worker ${job.job} not continued, it ends as failed: ${message(e)}`, 'error');
+    } finally {
+      rmSync(noteFile, { force: true });
     }
   }
   for (const k of taken) poll.running.add(k);

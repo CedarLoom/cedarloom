@@ -6,7 +6,8 @@ export const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<posit
 export const ATTENTION_USAGE = 'attention list | attention seen|resolve <id>[=<time>]... | attention restore <id>...';
 export const TAKE_USAGE = 'take <owner/repo#n>';
 export const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
+export const TELL_USAGE = 'tell <owner/repo#n> --note <text> [--job <id>]';
 export const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 export const CANCEL_USAGE = 'cancel <owner/repo#n> [--job <id>]';
 export const BATCH_USAGE = 'batch [list] | batch start <owner/repo#n> <owner/repo#n>... | batch drop <owner/repo#n>';
-export const USAGE = `usage: cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${BATCH_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | pages <json> | clean [--dry-run] | actions --since <t>`;
+export const USAGE = `usage: cedarloom.mts start [--debug] | stop | end | status [--full] | resources [--since <t>] | memory | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${BATCH_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${TELL_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | pages <json> | clean [--dry-run] | actions --since <t>`;

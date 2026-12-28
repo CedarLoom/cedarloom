@@ -4,7 +4,7 @@
 // on settings.mts, credentials.mts, origin.mts and worktree.mts. The terminal provider (terminal.mts) shares them; worker.mts is what every
 // provider shares, with worker-files.mts, process.mts (job records), packages/shared/src/process-group.mts and containers.mts.
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> [--dry-run] | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--brief-file <path>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--brief-file <path>] [--note-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account> <accounts provider>]: the job's own process, which start launches)
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ import { capabilitiesAgent } from './worker.mts';
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv), { workerSettings } = HOSTS[a];
-  return { permissionMode: true, plugins: workerSettings, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: agent(a).session !== undefined, account: workerSettings, worktree: true, read: true };
+  return { permissionMode: true, plugins: workerSettings, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: agent(a).session !== undefined, account: workerSettings, worktree: true, read: true, note: true };
 }
 
 function main() {

@@ -105,12 +105,15 @@ export const stoppedByTake = (takes: Pick<TakesSnapshot, 'runs'>, job: Job) => {
   const claim = takes.runs.find((r) => r.runId === claimRun(job.job))?.claim;
   return claim?.state === 'taken' && (claim.active || (claim.releasedAt !== null && !(Date.parse(claim.releasedAt) <= Date.parse(job.released ?? ''))));
 };
+// Whether the take that marked job stopped another job of its task, as a parallel branch's of its flow run: job's own worker ran on.
+export const takenBeside = (takes: Pick<TakesSnapshot, 'runs'>, job: Job) => job.takenAt !== undefined && takes.runs.some((r) => r.jobId !== job.job && r.claim.acquiredAt === job.takenAt);
 // Marks job for the take at (null: none): a new take sets takenAt and clears the last release and its stage, and a follow-up the
 // machine's limits paused is paused no more once its take is recorded taken (stopped, or a release of a taken claim), as the take
 // stopped its worker. The end of a
 // take is marked once (released), with the stage its release names, which ends its owner wait; so is a take of the job's run that
-// was taken and released between two polls, which no poll saw taken. True when job changed.
-export function markTaken(job: Job, take: string | null, stopped: boolean, now: number, release: ReturnType<typeof releaseOf>): boolean {
+// was taken and released between two polls, which no poll saw taken. beside: the take was another job's (takenBeside), so job's worker has
+// nothing to continue from. True when job changed.
+export function markTaken(job: Job, take: string | null, stopped: boolean, now: number, release: ReturnType<typeof releaseOf>, beside: boolean): boolean {
   let changed = false;
   if (take !== null && (job.takenAt !== take || job.released !== undefined)) { job.takenAt = take; delete job.released; delete job.stage; changed = true; }
   if (stopped && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); changed = true; }
@@ -118,7 +121,8 @@ export function markTaken(job: Job, take: string | null, stopped: boolean, now: 
     if (release !== undefined) job.takenAt = release.acquiredAt;
     job.released = new Date(now).toISOString();
     // A flow run's step job continues its step's worker at any stage: its run goes on at that step.
-    if (job.flow) job.stage = 'build';
+    if (job.flow && beside) delete job.stage;
+    else if (job.flow) job.stage = 'build';
     else if (release?.stage) job.stage = release.stage;
     else delete job.stage;
     if (release?.state === 'taken' && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); }

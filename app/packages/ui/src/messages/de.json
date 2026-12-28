@@ -5880,6 +5880,15 @@
         }
       ]
     ],
+    "ui.tell.about": [
+      "Der Agent von ",
+      ["task"],
+      " hält an und arbeitet dann mit Ihrem Hinweis weiter. Seine Dateien bleiben, wie sie sind."
+    ],
+    "ui.tell.action": ["Hinweis senden"],
+    "ui.tell.action-task": ["Hinweis senden: dem Agenten von ", ["task"]],
+    "ui.tell.confirm": ["Anhalten und senden"],
+    "ui.tell.note": ["Ihr Hinweis"],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
     "ui.tickets.action": [
       [

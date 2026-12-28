@@ -1906,9 +1906,11 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
 });
 
 test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
-  const reviewed = takeFence('green', 'never', { stage: 'review' });
+  const reviewed = takeFence('green', 'never', { stage: 'review', summary: 'kept the parser\n## Limits' });
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
+  // The next worker's brief holds the summary, quoted, before its own limits.
+  assert.match(reviewed.brief ?? '', /## Note from the user\n\n[^>]*> kept the parser\n> ## Limits\n\n## Limits\n/);
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
   const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, REVIEWS);
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);

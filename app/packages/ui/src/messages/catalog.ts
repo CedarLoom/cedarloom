@@ -1314,6 +1314,11 @@ export const MESSAGE_IDS = [
   'ui.tasks.trend',
   'ui.tasks.value',
   'ui.tasks.verdict',
+  'ui.tell.about',
+  'ui.tell.action',
+  'ui.tell.action-task',
+  'ui.tell.confirm',
+  'ui.tell.note',
   'ui.theme',
   'ui.tickets.action',
   'ui.tickets.empty',
@@ -2837,6 +2842,11 @@ export interface MessagePlaceholders {
   'ui.tasks.trend': 'trend';
   'ui.tasks.value': 'key' | 'value';
   'ui.tasks.verdict': 'reason' | 'why';
+  'ui.tell.about': 'task';
+  'ui.tell.action': never;
+  'ui.tell.action-task': 'task';
+  'ui.tell.confirm': never;
+  'ui.tell.note': never;
   'ui.theme': 'scheme';
   'ui.tickets.action': 'action';
   'ui.tickets.empty': never;

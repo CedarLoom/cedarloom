@@ -18,7 +18,8 @@
         "link": { "type": "boolean" },
         "account": { "type": "boolean" },
         "worktree": { "type": "boolean" },
-        "read": { "type": "boolean" }
+        "read": { "type": "boolean" },
+        "note": { "type": "boolean" }
       }
     },
     "start.output": {

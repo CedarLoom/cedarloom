@@ -23,7 +23,8 @@ export const PROVIDERS = ['plain', 'terminal', 'orca'];
 // false.
 const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
 // read: start takes --read <folder>, each a folder of earlier flow steps' outputs the worker may read and never write.
-const OPTIONAL_CAPABILITY_KEYS = ['worktree', 'read'] as const;
+// note: continue takes --note-file <path>, a text the new run's brief ends with.
+const OPTIONAL_CAPABILITY_KEYS = ['worktree', 'read', 'note'] as const;
 export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean> & Partial<Record<(typeof OPTIONAL_CAPABILITY_KEYS)[number], boolean>>;
 
 // A worker's own session link in a provider's status: the tool's session id and a shell command that shows it.

@@ -26,6 +26,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
   'config set': ['config set autonomy.level full', /refused a change of the owner's settings/],
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
+  tell: ['tell o/r#1 note', /refused cedarloom tell/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
   'ext approve': ['ext approve x', /refused cedarloom ext approve/],
   'ext grant': ['ext grant x go', /refused cedarloom ext approve/],

@@ -55,6 +55,7 @@ export {
   ticketReady,
   ticketUnready,
   stopJob,
+  tellJob,
   modelChoices,
   modelOverrides,
   setModel,

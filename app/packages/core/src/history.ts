@@ -26,6 +26,8 @@ const HistoryEntry = z.object({
   target: z.string(),
   outcome: z.string().nullable(),
   reason: z.string().nullable(),
+  /** The user's note to a worker, of `cedarloom tell` and a hand back's summary. */
+  note: z.string().optional(),
   config: ConfigWrite.nullable(),
 });
 type HistoryEntry = z.infer<typeof HistoryEntry>;

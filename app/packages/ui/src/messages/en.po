@@ -5572,6 +5572,26 @@ msgid "ui.stop.action-task"
 msgstr "{done, select, true {Stopped: the agent of {task}} other {Stop the agent of {task}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.tell.action"
+msgstr "Send a note"
+
+#. js-lingui-explicit-id
+msgid "ui.tell.action-task"
+msgstr "Send a note to the agent of {task}"
+
+#. js-lingui-explicit-id
+msgid "ui.tell.about"
+msgstr "The agent of {task} stops, then goes on with your note. Its files stay as they are."
+
+#. js-lingui-explicit-id
+msgid "ui.tell.note"
+msgstr "Your note"
+
+#. js-lingui-explicit-id
+msgid "ui.tell.confirm"
+msgstr "Stop and send"
+
+#. js-lingui-explicit-id
 msgid "ui.offline"
 msgstr "No connection since {since}. Only your answers are kept here."
 

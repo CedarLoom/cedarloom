@@ -290,7 +290,7 @@ export function regenerate(argv: string[]) {
 // A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap or a take
 // stopped it: the new job
 // takes over the worktree in its slot and the branch as they are, uncommitted edits included, and the old job's folder goes, so no
-// later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The
+// later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added, then the --note-file's. The
 // containers of the old job go first, as a cleanup removes them. A launch that fails leaves the old job as it was; nothing here
 // removes a worktree. An old folder that cannot go stays, named in left.
 export function continueJob(id: string, argv: string[]) {
@@ -301,7 +301,7 @@ export function continueJob(id: string, argv: string[]) {
   // Before anything moves: a clone that cleanup keeps (foreignGit) takes no new run.
   const foreign = cloned(old) ? foreignGit(old.worktree) : null;
   if (foreign) throw new Error(`the job's clone is kept: ${foreign}`);
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'account', 'accounts-provider', 'sandbox', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'account', 'accounts-provider', 'sandbox', 'brief-file', 'note-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
@@ -317,7 +317,7 @@ export function continueJob(id: string, argv: string[]) {
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
   refuseOldCli(agentCli(worker.agent), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
   refuseFallback(agentCli(worker.agent), inBox(worker, boxed.box), join(jobsDir(), id));
-  const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
+  const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'), values['note-file']);
   // The old job's folder goes below, with anything in it.
   if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');
   const job = randomUUID();

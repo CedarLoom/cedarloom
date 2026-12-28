@@ -372,6 +372,20 @@ const JobId = z.string().regex(/^[\x21-\x2C\x2E-\x7E][\x20-\x7E]{0,499}$/);
 /** Stops one job of a task (`cedarloom cancel --job`); the task is the job's first issue or pull request. */
 export const JobStop = z.strictObject({ task: IssueRef, job: JobId });
 export type JobStop = z.infer<typeof JobStop>;
+/** The most characters of a note, as `cedarloom tell` takes it. */
+export const MAX_NOTE = 2000;
+/** Stops one job of a task and continues it with the user's note (`cedarloom tell --job`); of the control characters it takes newline and tab. */
+export const JobTell = JobStop.extend({
+  note: z
+    .string()
+    .max(MAX_NOTE)
+    // The controls as a range, which JSON Schema tools read, around one character at least that is no white space.
+    .regex(
+      // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+      /^[^\u0000-\u0008\u000b-\u001f\u007f-\u009f]*[^\s\u0000-\u001f\u007f-\u009f][^\u0000-\u0008\u000b-\u001f\u007f-\u009f]*$/,
+    ),
+});
+export type JobTell = z.infer<typeof JobTell>;
 
 /** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
 export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });

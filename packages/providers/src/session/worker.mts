@@ -133,10 +133,12 @@ export function transcriptTime(agent: Agent, worktree: string): string | null {
 }
 
 const CONTINUE = 'The previous run stopped before its end; continue from the worktree\'s state.';
-// A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
-export function continuedBrief(file: string | undefined, copy: string) {
+// A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once; then the
+// --note-file's text (note).
+export function continuedBrief(file: string | undefined, copy: string, note?: string) {
   const text = file === undefined ? readFileSync(copy, 'utf8') : readBrief(file);
-  return file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
+  const brief = file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
+  return note === undefined ? brief : `${brief.trimEnd()}\n\n${readBrief(note).trimEnd()}\n`;
 }
 
 // Another job folder under root whose job.json names worktree, by its path or its real path; one whose job.json is unreadable names none.

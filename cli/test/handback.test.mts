@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setup } from './fixtures.mts';
+import { installSessionProvider } from '../../packages/shared/test/ext-provider.mts';
 
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
@@ -164,4 +165,83 @@ test('cli: handback discard: --discard resets the worktree to the head origin ho
   assert.deepEqual([existsSync(join(s.wt, 'new.txt')), existsSync(rebase)], [false, false]);
   assert.deepEqual(readdirSync(victim), ['precious.txt']);
   assert.equal(s.released().length, 1);
+});
+
+// A follow-up worker on pull request o/r#7 of issue o/r#5, of an extension's session provider with the capabilities given: calls() are the provider's calls but its
+// capabilities, each with the text of its --note-file; poll() is one poll of the watcher, which reads no repository.
+function told(can: { limit: boolean; note?: boolean }) {
+  const { home, file, env, cli } = setup('{}');
+  const log = join(home, 'calls.jsonl');
+  writeFileSync(log, '');
+  const session = installSessionProvider(`import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2), at = args.indexOf('--note-file'), stopped = ${JSON.stringify(home)} + '/stopped-' + args[1];
+if (args[0] === 'capabilities') { console.log(JSON.stringify(${JSON.stringify({ permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, link: false, account: false, ...can })})); process.exit(0); }
+appendFileSync(${JSON.stringify(log)}, JSON.stringify([args[0], args[1], at < 0 ? null : readFileSync(args[at + 1], 'utf8')]) + '\\n');
+if (args[0] === 'stop') writeFileSync(stopped, '');
+console.log(JSON.stringify(args[0] === 'continue' ? { job: args[1] + '-next', worktree: '/w' } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], status: existsSync(stopped) ? 'stopped' : 'running', result: null }));
+`, { env });
+  writeFileSync(file, JSON.stringify({ maxWorkers: 2, session, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: {} } }));
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  // A busy test machine holds no continue.
+  writeFileSync(join(dir, 'host.json'), JSON.stringify({ memory: { reservePct: 0, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 } }));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'w', sessionProvider: session, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, followUp: true, started: new Date().toISOString(), agent: 'claude', worktree: '/w' }]));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "label list"*) echo '[]' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; *) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false}]' ;; esac\n`, { mode: 0o755 });
+  const at = (path: string) => JSON.stringify(new URL(`../../packages/watcher/${path}`, import.meta.url).href);
+  const poll = () => {
+    const out = spawnSync(process.execPath, ['--input-type=module', '-e', `const { cycle } = await import(${at('src/poll/cycle.mts')}), { memory } = await import(${at('test/poll-memory.mts')}), { logAt } = await import(${at('src/common.mts')}); logAt('info'); await cycle(memory());`], { encoding: 'utf8', env: { ...env, PATH: `${bin}:${env['PATH']}` } });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  const calls = (): [string, string, string | null][] => readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return { cli, poll, calls, jobs: () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')) };
+}
+const quoted = (note: string) => new RegExp(`^## Note from the user\\n\\n[^>]+\\n\\n${note}$`);
+
+test('cli: handback summary: the worker that goes on gets the summary of the handback in its brief, once', () => {
+  const s = told({ limit: true, note: true });
+  assert.equal(s.cli('take', 'o/r#5').status, 0);
+  const out = s.cli('handback', 'o/r#5', '--stage', 'build', '--summary', 'kept the parser\nfixed a.txt');
+  assert.equal(out.status, 0, out.stderr);
+  const log = s.poll();
+  const [first, ...more] = s.calls().filter(([name]) => name === 'continue');
+  assert.deepEqual([first?.[1], more], ['w', []], log);
+  assert.match(first?.[2] ?? '', quoted('> kept the parser\\n> fixed a.txt'));
+  // A later handback without a summary gives the next worker no old one.
+  assert.equal(s.cli('take', 'o/r#5').status, 0);
+  assert.equal(s.cli('handback', 'o/r#5', '--stage', 'build').status, 0);
+  s.poll();
+  assert.deepEqual(s.calls().findLast(([name]) => name === 'continue'), ['continue', 'w-next', null]);
+});
+
+test('cli: tell: a worker stops and continues in its worktree with the note, two notes before a poll both reach it, and the history holds them', () => {
+  const s = told({ limit: true, note: true });
+  const out = s.cli('tell', 'o/r#5', 'use the old parser');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^o\/r#5: job w stopped; the watcher continues it in its worktree with your note\n/);
+  assert.equal(s.cli('tell', 'o/r#5', '--job', 'w', '--', '--keep the flag').status, 0);
+  // Another job of the task, a note without text and one with a control character stop nothing.
+  assert.notEqual(s.cli('tell', 'o/r#5', 'x', '--job', 'other').status, 0);
+  assert.equal(s.cli('tell', 'o/r#5', ' ').status, 2);
+  assert.notEqual(s.cli('tell', 'o/r#5', 'x\u001b[2J').status, 0);
+  const log = s.poll();
+  const went = s.calls().filter(([name]) => name === 'continue');
+  assert.deepEqual(went.map(([, job]) => job), ['w'], log);
+  assert.match(went[0]?.[2] ?? '', quoted('> use the old parser\\n\\n> --keep the flag'));
+  assert.ok(s.calls().findIndex(([name]) => name === 'stop') < s.calls().findIndex(([name]) => name === 'continue'));
+  assert.deepEqual(s.jobs().map((j: { job: string; worktree: string }) => [j.job, j.worktree]), [['w-next', '/w']]);
+  const history = JSON.parse(s.cli('history', '--json').stdout) as { command: string; target: string; outcome: string; note?: string }[];
+  assert.deepEqual(history.filter((e) => e.command === 'tell' && e.outcome === 'ok').map((e) => [e.target, e.note]), [['o/r#5', '--keep the flag'], ['o/r#5', 'use the old parser']]);
+});
+
+test('cli: tell: a session provider that cannot continue a worker, or give it a note, refuses the note, says why and stops nothing', () => {
+  for (const [can, why] of [[{ limit: false }, /cannot continue a worker: nothing stopped, no note sent/], [{ limit: true }, /cannot give a continued worker a note: nothing stopped, no note sent/]] as const) {
+    const s = told(can);
+    const out = s.cli('tell', 'o/r#5', 'use the old parser');
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stderr, why);
+    assert.deepEqual(s.calls(), []);
+  }
 });
