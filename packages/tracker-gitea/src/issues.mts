@@ -1,11 +1,12 @@
 // The Gitea and Forgejo issue provider (packages/contracts/src/tracker.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
+import { giteaBase } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
-import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
 import { editorsOf, giteaAccess, giteaHttp, isBotLogin, permOf, repoPath } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
@@ -518,6 +519,13 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       getPages<GiteaComment>(`/repos/${repoPath(repo)}/issues/${n}/comments`, undefined, cached)
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
         .map((c): Post => ({ author: c.user?.login ?? null, association: associationOf(c.user, repo), editors: editorsOf(c), body: c.body, at: c.created_at, url: c.html_url })),
+
+    // The page of an attachment takes the API's token too (https://github.com/go-gitea/gitea/blob/v1.24.0/services/auth/oauth2.go).
+    picture: (_repo, link) => {
+      const { base } = giteaBase(flavor);
+      const id = /\/attachments\/([0-9a-f-]{36})$/i.exec(pathBelow(base, link) ?? '')?.[1];
+      return id ? { url: `${base}/attachments/${id}`, headers: access().headers } : null;
+    },
 
     comment: (repo, n, body) => {
       return http.send<GiteaComment>('POST', `/repos/${repoPath(repo)}/issues/${n}/comments`, { body: { body } }).data.html_url;

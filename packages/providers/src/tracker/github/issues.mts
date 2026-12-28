@@ -3,6 +3,7 @@
 import { escaped } from '@cedarloom/shared/child';
 import { byAgent } from '@cedarloom/shared/thread';
 import { RATE_LIMIT } from '@cedarloom/config/policy';
+import { githubHost } from '@cedarloom/contracts/origins';
 import { type Actor, actorLogin, attributed, CHANGED, type Edits, EDITS, editorsIn, editorsOf, ITEM_EDITS, type ItemEdits, itemEditors, NODE } from './editors.mts';
 import { conditional, parsed } from './repository.mts';
 import type { Run } from '@cedarloom/contracts/tracker';
@@ -393,6 +394,14 @@ export const githubIssues = (run: Run): IssueProvider => {
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
     comments: (repo, n, cached) => attributed(gh, read<Omit<Post, 'editors'> & { node: string; edited: boolean }>(repo, n, 'comments', `.[] | ${POST} + {${NODE(CHANGED)}}`, cached)),
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
+    // GitHub serves an upload by its link to a browser's login alone, but signs the link in Markdown it renders for a login that may see it.
+    picture: (repo, link) => {
+      const upload = /^https:\/\/([^/?#]+)\/user-attachments\/assets\/[0-9a-f-]{36}$/i.exec(link);
+      if (!upload || upload[1]!.toLowerCase() !== githubHost()) return null;
+      const signed = /"(https:\/\/private-user-images\.githubusercontent\.com\/[^"\s]+)"/.exec(gh('api', 'markdown', '-f', `text=![](${link})`, '-f', 'mode=gfm', '-f', `context=${repo}`))?.[1];
+      if (!signed) throw new Error('GitHub gave no signed link for it');
+      return { url: signed.replaceAll('&amp;', '&'), headers: {} };
+    },
     questionRead: (repo, n, label) => questionRead(gh, repo, n, label),
     triggerEvents: githubIssueEvents((path, jq, newest) => conditional(run, path, jq, newest), list),
     events: (repo, n, cached) => read(repo, n, 'events', `.[] | ${EVENT}`, cached),

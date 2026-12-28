@@ -244,10 +244,20 @@ The [watcher](../watcher/index.md) passes workers only issue and pull request te
 | Text | How it reaches an agent |
 |---|---|
 | Issue title, body and comments | the watcher writes the trusted thread into the `Thread:` block of a flow run step's brief in code (`packages/watcher/src/runs/briefs.mts`), counts the comments left out, and starts nothing for an issue whose title or body an account that is not trusted wrote or edited. A body or comment with the line `<!-- cedarloom: agent -->`, which every agent post ends with since agents post under the owner's login, is headed `Agent text` |
+| Pictures in that thread | the watcher loads them as files, and the brief names each and calls what it shows untrusted data ([Pictures](#pictures)) |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: the brief's `Thread:` block tells the worker to read none itself |
 
 Without a [sandbox](../providers/sandbox.md), nothing but its worktree isolates a worker.
+
+### Pictures
+
+Before each step's worker starts, the watcher loads the pictures of the trusted thread, each a Markdown image or an `<img>` tag (`packages/providers/src/tracker/pictures.mts`). The files go into the folder of the step's own beside the run's worktree, which a sandboxed worker reads and cannot write.
+
+- **Host.** Only an upload on the tracker's own host: GitHub's `github.com/user-attachments/assets/`, GitLab's `/uploads/`, `/attachments/` of Gitea and Forgejo, a work item attachment of Azure DevOps and `uploads.linear.app`. The tracker's login goes to that host alone; a redirect to its file storage is followed without it. GitHub gets no token for a picture: it signs the link itself.
+- **Type.** PNG, JPEG, GIF and WebP, told by the content.
+- **Limits.** The first 10 uploads, each of at most 5 MB, all within 60 seconds.
+- **Left out.** The brief names every other picture by its link with the reason, as one on another host, one that failed or, on a session provider without the `read` capability, each one. A file attached to a Jira issue is not named, as the text CedarLoom reads from Jira leaves it out.
 
 ### Agent text images
 

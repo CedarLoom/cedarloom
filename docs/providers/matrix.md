@@ -269,10 +269,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 45 | 44 | 44 | 45 | 41 | 40 | 44 |
-| emulated | 0 | 0 | 1 | 1 | 4 | 5 | 2 |
+| native | 45 | 45 | 44 | 46 | 42 | 41 | 45 |
+| emulated | 1 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
-| not built | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| not built | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
 | n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Issue operations
@@ -301,6 +301,7 @@ Each cell says how the provider supports the row:
 | `list` | native | native | native | native | native | native | native |
 | `login` | native | native | native | native | native | native | native |
 | `origins` | native | native | native | native | emulated | emulated | native |
+| `picture` | emulated | native | not built | native | native | native | native |
 | `questionRead` | native | native | native | native | native | native | native |
 | `read` | native | native | native | native | native | emulated | native |
 | `removeBlocker` | native | native | native | native | native | native | native |
@@ -318,6 +319,8 @@ Each cell says how the provider supports the row:
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
 - `origins` on Gitea, Forgejo: emulated, one request per issue.
+- `picture` on GitHub ([docs](https://docs.github.com/en/rest/markdown/markdown)): emulated, by the signed link GitHub renders for an upload, where it gives one: Enterprise Server may not (unverified).
+- `picture` on Jira: not built, the text CedarLoom reads leaves a file of the issue out, so the worker's brief does not name it.
 - `read` on Forgejo: emulated, no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues.
 
 ### Issue trigger events

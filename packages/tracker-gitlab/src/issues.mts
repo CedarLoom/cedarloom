@@ -7,7 +7,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, noteEditors, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
-import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -470,6 +470,13 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
           const author = note.author?.username ?? null;
           return { author, association: 'NONE', editors: noteEditors(note), body: note.body, at: note.created_at, url: `${base}/${repo}/-/issues/${n}#note_${note.id}` };
         });
+    },
+
+    // Read through the API of the issue's own project, whatever project the link names.
+    picture: (repo, link) => {
+      const { base, api, headers } = config();
+      const [, secret, name] = /\/uploads\/([0-9a-f]{32})\/([^/?#]+\.\w+)$/.exec(pathBelow(base, link) ?? '') ?? [];
+      return secret && name ? { url: `${api}${project(repo)}/uploads/${secret}/${encodeURIComponent(decodeURIComponent(name))}`, headers } : null;
     },
 
     comment: (repo, n, body) => {

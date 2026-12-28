@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runExtensionProvider } from '@cedarloom/extensions/run';
+import { hosted, loadPictures } from '../src/registry.mts';
 import { command } from '../src/session/run.mts';
 import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 
@@ -241,4 +243,71 @@ else if (sub === 'big') { process.stdout.write(JSON.stringify({ data: 'x'.repeat
   assert.equal(symRes.status, 2);
   assert.match(symRes.stderr, /not a tracked regular file/);
   assert.equal(existsSync(symMarker), false);
+});
+
+// The caller waits without its event loop, so the tracker is a process of its own. Each answer's last bytes are the login it got.
+const TRACKER = `require('node:http').createServer((q, r) => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex'), login = Buffer.from(q.headers.authorization ?? 'none');
+  const n = q.url.slice(-2);
+  if (n === '02') { r.writeHead(302, { location: '/storage/2' }); r.end(); return; }
+  if (n === '03') { r.writeHead(200, { 'content-type': 'image/png' }); r.end('<script>alert(1)</script>'); return; }
+  if (n === '04') { r.writeHead(200, { 'content-type': 'image/png' }); r.end(Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)])); return; }
+  if (n === '05') { r.writeHead(404); r.end(); return; }
+  if (n === '06') { r.writeHead(302, { location: 'http://localhost:1/x' }); r.end(); return; }
+  r.end(Buffer.concat([png, login]));
+}).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
+
+test("pictures of a ticket: an upload on the tracker's own host becomes a file, any other is left out and named, and the login reaches that host alone", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'pictures-')), before = { ...process.env };
+  const server = spawn(process.execPath, ['-e', TRACKER], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => { server.kill(); process.env = before; rmSync(root, { recursive: true, force: true }); });
+  const [port] = await once(server.stdout, 'data') as [Buffer];
+  const base = `http://127.0.0.1:${port.toString().trim()}`;
+  Object.assign(process.env, { GITEA_HOST: base, GITEA_TOKEN: 'secret' });
+  const { issues } = hosted({ repository: 'github', issues: 'gitea' });
+  const upload = (n: number) => `/attachments/00000000-0000-0000-0000-0000000000${String(n).padStart(2, '0')}`;
+  const folder = join(root, 'out');
+  const text = [`![a [1]](${upload(1)})`, `<img width="9" src="${base}${upload(2)}" />`, `![](https://evil.example${upload(1)})`, ...[3, 4, 5, 6].map((n) => `![](${upload(n)})`), `[no picture](${upload(7)}) ![again](${upload(1)})`].join('\n');
+  assert.deepEqual(loadPictures(issues, 'o/r', text, folder), [
+    { link: upload(1), file: join(folder, 'picture-1.png') },
+    { link: `${base}${upload(2)}`, file: join(folder, 'picture-2.png') },
+    { link: `https://evil.example${upload(1)}`, why: "it is no upload on the tracker's own host" },
+    { link: upload(3), why: 'its content is no PNG, JPEG, GIF or WebP image' },
+    { link: upload(4), why: 'it holds more than 5 MB' },
+    { link: upload(5), why: 'HTTP 404' },
+    { link: upload(6), why: 'its host redirects to an address without https' },
+  ]);
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  assert.deepEqual(readFileSync(join(folder, 'picture-1.png')), Buffer.concat([png, Buffer.from('token secret')]));
+  assert.deepEqual(readFileSync(join(folder, 'picture-2.png')), Buffer.concat([png, Buffer.from('none')]));
+  assert.equal(existsSync(join(folder, 'picture-3.png')), false);
+
+  const many = loadPictures(issues, 'o/r', Array.from({ length: 11 }, (_, i) => `![](${upload(i + 10)})`).join('\n'), join(root, 'many'));
+  assert.deepEqual([many.filter((p) => 'file' in p).length, many[10]], [10, { link: upload(20), why: 'a worker gets 10 pictures at most' }]);
+  assert.deepEqual(loadPictures(issues, 'o/r', `![](${upload(1)})`, null), [{ link: upload(1), why: 'the session provider gives its workers no folder to read' }]);
+});
+
+test('pictures of a ticket: each tracker takes a link of its own host alone, and sends its login nowhere else', (t) => {
+  const before = { ...process.env };
+  t.after(() => { process.env = before; });
+  for (const name of ['GH_HOST', 'GITLAB_HOST', 'GITLAB_SUBFOLDER', 'LINEAR_HOST', 'AZURE_DEVOPS_ORG_URL']) delete process.env[name];
+  Object.assign(process.env, { GITLAB_TOKEN: 'gl', LINEAR_API_KEY: 'lin', AZURE_DEVOPS_EXT_PAT: 'az' });
+  const id = '00000000-0000-0000-0000-000000000001', secret = '0123456789abcdef0123456789abcdef';
+  const signed = `https://private-user-images.githubusercontent.com/1/2-${id}.png?jwt=x`;
+  const of = (issues: string, run: (args: string[]) => string = () => { throw new Error('no call'); }) => hosted({ repository: 'github', issues }, { issues: run }).issues;
+  const github = `https://github.com/user-attachments/assets/${id}`;
+  assert.deepEqual(of('github', (args) => (args.includes(`text=![](${github})`) ? `<a href="${signed}"><img src="${signed}"></a>` : '')).picture('o/r', github), { url: signed, headers: {} });
+  assert.throws(() => of('github', () => `<img src="${github}">`).picture('o/r', github), /no signed link/);
+  assert.deepEqual(of('gitlab').picture('g/p', `/uploads/${secret}/a.png`), { url: `https://gitlab.com/api/v4/projects/g%2Fp/uploads/${secret}/a.png`, headers: { 'PRIVATE-TOKEN': 'gl' } });
+  assert.deepEqual(of('linear').picture('ENG', `https://uploads.linear.app/${id}/${id}`), { url: `https://uploads.linear.app/${id}/${id}`, headers: { Authorization: 'lin' } });
+  assert.deepEqual(of('azure').picture('org/p/r', `https://dev.azure.com/org/p/_apis/wit/attachments/${id}?fileName=a.png`), { url: `https://dev.azure.com/org/p/_apis/wit/attachments/${id}?api-version=7.1`, headers: { Authorization: 'Basic OmF6' } });
+  for (const [issues, repo, link] of [
+    ['github', 'o/r', `https://github.com.evil.example/user-attachments/assets/${id}`],
+    ['github', 'o/r', `https://github.com@evil.example/user-attachments/assets/${id}`],
+    ['github', 'o/r', 'https://github.com/o/other/raw/main/a.png'],
+    ['gitlab', 'g/p', `https://gitlab.com.evil.example/uploads/${secret}/a.png`],
+    ['gitlab', 'g/p', `//evil.example/uploads/${secret}/a.png`],
+    ['linear', 'ENG', `https://uploads.linear.app.evil.example/${id}`],
+    ['azure', 'org/p/r', `https://dev.azure.com/other/p/_apis/wit/attachments/${id}`],
+  ] as const) assert.equal(of(issues).picture(repo, link), null, link);
 });

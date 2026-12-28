@@ -187,7 +187,7 @@ export const runsNoReviews = ({ template, planHash }: Pick<RunState, 'template' 
 export const flowWorktree = (runId: string) => join(dirname(runsRoot()), 'flow-worktrees', runId);
 // The folder of a run's side worktrees: one per fanOut target and per read-only parallel branch, beside the run's worktree.
 export const sideRoot = (runId: string) => `${flowWorktree(runId)}.w`;
-// The folder of the earlier steps' outputs a run's worker steps read, beside the run's worktree: one folder per step's place, under its
+// The folder of the earlier steps' outputs and the ticket's pictures a run's worker steps read, beside the run's worktree: one folder per step's place, under its
 // parallel branches' names.
 export const outputsRoot = (runId: string) => `${flowWorktree(runId)}.out`;
 

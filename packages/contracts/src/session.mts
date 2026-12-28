@@ -22,7 +22,7 @@ export const PROVIDERS = ['plain', 'terminal', 'orca'];
 // The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false; an optional one it leaves out is
 // false.
 const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
-// read: start takes --read <folder>, each a folder of earlier flow steps' outputs the worker may read and never write.
+// read: start takes --read <folder>, each a folder of earlier flow steps' outputs and a ticket's pictures the worker may read and never write.
 // note: continue takes --note-file <path>, a text the new run's brief ends with.
 const OPTIONAL_CAPABILITY_KEYS = ['worktree', 'read', 'note'] as const;
 export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean> & Partial<Record<(typeof OPTIONAL_CAPABILITY_KEYS)[number], boolean>>;
