@@ -1998,7 +1998,16 @@
     ],
     "ui.details.score.time": [["hours"], " total; counted phases: ", ["phases"]],
     "ui.details.score.time-clean": [["hours"], " total; within the free hour"],
-    "ui.details.score.tokens": [["total"], " tokens (build ", ["build"], ", fix ", ["fix"], ")"],
+    "ui.details.score.tokens": [
+      ["total"],
+      " tokens (build ",
+      ["build"],
+      ", review ",
+      ["review"],
+      ", fix ",
+      ["fix"],
+      ")"
+    ],
     "ui.details.score.tokens-total": [["total"], " tokens"],
     "ui.details.score.waits": [
       "Waits excluded from score: queue ",

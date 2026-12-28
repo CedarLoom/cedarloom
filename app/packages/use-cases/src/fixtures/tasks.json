@@ -1,9 +1,9 @@
 [
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 12,
     "pr": 20,
-    "tracker": null,
     "title": "Name the files after their title",
     "author": "ada",
     "authorGroup": "team",
@@ -84,9 +84,9 @@
   },
   {
     "repo": "acme/site",
+    "tracker": null,
     "issue": 7,
     "pr": 9,
-    "tracker": null,
     "title": "Export hangs on an empty page",
     "author": "rita",
     "authorGroup": "outside",
@@ -212,9 +212,9 @@
   },
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 15,
     "pr": null,
-    "tracker": null,
     "title": "Update the runner image",
     "author": "renovate[bot]",
     "authorGroup": "bot",
@@ -273,9 +273,9 @@
   },
   {
     "repo": "acme/site",
+    "tracker": null,
     "issue": 11,
     "pr": 14,
-    "tracker": null,
     "title": "Sort the list by date",
     "author": null,
     "authorGroup": "outside",
@@ -350,9 +350,9 @@
   },
   {
     "repo": "acme/app",
+    "tracker": null,
     "issue": 18,
     "pr": 22,
-    "tracker": null,
     "title": "Show the size of each file",
     "author": "ada",
     "authorGroup": "team",

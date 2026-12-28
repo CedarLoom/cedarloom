@@ -41,12 +41,14 @@ export const tokensOf = (task: Task): number | null => {
   return counts.length > 0 && counts.every((n) => n !== null) ? counts.reduce((sum, n) => sum + n, 0) : null;
 };
 
-/** The tokens of a task's build and fix workers (phase build) and of its follow-up and conflict workers (phase fix). */
-export const phaseTokens = (task: Task): Partial<Record<'build' | 'fix', number>> => {
+const WORK: Readonly<Record<string, Phase>> = { build: 'build', fix: 'build', review: 'review' };
+
+/** The tokens of a task's build and fix workers (phase build), of its review workers, and of its follow-up and conflict workers (phase fix). */
+export const phaseTokens = (task: Task): Partial<Record<Phase, number>> => {
   if (tokensOf(task) === null) return {};
-  const sums: Partial<Record<'build' | 'fix', number>> = {};
+  const sums: Partial<Record<Phase, number>> = {};
   for (const job of task.jobs) {
-    const phase = job.kind === 'build' || job.kind === 'fix' ? 'build' : 'fix';
+    const phase = WORK[job.kind] ?? 'fix';
     sums[phase] = (sums[phase] ?? 0) + (jobTokens(job) ?? 0);
   }
   return sums;

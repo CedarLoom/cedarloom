@@ -3,6 +3,7 @@ import {
   type Finding,
   GateDecided,
   type GateDecision,
+  isRunOf,
   RunList,
   type RunListResult,
   RunLog,
@@ -51,22 +52,15 @@ const unreadableShow = (read: Opened<RunShow>): boolean =>
 // How many `cedarloom run show` run at once: each reads its run's journal and runs git for its verdicts.
 const SHOWN_AT_ONCE = 4;
 
-/** A task by its repository, issue and pull request, and the span from its start to its end, open while it runs. */
+/** A task by its repository, outside tracker, issue and pull request, and the span from its start to its end, open while it runs. */
 export interface TaskSpan {
   repo: string;
+  tracker: string | null;
   issue: number | null;
   pr: number | null;
   start: string;
   end: string | null;
 }
-
-// Whether a run listed since the task's start belongs to its issue or pull request: a task's issue is one of its repository,
-// never an outside tracker's of the same number.
-const ofTask =
-  ({ repo, issue, pr }: TaskSpan) =>
-  (run: RunList['runs'][number]): boolean =>
-    run.repo?.toLowerCase() === repo.toLowerCase() &&
-    ((issue !== null && run.tracker === null && run.issue === issue) || (pr !== null && run.pr === pr));
 
 // A task of no issue or pull request, or one that ended before it started, has no runs to read.
 const hasRuns = ({ issue, pr, start, end }: TaskSpan): boolean =>
@@ -82,7 +76,7 @@ export const taskRuns = async (exec: Exec, task: TaskSpan): Promise<Opened<TaskR
   if (!hasRuns(task)) return { ok: true, value: { runs: [], findings: [] } };
   const listed = await whole(exec, 'cedarloom', ['run', 'list', '--since', task.start, '--json'], RunList);
   if (!listed.ok) return listed;
-  const ids = listed.value.runs.filter(ofTask(task)).map(({ runId }) => runId);
+  const ids = listed.value.runs.filter((run) => isRunOf(task, run)).map(({ runId }) => runId);
   const shown: Opened<RunShow>[] = [];
   for (let at = 0; at < ids.length; at += SHOWN_AT_ONCE) {
     const batch = ids

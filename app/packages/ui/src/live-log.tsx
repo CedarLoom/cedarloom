@@ -1,4 +1,5 @@
 import './live-log.css';
+import { isRunOf } from '@cedarloom/core';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { eventStream } from './event-stream.ts';
 import { text } from './message.ts';
@@ -114,13 +115,7 @@ const followLiveLog = (
 /** The open run of `task` whose agent is currently running a step, or null when none runs. */
 export const openRunOf = (task: Task, runs: readonly JournalRun[]): (JournalRun & { step: string }) | null => {
   if (task.end !== null) return null;
-  const found = runs.find(
-    ({ repo, tracker, issue, pr, step, endedAt }) =>
-      (endedAt ?? null) === null &&
-      step !== null &&
-      repo?.toLowerCase() === task.repo.toLowerCase() &&
-      ((task.issue !== null && tracker === null && issue === task.issue) || (task.pr !== null && pr === task.pr)),
-  );
+  const found = runs.find((run) => (run.endedAt ?? null) === null && run.step !== null && isRunOf(task, run));
   return found !== undefined && found.step !== null ? { ...found, step: found.step } : null;
 };
 

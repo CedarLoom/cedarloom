@@ -2,6 +2,23 @@ import type { components } from './openapi.d.ts';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
 type Step = Run['steps'][number];
+type ListedRun = components['schemas']['RunList']['runs'][number];
+
+/** The running ones of a run's steps: a parallel step's branches in its place, itself only while none of them runs. */
+export const runningSteps = <T extends { kind?: string | undefined; status: string }>(steps: readonly T[]): T[] => {
+  const running = steps.filter(({ status }) => status === 'running');
+  const inside = running.filter(({ kind }) => kind !== 'parallel');
+  return inside.length > 0 ? inside : running;
+};
+
+/** The names of the steps an open run runs now, each once, in one text; null between steps. */
+export const stepText = ({
+  step,
+  steps = [],
+}: {
+  step: ListedRun['step'];
+  steps?: ListedRun['steps'] | undefined;
+}): string | null => [...new Set(runningSteps(steps).map((one) => one.step))].join(', ') || step;
 
 // A step's time, from its start to its end or to `now`.
 const spent = ({ startedAt, endedAt }: Step, now: number): number =>

@@ -12,6 +12,12 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
+          "tracker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "anyOf": [
               {
@@ -34,12 +40,6 @@
               {
                 "type": "null"
               }
-            ]
-          },
-          "tracker": {
-            "type": [
-              "string",
-              "null"
             ]
           },
           "title": {
@@ -817,9 +817,9 @@
         },
         "required": [
           "repo",
+          "tracker",
           "issue",
           "pr",
-          "tracker",
           "title",
           "author",
           "authorGroup",

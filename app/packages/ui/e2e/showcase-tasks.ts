@@ -1,4 +1,5 @@
 import { flowWaits, TaskRecords, TaskRuns } from '@cedarloom/core';
+import { UNREAD } from '@cedarloom/core/task-samples';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
 // Each answer passes the schema the app's server answers with, so the screenshots show what the app could.
@@ -452,6 +453,7 @@ export const taskOf = (story: Story): Task => {
   );
   const end = story.outcome === null ? null : (last?.end ?? null);
   return {
+    ...UNREAD,
     repo: story.repo,
     issue: story.issue,
     pr: story.pr,
@@ -465,7 +467,6 @@ export const taskOf = (story: Story): Task => {
     outcome: story.outcome,
     start: story.start,
     end,
-    reverted: null,
     phases,
     counts: {
       ciRed: phases.ci.filter(({ result }) => result === 'red').length,

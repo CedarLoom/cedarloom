@@ -10,4 +10,4 @@ What was done and what happened, newest first: per entry its time, `kind`, `task
 - `kind` `decision`: from the run journals, `command` `approved`, `rejected` or `deferred` (an answer at a gate), `question`, `answer`, `take` or `hand back`, with the question, answer or summary as `reason`; `actor` `watcher` for a question, else `owner`.
 - `--since` (`<number>` and `m`, `h` or `d`, or a date) keeps the entries since then; `--repo` those of one repository; `--actor` (`cli`, `app`, `agent`, `watcher` or `owner`) those of one actor; `--task` those of one task, named by its issue or pull request.
 - `--json` prints them as a JSON array.
-- It reads `actions.jsonl`, `tasks.jsonl`, `choices.jsonl`, the guard's `actions-<day>.jsonl` and the run journals under `runs/` in the watcher's state folder and nothing else. The daily cleanup deletes the actions older than `watch.logDays`.
+- It reads `actions.jsonl`, `tasks.jsonl`, `choices.jsonl`, the guard's `actions-<day>.jsonl` and the run journals under `runs/` in the watcher's state folder and nothing else. The daily cleanup deletes the actions and choices older than `watch.logDays`.

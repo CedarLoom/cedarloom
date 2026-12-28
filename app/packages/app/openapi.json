@@ -3191,6 +3191,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -3203,7 +3204,6 @@
                     { "type": "null" }
                   ]
                 },
-                "tracker": { "type": ["string", "null"] },
                 "title": { "type": ["string", "null"] },
                 "author": { "type": ["string", "null"] },
                 "authorGroup": {
@@ -3467,9 +3467,9 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
-                "tracker",
                 "title",
                 "author",
                 "authorGroup",
@@ -3591,6 +3591,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -3603,7 +3604,6 @@
                       { "type": "null" }
                     ]
                   },
-                  "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "author": { "type": ["string", "null"] },
                   "authorGroup": {
@@ -4030,9 +4030,9 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
-                  "tracker",
                   "title",
                   "author",
                   "authorGroup",
@@ -15335,6 +15335,7 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -15347,7 +15348,6 @@
                     { "type": "null" }
                   ]
                 },
-                "tracker": { "type": ["string", "null"] },
                 "title": { "type": ["string", "null"] },
                 "author": { "type": ["string", "null"] },
                 "authorGroup": {
@@ -15623,9 +15623,9 @@
               },
               "required": [
                 "repo",
+                "tracker",
                 "issue",
                 "pr",
-                "tracker",
                 "title",
                 "author",
                 "authorGroup",
@@ -15754,6 +15754,7 @@
                     "type": "string",
                     "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                   },
+                  "tracker": { "type": ["string", "null"] },
                   "issue": {
                     "anyOf": [
                       { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -15766,7 +15767,6 @@
                       { "type": "null" }
                     ]
                   },
-                  "tracker": { "type": ["string", "null"] },
                   "title": { "type": ["string", "null"] },
                   "author": { "type": ["string", "null"] },
                   "authorGroup": {
@@ -16212,9 +16212,9 @@
                 },
                 "required": [
                   "repo",
+                  "tracker",
                   "issue",
                   "pr",
-                  "tracker",
                   "title",
                   "author",
                   "authorGroup",
@@ -27051,6 +27051,7 @@
             "name": "repo",
             "required": true
           },
+          { "schema": { "type": "string", "minLength": 1 }, "in": "query", "name": "tracker", "required": false },
           {
             "schema": { "type": "string", "pattern": "^[1-9][0-9]{0,9}$" },
             "in": "query",

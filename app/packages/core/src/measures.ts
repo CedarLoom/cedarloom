@@ -29,10 +29,10 @@ export const FindingCounts = z.object({ blocking: z.int(), important: z.int(), m
 export const TaskRecords = z.array(
   z.object({
     repo: RepoName,
+    // The outside tracker (`providers.issueMap`) that holds its issue; null for the repository's own.
+    tracker: z.string().nullable(),
     issue: z.int().positive().nullable(),
     pr: z.int().positive().nullable(),
-    // The outside tracker that holds its issue, null for the repository's own.
-    tracker: z.string().nullable(),
     // What the issue tracker says of it, null while the watcher has not read it; an author of a group without a name is a deleted account.
     title: z.string().nullable(),
     author: z.string().nullable(),

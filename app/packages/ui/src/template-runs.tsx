@@ -7,6 +7,7 @@ import { Listing } from './listing.tsx';
 import { dataOf, Failed, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { useRefresh } from './refresh.tsx';
+import { stepText } from './run-progress.ts';
 import { type Run, recentRuns, runTokens } from './run-rows.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
@@ -35,7 +36,7 @@ const runCells =
     `${run.repo ?? text('ui.flows.local')}${run.issue === null ? '' : `#${String(run.issue)}`}`,
     run.template,
     run.startedAt == null ? text('ui.tasks.none') : <When key="started" time={run.startedAt} />,
-    run.step ?? run.steps?.at(-1)?.step ?? text('ui.tasks.none'),
+    stepText(run) ?? run.steps?.at(-1)?.step ?? text('ui.tasks.none'),
     run.outcome == null
       ? text('ui.tasks.outcome', { key: 'running' })
       : text('ui.history.outcome', { outcome: run.outcome }),

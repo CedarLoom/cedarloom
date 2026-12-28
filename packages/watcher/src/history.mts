@@ -90,7 +90,8 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
   const named = (ref: string) => (!ENTRY.test(ref) ? null : issues.has(ref.toLowerCase()) ? ref : issueOf.get(ref.toLowerCase()) ?? ref);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
     .map((a): Entry => ({ at: a.at, kind: 'action', task: named(a.target), actor: a.actor === 'app' || a.actor === 'agent' ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, config: a.config ?? null }));
-  const tasks = events.map((e): Entry => ({
+  // An open event tells no more than that its pull request changed.
+  const tasks = events.filter((e) => e.event !== 'open').map((e): Entry => ({
     at: e.at, kind: 'task', task: taskOf({ repo: e.repo, issue: e.own, pr: e.pr }), actor: 'watcher', agent: null, session: null, repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
     outcome: e.event === 'ended' ? e.outcome ?? 'done' : e.event === 'closed' || e.event === 'dequeued' ? e.state : null, reason: e.event === 'ended' ? e.reason?.text ?? null : null, config: null,
   }));

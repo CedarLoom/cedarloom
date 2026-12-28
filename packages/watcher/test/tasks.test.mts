@@ -14,7 +14,7 @@ import type { EndedStep, ScorePart } from '../src/tasks.mts';
 import type { Calls, Event, Outcome, Reason, Tokens } from '@cedarloom/shared/task-record';
 import { reasonOf } from '../src/starts.mts';
 import { quick } from '../../shared/test/quick.mts';
-import { closing, fixesAfter, fixTitle, fold, medians, modelMismatch, reverts, score, scoreParts, titleOf, tokenParts, tokensOf, waits } from '../src/tasks.mts';
+import { closing, fixesAfter, fixTitle, fold, medians, modelMismatch, reverts, score, scoreParts, shares, stillOpen, titleOf, tokenParts, tokensOf, waits } from '../src/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../src/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../../monitor/src/scan.mts', import.meta.url));
@@ -549,4 +549,35 @@ test('tasks: task score parts: tasks --json includes each score component with p
   assert.equal(sparseParts.find((p) => p.name === 'firstCi')!.points, null);
   assert.equal(sparseParts.find((p) => p.name === 'firstCi')!.maxPoints, 0);
   assert.equal(sparseParts.find((p) => p.name === 'efficiency')!.reason, 'features.scores is off');
+});
+
+test('tasks: a running task has the CI rounds, reviews and owner spans of its open pull request, and the closed event decides once it is there', () => {
+  const run = (sha: string, created: string, updated: string, conclusion: string) => ({ headSha: sha, createdAt: t(created), updatedAt: t(updated), status: 'completed', conclusion });
+  const reads = {
+    needsHuman: 'cl:needs-human', repo: 'o/r', issue: 5, pr: 9, opened: t('10:50'),
+    runs: [run('a', '10:45', '11:05', 'failure')],
+    texts: [{ url: '', editors: [], kind: 'comment', author: 'someone', association: 'OWNER', body: 'Review at a.\n\n1. **Important: x** y', at: t('11:20') } satisfies Text],
+    labels: [{ event: 'labeled', label: 'cl:needs-human', at: t('11:30') }],
+  };
+  const claimed: Event = { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null };
+  const built = endedStep({ at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00') });
+  const [running] = fold([claimed, built, stillOpen({ ...reads, at: t('11:10') }), stillOpen({ ...reads, at: t('11:40') })]);
+  assert.equal(running!.outcome, null);
+  assert.equal(running!.end, null);
+  assert.deepEqual([running!.phases.push, running!.phases.ci, running!.phases.review, running!.phases.owner, running!.phases.merge], [
+    { start: t('10:45'), end: t('10:50') },
+    [{ start: t('10:45'), end: t('11:05'), result: 'red' }],
+    [{ start: t('10:45'), end: t('11:20'), findings: { blocking: 0, important: 1, minor: 0 } }],
+    [{ start: t('11:30'), end: null }],
+    null,
+  ]);
+  const closed = closing({ ...reads, at: t('13:00'), state: 'merged', mergeCommit: null, runs: [...reads.runs, run('b', '12:00', '12:10', 'success')] });
+  const [merged] = fold([claimed, built, stillOpen({ ...reads, at: t('11:40') }), closed]);
+  assert.deepEqual([merged!.outcome, merged!.phases.ci.length, merged!.phases.owner], ['merged', 2, [{ start: t('11:30'), end: t('13:00') }]]);
+});
+
+test("tasks: a review worker's tokens count as review, not as fix", () => {
+  const step = (job: string, kind: EndedStep['kind'], output_tokens: number) => endedStep({ at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job, kind, start: t('10:00'), tokens: [tokenRow({ output_tokens })] });
+  const [task] = fold([step('b', 'build', 60), step('r', 'review', 30), step('f', 'follow-up', 10)]);
+  assert.deepEqual(shares(task!, t('12:00')).tokens, { build: 0.6, review: 0.3, fix: 0.1 });
 });

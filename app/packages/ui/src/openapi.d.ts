@@ -5358,6 +5358,7 @@ export interface paths {
       parameters: {
         query: {
           repo: string;
+          tracker?: string;
           issue?: string;
           pr?: string;
           start: string;
@@ -10117,9 +10118,9 @@ export interface components {
     TaskListInput: {
       tasks: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -10219,9 +10220,9 @@ export interface components {
     TaskOpenedInput: {
       task: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16077,9 +16078,9 @@ export interface components {
     TaskList: {
       tasks: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;
@@ -16179,9 +16180,9 @@ export interface components {
     TaskOpened: {
       task: {
         repo: string;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
-        tracker: string | null;
         title: string | null;
         author: string | null;
         authorGroup: ('team' | 'outside' | 'bot') | null;

@@ -3,6 +3,7 @@
 // a notified one, and for an allowed one a line in watcher.log too.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { withLock } from '@cedarloom/shared/lock';
 import { stamp } from '@cedarloom/shared/log';
 import { type Answer, type Autonomy, loosestAsking } from '@cedarloom/shared/ranks';
 import type { Thing } from './config.mts';
@@ -43,7 +44,9 @@ export function logReady({ repo, issue, command, answer, level, risk }: ReadyPas
   const at = new Date().toISOString(), task = issue === null ? repo : `${repo}#${issue}`, waits = asked ? WAITS : '', reason = `${waits}a session ${asked ? 'adds the ready label or queues' : 'added the ready label or queued'} the issue`;
   // pull and row: as the watcher records what it decides (packages/watcher/src/choices.mts Decided).
   const decided = { pull: null, row: { action: 'ready', risk, answer } };
-  const add = (line: object) => appendFileSync(join(dir, 'choices.jsonl'), `\n${JSON.stringify(line)}`, { mode: 0o600 });
+  const file = join(dir, 'choices.jsonl');
+  // The lock the watcher's daily cleanup rewrites the file under (packages/watcher/src/cleanup.mts retain).
+  const add = (line: object) => withLock(`${file}.lock`, () => appendFileSync(file, `\n${JSON.stringify(line)}`, { mode: 0o600 }), 10_000);
   if (answer === 'allow') {
     appendFileSync(join(dir, 'watcher.log'), `${stamp('info', escaped(`${task}: ${waits}ready label or queue entry passed by autonomy.actions.ready allow: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
     return add({ at, task, reason, ...decided });
