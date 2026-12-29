@@ -26,7 +26,7 @@ const Setting = ({
   <Anchor
     size="sm"
     renderRoot={(props) => {
-      if (name.startsWith('flow.triggers.')) return <Link to="/triggers" {...props} />;
+      if (name.startsWith('flow.triggers.')) return <Link to="/triggers" search={{ clone: cloned ? repo : undefined }} {...props} />;
       if (!cloned && !EntrySetting.safeParse(name).success)
         return <Link to="/settings" search={{ key: name }} {...props} />;
       return (

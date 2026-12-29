@@ -37,7 +37,7 @@ test('cli: project prints each setting of a watched repository with the layer it
 
 test('cli: project says per risk class what happens alone, for each work mode and autonomy level', () => {
   const repos = { 'o/off': { workMode: 'off' }, 'o/watch': { workMode: 'watch' }, 'o/fix': {}, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'build', autonomy: { level } }])) };
-  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, watch: { repos }, repos: { 'o/high': { flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } } } }));
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, watch: { repos: { ...repos, 'o/reviews': { workMode: 'build' } } }, repos: { 'o/high': { flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: {} });
   const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
   type Row = { start: { auto: boolean }; review: { model: string | null }; merge: { auto: boolean } };
@@ -59,6 +59,9 @@ test('cli: project says per risk class what happens alone, for each work mode an
     ['o/high', '', 'yyyy', '--yy', 'yyy-'],
     ['o/full', '', 'yyyy', '----', 'yyyy'],
   ]);
+  // A rule that enters a flow past its build names no builder.
+  const built = (repo: string) => (JSON.parse(project(repo, '--json').stdout).acts.rows as { build: { model: string | null } }[]).map((r) => (r.build.model === null ? '-' : 'y')).join('');
+  assert.deepEqual([built('o/high'), built('o/reviews')], ['yyyy', '--yy']);
   const text = project('o/fix').stdout;
   assert.match(text, /^work mode fix: a ready ticket does not start by itself$/m);
   assert.match(text, /^low +by you +claude \S+ +nobody +CedarLoom$/m);

@@ -17,7 +17,7 @@ import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories
 import { reads, storedEach, takeStored } from '../stored.mts';
 import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same, warn } from '../values.mts';
+import { isObject, printable, same, warn } from '../values.mts';
 import { type Acts, whoActs } from '../who-acts.mts';
 
 const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
@@ -109,9 +109,12 @@ const HELD: Record<Acts['holds'][number]['code'], (value: string) => string> = {
 function printActs({ holds, rows }: Acts) {
   for (const { code, value } of holds) console.log(escaped(HELD[code](value)));
   const who = ({ agent, model }: { agent: string | null; model: string | null }) => (model === null ? 'nobody' : agent === null ? `command ${model}` : `${agent} ${model}`);
-  console.log(table(['RISK', 'STARTS', 'BUILDS', 'REVIEWS', 'MERGES'], rows.map(({ risk, start, build, review, merge }) => [
-    risk, start.auto ? 'itself' : 'by you', who(build), `${who(review)}${review.varies ? ' (varies)' : ''}`, merge.auto ? 'CedarLoom' : 'you',
-  ]), 3));
+  const reviewers = rows.map(({ review }) => `${who(review)}${review.varies ? ' (varies)' : ''}`);
+  const head = ['RISK', 'STARTS', 'BUILDS', 'REVIEWS', 'MERGES'];
+  const cells = rows.map(({ risk, start, build, merge }, i) => [risk, start.auto ? 'itself' : 'by you', who(build), reviewers[i]!, merge.auto ? 'CedarLoom' : 'you']);
+  // A reviewer the table cuts follows its row in full.
+  const lines = table(head, cells, 3).split('\n');
+  console.log(table(head, cells, 3, reviewers.map((r, i) => (lines[i + 1]?.includes(printable(r)) ? '' : r))));
   console.log('');
 }
 

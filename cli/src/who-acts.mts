@@ -19,16 +19,19 @@ export type Acts = {
 };
 
 const LIMITS = /maxOpenPullRequests|maxTokensPerWeek|maxWorkers|maxNeedsOwner/;
+// The steps of the shipped flows from which a run still builds.
+// shortcut: a rule's step into a flow of one's own counts as building; load the template once such a rule should show as skipping it.
+const UP_TO_BUILD = new Set(['ready', 'classify', 'spec', 'triage', 'refine', 'write', 'build', 'rebuild']);
 
 // The flow a ready ticket of repo at risk follows before its paths and labels are known (pickFlow of the watcher's runs/plan.mts), and whether
 // a rule by those could change whether it is reviewed.
 function flowOf(repo: string, cfg: Resolved, setFlow: string | null, risk: Risk) {
-  if (setFlow !== null) return { id: setFlow, key: 'flow.triggers.implement.flow', varies: false };
+  if (setFlow !== null) return { id: setFlow, key: 'flow.triggers.implement.flow', varies: false, step: undefined };
   const rules = cfg.flow.select.filter(({ when }) => (when.risk?.includes(risk) ?? true) && (when.repo?.some((r) => sameRepo(r, repo)) ?? true));
   const sure = rules.findIndex(({ when }) => !when.paths && !when.labels);
   const id = rules[sure]?.template ?? cfg.flow.default;
   const varies = rules.slice(0, sure < 0 ? rules.length : sure).some(({ template }) => mayReview(template) !== mayReview(id));
-  return { id, key: sure < 0 ? 'flow.default' : 'flow.select', varies };
+  return { id, key: sure < 0 ? 'flow.default' : 'flow.select', varies, step: rules[sure]?.step };
 }
 
 export function whoActs(repo: string, cfg: Resolved): Acts {
@@ -51,15 +54,19 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
     const role = cfg.models.levels.build[risk];
     const builder = role.candidates.find((c) => runs(c.agent, cfg.workerPermissionMode));
     // A grade of open models holds no candidate until a route is picked.
-    const build = { agent: builder?.agent ?? (!role.candidates.length && role.grade ? cfg.agents[0] ?? null : null), model: builder?.model ?? (role.candidates.length ? null : role.grade ?? null), key: 'models.build' };
+    const agent = builder?.agent ?? (!role.candidates.length && role.grade ? cfg.agents[0] ?? null : null);
     const flow = flowOf(repo, cfg, implement.setFlow, risk);
+    const skipped = flow.step !== undefined && flow.id.startsWith('builtin/') && !UP_TO_BUILD.has(flow.step);
+    const build = skipped ? { agent: null, model: null, key: flow.key } : { agent, model: builder?.model ?? (role.candidates.length ? null : role.grade ?? null), key: 'models.build' };
     const gated = cfg.flow.gates[risk].review > 0;
     const reviews = gated && mayReview(flow.id);
     // The first that runs from the builder's session (pickReviewer of the config's role-picks.mts).
     const reviewer = reviews ? cfg.models.levels.review[risk].flatMap((r): { agent: string | null; model: string }[] => {
       if ('command' in r) return [{ agent: null, model: r.command }];
-      const found = r.candidates.find((c) => c.agent === build.agent) ?? r.candidates.find((c) => r.grade !== undefined || c.run);
-      return found ? [{ agent: found.agent, model: found.model }] : r.grade ? [{ agent: build.agent, model: r.grade }] : [];
+      // A grade prefers the builder's agent; a candidate list keeps its order.
+      const own = r.grade === undefined ? undefined : r.candidates.find((c) => c.agent === agent);
+      const found = own ?? r.candidates.find((c) => r.grade !== undefined || c.agent === agent || c.run);
+      return found ? [{ agent: found.agent, model: found.model }] : r.grade ? [{ agent, model: r.grade }] : [];
     })[0] : undefined;
     const review = {
       agent: reviewer?.agent ?? null, model: reviewer?.model ?? null,
