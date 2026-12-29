@@ -2,6 +2,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { REFINE_FLOW } from '@cedarloom/config/triggers';
 import { modeOf, onlyMine } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
@@ -42,7 +43,10 @@ async function issueIdea(repo: string, text: string, plan: boolean) {
   const start = plan ? await startIn(repo, 'refine') : undefined;
   if (start) {
     const mode = modeOf(start.cfg.watch, start.name);
-    const refusals = [...start.refusals, ...(mode === 'off' || mode === 'watch' ? [`${start.name} is in work mode ${mode}: cedarloom mode ${start.name} fix`] : [])];
+    const { flow } = start.cfg.flow.triggers.refine, refusals = [...start.refusals];
+    // As the watcher holds it (heldByMode in the plugin's packages/config/src/triggers.mts).
+    if (mode !== 'build' && flow !== REFINE_FLOW) refusals.push(`${start.name} is in work mode ${mode}, which does not start ${flow}, the flow of the trigger refine: cedarloom mode ${start.name} build`);
+    else if (mode === 'off' || mode === 'watch') refusals.push(`${start.name} is in work mode ${mode}: cedarloom mode ${start.name} fix`);
     if (refusals.length) throw new Error(`${repo}: not filed, planning cannot start:\n${refusals.join('\n')}`);
   }
   const link = await host<string>('issues', 'create', repo, repo, title, [], body);

@@ -251,6 +251,8 @@ export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 // The merges a run trigger's twin counts by default.
 const RUN_MERGES = 25;
+// The shipped flow that refines a ticket: every step of it is read-only.
+export const REFINE_FLOW = 'builtin/refine';
 // The flow that triages a repository's open tickets, whatever event starts it.
 export const TRIAGE_FLOW = 'builtin/triage';
 // The flow whose drafts, of this machine's mishaps, the watcher files as issues of the repository it runs in.
@@ -273,7 +275,7 @@ export function defaultTriggers(labels: { ready: string; refine: string; shape: 
   ] as [string, TriggerSpec][]);
   return {
     implement: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
-    refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.refine] }, flow: 'builtin/refine' },
+    refine: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.refine] }, flow: REFINE_FLOW },
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
     'red-main': { enabled: true, trigger: 'branch.red', flow },
     alerts: { enabled: true, trigger: 'alert.opened', flow, waitHours: 2 },
@@ -304,10 +306,11 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
   return found;
 }
 
-// The shipped triggers the mode fix leaves on: the care of what exists, and refine, which writes a ticket's text and no code.
-const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests', 'refine'];
-// The mode where it takes trigger name away: watch and off every one, fix all but FIX_MODE's; null where the mode, or no repository, leaves it.
-const heldByMode = (mode: Mode | null, name: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && FIX_MODE.includes(name)) ? null : mode);
+// The shipped triggers the mode fix leaves on, the care of what exists; and refine while it starts REFINE_FLOW, as another flow may write code.
+const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
+const inFixMode = (name: string, flow: string) => FIX_MODE.includes(name) || (name === 'refine' && flow === REFINE_FLOW);
+// The mode where it takes trigger name, which starts flow, away: watch and off every one, fix all but inFixMode's; null where the mode, or no repository, leaves it.
+const heldByMode = (mode: Mode | null, name: string, flow: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && inFixMode(name, flow)) ? null : mode);
 // Why a start in a repository does not come: its mode.
 export const inMode = (mode: Mode) => `the repository is in work mode ${mode}`;
 // Why work for the whole repository does not come where onlyMine is on.
@@ -327,7 +330,7 @@ export function triggerState(cfg: TriggerConfig, name: string): TriggerFlow;
 export function triggerState({ flow, sources, workMode = null }: TriggerConfig & { workMode?: Mode | null }, name: string): TriggerState {
   const spec = Object.hasOwn(flow.triggers, name) ? flow.triggers[name] : undefined;
   const flowLayer = sources[`flow.triggers.${name}.flow`] ?? 'default';
-  const mode = spec?.enabled === true ? heldByMode(workMode, name) : null;
+  const mode = spec?.enabled === true ? heldByMode(workMode, name, spec.flow) : null;
   return { on: spec?.enabled === true && mode === null, onLayer: sources[`flow.triggers.${name}.enabled`] ?? 'default', mode, flowLayer, setFlow: flowLayer === 'default' ? null : spec?.flow ?? null };
 }
 
