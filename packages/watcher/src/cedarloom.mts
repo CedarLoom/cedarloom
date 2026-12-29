@@ -25,10 +25,11 @@ const any = () => true;
 const isLevel = (rest: string[]) => none(rest) || (one(rest) && (LEVELS as readonly string[]).includes(rest[0]!));
 const levelOf = ([level]: string[]) => (level as LogLevel | undefined) ?? loader().watch.logLevel;
 const since = (rest: string[]) => rest.length === 2 && rest[0] === '--since';
-// Each gives the JSON it prints; run and supervise, the watcher's own processes, print nothing.
+// Each gives the JSON it prints; run, supervise and intake, the watcher's own processes, print nothing.
 const COMMANDS: Record<string, Command> = {
   run: { takes: isLevel, run: async (rest) => (await import('./poll/loop.mts')).run(levelOf(rest)) },
   supervise: { takes: isLevel, run: async (rest) => (await import('./commands/start.mts')).superviseWatcher(levelOf(rest)) },
+  intake: { takes: isLevel, run: async (rest) => (await import('./intake.mts')).runIntake(levelOf(rest)) },
   start: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--debug'), run: async (rest) => (await import('./commands/start.mts')).start(one(rest)) },
   stop: { takes: none, run: async () => (await import('./commands/stop.mts')).stop() },
   end: { takes: none, run: async () => (await import('./commands/stop.mts')).end() },
@@ -61,7 +62,7 @@ try {
   const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command?.takes(rest)) throw new Error((await import('./commands/usage.mts')).USAGE);
   // A log line that a full disk or a closed pipe takes no more is lost, and the watcher and its supervisor go on.
-  if (name === 'run' || name === 'supervise') process.stdout.on('error', () => {});
+  if (['run', 'supervise', 'intake'].includes(name)) process.stdout.on('error', () => {});
   // Any other command's stdout is its JSON answer.
   else logAt('info', (line) => console.error(line));
   const out = await command.run(rest);

@@ -111,7 +111,7 @@ const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
 const TOKEN_TITLES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', gitea: 'Gitea', forgejo: 'Forgejo', azure: 'Azure DevOps', linear: 'Linear', jira: 'Jira' };
 const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Commit signing key', claudeToken: 'Claude worker token', codexToken: 'Codex API key', antigravityToken: 'Antigravity API key' };
 // An object of exactly the given keys, without a comment key.
-const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
+export const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
 // A secret's source: a file or a command that prints it.
 export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
   exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),

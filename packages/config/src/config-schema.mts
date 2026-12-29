@@ -12,6 +12,7 @@ import { ALERT_EFFECTS } from './settings-alerts.mts';
 import { BRANCH_RULE_EFFECTS } from './settings-branch-rules.mts';
 import { FLOW_EFFECTS } from './settings-flow.mts';
 import { FEATURES, GUARD_EFFECTS } from './settings-guard.mts';
+import { HOOK_EFFECTS } from './settings-hooks.mts';
 import { MERGE_EFFECTS } from './settings-merge.mts';
 import { agentModelsOf } from './settings-models.mts';
 import { MONITOR_EFFECTS } from './settings-monitor.mts';
@@ -24,7 +25,7 @@ import { type Effect, entries, fields, isObject, keyed, named, Refused, REPOSITO
 
 // The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
 const EFFECTS: Record<string, Effect[]> = {
-  ...ROLE_EFFECTS, ...GUARD_EFFECTS, ...MONITOR_EFFECTS, ...MERGE_EFFECTS, ...BRANCH_RULE_EFFECTS, ...FLOW_EFFECTS, ...PROVIDER_EFFECTS, ...ALERT_EFFECTS, ...RULES_EFFECTS, ...SESSION_EFFECTS, ...WATCH_EFFECTS, ...ACTION_EFFECTS,
+  ...ROLE_EFFECTS, ...GUARD_EFFECTS, ...MONITOR_EFFECTS, ...MERGE_EFFECTS, ...BRANCH_RULE_EFFECTS, ...FLOW_EFFECTS, ...PROVIDER_EFFECTS, ...ALERT_EFFECTS, ...HOOK_EFFECTS, ...RULES_EFFECTS, ...SESSION_EFFECTS, ...WATCH_EFFECTS, ...ACTION_EFFECTS,
 };
 
 // Throws where a setting below node (at names it) has no title, its plain name, or the title of another in the same section. A setting is

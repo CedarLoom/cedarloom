@@ -20909,6 +20909,145 @@
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
+    "hooks": {
+      "title": "Tickets from alerts",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "port": {
+          "title": "Port on this machine",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535,
+          "default": 8790,
+          "description": "The port on 127.0.0.1 that takes deliveries, while a source is set."
+        },
+        "sources": {
+          "title": "Senders of alerts",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {},
+            "^[a-z][a-z0-9-]{0,62}[a-z0-9]$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "repo": {
+                  "title": "Repository of its tickets",
+                  "type": "string",
+                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                  "description": "The repository whose tickets its alerts become, as owner/repo."
+                },
+                "check": {
+                  "title": "Check of the sender",
+                  "anyOf": [
+                    {
+                      "enum": ["standard"]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["hmac"],
+                      "properties": {
+                        "hmac": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+                          "description": "The header that holds the HMAC-SHA256 of the raw body in hex."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["token"],
+                      "properties": {
+                        "token": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$",
+                          "description": "The header that holds the secret itself."
+                        }
+                      }
+                    }
+                  ],
+                  "description": "How a delivery proves its sender: standard (Standard Webhooks), an HMAC-SHA256 of the raw body in a header, or a token in a header."
+                },
+                "secret": {
+                  "title": "Shared secret",
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["file"],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of a file only you can read."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["command"],
+                      "properties": {
+                        "command": {
+                          "type": "array",
+                          "minItems": 1,
+                          "prefixItems": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\/",
+                              "description": "The absolute path of the program."
+                            }
+                          ],
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": "A program and its arguments, run with no shell, that prints the secret."
+                        }
+                      }
+                    }
+                  ],
+                  "description": "The secret shared with the sender: a file that holds it or a command that prints it."
+                },
+                "title": {
+                  "title": "Field of the title",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "Where the ticket's title stands in the JSON body."
+                },
+                "link": {
+                  "title": "Field of the link",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "Where the alert's link stands in the JSON body."
+                },
+                "alert": {
+                  "title": "Field that names the alert",
+                  "type": "string",
+                  "pattern": "^[\\w-]{1,64}(?:\\.[\\w-]{1,64}){0,15}$",
+                  "description": "What tells one alert from another in the JSON body; the link when unset, else the title."
+                }
+              },
+              "description": "A sender of alerts.",
+              "required": ["repo", "check", "secret", "title"]
+            }
+          },
+          "description": "The senders of alerts, by name."
+        }
+      },
+      "description": "Experimental. The services and scripts whose alerts the watcher files as tickets.",
+      "x-scopes": ["user"],
+      "x-effect": ["security"]
+    },
     "containerEngine": {
       "title": "Container engine to check",
       "enum": ["podman", "docker"],

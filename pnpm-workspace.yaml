@@ -48,6 +48,7 @@ catalog:
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
   zod: 4.6.7
+  standardwebhooks: 1.4.2
 
 # openapi-typescript builds its output with the TypeScript compiler API, which TypeScript 7 does not have, so in the app's
 # ui package it runs on the TypeScript 6 compatibility package, whose 6.x its peer range of 5.x does not name. Its binary

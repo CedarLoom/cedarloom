@@ -12,6 +12,7 @@ import { CAPS, configFileOf, edited, HOUR, isTaken, type Job, live, loader, log,
 import { endUnpolled } from '../dequeue.mts';
 import { continueLimited, uncapped } from '../ends.mts';
 import { openFlowRuns, queueFlowSteps } from '../flow-runner.mts';
+import { fileAlerts } from '../intake-tickets.mts';
 import { holdRunSlots } from '../issues.mts';
 import { noPools, reapIdle, serverIdOf, type ServerPools, serversUp, stopServer, syncPools } from '../model-servers.mts';
 import { noteOwnerSettings } from '../owner-settings.mts';
@@ -334,6 +335,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   continueLimited(poll);
   await startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
+  try { fileAlerts(memory, cfg.hooks.sources, appBot); } catch (e) { note(poll, 'intake', message(e), 'error'); }
   try { pollKaizen(poll, repos); } catch (e) { note(poll, 'kaizen run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);

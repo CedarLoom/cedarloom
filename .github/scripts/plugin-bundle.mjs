@@ -40,6 +40,8 @@ export function licenseFiles(folder) {
   const found = readdirSync(folder, { withFileTypes: true })
     .flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) && readFileSync(join(folder, e.name), 'utf8').trim() !== '' ? [e.name] : []))
     .sort();
+  // The texts of what a package holds compiled in, as standardwebhooks does.
+  if (existsSync(join(folder, 'dist', 'THIRD_PARTY_LICENSES'))) found.push(join('dist', 'THIRD_PARTY_LICENSES'));
   if (!found.length) throw new Error(`${folder} has no license text: it must ship with the bundle`);
   return found;
 }
