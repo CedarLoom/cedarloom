@@ -1,4 +1,15 @@
-import { median, type Phase, PHASES, phaseTime, pickedBy, type Picks, roundsOf } from '@cedarloom/core';
+import {
+  countsOf,
+  GAVE_UP,
+  median,
+  type Phase,
+  PHASES,
+  phaseTime,
+  pickedBy,
+  type Picks,
+  roundsOf,
+  type TaskFilter,
+} from '@cedarloom/core';
 import type { components } from './openapi.d.ts';
 
 /** A task as a list shows it. */
@@ -81,11 +92,22 @@ export const PERIOD_NAMES = ['week', 'month', 'quarter', 'all'] as const;
 export type Period = (typeof PERIOD_NAMES)[number];
 const PERIODS: Record<Period, number | null> = { week: 7, month: 30, quarter: 90, all: null };
 
+const gaveUp = ({ outcome }: Task): boolean => GAVE_UP.has(outcome);
+
+/** Each value of a filter with its number of tasks; the status `failed` counts every task that gave up. */
+export const valueCounts = (tasks: readonly Task[], filter: TaskFilter): Map<string, number> => {
+  const counts = countsOf(tasks, filter);
+  return filter === 'status' ? counts.set('failed', tasks.filter(gaveUp).length) : counts;
+};
+
+const picked = (tasks: readonly Task[], { status, ...rest }: Picks): Task[] =>
+  status === 'failed' ? pickedBy(tasks, rest).filter(gaveUp) : pickedBy(tasks, { ...rest, status });
+
 /** The tasks every filter picks that ended within the period before `now`, or still run. */
 export const filtered = (tasks: readonly Task[], picks: Picks, period: Period, now: number): Task[] => {
   const days = PERIODS[period];
   const from = days === null ? '' : new Date(now - days * DAY_MS).toISOString();
-  return pickedBy(tasks, picks).filter(({ end }) => end === null || end >= from);
+  return picked(tasks, picks).filter(({ end }) => end === null || end >= from);
 };
 
 export const ORDER_NAMES = ['newest', 'oldest', 'worst', 'best', 'slowest', 'rounds', 'tokens'] as const;
@@ -168,7 +190,7 @@ export type TaskNumbers = {
 export const tasksTiles = (tasks: readonly Task[]): TaskNumbers => ({
   count: tasks.length,
   merged: tasks.filter(({ outcome }) => outcome === 'merged').length,
-  failed: tasks.filter(({ outcome }) => outcome === 'failed').length,
+  failed: tasks.filter(gaveUp).length,
   score: median(scoresOf(tasks)),
   green: greenOf(tasks),
   tokens: median(mergedTokens(tasks)),

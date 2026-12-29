@@ -10,7 +10,7 @@ import { DayBars } from './day-bars.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
-import { type Trends, trendsOf } from './home-trends.ts';
+import { spentText, type Trends, trendsOf } from './home-trends.ts';
 import { shortRepoOf, useLinks } from './github-page.ts';
 import { Empty, Listing } from './listing.tsx';
 import { AttentionFailures, useAttentionAnswers } from './attention.tsx';
@@ -27,7 +27,7 @@ import { checkFix } from './row-actions.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf, START_COLUMNS, startCells } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { costText, durationText, numberText } from './task-format.ts';
+import { durationText, numberText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
 import { firstRound } from './watcher-light.ts';
@@ -58,14 +58,12 @@ const Fact = ({ value, label }: { value: string | null; label: string }): ReactN
   </Text>
 );
 
-// What the tokens of `rows` cost, null before they are read or with no price among them.
-const costOf = (rows: Report['tokens'] | null): number | null => {
-  if (rows === null) return null;
-  const costs = rows.flatMap(({ costUsd }) => (costUsd === null ? [] : [costUsd]));
-  return rows.length > 0 && costs.length === 0 ? null : costs.reduce((sum, usd) => sum + usd, 0);
-};
+// The dollars of the rows that have a price, what the repositories are ranked by.
+const pricedUsd = (rows: Report['tokens']): number => rows.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0);
 
-const money = (usd: number | null): string | null => (usd === null ? null : costText(usd));
+// The count of the last of the days, null before they are read.
+const lastDay = (days: readonly number[] | undefined): string | null =>
+  days === undefined ? null : numberText(days.at(-1) ?? 0);
 
 // What ended in the last 24 hours, and what the tokens cost today, a day of UTC, and in the 7 days of the report.
 const Facts = ({
@@ -77,18 +75,16 @@ const Facts = ({
   spent: Report['tokens'] | null;
   now: number;
 }): ReactNode => {
-  const last = (outcome: string): string | null =>
-    trends === null ? null : numberText(trends.outcomes.find((one) => one.outcome === outcome)?.days.at(-1) ?? 0);
   const today = new Date(now).toISOString().slice(0, 10);
-  const [most = { repo: '', usd: 0 }] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
-    .flatMap(([repo, rows]) => (repo === null ? [] : [{ repo, usd: costOf(rows) ?? 0 }]))
+  const [most = { repo: '', rows: [], usd: 0 }] = [...Map.groupBy(spent ?? [], ({ repo }) => repo)]
+    .flatMap(([repo, rows]) => (repo === null ? [] : [{ repo, rows, usd: pricedUsd(rows) }]))
     .toSorted((a, b) => b.usd - a.usd);
   return (
     <div id="overview-facts" className="home-facts">
-      <Fact value={last('merged')} label={text('ui.home.fact', { fact: 'merged' })} />
-      <Fact value={last('failed')} label={text('ui.home.fact', { fact: 'failed' })} />
+      <Fact value={lastDay(trends?.merged.days)} label={text('ui.home.fact', { fact: 'merged' })} />
+      <Fact value={lastDay(trends?.failed.days)} label={text('ui.home.fact', { fact: 'failed' })} />
       <Fact
-        value={money(costOf(spent?.filter(({ day }) => day === today) ?? null))}
+        value={spentText(spent?.filter(({ day }) => day === today) ?? null)}
         label={text('ui.home.fact', { fact: 'today' })}
       />
       <Anchor
@@ -96,11 +92,11 @@ const Facts = ({
         underline="always"
         renderRoot={(props) => <Link to="/cost" search={{ tab: 'groups' }} {...props} />}
       >
-        <Fact value={money(costOf(spent))} label={text('ui.home.fact', { fact: 'week' })} />
+        <Fact value={spentText(spent)} label={text('ui.home.fact', { fact: 'week' })} />
       </Anchor>
       {/* Its place is there before it is known, so a row it takes on a phone moves nothing. */}
       <div title={most.repo} style={{ visibility: most.usd === 0 ? 'hidden' : undefined }}>
-        <Fact value={costText(most.usd)} label={text('ui.home.most', { repo: shortRepoOf(most.repo) })} />
+        <Fact value={spentText(most.rows)} label={text('ui.home.most', { repo: shortRepoOf(most.repo) })} />
       </div>
     </div>
   );
@@ -109,8 +105,8 @@ const Facts = ({
 const titleOf = ({ title, repo, issue, pr }: Task): string => title ?? itemOf({ repo, number: issue ?? pr });
 
 const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
-  const number = pr ?? issue;
-  const kind = pr === null ? 'issue' : 'pullRequest';
+  const number = issue ?? pr;
+  const kind = issue === null ? 'pullRequest' : 'issue';
   return <ProjectLinks repo={repo} numbers={number === null ? [] : [number]} kindAt={() => kind} />;
 };
 

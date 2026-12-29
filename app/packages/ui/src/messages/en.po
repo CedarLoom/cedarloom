@@ -21,7 +21,11 @@ msgstr "Your level for all projects changes from {from} to {to}. CedarLoom then 
 
 #. js-lingui-explicit-id
 msgid "ui.choices.asks-already"
-msgstr "Your level already asks about this. A project with its own level is set in its settings."
+msgstr "Your settings already ask about this. A project with its own level is set in its settings."
+
+#. js-lingui-explicit-id
+msgid "ui.choices.row-decides"
+msgstr "Your own answer for \"{action}\" decides this at every level."
 
 #. js-lingui-explicit-id
 msgid "ui.choices.fine"
@@ -189,7 +193,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
+msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -541,7 +545,7 @@ msgstr "All states"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {New work off} other {{state}}}"
+msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {Not in Build} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
@@ -550,14 +554,6 @@ msgstr "No ticket matches. Clear the search or pick all states."
 #. js-lingui-explicit-id
 msgid "ui.queue.none"
 msgstr "No ticket is ready. A ticket gets ready when its goal and its checks are written."
-
-#. js-lingui-explicit-id
-msgid "ui.new-work.label"
-msgstr "New work in {repo}"
-
-#. js-lingui-explicit-id
-msgid "ui.new-work.said"
-msgstr "{repo}: {on, select, true {new work starts} other {no new work, running tasks end}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.stuck"
@@ -2925,7 +2921,7 @@ msgstr "{label, select, start {Start watcher} poll {Poll now} apply {Apply fix} 
 
 #. js-lingui-explicit-id
 msgid "ui.fix.owner"
-msgstr "{label, select, merge {Open to merge} rulesets {Open rulesets} open {Open on GitHub} other {{label}}}"
+msgstr "{label, select, merge {Open to merge} rulesets {Open rulesets} open {Open on GitHub} answer {Answer on GitHub} other {{label}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.fix.guide"
@@ -3277,7 +3273,7 @@ msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Does nothing there; it leaves this list until cedarloom mode sets another mode} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests, a red default branch and security alerts} other {Builds new tickets too}}"
+msgstr "{mode, select, off {Does nothing there; Projects lists it under Off} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests, a red default branch and security alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
@@ -3297,7 +3293,7 @@ msgstr "Set the work mode of {repo} to {mode, select, off {Off} watch {Watch} fi
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
-msgstr "Off in the project's work mode {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "Held by the project's work mode {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.back"

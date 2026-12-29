@@ -35,7 +35,7 @@ const readOf = (text: string): Read & { repo: string } | undefined => { try { re
 // The rules of each repository, read by four runs of the script at once, each with its share of them. Past 40 repositories one run reads
 // them all: about 20 calls each, four runs would pass the 900 a minute GitHub allows
 // (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#about-secondary-rate-limits).
-// offers: with the request that sets each missing rule, for cedarloom setup.
+// offers: with the request that sets each missing rule, for cedarloom setup --rules.
 export async function hostRules(repos: string[], offers = false): Promise<Map<string, Read>> {
   const runs = repos.length > 40 ? 1 : Math.min(4, repos.length);
   const shares = Array.from({ length: runs }, (_, run) => repos.filter((_repo, i) => i % runs === run));
@@ -62,7 +62,7 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
     ...(uncertain.length ? [`not found, but may be in what is not readable: ${uncertain.join('; ')}`] : []),
     ...(unread.length ? [`not readable: ${unread.map((u) => (u === 'classic branch protection' ? `${u} (needs Administration read)` : u)).join(', ')}`] : []),
     ...(noPlan.length ? [`not offered by the repository's plan, so nothing at the host does its work: ${noPlan.join(', ')}`] : []),
-    ...(creation ? [`cedarloom setup does not offer the rule on creating release tags: ${creation}`] : []),
+    ...(creation ? [`cedarloom setup --rules does not offer the rule on creating release tags: ${creation}`] : []),
     ...(identity.length ? [`this login: ${identity.join('; ')}`] : []),
     ...(bypassed.length ? [`this login can always bypass: ${bypassed.join(', ')}`] : []),
     ...(unbound.length ? [`required, but bound to no app, so any app or commit status may report it: ${unbound.join(', ')}`] : []),
@@ -74,7 +74,7 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
   const unchecked = checked === false && !(config instanceof Error) && config.merge && !config.branchRules.add.requiredChecks?.length;
   return [
     { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length || identity.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
-    ...(unasked === null ? [] : [{ id: `approval:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${unasked}. Let cedarloom setup offer the rule${pages ? `, or set it at ${pages.rules}` : ''}`) }]),
+    ...(unasked === null ? [] : [{ id: `approval:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${unasked}. Let cedarloom setup --rules offer the rule${pages ? `, or set it at ${pages.rules}` : ''}`) }]),
     ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while merge is on, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];

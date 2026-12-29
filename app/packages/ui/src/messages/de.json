@@ -1589,7 +1589,7 @@
       ". CedarLoom fragt dann auch bei anderen Entscheidungen dieses Risikos. Ein Projekt mit eigener Stufe behält sie."
     ],
     "ui.choices.asks-already": [
-      "Ihre Stufe fragt das bereits. Ein Projekt mit eigener Stufe wird in seinen Einstellungen geändert."
+      "Ihre Einstellungen fragen das bereits. Ein Projekt mit eigener Stufe wird in seinen Einstellungen geändert."
     ],
     "ui.choices.filter": [["filter", "select", { "since": ["Zeitraum"], "risk": ["Risiko"], "other": ["Stufe"] }]],
     "ui.choices.fine": ["In Ordnung"],
@@ -1623,6 +1623,7 @@
         }
       ]
     ],
+    "ui.choices.row-decides": ["Ihre eigene Antwort für „", ["action"], "“ entscheidet das auf jeder Stufe."],
     "ui.choices.since": [
       [
         "since",
@@ -1808,7 +1809,6 @@
           "review": ["Im Review"],
           "needs": ["Braucht Sie"],
           "shipped": ["Gemergt, 24 h"],
-          "new_work": ["Neue Arbeit"],
           "place": ["Platz"],
           "starts": ["Startet"],
           "why": ["Warum hier"],
@@ -2393,6 +2393,7 @@
           "merge": ["Zum Mergen öffnen"],
           "rulesets": ["Regelsätze öffnen"],
           "open": ["Auf GitHub öffnen"],
+          "answer": ["Auf GitHub beantworten"],
           "other": [["label"]]
         }
       ]
@@ -4074,12 +4075,6 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
-    "ui.new-work.label": ["Neue Arbeit in ", ["repo"]],
-    "ui.new-work.said": [
-      ["repo"],
-      ": ",
-      ["on", "select", { "true": ["neue Arbeit startet"], "other": ["keine neue Arbeit, Laufendes endet"] }]
-    ],
     "ui.note.kaizen": [
       [
         "tab",
@@ -4835,7 +4830,7 @@
           "needs_owner": ["Braucht Sie"],
           "held": ["Zurückgehalten"],
           "unreached": ["Noch nicht erreicht"],
-          "off": ["Neue Arbeit aus"],
+          "off": ["Nicht auf Bauen"],
           "other": [["state"]]
         }
       ]
@@ -6224,7 +6219,7 @@
       "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
     ],
     "ui.triggers.mode": [
-      "Aus im Arbeitsmodus ",
+      "Zurückgehalten vom Arbeitsmodus ",
       ["mode", "select", { "off": ["Aus"], "watch": ["Beobachten"], "fix": ["Reparieren"], "other": ["Bauen"] }],
       " des Projekts"
     ],
@@ -6653,7 +6648,7 @@
         "mode",
         "select",
         {
-          "off": ["Tut dort nichts; es verlässt diese Liste, bis cedarloom mode einen anderen Modus setzt"],
+          "off": ["Tut dort nichts; Projekte führt es unter Aus"],
           "watch": ["Zeigt es, startet und mergt nichts"],
           "fix": ["Repariert offene Pull Requests, einen roten Standardbranch und Sicherheitswarnungen"],
           "other": ["Baut auch neue Tickets"]

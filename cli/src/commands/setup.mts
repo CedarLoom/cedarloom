@@ -25,8 +25,10 @@ import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from '../values.mts';
 
-// An item of the plan, as its cedarloom command says it.
-const itemText = (i: Edit) => (i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
+const DOCS = 'https://github.com/CedarLoom/cedarloom/blob/main/docs/cli';
+// An item of the plan, as its cedarloom command says it; the value of a model role only with models, beside the tables that explain it.
+const valueText = ({ key, value }: SetKey, models: boolean) => (key[0] === 'agents' && Array.isArray(value) ? value.join(', ') : models ? JSON.stringify(value) : 'as proposed for these agents');
+const itemText = (i: Edit, models: boolean) => (i.name === 'config set' ? `set ${i.key.join('.')} ${valueText(i, models)}` : i.name === 'mode' ? `mode ${i.target} ${i.mode}` : i.name === 'watch add' ? `watch add ${i.target} ${i.path ?? ''}` : i.name);
 
 const providerSettings = (name: string) => `run cedarloom config set --scope local providers.repository ${name} and cedarloom config set --scope local providers.issues ${name}, then cedarloom setup again`;
 // The provider whose host origin is on, where it is not GitHub and the config picks another for the repository, or leaves the issues at the
@@ -45,7 +47,7 @@ function install(hosts: PluginAgent[]) {
 }
 
 // The command that plans this setup again.
-const again = (c: Setup) => `cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`;
+const again = (c: Setup) => `cedarloom setup ${quoted(c.path)}${c.rules ? ' --rules' : ''}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`;
 
 // The plan is made by the plugin's scripts: where no agent has the plugin, installs it in the agents found after one yes. false: not installed.
 async function firstInstall(c: Setup): Promise<boolean> {
@@ -67,6 +69,47 @@ async function firstInstall(c: Setup): Promise<boolean> {
   const installed = found.find((h) => installOf(h) !== undefined);
   if (installed) useAgent(installed);
   return true;
+}
+
+// Why a repository's host rules were not read.
+const unreadRules = (repo: string, why: string) => withoutRules(repo, why) ?? `the host's rules were not read: ${escaped(why.split('\n')[0] ?? '')}`;
+// The rules and settings the host lacks, those of its release tag and the branch stable among them.
+const gapsOf = ({ missing, refs = {} }: { missing: string[]; refs?: Record<string, string> }) => [...missing, ...Object.values(refs)].map((m) => `  ${escaped(m)}`);
+
+// setup --rules: what the repository's host lacks, as doctor names it, each offered in a terminal of the user alone: an agent's session is
+// never asked. Then, where a sandbox keeps the user's login from the workers, the GitHub App whose pull requests the watcher approves.
+async function rulesCommand(c: Setup, repo: string, cfg: Resolved) {
+  const interactive = process.stdin.isTTY && !inSession(process.env);
+  const rules = (await hostRules([repo], interactive)).get(repo) ?? { why: 'no answer' };
+  if ('why' in rules) {
+    if (withoutRules(repo, rules.why) === null) process.exitCode = 1;
+    console.log(unreadRules(repo, rules.why));
+    return;
+  }
+  const gaps = gapsOf(rules);
+  if (gaps.length) console.log([`missing at the host${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...gaps].join('\n'));
+  if (rules.uncertain.length) console.log(`not found, but may be in what this login cannot read: ${escaped(rules.uncertain.join('; '))}`);
+  if (!gaps.length && !rules.uncertain.length) console.log('the host has every rule CedarLoom relies on');
+  if (!interactive) {
+    if (gaps.length) console.log(`to be offered each rule with its exact change, run in your own terminal: ${again(c)}`);
+    return;
+  }
+  const terminal = { say: (text: string) => console.log(text), ask: answered, send: (change: unknown) => host<null>('repository', 'applyRuleChange', repo, repo, change) };
+  const { sent, failed } = await offerRules(rules.offers ?? [], terminal);
+  // Asked after the rules above, of a GitHub repository alone.
+  const app = appOf(cfg), asks = rules.rules !== undefined && (rules.approval !== undefined || !app?.approve) && cfg.providers?.['repository'] === 'github';
+  const sandboxed = (cfg.sandbox ?? 'none') !== 'none';
+  if (asks && !sandboxed && app?.approve) console.log('not offered: the rule that asks for your approval, as a worker without a sandbox has your login: set sandbox in the user config first');
+  const approval = asks && sandboxed ? await offerApproval({ repo, app, token: !app && cfg.workers?.tokens?.['github'] !== undefined, rule: rules.approval }, { ...terminal, rights: (named) => rightsOf([repo], named), set: (edit) => { write(edit); } }) : { sent: 0, failed: 0 };
+  if (failed || approval.failed) process.exitCode = 1;
+  // The host is read again, which also keeps the new rules for the watcher.
+  if (!sent && !approval.sent) return;
+  const now = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
+  if ('why' in now) console.log(`the host's rules were not read again: ${escaped(now.why.split('\n')[0] ?? '')}`);
+  else {
+    const left = gapsOf(now);
+    console.log(left.length ? ['still missing at the host:', ...left].join('\n') : 'the host has every rule CedarLoom relies on');
+  }
 }
 
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
@@ -95,6 +138,7 @@ async function setupCommand(command: Setup) {
   if (!repo) throw new Error(`${c.path}: ${origin ? `its origin is on no host CedarLoom knows. For a host of your own, set the variable that names it (GH_HOST, GITLAB_HOST, GITEA_HOST, FORGEJO_HOST or AZURE_DEVOPS_ORG_URL), then ${providerSettings('<provider>')}` : 'no origin names a supported repository; add its remote first: git remote add origin <url>'}`);
   const other = otherHost(origin, repo, cfg);
   if (other) throw new Error(`${c.path}: its origin is on a ${other} host, and its providers are ${cfg.providers?.['repository']} for the repository and ${cfg.providers?.['issues']} for the issues. In that folder, ${providerSettings(other)}`);
+  if (c.rules) return rulesCommand(c, repo, cfg);
   const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(a) ?? true) && onPath(HOSTS[a].program));
   if (!agents.length) throw new Error(`no agent found on PATH: ${AGENTS.filter((a) => c.agents?.includes(a) ?? true).map((a) => HOSTS[a].program).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
@@ -136,8 +180,8 @@ async function setupCommand(command: Setup) {
   if (agents.includes('claude')) {
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
-    if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
-    if (settings?.['attribution'] === undefined && settings?.['includeCoAuthoredBy'] === undefined) steps.push(`attribution: Claude Code names itself in commits and pull requests; for none, add "attribution": { "commit": "", "pr": "", "sessionUrl": false } to ${settingsFile}`);
+    if (settings?.['statusLine'] === undefined) steps.push(`status line: Claude Code can show the watcher's running jobs and your open steps: ${DOCS}/statusline.md`);
+    if (settings?.['attribution'] === undefined && settings?.['includeCoAuthoredBy'] === undefined) steps.push(`attribution: Claude Code names itself in commits and pull requests; for none: ${DOCS}/setup.md#attribution`);
   }
 
   steps.push(...AGENTS.filter((a) => agents.includes(a)).flatMap((a) => shortAnswerSteps(a, c.path)));
@@ -149,10 +193,10 @@ async function setupCommand(command: Setup) {
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
 
-  console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);
+  console.log(`cedarloom setup: ${repo} in ${c.path}\nagents found: ${agents.join(', ')}${c.models ? '' : `; their models: ${again(c)} --models`}`);
   // The agents with their room and both proposals; write strict's lists with config set.
-  console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
-  if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i)}`)].join('\n'));
+  if (c.models) console.log(proposal.stdout.slice(0, balanced.index).trimEnd());
+  if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${itemText(i, c.models)}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   // The selected hosts the agents name, once this plan's agents are set, with no install of this version, or Codex without its review agents: a worker loads its host's own
   // install, which applying brings with the skills plugin, as cedarloom update at this version does.
@@ -210,7 +254,7 @@ async function setupCommand(command: Setup) {
     // What failed to apply is planned again.
     if (process.exitCode) next = again(c);
   } else {
-    // No ends setup: no warnings, no offer of the host's rules or of the App.
+    // No ends setup: no warnings and no line on the host's rules.
     console.log(`nothing applied\nnext: ${again(c)}`);
     return;
   }
@@ -218,56 +262,44 @@ async function setupCommand(command: Setup) {
   const warned = run(process.execPath, [script('warnings.mts'), repo]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
   console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
-  // What the repository's host lacks, as doctor names it, each offered in a terminal of the user alone: no flag and no saved plan gives this
-  // yes, and an agent's session is never asked.
-  const interactive = process.stdin.isTTY && !c.yes && !approved && c.plan === undefined && !inSession(process.env);
-  const rules = (await hostRules([repo], interactive)).get(repo) ?? { why: 'no answer' };
-  if ('why' in rules) console.log(withoutRules(repo, rules.why) ?? `the host's rules were not read: ${rules.why.split('\n')[0]}`);
+  const rules = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
+  if ('why' in rules) console.log(unreadRules(repo, rules.why));
   else {
-    const { missing } = rules;
-    if (missing.length) console.log([`missing at the host${rules.pages ? ` (rules: ${rules.pages.rules}, settings: ${rules.pages.settings})` : ''}:`, ...missing.map((m) => `  ${escaped(m)}`)].join('\n'));
-    // The warnings above name the rules of refs.
-    if ((missing.length || rules.refs?.['tag']) && !interactive) console.log(`to be offered each rule with its exact change, run in your own terminal, without --yes, --plan and --apply: cedarloom setup ${quoted(c.path)}`);
-    const { sent, failed } = await offerRules(rules.offers ?? [], { say: (text) => console.log(text), ask: answered, send: (change) => host<null>('repository', 'applyRuleChange', repo, repo, change) });
-    // Asked after the rules above, of a GitHub repository alone, and only here: no flag and no plan names this step.
-    const app = appOf(cfg), asks = interactive && rules.rules !== undefined && (rules.approval !== undefined || !app?.approve) && cfg.providers?.['repository'] === 'github';
-    const approval = asks ? await offerApproval({ repo, app, token: !app && cfg.workers?.tokens?.['github'] !== undefined, sandboxed: (cfg.sandbox ?? 'none') !== 'none', rule: rules.approval }, {
-      say: (text) => console.log(text), ask: answered, send: (change) => host<null>('repository', 'applyRuleChange', repo, repo, change), rights: (named) => rightsOf([repo], named), set: (edit) => { write(edit); },
-    }) : { sent: 0, failed: 0 };
-    if (failed || approval.failed) process.exitCode = 1;
-    // The host is read again, which also keeps the new rules for the watcher.
-    if (sent || approval.sent) {
-      const now = (await hostRules([repo])).get(repo) ?? { why: 'no answer' };
-      console.log('why' in now ? `the host's rules were not read again: ${escaped(now.why.split('\n')[0] ?? '')}` : now.missing.length ? ['still missing at the host:', ...now.missing.map((m) => `  ${escaped(m)}`)].join('\n') : 'the host has every rule CedarLoom relies on');
-    }
+    const gaps = gapsOf(rules).length;
+    if (gaps) console.log(`missing at the host: ${gaps} ${gaps === 1 ? 'rule or setting' : 'rules and settings'}; to see and be offered them: cedarloom setup ${quoted(c.path)} --rules`);
   }
   console.log(`next: ${next}`);
 }
 
-// setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
+// setup's options, each at most once, in any order; --rules with a path alone, and --apply alone, since the plan file names the path and
+// the agents.
 function setupArgs(argv: string[]): Setup {
-  const usage = `setup [<path>] [--yes] [--agents <${AGENTS.join(',')}>] [--plan <file>] | setup --apply <file>`;
-  const s = scan(argv, { yes: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
+  const usage = `setup [<path>] [--yes] [--models] [--agents <${AGENTS.join(',')}>] [--plan <file>] | setup [<path>] --rules | setup --apply <file>`;
+  const s = scan(argv, { yes: {}, models: {}, rules: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
   const agents = s.one('agents')?.split(','), [path] = s.positionals;
   const other = agents?.find((a) => !(AGENTS as readonly string[]).includes(a));
   if (other !== undefined) throw new Usage(`not an agent: ${other || '(none)'}; ${usage}`);
-  const c: Setup = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes') };
+  const c: Setup = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes'), models: s.has('models'), rules: s.has('rules') };
   if (agents) c.agents = agents;
   for (const key of ['plan', 'apply'] as const) { const file = s.one(key); if (file !== undefined) c[key] = resolve(file); }
-  if (c.apply !== undefined && (path !== undefined || c.yes || c.agents || c.plan !== undefined)) throw new Usage(usage);
+  const planning = c.yes || c.models || c.agents || c.plan !== undefined;
+  if ((c.rules && (planning || c.apply !== undefined)) || (c.apply !== undefined && (path !== undefined || planning))) throw new Usage(usage);
   return c;
 }
 
-type Setup = { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string };
+type Setup = { name: 'setup'; path: string; yes: boolean; models: boolean; rules: boolean; agents?: string[]; plan?: string; apply?: string };
 export default command({
-  help: { order: 270, text: `  setup [<path>] [--yes] [--agents <list>] [--plan <file>]
+  help: { order: 270, text: `  setup [<path>] [--yes] [--models] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
                                    antigravity, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
-                                   applies it after one yes (--yes: without asking), then the warnings; in a terminal it then offers
-                                   each rule the repository's host lacks, one yes per rule, and on GitHub an App of your own whose pull
-                                   requests the watcher approves for you; --plan also saves the plan in a file; where no agent has
-                                   the plugin yet, it first installs it in the agents found, after one yes
+                                   applies it after one yes (--yes: without asking), then the warnings and how many rules the
+                                   repository's host lacks; --models also prints the models of each role and each agent's room; --plan
+                                   also saves the plan in a file; where no agent has the plugin yet, it first installs it in the
+                                   agents found, after one yes
+  setup [<path>] --rules           name the rules and settings the repository's host lacks and, in your own terminal, offer each it can
+                                   set, one yes per rule; on GitHub with a sandbox set, then an App of your own whose pull requests the
+                                   watcher approves for you
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same` },
   parse: setupArgs,
   run: setupCommand,

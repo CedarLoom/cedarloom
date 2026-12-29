@@ -2,6 +2,7 @@
 // the defaults of its role in packages/config/src/models.json where that host's agent file takes them, the Codex, Antigravity, OpenCode and Copilot CLI hooks of hooks/claude-code.json, the skills OpenCode registers and the other hosts' manifests from the Claude Code one.
 // git holds none of them but the Codex manifest and package.json, the plugin's workspace package (.gitignore): the build writes them into each host's
 // bundle, and running the plugin from its source needs them written into plugins/cedarloom first (docs/development.md#host-files).
+// It writes the hook files of the cedarloom-skills plugin too, from its lib/mishap-hosts.mts; git holds none of them.
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when one of those two differs, git holds a host file or a
 // source is out of step.
 // Antigravity reads agents/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
@@ -19,9 +20,11 @@ import { AGENTS, HOSTS } from '../../packages/hosts/src/registry.mts';
 import { FEATURES } from '../../packages/config/src/settings-guard.mts';
 import { BUILT_IN_EXTENSIONS, digestOf } from '../../packages/contracts/src/built-in.mts';
 import { flag, frontMatter, readFrontMatter } from '../../packages/shared/src/front-matter.mts';
+import { MISHAP_HOSTS } from '../../plugins/cedarloom-skills/lib/mishap-hosts.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
+const skillsPlugin = join(root, 'plugins/cedarloom-skills');
 // The one source of each agent, from the plugin folder.
 const AGENT_SOURCES = 'instructions/agents';
 // The host files git holds: the plugin's workspace package and the Codex manifest, whose versions release-please sets.
@@ -265,15 +268,17 @@ export function files() {
   ];
 }
 
+// Every hook file of the skills plugin: path from its folder, content.
+export const skillsFiles = () => Object.values(MISHAP_HOSTS).flatMap(({ file, hooks }) => (file ? [[file, json(hooks)]] : []));
+
 // The digest of each built-in extension's folder, which every run compares the folder with (packages/extensions/src/built-in.mts).
 export const digests = (folderOf) => json(Object.fromEntries(BUILT_IN_EXTENSIONS.map((id) => [id, digestOf(folderOf(id))])));
 
-// Writes every host file into plugins/cedarloom, a file whose text is already there left alone, and removes the ones no source makes
-// any more.
+// Writes every host file into its plugin's folder, a file whose text is already there left alone, and removes the ones in plugins/cedarloom
+// that no source makes any more.
 function writeFiles() {
   const made = files();
-  for (const [path, content] of made) {
-    const file = join(plugin, path);
+  for (const [file, content] of [...made.map(([path, text]) => [join(plugin, path), text]), ...skillsFiles().map(([path, text]) => [join(skillsPlugin, path), text])]) {
     let current = null;
     try { current = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (current === content) continue;
@@ -311,7 +316,7 @@ if (isMain(import.meta.url)) {
       stale = true;
     }
     // A host file git holds after all, such as one added with git add -f: the bundles would ship it unchecked.
-    const tracked = execFileSync('git', ['-C', root, 'ls-files', '-ci', '--exclude-standard', '--', 'plugins/cedarloom'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    const tracked = execFileSync('git', ['-C', root, 'ls-files', '-ci', '--exclude-standard', '--', 'plugins/cedarloom', 'plugins/cedarloom-skills'], { encoding: 'utf8' }).split('\n').filter(Boolean);
     for (const path of tracked) {
       console.log(`::error::${path} is a host file agent-files.mjs writes; git holds none: git rm --cached ${path}`);
       stale = true;

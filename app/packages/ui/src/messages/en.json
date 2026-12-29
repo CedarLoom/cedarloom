@@ -1510,7 +1510,7 @@
       ". CedarLoom then also asks about other choices of this kind of risk. A project with its own level keeps it."
     ],
     "ui.choices.asks-already": [
-      "Your level already asks about this. A project with its own level is set in its settings."
+      "Your settings already ask about this. A project with its own level is set in its settings."
     ],
     "ui.choices.filter": [["filter", "select", { "since": ["Window"], "risk": ["Risk"], "other": ["Level"] }]],
     "ui.choices.fine": ["Fine"],
@@ -1536,6 +1536,7 @@
         { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["Every risk"] }
       ]
     ],
+    "ui.choices.row-decides": ["Your own answer for \"", ["action"], "\" decides this at every level."],
     "ui.choices.since": [
       [
         "since",
@@ -1716,7 +1717,6 @@
           "review": ["In review"],
           "needs": ["Needs you"],
           "shipped": ["Merged, 24 h"],
-          "new_work": ["New work"],
           "place": ["Place"],
           "starts": ["Starts"],
           "why": ["Why here"],
@@ -2265,7 +2265,13 @@
       [
         "label",
         "select",
-        { "merge": ["Open to merge"], "rulesets": ["Open rulesets"], "open": ["Open on GitHub"], "other": [["label"]] }
+        {
+          "merge": ["Open to merge"],
+          "rulesets": ["Open rulesets"],
+          "open": ["Open on GitHub"],
+          "answer": ["Answer on GitHub"],
+          "other": [["label"]]
+        }
       ]
     ],
     "ui.flow.cause": [
@@ -3849,12 +3855,6 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.new-work.label": ["New work in ", ["repo"]],
-    "ui.new-work.said": [
-      ["repo"],
-      ": ",
-      ["on", "select", { "true": ["new work starts"], "other": ["no new work, running tasks end"] }]
-    ],
     "ui.note.kaizen": [
       [
         "tab",
@@ -4558,7 +4558,7 @@
           "needs_owner": ["Needs you"],
           "held": ["Held"],
           "unreached": ["Not reached yet"],
-          "off": ["New work off"],
+          "off": ["Not in Build"],
           "other": [["state"]]
         }
       ]
@@ -5882,7 +5882,7 @@
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
     "ui.triggers.mode": [
-      "Off in the project's work mode ",
+      "Held by the project's work mode ",
       ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
     ],
     "ui.triggers.models.add": ["Add a candidate"],
@@ -6279,7 +6279,7 @@
         "mode",
         "select",
         {
-          "off": ["Does nothing there; it leaves this list until cedarloom mode sets another mode"],
+          "off": ["Does nothing there; Projects lists it under Off"],
           "watch": ["Shows it, starts and merges nothing"],
           "fix": ["Fixes open pull requests, a red default branch and security alerts"],
           "other": ["Builds new tickets too"]

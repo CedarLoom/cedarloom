@@ -117,7 +117,8 @@ export const benchUse = (exec: Exec, run: string): Promise<Opened<BenchUse>> =>
 
 /**
  * Sets what `cedarloom bench use` names for the run now with `cedarloom config set`, so only a setting the run gives reaches the user
- * config; refused where that differs from what the owner confirmed. Answers what is left to change after it.
+ * config; refused where that differs from what the owner confirmed. A refusal after the first setting names those already set. Answers
+ * what is left to change after it.
  */
 export const benchUseApply = async (
   exec: Exec,
@@ -128,10 +129,19 @@ export const benchUseApply = async (
   if (!now.ok) return now;
   if (JSON.stringify(now.value.set) !== JSON.stringify(confirmed))
     return { ok: false, refusal: { code: 'bench.use-changed', params: {} } };
+  const set: string[] = [];
   for (const { key, value } of confirmed) {
     // oxlint-disable-next-line no-await-in-loop -- each config set writes the same file, so they run one after another
     const done = await configSet(exec, 'user', key, JSON.stringify(value));
-    if (!done.ok) return done;
+    if (!done.ok) {
+      if (set.length === 0) return done;
+      const { reason, message } = done.refusal.params;
+      return {
+        ok: false,
+        refusal: { code: 'bench.use-partial', params: { set, key, reason: reason ?? message ?? null } },
+      };
+    }
+    set.push(key);
   }
   return benchUse(exec, run);
 };

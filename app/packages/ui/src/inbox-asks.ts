@@ -2,7 +2,7 @@ import type { AttentionReads, Finding, OwnerSteps } from '@cedarloom/core';
 import { attentionLayout, type WarningGroup } from './attention-groups.ts';
 import { gateTask, isCritical, type OpenGate } from './open-gates.ts';
 import { type InboxGroup, type InboxPick, type InboxRow, inboxRows } from './inbox-rows.ts';
-import { optionsOf, type Step } from './owner-steps.tsx';
+import type { Step } from './owner-steps.tsx';
 import { stepName } from './row-actions.ts';
 
 /** What the Inbox asks the owner for: an approval, a critical one apart, an answer or a step only the owner can take. */
@@ -57,7 +57,7 @@ const askOfRow = (row: InboxRow, steps: ReadonlyMap<string, Step>, titles: Reado
   const title = (ref !== null && titles.get(ref.toLowerCase())) || (row.row?.title ?? name);
   return {
     key: name.toLowerCase(),
-    kind: optionsOf(step?.question).length > 0 ? 'question' : 'step',
+    kind: step?.question === undefined ? 'step' : 'question',
     title,
     ref,
     repo: row.repo,
