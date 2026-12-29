@@ -4818,7 +4818,7 @@
       [
         "known",
         "select",
-        { "true": ["Then ", ["value"], " applies."], "other": ["Then CedarLoom's default applies."] }
+        { "true": ["Then ", ["value"], " applies."], "other": ["Then the inherited value applies."] }
       ],
       " No data is deleted."
     ],

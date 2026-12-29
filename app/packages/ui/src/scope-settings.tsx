@@ -240,6 +240,21 @@ const saveOf =
         inOrder(settingWrites(read, place, { ...field, value: over ?? field.value }, value), (one) => save(row, one)),
     );
 
+// What a control does not show: the items other layers add, a value another layer narrows, or what a switch that is off
+// stands for.
+const InForce = ({
+  row,
+  kind,
+  shown,
+}: {
+  row: SettingRow;
+  kind: ReturnType<typeof kindOf>;
+  shown: JsonValue | undefined;
+}): ReactNode =>
+  (!sameSaved(shown, row.value) || (kind === 'offOr' && typeof row.value !== 'number')) && (
+    <Value name={row.id} value={row.value} />
+  );
+
 // The control of a setting the picked place can hold, which saves by itself, the link back and the question before a change.
 const Changes = ({
   client,
@@ -271,8 +286,7 @@ const Changes = ({
           {...control}
           field={{ ...control.field, node, headedBy, command: commandOf({ row, field, entry, place }) }}
         />
-        {/* What the control does not show: the items other layers add, or a value another layer narrows. */}
-        {!sameSaved(start.value, row.value) && <Value name={row.id} value={row.value} />}
+        <InForce row={row} kind={kindOf(field)} shown={start.value} />
       </>
     ),
     back: field.value !== undefined && !holdsEntries(field) && (

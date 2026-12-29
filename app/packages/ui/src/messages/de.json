@@ -5130,11 +5130,7 @@
       ]
     ],
     "ui.setting.back.about": [
-      [
-        "known",
-        "select",
-        { "true": ["Dann gilt ", ["value"], "."], "other": ["Dann gilt der Standard von CedarLoom."] }
-      ],
+      ["known", "select", { "true": ["Dann gilt ", ["value"], "."], "other": ["Dann gilt der geerbte Wert."] }],
       " Es werden keine Daten gelöscht."
     ],
     "ui.setting.off": ["Ohne Wirkung: ", ["key"], " schaltet es ab."],

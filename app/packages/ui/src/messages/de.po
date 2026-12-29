@@ -3361,7 +3361,7 @@ msgstr "{kind, select, value {Zurück zu {value}} default {Zurück zum Standard}
 
 #. js-lingui-explicit-id
 msgid "ui.setting.back.about"
-msgstr "{known, select, true {Dann gilt {value}.} other {Dann gilt der Standard von CedarLoom.}} Es werden keine Daten gelöscht."
+msgstr "{known, select, true {Dann gilt {value}.} other {Dann gilt der geerbte Wert.}} Es werden keine Daten gelöscht."
 
 #. js-lingui-explicit-id
 msgid "ui.project.elsewhere"
