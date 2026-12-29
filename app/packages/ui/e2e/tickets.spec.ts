@@ -146,8 +146,7 @@ test('an idea is filed once per press: a refusal and a lost answer keep the text
   const answers: ((route: Route) => Promise<void>)[] = [
     (route) => route.fulfill({ status: 502, json: { code: 'command.missing', params: { command: 'cedarloom' } } }),
     (route) => route.abort(),
-    (route) =>
-      route.fulfill({ json: { output: 'https://github.com/acme/site/issues/52\nacme/site#52: labelled cl:refine\n' } }),
+    (route) => route.fulfill({ json: { output: 'https://github.com/acme/site/issues/52\n' } }),
   ];
   await page.route('**/api/tickets/idea', (route) => answers.shift()?.(route));
   const field = page.getByRole('textbox', { name: 'Idea' });
