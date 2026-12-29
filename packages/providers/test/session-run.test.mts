@@ -234,7 +234,7 @@ else if (sub === 'big') { process.stdout.write(JSON.stringify({ data: 'x'.repeat
   writeFileSync(outsideScript, `#!/bin/sh\necho ran > ${JSON.stringify(symMarker)}\necho '{}'\n`);
   chmodSync(outsideScript, 0o755);
   symlinkSync(outsideScript, join(symExtDir, 'bin', 'run.sh'));
-  const symManifest = { id: 'sym-ext', version: '1.0.0', description: 'Symlink exec.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }] };
+  const symManifest = { schemaVersion: 1, id: 'sym-ext', version: '1.0.0', description: 'Symlink exec.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'] }] };
   writeFileSync(join(symExtDir, 'cedarloom-extension.json'), JSON.stringify(symManifest));
   const gitSym = (...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=T', '-c', 'user.email=t@t', ...args], { cwd: symExtDir, encoding: 'utf8' }).trim();
   gitSym('init', '-q', '-b', 'main');

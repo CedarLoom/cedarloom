@@ -8,6 +8,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { stateFolder } from '@cedarloom/shared/state';
 import { escaped } from '@cedarloom/shared/child';
 import { MANIFEST_FILE } from '@cedarloom/contracts/built-in';
+import { manifestErrors } from '@cedarloom/contracts/manifest';
 import { isObject } from '@cedarloom/contracts/schema';
 import { withBuiltIns } from './built-in.mts';
 
@@ -33,6 +34,13 @@ export function gitStderr(error: unknown): string {
 export class GitFailed extends Error {}
 // What a check of an extension throws for e, an error of its git call: only one of the git process itself carries a status.
 export const gitError = (what: string, e: unknown): Error => new (e instanceof Error && 'status' in e ? GitFailed : Error)(`${what}: ${gitStderr(e)}`);
+
+/** The manifest the store holds for extension id, checked anew, as this version may refuse one an earlier version stored. */
+export function storedManifest(id: string, manifest: unknown): Record<string, unknown> {
+  const errors = manifestErrors(manifest);
+  if (isObject(manifest) && !errors.length && manifest['id'] === id) return manifest;
+  throw new Error(`extensions.json: invalid manifest for ${id}: ${errors.join('; ') || 'its id is another'}; cedarloom ext update ${id} fetches its newest version`);
+}
 
 // The lock that every change to the extension store, and every run of a view, holds (packages/extensions/src/ext.mts, views.mts).
 export const storeLock = (realStore: string) => join(realStore, 'extensions.lock');

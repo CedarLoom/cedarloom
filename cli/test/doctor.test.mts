@@ -329,8 +329,8 @@ test('cli: doctor reports requested extensions', () => {
     const ratedUrl = 'https://github.com/example-org/rated-ext.git';
     const metaUrl = 'https://github.com/evil/ext;id';
     const sha = 'a'.repeat(40), added = '2026-12-16T00:00:00Z';
-    const unapproved = { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added, manifest: { id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } };
-    const approved = { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: added, added, manifest: { id: 'approved-ext', version: '1.0.0', description: 'Approved.' } };
+    const unapproved = { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added, manifest: { schemaVersion: 1, id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } };
+    const approved = { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: added, added, manifest: { schemaVersion: 1, id: 'approved-ext', version: '1.0.0', description: 'Approved.' } };
     writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
       extensions: [ratedUrl, metaUrl, unapproved.source, approved.source, 'ponytail'],
     }));
