@@ -20918,7 +20918,7 @@
       },
       "properties": {
         "port": {
-          "title": "Port on this machine",
+          "title": "Port for alerts",
           "type": "integer",
           "minimum": 1024,
           "maximum": 65535,

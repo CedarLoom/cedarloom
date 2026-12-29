@@ -33,7 +33,7 @@ const field = (title: string, description: string) => named(title, ruled(FIELD_R
 const header = (title: string, description: string) => named(title, ruled('must be the name of a header', pattern(HEADER, description)));
 export const hookForms = (d: HookSettings): Record<string, Schema> => ({
   hooks: named('Tickets from alerts', fields({
-    port: named('Port on this machine', whole(PORT.range, 'The port on 127.0.0.1 that takes deliveries, while a source is set.', d.hooks.port)),
+    port: named('Port for alerts', whole(PORT.range, 'The port on 127.0.0.1 that takes deliveries, while a source is set.', d.hooks.port)),
     sources: named('Senders of alerts', keyed(HOOK_NAME, ownRule('must be an object with exactly one of standard, hmac and token', {
       ...fields({
         repo: named('Repository of its tickets', ruled('must be a repository as owner/repo', pattern(REPOSITORY, 'The repository whose tickets its alerts become, as owner/repo.'))),
