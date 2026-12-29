@@ -2125,7 +2125,7 @@ msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko und hat eine Antwort."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2156,12 +2156,12 @@ msgid "ui.autonomy.merges"
 msgstr "{choice, select, none {Nichts} low {Niedriges Risiko} medium {Bis mittleres Risiko} high {Bis hohes Risiko} other {Alles}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.merges.name"
+msgid "ui.autonomy.answer.name"
 msgstr "{action}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} merges {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"

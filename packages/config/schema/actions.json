@@ -41,8 +41,80 @@
             ]
           },
           "properties": {
+            "sensitivePaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The sensitivePaths row: one answer for a merge that changes one of your sensitivePaths."
+            },
+            "ciPaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The ciPaths row: one answer for a merge that changes workflows or CI."
+            },
+            "hookPaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The hookPaths row: one answer for a merge that changes hooks or config a host runs."
+            },
+            "gatePaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The gatePaths row: one answer for a merge that changes the merge gate or the guard."
+            },
+            "trustPaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The trustPaths row: one answer for a merge that changes repository access and trust."
+            },
+            "providerPaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The providerPaths row: one answer for a merge that changes a provider that decides trust."
+            },
+            "supplyChainPaths": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The supplyChainPaths row: one answer for a merge that changes update and merge bots."
+            },
+            "closes": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The closes row: one answer for an issue closed as completed on passing done checks."
+            },
+            "removals": {
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ],
+              "description": "The removals row: one answer for the guard's removals of issues."
+            },
             "dependencies": {
-              "description": "The dependencies row: an answer, or answers by risk class with a block list of packages.",
+              "description": "The dependencies row: one answer, alone or with a block list of packages.",
               "anyOf": [
                 {
                   "enum": [
@@ -55,37 +127,13 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for low work."
-                    },
-                    "medium": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "The one answer."
                     },
                     "block": {
                       "type": "array",
@@ -106,12 +154,12 @@
                       "description": "The packages that are always asked. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of packages."
+                  "description": "One answer, and a block list of packages."
                 }
               ]
             },
             "configEdits": {
-              "description": "The configEdits row: an answer, or answers by risk class with a block list of keys.",
+              "description": "The configEdits row: one answer, alone or with a block list of keys.",
               "anyOf": [
                 {
                   "enum": [
@@ -124,37 +172,13 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for low work."
-                    },
-                    "medium": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "The one answer."
                     },
                     "block": {
                       "type": "array",
@@ -175,12 +199,12 @@
                       "description": "The keys that are always asked. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of keys."
+                  "description": "One answer, and a block list of keys."
                 }
               ]
             },
             "dispatch": {
-              "description": "The dispatch row: an answer, or answers by risk class with a block list of workflows.",
+              "description": "The dispatch row: one answer, alone or with a block list of workflows.",
               "anyOf": [
                 {
                   "enum": [
@@ -193,37 +217,13 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for low work."
-                    },
-                    "medium": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "The one answer."
                     },
                     "block": {
                       "type": "array",
@@ -245,12 +245,12 @@
                       "description": "The workflows that are always asked. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of workflows."
+                  "description": "One answer, and a block list of workflows."
                 }
               ]
             },
             "release": {
-              "description": "The release row: an answer, or answers by risk class with a block list of tags and release pull requests.",
+              "description": "The release row: one answer, alone or with a block list of tags and release pull requests.",
               "anyOf": [
                 {
                   "enum": [
@@ -263,37 +263,13 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for low work."
-                    },
-                    "medium": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "The one answer."
                     },
                     "block": {
                       "type": "array",
@@ -332,7 +308,7 @@
                       "description": "The tags and release pull requests that are always asked. An entry names one or more of these fields and matches a thing that has and matches each: tag reaches a tag, the others a release pull request. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of tags and release pull requests."
+                  "description": "One answer, and a block list of tags and release pull requests."
                 }
               ]
             },
@@ -409,7 +385,7 @@
               ]
             },
             "plans": {
-              "description": "The plans row: an answer, or answers by risk class with a block list of plan kinds.",
+              "description": "The plans row: one answer, alone or with a block list of plan kinds.",
               "anyOf": [
                 {
                   "enum": [
@@ -422,37 +398,13 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for low work."
-                    },
-                    "medium": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "The one answer."
                     },
                     "block": {
                       "type": "array",
@@ -474,7 +426,7 @@
                       "description": "The kinds of plan that are always asked. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of plan kinds."
+                  "description": "One answer, and a block list of plan kinds."
                 }
               ]
             }
@@ -529,7 +481,7 @@
               }
             ]
           },
-          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
           "examples": [
             {
               "merge": "ask"

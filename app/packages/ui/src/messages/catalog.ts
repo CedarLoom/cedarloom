@@ -69,6 +69,7 @@ export const MESSAGE_IDS = [
   'ui.attention.show-resolved',
   'ui.autonomy.action',
   'ui.autonomy.answer',
+  'ui.autonomy.answer.name',
   'ui.autonomy.answers.about',
   'ui.autonomy.back',
   'ui.autonomy.cell',
@@ -83,7 +84,6 @@ export const MESSAGE_IDS = [
   'ui.autonomy.list',
   'ui.autonomy.lists',
   'ui.autonomy.merges',
-  'ui.autonomy.merges.name',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
@@ -1609,6 +1609,7 @@ export interface MessagePlaceholders {
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
   'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answer.name': 'action' | 'own';
   'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
   'ui.autonomy.cell': 'action' | 'own' | 'risk';
@@ -1623,7 +1624,6 @@ export interface MessagePlaceholders {
   'ui.autonomy.list': 'action' | 'list';
   'ui.autonomy.lists': 'action';
   'ui.autonomy.merges': 'choice';
-  'ui.autonomy.merges.name': 'action' | 'own';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;

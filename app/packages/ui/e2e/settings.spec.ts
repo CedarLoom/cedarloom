@@ -1012,7 +1012,9 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(cell).toHaveValue('ask');
 
-  await page.getByRole('combobox', { name: 'Close finished issues, Low' }).selectOption('allow');
+  // An action read at one risk has one choice.
+  await page.getByRole('combobox', { name: 'Close finished issues, your own answer' }).selectOption('allow');
+  await expect(ask.locator(':focus')).toContainText('Close finished issues: Do.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -1023,7 +1025,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   expect(sent).toEqual([
     { path: 'autonomy.actions.questions.high', value: 'notify' },
     { path: 'autonomy.actions.questions', value: null },
-    { path: 'autonomy.actions.closes', value: { low: 'allow', medium: 'ask', high: 'ask', critical: 'ask' } },
+    { path: 'autonomy.actions.closes', value: 'allow' },
     { path: 'autonomy.actions.closes', value: null },
   ]);
 });

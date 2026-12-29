@@ -2125,7 +2125,7 @@ msgstr "No Undo: this changed elsewhere since."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} A dashed cell is never read: that action always counts as the risk under its name."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} An action with a risk under its name always counts as that risk and has one answer."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2156,12 +2156,12 @@ msgid "ui.autonomy.merges"
 msgstr "{choice, select, none {Nothing} low {Low risk} medium {Up to medium risk} high {Up to high risk} other {Everything}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.merges.name"
+msgid "ui.autonomy.answer.name"
 msgstr "{action}{own, select, true {, your own answer} here {, set here} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} cellUnder {{action} at {risk} is no longer set here.} merges {{action}: {answer}.} row {{action} has its own answers.} rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}{to, select, added {} removed {} other {{said, select, asked { It changes what runs and merges without you.} other {}}}}"
+msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} cellUnder {{action} at {risk} is no longer set here.} answer {{action}: {answer}.} row {{action} has its own answers.} rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}{to, select, added {} removed {} other {{said, select, asked { It changes what runs and merges without you.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"

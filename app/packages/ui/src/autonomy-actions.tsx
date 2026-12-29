@@ -40,7 +40,7 @@ const whatChanges = (
   return `${risk === null ? 'row' : 'cell'}${followsLevel ? under : ''}`;
 };
 
-/** A change of actions, of the own level `level` where one is named: the cell and its answer, a list, or that the action follows again what applies without them. */
+/** A change of actions, of the own level `level` where one is named: the action or its cell with the answer, a list, or that the action follows again what applies without them. */
 export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): string => {
   const count = actionsChanged(said.before, said.value);
   if (count > 1) return saidText(said, { to: 'several', level, count });
@@ -49,7 +49,10 @@ export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): strin
   const { title, risk, answer, merges } = change;
   if (merges !== null) {
     const choice = text('ui.autonomy.merges', { choice: merges });
-    return saidText(said, { to: 'merges', level, action: title, answer: choice });
+    return saidText(said, { to: 'answer', level, action: title, answer: choice });
+  }
+  if (risk === null && answer !== null) {
+    return saidText(said, { to: 'answer', level, action: title, answer: text('ui.autonomy.answer', { answer }) });
   }
   return saidText(said, {
     to: whatChanges(ofLevel, change),
