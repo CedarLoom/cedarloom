@@ -246,7 +246,16 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels)
     triggers: mergedTriggers,
     batch: batchOf(),
   };
+  // Over all layers, as one may set the review and another the security review: the user config's error where its own layers clash already.
+  const clash = (from: Layers['found']): string | null => {
+    const startIn = (key: 'review' | 'securityReview') => lastOf(from, ['flow', 'gates', key], GATES[key]), review = startIn('review'), security = startIn('securityReview');
+    if (rankOf(security, STARTS) >= rankOf(review, STARTS)) return null;
+    const last = from.findLast(({ settings }) => ['review', 'securityReview'].some((key) => valueAt(settings, ['flow', 'gates', key]) !== undefined))!;
+    return `${last.path}: ${last.at.slice(0, -'models'.length)}flow.gates: securityReview starts at ${security} and review at ${review}, and no security review runs where no review does: set securityReview to ${review}, or review to ${security}`;
+  };
+  const own = clash(owners), merged = own ?? clash(found);
   if (loosened.length && repoFile) throw new Refused(loosened.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
+  if (merged) throw new Refused(merged, own ? 'user' : 'project');
   return { settings: { flow, gates, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources] };
 }
 
@@ -260,7 +269,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
         below: named('Recheck fixes below that risk', { enum: [...BELOW], default: d.gates.recheck.below, description: 'When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment).' }),
       }, 'When a fix round is reviewed again: always from one risk class up, and what holds below it.')),
       spec: start('Write a spec first from risk', 'The risk class a spec with an acceptance table comes first from, and every higher one.', d.gates.spec),
-      securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one.', d.gates.securityReview),
+      securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one: none below the class review starts from.', d.gates.securityReview),
       fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, 'The fix rounds after the review of a low, medium or high change.', d.gates.fixRounds)),
       criticalFixRounds: named('Fix rounds for critical risk', whole(RANGE.fixRounds, 'The fix rounds after the review of a critical change.', d.gates.criticalFixRounds)),
     }, 'The review gates, each with the risk class it starts from.'))),

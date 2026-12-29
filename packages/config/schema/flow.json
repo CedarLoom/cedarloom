@@ -118,7 +118,7 @@
                 "never"
               ],
               "default": "critical",
-              "description": "The risk class a change also gets a security review from, and every higher one. Here only an earlier value in that order than the layers before it."
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. Here only an earlier value in that order than the layers before it."
             },
             "criticalFixRounds": {
               "type": "integer",

@@ -56,9 +56,9 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
   return `${sandbox} runs the plain session provider's workers only${name === 'terminal' ? ', and the terminal one\'s under srt on Linux' : ''}`;
 }
 
-// What the forms cannot state: how sandbox, session, agents, sandboxDomains, sandboxNetwork and sandboxRuntime go together, and the platform srt runs on.
+// What the forms cannot state: how sandbox, session, agents, containerEngine, sandboxDomains, sandboxNetwork and sandboxRuntime go together, and the platform srt runs on.
 export function sandboxErrors(doc: Record<string, unknown>): string[] {
-  const { sandbox: box, session } = doc;
+  const { sandbox: box, session, containerEngine: engine } = doc;
   const found: string[] = [];
   // A sandbox wraps the plain session provider's workers, srt the terminal one's on Linux too (sandboxSessionWhy).
   if (typeof box === 'string' && box !== 'none' && refusal('sandbox', box) === null) {
@@ -67,6 +67,8 @@ export function sandboxErrors(doc: Record<string, unknown>): string[] {
     if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
     if (box === 'srt' && Array.isArray(doc['agents']) && !doc['agents'].includes('claude')) found.push('sandbox: srt runs Claude Code workers only, and agents holds no claude');
   }
+  const isEngine = (name: unknown): name is string => CONTAINER_SANDBOXES.includes(name as string);
+  if (isEngine(box) && isEngine(engine) && box !== engine) found.push(`containerEngine: the machine checks would watch ${engine}, and sandbox runs the workers on ${box}: set containerEngine to ${box}, or sandbox to ${engine}`);
   if (doc['sandboxDomains'] !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
   if (doc['sandboxNetwork'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
   if (doc['sandboxRuntime'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxRuntime: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) runs under this runtime; set sandbox to one or remove the key`);
@@ -132,5 +134,5 @@ export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   sandboxRuntime: named('Container runtime', ruled('must be the name of a runtime the engine knows, as runsc, of letters, digits, ., _ and -', { ...pattern(RUNTIME, 'The name of a runtime the engine knows, as runsc.'), description: 'The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor (experimental); unset, the engine\'s default.' })),
   terminalCommand: named('Command opening a terminal', ruled('must be a list of non-empty strings, the program first', { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' })),
   worktreesBesideClone: named('Worktrees beside the clone', bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone)),
-  containerEngine: named('Container engine to check', ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' })),
+  containerEngine: named('Container engine to check', ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts; with sandbox podman or docker, that same one.' })),
 });
