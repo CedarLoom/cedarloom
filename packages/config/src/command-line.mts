@@ -20,7 +20,6 @@ import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
 import { commandLabel } from './role-picks.mts';
-import { OFF_WINS } from './setting-keys.mts';
 import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, READ_AT, type Scoped } from './action-rows.mts';
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
@@ -49,7 +48,6 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     model: true,
     scopes,
     project,
-    offWins: OFF_WINS.includes(key),
   });
   const triggerPart = (name: string) => partOf(`flow.triggers.${name}.enabled`, ALL_SCOPES, 'off-only');
   const scheduleParts = ['maintain', 'backlog', 'maintain-merges', 'backlog-merges', 'triage', 'triage-opened', 'analyze'].map(triggerPart);
@@ -57,7 +55,7 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
     ...Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => {
       const scopes = 'userOnly' in f ? USER_SCOPE : f.model ? OWNER_SCOPES : ALL_SCOPES;
       const project: ProjectRule = f.model || 'userOnly' in f ? null : 'on-only';
-      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, offWins: false, parts: [] }];
+      return [key, { key: `features.${key}`, value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model, scopes, project, parts: [] }];
     })),
     alerts: {
       key: 'alerts.enabled',
@@ -67,7 +65,6 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       model: false,
       scopes: ALL_SCOPES,
       project: 'off-only' as ProjectRule,
-      offWins: true,
       parts: [triggerPart('alerts')],
     },
     monitor: {
@@ -78,7 +75,6 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       model: false,
       scopes: USER_SCOPE,
       project: null as ProjectRule,
-      offWins: false,
       parts: [],
     },
     schedules: {
@@ -89,7 +85,6 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
       model: false,
       scopes: [] as Scope[],
       project: null as ProjectRule,
-      offWins: false,
       parts: scheduleParts,
     },
   };
@@ -240,7 +235,7 @@ function main() {
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`gate: minutes ${result.gate.minutes}`);
-  console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'}`);
+  console.log(`alerts: ${result.alerts.enabled ? 'on' : 'off'} (${result.sources['alerts.enabled']})`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
   console.log(`accounts: ${Object.entries(result.accounts).map(([agent, a]) => `${agent} ${a.provider} (${a.layer})`).join(', ')}`);
@@ -273,8 +268,8 @@ function main() {
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}, stuckMinutes ${result.app.stuckMinutes}`);
-  console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
-  console.log(`stacks: ${result.stacks ? 'on' : 'off'}`);
+  console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'} (${result.sources['resumeOnReply']})`);
+  console.log(`stacks: ${result.stacks ? 'on' : 'off'} (${result.sources['stacks']})`);
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   console.log(`autonomy.level: ${shown(result.autonomy.level)}`);

@@ -52,6 +52,7 @@ export {
   holdIssue,
   ticketList,
   ticketView,
+  ticketIdea,
   ticketReady,
   ticketUnready,
   stopJob,

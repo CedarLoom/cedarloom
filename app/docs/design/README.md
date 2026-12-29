@@ -2,6 +2,8 @@
 
 [app-design.html](app-design.html) is the design every page of the app is built to: one file with invented data, in English and German, light and dark. Read this page before changing a view. Where the design differs from an older issue, the design holds.
 
+The settings are built to [settings-design.html](settings-design.html), in English with invented data. It replaces the page `settings` of `app-design.html`, its guards tab included. See [Settings](#settings).
+
 ## Open it
 
 Open the file in a browser. It needs no server and loads nothing. "Design preview" at the bottom left changes the state, the number of agents, the colors and the language, and the address keeps them:
@@ -15,7 +17,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 
 ## What holds
 
-1. The app is built to this file.
+1. The app is built to this file, the settings to `settings-design.html`.
 2. "Your steps" are in the Inbox, not on the Board.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
@@ -23,6 +25,21 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 6. "Revert it" and an answer in your own words stay out until the app can do them.
 7. Without a connection the app shows what it read last and changes nothing. Answers alone are kept in the browser until it is back; a critical approval needs the connection.
 8. A flow stays the drawing.
+
+## Settings
+
+Open `settings-design.html` in a browser. `#/t/<topic>` opens a topic, `#/t/<topic>/<key>` a setting, such as `#/t/review/flow.gates.review`.
+
+- **One area for all places:** all projects, an organization, a project. It has nine topics, one search and one place switch. With many projects the switch becomes a list with search.
+- **Every setting is one row:** its name, one sentence of what happens, the control with the value in force, where the value comes from, the way back, and the key as a small label.
+- **A slider with stops** sets what depends on the order of the risks. "Up to a risk" fills from the left: the level, `merge`, `questions`, `cappedStop` and `ready`. "From a risk up" fills to the right, up to critical: the review gates and the reviewed flow. Dragging only previews; letting go or a tap sets the value, and the arrow keys work. Underneath it is a group of radio buttons.
+- **No slider where there is no order:** Ask, Tell and Do are buttons. A model is one choice, or one per risk.
+- **A question** comes only when a change lets CedarLoom do more alone or weakens a protection. It floats at the row and moves nothing, and it is red when critical is included. Raising a usage line or the number of workers does not ask: Undo is enough.
+- **On a project** a change holds only for the user, until "Share with the team" writes it into the repository's `cedarloom.json`.
+
+In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed".
+
+Not in the file: German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
 
 ## What is in the file and not in the app
 
@@ -53,23 +70,23 @@ The changed screenshots are committed in both themes, and the way of each task i
 
 ## Pages
 
-| In the file                                                                            | View in `packages/ui/src`                                                                                                                             |
-| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame, top bar, side column, status line                                               | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                        |
-| `home`                                                                                 | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                            |
-| `inbox`, and the cards behind the four buttons at the top                              | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                    |
-| `board`, `order`                                                                       | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`                                                                         |
-| `pulls`, `pull`                                                                        | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                             |
-| `tasks`, `history`, `task`                                                             | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                              |
-| `projects`, `project`, `org`                                                           | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
-| `flows`, `triggers`, `runs`                                                            | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
-| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)                                   | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
-| `bench`, `bench-run`, `bench-start`                                                    | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
-| `metrics`, `cost`, `usage`, `groups`                                                   | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
-| `health`, `resources`, `logs`                                                          | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
-| `settings` (`tab=features`, `agents`, `guards`, `config`, `ext`, `plugins`, `display`) | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
-| `accounts`                                                                             | `accounts.tsx`                                                                                                                                        |
-| `ext`                                                                                  | `extension-view.tsx`                                                                                                                                  |
+| In the file                                               | View in `packages/ui/src`                                                                                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                        |
+| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                            |
+| `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                    |
+| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                        |
+| `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                             |
+| `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                              |
+| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
+| `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
+| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
+| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
+| `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
+| `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
+| `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
+| `accounts`                                                | `accounts.tsx`                                                                                                                                        |
+| `ext`                                                     | `extension-view.tsx`                                                                                                                                  |
 
 Pages the file does not show are made of its parts:
 

@@ -2,7 +2,7 @@
 // settings lay in two trees, repos and owners, and again under watch; the key merge stood beside the row autonomy.actions.merge; and
 // host.json held a maxWorkers of its own. The settings in force stay as they were.
 import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf } from '@cedarloom/config/action-rows';
-import { PLACED } from '@cedarloom/config/setting-keys';
+import { OFF_ONLY, PLACED } from '@cedarloom/config/setting-keys';
 import { actionsOf, autonomyOf, entriesIn, entryOf, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { type Doc, isObject, same } from './values.mts';
@@ -106,6 +106,21 @@ function place(doc: Doc) {
   for (const key of ['watch', 'repos']) if (isObject(doc[key]) && !Object.keys(doc[key]).length) delete doc[key];
 }
 
+// Takes out each switch turned on below a layer that turns it off: with the earlier forms off won in every layer, now the nearest layer does.
+function keepOff(doc: Doc) {
+  const valueAt = (at: Doc, keys: string[]) => keys.reduce<unknown>((value, k) => (isObject(value) ? value[k] : undefined), at);
+  const owners = entriesOf(doc, 'owners');
+  const drop = (entry: Doc, above: Doc[]) => {
+    for (const key of OFF_ONLY) {
+      const keys = key.split('.');
+      if (valueAt(entry, keys) === true && above.some((at) => valueAt(at, keys) === false)) delete keys.slice(0, -1).reduce(section, entry)[keys.at(-1)!];
+    }
+  };
+  // Before the owners', whose own switches count here as they were.
+  for (const [repo, entry] of entriesOf(doc, 'repos')) drop(entry, [doc, ...owners.filter(([login]) => same(login, repo.split('/')[0]!)).map(([, owner]) => owner)]);
+  for (const [, owner] of owners) drop(owner, [doc]);
+}
+
 // Whether the user config doc is of an earlier form (Migration byRow).
 export function isEarlier(doc: Doc, byRow?: boolean): boolean {
   return isPlaced(doc) || mergeKeys(doc).length > 0 || (byRow === false && mergesSomewhere(doc));
@@ -124,6 +139,7 @@ export function migrate(doc: Doc, { scope, byRow, maxWorkers }: Migration): Doc 
   // Each released version that read watch.owners and watch.repos merged nothing by itself without the key merge.
   const held = !byKey && (byRow === false || (byRow === undefined && placed)) && mergesSomewhere(doc);
   if (byKey || held) keepMerges(doc);
+  keepOff(doc);
   if (maxWorkers !== undefined && typeof doc['maxWorkers'] !== 'number') doc['maxWorkers'] = maxWorkers;
   return doc;
 }

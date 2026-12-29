@@ -19,7 +19,7 @@ import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, printable, real, same } from '../values.mts';
+import { isObject, printable, real } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
 
 // Best-effort read of the latest release version (releasedTag), null when it is not read or its tag names no version.
@@ -146,8 +146,6 @@ async function updateSteps(step: Step) {
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
-  const built = watched ? builtWithoutMode() : [];
-  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests and red default branch, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (running && PLUGIN_AGENTS[active].inPlace === true) {
     if (endAfterPoll('update')) step.ended = true;
@@ -232,19 +230,6 @@ async function confirmMigration(step: Step) {
   if (!process.stdin.isTTY) throw new Error(`${userFile()} needs that rewrite, and there is no terminal to ask in: ${kept}`);
   if (!(await asked(`Rewrite ${userFile()} in this update? [y/N] `))) throw new Error(`not rewritten, so ${kept}`);
   step.migrate = () => { step.migrate = undefined; migrateConfig('user', byRow); };
-}
-// The watched owners and repositories the installed plugin builds in though none names a work mode: only a plugin from before the work
-// modes, whose loader prints the list paused. Whatever its triggers, it builds queued issues in each. Read before the update replaces it,
-// so one update names them.
-function builtWithoutMode(): string[] {
-  type Entry = { enabled?: boolean };
-  try {
-    const { owners, repos, paused } = resolved().watch as unknown as { owners: Record<string, Entry & { repos?: Record<string, Entry> }>; repos: Record<string, Entry>; paused?: string[] };
-    if (!paused) return [];
-    const on = (entries: Record<string, Entry>, inherited = true) => Object.keys(entries).filter((r) => (entries[r]?.enabled ?? inherited) && !paused.some((p) => same(p, r)));
-    // An owner's name stands for its repositories; those of one switched off are named alone.
-    return [...on(owners), ...Object.values(owners).flatMap((o) => (o.enabled === false ? on(o.repos ?? {}, false) : [])), ...on(repos)];
-  } catch { return []; /* no watcher runs from an install or on a config its own loader fails on */ }
 }
 // The refusals of the user config's owners and repos sections, which the loader reads only for a repository of theirs.
 async function sectionRefusals(): Promise<string[]> {

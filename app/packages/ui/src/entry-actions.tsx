@@ -1,15 +1,47 @@
 import type { SettingField, SettingsRead } from '@cedarloom/core';
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Group, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { useAskedChange } from './asked-change.tsx';
 import { PlaceActions } from './autonomy-actions.tsx';
-import { settingText } from './back-link.tsx';
+import { BackLink, settingText } from './back-link.tsx';
 import { text } from './message.ts';
 import { SettingName } from './setting-name.tsx';
 import { valueAt } from './setting-rows.ts';
 import { saveSetting } from './setting-change.tsx';
+import { SettingLine, SettingParts } from './setting-line.tsx';
+import { OriginText } from './setting-origin.tsx';
+
+// The names of the actions the entry sets, and the button that opens their table.
+const Opener = ({
+  name,
+  value,
+  open,
+  toggle,
+}: {
+  name: string;
+  value: SettingField['value'];
+  open: boolean;
+  toggle: () => void;
+}): ReactNode => (
+  <Group justify="space-between" gap="xs">
+    {value !== undefined && (
+      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+        {settingText(name, value)}
+      </Text>
+    )}
+    <Button
+      size="compact-sm"
+      variant="default"
+      aria-expanded={open}
+      aria-label={text('ui.project.change', { name })}
+      onClick={toggle}
+    >
+      {text('ui.project.change', { name: 'none' })}
+    </Button>
+  </Group>
+);
 
 /** The actions of an owners or repos entry in All settings: the names of those it sets, and Change, which opens their table. */
 export const EntryActions = ({
@@ -30,23 +62,25 @@ export const EntryActions = ({
     heldIn: ({ user }) => valueAt(user, path),
     write: (_over, next) => saveSetting(client, queries, { path, value: next, scope: 'user' }),
   });
+  const reset = (): void => {
+    setOpen(true);
+    change.start(null);
+  };
   return (
-    <Stack gap="xs" role="group" aria-label={key}>
-      <SettingName id={id} title={node.title} settingKey={key} />
-      <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-        {value === undefined ? text('ui.project.unset') : settingText(key, value)}
-      </Text>
-      <Group>
-        <Button
-          size="xs"
-          variant="default"
-          aria-expanded={open}
-          aria-label={text('ui.project.change', { name: key })}
-          onClick={() => setOpen((now) => !now)}
-        >
-          {text('ui.project.change', { name: 'none' })}
-        </Button>
-      </Group>
+    <SettingLine label={key}>
+      <SettingParts
+        wide
+        name={<SettingName id={id} title={node.title} settingKey={key} />}
+        about={node.description}
+        state={<OriginText from={value === undefined ? 'level' : 'here'} />}
+        back={
+          value !== undefined && (
+            <BackLink name={key} back={{ origin: 'level', value: undefined }} disabled={change.busy} onClick={reset} />
+          )
+        }
+      >
+        <Opener name={key} value={value} open={open} toggle={() => setOpen((now) => !now)} />
+      </SettingParts>
       {open && (
         <PlaceActions
           read={read}
@@ -57,6 +91,6 @@ export const EntryActions = ({
           change={change}
         />
       )}
-    </Stack>
+    </SettingLine>
   );
 };

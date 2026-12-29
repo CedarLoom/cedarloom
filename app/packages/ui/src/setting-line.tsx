@@ -1,8 +1,9 @@
 import './setting-line.css';
 import { Paper, Text } from '@mantine/core';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { FrameSlots } from './frame.tsx';
 
-/** A setting's three parts: `name` and `about`, what it does; its control; and `state`, where its value comes from, over `back`, the way back. */
+/** A setting's parts: `name` and `about`, what it does; its control; and `state`, where its value comes from, beside `back`, the way back. */
 export const SettingParts = ({
   name,
   about,
@@ -29,12 +30,15 @@ export const SettingParts = ({
     <div className="setting-line-control">{children}</div>
     <div className="setting-line-state">
       {state}
-      <div className="setting-line-back">{back}</div>
+      {back}
     </div>
   </div>
 );
 
-/** The row of a setting, named by `label` or the elements `headedBy`. As it becomes `current`, the one the address names, it comes into view with the focus on its heading. */
+/**
+ * The row of a setting, named by `label` or the elements `headedBy`; what a change in it came to and its Undo show at its
+ * end. As it becomes `current`, the one the address names, it comes into view with the focus on its heading.
+ */
 export const SettingLine = ({
   label,
   headedBy,
@@ -47,6 +51,8 @@ export const SettingLine = ({
   children: ReactNode;
 }): ReactNode => {
   const line = useRef<HTMLDivElement>(null);
+  const [said, setSaid] = useState<HTMLDivElement | null>(null);
+  const slots = useMemo(() => ({ note: said, undo: said }), [said]);
   useEffect(() => {
     if (!current) return;
     line.current?.scrollIntoView({ block: 'center' });
@@ -61,7 +67,8 @@ export const SettingLine = ({
       aria-labelledby={headedBy}
       aria-current={current || undefined}
     >
-      {children}
+      <FrameSlots value={slots}>{children}</FrameSlots>
+      <div className="setting-line-said" ref={setSaid} />
     </div>
   );
 };

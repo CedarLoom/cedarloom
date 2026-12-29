@@ -30,6 +30,7 @@ import {
   valueRefusal,
   Tickets,
   IssueView,
+  type TicketIdea,
   TicketReady,
   TicketAdded,
   TicketUnready,
@@ -177,6 +178,17 @@ export const ticketList = (exec: Exec): Promise<Opened<Tickets & { findings: Fin
 /** An issue's text and blockers, from `cedarloom issue view <ref> --json`. */
 export const ticketView = (exec: Exec, issue: string): Promise<Opened<IssueView>> =>
   whole(exec, 'cedarloom', ['issue', 'view', issue, '--json'], IssueView);
+
+/** Files a rough idea as a ticket with `cedarloom issue new --idea`, and answers its link, then with `plan` what starts the planning. */
+export const ticketIdea = async (exec: Exec, { repo, text, plan }: TicketIdea): Promise<Opened<string>> => {
+  const flags = plan ? ['--plan'] : [];
+  // The command takes no value that starts with --, and trims the space.
+  const done = await printed(exec, 'cedarloom', ['issue', 'new', repo, '--idea', ` ${text}`, ...flags]);
+  if (done.ok || done.refusal.code !== 'command.failed') return done;
+  // Without the text, which would bury the reason.
+  const command = ['cedarloom', 'issue', 'new', repo, '--idea', '…', ...flags].join(' ');
+  return { ok: false, refusal: { ...done.refusal, params: { ...done.refusal.params, command } } };
+};
 
 /** Marks an issue ready with `cedarloom ready`, which wakes the watcher, and answers the labels it added. */
 export const ticketReady = (exec: Exec, { issue, refine }: TicketReady): Promise<Opened<TicketAdded>> =>

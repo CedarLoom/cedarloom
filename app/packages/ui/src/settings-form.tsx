@@ -37,12 +37,13 @@ import {
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
 import { isGateOf, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
+import { OriginText, TurnedOff } from './setting-origin.tsx';
+import { isLooser } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { useIsLast } from './said.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
-  worded,
   AskWrite,
   type Save,
   type Wording,
@@ -123,28 +124,30 @@ export const Effects = ({ effects }: { effects: SettingField['effects'] }): Reac
     </StatusBadge>
   ));
 
-const heldAs = ({ value, hidden }: SettingField): string => {
-  if (hidden) return 'hidden';
-  if (value === undefined) return 'none';
-  return typeof value === 'object' ? 'set' : 'value';
-};
-
-// What applies without the user config's value: the resolved value where another setting decides it, else the default.
+// What applies without the scope's value: the resolved value where another setting decides it, else the default.
 const defaultOf = ({ value, node, resolved }: SettingField): JsonValue | undefined =>
   value === undefined ? (resolved ?? node.default) : node.default;
 
-// What the user config holds of the setting, and its default.
-const Held = ({ field }: { field: SettingField }): ReactNode => {
-  const fallback = defaultOf(field);
+// The setting as its control shows it: with the value in force, also where the scope holds none.
+const shownOf = (field: SettingField): SettingField => {
+  const { kind } = initialDraft(field);
+  if (field.value !== undefined || field.hidden || kind === 'map' || kind === 'table' || kind === 'none') return field;
+  return { ...field, value: defaultOf(field) };
+};
+
+// Where the value comes from, whether it has an effect, and what sets it over that.
+const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'scope'>): ReactNode => {
+  const key = field.path.join('.');
+  const inherited = Object.hasOwn(read.resolved, key) ? 'level' : 'default';
   return (
-    // A default of several parts has no space to break at.
-    <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-      {text('ui.settings.held', { held: heldAs(field), value: worded(field.value ?? null) })}
-      {fallback !== undefined && (
-        // On a line of its own, so another value moves it nowhere.
-        <span className="setting-line-default"> {text('ui.settings.default', { value: worded(fallback) })}</span>
-      )}
-    </Text>
+    <>
+      <OriginText
+        from={field.value === undefined && !field.hidden ? inherited : 'here'}
+        looser={isLooser(key, field.node.default, field.value)}
+      />
+      <TurnedOff settingKey={key} read={read} />
+      {scope === 'user' && <Overridden settingKey={key} />}
+    </>
   );
 };
 
@@ -302,7 +305,7 @@ const typedState = (field: SettingField, typed: Typed | null, value: JsonValue |
  * what the scope holds.
  */
 export const useSettingEdit = (
-  field: SettingField & Wording,
+  field: SettingField & Wording & { inherited?: JsonValue | undefined },
   shown: SettingField,
   save: Save,
   made: () => void = () => undefined,
@@ -410,7 +413,9 @@ const saveOf =
 const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const write = (value: JsonValue) => settingWrite(read, scope, field, value);
-  const { control, ...change } = useSettingEdit(field, field, saveOf(client, queries, { read, field, scope }));
+  const inherited = holdsEntries(field) || field.hidden ? undefined : defaultOf(field);
+  const save = saveOf(client, queries, { read, field, scope });
+  const { control, ...change } = useSettingEdit({ ...field, inherited }, shownOf(field), save);
   const { asked, saving, start, confirm, cancel } = change;
   const id = useId();
   const key = field.path.join('.');
@@ -421,12 +426,7 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
         name={<SettingName id={id} title={field.node.title} settingKey={key} />}
         about={description}
         wide={isWide(control.draft)}
-        state={
-          <>
-            <Held field={field} />
-            {scope === 'user' && <Overridden settingKey={key} />}
-          </>
-        }
+        state={<State read={read} field={field} scope={scope} />}
         back={
           settingActions(field, undefined).showRemove &&
           !holdsEntries(field) && (

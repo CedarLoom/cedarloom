@@ -45,7 +45,6 @@ export function ownerPathErrors(section: Record<string, unknown>, layer: Layer):
 }
 
 export function resolveMerge({ found }: Layers): MergeSettings {
-  const never = (key: string) => found.some(({ settings }) => settings[key] === false);
   return {
     reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
     reviewFindings: lastOf<ReviewFindings | null>(found, ['reviewFindings'], null),
@@ -56,8 +55,8 @@ export function resolveMerge({ found }: Layers): MergeSettings {
     trustedAuthors: addedUp(found, ['trustedAuthors']),
     reviewBots: { logins: valuesIn(found, ['reviewBots', 'logins']).length ? addedUp(found, ['reviewBots', 'logins']) : REVIEW_BOTS },
     daysKept: lastOf(found, ['daysKept'], DAYS_KEPT),
-    resumeOnReply: !never('resumeOnReply'),
-    stacks: !never('stacks'),
+    resumeOnReply: lastOf(found, ['resumeOnReply'], true),
+    stacks: lastOf(found, ['stacks'], true),
   };
 }
 

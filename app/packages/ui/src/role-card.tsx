@@ -31,6 +31,7 @@ import { InEffect, valueText } from './role-effect.tsx';
 import { type Back, backFrom } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
+import { OriginText, TurnedOff } from './setting-origin.tsx';
 import {
   Ask,
   ChangedUnder,
@@ -76,15 +77,6 @@ const startOf = (setup: AgentSetup, role: ModelRole): ChoiceContext['start'] => 
   const allowed = (model?.candidates ?? []).filter(({ agent }) => setup.agents.includes(agent));
   const fallback = { agent: 'claude', model: 'opus', effort: 'high' };
   return { grade: grade.data ?? 'standard', candidates: allowed.length > 0 ? allowed : [fallback] };
-};
-
-const Default = ({ settings, role }: { settings: SettingsRead; role: ModelRole }): ReactNode => {
-  const value = defaultOf(settings, role);
-  return (
-    <Text size="xs" c="dimmed">
-      {value === undefined ? text('ui.agents.default-derived') : text('ui.agents.default', { value: valueText(value) })}
-    </Text>
-  );
 };
 
 // The command that writes `value` to the role in the layer.
@@ -156,6 +148,7 @@ const useLayerDraft = ({ client, settings, role, scope }: EditorProps, made: () 
     effects: settings.schema.properties?.['models']?.['x-effect'] ?? [],
     value: heldIn(settings, scope, role),
     hidden: false,
+    inherited: backFrom(settings, scope, ['models', role], defaultOf(settings, role)).value,
   };
   const change = useSettingChange(
     field,
@@ -259,7 +252,22 @@ const LayerEditor = ({
   );
 };
 
-// What runs now and from which layer, with Change, and the role's default with the link back.
+// Where the role's value comes from, whether it has an effect and who sets it themselves.
+const RoleState = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'role' | 'scope'>): ReactNode => (
+  <>
+    <OriginText
+      from={
+        heldIn(settings, scope, role) === undefined
+          ? backFrom(settings, scope, ['models', role], undefined).origin
+          : 'here'
+      }
+    />
+    <TurnedOff settingKey={`models.${role}`} read={settings} />
+    <Overridden settingKey={`models.${role}`} />
+  </>
+);
+
+// What runs now and from which layer, with Change and the link back.
 const RoleParts = ({
   open,
   busy,
@@ -286,12 +294,7 @@ const RoleParts = ({
       about={[text('ui.agents.role-about', { role }), ...(issue === null ? [] : [text(issue.code, issue.params)])].join(
         ' ',
       )}
-      state={
-        <>
-          <Default settings={settings} role={role} />
-          <Overridden settingKey={key} />
-        </>
-      }
+      state={<RoleState settings={settings} role={role} scope={scope} />}
       back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     >
       <Group justify="space-between" gap="xs">

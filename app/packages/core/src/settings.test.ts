@@ -31,9 +31,9 @@ const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 
 const read: SettingsRead = {
   schema,
   host: { file: '/state/host.json', values: {}, error: null },
-  values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { stacks: true } },
+  values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { stacks: false } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
-  sources: { stacks: 'user', daysKept: 'local' },
+  sources: { stacks: 'project', daysKept: 'local' },
   resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
