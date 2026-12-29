@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fakeCcusage, fakeHost, hostAnswer, type HostData, openPr, setup } from './fixtures.mts';
 
 export function taskState(data: HostData = {}) {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const row = (input_tokens: number) => ({ agent: 'claude', model: 'opus', account: null, subagent: false, reviewer: false, input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });

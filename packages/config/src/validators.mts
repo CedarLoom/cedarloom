@@ -49,13 +49,13 @@ export const validators: Record<string, Validator | undefined> = {
   "maxTokensPerWeek": { form: '28e50e3381c9c2461c7ea8d5fb293b9519c9aa3709cdbaeeb4e8e01d2627c8e9', check: validate205 },
   "mergeHours": { form: '4a12e7f678110fdeda2938081187cbe2c38581ffd5a89a9e6b437a700ccfd10e', check: validate207 },
   "sessionHours": { form: 'cb548d4e5187862c7e69cabe9e832ae03cec853dc2a272ddbfa924c2e89a6996', check: validate209 },
-  "watch": { form: '6ba81800512b083f6dcded181e22ee1cf7c8270026d5eb4a6a7c803e8ad45ca4', check: validate210 },
+  "watch": { form: 'ea88d4af95ffe196ca4ac655a29a429d31337c87798c7ed372630726a411c0e6', check: validate210 },
   "app": { form: 'dae1bbc8a2d968a277a0f9bf78a474963aadf2349dac050f08d7a7866ac4a530', check: validate211 },
   "priority": { form: '4d415d799e8d8a6fe205d517f6eb0f7e0acae5055e2f23465d4b99211d54d5d9', check: validate215 },
   "limits": { form: '5177a88a1847e2bf2cb0d29db4073c88c093c821939279615dc2dd994576cc04', check: validate216 },
-  "watch.owners": { form: '12b1daaaa928dcac864e3c991a501c2c5e93957cae961209e672d74dd9b3937d', check: validate219 },
-  "watch.repos": { form: '3eb0b4884c44535ce3fb39462761a154cb273d746d10721f27b2adbf4c12a3d0', check: validate232 },
-  "watch.areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate238 },
+  "ownerEntry": { form: 'be9ac1a669675c8afe1b119425f28a69191654a89c05d48c299a3d492e9287d2', check: validate219 },
+  "repoEntry": { form: '3eb0b4884c44535ce3fb39462761a154cb273d746d10721f27b2adbf4c12a3d0', check: validate232 },
+  "areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate238 },
   "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate241 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate246 },
 };
@@ -3833,7 +3833,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((((((key0 === "owners") || (key0 === "repos")) || (key0 === "cleanupTime")) || (key0 === "logLevel")) || (key0 === "logDays")) || (pattern3.test(key0)))){
+if(!((((key0 === "cleanupTime") || (key0 === "logLevel")) || (key0 === "logDays")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;
@@ -4003,7 +4003,6 @@ return errors === 0;
 }
 
 
-const schema93 = {"type":"object","additionalProperties":false,"patternProperties":{"^//":{}},"properties":{"workMode":{"enum":["off","watch","fix","build"]},"whoseWork":{"$ref":"shared25"},"priority":{"enum":["high","normal","low"]},"autonomy":{},"session":{"$ref":"shared26"},"maxWorkers":{"$ref":"shared27"},"maxOpenPullRequests":{"$ref":"shared9"},"maxTokensPerWeek":{"$ref":"shared28"},"repos":{}}};
 
 function validate220(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -4152,7 +4151,7 @@ let vErrors = null;
 let errors = 0;
 if(data && typeof data == "object" && !Array.isArray(data)){
 for(const key0 of Object.keys(data)){
-if(!((func0.call(schema93.properties, key0)) || (pattern3.test(key0)))){
+if(!(((((((((key0 === "workMode") || (key0 === "whoseWork")) || (key0 === "priority")) || (key0 === "autonomy")) || (key0 === "session")) || (key0 === "maxWorkers")) || (key0 === "maxOpenPullRequests")) || (key0 === "maxTokensPerWeek")) || (pattern3.test(key0)))){
 const err0 = {instancePath,params:{additionalProperty: key0}};
 vErrors = joined(vErrors, [err0]);
 errors++;

@@ -28,7 +28,7 @@ after(() => { server.kill(); });
 for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
 const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
 const config = (workers: object) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, watch: { repos: { 'acme/app': { workMode: 'watch' } } }, workers }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'watch' } }, workers }));
 };
 const folders = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') };
 

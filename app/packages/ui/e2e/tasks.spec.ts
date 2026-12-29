@@ -276,6 +276,9 @@ test('the runs of a task show each round of a review loop with its findings and 
   await expect(rounds.getByRole('row').nth(1)).toContainText(/^1.*2 h2 of 3 taken–none$/);
   await expect(rounds.getByRole('row').nth(2)).toContainText(/^2.*30 min1 of 1 taken1M$/);
   await accessibleInBoth(page);
+  // A column head out of sight is 1 px wide: at 768 px the runs stand as tables.
+  await page.setViewportSize({ width: 768, height: 900 });
+  expect((await boxOf(rounds.getByRole('columnheader', { name: 'Round', exact: true }))).width).toBeGreaterThan(20);
 });
 
 test("the owner's score of a task is kept in two taps from its row, then its reasons and note", async ({ page }) => {
@@ -942,7 +945,7 @@ test('targets of the list are 24 px, up to 900 px 40 px, and a narrow box makes 
   ]);
 });
 
-test('the bar for ticked rows stays where it is on a tick, covers no last row, and show more adds rows below', async ({
+test('the bar for ticked rows sticks only while a row is ticked, covers no last row, and show more adds rows below', async ({
   page,
 }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
@@ -954,12 +957,22 @@ test('the bar for ticked rows stays where it is on a tick, covers no last row, a
   const bar = panel.getByRole('group', { name: 'Actions for the picked rows' });
   const middle = rows.nth(30).getByRole('checkbox');
   await middle.scrollIntoViewIfNeeded();
-  const before = await boxOf(bar);
+  await expect(bar).not.toBeInViewport();
+  const before = await boxOf(rows.nth(30));
   await middle.check();
-  expect(await boxOf(bar)).toEqual(before);
+  await expect(bar).toBeInViewport();
+  expect(await boxOf(rows.nth(30))).toEqual(before);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const last = await boxOf(rows.last());
   expect((await boxOf(bar)).y).toBeGreaterThanOrEqual(last.y + last.height - 1);
+});
+
+test('at 390 px a task takes at most 200 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await tasksView(page);
+  const rows = listedIn(panel).locator('tbody tr');
+  await expect(rows).toHaveCount(5);
+  for (const { height } of await Promise.all((await rows.all()).map(boxOf))) expect(height).toBeLessThanOrEqual(200);
 });
 
 test('the list of tasks holds rows of their height while it loads', async ({ page }) => {
@@ -988,10 +1001,15 @@ for (const locale of ['en-US', 'de-DE']) {
         await expect(page.locator('html')).toHaveAttribute('lang', locale.slice(0, 2));
         const box = panel.getByRole('checkbox', { name: /acme\/site#7/ });
         await box.focus();
-        await unmoved(page, async () => {
-          await page.keyboard.press('Space');
-          await expect(box).toBeChecked();
-        });
+        // The bar of the ticked rows comes into reach.
+        await unmoved(
+          page,
+          async () => {
+            await page.keyboard.press('Space');
+            await expect(box).toBeChecked();
+          },
+          '.listing-bar',
+        );
         await fits(page);
         // The whole page at once, as a bar that stays in sight can cover half of a row's button.
         await page.setViewportSize({ width, height: 8000 });

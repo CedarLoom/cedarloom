@@ -11,7 +11,7 @@ It stacks, on GitHub and GitLab and where [`stacks`](config.md#keys) is not turn
 - **A blocker with a pull request.** The issue has exactly one blocker that holds it (the issue provider's dependencies), which is open, and no `Starts after` line, and a flow run of that blocker has an open pull request. The parts of an L ticket that `refine split` cut into a chain are this case: `issue split --chain` blocks each part on the one before.
 - **An ordered series.** The issue has no blocker and a `**Starts after:**` line with one pull request and no time, in this repository. A refactor series names its order there.
 
-An issue that stacks is not held by the blocker or the line. One that fails any condition above is held as before: it starts once its blocker closes [as done](start-order.md#ready-issues), or its `Starts after` items pass. A pull request of a person never takes a part: nothing the watcher did not open is linked, rebased or merged as a stack.
+An issue that stacks is not held by the blocker or the line. One that fails any condition above is held as before: it starts once its blocker closes [as done](start-order.md#ready-issues), or its `Starts after` items pass. A pull request of a person never takes a part: the watcher links and rebases nothing it did not open. A stack made by hand [lands](#landing) as any other.
 
 - **Cap.** A stack has at most 3 parts. A fourth issue waits until the bottom part merges, then stacks on the new top.
 - **Queued issues.** An issue of your [queue](start-order.md#queue) keeps its order and does not stack.
@@ -37,6 +37,8 @@ A rebase that conflicts changes and pushes nothing, and the watcher logs the fil
 ## Landing
 
 Parts land one at a time, bottom first, each by its own gates ([Merge](follow-ups.md#merge)): a part's base must be the default branch for the watcher to judge it, so a part above waits (`its base is not main`) until the part below merged and the host moved its base (it does once the merged part's branch is deleted: on GitHub by the repository's setting to delete head branches on merge, on GitLab as [below](#gitlab)), and the watcher merges it only once that part is read as merged.
+
+Right before a merge the watcher asks the host whether the pull request is part of a stack, and that answer alone decides how it merges, whoever made the stack, whatever became of the flow runs and also where [`stacks`](config.md#keys) is off. One with an open part below it waits.
 
 - **Without a merge queue** the watcher merges a part of a stack on GitHub with the asynchronous merge (`PUT /repos/<owner>/<repo>/pulls/<number>/merge-async`), pinned to the judged head and squashed, never `--admin`: the legacy merge endpoints cannot merge a part of a stack. It reads the result for a few seconds, and a merge still running is read again on the next poll. The next poll restacks the part above and merges it.
 - **With a merge queue** it enqueues the bottom part by the same call, pinned to the judged head too but without a merge method, which GitHub refuses there: the queue merges by its own. The watcher then reads the pull request again: where its head is no longer the judged one, it takes the part out of the queue and asks you. A part the queue ejects stays open with the parts above it; a failure of its own in the queue starts its follow-up, and any other removal goes to the owner, as for any pull request.

@@ -2069,7 +2069,7 @@ msgstr "{level, select, none {Keine} low {Niedrig} medium {Mittel} high {Hoch} f
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.about"
-msgstr "{level, select, none {Fragt Sie bei allem.} low {Entscheidet bei niedrigem Risiko, fragt ab mittlerem.} medium {Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem.} high {Entscheidet bis zu hohem Risiko, fragt nur bei kritischem.} full {Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre.} other {Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt.}}"
+msgstr "{level, select, none {Fragt Sie bei allem.} low {Entscheidet bei niedrigem Risiko, fragt ab mittlerem.} medium {Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem.} high {Entscheidet bis zu hohem Risiko, fragt nur bei kritischem.} full {Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre.} other {Ihre eigene Stufe. Die Zeilen unten zeigen, was sie entscheidet und was sie fragt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.hint"
@@ -2093,47 +2093,51 @@ msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {Ihre eigene Antwort gilt auf jeder Stufe.} level {Eine Aktion, die diese Stufe nicht nennt, fragt bei jedem Risiko.} entry {Was hier nicht gesetzt ist, folgt dem, was ohne es gilt.} other {cedarloom.json fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Eine Änderung wird sofort gespeichert. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
-msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}{upTo, select, none {} low { bei niedrigem Risiko} medium { bis mittleres Risiko} high { bis hohes Risiko} other { bei jedem Risiko}}"
+msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.answer.column"
-msgstr "Antwort"
+msgid "ui.autonomy.answer.about"
+msgstr "{answer, select, ask {Fragt Sie jedes Mal.} notify {Erledigt es und meldet es Ihnen.} other {Erledigt es und protokolliert es nur.}} Zählt immer als {risk}."
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.action"
-msgstr "Aktion"
+msgid "ui.autonomy.more"
+msgstr "{open, select, true {Weniger} other {Mehr}}{action, select, none {} other {: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reach"
+msgstr "{reach, select, none {Nie} low {Niedriges Risiko} medium {Bis mittleres Risiko} high {Bis hohes Risiko} other {Jedes Risiko, auch kritisches}}{tells, select, false {, ohne es Ihnen zu melden} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reach.about"
+msgstr "{reach, select, none {Fragt Sie jedes Mal.} low {Allein bei niedrigem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} medium {Allein bis zu mittlerem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} high {Allein bis zu hohem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} other {Allein bei jedem Risiko, auch kritischem{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}.}}{stops, select, few { Hier kommen nur mittleres und kritisches vor.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.refused"
+msgstr "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stop"
+msgstr "{stop, select, none {Nie} low {Niedrig} medium {Mittel} high {Hoch} other {Kritisch}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.tells"
+msgstr "Meldet es Ihnen jedes Mal"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.tells.about"
+msgstr "{reach, select, none {Ohne Wirkung: Es fragt Sie jedes Mal.} other {Aus: Was es allein getan hat, steht nur im Protokoll.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.group"
-msgstr "{group, select, merges {Merges} work {Arbeit an Tickets} other {Tickets, Releases und Einstellungen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.answer.hint"
-msgstr "Eine Wahl speichert nur diese Antwort. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.answer.name"
-msgstr "{action}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt} other {}}"
+msgstr "{group, select, byRisk {Hängt vom Risiko ab} oneRisk {Zählt immer als kritisch} other {Nur wenn Sie es erlauben}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
 msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.back"
-msgstr "{action, select, none {Wie Stufe} other {Wie Stufe: {action}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.reset"
-msgstr "{action, select, none {Zurücksetzen} other {Zurücksetzen: {action}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.lists"
-msgstr "{action, select, none {Listen} other {Listen: {action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.list"
@@ -2154,10 +2158,6 @@ msgstr "{taken, select, true {Die Stufe {name} gibt es schon.} other {{name} kan
 #. js-lingui-explicit-id
 msgid "ui.autonomy.own.hint"
 msgstr "Eine Änderung speichert nur diese Stufe. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.read-at"
-msgstr "Zählt immer als {risk}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.scope"
@@ -5536,10 +5536,6 @@ msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {Kein Rückgängig: {key} wurde seither entfernt.} other {Kein Rückgängig: {key} wurde seither zu {value} geändert.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.user-wins"
-msgstr "Ihre Benutzerkonfiguration setzt {key} auf {value}; dieser Wert gilt statt des Werts hier."
-
-#. js-lingui-explicit-id
 msgid "ui.settings.host-refused"
 msgstr "Der Watcher lehnt diese Datei ab, daher startet kein Worker: {reason}. Sie wird nicht überschrieben. Korrigieren Sie {file} von Hand, dann erscheinen ihre Einstellungen wieder hier."
 
@@ -6169,7 +6165,7 @@ msgstr "Kann je Ticket abweichen"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.origin"
-msgstr "{origin, select, here {Hier gesetzt} level {Von der Stufe} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
+msgstr "{origin, select, here {Hier gesetzt} level {Von der Stufe} inherited {Geerbt} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.off"

@@ -17,6 +17,7 @@ export const giteaWrites = ({ flavor, http, get, send, all, getPr, getReviews }:
   pageReads: () => { throw new Error(`the ${flavor} provider reads no page data in one call`); },
   projectFacts: () => { throw new Error(`the ${flavor} provider reads no project facts`); },
   mergeStack: () => { throw new Error(`${flavor} has no stacked pull requests`); },
+  stackBelow: () => null,
   editPullRequestBody: (repo, n, body) => {
     send('PATCH', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`, { body });
   },

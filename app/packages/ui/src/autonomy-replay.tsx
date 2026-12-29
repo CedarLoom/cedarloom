@@ -15,7 +15,7 @@ interface Query {
   repo?: string;
 }
 
-const answerText = (answer: string): string => text('ui.autonomy.answer', { answer, upTo: 'none' });
+const answerText = (answer: string): string => text('ui.autonomy.answer', { answer });
 
 // The replay of `query`, none without one. It stays while it is read again for a new decision, and goes once the settings changed (watcher-events.tsx).
 const useReplay = (client: Api, query: Query | null): Asked<Replayed> => {
@@ -180,11 +180,8 @@ const Count = ({
   );
 };
 
-/** The repository of a `watch` entry, none for an organization's, whose decisions no replay picks out. */
-export const repoIn = (path: readonly string[]): string | undefined => {
-  if (path[0] !== 'watch') return undefined;
-  return path[1] === 'repos' ? path[2] : path[4];
-};
+/** The repository of a repos entry, none for an organization's, whose decisions no replay picks out. */
+export const repoIn = ([top, name]: readonly string[]): string | undefined => (top === 'repos' ? name : undefined);
 
 /** How many decisions of the last 30 days the `level` a setting changes to would have made without the user; nothing for a setting of no level and for an organization's. */
 export const LevelCount = ({
@@ -198,7 +195,7 @@ export const LevelCount = ({
   level: JsonValue;
   repo?: string | undefined;
 }): ReactNode => {
-  const isOwner = path[0] === 'watch' && repo === undefined;
+  const isOwner = path[0] === 'owners' && repo === undefined;
   if (path.slice(-2).join('.') !== 'autonomy.level' || typeof level !== 'string' || isOwner) return null;
   return <Count client={client} query={{ as: level, ...(repo !== undefined && { repo }) }} cells={null} />;
 };

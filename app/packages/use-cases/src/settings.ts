@@ -135,11 +135,11 @@ const entryOf = (section: JsonValue | undefined, name: string | undefined): Sett
   return isEntry(found?.[1]) ? found[1] : {};
 };
 
-// The user config without owners and repos, and its entries of the repository's owner and of the repository.
-const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | null) => ({
+// The user config, and its entries of the repository's owner and of the repository.
+const userScopes = (user: SettingValues, repo: string | null) => ({
   user,
-  owner: entryOf(owners, repo?.split('/')[0]),
-  local: entryOf(repos, repo ?? undefined),
+  owner: entryOf(user['owners'], repo?.split('/')[0]),
+  local: entryOf(user['repos'], repo ?? undefined),
 });
 
 /** What `cedarloom config show` answers, and each scope's settings from the files it names, a project config never through a link. */

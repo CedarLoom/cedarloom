@@ -67,7 +67,7 @@ for (const name of ['gitea', 'forgejo']) {
     try {
       writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.invalid\n[http "${url}/"]\n\textraHeader = Authorization: Basic ${Buffer.from(`${on.login()}:${token}`).toString('base64')}\n`);
       execFileSync(gitProgram()!, ['clone', '-q', on.cloneUrl(repo), clone], { stdio: 'pipe' });
-      writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name }, watch: { repos: { [repo]: { workMode: 'build', path: clone, autonomy: { level: 'full' } } } } }));
+      writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: 'none', agents: ['claude'], providers: { repository: name, issues: name }, repos: { [repo]: { workMode: 'build', path: clone, autonomy: { level: 'full' } } } }));
       // Without a required check the watcher may merge a new head before the colleague's review is there.
       const rule = await fetch(`${url}/api/v1/repos/${repo}/branch_protections`, { method: 'POST', headers: { Authorization: `token ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['build'] }) });
       assert.equal(rule.status, 201);

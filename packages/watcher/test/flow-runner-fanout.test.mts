@@ -229,7 +229,7 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
   const queueFile = join(watcher, 'queue.json');
   const { dir, origin, issue, answers, done } = queuedTracker();
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir, workMode: 'build' } } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, repos: { 'o/r': { path: dir, workMode: 'build' } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
     writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
     gh({ answers });
     const lines: string[] = [];
@@ -285,7 +285,7 @@ test('flow run build start: a build step of a small issue starts on the model a 
     assert.deepEqual([await modelOf({}), await modelOf({ retry: true }), await modelOf({ risk: 'critical' })], ['sonnet', 'opus', 'opus']);
     // A worker that ends failed without a result file fails its run, which has no pull request: at autonomy medium, its issue gets its ready
     // label again and the retry comment, once.
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], autonomy: { level: 'medium' } } } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, repos: { 'o/r': { ...JSON.parse(before).repos['o/r'], autonomy: { level: 'medium' } } } }));
     gh({ autonomy: { level: 'medium' }, answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const failing = async () => {
       const runId = startFlowRun(start('sized', { body: small }));
@@ -321,7 +321,7 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
     try { await cycle(memory()); } finally { console.log = log; }
   };
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir, workMode: 'build' } } }, flow: { select: [{ when: {}, template: 'builtin/implement' }], triggers: { alerts: { enabled: true, flow: 'alert-fix' } } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', repos: { 'o/r': { path: dir, workMode: 'build' } }, flow: { select: [{ when: {}, template: 'builtin/implement' }], triggers: { alerts: { enabled: true, flow: 'alert-fix' } } } }));
     gh({ answers: alerting });
     // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
     writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));

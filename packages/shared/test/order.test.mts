@@ -18,7 +18,7 @@ test('start order: work class beats priority, so a low repository\'s follow-up s
   assert.deepEqual(order(starts).map((s) => s.name), ['low red', 'low alert', 'normal follow-up, older', 'low follow-up', 'high ready, older', 'high ready', 'high scheduled']);
 });
 
-test('start order: a committed priority lowers the watch entry\'s and never raises it', () => {
+test('start order: a committed priority lowers an entry\'s and never raises it', () => {
   const watch: Watch = { owners: {}, repos: { 'acme/site': { priority: 'normal' } } };
   assert.deepEqual((['low', 'high', null] as const).map((committed) => priorityOf(watch, 'acme/site', committed)), ['low', 'normal', 'normal']);
 });
@@ -37,7 +37,7 @@ test('start order: the queue\'s first entry goes first, then queue and label tak
 });
 
 test('limits: an owner or a repository without a number has none of its own, whatever its priority, and its own number wins', () => {
-  const watch: Watch = { owners: { acme: { priority: 'low', maxWorkers: 6, repos: { 'acme/api': { maxWorkers: 'auto', maxOpenPullRequests: 3 }, 'acme/web': { maxWorkers: 1 } } } }, repos: {} };
+  const watch: Watch = { owners: { acme: { priority: 'low', maxWorkers: 6 } }, repos: { 'acme/api': { maxWorkers: 'auto', maxOpenPullRequests: 3 }, 'acme/web': { maxWorkers: 1 } } };
   assert.deepEqual(limitsOf(watch, 'acme/api', 20), { owner: { maxWorkers: 6, maxOpenPullRequests: 20 }, repo: { maxWorkers: 'auto', maxOpenPullRequests: 3 } });
   assert.deepEqual(limitsOf(watch, 'acme/web', 20).repo, { maxWorkers: 1, maxOpenPullRequests: 20 });
   assert.deepEqual(limitsOf(watch, 'me/a', 20), { owner: { maxWorkers: 'auto', maxOpenPullRequests: 20 }, repo: { maxWorkers: 'auto', maxOpenPullRequests: 20 } });

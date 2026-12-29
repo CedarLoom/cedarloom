@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -9,7 +9,6 @@ import {
   overview,
   dashboards,
   endedTask,
-  stubOpen,
   boxOf,
   openPalette,
   fitsPhone,
@@ -19,6 +18,16 @@ import {
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 import { featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
+
+// Keeps the address window.open gets on the page's body, opening nothing.
+const stubOpen = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    window.open = (href) => {
+      document.body.dataset['opened'] = String(href);
+      return null;
+    };
+  });
+};
 
 const served = appServer();
 test.beforeAll(() => {

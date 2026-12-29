@@ -68,13 +68,15 @@ const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-she
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 // Gitea and Forgejo name no editor of a comment or review, so one is told apart by its update time, which counts seconds.
 const COMMENT_SECOND = { level: 'emulated', note: 'no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen' } as const;
-// A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
-const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const STATUS_ALONE = { level: 'emulated', note: "a commit status' description and link: the host has no check with a summary, text or annotations" } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
+const NO_STACKS = (source: string) => ({
+  stacks: { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' },
+  mergeStack: NO_STACK_OP('no stack feature', source), stackBelow: NO_STACK_OP('no stack feature', source),
+}) as const;
 // A provider without the read of the pages' data: the commands that show it make each call alone.
 const NO_PAGE_READS = {
   pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
@@ -106,7 +108,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
   alertUpdates: { level: 'host', note: 'no security alert API', source: api },
-  stacks: STACKS,
+  ...NO_STACKS(api),
 });
 
 const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server whose own prefixes lack it refuses' } as const;
@@ -159,7 +161,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
-    mergeStack: NO_STACK_OP('no stack feature', GITEA_API),
   } },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
@@ -179,7 +180,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a merge that deletes its branch retargets the pull requests on it only where the server sets `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', FORGEJO_RETARGET),
-    mergeStack: NO_STACK_OP('no stack feature', FORGEJO_API),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     checkDetails: { level: 'emulated', note: "a commit status' description and link; a status set on the pull request alone gives none" },
@@ -213,10 +213,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     stoppedJobs: { level: 'emulated', note: "a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job", source: 'https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
-    stacks: STACKS,
+    ...NO_STACKS('https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops'),
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand or by the API', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops'),
-    mergeStack: NO_STACK_OP('no stack feature', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops'),
   } },
 };
 
@@ -503,10 +502,11 @@ export type RepositoryProvider = RepositoryLinks & {
   // Stacked pull requests: puts pull request n, whose base is pull request below's head branch, on the top of the stack that holds
   // below, or makes a stack of the two. Merges pull request n by squash, pinned to head, with the open pull requests below it in its
   // stack (GitLab merges the bottom one alone, and any other throws), or queues them where the base has a merge queue, and says what
-  // happened: merged, queued, or pending (the host works on it).
-  // A host with no stack feature throws.
+  // happened: merged, queued, or pending (the host works on it). A host with no stack feature throws. stackBelow: the open pull requests
+  // below n in its stack, bottom first (on GitLab the one right below alone), null where n is in no stack, as on a host without them.
   stackPullRequest(repo: string, below: number, n: number): void;
   mergeStack(repo: string, n: number, head: string): 'merged' | 'queued' | 'pending';
+  stackBelow(repo: string, n: number): number[] | null;
   // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
   // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
   addPullRequestLabel(repo: string, n: number, name: string): void;
@@ -757,7 +757,7 @@ export type IssueProvider = {
   create(repo: string, title: string, labels: string[], body: string): string;
   // Changes an issue's title, body, labels or milestone (null: none).
   edit(repo: string, n: number, change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null }): void;
-  // Closes an issue with a reason or as a duplicate of another, comment posted with the close; reopens one. canCloseAsDuplicate: whether
+  // Closes an issue with a reason or as a duplicate of another, comment posted with the close, or throws NoClosingStep (no-closing-step.mts); reopens one. canCloseAsDuplicate: whether
   // the close takes duplicateOf.
   close(repo: string, n: number, how: { reason?: string; duplicateOf?: number; comment?: string }): void;
   reopen(repo: string, n: number): void;
