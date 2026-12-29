@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.72.0](https://github.com/CedarLoom/cedarloom/compare/v0.71.0...v0.72.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** share one trigger, guard rule, level, model role or label as a file ([#3646](https://github.com/CedarLoom/cedarloom/issues/3646)) ([d68f8c0](https://github.com/CedarLoom/cedarloom/commit/d68f8c029fffc3bb5d8318e9ea1bfc70695cd7ea))
+* **watcher:** a ticket's pictures reach the worker as files ([#3650](https://github.com/CedarLoom/cedarloom/issues/3650)) ([97e8638](https://github.com/CedarLoom/cedarloom/commit/97e8638ba649d48d3f491a9cd4ef8ac281139c81))
+* **watcher:** each teammate's watcher takes only its own tickets and pull requests ([#3649](https://github.com/CedarLoom/cedarloom/issues/3649)) ([a15682c](https://github.com/CedarLoom/cedarloom/commit/a15682c91968c49739dda0f8a026343d7914b7a2))
+* **watcher:** limit the tokens a host, owner or repository uses per week ([#3647](https://github.com/CedarLoom/cedarloom/issues/3647)) ([78e0327](https://github.com/CedarLoom/cedarloom/commit/78e0327541c9210b574b5fbf16cd6bd2cb577cc1))
+
+
+### Bug fixes
+
+* **cli:** name a Codex config.toml that cannot be read instead of taking it as empty ([#3659](https://github.com/CedarLoom/cedarloom/issues/3659)) ([64c91a8](https://github.com/CedarLoom/cedarloom/commit/64c91a8db81bca34e6832cde7f6b3a50604c0e11))
+
 ## [0.71.0](https://github.com/CedarLoom/cedarloom/compare/v0.70.0...v0.71.0) (2026-12-28)
 
 
