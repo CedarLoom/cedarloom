@@ -129,48 +129,6 @@ export const simpleValue = (node: SchemaNode, draft: SimpleDraft): JsonValue | u
   return draftValue(draft.kind, draft.text);
 };
 
-// The keys of a map's entries, which its search finds as well.
-const entryKeys = ({ value }: SettingField): string[] =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.keys(value) : [];
-
-const NO_MATCH = 4;
-
-/** How far a match is from what a setting is called: 0 in its title and key, 1 its title, 2 its key or entry keys, 3 its description, else 4. */
-export const searchRank = (field: SettingField, query: string): number => {
-  const needle = query.trim().toLowerCase();
-  const holds = (one: string): boolean => one.toLowerCase().includes(needle);
-  const key = field.path.join('.');
-  const { title = '', description = '' } = field.node;
-  const inKey = [key, ...entryKeys(field).map((entry) => `${key}.${entry}`)].some(holds);
-  if (holds(title)) return inKey ? 0 : 1;
-  if (inKey) return 2;
-  return holds(description) ? 3 : NO_MATCH;
-};
-
-/** Filters settings by search query (title, key, entry keys and description, case-insensitive), the closest match first, and set-only toggle. */
-export const filterSettingFields = (
-  fields: readonly SettingField[],
-  { query, setOnly }: { query: string; setOnly: boolean },
-): SettingField[] => {
-  const kept = fields.filter((field) => !setOnly || field.value !== undefined || field.hidden);
-  if (query.trim() === '') return kept;
-  return kept
-    .filter((field) => searchRank(field, query) < NO_MATCH)
-    .toSorted((a, b) => searchRank(a, query) - searchRank(b, query));
-};
-
-/** Groups settings under their top-level key in schema order, counting how many are set in the scope. */
-export const settingSections = (
-  fields: readonly SettingField[],
-): { name: string; fields: SettingField[]; setCount: number }[] => {
-  const names = [...new Set(fields.map(({ path }) => path[0] ?? ''))];
-  return names.map((name) => {
-    const group = fields.filter(({ path }) => path[0] === name);
-    const setCount = group.filter(({ value, hidden }) => value !== undefined || hidden).length;
-    return { name, fields: group, setCount };
-  });
-};
-
 /** Whether Save and the link that takes the value out show for a setting: Save only when changed, the link when set in this scope. */
 export const settingActions = (
   field: Pick<SettingField, 'value' | 'hidden'>,

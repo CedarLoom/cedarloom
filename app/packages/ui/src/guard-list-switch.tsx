@@ -40,7 +40,7 @@ export const useListSwitches = (
       asked(rule);
       void navigate({
         to: '.',
-        search: { ...search, tab: 'guards', rule: rule.id, layer: layerOf(rule) },
+        search: (previous) => ({ ...search, tab: previous.tab, rule: rule.id, layer: layerOf(rule) }),
         resetScroll: false,
       });
     }

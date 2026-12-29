@@ -1,13 +1,14 @@
 # Bench suite files
 
-This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `packages/watcher/src/bench-suite.mts`, and refuses a suite with a wrong or missing field, naming each wrong suite field and the first wrong field of each configuration and task.
+This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `packages/watcher/src/bench-suite.mts`, and refuses a suite with a wrong, missing or unknown field, naming each wrong suite field and the first wrong field of each configuration and task.
 
 ## File
 
-A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2.
+A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2. A key that the tables below do not name is refused, in the suite, a configuration, its `review` and a task.
 
 ```json
 {
+  "schemaVersion": 1,
   "name": "default",
   "tokenCap": 2000000,
   "configurations": [
@@ -32,6 +33,7 @@ A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites fr
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `schemaVersion` | yes | `1`: the version of this form. |
 | `name` | yes | The suite's name, a text that is not empty. |
 | `configurations` | yes | A list of at least one configuration (below), no two of one label. |
 | `tasks` | yes | A list of at least one task (below), no two of one `title`. |
@@ -50,7 +52,7 @@ A configuration is one way to run a task: an agent, a model and a harness varian
 | `variant` | no | `full` (the default), `no-plugins`, `no-rules`, `no-review` or `no-recheck`. Codex and Antigravity take `full`, `no-review` and `no-recheck`. |
 | `review` | no | The one reviewer of the review and fix rounds of its runs: `agent`, `model` and `effort`, as `models.review` takes them. Not with `no-review`. |
 | `flow` | no | Runs it as a flow run of this flow through the watcher's flow runner: a built-in one, such as `builtin/implement` or `builtin/implement-review`, yours or the repository's. [The bench](bench.md#bench) states which it refuses. With the `full` variant and no `version`. |
-| `settings` | no | The settings its runs take in place of your user config's, as a partial user config: `{ "flow": { "gates": { "high": { "fixRounds": 1 } } } }`. [Settings of a configuration](bench.md#settings-of-a-configuration) names the refused ones. |
+| `settings` | no | The settings its runs take in place of your user config's, as a partial user config: `{ "flow": { "gates": { "fixRounds": 1 } } }`. [Settings of a configuration](bench.md#settings-of-a-configuration) names the refused ones. |
 | `tokenCap` | no | A whole number above 0: the token limit of its runs, in place of the suite's. |
 | `version` | no | The CedarLoom version its workers run: a release tag, a branch, a full commit id or `pull/<n>` of CedarLoom/cedarloom. Claude Code only. |
 

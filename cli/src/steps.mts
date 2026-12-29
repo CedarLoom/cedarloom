@@ -4,16 +4,18 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { REPOSITORY } from '@cedarloom/hosts/host';
 import { refOf } from '@cedarloom/watcher/queue';
 import { Usage } from './arguments.mts';
-import { below, configuredHosts, host, hostEach, installRead, itemAt, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
+import { below, configuredHosts, host, hostEach, installRead, itemAt, type Labels, labelsFor, labelsOf, MARKETPLACE, otherIssueHosts, PLUGIN, pluginScript, PLUGIN_AGENTS, type PluginAgent, pluginInstall, resolving, scriptIn, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { takenByMerge } from './open-pulls.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergesHere, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
+import { queuedIssues } from './starts.mts';
 import { storedAnswer, storedEach, storedLogin } from './stored.mts';
 import { type Doc, isObject, printable, same, warn } from './values.mts';
 import { endedByUpdate, watcherNotes } from './watcher-state.mts';
+import { listsAll, ownIssues } from './whose.mts';
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
@@ -166,43 +168,58 @@ async function readAsked(target: string, decides = false): Promise<Asked> {
 // The labels of an issue that waits for the owner.
 const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
 type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
-type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
+type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null; assignees?: string[]; author?: string | null };
 // Issues by owner/repo#number or KEY-number: the listing's, read once per run.
 const issues = new Map<string, Issue>();
 let listedIssues: Promise<string[]> | undefined;
 // The open issues of the watched repositories labelled with one of ownerIssueLabels, newest first, in the repositories' order, then
 // those of the outside trackers providers.issueMap maps to them, whose labels are their repository's: one
 // read per repository or tracker and label, the reads at once. One not read is named to notRead and left out.
+// Where whoseWork is not all, only the user's own (ownIssues) and those the watcher here works on (heldHere), whoever they are assigned to.
 // shortcut: the newest 100 issues of a repository with each label; page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
   const cfg = await resolving(), repos = await watchedRepos(cfg, readPolledPulls());
   const resolvedLabels = await labelsOf(repos);
-  const ok: { home: string; labels: string[] }[] = [], trackers: typeof ok = [];
+  const ok: { repo: string; home: string; labels: string[] }[] = [], trackers: typeof ok = [];
   for (const repo of repos) {
     const own = resolvedLabels.get(repo);
     if (!own || own instanceof Error) { notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`); continue; }
-    ok.push({ home: repo, labels: ownerIssueLabels(own) });
+    ok.push({ repo, home: repo, labels: ownerIssueLabels(own) });
     // A watched repository that is a key too is read once, as itself.
-    for (const [key, t] of Object.entries(cfg.issueMap ?? {})) if (same(t.repo, repo) && !repos.some((r) => same(r, key))) trackers.push({ home: key, labels: ownerIssueLabels(own) });
+    for (const [key, t] of Object.entries(cfg.issueMap ?? {})) if (same(t.repo, repo) && !repos.some((r) => same(r, key))) trackers.push({ repo, home: key, labels: ownerIssueLabels(own) });
   }
   const asks = (of: typeof ok) => of.flatMap(({ home, labels }) => labels.map((label) => ({ repo: home, args: [home, { state: 'open', label, limit: 100 }] })));
   // The watcher stores no answer of an outside tracker, and a key is no repository whose read todo --json names.
   const [own, outside] = await Promise.all([storedEach<ListedIssue[]>('issues', 'list', asks(ok)), trackers.length ? hostEach<ListedIssue[]>('issues', 'list', asks(trackers)) : []]);
-  const read = [...own, ...outside];
-  return [...ok, ...trackers].flatMap(({ home, labels }, r) => {
+  const read = [...own, ...outside], all = [...ok, ...trackers];
+  const held = all.some(({ repo }) => !listsAll(cfg, repo)) ? await heldHere() : new Set<string>();
+  const owns = await Promise.all(all.map(({ repo, home }) => ownIssues(repo, home).catch((e: Error) => e)));
+  return all.flatMap(({ home, labels }, r) => {
     const lists = labels.map((_, l) => read[r * labels.length + l]);
     const failed = lists.find((list) => list instanceof Error || list === undefined);
     if (failed !== undefined) {
       notRead(`${home}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
       return [];
     }
-    const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i]));
-    return [...found.values()].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
+    const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i])), isOwn = owns[r]!;
+    if (isOwn instanceof Error) {
+      notRead(`${home}: your owner issues not told from others: ${isOwn.message}`);
+      return [];
+    }
+    return [...found.values()].filter((i) => isOwn(i) || held.has(refOf(home, i.number, !home.includes('/')).toLowerCase())).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
       const target = refOf(home, i.number, !home.includes('/'));
       issues.set(target, issueIn(i));
       return target;
     });
   });
+}
+// The issues the owner's queue and the open flow runs of this machine hold, in lower case as refOf writes them.
+async function heldHere(): Promise<Set<string>> {
+  const out = await scriptGate(() => started(process.execPath, [pluginScript('packages/watcher/src/run-show.mts'), 'list', '--json']));
+  if (out.status !== 0) throw new Error(`flow runs not read: ${out.stderr.trim()}`);
+  const { runs } = JSON.parse(out.stdout) as { runs: { repo: string | null; tracker: string | null; issue: number | null }[] };
+  const refs = runs.flatMap(({ repo, tracker, issue }) => { const home = tracker ?? repo; return home && issue !== null ? [refOf(home, issue, !home.includes('/'))] : []; });
+  return new Set([...queuedIssues(), ...refs].map((ref) => ref.toLowerCase()));
 }
 const issueIn = (i: Omit<ListedIssue, 'number'>): Issue => ({ title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
 // An issue as owner/repo#number or KEY-number, with the repository whose labels it takes: the listing's, or the one the script checks.

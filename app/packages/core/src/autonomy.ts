@@ -2,25 +2,25 @@ import {
   ACTION_TITLES,
   type Action,
   ACTIONS,
-  disorders,
-  type Disorder,
+  type AnswerRow,
   isLevelName,
-  levelOf,
   ownLevels,
-  presetRow,
   READ_AT,
+  risksOf,
+  upToOf,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { type Answer, ANSWERS, AUTONOMY, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SettingValues } from './settings.ts';
 
 export { isLevelName };
 
-/** Up to which risk an action needs no question, as the level of autonomy that reaches it: from none to all. */
-export type Reach = Autonomy;
-export type { Action, Answer, Disorder, Risk };
+export type { Action };
+
+/** Where a slider stops: the highest risk that needs no question, or none. */
+export type Reach = Risk | 'none';
 
 /** The groups the actions show in, in order: up to a risk, always counted as one risk, and what no built-in level reaches. */
 export const ACTION_GROUPS = ['byRisk', 'oneRisk', 'optIn'] as const;
@@ -54,28 +54,29 @@ const isObject = (value: unknown): value is Record<string, JsonValue> =>
 /** The object a value is, an empty one for any other. */
 export const objectOf = (value: JsonValue | undefined): Record<string, JsonValue> => (isObject(value) ? value : {});
 
-/** What an action answers at a risk, and whether the user config's own actions give that answer, over every level. */
-interface ActionCell {
-  risk: Risk;
+/** What an action answers: at the one risk it is read at, or up to the risk `upTo`, above which it asks; `upTo` is null for the first and where it always asks. */
+export interface ActionAnswer {
   answer: Answer;
-  isOwn: boolean;
+  upTo: Risk | null;
 }
 
 /** An action as the user config answers it in every repository. */
-export interface ActionRow {
+export interface ActionRow extends ActionAnswer {
   action: Action;
   title: string;
   group: ActionGroup;
-  /** Its answer at each risk, or the one at `readAt`. */
-  cells: ActionCell[];
-  /** The one risk the action is always read at, so it takes one answer; null for one read at several. */
-  readAt: Risk | null;
+  /** Whether the table's own actions give the answer. */
+  isOwn: boolean;
+  /** The risks the action is read at: one of a single one takes an answer without `upTo`. */
+  risks: readonly Risk[];
   /** The things it may take, of each list one, and those it always asks about, each by its fields. */
   scope: { allow: Record<string, string>[][]; block: Record<string, string>[] };
   /** Whether a project or an organization answers stricter than this row, which holds in every repository. */
   narrowed: boolean;
   /** Whether one may, as it sets its own autonomy. */
   narrowable: boolean;
+  /** The loosest answer that takes effect, where what applies without the table's actions bounds it. */
+  most?: ActionAnswer;
 }
 
 /** An action's name for a reader; one this app does not know as cedarloom names it. */
@@ -109,13 +110,25 @@ export const withAutonomy = (
   },
 });
 
-// The keys of a row that hold an answer: one per risk, or the one of an action read at one risk.
-const ANSWER_KEYS = [...RISKS, 'answer'] as const;
+// The keys of a row that hold its answer, beside its lists.
+const ANSWER_KEYS = ['answer', 'upTo'] as const;
 
-/** An action's answers and lists as its row sets them: an answer alone is its `answer`, or stands for every risk where it is read at several. */
-export const setCells = (action: string, row: JsonValue | undefined): Record<string, JsonValue> => {
-  if (typeof row !== 'string') return objectOf(row);
-  return action in READ_AT ? { answer: row } : Object.fromEntries(RISKS.map((risk) => [risk, row]));
+/** An action's answer and lists as its row sets them: an answer alone is its `answer`. */
+export const rowObject = (row: JsonValue | undefined): Record<string, JsonValue> =>
+  typeof row === 'string' ? { answer: row } : objectOf(row);
+
+/** Whether a row sets an answer, and not only lists. */
+export const setsAnswer = (row: JsonValue | undefined): boolean =>
+  ANSWER_KEYS.some((key) => rowObject(row)[key] !== undefined);
+
+const actionsIn = (user: SettingValues): Record<string, JsonValue> => objectOf(objectOf(user['autonomy'])['actions']);
+
+// The answer of a resolved row, as one value.
+const answerOf = (action: Action, row: AnswerRow): ActionAnswer => {
+  const readAt = READ_AT[action];
+  if (readAt !== undefined) return { answer: row[readAt], upTo: null };
+  const set = upToOf(action, row);
+  return set === 'ask' ? { answer: set, upTo: null } : { answer: set.answer ?? 'notify', upTo: set.upTo };
 };
 
 /** A row per action, in groups: `resolve` gives what applies of it, `actions` what the table's own place sets. */
@@ -123,122 +136,78 @@ export const rowsOf = (
   actions: JsonValue | undefined,
   resolve: (
     action: Action,
-  ) => Pick<ActionRow, 'scope'> & Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: Record<Risk, Answer> },
+  ) => Pick<ActionRow, 'scope'> &
+    Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow; most?: AnswerRow },
 ): ActionRow[] =>
   ACTIONS.map((action) => {
-    const { row, scope, narrowed = false, narrowable = false } = resolve(action);
-    const own = setCells(action, objectOf(actions)[action]);
-    const readAt = READ_AT[action] ?? null;
-    const cells = RISKS.filter((risk) => readAt === null || risk === readAt).map((risk) => ({
-      risk,
-      answer: row[risk],
-      isOwn: own[readAt === null ? risk : 'answer'] !== undefined,
-    }));
+    const { row, scope, most, narrowed = false, narrowable = false } = resolve(action);
     return {
       action,
       title: ACTION_TITLES[action],
       group: GROUP_OF[action],
-      cells,
-      readAt,
+      ...answerOf(action, row),
+      isOwn: setsAnswer(objectOf(actions)[action]),
+      risks: risksOf(action),
       scope,
       narrowed,
       narrowable,
+      ...(most !== undefined && { most: answerOf(action, most) }),
     };
   }).toSorted((a, b) => SHOWN_AT.indexOf(a.action) - SHOWN_AT.indexOf(b.action));
 
 /** Each action as the user config answers it, by the rules cedarloom's loader resolves it with. */
 export const actionRows = (user: SettingValues): ActionRow[] =>
-  rowsOf(objectOf(user['autonomy'])['actions'], (action) => userRow(user, action));
+  rowsOf(actionsIn(user), (action) => userRow(user, action));
 
-/** The actions with the one answer of an action read at one risk, beside its lists where it has some. */
+// A row without its answer: its lists and comments.
+const withoutAnswer = (row: JsonValue | undefined): Record<string, JsonValue> =>
+  Object.fromEntries(Object.entries(objectOf(row)).filter(([key]) => !ANSWER_KEYS.some((one) => one === key)));
+
+/** The actions with the answer of one set, beside its lists where it has some. */
 export const withAnswer = (
   actions: JsonValue | undefined,
-  action: Action,
-  answer: Answer,
+  { action, answer, upTo }: { action: Action } & ActionAnswer,
 ): Record<string, JsonValue> => {
   const all = objectOf(actions);
-  const held = setCells(action, all[action]);
-  const isAlone = Object.keys(held).every((key) => key === 'answer');
-  return { ...all, [action]: isAlone ? answer : { ...held, answer } };
+  const kept = withoutAnswer(all[action]);
+  if (upTo !== null) {
+    return { ...all, [action]: { ...kept, upTo, ...(answer !== 'notify' && { answer }) } };
+  }
+  return { ...all, [action]: Object.keys(kept).length === 0 ? answer : { ...kept, answer } };
 };
 
-/** Where the slider of an action stops: a capped run counts as medium or critical alone. */
-export const stopsOf = (action: Action): readonly Reach[] =>
-  action === 'cappedStop' ? ['none', 'medium', 'full'] : AUTONOMY;
+/** The answer of `row` moved to a stop of its slider: it tells the user as before, and always where what bounds it tells. */
+export const answerUpTo = ({ answer, most }: Pick<ActionRow, 'answer' | 'most'>, reach: Reach): ActionAnswer =>
+  reach === 'none'
+    ? { answer: 'ask', upTo: null }
+    : { answer: answer === 'allow' && (most?.answer ?? 'allow') === 'allow' ? 'allow' : 'notify', upTo: reach };
 
-type Answered = Pick<ActionRow, 'action'> & { cells: readonly Pick<ActionCell, 'risk' | 'answer'>[] };
-
-/** The stop up to which a row needs no question. */
-export const reachOf = ({ action, cells }: Answered): Reach => {
-  const level = levelOf({
-    ...presetRow('none'),
-    ...Object.fromEntries(cells.map(({ risk, answer }) => [risk, answer])),
-  });
-  return stopsOf(action).findLast((stop) => AUTONOMY.indexOf(stop) <= AUTONOMY.indexOf(level)) ?? 'none';
+/** Whether an answer is looser than any that takes effect. */
+export const isOver = ({ most, risks }: Pick<ActionRow, 'most' | 'risks'>, { answer, upTo }: ActionAnswer): boolean => {
+  if (most === undefined || answer === 'ask') return false;
+  if (ANSWERS.indexOf(answer) < ANSWERS.indexOf(most.answer)) return true;
+  return upTo !== null && most.upTo !== null && risks.indexOf(upTo) > risks.indexOf(most.upTo);
 };
 
-/** Whether the user is told of all, some or none of what a row does without a question; all where it asks at every risk. */
-export const tellingOf = ({ cells }: Pick<Answered, 'cells'>): 'all' | 'some' | 'none' => {
-  const done = cells.filter(({ answer }) => answer !== 'ask');
-  const silent = done.filter(({ answer }) => answer === 'allow').length;
-  if (silent === 0) return 'all';
-  return silent === done.length ? 'none' : 'some';
-};
-
-// The actions with every answer of a row set, as one answer where all are the same and the row holds nothing else.
-const withRow = (
-  actions: JsonValue | undefined,
-  { action, cells }: Answered,
-  answerOf: (cell: Answered['cells'][number]) => Answer,
-): Record<string, JsonValue> => {
-  const all = objectOf(actions);
-  const held = all[action];
-  const row = cells.map((cell) => [cell.risk, answerOf(cell)] as const);
-  const [[, first] = [null, 'ask' as const]] = row;
-  if (typeof held !== 'object' && row.every(([, answer]) => answer === first)) return { ...all, [action]: first };
-  return { ...all, [action]: { ...setCells(action, held), ...Object.fromEntries(row) } };
-};
-
-/** The actions with `row` asking only above `reach`; what it does already tells the user as before, and what is new as that does. */
-export const withReach = (actions: JsonValue | undefined, row: Answered, reach: Reach): Record<string, JsonValue> => {
-  const added = tellingOf(row) === 'none' ? 'allow' : 'notify';
-  const upTo = presetRow(reach);
-  return withRow(actions, row, ({ risk, answer }) => {
-    if (upTo[risk] === 'ask') return 'ask';
-    return answer === 'ask' ? added : answer;
-  });
-};
-
-/** The actions with `row` telling the user what it does without a question, or only logging it. */
-export const withTelling = (actions: JsonValue | undefined, row: Answered, tells: boolean): Record<string, JsonValue> =>
-  withRow(actions, row, ({ answer }) => {
-    if (answer === 'ask') return 'ask';
-    return tells ? 'notify' : 'allow';
-  });
-
-/** The actions without the answers of `action`, whose level's then apply; its lists stay. */
-export const withoutCells = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
+/** The actions without the answer of `action`, whose level's then applies; its lists stay. */
+export const withoutOwnAnswer = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
-  const kept = Object.entries(objectOf(row)).filter(([key]) => !ANSWER_KEYS.some((one) => one === key));
-  return kept.length === 0 ? others : { ...others, [action]: Object.fromEntries(kept) };
+  const kept = withoutAnswer(row);
+  return Object.keys(kept).length === 0 ? others : { ...others, [action]: kept };
 };
 
-/** What a change of the actions does: the one answer it sets, or the whole row (answer and risk null) it changes or takes out, and its one write. */
+/** What a change of the actions does to the one action it changes, and its one write. */
 export interface ActionChange {
   action: Action;
   title: string;
-  /** The risk of the answer, null for a row and for the one answer of an action read at one risk. */
-  risk: Risk | null;
-  /** The answer set, null where the level's applies again and for a row. */
-  answer: Answer | null;
-  /** Up to where it needs no question then and what it tells, null for an action read at one risk and where the row leaves a risk out. */
-  reach: { upTo: Reach; tells: ReturnType<typeof tellingOf> } | null;
+  /** Whether it answers up to a risk, so it has a slider. */
+  isSlid: boolean;
+  /** The answer the action has then, null where what applies without the row counts again. */
+  answer: ActionAnswer | null;
   /** Whether a list of the action changes, and no answer. */
   isList: boolean;
   /** Whether the list of the only things the action may take goes. */
   isLifted: boolean;
-  /** Whether what changes follows the level again. */
-  followsLevel: boolean;
   path: string[];
   value: JsonValue;
 }
@@ -250,11 +219,11 @@ const keysThatDiffer = (one: Record<string, JsonValue>, other: Record<string, Js
   );
 
 // The row `to` as it is written over `from`, whose comments and unchanged lists stay as they are; null for none.
-const rowOver = (action: Action, from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
+const rowOver = (from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
   const held = objectOf(from);
   const comments = Object.entries(held).filter(([key]) => isComment(key));
   if (typeof to === 'string' && comments.length === 0) return to;
-  const set = Object.entries(setCells(action, to)).filter(([key]) => !isComment(key));
+  const set = Object.entries(rowObject(to)).filter(([key]) => !isComment(key));
   const kept = [
     ...comments,
     ...set.map(([key, value]) => [key, sameSaved(held[key], value) ? (held[key] ?? value) : value]),
@@ -264,7 +233,7 @@ const rowOver = (action: Action, from: JsonValue | undefined, to: JsonValue | un
 
 // The actions that differ between `before` and `after`, their comments aside.
 const changedActions = (from: Record<string, JsonValue>, to: Record<string, JsonValue>): Action[] =>
-  ACTIONS.filter((one) => keysThatDiffer(setCells(one, from[one]), setCells(one, to[one])).length > 0);
+  ACTIONS.filter((one) => keysThatDiffer(rowObject(from[one]), rowObject(to[one])).length > 0);
 
 /** How many actions differ between `before` and `after`. */
 export const actionsChanged = (before: JsonValue | undefined, after: JsonValue | undefined): number =>
@@ -276,51 +245,35 @@ export const actionTitles = (actions: JsonValue | undefined): string[] =>
     .filter((action) => !isComment(action))
     .map(actionTitle);
 
-// What a row reaches, null where it leaves a risk out.
-const reachIn = (action: Action, row: Record<string, JsonValue>): ActionChange['reach'] => {
-  const cells = RISKS.flatMap((risk) =>
-    ANSWERS.filter((answer) => answer === row[risk]).map((answer) => ({ risk, answer })),
-  );
-  return cells.length === RISKS.length ? { upTo: reachOf({ action, cells }), tells: tellingOf({ cells }) } : null;
-};
-
-// The one answer among the `changed` keys of a row: its key, its risk and what it is `now`, each null for a list and for several.
-const answerIn = (changed: readonly string[], now: Record<string, JsonValue>) => {
-  const key = changed.length === 1 ? (ANSWER_KEYS.find((one) => one === changed[0]) ?? null) : null;
-  const answer = ANSWERS.find((one) => key !== null && one === now[key]) ?? null;
-  return { key, risk: key === 'answer' ? null : key, answer };
+// The answer a row sets, null for one of lists alone.
+const answerIn = (row: Record<string, JsonValue>): ActionAnswer | null => {
+  const [answer, upTo] = [ANSWERS.find((one) => one === row['answer']), RISKS.find((one) => one === row['upTo'])];
+  if (upTo !== undefined) return { answer: answer ?? 'notify', upTo };
+  return answer === undefined ? null : { answer, upTo: null };
 };
 
 /**
- * The change of the one action that differs between `before` and `after`, null for none. `cedarloom config set` takes a single answer only
- * of a row that is an object, so a row that is an answer alone is written whole. Comments are no change and stay.
+ * The change of the one action that differs between `before` and `after`, null for none. An answer beside lists is written alone, any other
+ * row whole, as an answer up to a risk is two keys. Comments are no change and stay.
  */
 export const actionChange = (before: JsonValue | undefined, after: JsonValue | undefined): ActionChange | null => {
   const [from, to] = [objectOf(before), objectOf(after)];
   const [action] = changedActions(from, to);
   if (action === undefined) return null;
-  const now = setCells(action, to[action]);
-  const changed = keysThatDiffer(setCells(action, from[action]), now);
-  const { key, risk, answer } = answerIn(changed, now);
+  const now = rowObject(to[action]);
+  const changed = keysThatDiffer(rowObject(from[action]), now);
   const row = ['autonomy', 'actions', action];
-  const isCell = key !== null && typeof from[action] !== 'string' && isObject(to[action]);
   const words = {
     action,
+    isSlid: READ_AT[action] === undefined,
     title: ACTION_TITLES[action],
-    risk,
-    answer,
-    reach: reachIn(action, now),
+    answer: answerIn(now),
     isList: changed.every((name) => !ANSWER_KEYS.some((one) => one === name)),
     isLifted: changed.includes('allow') && now['allow'] === undefined,
-    followsLevel: changed.every((name) => now[name] === undefined),
   };
-  return isCell
-    ? { ...words, path: [...row, key], value: answer }
-    : { ...words, path: row, value: rowOver(action, from[action], to[action]) };
-};
-
-/** Why the user config cannot take the level it holds: an action whose own answers leave a higher risk looser than a lower one. */
-export const levelDisorder = (user: SettingValues): (Disorder & { title: string }) | null => {
-  const [found] = ACTIONS.flatMap((action) => disorders(user, action));
-  return found === undefined ? null : { ...found, title: ACTION_TITLES[found.action] };
+  const isAlone =
+    !words.isSlid && changed.join(' ') === 'answer' && typeof from[action] !== 'string' && isObject(to[action]);
+  return isAlone
+    ? { ...words, path: [...row, 'answer'], value: now['answer'] ?? null }
+    : { ...words, path: row, value: rowOver(from[action], to[action]) };
 };

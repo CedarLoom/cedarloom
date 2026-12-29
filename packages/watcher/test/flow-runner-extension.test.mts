@@ -22,7 +22,7 @@ test('extension flow: a worker gets the skill of the approved commit, and a run 
   const publish = (skill: string) => { writeFileSync(join(repo, 'skills', 'look', 'SKILL.md'), skill); git('add', '.'); git('commit', '-q', '-m', 'x'); };
   for (const folder of ['flows', join('skills', 'look')]) mkdirSync(join(repo, folder), { recursive: true });
   execFileSync(gitProgram()!, ['init', '-q', '-b', 'main', repo]);
-  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'audit' }] }));
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ schemaVersion: 1, id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'audit' }] }));
   writeFileSync(join(repo, 'flows', 'audit.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'acme/audit', name: 'Audit', description: 'Audits.', entry: 'look', noReviews: true, steps: [
     { id: 'look', kind: 'skill', writeAccess: 'read-only', skill: 'acme/look', agent: 'claude', model: 'opus', effort: 'medium', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed'),
   ] }));

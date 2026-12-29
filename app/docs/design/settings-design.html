@@ -508,7 +508,7 @@ const off = (k, v, text) => () => (val(k) === v ? [text, k] : null);
 /* ---------- What runs without asking ---------- */
 set('auto', 'In this place', { pl: 'op' });
 S('workMode', 'What the watcher does here', 'sel', 'fix', 'Watch only shows work. Fix works on open pull requests and a red main branch. Build starts new issues too.', { o: [['off', 'Off: not watched'], ['watch', 'Watch: shows, starts nothing'], ['fix', 'Fix: open pull requests'], ['build', 'Build: new issues too']], rank: ['off', 'watch', 'fix', 'build'], qb: 'CedarLoom then starts more work by itself here, and that work uses your accounts.' });
-S('onlyMine', 'Only my own work', 'sw', false, 'CedarLoom works only on tickets assigned to you and on your own pull requests.', { loose: 'off', qb: 'CedarLoom then also works on tickets and pull requests of other people here.' });
+S('whoseWork', 'Whose work it takes', 'sel', 'all', 'Mine is the tickets assigned to you and your own pull requests. Your lists show the same work.', { o: [['all', "All: everyone's"], ['mine-and-shared', 'Mine and shared: also tickets assigned to nobody'], ['mine', 'Mine: only your own']], rank: ['mine', 'mine-and-shared', 'all'], qb: 'CedarLoom then also works on tickets and pull requests of other people here.' });
 S('priority', 'Start priority', 'sel', 'normal', 'A project with a higher priority starts its work first.', { pl: 'p', o: [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']] });
 
 set('auto', 'Level', { pl: 'aop' });
@@ -782,7 +782,7 @@ const OWN = {
 };
 // Which values of the project stand in the repository's own file, and which of them wait for a commit.
 const FILE = new Set(['flow.followUps']), WAIT = new Set();
-const NOFILE = ['workMode', 'onlyMine', 'session', 'mode'];
+const NOFILE = ['workMode', 'whoseWork', 'session', 'mode'];
 const inFile = (k, p = place) => p === 'proj' && (FILE.has(k) || (k === 'extensions' && k in OWN.proj));
 const ADVICE = [
   ['flow.reviewedFrom', 'No change is reviewed before its pull request.', 'Use the reviewed flow from high risk up.', () => flowFrom() === 5],

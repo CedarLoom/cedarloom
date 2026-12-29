@@ -3,7 +3,7 @@
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
 import { claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
-import { onlyMine } from '@cedarloom/shared/order';
+import { whoseWork } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
 import { issueLoginAt } from './branch-rules.mts';
@@ -109,15 +109,15 @@ const RENEW_HOURS = 0.5;
 // holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
 // nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
 // unread is kept. An issue that fails is logged and the rest go on.
-// With onlyMine it releases only a claim its own login or App set the label of, and renews each it holds before it is sessionHours old, with
-// a `cedarloom claim` heartbeat: a watcher without the setting sees no worker of this one.
+// Where whoseWork is not all it renews each claim it holds before it is sessionHours old, with a `cedarloom claim` heartbeat, as another
+// watcher sees no worker of this one; with mine it releases only a claim its own login or App set the label of.
 // shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
 export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   // Only GitHub reports who a comment's author is, which a claim comment needs.
   if (cfg.providers.issues !== 'github') return;
   const flows = listRuns({ only: isFlowRun });
-  const mine = onlyMine(cfg.watch, repo), releases = !poll.takes.partial && !flows.unreadable.length;
-  if (!releases && !mine) return;
+  const whose = whoseWork(cfg.watch, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
+  if (!releases && !renews) return;
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);
   const tracker = trackerOf(repo);
@@ -128,9 +128,9 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const setBy = labelerOf(repo, names.session, poll);
   for (const { number: n, updatedAt } of labelledIssues(repo, names.session)) {
     const held = tracked(n);
-    if (held ? !mine : !releases) continue;
+    if (held ? !renews : !releases) continue;
     try {
-      if (mine && !held && !isOwnAuthor(setBy(n, updatedAt), issueLoginAt(repo, poll), poll.appBot)) continue;
+      if (whose === 'mine' && !held && !isOwnAuthor(setBy(n, updatedAt), issueLoginAt(repo, poll), poll.appBot)) continue;
       const labelled = labelTimes(repo, n, true)('labeled', names.session);
       const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
       if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours - (held ? RENEW_HOURS : 0), now: Date.now() })) continue;

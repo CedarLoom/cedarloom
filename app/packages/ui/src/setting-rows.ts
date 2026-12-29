@@ -7,7 +7,8 @@ import {
   type JsonValue,
   type ProjectSettings,
   reviewedRisks,
-  setCells,
+  rowObject,
+  setsAnswer,
   type SettingField,
   settingFields,
   type SettingOverrides,
@@ -24,7 +25,7 @@ export type SettingGroup = (typeof SETTING_GROUPS)[number];
 // The group of a setting by its first key; a key not named here, such as a new one, is in `other`.
 const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   workMode: 'work',
-  onlyMine: 'work',
+  whoseWork: 'work',
   priority: 'work',
   maxWorkers: 'work',
   maxOpenPullRequests: 'work',
@@ -254,17 +255,19 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-// An action's answers with those of a more specific layer over them.
-const answers = (action: string, under: JsonValue | undefined, over: JsonValue): JsonValue =>
-  under === undefined || !isObject(over) ? over : { ...setCells(action, under), ...over };
+// An action's row with one of a more specific layer over it, whose answer replaces the one below whole.
+const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
+  if (under === undefined || !isObject(over)) return over;
+  const { answer: _answer, upTo: _upTo, ...lists } = rowObject(under);
+  return { ...(setsAnswer(over) ? lists : rowObject(under)), ...over };
+};
 
-// The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
+// The actions the user config and then each of `held` set, the later ones over the earlier, action by action.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
   const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
-  for (const layer of set)
-    for (const [action, over] of Object.entries(layer)) all[action] = answers(action, all[action], over);
+  for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = rowOver(all[action], over);
   return all;
 };
 

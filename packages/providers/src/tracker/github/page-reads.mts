@@ -5,8 +5,8 @@ import { type Actor, actorLogin } from './editors.mts';
 type Nodes<T> = { nodes: T[] };
 type Blocks = { blocking: Nodes<{ number: number; state: string; repository: { nameWithOwner: string } }> };
 const BLOCKING = 'blocking(first: 50) { nodes { number state repository { nameWithOwner } } }';
-const ISSUE = `number title state url createdAt updatedAt labels(first: 100) { nodes { name } } ${BLOCKING}`;
-type IssueNode = Blocks & { number: number; title: string; state: string; url: string; createdAt: string; updatedAt: string; labels: Nodes<{ name: string }> };
+const ISSUE = `number title state url createdAt updatedAt author { __typename login } assignees(first: 20) { nodes { login } } labels(first: 100) { nodes { name } } ${BLOCKING}`;
+type IssueNode = Blocks & { number: number; title: string; state: string; url: string; createdAt: string; updatedAt: string; author: Actor | null; assignees: Nodes<{ login: string }>; labels: Nodes<{ name: string }> };
 // An issue's state and a pull request's are two types, which one query may not give the same name.
 const ITEM = `... on Issue { title state ${BLOCKING} } ... on PullRequest { title pull: state }`;
 type ItemNode = { title: string; state?: string; pull?: string } & Partial<Blocks>;
@@ -16,7 +16,7 @@ const COMMENTS = 'comments(last: 100) { totalCount nodes { author { __typename l
 // GitHub refuses a query that may answer with over 500,000 nodes, each list counted as long as asked, times the lists around it.
 const NODES = 400_000;
 const nodesOf = ({ labels, items, pulls, comments }: PageAsk) =>
-  labels.reduce((n, l) => n + l.first * (1 + 100 + 50), 0) + items.length * 50 + pulls.length * (20 + 20 * 50) + comments.length * 100 + 40;
+  labels.reduce((n, l) => n + l.first * (1 + 100 + 20 + 50), 0) + items.length * 50 + pulls.length * (20 + 20 * 50) + comments.length * 100 + 40;
 type PullNode = { closingIssuesReferences: Nodes<Blocks & { number: number; repository: { nameWithOwner: string } }>; comments?: Nodes<{ author: Actor | null; body: string }> & { totalCount: number } };
 // The newest tags compared with the default branch's head hold the commits since the latest release's tag.
 const FACTS = 'latestRelease { tagName publishedAt url } defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } } '
@@ -94,7 +94,7 @@ export const pageReads = (gh: (...args: string[]) => string, asks: PageAsk[]): (
         const { totalCount, nodes } = r[`l${k}`] as Nodes<IssueNode> & { totalCount: number };
         return first < 100 && totalCount > first ? null : nodes.map((i) => {
           blocks(repo, i.number, i);
-          return { number: i.number, title: i.title, state: i.state, url: i.url, labels: i.labels.nodes, createdAt: i.createdAt, updatedAt: i.updatedAt };
+          return { number: i.number, title: i.title, state: i.state, url: i.url, labels: i.labels.nodes, assignees: i.assignees.nodes.map((a) => a.login), author: actorLogin(i.author), createdAt: i.createdAt, updatedAt: i.updatedAt };
         });
       }),
       items: items.flatMap((n) => {

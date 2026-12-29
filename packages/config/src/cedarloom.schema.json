@@ -949,7 +949,7 @@
           "items": {
             "enum": ["merge", "squash", "rebase"]
           },
-          "description": "The merge methods allowed. The watcher merges by squash.",
+          "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only.",
           "title": "Allowed merge methods"
         },
         "requiredChecks": {
@@ -1148,165 +1148,58 @@
             "^//": {}
           },
           "properties": {
-            "low": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
-                  "title": "Number of reviews"
-                },
-                "recheck": {
-                  "enum": ["never", "blocking", "always"],
-                  "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
-                  "title": "Review again after fixes"
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
-                  "title": "Write a spec first"
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
-                  "title": "Add a security review"
-                }
-              },
-              "description": "The gates of a low change.",
-              "title": "Gates for low risk"
+            "review": {
+              "enum": ["low", "medium", "high", "critical", "never"],
+              "default": "low",
+              "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it. Here only an earlier value in that order than the layers before it.",
+              "title": "Review from risk"
             },
-            "medium": {
+            "recheck": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
                 "^//": {}
               },
               "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
-                  "title": "Number of reviews"
+                "from": {
+                  "enum": ["low", "medium", "high", "critical", "never"],
+                  "default": "critical",
+                  "description": "The risk class every fix round's diff is reviewed again from, and every higher one. Here only an earlier value in that order than the layers before it.",
+                  "title": "Recheck every fix from risk"
                 },
-                "recheck": {
-                  "enum": ["never", "blocking", "always"],
+                "below": {
+                  "enum": ["never", "blocking"],
                   "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
-                  "title": "Review again after fixes"
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
-                  "title": "Write a spec first"
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
-                  "title": "Add a security review"
+                  "description": "When a fix round below that class is reviewed again: never, or blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment). Here only blocking over a never before it.",
+                  "title": "Recheck fixes below that risk"
                 }
               },
-              "description": "The gates of a medium change.",
-              "title": "Gates for medium risk"
+              "description": "When a fix round is reviewed again: always from one risk class up, and what holds below it.",
+              "title": "Review again after fixes"
             },
-            "high": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
-                  "title": "Number of reviews"
-                },
-                "recheck": {
-                  "enum": ["never", "blocking", "always"],
-                  "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
-                  "title": "Review again after fixes"
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
-                  "title": "Write a spec first"
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
-                  "title": "Add a security review"
-                }
-              },
-              "description": "The gates of a high change.",
-              "title": "Gates for high risk"
+            "spec": {
+              "enum": ["low", "medium", "high", "critical", "never"],
+              "default": "critical",
+              "description": "The risk class a spec with an acceptance table comes first from, and every higher one. Here only an earlier value in that order than the layers before it.",
+              "title": "Write a spec first from risk"
             },
-            "critical": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a critical change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
-                  "title": "Number of reviews"
-                },
-                "fixRounds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 5,
-                  "default": 2,
-                  "description": "The fix rounds after the review of a critical change. Here only more than the layers before it.",
-                  "title": "Fix rounds after review"
-                },
-                "recheck": {
-                  "enum": ["never", "blocking", "always"],
-                  "default": "always",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it.",
-                  "title": "Review again after fixes"
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it.",
-                  "title": "Write a spec first"
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it.",
-                  "title": "Add a security review"
-                }
-              },
-              "description": "The gates of a critical change.",
-              "title": "Gates for critical risk"
+            "securityReview": {
+              "enum": ["low", "medium", "high", "critical", "never"],
+              "default": "critical",
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it.",
+              "title": "Add a security review from risk"
+            },
+            "criticalFixRounds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5,
+              "default": 2,
+              "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request. Here only more than the layers before it.",
+              "title": "Fix rounds for critical risk"
             }
           },
-          "description": "The review gates per risk class, field by field over your user and local config.",
-          "title": "Review gates per risk"
+          "description": "The review gates, field by field over your user and local config.",
+          "title": "Review gates"
         },
         "followUps": {
           "type": "integer",
@@ -2021,7 +1914,7 @@
           "title": "Extra steps in flows"
         }
       },
-      "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
+      "description": "The review gates, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
       "examples": [
         {
           "gates": {
@@ -2137,6 +2030,87 @@
             ]
           },
           "properties": {
+            "questions": {
+              "description": "The questions row: ask, or the highest risk class of a worker's question that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": ["ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": ["low", "medium", "high", "critical"],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ],
+              "title": "Decide worker questions"
+            },
+            "merge": {
+              "description": "The merge row: ask, or the highest risk class of a merge that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": ["ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": ["low", "medium", "high", "critical"],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ],
+              "title": "Merges by itself"
+            },
+            "cappedStop": {
+              "description": "The cappedStop row: ask, or the highest risk class of work that goes on after a cap that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": ["ask"]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": ["medium", "critical"],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": ["allow", "notify", "ask"],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ],
+              "title": "Continue after a cap"
+            },
             "sensitivePaths": {
               "enum": ["allow", "notify", "ask"],
               "description": "The sensitivePaths row: one answer for a merge that changes one of your sensitivePaths.",
@@ -2348,30 +2322,22 @@
               "title": "Publish releases and tags"
             },
             "ready": {
-              "description": "The ready row: an answer, or answers by risk class with a block list of repositories and labels.",
+              "description": "The ready row: ask, or the highest risk class it is done at, with a block list of repositories and labels.",
               "anyOf": [
                 {
-                  "enum": ["allow", "notify", "ask"]
+                  "enum": ["ask"]
                 },
                 {
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
-                      "enum": ["allow", "notify", "ask"],
-                      "description": "The answer for low work."
+                    "upTo": {
+                      "enum": ["low", "medium", "high", "critical"],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
                     },
-                    "medium": {
+                    "answer": {
                       "enum": ["allow", "notify", "ask"],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": ["allow", "notify", "ask"],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": ["allow", "notify", "ask"],
-                      "description": "The answer for critical work."
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                     },
                     "block": {
                       "type": "array",
@@ -2395,7 +2361,7 @@
                       "description": "The repo and label of ready that are always asked. An entry names one or more of these fields and matches a thing that matches each. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of repo and label."
+                  "description": "An answer up to a risk class, and a block list of repo and label."
                 }
               ],
               "title": "Mark issues ready"
@@ -2438,40 +2404,15 @@
               "title": "Accept proposed plans"
             }
           },
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "enum": ["allow", "notify", "ask"]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "low": {
-                    "enum": ["allow", "notify", "ask"],
-                    "description": "The answer for low work."
-                  },
-                  "medium": {
-                    "enum": ["allow", "notify", "ask"],
-                    "description": "The answer for medium work."
-                  },
-                  "high": {
-                    "enum": ["allow", "notify", "ask"],
-                    "description": "The answer for high work."
-                  },
-                  "critical": {
-                    "enum": ["allow", "notify", "ask"],
-                    "description": "The answer for critical work."
-                  }
-                },
-                "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-              }
-            ]
-          },
-          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
           "examples": [
             {
               "merge": "ask"
+            },
+            {
+              "merge": {
+                "upTo": "medium"
+              }
             },
             {
               "dependencies": {
@@ -2483,6 +2424,7 @@
               }
             }
           ],
+          "additionalProperties": false,
           "title": "What runs without asking"
         }
       },

@@ -20,7 +20,7 @@ Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), HOME: join(roo
 // main moved from OLD to MAIN, by b.txt, since feat/10-x (a.txt) and feat/12-x (c.txt) left it.
 const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
-writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncase "$last" in git-receive-pack*) [ ! -e '${root}/no-push' ] || exit 1 ;; esac\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
 writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n[commit]\n\tgpgsign = false\n`);
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const work = join(root, 'work');
@@ -59,7 +59,8 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, watch: { repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } } }));
+// Reviews start at high, so a case below it needs no verdict.
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { gates: { review: 'high' }, triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, watch: { repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -68,7 +69,7 @@ const { FLOW } = await import('@cedarloom/config/flow');
 const { ruleHashOf } = await import('@cedarloom/config/verdict');
 
 const file = (path: string, more = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n-1\n+2', ...more });
-const GROUP = 'd'.repeat(40), MERGE = 'e'.repeat(40);
+const GROUP = 'd'.repeat(40), mergeOf = (n: number) => (n === 10 ? 'e' : 'f').repeat(40);
 const RISK = '## Merge risk\n\n- Alignment: low - as asked.\n- Impact: low - one file.\n- Verification: low - a test.\n- Door: two-way - a revert.\n- Error detection: low - the test.\n';
 const json = (value: unknown) => JSON.stringify(value).replaceAll("'", `'\\''`);
 // The merge group's run 51 as gh gives it, its job unit failed in its step test.
@@ -77,8 +78,8 @@ const FAILED = { id: 61, name: 'unit', conclusion: 'failure', startedAt: '2026-1
 const REMOVED = { reason: 'failed_checks', at: '2026-12-09T00:03:00Z', commit: GROUP };
 
 // One poll of o/a with the pull requests numbers, each green at its branch's tip and seen so long ago. state: their merge state;
-// mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merge of #10 was made on; since: the files main
-// changed from OLD to MAIN; own: those #10 changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
+// mergeable; queue: what the queue read gives; testBase: the commit of main GitHub's test merges were made on; since: the files main
+// changed from OLD to MAIN; own: those each pull request changes by its merge base with MAIN; rules: main's; headRun: when a run of #10's head
 // started, null where the runs of heads cannot be read; group: the merge group's run and jobs; under: whether main holds the commit the
 // group stands on; commits: how many the group's head has above that commit; review: their review decision; kept: the watcher's
 // memory after an earlier poll; verdicts: those a review of #10's head recorded, oldest first, a needs-human one by a second reviewer, which make it high work; comments: #10's;
@@ -110,18 +111,18 @@ case "$*" in
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
 ${numbers.map((n: number) => `  "pr view ${n} -R o/a --json closingIssuesReferences "*) echo '[]' ;;
   "pr view ${n} -R o/a --json number,"*) ${drafts === null ? `if grep -q '^pr ready' '${calls}'; then echo 'HTTP 502' >&2; exit 1; fi; ` : ''}if grep -q '^pr merge ${n} -R o/a --squash' '${calls}'; then ${text(view(n, true))}; else ${text(view(n, false))}; fi ;;
-  "api repos/o/a/pulls/${n} --jq"*) printf '%s\\n' ${head(n)} ${MERGE} ;;`).join('\n')}
+  "api repos/o/a/pulls/${n} --jq"*) printf '%s\\n' ${head(n)} ${mergeOf(n)} ;;
+  "api repos/o/a/commits/${mergeOf(n)} --jq .parents"*) printf '%s\\n' ${testBase} ${head(n)} ;;
+  "api repos/o/a/compare/"*"...${mergeOf(n)} --jq .files"*) ${text(json([file('a.txt')]))} ;;
+  "api repos/o/a/compare/${MAIN}...${head(n)} --jq .files"*) ${text(json(own))} ;;`).join('\n')}
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") echo ${MAIN} ;;
-  "api repos/o/a/commits/${MERGE} --jq .parents"*) printf '%s\\n' ${testBase} ${head(numbers[0]!)} ;;
   "api repos/o/a/commits/${GROUP} --jq .parents"*) echo ${(commits === 1 ? 'c' : 'b').repeat(40)} ;;
   "api repos/o/a/commits/${'b'.repeat(40)} --jq .parents"*) echo ${'c'.repeat(40)} ;;
   "api repos/o/a/compare/${'b'.repeat(40)}...main?per_page=1 --jq .status") echo diverged ;;
   "api repos/o/a/compare/${'c'.repeat(40)}...main?per_page=1 --jq .status") echo ${under} ;;
   "api repos/o/a/compare/"*"?per_page=1 --jq .status") echo ahead ;;
-  "api repos/o/a/compare/"*"...${MERGE} --jq .files"*) ${text(json([file('a.txt')]))} ;;
   "api repos/o/a/compare/${OLD}...${MAIN} --jq .files"*) ${text(json(since))} ;;
-  "api repos/o/a/compare/${MAIN}...${head(numbers[0]!)} --jq .files"*) ${text(json(own))} ;;
   "api repos/o/a/git/trees/"*) echo '{"truncated":false,"links":[],"blobs":[]}' ;;
   "api --paginate repos/o/a/actions/runs?head_sha=${GROUP}&"*) ${text(json(group.run))} ;;
   "api --paginate repos/o/a/actions/runs?head_sha="*) ${headRun === null ? "echo 'HTTP 403' >&2; exit 1" : text(json(run({ id: 41, event: 'pull_request', conclusion: 'success', createdAt: headRun })))} ;;
@@ -252,9 +253,6 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
   ]) {
     const held = await poll([10], { testBase: OLD, queue: { required: true }, ...more });
     assert.ok(held.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && !l.includes('labelled')), held.lines.join('\n'));
-    held.memory.stale!.get('o/a#10')!.since -= 61 * 60_000;
-    const long = await poll([10], { testBase: OLD, queue: { required: true }, kept: held.memory, ...more });
-    assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(', labelled cl:needs-human: merge main into it, or merge it yourself')), long.lines.join('\n'));
     assert.equal(tip('feat/10-x'), HEADS[10]);
     const { lines, gh } = await poll([10], { testBase: OLD, ...more });
     const pushed = tip('feat/10-x');
@@ -262,6 +260,59 @@ test('stale test merge: a base that since changed or renamed a file of the pull 
     assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
     assert.deepEqual([merges(held.gh), merges(gh)], [[], []]);
   }
+});
+
+// The polls of o/a with a queue whose test merges all stay on OLD, though main changed a file of each pull request; the memory of the one before
+// says each head was held for minutes.
+const heldPoll = async (numbers: number[], kept?: Memory, minutes = 0) => {
+  for (const held of kept?.stale?.values() ?? []) held.since = Date.now() - minutes * 60_000;
+  return poll(numbers, { testBase: OLD, queue: { required: true }, since: [file('a.txt')], ...(kept ? { kept } : {}) });
+};
+const LABELLED = ', labelled cl:needs-human: merge main into it, or merge it yourself';
+
+test('stale test merge: with a queue the base gets merged into a head held for 10 minutes, one branch per poll, and that head is enqueued once green', async () => {
+  try {
+    const { memory } = await heldPoll([10, 12]);
+    const early = await heldPoll([10, 12], memory, 9);
+    assert.equal(early.lines.some((l) => l.includes('merged it in')), false, early.lines.join('\n'));
+    assert.deepEqual([tip('feat/10-x'), tip('feat/12-x')], [HEADS[10], HEADS[12]]);
+    // Held for over an hour: a head that waits for its turn is not the owner's.
+    const { lines, gh } = await heldPoll([10, 12], memory, 61);
+    const pushed = tip('feat/10-x');
+    assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [HEADS[10], MAIN]);
+    assert.ok(lines.includes(`o/a#10: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
+    assert.equal(tip('feat/12-x'), HEADS[12]);
+    assert.ok(lines.includes(`o/a#12: wait: main moved to ${MAIN.slice(0, 7)}, it gets merged in on a later poll, one branch per poll`), lines.join('\n'));
+    assert.deepEqual([merges(gh), gh.filter((c) => c.includes('/labels -f'))], [[], []]);
+    const green = await poll([10], { queue: { required: true } });
+    assert.ok(green.lines.includes(`o/a#10: queued ${pushed}`), green.lines.join('\n'));
+  } finally { for (const [n, oid] of Object.entries(HEADS)) git(origin, 'update-ref', `refs/heads/feat/${n}-x`, oid); }
+});
+
+test('stale test merge: with a queue a head that takes no push, or conflicts with the base, goes to the owner after an hour', async () => {
+  const noPush = join(root, 'no-push');
+  writeFileSync(noPush, '');
+  try {
+    const { memory } = await heldPoll([10]);
+    const tried = await heldPoll([10], memory, 11);
+    assert.ok(tried.lines.some((l) => l.startsWith('o/a#10 merge: main not merged in code: ')), tried.lines.join('\n'));
+    assert.equal(tried.lines.some((l) => /labelled|step failed/.test(l)), false, tried.lines.join('\n'));
+    const long = await heldPoll([10], memory, 61);
+    assert.ok(long.lines.some((l) => l.startsWith('o/a#10: not merged: the base ') && l.endsWith(LABELLED)), long.lines.join('\n'));
+    assert.equal(tip('feat/10-x'), HEADS[10]);
+  } finally { rmSync(noPush); }
+  // A head that changes b.txt otherwise than main did.
+  git(work, 'switch', '--quiet', '--detach', OLD);
+  commit('b.txt', '3\n');
+  git(work, 'push', '--quiet', '--force', origin, 'HEAD:refs/heads/feat/10-x');
+  git(work, 'switch', '--quiet', 'main');
+  try {
+    const { memory } = await heldPoll([10]);
+    const tried = await heldPoll([10], memory, 11);
+    assert.ok(tried.lines.some((l) => l.startsWith('o/a#10: wait: main moved to ') && l.includes('merging it in conflicts in b.txt')), tried.lines.join('\n'));
+    const long = await heldPoll([10], memory, 61);
+    assert.ok(long.lines.some((l) => l.endsWith(LABELLED)), long.lines.join('\n'));
+  } finally { git(origin, 'update-ref', 'refs/heads/feat/10-x', HEADS[10]); }
 });
 
 test('up-to-date branch: a base that asks for one gets merged into one branch behind it per poll, by its rules or the host\'s merge state', async () => {

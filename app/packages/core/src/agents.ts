@@ -111,7 +111,7 @@ const RoleInEffect = z.strictObject({
 type RoleInEffect = z.infer<typeof RoleInEffect>;
 
 /**
- * The Agents tab read: the watched repository whose clone it ran in, which the local and project layers need, known
+ * The read of the models topic of Settings: the watched repository whose clone it ran in, which the local and project layers need, known
  * agents and CLI-reported models per agent, what each model role runs and what follows a full Fable bucket (null waits).
  */
 export const AgentSetup = z.strictObject({
@@ -209,7 +209,7 @@ const inEffectOf = (models: ConfigShow['models']): RoleInEffect[] => {
   ];
 };
 
-/** Maps `cedarloom config show --json` into the Agents tab model. */
+/** Maps `cedarloom config show --json` into the model of Settings' models topic. */
 export const agentSetupOf = (shown: ConfigShow): AgentSetup => {
   const inEffect = inEffectOf(shown.models);
   const fallback = shown.models.fableFallback;

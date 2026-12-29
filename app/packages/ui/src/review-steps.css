@@ -22,7 +22,7 @@
 
 /* The longest line of a change on a phone, in German. */
 @media (max-width: 56.25em), (pointer: coarse) {
-  .setting-line[aria-label="flow.gates.*.recheck"] .setting-line-said {
+  .setting-line[aria-label="flow.gates.recheck"] .setting-line-said {
     min-height: 6.5rem;
   }
 }

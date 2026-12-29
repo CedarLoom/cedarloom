@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, codexPlugin, fakeHost, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, codexPlugin, fakeHost, hostAnswer, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -329,8 +329,8 @@ test('cli: doctor reports requested extensions', () => {
     const ratedUrl = 'https://github.com/example-org/rated-ext.git';
     const metaUrl = 'https://github.com/evil/ext;id';
     const sha = 'a'.repeat(40), added = '2026-12-16T00:00:00Z';
-    const unapproved = { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added, manifest: { id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } };
-    const approved = { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: added, added, manifest: { id: 'approved-ext', version: '1.0.0', description: 'Approved.' } };
+    const unapproved = { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added, manifest: { schemaVersion: 1, id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } };
+    const approved = { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: added, added, manifest: { schemaVersion: 1, id: 'approved-ext', version: '1.0.0', description: 'Approved.' } };
     writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
       extensions: [ratedUrl, metaUrl, unapproved.source, approved.source, 'ponytail'],
     }));
@@ -456,26 +456,37 @@ test('cli: doctor names a missing engine, a stopped one and a readable secret fi
   assert.equal(existsSync(ran), false);
 });
 
+test('cli: doctor names each watch entry whose watcher leaves the shared work to a teammate\'s, with the command that has it do that work', () => {
+  const mine = { whoseWork: 'mine' };
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { ...mine, repos: { 'o/own': { whoseWork: 'mine-and-shared' } } } }, repos: { 'x/a': { ...mine, workMode: 'build' }, 'x/shown': { ...mine, workMode: 'watch' }, 'x/all': {} } } }));
+  fakeHost(home, hostAnswer, {});
+  const checks = (JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('doctor', '--json').stdout).checks as { id: string; status: string; text: string }[]).filter((c) => c.id.startsWith('shared-work'));
+  assert.deepEqual(checks.map((c) => [c.id, c.status, /cedarloom config set (.*)$/.exec(c.text)?.[1]]), [
+    ['shared-work:o/*', 'advice', 'watch.owners.o.whoseWork mine-and-shared'],
+    ['shared-work:x/a', 'advice', 'watch.repos.x/a.whoseWork mine-and-shared'],
+  ]);
+});
+
 test('cli: doctor names the gate settings that change no ticket, as no flow with a review runs for their risk class in any config it reads', () => {
-  const gates = { low: { recheck: 'always' }, high: { fixRounds: 3 } };
-  const rule = [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }];
+  const gates = { fixRounds: 3, criticalFixRounds: 3 };
+  const rule = [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }];
   const line = (user: object, files: Record<string, object> = {}) => {
     const { home, cli } = setup(JSON.stringify(user));
     fakeHost(home, (_capability, operation, repo, _args, data) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: [data[repo] ? JSON.stringify(data[repo]) : null] } : operation === 'alerts' ? [] : undefined), files);
     const found = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'gates');
     return found && [found.status, /change no ticket: (.*?)\. Choose/.exec(found.text)?.[1]];
   };
-  assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
-  assert.deepEqual(line({ flow: { gates, select: rule } }), ['warn', 'flow.gates.low.recheck']);
+  assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.fixRounds, flow.gates.criticalFixRounds']);
+  assert.deepEqual(line({ flow: { gates: { ...gates, spec: 'low' }, select: rule } }), ['warn', 'flow.gates.criticalFixRounds']);
   assert.equal(line({ flow: { gates, default: 'builtin/implement-review' } }), undefined);
   // A rule comes before the default flow its triggers take over, not before a flow set on a trigger.
   const plain = [{ when: { risk: ['low', 'medium', 'high', 'critical'] }, template: 'builtin/implement' }];
-  assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
+  assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.fixRounds, flow.gates.criticalFixRounds']);
   assert.equal(line({ flow: { gates, select: plain, triggers: { implement: { flow: 'builtin/implement-review' } } } }), undefined);
   // An owner's section is one, however its repositories write the owner.
-  assert.equal(line({ watch: { repos: { 'Acme/a': {}, 'acme/b': {} } }, owners: { acme: { flow: { gates: { high: { fixRounds: 3 } } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
+  assert.equal(line({ watch: { repos: { 'Acme/a': {}, 'acme/b': {} } }, owners: { acme: { flow: { gates: { fixRounds: 3 } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
   // A repository's own rule uses the user config's gates, and its own gates count there alone.
   const watch = { repos: { 'o/a': {}, 'o/b': {} } };
-  assert.deepEqual(line({ watch, flow: { gates }, repos: { 'o/b': { flow: { gates: { critical: { fixRounds: 4 } } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { medium: { spec: true } } } } }),
-    ['warn', 'flow.gates.low.recheck, flow.gates.medium.spec (cedarloom.json of o/b), flow.gates.critical.fixRounds (repos.o/b)']);
+  assert.deepEqual(line({ watch, flow: { gates }, repos: { 'o/b': { flow: { gates: { criticalFixRounds: 4 } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { spec: 'medium' } } } }),
+    ['warn', 'flow.gates.criticalFixRounds, flow.gates.spec (cedarloom.json of o/b), flow.gates.criticalFixRounds (repos.o/b)']);
 });

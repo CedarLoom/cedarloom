@@ -106,14 +106,14 @@ test('bench isolation: a run sees no forge token and no gh entry of the user con
   const { repo, suite, lines } = machine('pass,pass');
   const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
   for (const name of ['gh', 'git', 'cedarloom']) mkdirSync(join(config, name));
-  const user = join(config, 'cedarloom', 'cedarloom.json'), yours = '{"flow":{"gates":{"high":{"fixRounds":3}}}}';
+  const user = join(config, 'cedarloom', 'cedarloom.json'), yours = '{"flow":{"gates":{"fixRounds":3}}}';
   writeFileSync(user, yours);
   const seen = join(mkdtempSync(join(tmpdir(), 'bench-seen-')), 'seen.json'), tries: { folders: string[]; user: object }[] = [];
   const set = { XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(config, 'data'), XDG_CACHE_HOME: join(config, 'cache'), CEDARLOOM_STATE_DIR: join(process.env['XDG_STATE_HOME']!, 'cedarloom'), FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret', GITEA_TOKEN: 'secret' };
   const before = Object.fromEntries(Object.keys(set).map((v) => [v, process.env[v]]));
   Object.assign(process.env, set);
   try {
-    for (const configuration of [CLAUDE, { ...CLAUDE, settings: { flow: { gates: { high: { fixRounds: 1 } } } } }]) {
+    for (const configuration of [CLAUDE, { ...CLAUDE, settings: { flow: { gates: { fixRounds: 1 } } } }]) {
       await runSuite({ ...suite, configurations: [configuration] }, { repo, k: 1, log: () => {} });
       const { folders, user: own, ...rest } = JSON.parse(readFileSync(seen, 'utf8'));
       assert.deepEqual(rest, { forge: [], memory: [], git: '/dev/null', stateDir: false, config: ['cedarloom', 'git'] });
@@ -126,8 +126,8 @@ test('bench isolation: a run sees no forge token and no gh entry of the user con
   const all = tries.flatMap((t) => t.folders);
   assert.deepEqual([all.length, new Set(all).size, all.filter((f) => f.startsWith(config) || f === process.env['XDG_STATE_HOME'])], [8, 8, []]);
   // The settings reach the try's own user config and its line, never the user's file.
-  assert.deepEqual(tries.map((t) => t.user), [{ flow: { gates: { high: { fixRounds: 3 } } } }, { flow: { gates: { high: { fixRounds: 1 } } } }]);
-  assert.deepEqual(lines().map((l) => l.settings), [{}, { 'flow.gates.high.fixRounds': 1 }]);
+  assert.deepEqual(tries.map((t) => t.user), [{ flow: { gates: { fixRounds: 3 } } }, { flow: { gates: { fixRounds: 1 } } }]);
+  assert.deepEqual(lines().map((l) => l.settings), [{}, { 'flow.gates.fixRounds': 1 }]);
   assert.equal(readFileSync(user, 'utf8'), yours);
 });
 
@@ -145,7 +145,7 @@ test('bench stop: the running bench run ends and keeps its finished tries', asyn
   const { repo, suite, lines } = machine('pass,cap');
   const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
   mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
+  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ schemaVersion: 1, name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core'], k: 2 } }));
   const env = { ...process.env, XDG_CONFIG_HOME: config };
   const stop = (...args: string[]) => spawnSync(process.execPath, [BENCH, 'stop', ...args], { cwd: repo, env, encoding: 'utf8' });
@@ -312,13 +312,13 @@ test('bench flow: a run takes a flow that changes the code, the user\'s own too,
 
 test('bench settings: a configuration sets any setting of the user config but the refused ones, checked as the config is', () => {
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
-  const read = (settings: unknown, more: object = {}) => suiteOf({ name: 'core', configurations: [{ ...CLAUDE, settings, ...more }], tasks }, 'suite.json').configurations[0]!;
-  const settings = { flow: { gates: { high: { fixRounds: 1 } } }, rules: { extra: '/rules.md' } };
-  assert.equal(labelOf(read(settings, { tokenCap: 500 })), 'claude/opus/high/full+cap:500+{flow.gates.high.fixRounds=1,rules.extra="/rules.md"}');
+  const read = (settings: unknown, more: object = {}) => suiteOf({ schemaVersion: 1, name: 'core', configurations: [{ ...CLAUDE, settings, ...more }], tasks }, 'suite.json').configurations[0]!;
+  const settings = { flow: { gates: { fixRounds: 1 } }, rules: { extra: '/rules.md' } };
+  assert.equal(labelOf(read(settings, { tokenCap: 500 })), 'claude/opus/high/full+cap:500+{flow.gates.fixRounds=1,rules.extra="/rules.md"}');
   // The settings go over the user config's, an object field by field.
-  const user = { flow: { gates: { high: { fixRounds: 3 }, critical: { fixRounds: 3 } } } };
-  assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { high: { fixRounds: 1 }, critical: { fixRounds: 3 } } }, rules: { extra: '/rules.md' } });
-  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['autonomy', { autonomy: { actions: { merge: 'notify' } } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
+  const user = { flow: { gates: { fixRounds: 3, criticalFixRounds: 3 } } };
+  assert.deepEqual(harness(read(settings), user, [], '').user, { flow: { gates: { fixRounds: 1, criticalFixRounds: 3 } }, rules: { extra: '/rules.md' } });
+  for (const [path, refused] of [['features.guard', { features: { guard: false } }], ['sandbox', { sandbox: 'none' }], ['workerPermissionMode', { workerPermissionMode: 'bypassPermissions' }], ['watch', { watch: {} }], ['autonomy', { autonomy: { actions: { merge: { upTo: 'critical' } } } }], ['repos', { repos: {} }], ['maxWorkers', { maxWorkers: 2 }]] as const) {
     assert.throws(() => read(refused), new RegExp(`settings: ${path}: a bench takes it from your config alone`));
   }
   assert.throws(() => read({ models: { '// why': 'x' } }), /comments/);
@@ -327,7 +327,7 @@ test('bench settings: a configuration sets any setting of the user config but th
   assert.throws(() => read({ models: { review: 'frontier' } }, { review: { agent: 'claude', model: 'sonnet', effort: 'medium' } }), /models\.review is what review names/);
   // --set goes over a configuration's own settings, and configurations apart in their settings alone stay two.
   const suite: Suite = { name: 's', configurations: [CLAUDE, read(settings)], tasks: [], tokenCap: 1000 };
-  assert.deepEqual(withPicks(suite, { set: ['flow.gates.high.fixRounds=2'], review: 'claude:sonnet:medium' }, {}).configurations.map(labelOf), ['claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2}', 'claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.high.fixRounds=2,rules.extra="/rules.md"}']);
+  assert.deepEqual(withPicks(suite, { set: ['flow.gates.fixRounds=2'], review: 'claude:sonnet:medium' }, {}).configurations.map(labelOf), ['claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.fixRounds=2}', 'claude/opus/high/full+review:claude/sonnet/medium+{flow.gates.fixRounds=2,rules.extra="/rules.md"}']);
   assert.throws(() => withPicks(suite, { set: ['features.guard=false'] }, {}), /features\.guard: a bench takes it/);
   assert.throws(() => withPicks(suite, { set: ['flow.gates'] }, {}), /--set takes <key>=<JSON>/);
 });

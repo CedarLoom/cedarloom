@@ -50,3 +50,17 @@ test('cli: ready queues an open issue of an outside tracker, whose ready label t
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'queue.json'), 'utf8')), ['ACME-5']);
   assert.deepEqual(writes(), []);
 });
+
+test('cli: ready labels an issue the watcher will not take by whoseWork, and warns that it does not', () => {
+  // #5 is assigned to nobody, #16 to kim, #15 to kim and the login.
+  for (const [whoseWork, left] of [['all', []], ['mine', [5, 16]], ['mine-and-shared', [16]]] as const) {
+    const { cli, writes } = filing({ entry: { whoseWork } });
+    const warned = [5, 16, 15].filter((n) => {
+      const out = cli('ready', `acme/site#${n}`, '--json');
+      assert.equal(out.status, 0, out.stderr);
+      return /your watcher does not take it/.test(out.stderr);
+    });
+    assert.deepEqual(warned, left, whoseWork);
+    assert.deepEqual(writes().map(([, args]) => (args as unknown[])[1]), [5, 16, 15]);
+  }
+});

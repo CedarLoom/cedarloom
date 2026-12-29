@@ -10,29 +10,33 @@ import { FoldSection } from './fold-section.tsx';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
 import {
+  BELOW_KEY,
   type Cells,
-  cellsFrom,
+  cellsFor,
   cellsOf,
-  cellsOfRounds,
   cellWrites,
   type From,
-  STARTS,
   type Gate,
-  gateOf,
+  gateKey,
   heldOf,
   type Idle,
   idleOf,
+  isRounds,
   looserCells,
   ownCells,
   type ReviewStep,
   roundsOf,
   type Start,
+  startKey,
   startOf,
+  STARTS,
+  stepOf,
   stepPath,
   valuesWith,
 } from './review-cells.ts';
 import { aboutStep, fromStops, stepKey, stepName, valueOfStep } from './review-text.ts';
 import { inOrder } from './setting-change.tsx';
+import { JumpContext } from './setting-jump.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { OriginText } from './setting-origin.tsx';
@@ -58,7 +62,7 @@ interface StepsProps {
   /** The key the address names, whose row comes into view. */
   current?: string | undefined;
   /** The risks whose tickets can run a flow with a review, and the one from which on the second agent is set to review. */
-  reviewed: readonly string[];
+  reviewed: readonly ChoiceRisk[];
   from: ChoiceRisk | null;
 }
 
@@ -66,7 +70,7 @@ const keyOf = ({ path }: Gate): string => path.join('.');
 const isOfStep =
   (step: ReviewStep) =>
   (gate: Gate): boolean =>
-    gateOf(keyOf(gate))?.step === step;
+    stepOf(keyOf(gate)) === step;
 
 // The words of a change of a step.
 const wordsOf =
@@ -76,7 +80,7 @@ const wordsOf =
       said: isAsked ? 'asked' : 'saved',
       undo: String(undo),
       name: stepName(step),
-      value: valueOfStep(step, valuesWith(gates, cellsOf(value)), floor),
+      value: valueOfStep(step, valuesWith(gates, cellsOf(step, value)), floor),
     });
 
 // The gates of a step as one setting that is asked about, whose value is what the place holds of them.
@@ -89,24 +93,17 @@ const useStepChange = (
     path: stepPath(step),
     scope: place.scope,
     node: {},
-    value: heldOf(ownCells(gates)),
+    value: heldOf(step, ownCells(gates)),
     hidden: false,
     effects: gates[0]?.field?.effects ?? [],
     resolved: undefined,
   };
   return useAskedChange(client, field, {
     clone: place.clone,
-    rate: (from, to) => looserCells(gates, cellsOf(from), cellsOf(to)),
-    heldIn: (values) =>
-      heldOf(
-        Object.fromEntries(
-          gates.flatMap(({ risk, path }) => {
-            const held = valueAt(values[place.scope], path);
-            return held === undefined ? [] : [[risk, held]];
-          }),
-        ),
-      ),
-    write: (over, value) => inOrder(cellWrites(gates, cellsOf(over), cellsOf(value)), place.save),
+    rate: (from, to) => looserCells(gates, cellsOf(step, from), cellsOf(step, to)),
+    // By its cells, so a comment beside them is no change.
+    heldIn: (values) => heldOf(step, cellsOf(step, valueAt(values[place.scope], stepPath(step)))),
+    write: (over, value) => inOrder(cellWrites(gates, cellsOf(step, over), cellsOf(step, value)), place.save),
   });
 };
 
@@ -129,22 +126,22 @@ const refusedIn = (gates: readonly Gate[], cells: Cells): string | null =>
 
 // Starts the change to `cells`, or takes the question back where the control already shows them.
 const pickOf =
-  ({ change }: Pick<ControlProps, 'change'>) =>
+  ({ step, change }: Pick<ControlProps, 'step' | 'change'>) =>
   (isShown: boolean, cells: Cells): void => {
-    if (!isShown) change.start(heldOf(cells) ?? null, true);
+    if (!isShown) change.start(heldOf(step, cells) ?? null, true);
     else if (change.asked !== null) change.cancel();
   };
 
-// The number of fix rounds, one for all the risks of the row.
-const Rounds = ({ id, gates, change, values, asked }: ControlProps): ReactNode => {
+// The number of fix rounds.
+const Rounds = ({ id, step, gates, change, values, asked }: ControlProps): ReactNode => {
   const { minimum = 0, maximum = 5 } = gates[0]?.field?.node ?? {};
-  const now = roundsOf(values);
+  const now = roundsOf(step, values);
   const stops = Array.from({ length: maximum - minimum + 1 }, (_, at): Stop => {
     const rounds = minimum + at;
     return {
       value: String(rounds),
       label: String(rounds),
-      refused: rounds === now ? null : refusedIn(gates, cellsOfRounds(gates, rounds)),
+      refused: rounds === now ? null : refusedIn(gates, cellsFor(gates, { [step]: rounds })),
     };
   });
   return (
@@ -153,10 +150,10 @@ const Rounds = ({ id, gates, change, values, asked }: ControlProps): ReactNode =
         headedBy={namedBy(id)}
         describedBy={`${id}-about`}
         stops={stops}
-        value={now === null ? null : String(now)}
-        asked={asked === null ? null : String(roundsOf(asked))}
+        value={String(now)}
+        asked={asked === null ? null : String(roundsOf(step, asked))}
         disabled={change.saving.sending || gates.some(({ field }) => field === null)}
-        pick={(value) => pickOf({ change })(value === String(now), cellsOfRounds(gates, Number(value)))}
+        pick={(value) => pickOf({ step, change })(value === String(now), cellsFor(gates, { [step]: Number(value) }))}
       />
     </div>
   );
@@ -171,33 +168,30 @@ const Below = ({
   gates,
   floor = 'low',
   change,
-}: Pick<ControlProps, 'id' | 'gates' | 'floor' | 'change'> & { start: Start }): ReactNode => (
+  values,
+}: Pick<ControlProps, 'id' | 'gates' | 'floor' | 'change' | 'values'> & { start: Start }): ReactNode => (
   <NativeSelect
     size="xs"
     mt="xs"
     label={text('ui.settings.steps.others')}
     aria-describedby={`${id}-title`}
     value={below}
-    disabled={from === null || from === floor || change.saving.sending}
+    disabled={from === floor || change.saving.sending}
     data={BELOW.map((value) => ({ value, label: text('ui.settings.steps.below', { below: value }) }))}
     onChange={(event) => {
       // Not every browser focuses a control that is clicked, and the focus comes back to where the question began.
       event.currentTarget.focus();
       const picked = BELOW.find((one) => one === event.currentTarget.value);
-      if (picked !== undefined && from !== null)
-        pickOf({ change })(picked === below, cellsFrom('recheck', gates, { from, below: picked }));
+      if (picked !== undefined)
+        pickOf({ step: 'recheck', change })(picked === below, cellsFor(gates, { ...values, [BELOW_KEY]: picked }));
     }}
   />
 );
 
 // The risk a step starts from, and for the check after fixes when the others are checked.
-const Starts = ({
-  step,
-  ...props
-}: ControlProps & { step: Exclude<ReviewStep, 'fixRounds' | 'criticalFixRounds'> }): ReactNode => {
-  const { id, gates, floor, change, values, asked } = props;
-  const start = startOf(values, floor);
-  const cellsAt = (from: From): Cells => cellsFrom(step, gates, { ...start, from });
+const Starts = ({ id, step, gates, floor, change, values, asked }: ControlProps): ReactNode => {
+  const start = startOf(step, values, floor);
+  const cellsAt = (from: From): Cells => cellsFor(gates, { ...values, [startKey(step)]: from });
   const refused = (from: From): string | null => {
     if (from === start.from) return null;
     // The line above the control says this one.
@@ -211,24 +205,20 @@ const Starts = ({
         describedBy={`${id}-about`}
         stops={fromStops(refused)}
         value={start.from}
-        asked={asked === null ? null : startOf(asked, floor).from}
+        asked={asked === null ? null : startOf(step, asked, floor).from}
         disabled={change.saving.sending || gates.some(({ field }) => field === null)}
         pick={(value) => {
           const from = STARTS.find((one) => one === value);
-          if (from !== undefined) pickOf({ change })(from === start.from, cellsAt(from));
+          if (from !== undefined) pickOf({ step, change })(from === start.from, cellsAt(from));
         }}
       />
-      {step === 'recheck' && <Below id={id} start={start} gates={gates} floor={floor} change={change} />}
+      {step === 'recheck' && <Below {...{ id, start, gates, floor, change, values }} />}
     </>
   );
 };
 
-const Control = ({ step, ...props }: ControlProps): ReactNode =>
-  step === 'fixRounds' || step === 'criticalFixRounds' ? (
-    <Rounds step={step} {...props} />
-  ) : (
-    <Starts step={step} {...props} />
-  );
+const Control = (props: ControlProps): ReactNode =>
+  isRounds(props.step) ? <Rounds {...props} /> : <Starts {...props} />;
 
 // What the step does, and that it changes no ticket now, whose room is kept.
 const About = ({
@@ -243,7 +233,7 @@ const About = ({
   elsewhere: SettingScope | null;
 }): ReactNode => (
   <>
-    <SteadyLine id={`${id}-about`} {...aboutStep(step, values, startOf(values, floor))} />
+    <SteadyLine id={`${id}-about`} {...aboutStep(step, startOf(step, values, floor).from)} />
     <strong>
       <SteadyLine
         shown={idle === null ? '' : text('ui.settings.steps.idle', { why: idle })}
@@ -265,7 +255,7 @@ const State = ({
   const origins = new Set(gates.map(({ origin }) => origin));
   const [origin = 'default'] = origins;
   const shared = origins.size > 1 ? 'inherited' : origin;
-  const inForce = valueOfStep(step, Object.fromEntries(gates.map((gate) => [gate.risk, gate.inForce])), floor);
+  const inForce = valueOfStep(step, Object.fromEntries(gates.map((gate) => [gate.key, gate.inForce])), floor);
   const isOther = own.length > 0 && inForce !== valueOfStep(step, valuesWith(gates, ownCells(gates)), floor);
   const [first = '', ...others] = gates.map(keyOf);
   return (
@@ -294,23 +284,24 @@ const StepQuestion = ({
   <AskedChangeQuestion {...asked} values={<AskedValues from={from} to={[to]} />} staysOut />
 );
 
-interface LineProps extends Pick<StepsProps, 'client' | 'place' | 'gates' | 'current'> {
+interface LineProps extends Pick<StepsProps, 'client' | 'place' | 'gates'> {
+  isCurrent: boolean;
   step: ReviewStep;
   floor: ChoiceRisk | undefined;
   idle: Idle;
 }
 
-const StepLine = ({ step, floor, idle, ...props }: LineProps): ReactNode => {
-  const { place, gates, current } = props;
+const StepLine = ({ step, floor, idle, isCurrent, ...props }: LineProps): ReactNode => {
+  const { place, gates } = props;
   const id = useId();
   const change = useStepChange(props, step, gates);
   const words = wordsOf(step, gates, floor);
-  const values = valuesWith(gates, cellsOf(change.value));
-  const asked = change.asked === null ? null : valuesWith(gates, cellsOf(change.asked.value));
+  const values = valuesWith(gates, cellsOf(step, change.value));
+  const asked = change.asked === null ? null : valuesWith(gates, cellsOf(step, change.asked.value));
   const nameOf = (cells: Cells): string => valueOfStep(step, cells, floor);
   const key = stepKey(step);
   return (
-    <SettingLine label={key} current={gates.some((gate) => keyOf(gate) === current)}>
+    <SettingLine label={key} current={isCurrent}>
       <SettingParts
         name={<SettingName id={id} title={stepName(step)} settingKey={key} />}
         about={
@@ -343,18 +334,18 @@ const StepLine = ({ step, floor, idle, ...props }: LineProps): ReactNode => {
   );
 };
 
-// The rows of `steps` that have a gate to show.
-const Lines = ({
+/** The rows of `steps` that have a gate to show. */
+export const StepLines = ({
   steps,
   gates,
   shown,
   reviewed,
   from,
+  current,
   ...props
 }: StepsProps & { steps: readonly ReviewStep[] }): ReactNode => {
-  const byGate = gates
-    .filter((gate) => isOfStep('review')(gate) && reviewed.includes(gate.risk) && Number(gate.inForce) > 0)
-    .map(({ risk }) => risk);
+  const gateAt = STARTS.findIndex((one) => one === gates.find(isOfStep('review'))?.inForce);
+  const byGate = reviewed.filter((risk) => STARTS.indexOf(risk) >= gateAt);
   // From which risk up a second agent does review: as it is set to, where the gate does not skip it.
   const floor = byGate.find((risk) => from === null || STARTS.indexOf(risk) >= STARTS.indexOf(from));
   const own = steps
@@ -363,15 +354,21 @@ const Lines = ({
   return (
     own.length > 0 && (
       <SettingLines>
-        {own.map((one) => (
-          <StepLine
-            key={one.step}
-            {...props}
-            {...one}
-            floor={one.step === 'securityReview' || one.step === 'recheck' ? floor : undefined}
-            idle={idleOf(one.step, one.gates, { byFlow: reviewed, byGate })}
-          />
-        ))}
+        {own.map((one) => {
+          const isCurrent = one.gates.some((gate) => keyOf(gate) === current);
+          return (
+            // The row of a step comes into view for each of its settings.
+            <JumpContext key={one.step} value={isCurrent ? stepKey(one.step) : undefined}>
+              <StepLine
+                {...props}
+                {...one}
+                isCurrent={isCurrent}
+                floor={one.step === 'securityReview' || one.step === 'recheck' ? floor : undefined}
+                idle={idleOf(one.step, { byFlow: reviewed, byGate })}
+              />
+            </JumpContext>
+          );
+        })}
       </SettingLines>
     )
   );
@@ -380,7 +377,7 @@ const Lines = ({
 const isShown = ({ gates, shown }: Pick<StepsProps, 'gates' | 'shown'>, isRare: boolean): boolean =>
   gates.some((gate) => shown.has(keyOf(gate)) && isOfStep('review')(gate) === isRare);
 
-/** The steps around a review, one row each over the gates of all risks; while no ticket is reviewed they say so, and `set` holds what changes that. */
+/** The steps around a review, one row each; while no ticket is reviewed they say so, and `set` holds what changes that. */
 export const ReviewSteps = ({ set, ...props }: StepsProps & { set: ReactNode }): ReactNode => {
   const isIdle = props.reviewed.length === 0;
   const lines = ['true', 'false'].map((idle) => text('ui.settings.steps.head', { idle }));
@@ -396,35 +393,29 @@ export const ReviewSteps = ({ set, ...props }: StepsProps & { set: ReactNode }):
           </Text>
           {set}
         </div>
-        <Lines {...props} steps={['spec', 'securityReview', 'recheck', 'fixRounds', 'criticalFixRounds']} />
+        <StepLines {...props} steps={['spec', 'securityReview', 'recheck', 'fixRounds', 'criticalFixRounds']} />
       </section>
     )
   );
 };
 
-/** The gate `review` alone and the `rules` that pick flows, folded away, as the slider of the second agent is the one to use. */
-export const RareSteps = ({
-  forceOpen,
-  startOpen = false,
-  rules = false,
-  ...props
-}: StepsProps & { forceOpen: boolean; startOpen?: boolean; rules?: ReactNode }): ReactNode => {
+/** The gate `review` alone, folded away, as the slider of the second agent is the one to use. */
+export const RareSteps = ({ forceOpen, ...props }: StepsProps & { forceOpen: boolean }): ReactNode => {
   const id = useId();
   return (
-    (isShown(props, true) || Boolean(rules)) && (
+    isShown(props, true) && (
       <FoldSection
         id={id}
         title={
           <Title order={3} size="h5" id={id}>
-            {text('ui.settings.steps.rare')}
+            {text('ui.settings.rare')}
           </Title>
         }
         note=""
-        startOpen={startOpen || gateOf(props.current ?? '')?.step === 'review'}
+        startOpen={false}
         forceOpen={forceOpen}
       >
-        <Lines {...props} steps={['review']} />
-        {rules}
+        <StepLines {...props} steps={['review']} />
       </FoldSection>
     )
   );
@@ -433,10 +424,9 @@ export const RareSteps = ({
 /** The gates of the user config, whose `fields` they are. */
 export const userGates = (fields: readonly SettingField[]): Gate[] =>
   fields.flatMap((field) => {
-    const risk = gateOf(field.path.join('.'))?.risk;
-    if (risk === undefined) return [];
+    const id = field.path.join('.');
+    if (stepOf(id) === null) return [];
     const inherited = field.node.default ?? null;
-    return [
-      { risk, field, path: field.path, inherited, inForce: field.value ?? inherited, origin: 'default' as const },
-    ];
+    const inForce = field.value ?? inherited;
+    return [{ key: gateKey(id), field, path: field.path, inherited, inForce, origin: 'default' as const }];
   });

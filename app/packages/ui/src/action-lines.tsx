@@ -1,16 +1,15 @@
 import './autonomy.css';
 import {
   ACTION_GROUPS,
+  type ActionAnswer,
   type ActionRow,
   type ActionTable,
+  answerUpTo,
+  isOver,
   type JsonValue,
-  reachOf,
-  stopsOf,
-  tellingOf,
+  type Reach,
   withAnswer,
-  withoutCells,
-  withReach,
-  withTelling,
+  withoutOwnAnswer,
 } from '@cedarloom/core';
 import { Button, Stack, Switch, Text } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
@@ -23,10 +22,15 @@ import { OriginText } from './setting-origin.tsx';
 import { type Stop, StopButtons, StopSlider } from './stop-slider.tsx';
 
 type Action = ActionRow['action'];
-type Answer = ActionRow['cells'][number]['answer'];
+type Answer = ActionRow['answer'];
 
 const ANSWERS: readonly Answer[] = ['ask', 'notify', 'allow'];
-const TELLING = ['all', 'some', 'none'] as const;
+
+// Whether an action answers up to a risk, so it has a slider, and not always at the same one.
+const isSlid = ({ risks }: ActionRow): boolean => risks.length > 1;
+const stopsOf = ({ risks }: ActionRow): Reach[] => ['none', ...risks];
+const reachOf = ({ upTo }: ActionRow): Reach => upTo ?? 'none';
+const tells = ({ answer }: ActionRow): boolean => answer !== 'allow';
 
 // The things of a list of an action, each by its fields.
 const listed = (list: readonly Record<string, string>[]): string =>
@@ -48,25 +52,24 @@ const scopeText = ({ scope: { allow, block } }: ActionRow): string => {
   });
 };
 
-const reachText = (action: Action, reach: string, tells: (typeof TELLING)[number]): string =>
-  text('ui.autonomy.reach.about', { reach, tells, stops: stopsOf(action).length < 5 ? 'few' : 'all' });
+const reachText = (row: ActionRow, reach: Reach, isTold: boolean): string =>
+  text('ui.autonomy.reach.about', {
+    reach,
+    tells: String(isTold),
+    stops: row.risks.includes('low') ? 'all' : 'few',
+  });
 
-const answerText = (answer: Answer, risk: string): string =>
-  text('ui.autonomy.answer.about', { answer, risk: text('ui.agents.risk', { risk }) });
-
-// The answer of an action read at one risk.
-const answerOf = ({ cells: [cell] }: ActionRow): Answer => cell?.answer ?? 'ask';
+const answerText = (answer: Answer, { risks: [risk] }: ActionRow): string =>
+  text('ui.autonomy.answer.about', { answer, risk: text('ui.agents.risk', { risk: risk ?? '' }) });
 
 // What a row does as it is, and every text a pick could show there.
-const saysOf = (row: ActionRow): { shown: string; all: string[] } => {
-  const { action, readAt } = row;
-  if (readAt !== null)
-    return { shown: answerText(answerOf(row), readAt), all: ANSWERS.map((answer) => answerText(answer, readAt)) };
-  return {
-    shown: reachText(action, reachOf(row), tellingOf(row)),
-    all: stopsOf(action).flatMap((reach) => TELLING.map((tells) => reachText(action, reach, tells))),
-  };
-};
+const saysOf = (row: ActionRow): { shown: string; all: string[] } =>
+  isSlid(row)
+    ? {
+        shown: reachText(row, reachOf(row), tells(row)),
+        all: stopsOf(row).flatMap((reach) => [true, false].map((isTold) => reachText(row, reach, isTold))),
+      }
+    : { shown: answerText(row.answer, row), all: ANSWERS.map((answer) => answerText(answer, row)) };
 
 /** A line that keeps the room of the longest of the texts it may show. */
 export const SteadyLine = ({ id, shown, all }: { id?: string; shown: string; all: readonly string[] }): ReactNode => (
@@ -124,45 +127,39 @@ interface LineProps extends Omit<LinesProps, 'note' | 'notes'> {
   note: ReactNode;
 }
 
-// Why `action` cannot take what `actions` sets, null where it can.
-const refusedText = ({ refused }: ActionTable, action: Action, actions: JsonValue): string | null => {
-  const found = refused(action, actions);
-  return found && text('ui.autonomy.refused', { by: found.of === null ? 'file' : 'place', of: found.of ?? '' });
-};
+// The value of a row, as its control names it.
+const valueOf = (row: ActionRow): string => (isSlid(row) ? reachOf(row) : row.answer);
 
 // The stops of an action: up to which risk it needs no question, or its one answer.
-const stopsIn = ({ row, held, table }: Pick<LineProps, 'row' | 'held' | 'table'>) => {
-  const { action, readAt } = row;
-  const at = readAt === null ? reachOf(row) : answerOf(row);
-  const stopOf = (value: string, label: string, actions: Record<string, JsonValue>) => ({
-    actions,
-    stop: { value, label, refused: value === at ? null : refusedText(table, action, actions) } satisfies Stop,
+const stopsIn = (row: ActionRow): { answer: ActionAnswer; stop: Stop }[] => {
+  const stopOf = (value: string, label: string, answer: ActionAnswer) => ({
+    answer,
+    stop: { value, label, refused: isOver(row, answer) ? text('ui.autonomy.refused') : null },
   });
-  return readAt === null
-    ? stopsOf(action).map((reach) =>
-        stopOf(reach, text('ui.autonomy.stop', { stop: reach }), withReach(held, row, reach)),
-      )
-    : ANSWERS.map((answer) => stopOf(answer, text('ui.autonomy.answer', { answer }), withAnswer(held, action, answer)));
+  return isSlid(row)
+    ? stopsOf(row).map((reach) => stopOf(reach, text('ui.autonomy.stop', { stop: reach }), answerUpTo(row, reach)))
+    : ANSWERS.map((answer) => stopOf(answer, text('ui.autonomy.answer', { answer }), { answer, upTo: null }));
 };
-
-// The value of a row, as its control names it.
-const valueOf = (row: ActionRow): string => (row.readAt === null ? reachOf(row) : answerOf(row));
 
 // The control of an action: a slider over the risks, or its one answer.
 const Control = ({
   id,
   isAsked,
   onPick,
-  ...line
-}: Pick<LineProps, 'row' | 'held' | 'table' | 'asked' | 'disabled' | 'start' | 'cancel'> & {
+  row,
+  held,
+  asked,
+  disabled,
+  start,
+  cancel,
+}: Pick<LineProps, 'row' | 'held' | 'asked' | 'disabled' | 'start' | 'cancel'> & {
   id: string;
   isAsked: boolean;
   onPick: () => void;
 }): ReactNode => {
-  const { row, asked, disabled, start, cancel } = line;
-  const found = stopsIn(line);
+  const found = stopsIn(row);
   const next = isAsked ? asked?.rows.find(({ action }) => action === row.action) : undefined;
-  const Stops = row.readAt === null ? StopSlider : StopButtons;
+  const Stops = isSlid(row) ? StopSlider : StopButtons;
   return (
     <Stops
       headedBy={namedBy(id)}
@@ -179,7 +176,7 @@ const Control = ({
         const picked = found.find(({ stop }) => stop.value === value);
         if (picked === undefined) return;
         onPick();
-        start(picked.actions, true);
+        start(withAnswer(held, { action: row.action, ...picked.answer }), true);
       }}
     />
   );
@@ -187,16 +184,17 @@ const Control = ({
 
 // Whether the user is told of what the action does up to its risk.
 const Telling = ({ row, held, disabled, start }: Pick<LineProps, 'row' | 'held' | 'disabled' | 'start'>): ReactNode => {
-  const isNever = reachOf(row) === 'none';
+  const isNever = row.upTo === null;
+  const other = { answer: tells(row) ? 'allow' : 'notify', upTo: row.upTo } as const;
   return (
     <Switch
       label={text('ui.autonomy.tells')}
       description={text('ui.autonomy.tells.about', { reach: isNever ? 'none' : 'some' })}
-      checked={tellingOf(row) !== 'none'}
-      disabled={disabled || isNever}
+      checked={tells(row)}
+      disabled={disabled || isNever || isOver(row, other)}
       onChange={(event) => {
         event.currentTarget.focus();
-        start(withTelling(held, row, event.currentTarget.checked), true);
+        start(withAnswer(held, { action: row.action, ...other }), true);
       }}
     />
   );
@@ -236,13 +234,10 @@ const About = ({
 };
 
 // Whether the question belongs to what More opens: a list, or whether the action tells.
-const isOfMore = ({ readAt }: ActionRow, { ofList, reaches }: AskedRow): boolean =>
-  ofList || (readAt === null && !reaches);
-
-const isSet = ({ cells }: ActionRow): boolean => cells.some(({ isOwn }) => isOwn);
+const isOfMore = (row: ActionRow, { ofList, reaches }: AskedRow): boolean => ofList || (isSlid(row) && !reaches);
 
 // Whether an action has more to set: whether it tells, or its lists.
-const hasMore = (row: ActionRow, lists: RowLists): boolean => row.readAt === null || lists.has(row.action);
+const hasMore = (row: ActionRow, lists: RowLists): boolean => isSlid(row) || lists.has(row.action);
 
 // What More opens: whether the action tells, its lists, and the question about one of them.
 const More = ({
@@ -254,7 +249,7 @@ const More = ({
   question,
 }: Pick<LineProps, 'row' | 'held' | 'lists' | 'disabled' | 'start'> & { question: ReactNode }): ReactNode => (
   <Stack gap="md" className="asked-at" pt="xs">
-    {row.readAt === null && <Telling row={row} held={held} disabled={disabled} start={start} />}
+    {isSlid(row) && <Telling row={row} held={held} disabled={disabled} start={start} />}
     {lists.has(row.action) && lists.show(row)}
     {question}
   </Stack>
@@ -269,13 +264,13 @@ const wayBack = ({
   disabled,
   start,
 }: Omit<LineProps, 'atLevels' | 'note'>): Pick<Parameters<typeof SettingParts>[0], 'state' | 'back'> => ({
-  state: <OriginText from={isSet(row) ? 'here' : without} />,
-  back: isSet(row) && (
+  state: <OriginText from={row.isOwn ? 'here' : without} />,
+  back: row.isOwn && (
     <BackLink
       name={`${keyName}.${row.action}`}
       back={{ origin: without === 'default' ? 'default' : 'level', value: undefined }}
       disabled={disabled}
-      onClick={() => start(withoutCells(held, row.action))}
+      onClick={() => start(withoutOwnAnswer(held, row.action))}
     />
   ),
 });
@@ -356,7 +351,7 @@ export const ActionLines = ({ note, notes, ...rest }: LinesProps): ReactNode => 
           {lines}
         </div>
       );
-    const set = own.filter(isSet).length;
+    const set = own.filter(({ isOwn }) => isOwn).length;
     return (
       <FoldSection
         key={group}

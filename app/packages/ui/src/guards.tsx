@@ -195,7 +195,7 @@ const AddRule = ({ search }: { search: GuardsSearch }): ReactNode => (
     renderRoot={(props) => (
       <Link
         to="."
-        search={{ ...search, tab: 'guards', rule: OWN_PREFIX, layer: undefined }}
+        search={(previous) => ({ ...search, tab: previous.tab, rule: OWN_PREFIX, layer: undefined })}
         resetScroll={false}
         {...props}
       />
@@ -216,7 +216,7 @@ const RuleList = ({ client, search, place, guard, asked }: RuleListProps): React
   const show = (change: GuardsSearch): void =>
     void navigate({
       to: '.',
-      search: { ...search, ...change, tab: 'guards' },
+      search: (previous) => ({ ...search, ...change, tab: previous.tab }),
       replace: true,
       resetScroll: false,
     });
@@ -291,7 +291,7 @@ const PartSwitch = ({ part }: { part: (typeof PARTS)[number] }): ReactNode => {
       onChange={(one) =>
         void navigate({
           to: '.',
-          search: { tab: 'guards', part: one === 'rules' ? undefined : one },
+          search: (previous) => ({ tab: previous.tab, part: one === 'rules' ? undefined : one }),
           resetScroll: false,
         })
       }

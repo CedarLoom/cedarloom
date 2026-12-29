@@ -15,6 +15,10 @@ export type Priority = (typeof PRIORITY)[number];
 // open pull requests, its red default branch, its security alerts); everything.
 export const MODES = ['off', 'watch', 'fix', 'build'] as const;
 export type Mode = (typeof MODES)[number];
+// Whose work the watcher takes in a repository: everyone's, its own login's alone, or that and the work of nobody in particular: the
+// repository's own, as the fix of a red default branch, and the ready issues assigned to nobody.
+export const WHOSE_WORK = ['all', 'mine', 'mine-and-shared'] as const;
+export type WhoseWork = (typeof WHOSE_WORK)[number];
 // The severities of a security alert, the mildest first.
 export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
@@ -64,8 +68,8 @@ type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
 // autonomy: its level, one of AUTONOMY or of the user config's own, and rows over that level's (packages/config/src/settings-actions.mts answersOf).
 type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
-type Entry = Partial<Limits> & WeekLimit & { path?: string; workMode?: Mode; onlyMine?: boolean; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & WeekLimit & { workMode?: Mode; onlyMine?: boolean; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = Partial<Limits> & WeekLimit & { path?: string; workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & WeekLimit & { workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -86,7 +90,7 @@ export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> 
   return [owner?.autonomy?.actions, entryOf(watch, repo)?.autonomy?.actions];
 }
 // The value the watch entries set for repo at key: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
-export function entryValue<K extends 'workMode' | 'onlyMine' | 'priority' | 'session'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
+export function entryValue<K extends 'workMode' | 'whoseWork' | 'priority' | 'session'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.[key] ?? named(watch.repos, repo)?.[key] ?? owner?.[key];
 }
@@ -94,8 +98,8 @@ export function entryValue<K extends 'workMode' | 'onlyMine' | 'priority' | 'ses
 export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(named(watch.owners, repo.split('/')[0] ?? '')?.repos, repo) ?? named(watch.repos, repo);
 // repo's mode: the one its watch entries set, else fix: building is the user's choice.
 export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'fix';
-// Whether the watcher takes only the tickets assigned to its login and the pull requests of its login or its App in repo.
-export const onlyMine = (watch: Watch, repo: string): boolean => entryValue(watch, repo, 'onlyMine') ?? false;
+// Whose work the watcher takes in repo: whoseWork of its watch entries, else all.
+export const whoseWork = (watch: Watch, repo: string): WhoseWork => entryValue(watch, repo, 'whoseWork') ?? 'all';
 // repo's session provider: its own entry's, under its owner or alone, else its owner's, else fallback (the top-level session).
 export function sessionOf(watch: Watch, repo: string, fallback: string): string {
   return entryValue(watch, repo, 'session') ?? fallback;

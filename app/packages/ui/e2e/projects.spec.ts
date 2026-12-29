@@ -3,7 +3,6 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   accessibleInBoth,
-  accessibleWhole,
   type Answers,
   fitsEverywhere,
   recordedRead,
@@ -11,7 +10,7 @@ import {
   viewLink,
   viewWith,
 } from './fixtures.ts';
-import { question } from './setting-question.ts';
+import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 import {
   agentsRead,
@@ -227,6 +226,7 @@ const ENTRY = ['watch', 'owners', 'acme', 'repos', 'acme/app'];
 const site = ProjectSettings.parse(extensionFixture('project.json'));
 const projectOf = (reset: boolean) => ({
   repo: 'acme/app',
+  acts: site.acts,
   settings: {
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
@@ -290,6 +290,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await expect(main.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     'acme/app',
+    'Who acts',
     'Needs you',
     'In progress',
     'In the queue',
@@ -324,8 +325,8 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(rows.first()).toBeVisible();
   return rows.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''));
 };
-// The rows of the gates, each a step of the review over all risks.
-const STEPS = ['*.spec', '*.securityReview', '*.recheck', '*.fixRounds', 'critical.fixRounds', '*.review'].map(
+// The rows of the gates, each a step of the review.
+const STEPS = ['spec', 'securityReview', 'recheck', 'fixRounds', 'criticalFixRounds', 'review'].map(
   (gate) => `flow.gates.${gate}`,
 );
 // The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, whose

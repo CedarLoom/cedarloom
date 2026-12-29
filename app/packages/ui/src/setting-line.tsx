@@ -1,6 +1,6 @@
 import './setting-line.css';
 import { Paper, Text } from '@mantine/core';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { FrameSlots } from './frame.tsx';
 
 /** A setting's parts: `name` and `about`, what it does; `beside` that, what another place says of it; its control; and `state`, where its value comes from, beside `back`, the way back. */
@@ -46,7 +46,7 @@ export const SettingParts = ({
 
 /**
  * The row of a setting, named by `label` or the elements `headedBy`; what a change in it came to and its Undo show at its
- * end. As it becomes `current`, the one the address names, it comes into view with the focus on its heading.
+ * end. `current` marks the one the address names.
  */
 export const SettingLine = ({
   label,
@@ -59,17 +59,10 @@ export const SettingLine = ({
   current?: boolean;
   children: ReactNode;
 }): ReactNode => {
-  const line = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState<HTMLDivElement | null>(null);
   const slots = useMemo(() => ({ note: said, undo: said }), [said]);
-  useEffect(() => {
-    if (!current) return;
-    line.current?.scrollIntoView({ block: 'center' });
-    line.current?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
-  }, [current]);
   return (
     <div
-      ref={line}
       className="setting-line"
       role="group"
       aria-label={label}

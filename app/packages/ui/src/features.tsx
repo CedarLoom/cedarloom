@@ -10,7 +10,7 @@ import {
   settingFields,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Stack, Switch, Text } from '@mantine/core';
+import { Switch, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
@@ -31,7 +31,6 @@ import { Section } from './section.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { type Back, matches } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
-import { SettingSearch } from './setting-search.tsx';
 import { Effects } from './settings-form.tsx';
 import { holdsFrom, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
@@ -753,43 +752,7 @@ export const FeatureGroups = ({
 };
 
 // What the user config holds of a switch, which the page cannot tell where another config decides it.
-const heldByUser: HeldOf = ({ on, source }) => {
+export const heldByUser: HeldOf = ({ on, source }) => {
   if (source === null) return null;
   return source === 'user' ? on : undefined;
-};
-
-/**
- * The Settings Features tab: compact rows with Switch toggles and one-line descriptions grouped by area, writing changes
- * through `cedarloom config set` to the user config, after a question where a switch lets more happen or weakens a protection.
- * `field` starts the search.
- */
-export const Features = ({
-  client,
-  states,
-  read,
-  field,
-}: {
-  client: Api;
-  states: FeatureStates;
-  read: SettingsRead | null;
-  field: string | undefined;
-}): ReactNode => {
-  const [query, setQuery] = useState(field ?? '');
-  return (
-    <Stack gap="lg">
-      <Text style={{ overflowWrap: 'anywhere' }}>{text('ui.settings.intro', { file: states.user })}</Text>
-      <SettingSearch query={query} search={setQuery} />
-      <FeatureGroups
-        client={client}
-        states={states}
-        read={read}
-        scope="user"
-        backOf={({ feature, source }) =>
-          source === 'user' ? { origin: 'default', value: states.features[feature]?.default } : null
-        }
-        heldOf={heldByUser}
-        query={query}
-      />
-    </Stack>
-  );
 };

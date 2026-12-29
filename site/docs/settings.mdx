@@ -35,7 +35,7 @@ A project config with a wrong value or a key it may not hold is refused whole:
 
 `priority` may only lower the repository priority that your user config's `watch` entry gives; a higher value counts as the entry's and is not refused.
 
-`flow` may only tighten the review gates and the follow-up cap that your user and local config give: more reviews, a later `recheck`, `spec` and `securityReview` on, more critical fix rounds, fewer follow-ups. Any looser value is refused, also against a user config stricter than the defaults. The fix rounds of low, medium and high work are yours alone: a project file that sets them is refused.
+`flow` may only tighten the review gates and the follow-up cap that your user and local config give: a lower risk class that `review`, `recheck`, `spec` or `securityReview` starts from, more `criticalFixRounds`, fewer follow-ups. Any looser value is refused, also against a user config stricter than the defaults. A `securityReview` that starts below `review` over all layers is refused too, as no security review runs where no review does. `fixRounds`, for low, medium and high work, is yours alone: a project file that sets it is refused.
 
 `limits` may only lower the repository's `maxWorkers` and `maxOpenPullRequests` that your user config gives; a higher value counts as the user config's and is not refused.
 
@@ -53,7 +53,7 @@ Each model role is a grade (`frontier`, `standard` or `fast`), which runs that g
 
 Every key this page does not list goes in your user config, never in this file, and so do `rules` (your user config or its `repos` section) and `autonomy.level` `"full"` or a name of `autonomy.levels`. `cedarloom config schema --json` prints each key with the scopes that take it (`x-scopes`: `user`, `owner`, `local`, `project`).
 
-`app` holds the thresholds of the app, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes without a sign of life from the watcher after which its last poll, or the round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber; and `app.stuckMinutes` (default 30), the minutes without output from its agent after which a running task shows as stuck. Without an output time, as from a [session provider](../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown instead. Each is a whole number of 1 or more ([Watcher config](../../docs/watcher/config.md#keys)).
+`app` holds the thresholds of the app, which its Settings view edits: `app.stalePollMinutes` (default 10), the minutes without a sign of life from the watcher after which its last poll, or the round that still runs, shows red; `app.failedTaskHours` (default 24), the hours within which a task that gave up shows red; `app.usageNearPoints` (default 5), the points below its usage line within which an account shows amber; and `app.stuckMinutes` (default 30), the minutes without output from its agent after which a running task shows as stuck. Without an output time, as from a [session provider](../../docs/providers/session.md#command) that gives none or while the watcher is stopped, its last output shows as unknown instead. Each is a whole number of 1 or more, `app.failedTaskHours` at most 8760 (a year) and `app.usageNearPoints` at most 99 ([Watcher config](../../docs/watcher/config.md#keys)).
 
 In depth: [Watcher config](../../docs/watcher/config.md#keys)
 

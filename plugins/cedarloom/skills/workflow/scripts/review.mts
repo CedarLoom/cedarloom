@@ -270,14 +270,13 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   console.log(`brief: ${out}`);
 }
 
-// Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null. owed: the
+// Why gate, what flow.gates give risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null. owed: the
 // round fixed a Blocking finding or rejected a finding or review bot comment, which a recheck at blocking checks.
 function refusal(risk: Risk, gate: Gate, round: number, owed: boolean): string | null {
-  const key = `flow.gates.${risk}`;
-  if (gate.review === 0) return `a ${risk} change gets no review (${key}.review is 0)`;
-  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (${key}.fixRounds): the findings left go to the owner`;
-  if (round > 0 && gate.recheck === 'never') return `a ${risk} change gets no recheck (${key}.recheck is never)`;
-  if (round > 0 && gate.recheck === 'blocking' && !owed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding or rejected a finding (${key}.recheck is blocking); --blocking-fixed or --rejected says it did`;
+  if (gate.review === 0) return `a ${risk} change gets no review (flow.gates.review starts above it or never)`;
+  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (flow.gates.${risk === 'critical' ? 'criticalFixRounds' : 'fixRounds'}): the findings left go to the owner`;
+  if (round > 0 && gate.recheck === 'never') return `a ${risk} change gets no recheck (flow.gates.recheck.below is never)`;
+  if (round > 0 && gate.recheck === 'blocking' && !owed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding or rejected a finding (flow.gates.recheck.below is blocking); --blocking-fixed or --rejected says it did`;
   return null;
 }
 

@@ -117,8 +117,11 @@ const useDrag = (pick: (value: string) => void) => {
     preview,
     handlers: {
       onPointerDown: ({ button, isPrimary, clientX, pointerId }: PointerEvent) => {
+        // A second finger leaves the drag of the first alone.
+        if (!isPrimary) return;
+        giveUp();
         isDrag.current = false;
-        press.current = button === 0 && isPrimary ? { x: clientX, id: pointerId } : null;
+        if (button === 0) press.current = { x: clientX, id: pointerId };
       },
       onPointerMove: ({ currentTarget, clientX, pointerId, buttons }: PointerEvent) => {
         if (press.current?.id !== pointerId) return;
@@ -131,14 +134,16 @@ const useDrag = (pick: (value: string) => void) => {
         }
       },
       onPointerUp: ({ currentTarget, clientX, pointerId }: PointerEvent) => {
-        const isEnd = press.current?.id === pointerId && isDrag.current;
+        if (press.current?.id !== pointerId) return;
         giveUp();
-        const stop = isEnd ? nearest(currentTarget, clientX) : undefined;
+        const stop = isDrag.current ? nearest(currentTarget, clientX) : undefined;
         if (stop === undefined) return;
         stop.focus();
         pick(stop.value);
       },
-      onPointerCancel: giveUp,
+      onPointerCancel: ({ pointerId }: PointerEvent) => {
+        if (press.current?.id === pointerId) giveUp();
+      },
       // The click that ends a drag picks nothing; one of a key has no detail.
       onClickCapture: (event: MouseEvent) => {
         if (!isDrag.current || event.detail === 0) return;

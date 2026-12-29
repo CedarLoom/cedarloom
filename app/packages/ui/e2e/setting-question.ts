@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { fits } from './fixtures.ts';
+import { accessibleInBoth, fits } from './fixtures.ts';
 
 /** The question before a looser change of a setting, which floats at its row. */
 export const question = (page: Page): Locator =>
@@ -22,4 +22,13 @@ export const questionFits = async (page: Page, asked: Locator): Promise<void> =>
   });
   expect({ found, covers }).toEqual({ found: true, covers: false });
   await fits(page);
+};
+
+/** The whole page passes axe in both schemes: a bar that covers part of a control at a window's edge would count against its size. */
+export const accessibleWhole = async (page: Page): Promise<void> => {
+  const size = page.viewportSize();
+  if (size === null) throw new Error('the page has no viewport');
+  await page.setViewportSize({ ...size, height: await page.evaluate(() => document.body.scrollHeight) });
+  await accessibleInBoth(page);
+  await page.setViewportSize(size);
 };

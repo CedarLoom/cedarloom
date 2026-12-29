@@ -308,10 +308,6 @@ msgid "ui.usage.intro"
 msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex, Antigravity und OpenCode. Angehaltene Starts und Pannen nennen kein Projekt, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
 
 #. js-lingui-explicit-id
-msgid "ui.agents.section"
-msgstr "Modellrollen"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.scopes"
 msgstr "Konfigurationsebene für Änderungen"
 
@@ -354,10 +350,6 @@ msgstr "Agent hinzufügen"
 #. js-lingui-explicit-id
 msgid "ui.agents.reset"
 msgstr "Zurücksetzen"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.intro"
-msgstr "Welches Modell welche Arbeit macht, für jedes Projekt auf diesem Rechner. Eine Änderung fragt vorher nach. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-name"
@@ -945,7 +937,7 @@ msgstr "Keine installierte Erweiterung hat Einstellungen."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.saved"
-msgstr "{setting} gespeichert."
+msgstr "{removed, select, true {Wert von {setting} entfernt.} other {{setting} gespeichert.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"
@@ -2088,10 +2080,6 @@ msgid "ui.autonomy.level.said"
 msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Auf {level} ändern?}}} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.level.blocked"
-msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}. Ändern Sie zuerst diese Zeile oder die Antworten von {of}.} other {. Ändern Sie zuerst diese Zeile.}}"
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.yours"
 msgstr "Was immer Ihre Sache bleibt"
 
@@ -2121,15 +2109,15 @@ msgstr "{open, select, true {Weniger} other {Mehr}}{action, select, none {} othe
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.reach"
-msgstr "{reach, select, none {Nie} low {Niedriges Risiko} medium {Bis mittleres Risiko} high {Bis hohes Risiko} other {Jedes Risiko, auch kritisches}}{tells, select, none {, ohne es Ihnen zu melden} some {, einiges davon mit Meldung} other {}}"
+msgstr "{reach, select, none {Nie} low {Niedriges Risiko} medium {Bis mittleres Risiko} high {Bis hohes Risiko} other {Jedes Risiko, auch kritisches}}{tells, select, false {, ohne es Ihnen zu melden} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.reach.about"
-msgstr "{reach, select, none {Fragt Sie jedes Mal.} low {Allein bei niedrigem Risiko{tells, select, none {, nur mit Protokoll} some {, einiges davon mit Meldung} other {, mit Meldung an Sie}}. Fragt darüber.} medium {Allein bis zu mittlerem Risiko{tells, select, none {, nur mit Protokoll} some {, einiges davon mit Meldung} other {, mit Meldung an Sie}}. Fragt darüber.} high {Allein bis zu hohem Risiko{tells, select, none {, nur mit Protokoll} some {, einiges davon mit Meldung} other {, mit Meldung an Sie}}. Fragt darüber.} other {Allein bei jedem Risiko, auch kritischem{tells, select, none {, nur mit Protokoll} some {, einiges davon mit Meldung} other {, mit Meldung an Sie}}.}}{stops, select, few { Hier kommen nur mittleres und kritisches vor.} other {}}"
+msgstr "{reach, select, none {Fragt Sie jedes Mal.} low {Allein bei niedrigem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} medium {Allein bis zu mittlerem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} high {Allein bis zu hohem Risiko{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}. Fragt darüber.} other {Allein bei jedem Risiko, auch kritischem{tells, select, false {, nur mit Protokoll} other {, mit Meldung an Sie}}.}}{stops, select, few { Hier kommen nur mittleres und kritisches vor.} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.refused"
-msgstr "{by, select, file {Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter.} other {Was durchgestrichen ist, passt nicht zu den Antworten von {of}, die dann bei höherem Risiko lockerer wären. Ändern Sie zuerst diese.}}"
+msgstr "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.stop"
@@ -2149,7 +2137,7 @@ msgstr "{group, select, byRisk {Hängt vom Risiko ab} oneRisk {Zählt immer als 
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.list"
@@ -2241,11 +2229,51 @@ msgstr "Einstellungen suchen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.search-placeholder"
-msgstr "Nach Name, Schlüssel oder Beschreibung filtern"
+msgstr "Name, Schlüssel oder ein übliches Wort"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.set-only"
-msgstr "Nur in dieser Konfiguration gesetzte"
+msgid "ui.settings.topic"
+msgstr "{topic, select, auto {Was ohne Rückfrage läuft} review {Review und Mergen} models {Modelle} limits {Limits und Konten} guards {Guards} sessions {Sitzungen und Sandbox} connect {Verbindungen und Erweiterungen} improve {Kaizen, Bewertung und Bench} computer {Dieser Rechner und Browser} other {{topic}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.topics"
+msgstr "Themen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.overview"
+msgstr "Alle Themen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed"
+msgstr "Von dir geändert"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed-count"
+msgstr "{count, plural, =0 {Nichts ist gesetzt.} one {# Wert ist gesetzt.} other {# Werte sind gesetzt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.nothing-changed"
+msgstr "Hier ist nichts gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.worth"
+msgstr "Einen Blick wert"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.advice"
+msgstr "{advice, select, review {Keine Änderung wird vor ihrem Pull Request geprüft.} approvals {CedarLoom übergeht die Freigaben, die ein Host verlangt.} other {{advice}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.rare"
+msgstr "Selten gebraucht"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.accounts-link"
+msgstr "Konten und ihre Nutzung ansehen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.results"
+msgstr "{count, plural, one {# Einstellung gefunden} other {# Einstellungen gefunden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.no-matches"
@@ -2350,10 +2378,6 @@ msgstr "{part, select, none {Quelle wählen} file {Datei} command {Befehl} app {
 #. js-lingui-explicit-id
 msgid "ui.settings.close"
 msgstr "Schließen"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.intro"
-msgstr "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in {file, select, null {Ihrer Benutzerkonfiguration} other {{file}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -4704,16 +4728,12 @@ msgid "ui.runs.live-log-none"
 msgstr "Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."
 
 #. js-lingui-explicit-id
-msgid "ui.settings.models-link"
-msgstr "Modelle im Tab „Agenten“ bearbeiten"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.guard-rules"
 msgstr "{changed, plural, one {# Regel geändert} other {# Regeln geändert}}{own, plural, =0 {} one {, # eigene Regel} other {, # eigene Regeln}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.guards-link"
-msgstr "Guard-Regeln im Tab „Guards“ bearbeiten"
+msgstr "Guard-Regeln bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews"
@@ -4744,16 +4764,12 @@ msgid "ui.settings.steps.set-for-all"
 msgstr "Review für alle Projekte einstellen"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.steps.rare"
-msgstr "Selten nötig"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.steps.name"
 msgstr "{step, select, spec {Erst Spezifikation ab} securityReview {Sicherheits-Review ab} recheck {Nach Korrekturen immer erneut prüfen ab} fixRounds {Korrekturrunden nach einem Review} criticalFixRounds {Korrekturrunden für kritische Tickets} other {Review-Gate ab}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.steps.whom"
-msgstr "{from, select, low {jedes Ticket} medium {Tickets ab mittlerem Risiko} high {Tickets ab hohem Risiko} critical {kritische Tickets} never {kein Ticket} other {einzelne Risiken, von Hand gesetzt}}"
+msgstr "{from, select, low {jedes Ticket} medium {Tickets ab mittlerem Risiko} high {Tickets ab hohem Risiko} critical {kritische Tickets} other {kein Ticket}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.steps.about"
@@ -4778,10 +4794,6 @@ msgstr "{below, select, blocking {, andere nach einem blockierenden Befund} neve
 #. js-lingui-explicit-id
 msgid "ui.settings.steps.custom"
 msgstr "Von Hand gesetzt"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.steps.cell"
-msgstr "{value, select, true {an} false {aus} always {immer} blocking {nach einem blockierenden Befund} other {nie}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.steps.said"
@@ -6178,6 +6190,30 @@ msgstr "{count, plural, one {# Lauf war nicht lesbar, Ereignisse können fehlen.
 #. js-lingui-explicit-id
 msgid "ui.task.events.late"
 msgstr "{count, plural, one {# frühere Zeile anzeigen} other {# frühere Zeilen anzeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.title"
+msgstr "Wer handelt"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.hold"
+msgstr "{code, select, mode {Arbeitsmodus {value}: Ein bereites Ticket startet nicht von selbst.} off {Der Auslöser implement ist aus, daher startet ein bereites Ticket nicht von selbst.} hours {Der Auslöser implement ist außerhalb seiner aktiven Zeiten, {value}.} other {Bei der letzten Prüfung: {value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.start"
+msgstr "{auto, select, true {Von selbst} other {Sie starten es}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.merge"
+msgstr "{auto, select, true {CedarLoom} other {Sie}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.nobody"
+msgstr "Niemand"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.varies"
+msgstr "Kann je Ticket abweichen"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.origin"

@@ -28,6 +28,7 @@ import {
 } from './fixtures.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -144,9 +145,10 @@ const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Pro
           findings: [],
         },
       ],
+      'GET /api/settings': () => [200, settingsRead],
       ...over,
     },
-    '/settings?tab=display',
+    '/settings/computer',
   );
 };
 
@@ -295,7 +297,11 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await viewWith(page, { ...machine, 'GET /api/queue': () => [200, queue] }, '/settings?tab=config');
+  await viewWith(
+    page,
+    { ...machine, 'GET /api/settings': () => [200, settingsRead], 'GET /api/queue': () => [200, queue] },
+    '/settings/sessions',
+  );
   await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
@@ -324,7 +330,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
 
 test('the main content takes the focus, t switches the theme and Display keeps its choices', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await viewWith(page, dashboards, '/');
+  await viewWith(page, { ...dashboards, 'GET /api/settings': () => [200, settingsRead] }, '/');
   // A Tab pressed before the shell renders reaches nothing.
   await expect(viewLink(page, 'Board')).toBeVisible();
   await page.keyboard.press('Tab');
@@ -335,7 +341,7 @@ test('the main content takes the focus, t switches the theme and Display keeps i
   await expect(page.getByRole('main')).toBeFocused();
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.goto(new URL('/settings?tab=display', target.url).href);
+  await page.goto(new URL('/settings/computer', target.url).href);
   await page.getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
@@ -361,10 +367,7 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
     ['/cost?tab=usage', 'Metrics and usage', 'Usage report'],
     ['/cost?tab=groups', 'Metrics and usage', 'Cost by group'],
     ['/settings', 'Settings', 'All settings'],
-    ['/settings?tab=features', 'Settings', 'Features'],
-    ['/settings?tab=guards&state=off', 'Settings', 'Guards'],
     ['/accounts', 'Settings', 'Accounts'],
-    ['/plugins?tab=url', 'Settings', 'Plugins'],
   ] as const) {
     // oxlint-disable-next-line no-await-in-loop -- one page visits the addresses in turn
     await page.goto(new URL(path, target.url).href);
@@ -377,8 +380,8 @@ test('each address of a view that is a tab opens it on its page, and a pick keep
     await expect(page).toHaveTitle(`${tab === 'Metrics' || tab === 'All settings' ? view : tab} · CedarLoom`);
   }
   await shown.press('ArrowRight');
-  await expect(page).toHaveURL(new URL('/settings?tab=display', target.url).href);
-  await expect(shown).toHaveText('Display');
+  await expect(page).toHaveURL(new URL('/settings', target.url).href);
+  await expect(shown).toHaveText('All settings');
   await expect(shown).toBeFocused();
 });
 
@@ -471,7 +474,7 @@ test('without a connection every page says so in the line under the title alone,
 
 test('? lists the keys, and Settings switches the keys of one character off', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await viewWith(page, dashboards, '/settings?tab=display');
+  await viewWith(page, { ...dashboards, 'GET /api/settings': () => [200, settingsRead] }, '/settings/computer');
   const list = page.getByRole('dialog', { name: 'Keys' });
   const toggle = page.getByRole('switch', { name: 'Keys of a single character' });
   await expect(toggle).toBeChecked();
@@ -533,7 +536,7 @@ test('nothing leaves the box of the top bar, from a small phone to 768 px', asyn
   // Full autonomy shows on the bar, linking to its setting.
   await expect(
     page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^Decides on its own/ }),
-  ).toHaveAttribute('href', '/settings?key=autonomy.level');
+  ).toHaveAttribute('href', '/settings/auto?key=autonomy.level');
   await accessibleInBoth(page);
   for (const width of [320, 390, 500, 640, 768]) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
@@ -600,7 +603,7 @@ test('pages whose answers arrive late shift less than 0.02', async ({ page, brow
 });
 
 test('Escape closes "Not sent yet", opened by a click or by a key', async ({ page }) => {
-  await viewWith(page, machine, '/settings?tab=config');
+  await viewWith(page, { ...machine, 'GET /api/settings': () => [200, settingsRead] }, '/settings/sessions');
   const words = page.locator('.status-line .sent');
   const pane = page.getByRole('complementary', { name: 'Not sent yet' });
   const closes = async (): Promise<void> => {

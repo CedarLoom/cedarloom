@@ -186,11 +186,14 @@ interface Rule {
   marked?: boolean;
 }
 const always = (): boolean => true;
+// The risk a gate starts from, which every higher one has too: only without one does critical work lose it.
+const startsLater = order('low', 'medium', 'high', 'critical', 'never');
+const isNever = (after: JsonValue): boolean => after === 'never';
 
 // What is looser for each setting, by its key without the `watch` entry it may stand in. The first that fits counts.
 const RULES: readonly [RegExp, Rule][] = [
   [/^workMode$/, { why: 'work', looser: order('off', 'watch', ['fix', null], 'build'), marked: true }],
-  [/^onlyMine$/, { why: 'others', looser: order(true, [false, null]), marked: true }],
+  [/^whoseWork$/, { why: 'others', looser: order('mine', 'mine-and-shared', ['all', null]), marked: true }],
   [/^watch\.(owners|repos)$/, { why: 'watched', looser: watches }],
   [/^autonomy\.(actions|levels)$/, { why: 'answers', looser: changes, critical: always }],
   [/^trustedAuthors$/, { why: 'trusted', looser: adds }],
@@ -223,18 +226,12 @@ const RULES: readonly [RegExp, Rule][] = [
   ],
   [/^flow\.select$/, { why: 'review', looser: selects, critical: always }],
   [/^flow\.batch\.flow$/, { why: 'review', looser: batchFlow }],
-  [/^flow\.gates\.critical\.review$/, { why: 'review', looser: lower, critical: always, marked: true }],
-  [/^flow\.gates\.critical\.fixRounds$/, { why: 'fixes', looser: lower, critical: always, marked: true }],
-  [
-    /^flow\.gates\.critical\.recheck$/,
-    { why: 'recheck', looser: order('always', 'blocking', 'never'), critical: always, marked: true },
-  ],
-  [/^flow\.gates\.critical\.spec$/, { why: 'spec', looser: UNSET, critical: always, marked: true }],
-  [/^flow\.gates\.critical\.securityReview$/, { why: 'security', looser: UNSET, critical: always, marked: true }],
-  [/^flow\.gates\.\w+\.review$/, { why: 'review', looser: lower, marked: true }],
-  [/^flow\.gates\.\w+\.recheck$/, { why: 'recheck', looser: order('always', 'blocking', 'never'), marked: true }],
-  [/^flow\.gates\.\w+\.spec$/, { why: 'spec', looser: UNSET, marked: true }],
-  [/^flow\.gates\.\w+\.securityReview$/, { why: 'security', looser: UNSET, marked: true }],
+  [/^flow\.gates\.review$/, { why: 'review', looser: startsLater, critical: isNever, marked: true }],
+  [/^flow\.gates\.recheck\.from$/, { why: 'recheck', looser: startsLater, critical: isNever, marked: true }],
+  [/^flow\.gates\.recheck\.below$/, { why: 'recheck', looser: order('blocking', 'never'), marked: true }],
+  [/^flow\.gates\.spec$/, { why: 'spec', looser: startsLater, critical: isNever, marked: true }],
+  [/^flow\.gates\.securityReview$/, { why: 'security', looser: startsLater, critical: isNever, marked: true }],
+  [/^flow\.gates\.criticalFixRounds$/, { why: 'fixes', looser: lower, critical: always, marked: true }],
   [/^flow\.followUps$/, { why: 'followUps', looser: higher, marked: true }],
   [/^flow\.recheckShare$/, { why: 'recheck', looser: higher, marked: true }],
   [/^flow\.growth\.\w+$/, { why: 'growth', looser: higher, marked: true }],
@@ -290,7 +287,7 @@ const RULES: readonly [RegExp, Rule][] = [
 
 // The settings no value of which is looser than another: what they change is seen and taken back.
 const NEUTRAL =
-  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.(low|medium|high)\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
+  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
 
 // The key of a setting without the `watch` entry it stands in, as an owner or a repository may have dots in its name.
 const plainKey = (path: readonly string[]): string => {

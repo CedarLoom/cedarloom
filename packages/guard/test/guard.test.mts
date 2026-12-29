@@ -897,6 +897,30 @@ test('guard: an edit of an issue or pull request text passes and the log names t
   }
 });
 
+test('guard: an edit that takes the outside line off an issue is refused, also with removals passed or the consent label, and one that keeps it passes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-outside-')), line = '<!-- cedarloom: outside -->';
+  writeFileSync(join(dir, 'gone.md'), 'New.\n');
+  writeFileSync(join(dir, 'kept.md'), `New.\n\n${line}\n`);
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 5, approved: true, kind: 'edit', body: 'New.' }] }));
+  const issues = { 5: { body: `Old.\r\n\r\n${line}\r\n` }, 6: { labels: ['cl:removal-ok'], body: `Old.\n\n${line}` }, 7: { body: 'Old.' } };
+  for (const machine of [{}, { autonomy: { level: 'full' } }]) {
+    const guard = removalGuard(issues, machine);
+    for (const command of [
+      'gh issue edit 5 -R o/r --body "New."',
+      `gh issue edit 5 -R o/r --body "See ${line} here."`,
+      `gh issue edit 5 -R o/r --body-file ${dir}/gone.md`,
+      'gh api -X PATCH repos/o/r/issues/5 -f body=New.',
+      `curl -X PATCH -d '{"body":"New."}' https://api.github.com/repos/o/r/issues/5`,
+      `cedarloom backlog apply --plan ${dir}/plan.json --apply`,
+      // Its new text is not read, and the other issue's edit hides nothing.
+      'gh issue edit 5 -R o/r --body "$X"',
+      'gh issue edit 6 -R o/r --body "$X"',
+      'gh issue edit 7 5 -R o/r --body "New."',
+    ]) assert.match(await guard(command) ?? '', /\[outside-line\]$/, command);
+    for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/kept.md`, 'gh issue edit 5 -R o/r --title New', 'gh issue edit 7 -R o/r --body "New."']) assert.equal(await guard(command), null, command);
+  }
+});
+
 test('guard: a body edit is judged by the text it sends, and refused where the guard would read another', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-sent-'));
   const kept = done('a. Check: `true`');
@@ -1261,7 +1285,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set autonomy.level full',
     'cedarloom config set autonomy.actions.removals allow',
     `cedarloom config set ownerPaths.ciPaths.allow '[".github/workflows"]'`,
-    `cedarloom config set autonomy.levels '{"mine":{"merge":"allow"}}'`,
+    `cedarloom config set autonomy.levels '{"mine":{"merge":{"upTo":"critical"}}}'`,
     'cedarloom config set --scope local merge true',
     'cedarloom config set --scope=owner workerPermissionMode bypassPermissions',
     'cedarloom config set repos.o/r.merge true',
@@ -1270,7 +1294,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set features.guard false',
     `cedarloom config set features '{"guard":false}'`,
     'cedarloom config set watch.repos.o/r.autonomy.level high',
-    'cedarloom config set flow.gates.critical.review 0',
+    'cedarloom config set flow.gates.review never',
     `cedarloom config set trustedAuthors '["someone"]'`,
     'cedarloom config set repos.o/r "$(cat entry.json)"',
     'cedarloom config set --scope "$SCOPE" models.light standard',
@@ -1326,7 +1350,7 @@ test('guard: the ready label passes only where every layer answers other than as
   // The user config's top level counts as a layer: a repository's level alone does not pass it, as the guard cannot tell the repository.
   assert.match(await removalGuard(issues, { watch: { repos: { 'o/r': { autonomy: { level: 'high' } } } } })(add(5)) ?? '', READY);
   // Low, medium and high issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
-  const critical = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: { critical: 'ask' } } } });
+  const critical = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: { upTo: 'high' } } } });
   assert.equal(await critical(add(5)), null);
   assert.equal(await critical(add(6)), null);
   for (const command of [add(7), add(8), add(99), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.match(await critical(command) ?? '', READY, command);
@@ -1394,12 +1418,12 @@ test('guard: the ready label passes only where every layer answers other than as
   const never = removalGuard(issues, { autonomy: { level: 'full' } });
   for (const command of [add(7), add(8), 'gh issue create -R o/r -t x -l cl:ready-for-agent']) assert.equal(await never(command), null, command);
   assert.equal(never.choices().length, 3);
-  const allow = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: 'allow' } } });
+  const allow = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: { upTo: 'critical', answer: 'allow' } } } });
   assert.equal(await allow(add(7)), null);
   assert.deepEqual(allow.choices().map(({ task, row }) => ({ task, row })), [{ task: 'o/r#7', row: { action: 'ready', risk: 'critical', answer: 'allow' } }]);
   assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
   // One layer's ask refuses its class in every repository.
-  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { critical: 'ask' } } } } } } });
+  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { upTo: 'high' } } } } } } });
   assert.equal(await oneRepo(add(5)), null);
   assert.match(await oneRepo(add(7)) ?? '', READY);
   // The row's repo and label lists: a block entry, or an allow list that leaves the issue out, refuses it; block wins.
@@ -1434,7 +1458,7 @@ test('guard: the ready label passes only where every layer answers other than as
 });
 
 test('guard: without the rule on the owner\'s labels, a ready label beside labels the guard cannot read counts as critical', async () => {
-  const guard = removalGuard({ 5: { labels: ['cl:risk:low'] } }, { autonomy: { level: 'full', actions: { ready: { critical: 'ask' } } }, guard: { rules: { 'github-owner-label': { enabled: false }, 'cedarloom-owner-label': { enabled: false } } } });
+  const guard = removalGuard({ 5: { labels: ['cl:risk:low'] } }, { autonomy: { level: 'full', actions: { ready: { upTo: 'high' } } }, guard: { rules: { 'github-owner-label': { enabled: false }, 'cedarloom-owner-label': { enabled: false } } } });
   assert.equal(await guard('gh issue edit 5 -R o/r --add-label cl:ready-for-agent'), null);
   for (const command of ['gh issue edit 5 -R o/r --add-label "cl:ready-for-agent,$L"', 'gh api repos/o/r/issues/5/labels --input f', 'cedarloom issue edit o/r#5 --add-label "cl:ready-for-agent,$L"'])
     assert.match(await guard(command) ?? '', /refused an addition of the ready label/, command);

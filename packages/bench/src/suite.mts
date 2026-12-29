@@ -113,7 +113,7 @@ function settingOf(given: string): Doc {
   const at = given.indexOf('='), path = given.slice(0, at).split('.');
   let value: unknown;
   try { value = JSON.parse(given.slice(at + 1)); } catch { value = undefined; }
-  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.high.fixRounds=1, not ${escaped(given)}`);
+  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.fixRounds=1, not ${escaped(given)}`);
   return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Doc;
 }
 
@@ -251,7 +251,7 @@ export function addTask(ref: string, suite: string, scope: Scope, { dryRun, json
   const gaps = gapsOf(task, env);
   if (gaps.length) throw new Error(`${task.title} is no bench task: its prompt does not state what its reference tests check: ${gaps.map((g) => escaped(g)).join('; ')}; state each in the issue, then add it again`);
   const file = join(suiteFolder(scope, env), `${suite}.json`);
-  const doc = suiteDoc(file) ?? { name: suite, configurations: buildConfigurations(env), tasks: [] };
+  const doc = suiteDoc(file) ?? { schemaVersion: 1, name: suite, configurations: buildConfigurations(env), tasks: [] };
   const tasks = doc['tasks'] as unknown[];
   if (tasks.some((t) => sameTitle(t, task.title))) throw new Error(`${file}: ${task.title} is in the suite already`);
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
@@ -424,11 +424,12 @@ export function init(env: Env = process.env): string[] {
   const configurations = buildConfigurations(env);
   const tasks = suggest(repo, INIT_TASKS, env).map((s) => s.task);
   if (!tasks.length) throw new Error(`no merged task of ${repo} in the task log is one bench add would take: bench init writes no suite`);
-  writeSuite(file, { name: 'default', configurations, tasks }, 'user', true);
+  const doc = { schemaVersion: 1, name: 'default', configurations, tasks };
+  writeSuite(file, doc, 'user', true);
   return [
     `wrote ${file} with ${tasks.length} tasks of ${repo}; bench run runs their checks as shell commands:`,
     ...tasks.flatMap((t) => [`  ${t.title}`, ...[...t.install ?? [], ...t.successCriteria].map((c) => `    ${escaped(c)}`)]),
-    plan(suiteOf({ name: 'default', configurations, tasks }, file), bench.k, bench.maxTokens),
+    plan(suiteOf(doc, file), bench.k, bench.maxTokens),
     ...(shadowed ? [`bench run without a suite runs this repository's default suite, ${theirs}, before yours: run yours with bench run ${file}`] : []),
     ...(features.bench ? [] : [BENCH_OFF]),
   ];

@@ -1,10 +1,8 @@
 import { type AgentSetup, type ConfigScope, ModelRole, type SettingsRead } from '@cedarloom/core';
-import { Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { text } from './message.ts';
 import { RoleCard } from './role-card.tsx';
-import { Section } from './section.tsx';
 import { SettingLines } from './setting-line.tsx';
 import { matches } from './setting-rows.ts';
 
@@ -15,15 +13,19 @@ export const RoleCards = ({
   settings,
   scope,
   query = '',
+  only,
 }: {
   client: Api;
   setup: AgentSetup;
   settings: SettingsRead;
   scope: ConfigScope;
   query?: string;
+  /** The keys of the roles to show, every one without. */
+  only?: readonly string[] | undefined;
 }): ReactNode => (
   <SettingLines>
     {ModelRole.options
+      .filter((role) => only?.includes(`models.${role}`) !== false)
       .filter((role) => matches(query, `models.${role}`, text('ui.agents.role-name', { role })))
       .map((role) => (
         // Keyed by layer too, so a draft never moves to another one.
@@ -37,25 +39,4 @@ export const RoleCards = ({
         />
       ))}
   </SettingLines>
-);
-
-/**
- * The Agents tab, which edits the model roles of the user config: what each runs, and its models, grade or choice per
- * risk class, written through `cedarloom config set`.
- */
-export const Agents = ({
-  client,
-  setup,
-  settings,
-}: {
-  client: Api;
-  setup: AgentSetup;
-  settings: SettingsRead;
-}): ReactNode => (
-  <Stack gap="lg">
-    <Text>{text('ui.agents.intro')}</Text>
-    <Section title={text('ui.agents.section')}>
-      <RoleCards client={client} setup={setup} settings={settings} scope="user" />
-    </Section>
-  </Stack>
 );

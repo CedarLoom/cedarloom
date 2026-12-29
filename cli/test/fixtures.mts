@@ -142,6 +142,16 @@ export function fakeHostRules(home: string, answers: Record<string, object>) {
   for (const entry of readdirSync(join(own, 'src'))) if (entry !== 'host-rules.mts') symlinkSync(join(own, 'src', entry), join(watcher, 'src', entry));
   writeFileSync(join(watcher, 'src', 'host-rules.mts'), `const answers = ${JSON.stringify(answers)};\nfor (const repo of process.argv.slice(2)) if (answers[repo]) console.log(JSON.stringify({ repo, ...answers[repo] }));\n`);
 }
+// Has the app-check.mts of fakeHost's plugin say that the user config's GitHub App is login.
+export function fakeApp(home: string, login: string) {
+  const session = join(home, 'host', 'packages', 'providers', 'src', 'session'), own = realpathSync(session);
+  rmSync(session);
+  mkdirSync(session);
+  for (const entry of readdirSync(own)) if (entry !== 'app-check.mts') symlinkSync(join(own, entry), join(session, entry));
+  writeFileSync(join(session, 'app-check.mts'), `console.log(JSON.stringify(${JSON.stringify({ login, permissions: {}, repos: {} })}));\n`);
+}
+// A user config that watches o/r with whoseWork and names a GitHub App.
+export const teamConfig = (whoseWork: string) => JSON.stringify({ workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' } } } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r', whoseWork } } } });
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
@@ -163,6 +173,7 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'commitChecks': return open(repo).find((p) => p.headRefOid === args[1])?.checks ?? new Error('gh: not found');
     case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');
     case 'runHeadRepository': return data.heads?.[Number(args[1])] ?? new Error('gh: not found');
+    case 'issue': return at(args[1]) ?? null;
     case 'list': return data.issues?.[repo]?.[(args[1] as { label: string }).label] ?? [];
     case 'pullRequests': return data.merged?.[repo] ?? [];
     case 'closingIssues': case 'blocking': case 'comments': return at(args[1]) ?? [];
@@ -209,9 +220,9 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // number of a new issue.
 export function filing({ entry = {}, refine = true, filed = 41 }: { entry?: object; refine?: boolean; filed?: number } = {}) {
   const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
-  const issue = (labels: string[]) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
+  const issue = (labels: string[], assignees: string[] = []) => ({ assignees, state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/site#16': issue([], ['kim']), 'acme/site#15': issue([], ['kim', 'Me']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
     created: `https://github.com/acme/site/issues/${filed}`,

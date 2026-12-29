@@ -1,6 +1,7 @@
 import {
   type ActionsOf,
   type AgentSetup,
+  type ChoiceRisk,
   type ConfigScope,
   type FeatureStates,
   type JsonValue,
@@ -23,7 +24,7 @@ import type { FeatureRow } from './feature-rows.ts';
 import { FeatureGroups } from './features.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { text } from './message.ts';
-import { type Gate, gateOf } from './review-cells.ts';
+import { type Gate, gateKey, stepOf } from './review-cells.ts';
 import { type GatePlace, RareSteps, ReviewSteps } from './review-steps.tsx';
 import { stepName } from './review-text.ts';
 import {
@@ -54,6 +55,7 @@ import {
   TriggersLink,
   useSettingEdit,
 } from './settings-form.tsx';
+import { settingAt } from './settings-topics.ts';
 
 /** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
@@ -90,7 +92,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   ) : (
     <Text size="xs" c="dimmed">
       {text('ui.project.for-every')}{' '}
-      <Anchor size="xs" renderRoot={(props) => <Link to="/settings" search={{ key: row.id }} {...props} />}>
+      <Anchor size="xs" renderRoot={(props) => <Link {...settingAt(row.id)} {...props} />}>
         {text('ui.view', { view: 'settings' })}
       </Anchor>
     </Text>
@@ -396,20 +398,19 @@ const Lines = ({ rows, ...panel }: Omit<PanelProps, 'repos'> & { rows: readonly 
 // The gates of a review among `rows`, as the picked place finds them.
 const gatesIn = (rows: readonly SettingRow[]): Gate[] =>
   rows.flatMap(({ id, field, value = null, origin, back }) => {
-    const risk = gateOf(id)?.risk;
-    if (risk === undefined) return [];
-    return [{ risk, field, path: id.split('.'), inherited: back.value ?? null, inForce: value, origin }];
+    if (stepOf(id) === null) return [];
+    return [{ key: gateKey(id), field, path: id.split('.'), inherited: back.value ?? null, inForce: value, origin }];
   });
 
 interface GroupProps extends PanelProps {
   /** The rows of the group that show, and every row of the place. */
   rows: readonly SettingRow[];
   all: readonly SettingRow[];
-  reviewed: readonly string[];
+  reviewed: readonly ChoiceRisk[];
   forceOpen: boolean;
 }
 
-// The flow settings: the steps around a review, each over the gates of all risks, the other rows and the gate `review` alone.
+// The flow settings: the steps around a review, the other rows and the gate `review` alone.
 const FlowRows = ({ rows, all, reviewed, forceOpen, repos: _repos, ...panel }: GroupProps): ReactNode => {
   const { client, place, owner, save } = panel;
   const clone = use(CloneContext);
@@ -429,12 +430,12 @@ const FlowRows = ({ rows, all, reviewed, forceOpen, repos: _repos, ...panel }: G
       <ReviewSteps
         {...steps}
         set={
-          <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'flow.default' }} {...props} />}>
+          <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('flow.default')} {...props} />}>
             {text('ui.settings.steps.set-for-all')}
           </Anchor>
         }
       />
-      <Lines rows={rows.filter(({ id }) => gateOf(id) === null)} {...panel} />
+      <Lines rows={rows.filter(({ id }) => stepOf(id) === null)} {...panel} />
       <RareSteps {...steps} forceOpen={forceOpen} />
       <TriggersLink />
     </Stack>
@@ -509,8 +510,8 @@ export const ScopeSettings = ({ rows, others = [], field, ...rest }: SettingsPro
   const reviewed = reviewedNow(rest.read, others);
   // A gate is found by the name its row has too.
   const shown = rows.filter(({ id, title, description }) => {
-    const gate = gateOf(id);
-    return matches(query, id, title, description, gate === null ? undefined : stepName(gate.step));
+    const step = stepOf(id);
+    return matches(query, id, title, description, step === null ? undefined : stepName(step));
   });
   const forceOpen = query.trim() !== '';
   return (

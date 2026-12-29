@@ -1,12 +1,12 @@
 // The changes a command makes to a config file: the path of a dotted key and the edit of the parsed file.
-import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf } from '@cedarloom/config/action-rows';
+import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf, upToOf } from '@cedarloom/config/action-rows';
 import { REPO_KEYS } from '@cedarloom/config/setting-keys';
 import { actionsOf, autonomyOf, entryOf, type Mode, type Watch } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
 import { type Doc, isObject, same } from './values.mts';
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos, as the loader takes them (WATCH_REPO in the plugin's packages/config/src/settings-watch.mts).
-const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'onlyMine', 'session', 'maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'whoseWork', 'session', 'maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek', 'areas'];
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
@@ -67,7 +67,7 @@ function mergeRow(doc: Doc, repo?: string, levelAlone = false): AnswerRow {
   const rows = levelAlone ? [] : [actions, ...(repo === undefined ? [] : actionsOf(watch, repo) as (Overrides | undefined)[])];
   return mergedRow((repo === undefined ? undefined : autonomyOf(watch, repo)) ?? level, levels, rows, 'merge');
 }
-const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = RISKS.every((r) => row[r] === row.low) ? row.low : row; };
+const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = upToOf('merge', row); };
 const NOTHING = presetRow('none');
 const entriesOf = (at: unknown, key: string) => Object.entries(isObject(at) && isObject(at[key]) ? at[key] : {}).filter((e): e is [string, Doc] => isObject(e[1]));
 // The sections of a config file that hold the key merge, which the loader refuses.
@@ -125,6 +125,8 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     if (c.present && !Object.hasOwn(at, last)) throw new Error(`${path.join('.')}: not set in this file, so nothing is written`);
     if (c.value === null) delete at[last];
     else at[last] = c.value;
+    // The refused key goes in the same write as its replacement: between two, the watcher would take everyone's work.
+    if (path[0] === 'watch' && last === 'whoseWork' && c.value !== null) delete at['onlyMine'];
     return doc;
   }
   if (c.name === 'merge keep') return keepMerges(doc, c.scope, c.unset);

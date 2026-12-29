@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '@cedarloom/config/policy';
 import { ownerOnly } from '@cedarloom/watcher/merge-checks';
 import { mergeRun, WATCHER_CODE } from '../src/commands/merge.mts';
-import { CLI, fakeHost, type HostData, hostAnswer, openPr, setup } from './fixtures.mts';
+import { CLI, fakeApp, fakeHost, type HostData, hostAnswer, openPr, setup, teamConfig } from './fixtures.mts';
 
 test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
   const step = (target: string, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
@@ -58,13 +58,27 @@ test('cli: merge refuses without a terminal before any read of GitHub', () => {
   assert.ok(!existsSync(join(home, 'gh')));
 });
 
+// A module that has a pipe count as a terminal, so it can hold the answer.
+const asTerminal = (home: string) => {
+  const file = join(home, 'terminal.mjs');
+  writeFileSync(file, 'process.stdin.isTTY = true; process.stdout.isTTY = true;\n');
+  return file;
+};
+
+test('cli: merge with whoseWork mine offers the pull requests of the login and its GitHub App, and none of a teammate', () => {
+  const { home, env } = setup(teamConfig('mine'));
+  const by = (n: number, login: string) => openPr('o/r', n, 'CLEAN', { labels: [], author: { login } });
+  fakeHost<HostData>(home, hostAnswer, { open: { 'o/r': [by(1, 'me'), by(2, 'kim'), by(3, 'app/loom')] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r' } });
+  fakeApp(home, 'loom[bot]');
+  const out = spawnSync(process.execPath, ['--import', asTerminal(home), CLI, 'merge'], { env: { ...env, PATH: '/usr/bin:/bin' }, input: 'none\n', encoding: 'utf8' });
+  assert.deepEqual([...out.stdout.matchAll(/^\d+\. (\S+)/gm)].map((m) => m[1]), ['o/r#1', 'o/r#3'], out.stdout + out.stderr);
+});
+
 test('cli: merge turns auto-merge off again where the host turned it on in place of the merge, and tries once more where that fails', () => {
   const { home, env } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const open = { 'o/r': [openPr('o/r', 1, 'CLEAN', { labels: [], autoMerge: true })] };
   const host = fakeHost<HostData>(home, hostAnswer, { open, heads: { 1: 'o/r' } });
-  // The answer comes from a pipe that counts as a terminal.
-  const terminal = join(home, 'terminal.mjs');
-  writeFileSync(terminal, 'process.stdin.isTTY = true; process.stdout.isTTY = true;\n');
+  const terminal = asTerminal(home);
   const merge = () => {
     const before = host.calls().length;
     const out = spawnSync(process.execPath, ['--import', terminal, CLI, 'merge'], { env: { ...env, PATH: '/usr/bin:/bin' }, input: 'all\n', encoding: 'utf8' });

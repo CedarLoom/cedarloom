@@ -3,7 +3,7 @@
 // Usage: node plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { parseArgs } from 'node:util';
-import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { agentPost, byAgent, fromOutside } from '@cedarloom/shared/thread';
 import { ownImages } from '@cedarloom/shared/images';
 import { escaped } from '@cedarloom/shared/child';
 import { writers } from '@cedarloom/shared/precheck';
@@ -14,7 +14,7 @@ import { posting, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { message } from './common.mts';
-import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust.mts';
+import { appBotOf, type IssueTrust, issueTrust, NO_LABELER, OUTSIDE } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
@@ -249,7 +249,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [], a
     const now = tracker.read(repo, n, true);
     if (!trust.edits(now)) {
       if (trust.waits(now)) throw new Error('a bot edited it, and the GitHub App bot login was not read');
-      refused = 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
+      refused = fromOutside(now.body) ? `${OUTSIDE}. Then add \`${accepts}\` again` : 'its title or body was edited by an account whose text does not count. File the items you want as issues of your own, and close the plan';
     }
   }
   const answers = refused ? [] : tracker.comments(repo, n, false).filter((c) => !byAgent(c.body) && people.author(c) && lf(c.body).match(ANSWER));

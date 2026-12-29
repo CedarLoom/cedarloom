@@ -433,12 +433,7 @@ const PICKED = {
         models: { verify: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
         rules: { extra: '/home/me/rules.md' },
         flow: {
-          gates: {
-            low: { fixRounds: 2 },
-            medium: { fixRounds: 2 },
-            high: { fixRounds: 2 },
-            critical: { fixRounds: 2 },
-          },
+          gates: { fixRounds: 2, criticalFixRounds: 2 },
         },
       },
     },
@@ -690,7 +685,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
   await expect(empty).toHaveCount(0);
   await accessibleInBoth(page);
   await notice.getByRole('link', { name: 'Enable in Settings' }).click();
-  await expect(page).toHaveURL(/\/settings\?tab=features&key=bench$/);
+  await expect(page).toHaveURL(/\/settings\/improve\?key=features\.bench$/);
   const bench = page
     .getByRole('group', { name: / features\.bench$/ })
     .getByRole('switch', { name: / features\.bench$/ });

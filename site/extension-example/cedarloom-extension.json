@@ -1,4 +1,5 @@
 {
+  "schemaVersion": 1,
   "id": "countdown",
   "version": "1.0.0",
   "description": "Shows on Home how many days are left until a date.",

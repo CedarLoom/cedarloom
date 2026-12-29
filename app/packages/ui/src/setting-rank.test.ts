@@ -13,7 +13,8 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['workMode', 'fix', 'build'],
   ['workMode', null, 'build'],
   ['workMode', 'off', 'watch'],
-  ['onlyMine', true, null],
+  ['whoseWork', 'mine', 'mine-and-shared'],
+  ['whoseWork', 'mine-and-shared', 'all'],
   ['autonomy.level', 'medium', 'full'],
   ['trustedAuthors', ['ada'], ['ada', 'bob']],
   ['reviewBots.logins', [], ['bot']],
@@ -38,11 +39,12 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['flow.reviews', 'high', 'critical'],
   ['flow.select', [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }], []],
   ['flow.batch.flow', { high: 'builtin/implement-review' }, 'builtin/implement'],
-  ['flow.gates.low.review', 1, 0],
-  ['flow.gates.critical.fixRounds', 2, 1],
-  ['flow.gates.high.recheck', 'always', 'never'],
-  ['flow.gates.high.spec', true, false],
-  ['flow.gates.high.securityReview', true, false],
+  ['flow.gates.review', 'low', 'high'],
+  ['flow.gates.recheck.from', 'high', 'critical'],
+  ['flow.gates.recheck.below', 'blocking', 'never'],
+  ['flow.gates.spec', 'critical', 'never'],
+  ['flow.gates.securityReview', 'medium', 'critical'],
+  ['flow.gates.criticalFixRounds', 2, 1],
   ['flow.followUps', 2, 3],
   ['flow.recheckShare', 0.25, 0.5],
   ['flow.growth.lines', 100, 200],
@@ -111,8 +113,8 @@ describe('the looser direction of a setting', () => {
   it('includes critical work only where the change reaches it', () => {
     expect(critical('autonomy.level', 'low', 'high')).toBe(false);
     expect(critical('autonomy.level', 'low', 'full')).toBe(true);
-    expect(critical('flow.gates.low.review', 1, 0)).toBe(false);
-    expect(critical('flow.gates.critical.review', 1, 0)).toBe(true);
+    expect(critical('flow.gates.review', 'low', 'critical')).toBe(false);
+    expect(critical('flow.gates.review', 'critical', 'never')).toBe(true);
     expect(critical('flow.reviews', 'low', 'high')).toBe(false);
     expect(critical('flow.reviews', 'high', 'never')).toBe(true);
     expect(critical('sandbox', 'podman', 'srt')).toBe(false);
@@ -120,7 +122,7 @@ describe('the looser direction of a setting', () => {
   });
 
   it("compares the user's own levels by what they answer", () => {
-    const levels = { careful: { merge: { low: 'notify' } } };
+    const levels = { careful: { merge: { upTo: 'low' } } };
     const from = (level: string, to: string) =>
       loosening({ path: ['autonomy', 'level'], effects: [] }, level, to, levels);
     expect(from('none', 'careful')).toMatchObject({ critical: false });
@@ -132,8 +134,8 @@ describe('the order of a setting', () => {
   it('calls a value looser only where it lets more happen unasked', () => {
     expect(isLooser(['autonomy', 'level'], 'medium', 'full')).toBe(true);
     expect(isLooser(['autonomy', 'level'], 'full', 'medium')).toBe(false);
-    expect(isLooser(['flow', 'gates', 'high', 'review'], 1, 0)).toBe(true);
-    expect(isLooser(['flow', 'gates', 'high', 'spec'], false, true)).toBe(false);
+    expect(isLooser(['flow', 'gates', 'review'], 'low', 'never')).toBe(true);
+    expect(isLooser(['flow', 'gates', 'spec'], 'critical', 'high')).toBe(false);
     expect(isLooser(['features', 'guard'], true, false)).toBe(true);
     expect(isLooser(['daysKept'], 30, 7)).toBe(false);
   });
@@ -151,7 +153,9 @@ const includesCritical = (from: Record<string, JsonValue>, to: Record<string, Js
 
 it('an answer that takes in critical work never passes without a question that says so', () => {
   expect(includesCritical({ merge: 'ask' }, {})).toBe(false);
-  for (const action of ['merge', 'questions', 'cappedStop', 'ready', 'closes', 'release'])
+  for (const action of ['merge', 'questions', 'cappedStop', 'ready'])
+    expect([action, includesCritical({}, { [action]: { upTo: 'critical' } })]).toEqual([action, true]);
+  for (const action of ['closes', 'release'])
     expect([action, includesCritical({}, { [action]: 'notify' })]).toEqual([action, true]);
   expect(includesCritical({ closes: 'notify' }, { closes: 'allow' })).toBe(true);
   expect(includesCritical({ closes: 'notify' }, {})).toBeNull();
