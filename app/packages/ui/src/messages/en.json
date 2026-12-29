@@ -6281,7 +6281,9 @@
         {
           "off": ["Does nothing there; Projects lists it under Off"],
           "watch": ["Shows it, starts and merges nothing"],
-          "fix": ["Fixes open pull requests, a red default branch and security alerts"],
+          "fix": [
+            "Fixes open pull requests and a red default branch, merges where merge is on, and fixes security alerts only with the trigger alerts"
+          ],
           "other": ["Builds new tickets too"]
         }
       ]

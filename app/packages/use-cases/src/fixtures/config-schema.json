@@ -13078,7 +13078,7 @@
                   ]
                 },
                 "removals": {
-                  "title": "Remove files and data",
+                  "title": "Close, delete or trim issues",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -14449,7 +14449,7 @@
                     ]
                   },
                   "removals": {
-                    "title": "Remove files and data",
+                    "title": "Close, delete or trim issues",
                     "anyOf": [
                       {
                         "enum": ["allow", "notify", "ask"]
@@ -18863,7 +18863,7 @@
                 "workMode": {
                   "title": "What the watcher does",
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "onlyMine": {
                   "title": "Only my own work",
@@ -19745,7 +19745,7 @@
                               ]
                             },
                             "removals": {
-                              "title": "Remove files and data",
+                              "title": "Close, delete or trim issues",
                               "anyOf": [
                                 {
                                   "enum": ["allow", "notify", "ask"]
@@ -20343,7 +20343,7 @@
                         "workMode": {
                           "title": "What the watcher does",
                           "enum": ["off", "watch", "fix", "build"],
-                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                         },
                         "onlyMine": {
                           "title": "Only my own work",
@@ -21225,7 +21225,7 @@
                                       ]
                                     },
                                     "removals": {
-                                      "title": "Remove files and data",
+                                      "title": "Close, delete or trim issues",
                                       "anyOf": [
                                         {
                                           "enum": ["allow", "notify", "ask"]
@@ -21901,7 +21901,7 @@
                 "workMode": {
                   "title": "What the watcher does",
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests, a red default branch and security alerts are worked on; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "onlyMine": {
                   "title": "Only my own work",
@@ -22783,7 +22783,7 @@
                               ]
                             },
                             "removals": {
-                              "title": "Remove files and data",
+                              "title": "Close, delete or trim issues",
                               "anyOf": [
                                 {
                                   "enum": ["allow", "notify", "ask"]
