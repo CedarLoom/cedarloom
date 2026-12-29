@@ -262,16 +262,18 @@ const jumpOf = (
   return keys.includes(key) ? key : keys.find((one) => covers(one, key));
 };
 
-const TopicPage = (props: TopicProps): ReactNode => {
+// A topic's rows and editors, but for the models; `jump` is the key of the row the address leads to.
+const TopicRows = ({
+  held,
+  jump,
+  ...props
+}: TopicProps & { held: ReturnType<typeof rowsOf>; jump: string | undefined }): ReactNode => {
   const { client, read, states, idle, topic, search } = props;
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
-  const held = rowsOf(props);
-  const jump = jumpOf(props, held);
   // A key of both files is the user config's unless the address says otherwise, so only one row takes the jump.
   const ofHost = search.of === 'host' || !held.fields.some((field) => keyOf(field) === jump);
-  const key = search.of === 'host' ? undefined : jump;
   const hostKey = ofHost ? jump : undefined;
-  const rows = { client, read, actionsOf, current: key };
+  const rows = { client, read, actionsOf, current: search.of === 'host' ? undefined : jump };
   const switches = (features: readonly string[]): ReactNode => (
     <FeatureRows client={client} read={read} states={states} keeps={(feature) => features.includes(feature)} />
   );
@@ -280,8 +282,8 @@ const TopicPage = (props: TopicProps): ReactNode => {
       <HostLimits client={client} read={read} fields={fields} current={hostKey} />
     </JumpContext>
   );
-  const shown = (
-    <>
+  return (
+    <JumpContext value={rows.current}>
       {topic === 'auto' && <AutonomyBlock client={client} read={read} />}
       {switches(held.features)}
       <SettingRows
@@ -307,17 +309,21 @@ const TopicPage = (props: TopicProps): ReactNode => {
       </RareRows>
       {limits(held.host)}
       <After {...props} />
-    </>
+    </JumpContext>
   );
+};
+
+const TopicPage = (props: TopicProps): ReactNode => {
+  const { client, read, topic } = props;
+  const held = rowsOf(props);
+  const jump = jumpOf(props, held);
+  const rows = <TopicRows {...props} held={held} jump={jump} />;
+  if (topic !== 'models') return rows;
   return (
-    <JumpContext value={key}>
-      {topic === 'models' ? (
-        <Roles client={client} read={read}>
-          {shown}
-        </Roles>
-      ) : (
-        shown
-      )}
+    <JumpContext value={jump}>
+      <Roles client={client} read={read}>
+        {rows}
+      </Roles>
     </JumpContext>
   );
 };
