@@ -67,7 +67,7 @@ export function sandboxErrors(doc: Record<string, unknown>): string[] {
     if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
     if (box === 'srt' && Array.isArray(doc['agents']) && !doc['agents'].includes('claude')) found.push('sandbox: srt runs Claude Code workers only, and agents holds no claude');
   }
-  const isEngine = (name: unknown) => CONTAINER_SANDBOXES.includes(name as string);
+  const isEngine = (name: unknown): name is string => CONTAINER_SANDBOXES.includes(name as string);
   if (isEngine(box) && isEngine(engine) && box !== engine) found.push(`containerEngine: the machine checks would watch ${engine}, and sandbox runs the workers on ${box}: set containerEngine to ${box}, or sandbox to ${engine}`);
   if (doc['sandboxDomains'] !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
   if (doc['sandboxNetwork'] !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
