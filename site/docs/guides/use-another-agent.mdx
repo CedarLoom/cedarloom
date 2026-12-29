@@ -36,7 +36,7 @@ The names are `claude`, `codex`, `antigravity` and `copilot`. Then start the age
 
 ### Codex
 
-**Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex works without the guard.
+**Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, do not count on the guard: Codex can run commands and file edits without it. Or it refuses each one with `PreToolUse hook failed`, as Codex 0.173.0 or later does after an update of the plugin.
 
 Codex does not take the review agents from a plugin. `cedarloom setup` and each `cedarloom update` put them in Codex's own folder.
 

@@ -38,7 +38,7 @@ function ownerGate() {
 }
 
 test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate on an older head, a --head that is not the gate\'s head and a task one of whose workers ran without a sandbox; approve resolves the open gate', () => {
-  const { home, a, b, gates, cli, refused } = ownerGate();
+  const { home, dir, a, b, gates, cli, refused } = ownerGate();
   gates('srt');
   refused(cli('gate', 'approve', 'o/r#6'), /no open gate/);
   refused(cli('gate', 'approve', 'o/r#9', '--head', b), new RegExp(`--head ${b} is not the head of its gate, ${a}`));
@@ -60,6 +60,14 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, run: 'flow-5', gate: `owner-${a}`, head: a, decision: 'approved' });
   assert.deepEqual(events().slice(3).map((e) => [e.event, e.decision, e.headSha, e.authenticated]), [['gate.resolved', 'approved', a, true]]);
   refused(cli('gate', 'reject', 'o/r#5'), /no open gate/);
+  // The run of an outside tracker's issue, by its KEY-n.
+  events = gates('srt');
+  const journal = join(dir, 'runs', 'flow-5', 'journal.jsonl');
+  writeFileSync(journal, readFileSync(journal, 'utf8').replace('"taskKeys":["o/r#5"]', '"tracker":"ACME","taskKeys":["acme#5"]'));
+  refused(cli('gate', 'approve', 'ACME-9'), /no open gate/);
+  const keyed = cli('gate', 'approve', 'ACME-5', '--json');
+  assert.equal(keyed.status, 0, keyed.stderr);
+  assert.deepEqual(events().slice(3).map((e) => [e.event, e.decision, e.headSha]), [['gate.resolved', 'approved', a]]);
 });
 
 test('cli: gate refuses after a cleaned unsandboxed job: a worker without a sandbox that left jobs.json after the flow run started refuses approve, exit 2, and one that left before it does not', () => {

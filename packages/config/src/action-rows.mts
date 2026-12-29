@@ -142,7 +142,7 @@ export const ownLevels = (doc: Record<string, unknown>): string[] => { const lev
 export const ACTION_TITLES: Record<Action, string> = {
   questions: 'Decide worker questions', merge: 'Merges by itself', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
   hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
-  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Remove files and data', cappedStop: 'Continue after a cap',
+  supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Close, delete or trim issues', cappedStop: 'Continue after a cap',
   release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',
   ready: 'Mark issues ready', plans: 'Accept proposed plans',
 };

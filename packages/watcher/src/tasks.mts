@@ -190,10 +190,12 @@ export function fixesAfter(merged: (Closed & { mergeCommit: string })[], commits
 
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
 // The events of each task, in the order of sorted (by time): the events of a pull request join those of the issue that an event names
-// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own.
+// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own. An outside tracker's
+// issue, which only an ended event names, is no issue of the repository with its number.
 export function grouped<E extends Event>(sorted: E[]): E[][] {
-  const issueOf = new Map<string, number>();
-  for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
+  const issueKey = (e: Event) => `${((e.event === 'ended' ? e.tracker : undefined) ?? e.repo).toLowerCase()} issue ${e.issue}`;
+  const issueOf = new Map<string, string>();
+  for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, issueKey(e));
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
   const named = new Map<string, Event>();
   for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
@@ -201,8 +203,8 @@ export function grouped<E extends Event>(sorted: E[]): E[][] {
   for (const e of sorted) {
     const repo = e.repo.toLowerCase();
     const at = e.issue === null && e.pr === null ? named.get(run(e)) ?? e : e;
-    const issue = at.issue ?? (at.pr === null ? undefined : issueOf.get(`${repo}#${at.pr}`));
-    const k = issue !== undefined ? `${repo} issue ${issue}` : at.pr !== null ? `${repo} pr ${at.pr}` : `${repo} job ${'job' in e ? e.first ?? e.job : e.at}`;
+    const issue = at.issue !== null ? issueKey(at) : (at.pr === null ? undefined : issueOf.get(`${repo}#${at.pr}`));
+    const k = issue !== undefined ? issue : at.pr !== null ? `${repo} pr ${at.pr}` : `${repo} job ${'job' in e ? e.first ?? e.job : e.at}`;
     groups.set(k, [...(groups.get(k) ?? []), e]);
   }
   return [...groups.values()];

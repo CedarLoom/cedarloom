@@ -8,7 +8,8 @@ import { host, pluginScript, watcherAsync } from './plugin.mts';
 import { withCosts } from './task-costs.mts';
 import { same } from './values.mts';
 
-export type Ref = { repo: string; n: number };
+// tracker: the tracker of issue n where that is not its repository.
+export type Ref = { repo: string; n: number; tracker?: string };
 export function refOf(text: string, usage: string): Ref {
   const m = /^([^#]+)#([1-9]\d{0,9})$/.exec(text);
   if (!m?.[1] || !REPO_NAME.test(m[1])) throw new Usage(usage);
@@ -20,13 +21,14 @@ type Scored = Task & { score: number | null; scoreParts: unknown; shares: unknow
 
 // The newest task of ref's pull request or issue with its costs, else of an issue the pull request closes (a record names the pull
 // request of an open one only once a follow-up ran on it); null without one.
-export async function taskOf({ repo, n }: Ref) {
+export async function taskOf({ repo, n, tracker }: Ref) {
   const all = JSON.parse(outputOf(pluginScript('packages/watcher/src/tasks.mts'), ['--json', `--repo=${repo}`], 'the watcher\'s tasks failed')) as Scored[];
-  let found = all.findLast((t) => t.pr === n) ?? all.findLast((t) => t.issue === n);
-  if (!found && all.length) {
+  const issue = (home: string, number: number) => all.findLast((t) => t.issue === number && same(t.tracker ?? t.repo, home));
+  let found = (tracker === undefined ? all.findLast((t) => t.pr === n) : undefined) ?? issue(tracker ?? repo, n);
+  if (!found && all.length && tracker === undefined) {
     // An issue closes none, and the host may refuse the read of one.
     const closed = await host<{ repo: string; number: number }[]>('repository', 'closingIssues', repo, repo, n).catch(() => []);
-    found = all.findLast((t) => closed.some((c) => same(c.repo, repo) && c.number === t.issue));
+    found = all.findLast((t) => closed.some((c) => c.number === t.issue && same(c.repo, t.tracker ?? t.repo)));
   }
   return found ? withCosts([found])[0]! : null;
 }
@@ -42,6 +44,6 @@ export type Worker = ReturnType<typeof workerOf>;
 
 export const jobsNow = async () => inProgress(await watcherAsync<Job[]>('list'));
 
-// The jobs on a pull request or issue: by its numbers, or by the branch of its pull request.
-export const jobsOn = (jobs: Job[], repo: string, { issue, pr, branch }: { issue?: number | null | undefined; pr?: number | null | undefined; branch?: string }) =>
-  jobs.filter((j) => same(j.repo, repo) && ((j.pr !== undefined && j.pr === pr) || (j.issue !== undefined && j.issue === issue) || j.branch === branch));
+// The jobs on a pull request or issue, that of tracker where it is not the repository's: by its numbers, or by the branch of its pull request.
+export const jobsOn = (jobs: Job[], repo: string, { issue, tracker, pr, branch }: { issue?: number | null | undefined; tracker?: string | null | undefined; pr?: number | null | undefined; branch?: string }) =>
+  jobs.filter((j) => same(j.repo, repo) && ((j.pr !== undefined && j.pr === pr) || (j.issue !== undefined && j.issue === issue && same(j.tracker ?? j.repo, tracker ?? repo)) || j.branch === branch));

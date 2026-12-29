@@ -53,7 +53,7 @@ const again = (c: Setup) => `cedarloom setup ${quoted(c.path)}${c.rules ? ' --ru
 async function firstInstall(c: Setup): Promise<boolean> {
   const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
   if (all.some((h) => installOf(h) !== undefined)) return true;
-  const found = all.filter((h) => (c.agents?.includes(PLUGIN_AGENTS[h].program) ?? true) && onPath(PLUGIN_AGENTS[h].program));
+  const found = all.filter((h) => (c.agents?.includes(h) ?? true) && onPath(PLUGIN_AGENTS[h].program));
   // No agent that takes the plugin: the loader names the install by hand.
   if (!found.length) return true;
   console.log(`cedarloom setup: no agent has the plugin yet; to install ${PLUGIN} and ${SKILLS_PLUGIN} ${VERSION} in: ${found.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
@@ -139,8 +139,8 @@ async function setupCommand(command: Setup) {
   const other = otherHost(origin, repo, cfg);
   if (other) throw new Error(`${c.path}: its origin is on a ${other} host, and its providers are ${cfg.providers?.['repository']} for the repository and ${cfg.providers?.['issues']} for the issues. In that folder, ${providerSettings(other)}`);
   if (c.rules) return rulesCommand(c, repo, cfg);
-  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
-  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
+  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(a) ?? true) && onPath(HOSTS[a].program));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${AGENTS.filter((a) => c.agents?.includes(a) ?? true).map((a) => HOSTS[a].program).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
   const items: Edit[] = [];
   const steps: string[] = [];
@@ -170,11 +170,11 @@ async function setupCommand(command: Setup) {
   if (!watched && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
   // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
   if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
-    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
     else {
       const build = await asked(`May CedarLoom build tickets marked ready here (${repo})? No sets mode fix, which repairs open pull requests. [y/N] `);
       items.push({ name: 'mode', target: repo, mode: build ? 'build' : 'fix' });
-      if (!build) steps.push(`work mode fix: CedarLoom repairs open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+      if (!build) steps.push(`work mode fix: CedarLoom repairs open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
     }
   }
   if (agents.includes('claude')) {
@@ -271,16 +271,14 @@ async function setupCommand(command: Setup) {
   console.log(`next: ${next}`);
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
-const PROGRAMS = AGENTS.map((agent) => HOSTS[agent].program);
-
 // setup's options, each at most once, in any order; --rules with a path alone, and --apply alone, since the plan file names the path and
 // the agents.
 function setupArgs(argv: string[]): Setup {
-  const usage = 'setup [<path>] [--yes] [--models] [--agents <claude,codex,agy,opencode,copilot>] [--plan <file>] | setup [<path>] --rules | setup --apply <file>';
+  const usage = `setup [<path>] [--yes] [--models] [--agents <${AGENTS.join(',')}>] [--plan <file>] | setup [<path>] --rules | setup --apply <file>`;
   const s = scan(argv, { yes: {}, models: {}, rules: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
   const agents = s.one('agents')?.split(','), [path] = s.positionals;
-  if (agents && !agents.every((a) => PROGRAMS.includes(a))) throw new Usage(usage);
+  const other = agents?.find((a) => !(AGENTS as readonly string[]).includes(a));
+  if (other !== undefined) throw new Usage(`not an agent: ${other || '(none)'}; ${usage}`);
   const c: Setup = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes'), models: s.has('models'), rules: s.has('rules') };
   if (agents) c.agents = agents;
   for (const key of ['plan', 'apply'] as const) { const file = s.one(key); if (file !== undefined) c[key] = resolve(file); }
@@ -294,7 +292,7 @@ export default command({
   help: { order: 270, text: `  setup [<path>] [--yes] [--models] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
-                                   agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
+                                   antigravity, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
                                    applies it after one yes (--yes: without asking), then the warnings and how many rules the
                                    repository's host lacks; --models also prints the models of each role and each agent's room; --plan
                                    also saves the plan in a file; where no agent has the plugin yet, it first installs it in the

@@ -1,6 +1,6 @@
 # cedarloom gate
 
-## `cedarloom gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]`
+## `cedarloom gate approve|reject <owner/repo#n|KEY-n> [--head <sha>] [--reason <text>] [--json]`
 
 Resolves the open owner gate of a task's pull request, named by its issue or pull request, at its current head ([Merge grade](../watcher/follow-ups.md#merge-grade)), in the task's open flow run that waits on a gate. It prints one line, or with `--json` `{"task", "pr", "run", "gate", "head", "decision"}`, and wakes the watcher.
 

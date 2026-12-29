@@ -15,7 +15,7 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
 - `copilot`: `${COPILOT_HOME:-~/.copilot}/installed-plugins/cedarloom/cedarloom`.
 
-A command that needs the plugin while it is not installed names the agent, its install command and, where another agent has the plugin, the `cedarloom config set pluginAgent <agent>` command that uses that one. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions, names what brings both to one (`npm install --global` for a newer plugin, else `cedarloom update`; in a worker started with another version, that a new worker gets the installed one) and exits 1. `update`, `doctor`, `stop`, `--version` and `--help` still run.
+A command that needs the plugin while it is not installed names the agent, its install command and, where another agent has the plugin, the `cedarloom config set pluginAgent <agent>` command that uses that one. `cedarloom --help --all` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions, names what brings both to one (`npm install --global` for a newer plugin, else `cedarloom update`; in a worker started with another version, that a new worker gets the installed one) and exits 1. `update`, `doctor`, `stop`, `--version` and `--help` still run.
 
 ## JSON contract
 
@@ -76,9 +76,9 @@ A later version can add a code, which raises no contract version, so a reader tr
 
 ## Commands
 
-`cedarloom --help` lists every command, and `cedarloom <command> --help` prints one command's lines. [docs/cli/](https://github.com/CedarLoom/cedarloom/tree/main/docs/cli) describes each in a page of its own, named for the command: `docs/cli/<command>.md`.
+`cedarloom --help` shows the daily commands, `cedarloom --help --all` every command, and `cedarloom <command> --help` one command's lines. `--help` or `-h` anywhere before a `--` prints the help and runs nothing. A wrong option is named in the error. [docs/cli/](https://github.com/CedarLoom/cedarloom/tree/main/docs/cli) describes each in a page of its own, named for the command: `docs/cli/<command>.md`.
 
-`cedarloom task <owner/repo#n>` shows one task in full and `cedarloom pr [<owner/repo#n>]` one pull request, or your open ones ([task](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/task.md), [pr](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/pr.md)).
+`cedarloom task <owner/repo#n|KEY-n>` shows one task in full and `cedarloom pr [<owner/repo#n>]` one pull request, or your open ones ([task](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/task.md), [pr](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/pr.md)).
 
 `cedarloom tasks` takes the filters of the app's Tasks page as options, such as `--created-by outside --problem reverted`; an unknown value prints the known ones ([tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/cli/tasks.md)).
 

@@ -53,7 +53,7 @@ function startMode(target: string) {
   const mode = owner ? Object.entries(watch.owners).find(([name]) => same(name, target))?.[1].workMode ?? 'fix' : modeOf(watch, target);
   const does = {
     off: 'the watcher does not watch it', watch: 'the watcher only shows it, and starts and merges nothing',
-    fix: 'the watcher works on open pull requests, a red default branch and security alerts, and builds no issue', build: 'the watcher also builds its ready issues',
+    fix: 'the watcher works on open pull requests and a red default branch, merges where the level of autonomy allows it, fixes security alerts only with the trigger alerts, and builds no issue', build: 'the watcher also builds its ready issues',
   }[mode];
   console.log(`${owner ? `repositories of ${target} without a mode of their own start` : `${target} starts`} in work mode ${mode}: ${does}`);
   if (mode !== 'build') console.log(`to let it build: cedarloom mode ${target} build`);

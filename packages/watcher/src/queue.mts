@@ -17,6 +17,11 @@ export function entryOf(entry: string): { tracker: string; n: number; key: boole
 }
 // Issue n of tracker as an entry writes it.
 export const refOf = (tracker: string, n: number, key: boolean) => (key ? `${tracker}-${n}` : `${tracker}#${n}`);
+// The key of the task an entry names, as keysOf (caps.mts) writes it: its tracker or repository in lower case and its number; null for no entry.
+export function taskKeyOf(target: string): string | null {
+  const entry = entryOf(target);
+  return entry && `${entry.tracker.toLowerCase()}#${entry.n}`;
+}
 // Where a tracker's issues build: the watched repository, or why its entries are held.
 export type Place = (tracker: string) => { repo: string } | string;
 // An issue as the watcher reads it: open or not, its labels, whether an open pull request of its repository closes it (pulled), and its
