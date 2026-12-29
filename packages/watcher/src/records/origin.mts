@@ -8,7 +8,8 @@ import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { SIZES } from '@cedarloom/shared/ranks';
 import type { AuthorGroup, Task, TaskOrigin } from '@cedarloom/shared/task-record';
-import { committedConfig, hostPause, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
+import { committedConfig, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { priority } from '../ready.mts';
 import { fold, originKey, originsFile, read, readOrigins } from '../tasks.mts';
 

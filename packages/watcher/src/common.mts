@@ -18,7 +18,7 @@ import { execFree } from '@cedarloom/shared/free-loop';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import type { Flow } from '@cedarloom/config/flow';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { holdHost, hosted, pausedAt, posting } from '@cedarloom/providers/registry';
+import { hosted, posting } from '@cedarloom/providers/registry';
 import { REPO_NAME, type Hosted } from '@cedarloom/contracts/names';
 import { withLock } from '@cedarloom/shared/lock';
 import { dataFolder, stateFolder } from '@cedarloom/shared/state';
@@ -201,7 +201,7 @@ const providerNames = new Map<string, Record<Hosted, string>>();
 let user: Pick<Config, 'providers' | 'issueMap'> | undefined;
 export const setUserConfig = (cfg: Pick<Config, 'providers' | 'issueMap'>) => { user = { providers: cfg.providers, issueMap: cfg.issueMap }; };
 const userConfig = () => (user ??= loader());
-const userNames = () => userConfig().providers;
+export const userNames = () => userConfig().providers;
 // The providers.issueMap entry of an outside tracker by its key, case aside; undefined for any other name.
 export function mappedOf(name: string): TrackerEntry | undefined {
   const map = userConfig().issueMap;
@@ -246,16 +246,6 @@ export function labelsOf(repo: string): Labels {
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
-// Why the calls to the host repo lives on wait, or with both those to its tracker's host, as `GitHub calls paused after a rate limit`; null
-// while they go out. A repository whose config or host cannot be read names no host.
-export function hostPause(repo: string, both = true): string | null {
-  try {
-    const names = namesOf(repo);
-    return pausedAt(names.repository) ?? (both ? pausedAt(names.issues) : null);
-  } catch { return null; }
-}
-// holdHost for the host whose limits ownRepository gives.
-export const holdOwn = (at: number) => holdHost(userNames().repository, at);
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)

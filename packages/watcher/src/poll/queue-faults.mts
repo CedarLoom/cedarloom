@@ -3,7 +3,8 @@
 import { mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { COMMIT, hostPause, HOUR, isTaken, key, message, namesOf, note, noteHeld, notes, noTried, own, owned, ownerLift, repositoryOf, sameLabel } from '../common.mts';
+import { COMMIT, HOUR, isTaken, key, message, namesOf, note, noteHeld, notes, noTried, own, owned, ownerLift, repositoryOf, sameLabel } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { STARTED } from '../merge/comments.mts';
 import { type Away, mayQueue, queueState, type QueueState } from '../merge/merge-queue.mts';
 import { type Failure, failuresOf, keepFaults, type QueueFault, settledSince } from '../merge/queue-fault.mts';

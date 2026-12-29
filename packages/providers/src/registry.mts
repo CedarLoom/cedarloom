@@ -9,7 +9,7 @@ import { executable } from '@cedarloom/shared/git';
 export { lackedRights, rightsText } from './tracker/rights.mts';
 export type { Picture } from './tracker/pictures.mts';
 import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
-import { azureConfig, giteaBase, githubHost, gitlabBase } from '@cedarloom/contracts/origins';
+import { azureConfig, giteaBase, githubHost, gitlabBase, linearHost } from '@cedarloom/contracts/origins';
 import { AFTER_LIMIT, hostPauses } from './tracker/pauses.mts';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
@@ -85,7 +85,7 @@ export const jiraSite = (): string | null => {
 // The host the calls of a repository or issue provider go to, as its URL names it.
 const HOST_OF: Record<string, () => string> = {
   github: githubHost, gitlab: () => gitlabBase().url.host, gitea: () => giteaBase('gitea').url.host, forgejo: () => giteaBase('forgejo').url.host, azure: () => azureConfig().host,
-  jira: () => new URL(jira().config().base).host, linear: () => new URL(linear().access().api).host,
+  jira: () => new URL(jira().config().base).host, linear: () => new URL(`https://${linearHost()}`).host,
 };
 const called = (name: string, host: string) => (name === 'github' ? 'GitHub' : host);
 // Why no call goes to the host of the provider name now, as `GitHub calls paused after a rate limit`; null while calls go out.

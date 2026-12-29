@@ -42,7 +42,8 @@ import { beforeRemoval, takeLines } from './starts/action-lines.mts';
 import { continuesCapped } from './starts/continued.mts';
 import { madeIn } from './starts/made-commits.mts';
 import { standingIn } from './starts/stand-in.mts';
-import { hostPause, isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { hostPause } from './host-pause.mts';
 import { weeksOf } from './week.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).

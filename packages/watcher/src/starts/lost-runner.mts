@@ -1,7 +1,8 @@
 // The red checks of a head whose jobs never got a runner: when their runs are started again, and what the owner is told once that ends.
 import { redChecks } from '@cedarloom/config/merge';
 import type { Check, RunJob, StoppedJob } from '@cedarloom/contracts/tracker';
-import { type Memory, hostPause, message, note, rerunRecorded, rerunRefused, repositoryOf, rerunsOf } from '../common.mts';
+import { type Memory, message, note, rerunRecorded, rerunRefused, repositoryOf, rerunsOf } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import type { On, PullAct } from '../poll/pull-poll.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { failedStep } from './failed-runs.mts';
