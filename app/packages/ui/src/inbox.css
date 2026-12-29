@@ -154,6 +154,11 @@
     padding: var(--cl-space-2xs) 0;
   }
 
+  /* The inbox keeps the order of its columns. */
+  .inbox-list tbody tr td[data-name] {
+    order: 0;
+  }
+
   .inbox-list tbody tr td:nth-child(2),
   .inbox-notices tbody tr td:nth-child(5) {
     flex: 0 0 100%;
