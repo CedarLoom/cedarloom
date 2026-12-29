@@ -4,7 +4,7 @@ import { type Answers, type Labels, mergesItself } from '@cedarloom/config/confi
 import { workflowSkillBrief } from '@cedarloom/flow/skill-resolve';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { QUESTION_SHAPE } from '@cedarloom/shared/question';
-import { belowHigh, type Risk } from '@cedarloom/shared/ranks';
+import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { BRANCH_CHECK, CHECKS, CONTAINER, PUBLIC } from '../alerts.mts';
@@ -56,9 +56,8 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
 // (config.mts configFacts); merge: for a conflict, the base commit the session provider merges into the worktree (its start's --merge)
 // and the conflicts that merge leaves (mergeConflicts); before: why the job that ran before the agent failed (follow-up.mts ranBefore); context: the text of each followUp.redCi step that passed, by step;
 // sandboxed: the worker runs in a sandbox.
-// reviewAfter: the risk class at which the watcher's review follow-up reviews the pull request once green (a high or critical
-// pull request of the watcher), which takes the place of the worker's own recheck unless trusted text or review threads other than its
-// findings came in, else null. noReviews: no flow of the pull request reviews, so the worker's own recheck falls away too.
+// reviewAfter: the risk class at which the watcher's review follow-up reviews the pull request once green (reviewAfterOf), which takes
+// the place of the worker's own recheck unless trusted text or review threads other than its findings came in, else null. noReviews: no flow of the pull request reviews, so the worker's own recheck falls away too.
 export function brief(d: { repo: string; pr: Pr; sandboxed?: boolean; signed?: boolean; said?: string; logs?: StepLog[]; checks?: CheckText[]; facts: string; merge?: { commit: string; conflicts: Conflict[] }; labels: Labels; context?: { step: string; text: string }[]; before?: string; reviewAfter: Risk | null; noReviews?: boolean } & FollowUp): string {
   const { repo, pr, reasons, failed, texts, resume, choice, overrules, threads = [], logs = [], checks = [], facts, merge, context = [], before, broken = [] } = d;
   // Trusted text or review threads other than the review follow-up's own findings keep the worker's recheck: the review follow-up
@@ -140,17 +139,18 @@ export const movedReviews = <J extends { repo: string; pr?: number; review?: tru
   jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && sameRepo(j.repo, repo) && j.head !== pr.headRefOid);
 
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: nothing merges
-// by itself (decide waits before its review gate) or gates that review nothing (low and medium, or a class flow.gates.review starts above). There the workers
-// review their own work.
+// by itself (decide waits before its review gate) or flow.gates.review starts above the class. There the workers review their own work.
 export const reviewAfterOf = (risk: Risk, cfg: { answers: Pick<Answers, 'merge'>; flow: { gates: Record<Risk, { review: number }> } }): Risk | null =>
-  (mergesItself(cfg.answers) && !belowHigh(risk) && cfg.flow.gates[risk].review > 0 ? risk : null);
+  (mergesItself(cfg.answers) && cfg.flow.gates[risk].review > 0 ? risk : null);
 
 // The review follow-up worker's brief: read-only, on head, it gives the pull request's verdicts for its risk class, by a full review or
 // a recheck of the files changed since a reviewed commit, and hands the findings it took to the watcher, which posts them for a fix
-// follow-up (review-record.mts). facts: the config facts; sandboxed: the worker runs in a sandbox.
-export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string; sandboxed?: boolean } & Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck' | 'findings'>): string {
+// follow-up (review-record.mts). securityReview: whether its class's gates ask for a security pass; facts: the config facts;
+// sandboxed: the worker runs in a sandbox.
+export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; securityReview: boolean; facts: string; sandboxed?: boolean } & Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck' | 'findings'>): string {
   const { repo, pr, risk, facts, head, recheck, findings } = d;
   const base = `origin/${pr.baseRefName}`;
+  const security = d.securityReview ? 'Each brief asks for a security pass over trust boundaries, permissions, secrets and input handling.' : 'No brief asks for a security pass.';
   return [
     `# CedarLoom review follow-up: ${repo}#${pr.number}`,
     '',
@@ -167,8 +167,9 @@ export function reviewBrief(d: { repo: string; pr: Pr; risk: Risk; facts: string
     `- This job is read-only: edit, commit and push nothing, and fix no finding; a fix follow-up does. If \`git rev-parse HEAD\` is not ${head}, give that as \`reason\` in the result file and end.`,
     `- Head check: before each reviewer starts and before each verdict, run \`git ls-remote origin refs/heads/${pr.headRefName}\`. Where it exits 0 and prints a commit other than ${head}, or nothing, the head moved: record no verdict, post nothing, give \`the head moved\` as \`reason\` in the result file and end. The new head gets its own review follow-up. Where it fails, the review goes on: a verdict counts only at the head it names.`,
     recheck
-      ? `- Recheck: each configured reviewer of the workflow skill's reviewers.md reviews only the change from the reviewed commit to HEAD, \`git diff ${recheck.since} HEAD -- <file>\`, in these files: ${recheck.files.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}. Its rules base: \`${base}\`. ${findings.length ? 'Its earlier findings: those under Earlier findings, each to be marked fixed or not fixed with evidence at its file and line. ' : ''}A new finding counts only on a line that change touched. A reviewer by a run line runs with \`node ${REVIEW_SCRIPT} run ${recheck.since} <brief file> --risk ${risk}\`.`
-      : `- Review: run step 3 of the workflow skill above, no other step, for risk class ${risk} on \`${base}...HEAD\`: each configured reviewer once, by its reviewers.md steps 1 to 4${risk === 'critical' ? ', with the critical flow\'s completion check, its acceptance rows from the closing issue\'s Done when items and its security pass' : ''}.`,
+      ? `- Recheck: each configured reviewer of the workflow skill's reviewers.md reviews only the change from the reviewed commit to HEAD, \`git diff ${recheck.since} HEAD -- <file>\`, in these files: ${recheck.files.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}. Its rules base: \`${base}\`. ${findings.length ? 'Its earlier findings: those under Earlier findings, each to be marked fixed or not fixed with evidence at its file and line. ' : ''}A new finding counts only on a line that change touched. A reviewer by a run line runs with \`node ${REVIEW_SCRIPT} run ${recheck.since} <brief file> --risk ${risk}\`. ${security}`
+      // A review skipped as behavior-free records no verdict, and the merge waits for one.
+      : `- Review: run step 3 of the workflow skill above, no other step, for risk class ${risk} on \`${base}...HEAD\`: each configured reviewer once, by its reviewers.md steps 1 to 4${risk === 'critical' ? ', with the critical flow\'s completion check, its acceptance rows from the closing issue\'s Done when items' : ''}. Skip no review by \`behavior-free.mts\`. ${security}`,
     `- Take or reject each finding by the skill's review-findings.md, then record each reviewer's verdict on HEAD: \`node ${REVIEW_SCRIPT} verdict ${base} --risk ${risk} --reviewer <name> --findings <file>\`, the file in $TMPDIR holding every finding the reviewer raised as review-findings.md says, or \`--needs-human "<missing rule or spec>"\` for uncovered public surface, or \`--void\` for a review whose context compacted.`,
     '- With Blocking or Important findings taken: hand each finding taken over in `findings` of the result file (last step), as `{"id": "<reviewer>-<n>", "severity": "Blocking", "file": "<path from the repository root>", "line": <number or null>, "security": <true or false>, "text": "<evidence and proposed change, in Markdown>"}`. `severity` is `Blocking`, `Important` or `Minor`. `security` is true for a finding on a weakness someone could use: access, permissions, secrets, input handling, injection, a sandbox or guard, unsafe defaults; unsure, true. Without Blocking or Important findings taken, `findings` is empty.',
     '- Post no finding on GitHub yourself: the watcher posts them and leaves out what must stay private. An issue you file and the `question`, `reason` and `summary` of the result file name a security finding by its id and file only.',

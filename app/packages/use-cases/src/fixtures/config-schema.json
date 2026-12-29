@@ -1325,7 +1325,7 @@
                 "review": {
                   "enum": ["low", "medium", "high", "critical", "never"],
                   "default": "low",
-                  "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. Here only an earlier value in that order than the layers before it.",
+                  "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it. Here only an earlier value in that order than the layers before it.",
                   "title": "Review from risk"
                 },
                 "recheck": {
@@ -1360,7 +1360,7 @@
                 "securityReview": {
                   "enum": ["low", "medium", "high", "critical", "never"],
                   "default": "critical",
-                  "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. Here only an earlier value in that order than the layers before it.",
+                  "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it.",
                   "title": "Add a security review from risk"
                 },
                 "criticalFixRounds": {
@@ -1368,7 +1368,7 @@
                   "minimum": 0,
                   "maximum": 5,
                   "default": 2,
-                  "description": "The fix rounds after the review of a critical change. Here only more than the layers before it.",
+                  "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request. Here only more than the layers before it.",
                   "title": "Fix rounds for critical risk"
                 }
               },
@@ -6921,7 +6921,7 @@
                       "title": "Review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "low",
-                      "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds."
+                      "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it."
                     },
                     "recheck": {
                       "title": "Review again after fixes",
@@ -6956,7 +6956,7 @@
                       "title": "Add a security review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "critical",
-                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
+                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request."
                     },
                     "fixRounds": {
                       "title": "Fix rounds after review",
@@ -6964,7 +6964,7 @@
                       "minimum": 0,
                       "maximum": 5,
                       "default": 1,
-                      "description": "The fix rounds after the review of a low, medium or high change."
+                      "description": "The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
                     },
                     "criticalFixRounds": {
                       "title": "Fix rounds for critical risk",
@@ -6972,7 +6972,7 @@
                       "minimum": 0,
                       "maximum": 5,
                       "default": 2,
-                      "description": "The fix rounds after the review of a critical change."
+                      "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
                     }
                   },
                   "description": "The review gates, each with the risk class it starts from."
@@ -11762,7 +11762,7 @@
                       "title": "Review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "low",
-                      "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds."
+                      "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it."
                     },
                     "recheck": {
                       "title": "Review again after fixes",
@@ -11797,7 +11797,7 @@
                       "title": "Add a security review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "critical",
-                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
+                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request."
                     },
                     "fixRounds": {
                       "title": "Fix rounds after review",
@@ -11805,7 +11805,7 @@
                       "minimum": 0,
                       "maximum": 5,
                       "default": 1,
-                      "description": "The fix rounds after the review of a low, medium or high change."
+                      "description": "The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
                     },
                     "criticalFixRounds": {
                       "title": "Fix rounds for critical risk",
@@ -11813,7 +11813,7 @@
                       "minimum": 0,
                       "maximum": 5,
                       "default": 2,
-                      "description": "The fix rounds after the review of a critical change."
+                      "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
                     }
                   },
                   "description": "The review gates, each with the risk class it starts from."
@@ -17193,7 +17193,7 @@
               "title": "Review from risk",
               "enum": ["low", "medium", "high", "critical", "never"],
               "default": "low",
-              "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds."
+              "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it."
             },
             "recheck": {
               "title": "Review again after fixes",
@@ -17228,7 +17228,7 @@
               "title": "Add a security review from risk",
               "enum": ["low", "medium", "high", "critical", "never"],
               "default": "critical",
-              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request."
             },
             "fixRounds": {
               "title": "Fix rounds after review",
@@ -17236,7 +17236,7 @@
               "minimum": 0,
               "maximum": 5,
               "default": 1,
-              "description": "The fix rounds after the review of a low, medium or high change."
+              "description": "The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
             },
             "criticalFixRounds": {
               "title": "Fix rounds for critical risk",
@@ -17244,7 +17244,7 @@
               "minimum": 0,
               "maximum": 5,
               "default": 2,
-              "description": "The fix rounds after the review of a critical change."
+              "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
             }
           },
           "description": "The review gates, each with the risk class it starts from."

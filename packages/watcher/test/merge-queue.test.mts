@@ -59,7 +59,8 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } }));
+// Reviews start at high, so a case below it needs no verdict.
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { gates: { review: 'high' }, triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
