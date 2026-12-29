@@ -192,10 +192,10 @@ test('gitlab issues: one closed as a duplicate says so, also as a blocker, and a
     const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
     const [link] = JSON.parse(readFileSync(join(FIXTURES, 'links.json'), 'utf8')).body;
     const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
-    const _links = { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' };
+    const duplicate = { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' };
     const { run } = replay([
-      reply([{ ...link, state: 'closed', _links, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
-      reply({ ...issue, _links }),
+      reply([{ ...link, state: 'closed', _links: duplicate, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
+      reply({ ...issue, _links: duplicate }),
     ]);
     const p = gitlabIssues(run);
     assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
