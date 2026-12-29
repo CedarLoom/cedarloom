@@ -97,7 +97,7 @@ export const settingsSearch = (search: Record<string, unknown>): SettingsSearch 
   return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
 };
 
-/** The group the Inbox shows alone, `?group=merge`; none shows every group. */
+/** What the Inbox shows alone, `?group=steps`; none shows everything. */
 export type InboxSearch = { group?: InboxPick | undefined };
 export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
   group: oneOf(INBOX_PICKS, search['group']),

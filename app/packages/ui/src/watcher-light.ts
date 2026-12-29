@@ -49,7 +49,7 @@ export interface LightReads {
 }
 
 /** Whether no poll ended since the watcher started, so its first round runs and `polled` is none or of the watcher before it. */
-export const firstRound = ({ started, polled }: WatcherRuns): boolean =>
+const firstRound = ({ started, polled }: WatcherRuns): boolean =>
   polled === null || (started !== null && Date.parse(polled) < Date.parse(started));
 
 // Starting until the first poll after the start, stale once the watcher gave no sign of life within the poll limit, else running.

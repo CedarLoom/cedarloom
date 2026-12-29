@@ -1,0 +1,47 @@
+import { createElement } from 'react';
+import { expect, it, vi } from 'vitest';
+import { api } from './api.ts';
+import { Home } from './home.tsx';
+import { InboxView } from './inbox.tsx';
+import { okAnswer, renderView } from './render-view.ts';
+import type { WatchedRepos } from './watched-repos.ts';
+
+// The views read what the browser keeps.
+vi.stubGlobal('localStorage', { getItem: () => null });
+
+const watched = (repos: { repo: string; workMode: 'build'; clone: null }[] | null): WatchedRepos => ({
+  answered: repos === null ? null : okAnswer({ repos, pages: {}, findings: [] }),
+  again: () => {},
+  refresh: () => {},
+});
+
+const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
+  renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), []);
+
+it('shows only the command and the two steps after it while no project is watched', async () => {
+  const none = await home([]);
+  expect(none).toContain('cedarloom watch add &lt;owner/repo&gt; &lt;path&gt;');
+  expect(none.match(/<li\b/g)).toHaveLength(2);
+  expect(none).not.toContain('overview-facts');
+  expect(await home([{ repo: 'acme/app', workMode: 'build', clone: null }])).toContain('overview-facts');
+  // Neither page shows before the list is read, so none changes into the other.
+  const unread = await home(null);
+  expect(unread).not.toContain('overview-facts');
+  expect(unread).not.toContain('cedarloom watch add');
+});
+
+it('filters the Inbox by everything, questions, approvals, steps, problems and dismissed, and nothing else', async () => {
+  const page = await renderView(
+    '/inbox',
+    () => createElement(InboxView, { client: api(), watched: watched([]), picked: undefined }),
+    [],
+  );
+  expect([...page.matchAll(/href="(\/inbox[^"]*)"/g)].map(([, href]) => href)).toEqual([
+    '/inbox',
+    '/inbox?group=questions',
+    '/inbox?group=approvals',
+    '/inbox?group=steps',
+    '/inbox?group=problems',
+    '/inbox?group=dismissed',
+  ]);
+});

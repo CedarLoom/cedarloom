@@ -169,12 +169,14 @@ const rowOf = (entry: HistoryEntry, show: (key: string) => void) =>
       <Text size="xs" c="dimmed">
         {actionOf(entry)}
       </Text>
+      {/* Only a refusal's target, its command, does not name the task already. */}
       {entry.task !== null && (
         <Anchor
           size="xs"
+          aria-label={text('ui.history.open-task', { task: entry.task, named: 'yes' })}
           renderRoot={(props) => <Link to="/tasks/$taskId" params={{ taskId: entry.task }} {...props} />}
         >
-          {text('ui.history.open-task', { task: entry.task })}
+          {text('ui.history.open-task', { task: entry.task, named: entry.kind === 'refusal' ? 'yes' : 'no' })}
         </Anchor>
       )}
     </Stack>,
