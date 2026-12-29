@@ -757,7 +757,7 @@ export type IssueProvider = {
   create(repo: string, title: string, labels: string[], body: string): string;
   // Changes an issue's title, body, labels or milestone (null: none).
   edit(repo: string, n: number, change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null }): void;
-  // Closes an issue with a reason or as a duplicate of another, comment posted with the close; reopens one. canCloseAsDuplicate: whether
+  // Closes an issue with a reason or as a duplicate of another, comment posted with the close, or throws NoClosingStep (no-closing-step.mts); reopens one. canCloseAsDuplicate: whether
   // the close takes duplicateOf.
   close(repo: string, n: number, how: { reason?: string; duplicateOf?: number; comment?: string }): void;
   reopen(repo: string, n: number): void;
