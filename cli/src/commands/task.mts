@@ -1,18 +1,21 @@
 // cedarloom task: one task record in full, with the workers on it now; with --events, what happened in it.
-import { scan, Usage } from '../arguments.mts';
+import { refOf } from '@cedarloom/watcher/queue';
+import { entryArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { eventsOf } from '../task-events.mts';
+import { itemAt } from '../plugin.mts';
 import { ago, table } from '../table.mts';
 import { sum } from '../task-costs.mts';
-import { jobsNow, jobsOn, type Ref, refOf, taskOf, workerOf } from '../task-views.mts';
-import { printable } from '../values.mts';
+import { jobsNow, jobsOn, taskOf, workerOf } from '../task-views.mts';
+import { printable, same } from '../values.mts';
 
-const USAGE = 'task <owner/repo#number> [--events] [--json]';
+const USAGE = 'task <owner/repo#n|KEY-n> [--events] [--json]';
 
-async function view(ref: Ref) {
-  const [record, jobs] = await Promise.all([taskOf(ref), jobsNow()]);
-  if (!record) throw new Error(`no task record of ${ref.repo}#${ref.n}`);
-  return { ...record, workers: jobsOn(jobs, record.repo, { issue: record.issue, pr: record.pr ?? (ref.n === record.issue ? null : ref.n) }).map(workerOf) };
+async function view(target: string) {
+  const { home, n, repo } = await itemAt(target);
+  const [record, jobs] = await Promise.all([taskOf({ repo, n, ...(same(home, repo) ? {} : { tracker: home }) }), jobsNow()]);
+  if (!record) throw new Error(`no task record of ${target}`);
+  return { ...record, workers: jobsOn(jobs, record.repo, { issue: record.issue, tracker: record.tracker, pr: record.pr ?? (n === record.issue ? null : n) }).map(workerOf) };
 }
 
 const money = (usd: number | null) => (usd === null ? '?' : `$${usd.toFixed(2)}`);
@@ -27,7 +30,8 @@ function stepCosts(jobs: Awaited<ReturnType<typeof view>>['jobs']): [string, str
 }
 
 function print(t: Awaited<ReturnType<typeof view>>) {
-  console.log(printable(`${t.repo}${t.issue === null ? '' : `#${t.issue}`}${t.pr === null ? '' : ` pr #${t.pr}`}: ${t.title ?? 'title not read'}`));
+  const issue = t.issue === null ? t.repo : t.tracker === null ? `${t.repo}#${t.issue}` : `${refOf(t.tracker, t.issue, !t.tracker.includes('/'))} in ${t.repo}`;
+  console.log(printable(`${issue}${t.pr === null ? '' : ` pr #${t.pr}`}: ${t.title ?? 'title not read'}`));
   console.log(`${t.outcome ?? 'open'}; score ${t.score ?? '-'}; cost ${money(t.cost_usd)}; follow-ups ${t.counts.followUps}, CI red/green ${t.counts.ciRed}/${t.counts.ciGreen}`);
   const phases = Object.entries(t.phases).flatMap(([name, spans]) => ([spans ?? []].flat() as { start: string; end: string | null; result?: string }[]).map((s) => [name, s.start, s.end ?? 'running', s.result ?? '']));
   console.log(`\n${table(['PHASE', 'START', 'END', ''], phases, 3)}`);
@@ -49,16 +53,14 @@ function printEvents({ events, goneBefore, goneFrom, unread }: ReturnType<typeof
 }
 
 export default command({
-  help: { order: 362, text: `  task <owner/repo#n> [--json]     one task, by its issue or pull request: phases, jobs with model and cost, score and the workers on it now
-  task <owner/repo#n> --events [--json]  what happened in it, in time order: steps with cost, pushes, CI, reviews, refusals, questions, approvals and the merge` },
+  help: { order: 362, text: `  task <owner/repo#n|KEY-n> [--json]     one task, by its issue or pull request: phases, jobs with model and cost, score and the workers on it now
+  task <owner/repo#n|KEY-n> --events [--json]  what happened in it, in time order: steps with cost, pushes, CI, reviews, refusals, questions, approvals and the merge` },
   parse(args) {
-    const [target, ...rest] = args;
-    if (!target) throw new Usage(USAGE);
-    const flags = scan(rest, { json: {}, events: {} }, USAGE);
-    return { name: 'task', ...refOf(target, USAGE), json: flags.has('json'), events: flags.has('events') };
+    const flags = scan(args, { json: {}, events: {} }, USAGE, { max: 1 });
+    return { name: 'task', target: entryArg(flags.positionals[0], 'a task'), json: flags.has('json'), events: flags.has('events') };
   },
   async run(c) {
-    const t = await view(c);
+    const t = await view(c.target);
     if (c.events) {
       const found = eventsOf(t, t.workers);
       if (c.json) console.log(JSON.stringify(found, null, 2));

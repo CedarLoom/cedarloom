@@ -63,3 +63,18 @@ test('cli: take open link: take --open runs the open command of the job\'s sessi
   assert.equal(JSON.parse(json.stdout).state, 'taken');
   assert.match(json.stderr, /opened/);
 });
+
+test('cli: take and handback find an outside tracker\'s issue by its KEY-n, never the repository\'s issue of that number', () => {
+  const { home, cli } = setup('{}\n');
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const job = (n: number, more: object) => ({ job: `00000000-0000-4000-8000-00000000000${n}`, sessionProvider: 'plain', repo: 'o/r', branch: `feat/5-${n}`, issue: 5, started: '2026-12-01T00:00:00Z', ...more });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job(1, { tracker: 'ACME' }), job(2, {})]));
+  const taken = (args: string[]) => { const out = cli(...args, '--json'); assert.equal(out.status, 0, out.stderr); return JSON.parse(out.stdout); };
+  assert.equal(taken(['take', 'ACME-5']).job, job(1, {}).job);
+  assert.equal(taken(['take', 'o/r#5']).job, job(2, {}).job);
+  assert.equal(taken(['handback', 'acme-5']).released, true);
+  assert.match(cli('handback', 'ACME-5').stderr, /ACME-5: not taken/);
+  assert.match(cli('tell', 'ACME-6', 'note').stderr, /ACME-6: no running job/);
+  assert.equal(taken(['handback', 'o/r#5']).released, true);
+});

@@ -79,7 +79,7 @@ async function view(ref: Ref) {
   const isBot = isBotCheck(bots);
   const runs = (list: typeof read.checks) => list.map(({ name, workflow, state, conclusion, url, startedAt, completedAt }) => ({ name, workflow, state, conclusion, url, startedAt, completedAt }));
   const own = read.checks.filter((c) => !isBot(c));
-  const workers = jobsOn(jobs, repo, { issue: record?.issue, pr: n, branch: read.headRefName }).map(workerOf);
+  const workers = jobsOn(jobs, repo, { issue: record?.issue, tracker: record?.tracker, pr: n, branch: read.headRefName }).map(workerOf);
   const closed = read.mergedAt ? { at: read.mergedAt, event: 'merged' } : read.closedAt ? { at: read.closedAt, event: 'closed' } : null;
   return {
     repo, number: n, title: read.title, url: read.url, author: read.author?.login ?? null, createdAt: read.createdAt,

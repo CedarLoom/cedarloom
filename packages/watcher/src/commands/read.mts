@@ -117,7 +117,7 @@ export function list() {
   const polled = isUp(w) && w.at !== undefined && (readJson<{ at?: string } | null>(POLL_STATE, null)?.at ?? '') >= w.at;
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.flow ? { run: j.flow.run } : {}),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.tracker === undefined ? {} : { tracker: j.tracker }), ...(j.flow ? { run: j.flow.run } : {}),
     ...(j.conflict ? { conflict: true } : {}), ...(j.review ? { review: true } : {}), ...(j.agent ? { agent: j.agent } : {}), ...(j.model ? { model: j.model } : {}), ...(j.effort ? { effort: j.effort } : {}),
     status: statusOf(j, jobs, takes),
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, lastOutput: (polled ? j.lastOutput : null) ?? null, worktree: j.worktree ?? null, session: j.session ?? null,

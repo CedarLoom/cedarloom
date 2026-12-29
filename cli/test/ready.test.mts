@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { filing } from './fixtures.mts';
 
@@ -33,4 +35,18 @@ test('cli: ready --refine whose ready label is refused takes the refine label of
   assert.deepEqual(writes(), [
     ['addLabel', ['acme/site', 13, 'cl:refine']], ['addLabel', ['acme/site', 13, 'cl:ready-for-agent']], ['removeLabel', ['acme/site', 13, 'cl:refine']],
   ]);
+});
+
+test('cli: ready queues an open issue of an outside tracker, whose ready label the watcher does not read, and labels nothing', () => {
+  const { home, cli, writes } = filing();
+  const queued = cli('ready', 'ACME-5', '--json');
+  assert.equal(queued.status, 0, queued.stderr);
+  assert.deepEqual(JSON.parse(queued.stdout), { added: [], queued: 'ACME-5' });
+  for (const [args, reason] of [[['ACME-6'], /cl:needs-human/], [['ACME-5', '--refine'], /--refine/], [['ACME-5', '--undo', 'cl:ready-for-agent'], /cedarloom queue remove ACME-5/], [['ELSE-5'], /not in providers\.issueMap/]] as [string[], RegExp][]) {
+    const refused = cli('ready', ...args);
+    assert.equal(refused.status, 1, args.join(' '));
+    assert.match(refused.stderr, reason);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'queue.json'), 'utf8')), ['ACME-5']);
+  assert.deepEqual(writes(), []);
 });

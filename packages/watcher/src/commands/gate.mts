@@ -4,12 +4,12 @@ import { appendEvent, type GateState, type RunState } from '@cedarloom/flow/jour
 import { escaped } from '@cedarloom/shared/child';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { readJobs, repositoryOf } from '../common.mts';
-import { ENTRY } from '../queue.mts';
+import { entryOf, taskKeyOf } from '../queue.mts';
 import { unsandboxed } from '../run-journal.mts';
 import { openFlowRuns } from '../runs/facts.mts';
 import { GATE_USAGE } from './usage.mts';
 
-// `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
+// `gate approve|reject <owner/repo#n|KEY-n> [--head <sha>] [--reason <text>]`: the owner resolves an open gate of a task, its issue or pull
 // request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
 // poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
 // comes first: its newest open gate, owner or spec. The owner gate the poll opens for a merge (no step of its own) must be on
@@ -21,21 +21,20 @@ import { GATE_USAGE } from './usage.mts';
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
+  const entry = entryOf(target), key = taskKeyOf(target);
+  if (!entry || !key || (verb !== 'approve' && verb !== 'reject')) throw usage;
   let parsed;
   try { parsed = parseArgs({ args: rest, options: { head: { type: 'string' }, reason: { type: 'string' } } }); } catch { throw usage; }
   const { head, reason } = parsed.values;
   const asked = head?.toLowerCase();
   if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
-  const key = `${repo}#${n}`.toLowerCase();
   const jobs = readJobs().jobs;
   const decision = verb === 'approve' ? 'approved' : 'rejected';
   const openGates = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open');
   const headed = (r: RunState) => asked !== undefined && openGates(r).some((g) => g.headSha === asked);
   const runs = openFlowRuns();
   const byTask = runs.find((r) => r.taskKeys.includes(key));
-  const byPr = runs.find((r) => r !== byTask && sameRepo(r.repo, repo) && String(r.pr) === n);
+  const byPr = runs.find((r) => r !== byTask && sameRepo(r.repo, entry.tracker) && r.pr === entry.n);
   let flow = byTask && openGates(byTask).length ? byTask : undefined;
   if (byPr && openGates(byPr).length) {
     // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run, the run
@@ -52,6 +51,7 @@ export function gateCommand(args: string[]) {
   // The poll's owner gate, which no step opened, is bound to the pull request's head.
   const polled = (g: GateState) => g.kind === 'owner' && g.step === undefined;
   if (flow.pr !== null && polled(open)) {
+    const repo = flow.repo ?? entry.tracker;
     const pr = repositoryOf(repo).pullRequest(repo, flow.pr);
     if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${flow.pr} is ${pr.state.toLowerCase()}`);
     const onHead = openGates(flow).findLast((g) => polled(g) && g.headSha === pr.headRefOid);

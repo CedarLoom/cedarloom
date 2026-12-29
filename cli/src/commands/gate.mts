@@ -1,5 +1,5 @@
 // cedarloom gate: resolves a task's open owner gate.
-import { ENTRY } from '@cedarloom/watcher/queue';
+import { entryOf } from '@cedarloom/watcher/queue';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { Ended } from '../failure.mts';
@@ -21,15 +21,15 @@ function gate(args: string[], json: boolean) {
 
 // gate: approve or reject, the task, then --head, --reason and --json, each once.
 function gateArgs(argv: string[]): Gate {
-  const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
-  if (!['approve', 'reject'].includes(verb) || !ENTRY.test(task)) throw new Usage(usage);
+  const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n|KEY-n> [--head <sha>] [--reason <text>] [--json]';
+  if (!['approve', 'reject'].includes(verb) || !entryOf(task)) throw new Usage(usage);
   const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
   return { name: 'gate', args: [verb, task, ...s.forwarded(['json'], true)], ...(s.has('json') ? { json: true as const } : {}) };
 }
 
 type Gate = { name: 'gate'; args: string[]; json?: true };
 export default command({
-  help: { order: 110, text: `  gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
+  help: { order: 110, text: `  gate approve|reject <owner/repo#n|KEY-n> [--head <sha>] [--reason <text>] [--json]
                                    resolve the open owner gate of a task's pull request at its current head; refused when a
                                    worker of the task ran without a sandbox` },
   parse: gateArgs,

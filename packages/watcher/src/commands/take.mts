@@ -11,7 +11,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { keysOf } from '../caps.mts';
 import { cloneDir, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
-import { ENTRY } from '../queue.mts';
+import { taskKeyOf } from '../queue.mts';
 import { HANDBACK_LOCK, linkOf, stopForTake, TAKE_STOP_WAIT, takeClaims } from '../records/takes.mts';
 import { claimRun } from '../run-journal.mts';
 import { capabilitiesOf, provider } from '../starts.mts';
@@ -21,16 +21,15 @@ import { HANDBACK_USAGE, TAKE_USAGE, TELL_USAGE } from './usage.mts';
 const isRunning = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate;
 const noRunning = (target: string, only?: string) => new Error(`${target}: ${only === undefined ? 'no running job of the watcher works on it' : `job ${only} does not run on it`}`);
 
-// `take <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher through the run journal
+// `take <owner/repo#n|KEY-n>`: a person takes the live job of a task, its issue or pull request, from the watcher through the run journal
 // (runs/<runId>/journal.jsonl under journal.jsonl.lock): take stops the job's worker (stopForTake) and hands over its worktree, and until
 // its handback, or its pull request's close, the watcher holds the job's slot and its pull request or branch and does not follow up, continue or merge it (cycle).
 // take refuses a task with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit,
 // ended or a regenerate job) and a task taken by any of its keys (keysOf). only: the job to take and no other;
 // unstopped: what its error adds where the stop fails.
 export function takeCommand(target: string, only?: string, unstopped = '') {
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
-  const key = `${repo.toLowerCase()}#${n}`;
+  const key = taskKeyOf(target);
+  if (!key) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
   // Canonical JOBS -> run-journal lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
   const took = edited(JOBS, () => {
     const { jobs } = readJobs();
@@ -101,7 +100,7 @@ function worktreeGit(job: Job, worktree: string) {
   return hookFreeGit(top, undefined, undefined, { GIT_DIR: dir, GIT_WORK_TREE: top });
 }
 
-// `handback <owner/repo#n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
+// `handback <owner/repo#n|KEY-n> [--push | --discard] [--summary <text>]`: hands a task a person took back to the watcher, which goes on from
 // the job's status: releases every open claim matching its keys (claim.released, reason handback, with the summary). --push first
 // pushes the worktree's head to the job's branch, never forced and without tags; --discard first checks out, detached, the head of that
 // branch origin holds, ends an unfinished rebase or `git am` and removes the worktree's untracked files. Either one refuses until the
@@ -111,11 +110,10 @@ export const handbackCommand = (args: string[]) => withLock(HANDBACK_LOCK, () =>
 function handBack(args: string[]) {
   const { values, positionals } = parseArgs({ args, options: { push: { type: 'boolean' }, discard: { type: 'boolean' }, stage: { type: 'string' }, summary: { type: 'string' } }, allowPositionals: true, strict: true });
   const [target = ''] = positionals;
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || positionals.length !== 1 || (values.push && values.discard) || (values.stage !== undefined && !isStage(values.stage))) throw new Error(`usage: cedarloom.mts ${HANDBACK_USAGE}`);
+  const key = taskKeyOf(target);
+  if (!key || positionals.length !== 1 || (values.push && values.discard) || (values.stage !== undefined && !isStage(values.stage))) throw new Error(`usage: cedarloom.mts ${HANDBACK_USAGE}`);
   const stage = values.stage;
   if (values.summary !== undefined) checkSummary(values.summary);
-  const key = `${repo.toLowerCase()}#${n}`;
   let moved: { branch: string; head: string } | null = null;
   // A stage, a push and a reset each wait for the worker's confirmed stop: a worker that still runs would race them.
   const held = values.push || values.discard || stage !== undefined ? takenRuns(target, key) : null;
@@ -174,17 +172,16 @@ function handBack(args: string[]) {
   return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }
 
-// `tell <owner/repo#n> --note <text> [--job <id>]`: stops the worker of a task and has the watcher continue it in its worktree with the
+// `tell <owner/repo#n|KEY-n> --note <text> [--job <id>]`: stops the worker of a task and has the watcher continue it in its worktree with the
 // user's note in its brief: a take, released at the stage build with the note as its summary. Refuses, before anything stops, a job whose
 // session provider cannot continue a worker or cannot give it a note. A stop not confirmed keeps the take, as the worker may still run.
 export const tellCommand = (args: string[]) => withLock(HANDBACK_LOCK, () => tell(args), TAKE_STOP_WAIT);
 function tell(args: string[]) {
   const { values: { note = '', job: only }, positionals } = parseArgs({ args, options: { note: { type: 'string' }, job: { type: 'string' } }, allowPositionals: true, strict: true });
   const [target = ''] = positionals;
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || positionals.length !== 1 || !note.trim()) throw new Error(`usage: cedarloom.mts ${TELL_USAGE}`);
+  const key = taskKeyOf(target);
+  if (!key || positionals.length !== 1 || !note.trim()) throw new Error(`usage: cedarloom.mts ${TELL_USAGE}`);
   checkSummary(note);
-  const key = `${repo.toLowerCase()}#${n}`;
   const { jobs } = readJobs();
   const job = jobs.findLast((j) => isRunning(j) && keysOf(j, jobs).includes(key) && (only === undefined || j.job === only));
   if (!job) throw noRunning(target, only);

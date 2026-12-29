@@ -1,5 +1,5 @@
 // cedarloom cancel: ends one task's job.
-import { issueArg, scan } from '../arguments.mts';
+import { entryArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { wake } from '../wake.mts';
@@ -12,14 +12,14 @@ function cancel(task: string, job?: string) {
   wake();
 }
 
-const CANCEL_USAGE = 'cancel <owner/repo#n> [--job <id>]';
+const CANCEL_USAGE = 'cancel <owner/repo#n|KEY-n> [--job <id>]';
 export default command({
-  help: { order: 100, text: `  cancel <owner/repo#n> [--job <id>]
+  help: { order: 100, text: `  cancel <owner/repo#n|KEY-n> [--job <id>]
                                    end a task's running or waiting watcher job without stopping the others, else its open flow run;
                                    --job ends only the job of that id, as list --json names it, and refuses when the task has it no more` },
   parse(args) {
     const s = scan(args, { job: { value: 'plain' } }, CANCEL_USAGE, { max: 1 }), job = s.one('job');
-    return { name: 'cancel', task: issueArg(s.positionals[0], 'a task'), ...(job === undefined ? {} : { job }) };
+    return { name: 'cancel', task: entryArg(s.positionals[0], 'a task'), ...(job === undefined ? {} : { job }) };
   },
   run(c: { name: 'cancel'; task: string; job?: string }) { cancel(c.task, c.job); },
   action: (c) => ({ command: c.name, target: c.task }),

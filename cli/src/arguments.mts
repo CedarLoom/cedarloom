@@ -26,10 +26,12 @@ export function scan(argv: string[], spec: Spec, usage: string, { max = 0, liter
     }
     if (t.kind === 'option-terminator') throw new Usage(usage);
     const o = Object.hasOwn(spec, t.name) ? spec[t.name] : undefined, v = t.value;
-    // The argument is the flag alone: not --since=7d, not a group such as -fn, not the other spelling of a short or a long flag.
-    if (!o || argv[t.index] !== (o.short ? '-' : '--') + t.name) throw new Usage(usage);
+    // The other spelling of a short or a long flag is unknown too.
+    if (!o || t.rawName !== (o.short ? '-' : '--') + t.name) throw new Usage(`not an option here: ${t.rawName}; ${usage}`);
+    // Not --since=7d, not a group such as -fn.
+    if (argv[t.index] !== t.rawName) throw new Usage(`${t.rawName} must be an argument of its own; ${usage}`);
     if (!o.multiple && given.some(([name]) => name === t.name)) throw new Usage(`${t.rawName} given twice; ${usage}`);
-    if (o.value ? v === undefined || (o.value !== 'any' && (!v || v.startsWith(o.value === 'plain' ? '-' : '--'))) : v !== undefined) throw new Usage(usage);
+    if (o.value ? v === undefined || (o.value !== 'any' && (!v || v.startsWith(o.value === 'plain' ? '-' : '--'))) : v !== undefined) throw new Usage(`${t.rawName} needs a value; ${usage}`);
     given.push([t.name, v]);
   }
   if (positionals.length > max) throw new Usage(usage);
@@ -48,8 +50,12 @@ export const repoArg = (value: string | undefined) => {
   return value;
 };
 
-// Refuses any other number of arguments than n.
-export const exactly = (args: string[], n: number, command: string) => { if (args.length !== n) throw new Usage(`${command}: wrong number of arguments`); };
+// Refuses an option, and any other number of arguments than n.
+export const exactly = (args: string[], n: number, command: string) => {
+  const option = args.find((a) => /^--?[a-zA-Z]/.test(a));
+  if (option) throw new Usage(`${command}: not an option here: ${option.split('=')[0]}`);
+  if (args.length !== n) throw new Usage(`${command}: wrong number of arguments`);
+};
 // An issue or a task as owner/repo#number.
 export const issueArg = (value: string | undefined, what = 'an issue') => {
   if (!value || !ENTRY.test(value)) throw new Usage(`not ${what} as owner/repo#number: ${value ?? '(none)'}`);
