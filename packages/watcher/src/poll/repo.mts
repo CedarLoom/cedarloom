@@ -45,9 +45,9 @@ export type RepoPoll = Pick<RepoRead, 'base' | 'defaultHead' | 'codeowners' | 'p
   mode: Mode;
   // mode is watch: nothing starts or merges here.
   watchOnly: boolean;
-  // onlyMine is on here; why no work for the whole repository starts, as the fix of its red default branch, else null; and whether onlyMine
-  // leaves a pull request alone, as one of neither the watcher's login nor its App.
-  mine: boolean;
+  // Whether whoseWork has this watcher do the work for the whole repository; why none of it starts, as the fix of its red default branch,
+  // else null; and whether whoseWork leaves a pull request alone, as one of neither the watcher's login nor its App.
+  shared: boolean;
   wholeHeld: string | null;
   theirs: (pr: Pr) => boolean;
 } & RedBranch & BranchReads & SessionReads & {

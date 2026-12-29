@@ -14,6 +14,7 @@ import { gate, started } from './process.mts';
 import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
+import { listsAll, ownAuthors } from './whose.mts';
 
 // The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's packages/watcher/src/merge/release.mts): the
 // watcher leaves it to the owner unless autonomy.actions.release passes it, whatever repository config the provider has.
@@ -37,7 +38,8 @@ type OpenRead = { count: number | null; prs: Omit<Pr, 'state' | 'files' | 'chang
 // repository whose entry in the watcher's pulls.json is younger than two polls comes from that file without calling the host; older
 // or missing repositories (and all of them with refresh) are read from the host: the newest 100 open pull requests of each, the reads
 // at once, then the changed files of those that may be steps and the cedarloom.json of their repositories. A repository whose pull
-// requests are not read is left out, and a pull request whose files are not read, each named to notRead. Read once: both kinds that
+// requests are not read is left out, and a pull request whose files are not read, each named to notRead. Where whoseWork is not all, only
+// the user's own (ownAuthors). Read once: both kinds that
 // list pull requests share it, and a failure reaches each.
 // After readPolledOnly, that file is the only source of openPrs, prOf and blocked: what it lacks is left out, and the host is not read,
 // for the rest of this run, as the lists above are read once per run.
@@ -50,20 +52,22 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const repos = polledOnly ? polledRepos(cached) : await watchedRepos(userCfg, cached);
   const resolvedLabels = await labelsOf(repos);
   const names = new Map<string, Labels>();
+  const own = await ownAuthors(repos.filter((repo) => !listsAll(userCfg, repo)), notRead);
   const freshRepos: [string, PolledBucket][] = [];
   const staleRepos: string[] = [];
   for (const repo of repos) {
-    const own = resolvedLabels.get(repo);
-    if (!own || own instanceof Error) {
-      notRead(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+    const labels = resolvedLabels.get(repo);
+    if (!labels || labels instanceof Error) {
+      notRead(`${repo}: labels not read: ${labels instanceof Error ? labels.message : 'no config printed'}`);
       continue;
     }
-    names.set(repo, own);
+    if (!listsAll(userCfg, repo) && !own.has(repo)) continue;
+    names.set(repo, labels);
     const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
     if (bucket) { readAt(repo, bucket.polled); newestOnly(repo, bucket.cut, bucket.prs.length); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
-  const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
+  const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName' | 'author'>) => (own.get(repo)?.(pr.author?.login) ?? true) && (isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!));
   // Repositories from pulls.json: populate repoConfigs without calling the host, then keep ownersStep and, where nothing merges by itself, mergeStep.
   const rowOf = (answer: Answer) => rowOver(presetRow('none'), answer);
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);

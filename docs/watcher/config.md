@@ -254,14 +254,14 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 
 ### `watch`
 
-`{ "owners": { "<login>": { "workMode", "onlyMine", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "repos": { "<owner/repo>": { "workMode", "onlyMine", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "path", "areas" } } } }, "repos": { "<owner/repo>": { "workMode", "onlyMine", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "path", "areas" } }, "cleanupTime": "<HH:MM>", "logLevel": "<level>", "logDays": <days> }`.
+`{ "owners": { "<login>": { "workMode", "whoseWork", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "repos": { "<owner/repo>": { "workMode", "whoseWork", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "path", "areas" } } } }, "repos": { "<owner/repo>": { "workMode", "whoseWork", "priority", "autonomy", "session", "maxWorkers", "maxOpenPullRequests", "maxTokensPerWeek", "path", "areas" } }, "cleanupTime": "<HH:MM>", "logLevel": "<level>", "logDays": <days> }`.
 
 - `owners`: GitHub user or organization logins, each once, whose repositories the watcher discovers ([Which repositories](#which-repositories)); an owner's `repos` names only its own repositories.
 - `repos`: repositories whose owner has no entry in `owners`; one whose owner has one is refused.
 - `priority`: `"high"`, `"normal"` or `"low"`, the repository priority of the [start order](start-order.md#start-order); a repository's own beats its owner's, and without either it is `"normal"`.
 - `autonomy`: `{ "level", "actions" }`. `level` is a built-in level or a name of `autonomy.levels`, the repository's [level of autonomy](#autonomy); a repository's own beats its owner's, which beats the user config's top-level `autonomy.level`, and without any it is `"none"`. `actions` are rows over that level's ([Levels and actions](#levels-and-actions)); a repository's own go over its owner's, which go over the user config's top-level `autonomy.actions`.
 - `workMode`: `"off"`, `"watch"`, `"fix"` or `"build"`, what the watcher does there ([Work mode](#work-mode)); a repository's own beats its owner's, and without either it is `"fix"`: building is your choice.
-- `onlyMine`: `true` or `false`, whether the watcher takes only its own login's work there ([Several watchers on one repository](#several-watchers-on-one-repository)); a repository's own beats its owner's, and without either it is `false`.
+- `whoseWork`: `"all"`, `"mine"` or `"mine-and-shared"`, whose work the watcher takes there and your lists show ([Several watchers on one repository](#several-watchers-on-one-repository)); a repository's own beats its owner's, and without either it is `"all"`. The key `onlyMine` is refused, with the command that sets `whoseWork` and takes it out.
 - `session`: `"plain"`, `"terminal"`, `"orca"` or `"<extension id>/<provider>"` ([Choose a provider](../providers/session.md#choose-a-provider)); a repository's own beats its owner's, and without either the top-level `session` applies. `terminalCommand` stays global. `cedarloom config show` prints the resolved provider per watched repository.
 - `maxWorkers` (`"auto"` or 1 to 128) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope). `"auto"`, the default, sets none: the host's worker cap decides; without `maxOpenPullRequests` the host's holds.
 - `maxTokensPerWeek` (`false` or a whole number of 1 or more): the owner's or the repository's [limit of tokens](start-order.md#limits-per-scope) in any 7 days, beside the host's; `false`, the default, sets none.
@@ -405,17 +405,28 @@ A watched repository is in one of four work modes, `workMode`: its own, else its
 
 ## Several watchers on one repository
 
-Two people who each run a watcher on one repository both get every ready issue and the pull requests of every code owner, unless `onlyMine` is `true` in the `watch` entry of the owner or the repository. `cedarloom config set watch.owners.<login>.onlyMine true` sets it for an owner's repositories. Each watcher needs a login of its own.
+Two people who each run a watcher on one repository both get every ready issue and the pull requests of every code owner, unless `whoseWork` in the `watch` entry of the owner or the repository says whose work each takes. `cedarloom config set watch.owners.<login>.whoseWork mine` sets it for an owner's repositories. Give one person's watcher `mine-and-shared` and every other one `mine`. Each watcher needs a login of its own.
 
-| With `onlyMine` | What the watcher does |
+| `whoseWork` | What the watcher takes |
 |---|---|
-| Issues marked ready, refine or shape | Takes those assigned to its login at the issue provider. One assigned to nobody waits for a watcher without the setting. |
-| Your [queue](start-order.md#queue) | Starts it, whoever an issue is assigned to: you put it there. |
-| Pull requests | Follows up, reviews and merges those of its login or its [GitHub App](../providers/sandbox.md#a-github-app). On any other it does nothing, not even a review request, and the log says `skip: by <login>, onlyMine leaves it alone`. |
-| Work for the whole repository | Starts none: no fix of a red default branch or of a check that breaks the merge queue, no security alert, no issue for a failed scheduled or deploy run, no accepted plan and no [trigger](#flowtriggers) but `implement`, `refine`, `shape` and `pull-requests`. A red default branch still holds its merges. |
-| Issue claims on GitHub | Releases only those whose `cl:session` its own login or App set. It renews the claims of its own workers and flow runs with a `cedarloom claim` comment half an hour before they are `sessionHours` old, so no other watcher takes them as stale. |
+| `all`, the default | Every ready issue, the pull requests of every code owner and the work for the whole repository. |
+| `mine` | The issues assigned to its login and the pull requests of its login or its [GitHub App](../providers/sandbox.md#a-github-app). |
+| `mine-and-shared` | What `mine` takes, the issues assigned to nobody and the work for the whole repository. |
 
-- **The whole repository.** A watcher without the setting does this work. It also still takes every ready issue and every code owner's pull request, those of a person with a watcher of their own too: only a claimed issue is safe from it. Where each person's watcher has the setting, nobody's does this work.
+With `mine` and `mine-and-shared`:
+
+| Work | What the watcher does |
+|---|---|
+| Issues marked ready, refine or shape | Takes those assigned to its login at the issue provider, with `mine-and-shared` also those assigned to nobody. [`cedarloom ready`](../cli/ready.md) says when it will not take the issue. |
+| Your [queue](start-order.md#queue) | Starts it, whoever an issue is assigned to: you put it there. |
+| Pull requests | Follows up, reviews and merges those of its login or its GitHub App. On any other, another bot's too, it does nothing, not even a review request, and the log says `skip: by <login>, whoseWork <value> leaves it alone`. |
+| Work for the whole repository | With `mine-and-shared` all of it. With `mine` none: no fix of a red default branch or of a check that breaks the merge queue, no security alert, no issue for a failed scheduled or deploy run, no accepted plan and no [trigger](#flowtriggers) but `implement`, `refine`, `shape` and `pull-requests`. A red default branch still holds its merges. |
+| Issue claims on GitHub | Renews the claims of its own workers and flow runs with a `cedarloom claim` comment half an hour before they are `sessionHours` old, so no other watcher takes them as stale. With `mine` it releases only those whose `cl:session` its own login or App set. |
+| Your lists | [`todo`](../cli/todo.md), [`merge`](../cli/merge.md), [`pr`](../cli/pr.md), [`overview`](../cli/overview.md) and the app's Inbox show the steps on those pull requests alone. Of the issues that wait for a person they show those assigned to you, those assigned to nobody that you or your App opened (with `mine-and-shared` whoever opened them), and those in your queue or an open flow run of this machine. |
+
+- **The whole repository.** One watcher with `mine-and-shared` or `all` does this work. Where every watcher has `mine`, nobody's does: [`cedarloom doctor`](../cli/doctor.md) has a note for each entry with `mine`, as it cannot see a teammate's watcher.
+- **One of them.** Two watchers with `mine-and-shared` may both start the same work, such as an issue assigned to nobody that they read in the same moment.
+- **Beside `all`.** A watcher with `all` still takes every ready issue and every code owner's pull request, those of a person with a watcher of their own too: only a claimed issue is safe from it.
 - **Same `sessionHours`.** Give each watcher the same value: one with a lower value may release a claim before it is renewed.
 - **One assignee.** An issue assigned to two people with a watcher each goes to the first that claims it, and two that read it in the same moment may both start it.
 - **Started before.** Workers and flow runs that started before you set it go on to their end.

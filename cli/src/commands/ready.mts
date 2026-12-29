@@ -10,8 +10,9 @@ import { host, itemAt, labelsFor, repoConfigOf, watcher } from '../plugin.mts';
 import { labelled } from '../pulls.mts';
 import { cedarloomFile, type Listed, ownerRepositories, PUSH, watched } from '../repositories.mts';
 import { jobsNow, jobsOn } from '../task-views.mts';
-import { same } from '../values.mts';
+import { printable, same } from '../values.mts';
 import { wake } from '../wake.mts';
+import { notTaken } from '../whose.mts';
 
 type Issue = { state: string; labels: { name: string }[] };
 const view = (repo: string, n: number) => host<Issue>('issues', 'view', repo, repo, n);
@@ -86,6 +87,9 @@ async function ready(issue: string, refine: boolean, json: boolean) {
     console.log(`${r.nameWithOwner}#${n}: ${added.length ? `labelled ${added.join(', ')}` : `already has ${label}`}`);
     waits();
   }
+  // The label is on by now, so a failed read is no failure. On stderr, as --json has no field for it.
+  const left = await notTaken(r.nameWithOwner, n).catch((e: Error) => `not read whether your watcher takes it: ${e.message}`);
+  if (left !== null) console.error(`warning: ${r.nameWithOwner}#${n}: ${printable(left)}`);
   wake(json ? console.error : console.log);
 }
 

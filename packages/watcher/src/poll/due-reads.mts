@@ -21,7 +21,7 @@ import type { RepoPoll } from './repo.mts';
 
 // The reads of the repository that are due after its pull requests: chains, issues, triggers, plans, reverts and alerts.
 export function pollDue(r: RepoPoll) {
-  const { repo, poll, cfg, base, defaultHead, prs, clone, writes, mode, watchOnly, mine, queued, alertsDue, issuesDue, configRead } = r;
+  const { repo, poll, cfg, base, defaultHead, prs, clone, writes, mode, watchOnly, shared, queued, alertsDue, issuesDue, configRead } = r;
   // Only the mode build takes new work: a chain's next flow, a queued issue and an accepted plan too, which no trigger starts.
   const builds = mode === 'build', held = `held: ${inMode(mode)}`;
   // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
@@ -46,23 +46,23 @@ export function pollDue(r: RepoPoll) {
   } else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
-  // Work for the whole repository, which onlyMine leaves to another watcher: triggers, plans, failed workflow runs and alerts.
-  if (issuesDue && mine) note(poll, `${repo} plans, alerts and triggers`, `held: ${NOT_MINE}`);
+  // Work for the whole repository, which whoseWork mine leaves to another watcher: triggers, plans, failed workflow runs and alerts.
+  if (issuesDue && !shared) note(poll, `${repo} plans, alerts and triggers`, `held: ${NOT_MINE}`);
   // The user triggers, with the ready issues' read, after them: an issue a ready run took is held from a trigger's run.
-  if (issuesDue && !mine) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
+  if (issuesDue && shared) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
   // Issue claims no worker, run or heartbeat holds, with the ready issues' read.
   if (issuesDue && !watchOnly) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read; the mode's line stands for the chains, refine and shape issues and triggers above too.
   if (issuesDue && !builds) note(poll, `${repo} plans, chains and triggers`, held);
-  else if (issuesDue && !mine) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, issue: true, kind: 'plan accepted', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  else if (issuesDue && shared) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, issue: true, kind: 'plan accepted', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Held issues that left the queue without a worker, with the ready issues' read.
   if (issuesDue) try { pollDequeued(repo, poll); } catch (e) { note(poll, `${repo} queued tasks`, message(e), 'warn'); }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in every mode.
-  if (alertsDue && !mine) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
+  if (alertsDue && shared) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (alertsDue && configRead) r.tellRules();
-  if (cfg.alerts.enabled && alertsDue && !mine) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll);
+  if (cfg.alerts.enabled && alertsDue && shared) pollAlerts(repo, clone, base, prs, (n) => failing(r, n), cfg, poll);
   // Last, with the ready issues' read, so its lookups of closed pull requests take no API calls from the reads above.
   if (issuesDue) try { pruneDrafts(repo, (n) => !prs.some((pr) => pr.number === n) && repositoryOf(repo).pullRequest(repo, n).state !== 'OPEN'); } catch (e) { note(poll, `${repo} drafts`, `not pruned: ${message(e)}`, 'warn'); }
 }

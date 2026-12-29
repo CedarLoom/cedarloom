@@ -365,7 +365,7 @@ export type PageAsk = { repo: string; labels: { name: string; first: number }[];
 // issues: those of each label, in the order asked, null where there are more than asked, up to 100. An item the answer lacks is left out; a pull request blocks none. file: as
 // DefaultBranch gives it.
 export type PageRead = {
-  issues: (Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'createdAt' | 'updatedAt'>[] | null)[];
+  issues: (Pick<ListedIssue, 'number' | 'title' | 'state' | 'url' | 'labels' | 'assignees' | 'author' | 'createdAt' | 'updatedAt'>[] | null)[];
   items: { number: number; title: string; state: string }[];
   closing: { number: number; issues: { repo: string; number: number }[] }[];
   comments: { number: number; comments: { author: string | null; body: string }[] }[];
@@ -667,8 +667,8 @@ export const UNNAMED_WRITER: Editor = { author: null, association: 'COLLABORATOR
 // An issue or pull request as updatedSince gives it.
 export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };
 
-// An issue as a list gives it; closedAt null while open; assignees: the logins it is assigned to, where the provider gives them.
-export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; closedAt: string | null };
+// An issue as a list gives it; closedAt null while open; assignees: the logins it is assigned to, author: who opened it (null, a deleted account), where the provider gives them.
+export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; assignees?: string[]; author?: string | null; createdAt: string; updatedAt: string; closedAt: string | null };
 
 // One issue: stateReason (COMPLETED, NOT_PLANNED, DUPLICATE, REOPENED) and milestone (its title) null for none.
 export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };

@@ -1,4 +1,4 @@
-import { MODES, PRIORITY } from '@cedarloom/shared/order';
+import { MODES, PRIORITY, WHOSE_WORK } from '@cedarloom/shared/order';
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
@@ -96,7 +96,7 @@ export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode })
 /** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
-  'onlyMine',
+  'whoseWork',
   'priority',
   'autonomy.level',
   'autonomy.actions',
@@ -121,7 +121,7 @@ export const ProjectSettings = z.object({
   repo: RepoName,
   settings: z.object({
     workMode: projectSetting(WorkMode),
-    onlyMine: projectSetting(z.boolean()),
+    whoseWork: projectSetting(z.enum(WHOSE_WORK)),
     priority: projectSetting(z.enum(PRIORITY)),
     'autonomy.level': projectSetting(z.string()),
     session: projectSetting(z.string()),

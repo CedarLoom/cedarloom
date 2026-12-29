@@ -730,7 +730,7 @@ export const PROJECT: Record<string, unknown> = {
     repo: APP,
     settings: {
       workMode: byUser('workMode', 'build'),
-      onlyMine: byDefault('onlyMine', false),
+      whoseWork: byDefault('whoseWork', 'all'),
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),
       session: byUser('session', 'terminal'),

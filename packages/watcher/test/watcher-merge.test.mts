@@ -2085,10 +2085,10 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
   });
 });
 
-test('watcher merge: merge queue fault: with onlyMine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
+test('watcher merge: merge queue fault: with whoseWork mine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
   await queuePolls(async (poll) => {
     const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), cfg = JSON.parse(readFileSync(user, 'utf8'));
-    cfg.watch.repos['o/a'].onlyMine = true;
+    cfg.watch.repos['o/a'].whoseWork = 'mine';
     writeFileSync(user, JSON.stringify(cfg));
     const { m, lines, enqueued } = await poll([TEN, ELEVEN]);
     assert.deepEqual([queueRuns(), enqueued], [[], []], lines.join('\n'));

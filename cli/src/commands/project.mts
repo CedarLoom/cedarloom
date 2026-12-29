@@ -6,7 +6,7 @@ import { levelOf } from '@cedarloom/config/action-rows';
 import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
-import { areasOf, entryValue, onlyMine, priorityOf, weekLimitsOf } from '@cedarloom/shared/order';
+import { areasOf, entryValue, priorityOf, weekLimitsOf, whoseWork } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { keyOf } from '../config-edit.mts';
@@ -37,7 +37,7 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   const session = (sources['session'] ?? 'default') === 'default' && entryValue(watch, repo, 'session') !== undefined ? 'user' : sources['session'];
   return {
     workMode: at(cfg.workMode, sources['workMode'], [...entry, 'workMode']),
-    onlyMine: at(onlyMine(watch, repo), entryValue(watch, repo, 'onlyMine') === undefined ? 'default' : 'user', [...entry, 'onlyMine']),
+    whoseWork: at(whoseWork(watch, repo), entryValue(watch, repo, 'whoseWork') === undefined ? 'default' : 'user', [...entry, 'whoseWork']),
     priority: at(priority, priority !== (set ?? 'normal') ? 'project' : set === undefined ? 'default' : 'user', [...entry, 'priority']),
     'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], [...entry, 'autonomy', 'level']),
     // The highest risk that merges by itself.

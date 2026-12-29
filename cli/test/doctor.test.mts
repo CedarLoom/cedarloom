@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claude } from '@cedarloom/hosts/claude';
 import { copyPlugin } from '../../packages/shared/test/bundled.mts';
 import { installSessionProvider, linkGit } from '../../packages/shared/test/ext-provider.mts';
-import { CLI, codexPlugin, fakeHost, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { CLI, codexPlugin, fakeHost, hostAnswer, PLUGINS, setup, VERSION } from './fixtures.mts';
 import { testFolder } from '../../packages/shared/test/temp.mts';
 
 // The NODE_OPTIONS under which the Directory answers each path of files with its text, and any other request with a 404.
@@ -454,4 +454,15 @@ test('cli: doctor names a missing engine, a stopped one and a readable secret fi
   assert.deepEqual(statuses(), ['sandbox:program pass', 'sandbox:agents warn']);
   assert.deepEqual([...new Set(readFileSync(asked, 'utf8').trim().split('\n'))], ['info']);
   assert.equal(existsSync(ran), false);
+});
+
+test('cli: doctor names each watch entry whose watcher leaves the shared work to a teammate\'s, with the command that has it do that work', () => {
+  const mine = { whoseWork: 'mine' };
+  const { home, cli } = setup(JSON.stringify({ watch: { owners: { o: { ...mine, repos: { 'o/own': { whoseWork: 'mine-and-shared' } } } }, repos: { 'x/a': { ...mine, workMode: 'build' }, 'x/shown': { ...mine, workMode: 'watch' }, 'x/all': {} } } }));
+  fakeHost(home, hostAnswer, {});
+  const checks = (JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('doctor', '--json').stdout).checks as { id: string; status: string; text: string }[]).filter((c) => c.id.startsWith('shared-work'));
+  assert.deepEqual(checks.map((c) => [c.id, c.status, /cedarloom config set (.*)$/.exec(c.text)?.[1]]), [
+    ['shared-work:o/*', 'advice', 'watch.owners.o.whoseWork mine-and-shared'],
+    ['shared-work:x/a', 'advice', 'watch.repos.x/a.whoseWork mine-and-shared'],
+  ]);
 });

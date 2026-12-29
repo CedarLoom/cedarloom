@@ -21,7 +21,7 @@ export type SettingGroup = (typeof SETTING_GROUPS)[number];
 // The group of a setting by its first key; a key not named here, such as a new one, is in `other`.
 const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   workMode: 'work',
-  onlyMine: 'work',
+  whoseWork: 'work',
   priority: 'work',
   maxWorkers: 'work',
   maxOpenPullRequests: 'work',

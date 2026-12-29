@@ -38,6 +38,7 @@ console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new'
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
 const { cycle } = await import('../src/poll/cycle.mts');
+const { logAt } = await import('../src/common.mts');
 const { scopeHeld, scopesNow } = await import('../src/starts.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', async () => {
@@ -194,7 +195,7 @@ test('weekly token limit: a reached one holds new work of its host, owner or rep
   try { assert.deepEqual(held(poll(false, false, 1200)), ['repo o/busy maxTokensPerWeek 1200 (its use not read)', null, null]); } finally { console.log = log; rmSync(join(dir, 'tasks.jsonl'), { recursive: true }); }
 });
 
-test('watcher onlyMine: takes the tickets of its login and the pull requests of its login or App alone, starts no fix of a red default branch, renews its claims and releases none of another login', async () => {
+test('watcher whoseWork: mine takes the tickets of its login and the pull requests of its login or App alone, fixes no red default branch, renews its claims and releases none of another login; mine-and-shared also takes the work of nobody', async () => {
   // o/team: ready issues #2 (me), #3 (kim) and #4 (nobody); red pull requests #5 (me), #6 (kim, a code owner) and #10 (the App); a red default
   // branch; claims of long ago on #7 (kim set the label), #8 (me, its worker gone) and #9 (me, its worker runs and takes the one slot).
   const old = '2026-12-01T00:00:00Z', oid = 'e'.repeat(40);
@@ -234,6 +235,8 @@ esac
     writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workers: { tokens: { github: { app: { client: 'Iv23liTEAM', key } } } }, watch: { owners: { o: { workMode: 'off', ...setting, repos: { 'o/team': { workMode: 'build', path: join(root, 'team') } } } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'job-9', sessionProvider: provider, repo: 'o/team', branch: 'fix/9-x', issue: 9, started: new Date().toISOString(), flow: { run: 'r9', step: 'build', occurrence: 1, kind: 'build' } }]));
     writeFileSync(calls, '');
+    // Each poll is a new watcher run, which logs every hold anew.
+    logAt('info');
     const lines: string[] = [], { log } = console, path = process.env['PATH'];
     console.log = (line: string) => { lines.push(String(line).replace(/^\S+ \w+ /, '')); };
     process.env['PATH'] = `${team}:${path}`;
@@ -241,15 +244,22 @@ esac
     const gh = readFileSync(calls, 'utf8').split('\n');
     return { lines, gh, of: (at: string) => lines.filter((l) => l.startsWith(`o/team${at}: `)).join('\n'), claims: gh.filter((l) => /^issue comment|^api -X DELETE .*cl%3Asession/.test(l)) };
   };
-  const mine = await poll({ onlyMine: true }), all = await poll({});
+  const mine = await poll({ whoseWork: 'mine' }), shared = await poll({ whoseWork: 'mine-and-shared' }), all = await poll({});
   const numbers = ({ lines }: typeof mine, what: RegExp) => lines.flatMap((l) => (what.test(l) ? [Number(/^o\/team#(\d+): /.exec(l)?.[1])] : []));
   assert.deepEqual(numbers(mine, /follow-up held: /), [5, 10]);
-  assert.match(mine.of('#6'), /^o\/team#6: skip: by kim, onlyMine leaves it alone$/);
+  assert.match(mine.of('#6'), /^o\/team#6: skip: by kim, whoseWork mine leaves it alone$/);
   assert.deepEqual(numbers(mine, /not picked: /), [2]);
-  assert.match(mine.of(' main'), /merges held, no fix: onlyMine leaves it to a watcher without that setting$/);
+  assert.match(mine.of(' main'), /merges held, no fix: whoseWork mine leaves it to a watcher that does the shared work$/);
   assert.deepEqual(mine.gh.filter((l) => /issues\/[346]\/|dependabot\/alerts/.test(l)), []);
   // #8 is released; #9 gets its heartbeat; #7 stays.
   assert.deepEqual(mine.claims, ['api -X DELETE repos/o/team/issues/8/labels/cl%3Asession', 'issue comment 8 -R o/team --body-file -', 'issue comment 9 -R o/team --body-file -']);
+  // The shared work beside: the ticket of nobody, the red default branch, the alerts and every stale claim, but no ticket or pull request of kim.
+  assert.deepEqual(numbers(shared, /follow-up held: /), [5, 10]);
+  assert.match(shared.of('#6'), /^o\/team#6: skip: by kim, whoseWork mine-and-shared leaves it alone$/);
+  assert.deepEqual(numbers(shared, /not picked: /), [2, 4]);
+  assert.match(shared.of(' main'), /the fix waits: /);
+  assert.ok(shared.gh.some((l) => l.includes('dependabot/alerts')));
+  assert.deepEqual(shared.claims, [7, 8].flatMap((n) => [`api -X DELETE repos/o/team/issues/${n}/labels/cl%3Asession`, `issue comment ${n} -R o/team --body-file -`]).concat('issue comment 9 -R o/team --body-file -'));
   // Without the setting the same poll goes for all of them.
   assert.deepEqual(numbers(all, /follow-up held: /), [5, 6, 10]);
   assert.match(all.of('#3') + all.of('#4'), /not picked: .*not picked: /s);

@@ -310,9 +310,9 @@ const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
 const heldByMode = (mode: Mode | null, name: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && FIX_MODE.includes(name)) ? null : mode);
 // Why a start in a repository does not come: its mode.
 export const inMode = (mode: Mode) => `the repository is in work mode ${mode}`;
-// Why work for the whole repository does not come where onlyMine is on.
-export const NOT_MINE = 'onlyMine leaves it to a watcher without that setting';
-// Whether onlyMine keeps trigger name from starting anything: each but those that work on the watcher's own tickets and pull requests.
+// Why work for the whole repository does not come where whoseWork is mine.
+export const NOT_MINE = 'whoseWork mine leaves it to a watcher that does the shared work';
+// Whether whoseWork mine keeps trigger name from starting anything: each but those that work on the watcher's own tickets and pull requests.
 export const heldByMine = (name: string): boolean => !READ_TRIGGERS.includes(name) || (FIX_TRIGGERS as readonly string[]).includes(name);
 
 // What the resolved config of a repository says of trigger name, the one place the watcher reads it from: whether it is on, the layer
