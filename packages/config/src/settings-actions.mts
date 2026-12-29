@@ -1,6 +1,7 @@
 // Actions and answers: what CedarLoom does without the owner (autonomy: its level, own levels and actions).
 import { globMatcher } from '@cedarloom/shared/glob';
-import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
+import { actionsOf, autonomyOf, entriesIn, entryOf, ownerOf } from '@cedarloom/shared/order';
+import { sameRepo } from '@cedarloom/shared/repository';
 import { type Answer, ANSWERS, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, READ_AT, risksOf, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
 import { isPerClassRow, projectRowRefusal } from './per-class.mts';
@@ -114,11 +115,11 @@ const levelsErrors = (value: unknown, path: string): string[] => {
 // The errors of a level at path, one of list. A project config sets no full.
 const levelErrors = (value: unknown, list: readonly string[], path: string, project: boolean): string[] =>
   (project && value === 'full' ? [`${path}: "full" is set only in the user config`] : oneOf(value, list, path));
-// The errors of an autonomy setting at path, in the user config, a watch entry of it (own: its own levels' names) or a project config, which
+// The errors of an autonomy setting at path, in the user config, an owners or repos entry of it (own: its own levels' names) or a project config, which
 // sets no full, names no own level, holds none and adds to block lists alone; ignored takes the project config's unknown keys.
-export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'watch' | 'project', own: string[], ignored?: string[]): string[] {
+export function autonomyErrors(value: unknown, path: string, layer: 'user' | 'entry' | 'project', own: string[], ignored?: string[]): string[] {
   if (value === undefined) return [];
-  const bad = unknownKeys(value, path, ['level', 'actions', ...(layer === 'watch' ? [] : ['levels'])], ignored);
+  const bad = unknownKeys(value, path, ['level', 'actions', ...(layer === 'entry' ? [] : ['levels'])], ignored);
   if (bad.length || !isObject(value)) return bad.length ? bad : [`${path}: must be an object`];
   const project = layer === 'project';
   return [
@@ -147,17 +148,17 @@ export type ActionSettings = {
 };
 export const ACTION_EFFECTS: Record<string, Effect[]> = { autonomy: ['security', 'merging'] };
 
-export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | 'repo' | 'repoFile'>, watch: Watched): { settings: ActionSettings; sources: Sources } {
-  const { level: top, levels = {}, actions } = settingOf(user), tighten = settingOf(repoFile?.settings);
-  // The level: the user config's, else none; where repo names it, its watch entry's over that; and a stricter built-in level of the project
+export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | 'repo' | 'repoFile'>): { settings: ActionSettings; sources: Sources } {
+  const { level: top, levels = {}, actions } = settingOf(user), tighten = settingOf(repoFile?.settings), watch = entriesIn(user);
+  // The level: the user config's, else none; where repo names it, its entry's or its owner's over that; and a stricter built-in level of the project
   // config in its place. Its source names the layer that sets it.
-  const entry = repo ? autonomyOf(watch, repo) : undefined, own = entry ?? top ?? 'none';
+  const own = (repo ? autonomyOf(watch, repo) : undefined) ?? top ?? 'none';
   const tighter = tighten.level !== undefined && BUILT_IN.includes(own) && rankOf(tighten.level, AUTONOMY) < rankOf(own, AUTONOMY) ? tighten.level : undefined;
-  // What each action does without the owner: the level's table, the user config's actions over it, each watch entry's over those, and
+  // What each action does without the owner: the level's table, the user config's actions over it, its owner's entry's and its own over those, and
   // the project config's level and actions, which only move a cell toward ask.
   const layers = [actions, ...(repo ? actionsOf(watch, repo) as (Overrides | undefined)[] : [])];
   const answers = answersOf(own, levels, layers, tighten);
-  // Each scoped action's lists: the named level's table, the user config's actions, each watch entry's and the project config's block lists.
+  // Each scoped action's lists: the named level's table, the user config's actions, its owner's entry's, its own and the project config's block lists.
   const scopeLayers = [levels[own], ...layers, tighten.actions];
   const layerOf = (a: Guarded | 'ready'): Layer => {
     // The answer of ready reads its lists too (hookSettings).
@@ -166,9 +167,11 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
     return passesIn(user, a)(contextsOf(user)[0]!) || [levels[top ?? ''], actions].some((r) => r?.[a] !== undefined) ? 'user' : 'default';
   };
   const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
-  // The merge row's source: the project config where it moves a cell of it, else the user config where that sets its level or the row.
+  // The merge row's source: the project config where it moves a cell of it, else the last layer of the user config that sets its level or the row.
   const untightened = answersOf(own, levels, layers).merge;
-  const mergeLayer: Layer = RISKS.some((r) => answers.merge[r] !== untightened[r]) ? 'project' : entry !== undefined || top !== undefined || layers.some((l) => l?.merge !== undefined) ? 'user' : 'default';
+  const places: [Layer, Setting | undefined][] = [['user', settingOf(user)], ...(repo ? [['owner', ownerOf(watch, repo)?.autonomy], ['local', entryOf(watch, repo)?.autonomy]] as [Layer, Setting | undefined][] : [])];
+  const lastThat = (sets: (its: Setting) => boolean): Layer => places.findLast(([, its]) => its !== undefined && sets(its))?.[0] ?? 'default';
+  const mergeLayer: Layer = RISKS.some((r) => answers.merge[r] !== untightened[r]) ? 'project' : lastThat((its) => its.level !== undefined || its.actions?.merge !== undefined);
   return {
     settings: {
       autonomy: { level: tighter ?? own },
@@ -178,7 +181,7 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
       readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, levels, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
       actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
-    sources: [['autonomy.level', tighter !== undefined ? 'project' : own === top || entry !== undefined ? 'user' : 'default'], ['autonomy.actions.merge', mergeLayer]],
+    sources: [['autonomy.level', tighter !== undefined ? 'project' : lastThat((its) => its.level !== undefined)], ['autonomy.actions.merge', mergeLayer]],
   };
 }
 
@@ -187,12 +190,12 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
 type Recorded = { repo: string | null; row?: { action: string; risk: string; answer: string } };
 export type Replayed<L> = { changed: (Omit<L, 'row'> & { action: Action; risk: Risk; answer: Answer; would: Answer })[]; same: number; notReplayable: number };
 // The user config doc with level in place of its top one or, where at names a repository, of that repository's own entry's.
-function withLevel(doc: Record<string, unknown>, level: string, at: string | undefined): Record<string, unknown> & { watch: Watched } {
+function withLevel(doc: Record<string, unknown>, level: string, at: string | undefined): Record<string, unknown> {
   const next = structuredClone(doc);
-  const watch: Watched = { owners: {}, repos: {}, ...(next['watch'] as object | undefined) };
-  const place = at === undefined ? next as { autonomy?: Setting } : entryOf(watch, at) ?? (watch.repos[at] = {});
+  const repos = (next['repos'] ??= {}) as Record<string, { autonomy?: Setting }>;
+  const place = at === undefined ? next as { autonomy?: Setting } : repos[Object.keys(repos).find((k) => sameRepo(k, at)) ?? at] ??= {};
   place.autonomy = { ...place.autonomy, level };
-  return { ...next, watch };
+  return next;
 }
 // What each of lines would have been answered had level held in the user config doc (withLevel), each alone and by today's rows: those whose
 // answer differs with it (would), and how many keep theirs. projectOf: a repository's project config, null where it has none, undefined where it
@@ -207,7 +210,7 @@ export function replay<L extends Recorded>(lines: L[], doc: Record<string, unkno
     const key = repo.toLowerCase(), kept = resolved.get(key);
     if (kept) return kept;
     const repoFile = projectOf(repo);
-    const read = { ...resolveActions({ user, repo, repoFile: repoFile ?? undefined }, user.watch).settings, known: repoFile !== undefined };
+    const read = { ...resolveActions({ user, repo, repoFile: repoFile ?? undefined }).settings, known: repoFile !== undefined };
     resolved.set(key, read);
     return read;
   };
@@ -246,15 +249,15 @@ function actionsForm(description: string): Schema {
   return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [answer, row(RISKS), ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], rowOf(a))])) }], description };
 }
 const LEVEL_FORM = named('How much runs without you', { anyOf: [{ enum: [...AUTONOMY] }, { type: 'string', description: 'A name of levels.' }], description: 'The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels.' });
-// The form of a watch entry's autonomy.
-export const watchAutonomy = (): Schema => named('What runs without you', inCode('it may name a level of the config\'s own levels, and settings-actions.mts checks the rows of every layer', fields({
+// The form of an owners or repos entry's autonomy.
+export const entryAutonomy = (): Schema => named('What runs without you', inCode('it may name a level of the config\'s own levels, and settings-actions.mts checks the rows of every layer', fields({
   level: LEVEL_FORM,
   actions: named('What runs without asking', actionsForm('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.')),
 }, 'What CedarLoom does there without you, over the user config\'s autonomy.')));
 export const actionForms = (): Record<string, Schema> => ({
   autonomy: named('What runs without you', inCode('it may name a level of its own levels, and a row\'s things and classes differ per action', fields({
     level: LEVEL_FORM,
-    actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
+    actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), over the level\'s rows in every repository; an owner\'s or a repository\'s entry goes over these.')),
     levels: named('Your own levels', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row it leaves out asks.'), description: 'Your own levels by name: tables of what CedarLoom does without you per action.' }),
-  }, 'How much CedarLoom does without you, in every repository; a watch entry\'s goes over it, and a project config only asks more.'))),
+  }, 'How much CedarLoom does without you, in every repository; an owner\'s or a repository\'s entry goes over it, and a project config only asks more.'))),
 });

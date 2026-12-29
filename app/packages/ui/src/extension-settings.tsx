@@ -49,6 +49,8 @@ const ExtensionSetting = ({ client, id, field, stays }: SettingProps): ReactNode
     ...field,
     hidden: stays && field.value === undefined,
     words: (value: JsonValue) => text('ui.extension.saved', { setting, removed: String(!stays && value === null) }),
+    // Its names are the extension's own, none a setting of CedarLoom that has a looser value.
+    rate: () => null,
   };
   const shown = { ...field, value: field.value ?? field.node.default };
   const { control, ...change } = useSettingEdit(saved, shown, (value, over) =>

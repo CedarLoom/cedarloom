@@ -14,9 +14,9 @@ test('config schema: x-scopes names the layers that take a key or a feature, and
     stacks: ['user', 'owner', 'local', 'project'],
     mode: ['user', 'owner', 'local'],
     rules: ['user', 'local'],
-    autonomy: ['user', 'project'],
+    autonomy: ['user', 'owner', 'local', 'project'],
     sandbox: ['user'],
-    priority: ['project'],
+    priority: ['owner', 'local', 'project'],
   });
   const features = Object.fromEntries(['guard', 'judge', 'kaizen'].map((name) => {
     const feature = properties['features']?.properties[name];

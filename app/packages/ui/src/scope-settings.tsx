@@ -1,4 +1,5 @@
 import {
+  type ActionsOf,
   type AgentSetup,
   type ConfigScope,
   type FeatureStates,
@@ -13,8 +14,8 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
-import { useAskedChange } from './asked-change.tsx';
-import { PlaceActions } from './autonomy-actions.tsx';
+import { PlaceActions, usePlaceActions } from './autonomy-actions.tsx';
+import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, settingText } from './back-link.tsx';
 import { CloneContext } from './config-clone.ts';
 import type { FeatureRow } from './feature-rows.ts';
@@ -33,13 +34,13 @@ import {
   unreviewedRisks,
   valueAt,
 } from './setting-rows.ts';
-import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
+import { holdsEntries, type settingWrite, settingWrites } from './setting-map.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
-import { AskWrite, inOrder, Outcome, type Save, whileHeld } from './setting-change.tsx';
+import { Ask, inOrder, Outcome, type Save, whileHeld } from './setting-change.tsx';
 import {
   Effects,
   IdleGates,
@@ -97,19 +98,20 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
 interface PanelProps {
   client: Api;
   read: SettingsRead;
-  /** The path of the `watch` entry whose settings show; null without one. */
+  /** The path of the entry whose settings show; null without one. */
   entry: readonly string[] | null;
   owner: string;
   place: Place;
   save: SaveRow;
-  /** What shows under the question before a row gets `value`, null for nothing. */
-  preview?: (row: SettingRow, value: JsonValue) => ReactNode;
+  /** The repository whose settings show, whose decisions a question counts; none for an organization. */
+  repo?: string;
 }
 
 /** What a row shows of its setting: the control, the way back, and what stands below. */
 interface Parts {
   control: ReactNode;
   back?: ReactNode;
+  question?: ReactNode;
   below?: ReactNode;
 }
 
@@ -120,7 +122,7 @@ interface ChangesProps extends Omit<PanelProps, 'owner'> {
   children: (parts: Parts) => ReactNode;
 }
 
-// Whether the table of actions is open, and the times it closed.
+// Whether the actions are open, and the times they closed.
 const useOpen = () => {
   const [open, setOpen] = useState(false);
   const [refocus, setRefocus] = useState(0);
@@ -131,7 +133,7 @@ const useOpen = () => {
   return { open, setOpen, refocus, close };
 };
 
-// The actions in force and the button that opens their table, which takes the focus back as the table closes.
+// The actions in force and the button that opens their rows, which takes the focus back as they close.
 const Opener = ({
   row,
   open,
@@ -142,7 +144,7 @@ const Opener = ({
   row: SettingRow;
   open: boolean;
   busy: boolean;
-  /** Counts the times the table closed, each of which moves the focus here unless it is elsewhere. */
+  /** Counts the times the rows closed, each of which moves the focus here unless it is elsewhere. */
   refocus: number;
   toggle: () => void;
 }): ReactNode => {
@@ -168,46 +170,36 @@ const Opener = ({
   );
 };
 
-// Where a row is set, as a `cedarloom config set` names it: in the `watch` entry of the user config, or at the picked place.
+// Where a row is set, as a `cedarloom config set` names it: in the entry of the user config, or at the picked place.
 const commandOf = ({ row, field, entry, place }: Pick<ChangesProps, 'row' | 'field' | 'entry' | 'place'>): string =>
   row.entry === null
     ? setCommand(place, field.path.join('.'))
     : setCommand('user', [...(entry ?? []), ...field.path].join('.'));
 
-// The actions of a `watch` entry or of cedarloom.json and the link back, with their table below the row.
-const ActionsChanges = ({ client, row, field, read, entry, save, headedBy, children }: ChangesProps): ReactNode => {
+// The actions of an owners or repos entry or of cedarloom.json and the link back, with their table below the row.
+const ActionsChanges = ({ client, row, field, read, entry, save, repo, children }: ChangesProps): ReactNode => {
   const { open, setOpen, refocus, close } = useOpen();
   const at = entry ?? [];
   const ofEntry = row.entry !== null;
-  const change = useAskedChange(client, field, {
+  const of: ActionsOf = ofEntry
+    ? { kind: 'entry', path: at }
+    : { kind: 'project', path: at, level: valueAt(read.values.project, ['autonomy', 'level']) };
+  const place = { field, user: read.values.user, of, repo, open };
+  const { change, asked, question } = usePlaceActions(client, place, {
     clone: use(CloneContext),
     heldIn: ({ user, project }) => (ofEntry ? valueAt(user, [...at, ...field.path]) : valueAt(project, field.path)),
     write: (_over, value) => save(row, { path: field.path, value }),
   });
-  const reset = (): void => {
-    setOpen(true);
-    change.start(null);
-  };
   const toggle = (): void => setOpen((now) => !now);
   return children({
     control: <Opener row={row} open={open} busy={change.busy} refocus={refocus} toggle={toggle} />,
     back: field.value !== undefined && (
-      <BackLink name={row.id} back={row.back} disabled={change.busy} onClick={reset} />
+      <BackLink name={row.id} back={row.back} disabled={change.busy} onClick={() => change.start(null)} />
     ),
+    question,
     below: open && (
       <Stack gap="xs">
-        <PlaceActions
-          read={read}
-          field={field}
-          of={
-            ofEntry
-              ? { kind: 'entry', path: at }
-              : { kind: 'project', path: at, level: valueAt(read.values.project, ['autonomy', 'level']) }
-          }
-          keyName={row.id}
-          headedBy={headedBy}
-          change={change}
-        />
+        <PlaceActions read={read} field={field} of={of} keyName={row.id} change={change} asked={asked} />
         <Group gap="xs">
           <Button size="xs" variant="default" disabled={change.busy} onClick={close}>
             {text('ui.settings.close')}
@@ -218,7 +210,7 @@ const ActionsChanges = ({ client, row, field, read, entry, save, headedBy, child
   });
 };
 
-// Saves a row's setting, in its `watch` entry of the user config or at the picked place.
+// Saves a row's setting, in its entry of the user config or at the picked place.
 const saveOf =
   ({
     client,
@@ -229,7 +221,7 @@ const saveOf =
     entry,
     place,
     save,
-  }: Omit<ChangesProps, 'headedBy' | 'children' | 'preview'> & { clone: string | undefined }): Save =>
+  }: Omit<ChangesProps, 'headedBy' | 'children' | 'repo'> & { clone: string | undefined }): Save =>
   (value, over) =>
     whileHeld(
       client,
@@ -265,21 +257,27 @@ const Changes = ({
   entry,
   place,
   save,
-  preview,
+  repo,
   headedBy,
   children,
 }: ChangesProps): ReactNode => {
   const clone = use(CloneContext);
   const several = holdsEntries(field) || ITEMS.has(kindOf(field));
   const start = startOf(field, row);
+  const changing = {
+    ...field,
+    scope: place,
+    inherited: several || field.hidden ? undefined : row.back.value,
+    title: row.title,
+    levels: valueAt(read.values.user, ['autonomy', 'levels']),
+  };
   const { control, ...change } = useSettingEdit(
-    { ...field, scope: place, inherited: several || field.hidden ? undefined : row.back.value },
+    changing,
     start,
     saveOf({ client, clone, row, field, read, entry, place, save }),
   );
   const { asked, confirm, cancel } = change;
   const { description: _said, ...node } = control.field.node;
-  const ask = { field, scope: place, send: confirm, cancel };
   return children({
     control: (
       <>
@@ -293,14 +291,12 @@ const Changes = ({
     back: field.value !== undefined && !holdsEntries(field) && (
       <BackLink name={row.id} back={row.back} disabled={control.disabled} onClick={() => change.start(null)} />
     ),
-    below:
-      asked === null ? (
-        <Outcome change={change} field={field} scope={place} />
-      ) : (
-        <AskWrite {...ask} write={settingWrite(read, place, field, asked.value)}>
-          {preview?.(row, asked.value)}
-        </AskWrite>
-      ),
+    question: asked !== null && (
+      <Ask field={changing} scope={place} asked={asked} confirm={confirm} cancel={cancel}>
+        {repo !== undefined && <LevelCount client={client} path={field.path} level={asked.to} repo={repo} />}
+      </Ask>
+    ),
+    below: asked === null && <Outcome change={change} field={field} scope={place} />,
   });
 };
 
@@ -310,7 +306,7 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
   const { place, read } = panel;
   const nameId = useId();
   const own = field !== null && (field.value !== undefined || field.hidden);
-  const shown = ({ control, back, below }: Parts): ReactNode => (
+  const shown = ({ control, back, question, below }: Parts): ReactNode => (
     <SettingLine label={id}>
       <SettingParts
         wide={field !== null && isWide(initialDraft(field))}
@@ -325,7 +321,10 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
             <OriginText
               from={own ? 'here' : origin}
               owner={owner}
-              looser={own && isLooser(id, row.back.value, field?.value)}
+              looser={
+                own &&
+                isLooser(field.path, row.back.value, field.value, valueAt(read.values.user, ['autonomy', 'levels']))
+              }
             />
             <TurnedOff settingKey={id} read={read} held={(key) => read.inEffect[key]} />
             {copy !== undefined && (
@@ -336,6 +335,7 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
           </>
         }
         back={back}
+        question={question}
       >
         {control}
       </SettingParts>

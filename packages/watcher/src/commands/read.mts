@@ -136,12 +136,12 @@ export function sensitive(input: string): string[] {
   return heldFiles(doc.files, doc.sensitivePaths, doc.ownerPaths as OwnerLists, []);
 }
 
-// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
+// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its repos entry's path, case aside), and
 // whether the watcher would work there (isClone). It makes no clone and reads no GitHub.
 export function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
   const repos = JSON.parse(input) as unknown;
   if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
-  const entries = watchEntries(loader().watch);
+  const entries = watchEntries(loader());
   rememberAll(repos);
   return Object.fromEntries(repos.map((repo) => {
     const path = entries.get(repo.toLowerCase())?.[1];
@@ -183,13 +183,13 @@ const trackerIssue = (provider: string, key: string) => {
   } catch { return null; }
 };
 
-// The web pages of each repository of the JSON list input, of each watch entry and of each tracker of providers.issueMap, by name,
+// The web pages of each repository of the JSON list input, of each repository an entry watches and of each tracker of providers.issueMap, by name,
 // as its provider names them: {number} and {sha} stand for the page's. It reads no host.
 export function pages(input: string): Record<string, Pages> {
   const repos = JSON.parse(input) as unknown;
   if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('pages: input is a JSON list of owner/repo');
-  const { watch, issueMap } = loader();
-  const all = [...new Set([...repos, ...[...watchEntries(watch).values()].map(([name]) => name)])];
+  const cfg = loader();
+  const all = [...new Set([...repos, ...[...watchEntries(cfg).values()].map(([name]) => name)])];
   rememberAll(all);
   const found: Record<string, Pages> = {};
   for (const repo of all) {
@@ -199,9 +199,9 @@ export function pages(input: string): Record<string, Pages> {
       found[repo] = names.issues === names.repository ? own : { ...own, issue: trackerIssue(names.issues, repo), item: null };
     } catch { /* a repository the config refuses has no pages */ }
   }
-  // A watched repository keeps its own pages, also where providers.issueMap holds its name as a key.
+  // A watched repository keeps its own pages, also where providers.cfg.issueMap holds its name as a key.
   const own = new Set(all.map((repo) => repo.toLowerCase()));
-  for (const [key, { issues }] of Object.entries(issueMap)) {
+  for (const [key, { issues }] of Object.entries(cfg.issueMap)) {
     if (own.has(key.toLowerCase())) continue;
     const issue = trackerIssue(issues, key);
     found[key] = { repository: null, issue, pullRequest: null, item: issue, commit: null, rules: null };

@@ -477,7 +477,7 @@ function dispatchRepo(machine: object | string = { repos: { 'o/r': { dispatchWor
 }
 
 test('guard: an agent\'s comment on a watched repository needs the agent line; one the user dictated passes, but not in a worker', async () => {
-  const { dir, run } = dispatchRepo({ watch: { repos: { 'o/r': {} } } });
+  const { dir, run } = dispatchRepo({ repos: { 'o/r': { workMode: 'fix' } } });
   const line = '<!-- cedarloom: agent -->';
   writeFileSync(join(dir, 'plain.md'), 'Fixed.\n');
   writeFileSync(join(dir, 'marked.md'), `Fixed.\n\n${line}\n`);
@@ -522,8 +522,8 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   assert.match(await reason('CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."', { CEDARLOOM_WORKER: '1' }), /comment without the line/);
   assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
   // An owner entry covers its repositories; a switched-off entry covers none, wherever the call goes.
-  assert.match(await dispatchRepo({ watch: { owners: { o: {} } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
-  assert.equal(await dispatchRepo({ watch: { repos: { 'o/r': { workMode: 'off' } } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
+  assert.match(await dispatchRepo({ owners: { o: { workMode: 'fix' } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
+  assert.equal(await dispatchRepo({ repos: { 'o/r': { workMode: 'off' } } }).run('cd /tmp && gh issue comment 1 --body "Fixed."'), null);
 });
 
 test('guard: a session\'s approving review is refused where the watcher approves under the owner\'s login, and only there', async () => {
@@ -795,7 +795,7 @@ test('guard: on GitHub a session adds a risk label and removes none, at autonomy
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: autonomy.actions.removals, by default passing at autonomy full alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
+test('guard: autonomy.actions.removals, by default passing at autonomy full alone, passes each tracker\'s removal where every entry passes it and logs it once; ask refuses it', async () => {
   const removals: [string, RegExp][] = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -805,7 +805,7 @@ test('guard: autonomy.actions.removals, by default passing at autonomy full alon
     ['acli jira workitem delete --key ENG-12', /refused a removal of a Jira work item/],
   ];
   for (const level of ['none', 'low', 'medium', 'high']) {
-    const refused = removalGuard({}, { watch: { repos: { 'o/r': { autonomy: { level } } } } });
+    const refused = removalGuard({}, { repos: { 'o/r': { workMode: 'fix', autonomy: { level } } } });
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
@@ -813,11 +813,11 @@ test('guard: autonomy.actions.removals, by default passing at autonomy full alon
   const forbidden = removalGuard({}, { autonomy: { level: 'full', actions: { removals: 'ask' } } });
   for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, removals ask: ${command}`);
   assert.equal(forbidden.log(), '');
-  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { autonomy: { level: 'high' } } } }, autonomy: { actions: { removals: 'allow' } } });
+  const allowed = removalGuard({}, { repos: { 'o/r': { workMode: 'fix', autonomy: { level: 'high' } } }, autonomy: { actions: { removals: 'allow' } } });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
   assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
-  // No repository the call shows decides: one watch entry that asks refuses every removal, whatever -R, GH_REPO or the clone says.
-  const scoped = removalGuard({}, { autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { removals: 'ask' } } } } } }, 'o/r');
+  // No repository the call shows decides: one entry that asks refuses every removal, whatever -R, GH_REPO or the clone says.
+  const scoped = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { removals: 'ask' } } } } }, 'o/r');
   assert.match(await scoped('gh issue close 5 -R o/r --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --comment "repos/o/r" -R o/x --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --reason "not planned"') ?? '', REMOVED);
@@ -894,6 +894,30 @@ test('guard: an edit of an issue or pull request text passes and the log names t
     const guard = removalGuard(issues);
     assert.equal(await guard(command), null, command);
     assert.match(guard.log().trimEnd(), line, command);
+  }
+});
+
+test('guard: an edit that takes the outside line off an issue is refused, also with removals passed or the consent label, and one that keeps it passes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-outside-')), line = '<!-- cedarloom: outside -->';
+  writeFileSync(join(dir, 'gone.md'), 'New.\n');
+  writeFileSync(join(dir, 'kept.md'), `New.\n\n${line}\n`);
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 5, approved: true, kind: 'edit', body: 'New.' }] }));
+  const issues = { 5: { body: `Old.\r\n\r\n${line}\r\n` }, 6: { labels: ['cl:removal-ok'], body: `Old.\n\n${line}` }, 7: { body: 'Old.' } };
+  for (const machine of [{}, { autonomy: { level: 'full' } }]) {
+    const guard = removalGuard(issues, machine);
+    for (const command of [
+      'gh issue edit 5 -R o/r --body "New."',
+      `gh issue edit 5 -R o/r --body "See ${line} here."`,
+      `gh issue edit 5 -R o/r --body-file ${dir}/gone.md`,
+      'gh api -X PATCH repos/o/r/issues/5 -f body=New.',
+      `curl -X PATCH -d '{"body":"New."}' https://api.github.com/repos/o/r/issues/5`,
+      `cedarloom backlog apply --plan ${dir}/plan.json --apply`,
+      // Its new text is not read, and the other issue's edit hides nothing.
+      'gh issue edit 5 -R o/r --body "$X"',
+      'gh issue edit 6 -R o/r --body "$X"',
+      'gh issue edit 7 5 -R o/r --body "New."',
+    ]) assert.match(await guard(command) ?? '', /\[outside-line\]$/, command);
+    for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/kept.md`, 'gh issue edit 5 -R o/r --title New', 'gh issue edit 7 -R o/r --body "New."']) assert.equal(await guard(command), null, command);
   }
 });
 
@@ -1269,7 +1293,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set repos.o/r '{"merge":true}'`,
     'cedarloom config set features.guard false',
     `cedarloom config set features '{"guard":false}'`,
-    'cedarloom config set watch.repos.o/r.autonomy.level high',
+    'cedarloom config set repos.o/r.autonomy.level high',
     'cedarloom config set flow.gates.review never',
     `cedarloom config set trustedAuthors '["someone"]'`,
     'cedarloom config set repos.o/r "$(cat entry.json)"',
@@ -1311,7 +1335,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom mode o off',
   ]) assert.equal(await guard(command), null, command);
   // The mode watch narrows only where the watcher works: not in a repository or for an owner in the mode off.
-  const watching = removalGuard({}, { watch: { owners: { acme: {}, idle: { workMode: 'off' } }, repos: { 'o/r': { path: '/srv/r' }, 'o/off': { path: '/srv/off', workMode: 'off' } } } });
+  const watching = removalGuard({}, { owners: { acme: { workMode: 'fix' }, idle: { workMode: 'off' } }, repos: { 'o/r': { path: '/srv/r' }, 'o/off': { path: '/srv/off', workMode: 'off' } } });
   for (const target of ['o/r', 'acme', 'acme/site']) assert.equal(await watching(`cedarloom mode ${target} watch`), null, target);
   for (const target of ['o/off', 'idle', 'idle/site', 'other/x', '$REPO', 'acme/$(echo off)', 'acme/o*']) assert.match(await watching(`cedarloom mode ${target} watch`) ?? '', /refused a change of the owner's settings/, target);
 });
@@ -1324,7 +1348,7 @@ test('guard: the ready label passes only where every layer answers other than as
   const strict = removalGuard(issues, {});
   assert.match(await strict(add(5)) ?? '', READY);
   // The user config's top level counts as a layer: a repository's level alone does not pass it, as the guard cannot tell the repository.
-  assert.match(await removalGuard(issues, { watch: { repos: { 'o/r': { autonomy: { level: 'high' } } } } })(add(5)) ?? '', READY);
+  assert.match(await removalGuard(issues, { repos: { 'o/r': { workMode: 'fix', autonomy: { level: 'high' } } } })(add(5)) ?? '', READY);
   // Low, medium and high issues notify; critical ones, one without a risk label, a new issue and one the guard cannot read ask.
   const critical = removalGuard(issues, { autonomy: { level: 'full', actions: { ready: { upTo: 'high' } } } });
   assert.equal(await critical(add(5)), null);
@@ -1399,7 +1423,7 @@ test('guard: the ready label passes only where every layer answers other than as
   assert.deepEqual(allow.choices().map(({ task, row }) => ({ task, row })), [{ task: 'o/r#7', row: { action: 'ready', risk: 'critical', answer: 'allow' } }]);
   assert.match(allow.log(), /o\/r#7: .*gh issue edit 7 -R o\/r --add-label cl:ready-for-agent/);
   // One layer's ask refuses its class in every repository.
-  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { upTo: 'high' } } } } } } });
+  const oneRepo = removalGuard(issues, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { ready: { upTo: 'high' } } } } } });
   assert.equal(await oneRepo(add(5)), null);
   assert.match(await oneRepo(add(7)) ?? '', READY);
   // The row's repo and label lists: a block entry, or an allow list that leaves the issue out, refuses it; block wins.
@@ -1472,7 +1496,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const releasesOnly = removalGuard({}, { autonomy: { actions: { release: 'allow' } } });
   assert.match(await releasesOnly(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } pipelineCreate(input: {}) { errors } }'`) ?? '', /refused a workflow or pipeline run/);
   assert.match(await releasesOnly('glab issue note 3 -m "/tag v1\n/run_pipeline"') ?? '', /refused a workflow or pipeline run/);
-  const oneRepo = removalGuard({}, { autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { dispatch: 'ask' } } } } } }, 'o/r');
+  const oneRepo = removalGuard({}, { autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { dispatch: 'ask' } } } } }, 'o/r');
   assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await oneRepo(edit), null);
   // A run or config edit passes only where its workflow or key is in every context's allow list and in no block list; a call that names
@@ -1486,7 +1510,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of ['cedarloom config set models.build.agent claude', 'cedarloom config set repos.acme/app.models.build.agent claude', 'cedarloom config set owners.acme.models.build.agent claude']) assert.match(await keys(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of ['cedarloom config set models.light standard', 'cedarloom config set repos.acme/app.models.light standard']) assert.equal(await keys(command), null, command);
   for (const command of [`cedarloom config set autonomy.actions.dispatch.allow '[]'`, `cedarloom config set autonomy.actions.configEdits '{"block":[]}'`]) assert.match(await listed(command) ?? '', /refused a change of the owner's settings/, command);
-  const watched = removalGuard({}, { autonomy: { level: 'full', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } } }, watch: { repos: { 'o/x': { autonomy: { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } } }, 'o/r');
+  const watched = removalGuard({}, { autonomy: { level: 'full', actions: { dispatch: { allow: [{ workflow: '*.yml' }] } } }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { dispatch: { block: [{ workflow: 'ci.yml' }] } } } } } }, 'o/r');
   assert.match(await watched('gh workflow run ci.yml --ref main') ?? '', /refused a workflow or pipeline run/);
   assert.equal(await watched('gh workflow run docs.yml --ref main'), null);
 });

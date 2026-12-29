@@ -1,5 +1,5 @@
 import './autonomy-replay.css';
-import { actionTitle } from '@cedarloom/core';
+import { actionTitle, type JsonValue, type Loosened } from '@cedarloom/core';
 import { Anchor, Stack, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
@@ -15,7 +15,7 @@ interface Query {
   repo?: string;
 }
 
-const answerText = (answer: string): string => text('ui.autonomy.answer', { answer, upTo: 'none' });
+const answerText = (answer: string): string => text('ui.autonomy.answer', { answer });
 
 // The replay of `query`, none without one. It stays while it is read again for a new decision, and goes once the settings changed (watcher-events.tsx).
 const useReplay = (client: Api, query: Query | null): Asked<Replayed> => {
@@ -146,4 +146,77 @@ export const AutonomyReplay = ({
       </Stack>
     </section>
   );
+};
+
+// How many of the decisions that asked the user would have been made without them, of all or of those `cells` names.
+const madeAlone = ({ changed }: Replayed, cells: readonly Loosened[] | null): number =>
+  changed.filter(
+    ({ action, risk, answer, would }) =>
+      answer === 'ask' &&
+      would !== 'ask' &&
+      (cells === null || cells.some((cell) => cell.action === action && cell.risk === risk)),
+  ).length;
+
+const Count = ({
+  client,
+  query,
+  cells,
+}: {
+  client: Api;
+  query: Query;
+  cells: readonly Loosened[] | null;
+}): ReactNode => {
+  const { answered } = useReplay(client, query);
+  const replayed = answered === null ? null : dataOf(answered);
+  const state = answered === null ? 'reading' : 'failed';
+  return (
+    <Text size="sm" mt={4} className="autonomy-count" aria-live="polite">
+      {text('ui.settings.ask.count', {
+        state: replayed === null ? state : 'read',
+        count: replayed === null ? 0 : madeAlone(replayed, cells),
+        unknown: replayed?.notReplayable ?? 0,
+      })}
+    </Text>
+  );
+};
+
+/** The repository of a repos entry, none for an organization's, whose decisions no replay picks out. */
+export const repoIn = ([top, name]: readonly string[]): string | undefined => (top === 'repos' ? name : undefined);
+
+/** How many decisions of the last 30 days the `level` a setting changes to would have made without the user; nothing for a setting of no level and for an organization's. */
+export const LevelCount = ({
+  client,
+  path,
+  level,
+  repo = repoIn(path),
+}: {
+  client: Api;
+  path: readonly string[];
+  level: JsonValue;
+  repo?: string | undefined;
+}): ReactNode => {
+  const isOwner = path[0] === 'owners' && repo === undefined;
+  if (path.slice(-2).join('.') !== 'autonomy.level' || typeof level !== 'string' || isOwner) return null;
+  return <Count client={client} query={{ as: level, ...(repo !== undefined && { repo }) }} cells={null} />;
+};
+
+/** The same for the answers `cells`, by the level that asks nothing: decisions one's own answer held back cannot be counted. */
+export const AnswerCount = ({
+  client,
+  cells,
+  repo,
+}: {
+  client: Api;
+  cells: readonly Loosened[];
+  repo?: string | undefined;
+}): ReactNode => {
+  const asked = cells.filter(({ from }) => from === 'ask');
+  if (asked.length === 0) return null;
+  if (asked.some(({ wasOwn }) => wasOwn))
+    return (
+      <Text size="sm" mt={4}>
+        {text('ui.settings.ask.count', { state: 'own', count: 0, unknown: 0 })}
+      </Text>
+    );
+  return <Count client={client} query={{ as: 'full', ...(repo !== undefined && { repo }) }} cells={asked} />;
 };

@@ -211,7 +211,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: var(--cl-space-md);
+    gap: 0 var(--cl-space-md);
     position: relative;
     padding-inline-start: var(--cl-size-target-coarse);
   }
@@ -230,6 +230,11 @@
 
   .inbox-ask-list tbody tr[data-row] {
     padding-inline-end: 2rem;
+  }
+
+  /* The inbox keeps the order of its columns. */
+  .inbox-list tbody tr td[data-name] {
+    order: 0;
   }
 
   .inbox-list tbody tr td:nth-child(2),

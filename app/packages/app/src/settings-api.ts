@@ -116,7 +116,7 @@ export const featureRoutes = (
 
 // GET /api/settings: cedarloom's config schema and each scope's settings. GET /api/settings/overrides: which watched projects and
 // organizations set a key themselves. POST /api/settings: sets or removes one in a scope; one of
-// `watch` changes the watched repositories, which `stale` drops. An update of cedarloom drops the config schema kept for the writes.
+// `owners` or `repos` changes the watched repositories, which `stale` drops. An update of cedarloom drops the config schema kept for the writes.
 export const settingsRoutes = (
   app: FastifyInstance,
   machine: Machine,
@@ -158,7 +158,7 @@ export const settingsRoutes = (
       key: body.path.join('.'),
       scope: body.scope,
     });
-    if (done.ok && body.path[0] === 'watch') stale();
+    if (done.ok && ['owners', 'repos'].includes(body.path[0] ?? '')) stale();
     return answer(reply, done);
   });
 };

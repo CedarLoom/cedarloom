@@ -25,7 +25,7 @@ const { triggerCursor } = await import('../src/trigger-state.mts');
 
 // The resolved config of o/r with the user's triggers and the rest of user.
 const configure = (triggers: Record<string, object>, user: { flow?: object; [key: string]: unknown } = {}) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { workMode: 'build' } } }, ...user, flow: { ...user.flow, triggers } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { workMode: 'build' } }, ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
 // Times in minutes from a fixed time: the tests run at the poll's simulated time, never the real clock.
@@ -53,6 +53,7 @@ const io = (events: EventMatch[] | ((repo: string) => EventMatch[]), { issue = {
       room: () => room,
       precheck,
       changed: () => changed(),
+      updated: () => [],
       later: (_poll, _repo, _title, run) => { run(); },
       start: (s) => {
         if (start) start(s);
@@ -575,7 +576,7 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
 
 test('weekly analysis trigger: off it starts nothing; on for one repository it starts one run there at its time, none in another repository, and none again after a restart', () => {
   const analyze = { enabled: true, at: 'Sat 04:00', timezone: 'UTC' };
-  const onFor = (repo: string) => { configure({}, { repos: { [repo]: { flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
+  const onFor = (repo: string) => { configure({}, { repos: { 'o/r': { workMode: 'build' }, [repo]: { workMode: 'build', flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
   const run = io([]);
   // 19 and 26 December 2026 are Saturdays. Each poll has a new memory, as after a restart.
   const week = (cfg: Config, friday: string, saturday: string) => { for (const at of [`${friday}T12:00:00Z`, `${saturday}T03:59:00Z`, `${saturday}T04:01:00Z`, `${saturday}T04:06:00Z`]) fire(cfg, poll(), new Date(at), run.io); };
@@ -702,4 +703,46 @@ test('trigger runner ready waits: a schedule trigger is held by a waiting ready 
   const { starts, io: given } = io([]);
   const held = (minutes: number) => fire(cfg, p, T(minutes), given).filter((l) => l.includes('held:')).length;
   assert.deepEqual([held(0), held(30), held(65), starts.length], [0, 0, 1, 0]);
+});
+
+test('trigger runner outside line: a marked issue starts nothing and holds back no other, and its event starts one run once the line is gone', () => {
+  const cfg = configure({ outside: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['bug'] }, flow: 'builtin/implement-review' } });
+  const p = poll(), line = 'Text of a customer.\n\n<!-- cedarloom: outside -->\n';
+  const bodies: Record<number, string> = { 80: line, 81: line, 82: 'Fix the thing.\n' }, labels: Record<number, string[]> = { 80: ['bug'], 81: ['bug'], 82: ['bug'] };
+  // changed: the issues the tracker lists as changed; asked: since when.
+  let changed: number[] | null = [];
+  const asked: string[] = [], read: number[] = [];
+  const { starts, io: given } = io([issueEvent(80, 1), issueEvent(81, 2), issueEvent(82, 5)], { strict: true });
+  const { issue } = given;
+  given.issue = (repo, n) => { read.push(n); return { ...issue(repo, n), body: bodies[n]!, labels: labels[n]!.map((name) => ({ name })) }; };
+  given.updated = (_repo, since) => { asked.push(since); return changed; };
+  const said = fire(cfg, p, T(10), given);
+  assert.deepEqual(starts.map((s) => s.issue), [82]);
+  assert.equal(said.filter((l) => /#8[01] trigger outside: no run: it holds the line `<!-- cedarloom: outside -->`.* remove the line yourself/.test(l)).length, 2);
+  assert.equal(triggerCursor('o/r', 'outside', 'issue.labeled'), T(5).toISOString());
+  // An issue that did not change is not read again, and one that changed and still holds the line starts nothing.
+  read.length = 0;
+  fire(cfg, p, T(20), given);
+  assert.deepEqual([read, asked], [[], [T(5).toISOString()]]);
+  changed = [80];
+  fire(cfg, p, T(30), given);
+  assert.deepEqual([read, starts.length], [[80], 1]);
+  // The line is gone. A start that fails keeps the event for the next poll; then it runs once, and the cursor stays.
+  bodies[80] = 'Text of a customer.\n';
+  const { start } = given;
+  given.start = () => { throw new Error('no network'); };
+  fire(cfg, p, T(40), given);
+  given.start = start;
+  fire(cfg, p, T(50), given);
+  fire(cfg, p, T(60), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.trigger!.dedupKey]), [[82, 'o/r#82@5'], [80, 'o/r#80@1']]);
+  assert.equal(triggerCursor('o/r', 'outside', 'issue.labeled'), T(5).toISOString());
+  // The owner took the label off before the line; more changed than one read lists.
+  Object.assign(bodies, { 81: 'Text of a customer.\n' });
+  labels[81] = [];
+  changed = null;
+  assert.equal(fire(cfg, p, T(70), given).filter((l) => l.includes('#81 trigger outside: no run: it has none of the labels bug any more')).length, 1);
+  read.length = 0;
+  fire(cfg, p, T(80), given);
+  assert.deepEqual([read, starts.length], [[], 2]);
 });

@@ -118,7 +118,7 @@ function startJob(repo: string, clone: string, pr: Pr, spec: RegenerateSpec, reg
 // file and the session provider is plain or terminal. Returns its job, else null; it throws as startJob does.
 export function startRegenerate(repo: string, clone: string, pr: Pr, f: FollowUpOf, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean, said: string | undefined, fence: () => void): Job | null {
   const { conflict, conflictFix } = cfg.flow.points.followUp;
-  const contained = conflict && !signed && said === undefined && REGENERATING.includes(sessionOf(poll.cfg.watch, repo, poll.cfg.session)) ? conflict : null;
+  const contained = conflict && !signed && said === undefined && REGENERATING.includes(sessionOf(poll.cfg, repo, poll.cfg.session)) ? conflict : null;
   if ((!conflictFix.length && !contained) || pr.baseRefName !== defaultBranch || !conflicted(f.reasons) || !causeAlone(repo, pr, f, poll)) return null;
   const git = hookFreeGit(clone);
   const tips = tipsOf(git, pr);

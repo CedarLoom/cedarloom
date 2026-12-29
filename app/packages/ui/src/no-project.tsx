@@ -5,17 +5,23 @@ import { CopyLine } from './copy-line.tsx';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
 
-/** That no project is watched and the command that adds one; with `link`, the way to Projects, for another page. */
+/** The command that adds a project, its parts to fill in. */
+export const ADD_PROJECT = 'cedarloom watch add <owner/repo> <path>';
+
+/** The way to Home's first steps. */
+export const FirstStepsLink = (): ReactNode => (
+  <Anchor size="sm" renderRoot={(props) => <Link to="/" {...props} />}>
+    {text('ui.projects.first-steps')}
+  </Anchor>
+);
+
+/** That no project is watched and the command that adds one; with `link`, the way to Home's first steps, for another page. */
 export const NoProject = ({ link = false }: { link?: boolean }): ReactNode => (
   <Empty
     below={
       <>
-        <CopyLine line="cedarloom watch add <owner/repo> <path>" />
-        {link && (
-          <Anchor size="sm" renderRoot={(props) => <Link to="/projects" {...props} />}>
-            {text('ui.view', { view: 'projects' })}
-          </Anchor>
-        )}
+        <CopyLine line={ADD_PROJECT} />
+        {link && <FirstStepsLink />}
       </>
     }
   >

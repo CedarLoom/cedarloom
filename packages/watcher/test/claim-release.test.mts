@@ -53,7 +53,7 @@ esac
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 
