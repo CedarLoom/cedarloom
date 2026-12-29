@@ -1,5 +1,5 @@
 import './running.css';
-import { endedInQueue, type Report } from '@cedarloom/core';
+import { endedInQueue, loginCommand, type OwnerSteps, type Report, shellLine } from '@cedarloom/core';
 import { Anchor, Group, List, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
@@ -169,15 +169,30 @@ const Lists = ({
   );
 };
 
+// gh's command where its words ask for it, else the step's page, which says how for each host.
+const LoginWay = ({ step }: { step: OwnerSteps['steps'][number] }): ReactNode => {
+  const command = loginCommand(step.reason);
+  if (command !== null) return <CopyLine line={command} />;
+  return 'page' in step ? (
+    <Text size="sm">
+      <Anchor inherit href={step.page}>
+        {step.page}
+      </Anchor>
+    </Text>
+  ) : (
+    <CopyLine line={shellLine(step.command)} />
+  );
+};
+
 // What to do while no project is watched, in order; the login only while it is missing.
-const FirstSteps = ({ login }: { login: boolean }): ReactNode => (
+const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined }): ReactNode => (
   <Stack align="center">
     <Text>{text('ui.projects.none')}</Text>
     <List type="ordered" size="sm" spacing="sm">
-      {login && (
+      {login !== undefined && (
         <List.Item>
           {text('ui.home.step', { step: 'login' })}
-          <CopyLine line="gh auth login" />
+          <LoginWay step={login} />
         </List.Item>
       )}
       <List.Item>
@@ -219,7 +234,12 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   if (watchesNone(repos)) {
     // The list waits for the owner steps, so its first one does not push the others down.
     if (answers.steps.answered === null) return <Pending reads={undefined} />;
-    return <FirstSteps login={dataOf(answers.steps.answered)?.steps.some(({ kind }) => kind === 'login') === true} />;
+    return (
+      <Stack>
+        <AttentionFailures asked={[answers.steps]} />
+        <FirstSteps login={dataOf(answers.steps.answered)?.steps.find(({ kind }) => kind === 'login')} />
+      </Stack>
+    );
   }
   // The filter offers and counts the repositories of the running agents and of the tasks the counts count.
   const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;

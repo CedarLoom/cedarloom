@@ -3120,7 +3120,7 @@
         "step",
         "select",
         {
-          "login": ["Log in to GitHub"],
+          "login": ["Log in to the repository host"],
           "add": ["Add a project"],
           "start": ["Start the watcher"],
           "build": ["Set the project to Build"],

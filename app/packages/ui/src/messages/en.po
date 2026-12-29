@@ -5933,7 +5933,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to GitHub} add {Add a project} start {Start the watcher} build {Set the project to Build} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} build {Set the project to Build} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

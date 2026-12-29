@@ -67,7 +67,7 @@ test('with nothing set up, Home leads to Projects, which names the command that 
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
   // The first steps in order, and nothing else of Home.
   await expect(main.getByRole('listitem')).toHaveText([
-    /^Log in to GitHub.*gh auth login/,
+    /^Log in to the repository host.*gh auth login/,
     /^Add a project.*cedarloom watch add/,
     'Set the project to Build',
     /^Start the watcher.*cedarloom start/,
@@ -92,7 +92,7 @@ test('with nothing set up, Home leads to Projects, which names the command that 
 test('a project page with no project watched leads to the first steps', async ({ page }) => {
   await viewWith(page, nothingSetUp, '/projects/acme/app');
   const main = page.getByRole('main');
-  await expect(main.getByText('The watcher watches no project yet.')).toBeVisible();
+  await expect(main.getByText('The watcher does not watch acme/app.')).toBeVisible();
   await main.getByRole('link', { name: 'Show the first steps' }).click();
   await expect(page).toHaveURL(new URL('/', target.url).href);
 });

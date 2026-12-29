@@ -511,5 +511,5 @@ test('with no project watched, the board leads to the first steps', async ({ pag
   await expect(main.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
   await main.getByRole('link', { name: 'Show the first steps' }).click();
-  await expect(main.getByRole('listitem').first()).toContainText('Log in to GitHub');
+  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
 });

@@ -3292,7 +3292,7 @@
         "step",
         "select",
         {
-          "login": ["Melden Sie sich bei GitHub an"],
+          "login": ["Melden Sie sich beim Repository-Host an"],
           "add": ["Fügen Sie ein Projekt hinzu"],
           "start": ["Starten Sie den Watcher"],
           "build": ["Stellen Sie das Projekt auf Build"],

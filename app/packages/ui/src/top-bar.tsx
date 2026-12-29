@@ -108,8 +108,15 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
           <VisuallyHidden>{lines.join('. ')}</VisuallyHidden>
         </TopChip>
       )}
-      {(light === 'unstarted' || light === 'stopped' || light === 'crashed') && (
-        <button type="button" className="top-start" aria-label={text('ui.fix.cli', { label: 'start' })} onClick={start}>
+      {/* It stays while the start is sent, so a failed one leaves the focus on it. */}
+      {(sending || light === 'unstarted' || light === 'stopped' || light === 'crashed') && (
+        <button
+          type="button"
+          className="top-start"
+          aria-label={text('ui.fix.cli', { label: 'start' })}
+          aria-disabled={sending}
+          onClick={sending ? undefined : start}
+        >
           <Play size={12} aria-hidden />
           <span className="top-label">{text('ui.top.start')}</span>
         </button>
