@@ -32,7 +32,7 @@ The two ways to start work use different flows:
 | with a ticket | Implement | no. The project's own checks decide |
 | with a ticket, after step 3 or 4 | Implement with review | yes, by risk class, as in a chat |
 
-One exception: a low or medium change to plain text that nothing runs or reads, such as a note, skips the review. Where you let the watcher merge, it still has the pull request reviewed before it merges it.
+One exception: a low or medium change to plain text that nothing runs or reads, such as a note, skips the review. Where you let the watcher merge, a flow with review still gets that pull request reviewed before the merge, if the setting `flow.gates.review` covers its risk class. By default, it covers all of them.
 
 A review finds mistakes that tests miss. It also takes longer and uses more of your agent's account.
 
