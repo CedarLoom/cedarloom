@@ -237,7 +237,7 @@ const routeTree = root.addChildren([
   ),
   createRoute({ getParentRoute: () => root, path: '/tasks', validateSearch: tasksSearch }).lazy(() =>
     import('./tasks.tsx').then(({ Tasks }) =>
-      createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} /> }),
+      createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} watched={useWatched()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/health/held', validateSearch: heldSearch }).lazy(() =>

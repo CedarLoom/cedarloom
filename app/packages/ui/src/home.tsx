@@ -15,7 +15,8 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { text } from './message.ts';
-import { NoProject } from './no-project.tsx';
+import { CopyLine } from './copy-line.tsx';
+import { ADD_PROJECT } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { OpenTitle, Outcome, ProjectLinks, Running, TaskPane } from './running.tsx';
 import { itemOf } from './starts.tsx';
@@ -168,15 +169,29 @@ const Lists = ({
   );
 };
 
-// What to do while no project is watched: the command that adds one, then the two steps after it.
-const FirstSteps = (): ReactNode => (
+// What to do while no project is watched, in order; the login only while it is missing.
+const FirstSteps = ({ login }: { login: boolean }): ReactNode => (
   <Stack align="center">
-    <NoProject />
-    <List type="ordered" size="sm">
+    <Text>{text('ui.projects.none')}</Text>
+    <List type="ordered" size="sm" spacing="sm">
+      {login && (
+        <List.Item>
+          {text('ui.home.step', { step: 'login' })}
+          <CopyLine line="gh auth login" />
+        </List.Item>
+      )}
+      <List.Item>
+        {text('ui.home.step', { step: 'add' })}
+        <CopyLine line={ADD_PROJECT} />
+      </List.Item>
       <List.Item>
         <Anchor inherit underline="always" renderRoot={(props) => <Link to="/projects" {...props} />}>
           {text('ui.home.step', { step: 'build' })}
         </Anchor>
+      </List.Item>
+      <List.Item>
+        {text('ui.home.step', { step: 'start' })}
+        <CopyLine line="cedarloom start" />
       </List.Item>
       <List.Item>{text('ui.home.step', { step: 'ready' })}</List.Item>
     </List>
@@ -184,7 +199,7 @@ const FirstSteps = (): ReactNode => (
 );
 
 /**
- * While no project is watched, the command that adds one and the two steps after it. Else why a read of its own failed, the
+ * While no project is watched, the first steps. Else why a read of its own failed, the
  * counts of what ended and what it cost, then, once the overview answers, a line per agent at work and the tasks that ended.
  */
 export const Home = ({ client, watched: repos }: { client: Api; watched: WatchedRepos }): ReactNode => {
@@ -201,7 +216,11 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
   const journal = dataOf(journalRead.answered);
   // Whether a project is watched decides the whole page, so it waits for that list rather than change under the reader.
   if (repos.answered === null) return <Pending reads="repos" />;
-  if (watchesNone(repos)) return <FirstSteps />;
+  if (watchesNone(repos)) {
+    // The list waits for the owner steps, so its first one does not push the others down.
+    if (answers.steps.answered === null) return <Pending reads={undefined} />;
+    return <FirstSteps login={dataOf(answers.steps.answered)?.steps.some(({ kind }) => kind === 'login') === true} />;
+  }
   // The filter offers and counts the repositories of the running agents and of the tasks the counts count.
   const ended = tasks?.tasks.filter((task) => task.end !== null && !endedInQueue(task)) ?? null;
   const watched = dataOf(overview.answered);

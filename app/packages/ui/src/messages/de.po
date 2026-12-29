@@ -713,7 +713,7 @@ msgstr "keine"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.watcher"
-msgstr "{running, select, pid {Läuft, Prozess {pid}} yes {Läuft} other {Gestoppt}}"
+msgstr "{running, select, pid {Läuft, Prozess {pid}} yes {Läuft} never {Nie gestartet} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.never"
@@ -2945,7 +2945,7 @@ msgstr "Statusleiste"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{state, select, working {Arbeitet} waiting {Wartet} paused {Pausiert} look {Bitte ansehen} other {Gestoppt}}"
+msgstr "{state, select, working {Arbeitet} waiting {Wartet} paused {Pausiert} look {Bitte ansehen} unstarted {Nie gestartet} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.start"
@@ -3394,6 +3394,14 @@ msgstr "Einstellungen für alle Projekte von {owner}"
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.none"
+msgstr "Der Watcher beobachtet noch kein Projekt."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.first-steps"
+msgstr "Die ersten Schritte zeigen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
@@ -5497,7 +5505,7 @@ msgstr "Die Suche nach Arbeit ist überfällig"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
+msgstr "{light, select, watching {CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe} unstarted {CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe} stopped {CedarLoom ist gestoppt, daher startet keine Aufgabe} crashed {CedarLoom wurde unerwartet beendet} missing {CedarLoom ist auf diesem Computer nicht installiert} offline {Diese Seite hat die Verbindung zur App verloren} other {CedarLoom sagt nicht, was es gerade tut}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -5925,7 +5933,7 @@ msgstr "Aufgabe"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, build {Stellen Sie das Projekt auf Build} other {Markieren Sie ein Ticket als bereit}}"
+msgstr "{step, select, login {Melden Sie sich bei GitHub an} add {Fügen Sie ein Projekt hinzu} start {Starten Sie den Watcher} build {Stellen Sie das Projekt auf Build} other {Markieren Sie ein Ticket als bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

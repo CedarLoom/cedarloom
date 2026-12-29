@@ -74,7 +74,7 @@ const useStart = (client: Api): { sending: boolean; failed: string | null; start
 };
 
 /**
- * The watcher's light as a chip, with a Start button while it is stopped or crashed, in a slot of fixed width so no state
+ * The watcher's light as a chip, with a Start button while it does not run, in a slot of fixed width so no state
  * moves what follows; it links to Health, which holds the details. A live line says each new state, politely.
  */
 const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
@@ -108,7 +108,7 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
           <VisuallyHidden>{lines.join('. ')}</VisuallyHidden>
         </TopChip>
       )}
-      {(light === 'stopped' || light === 'crashed') && (
+      {(light === 'unstarted' || light === 'stopped' || light === 'crashed') && (
         <button type="button" className="top-start" aria-label={text('ui.fix.cli', { label: 'start' })} onClick={start}>
           <Play size={12} aria-hidden />
           <span className="top-label">{text('ui.top.start')}</span>

@@ -3115,7 +3115,19 @@
         { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
       ]
     ],
-    "ui.home.step": [["step", "select", { "build": ["Set the project to Build"], "other": ["Mark a ticket ready"] }]],
+    "ui.home.step": [
+      [
+        "step",
+        "select",
+        {
+          "login": ["Log in to GitHub"],
+          "add": ["Add a project"],
+          "start": ["Start the watcher"],
+          "build": ["Set the project to Build"],
+          "other": ["Mark a ticket ready"]
+        }
+      ]
+    ],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
@@ -3918,7 +3930,16 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+      [
+        "running",
+        "select",
+        {
+          "pid": ["Running, process ", ["pid"]],
+          "yes": ["Running"],
+          "never": ["Not started yet"],
+          "other": ["Stopped"]
+        }
+      ]
     ],
     "ui.owner-score.kept": ["Saved"],
     "ui.owner-score.note": ["Note (optional)"],
@@ -4262,6 +4283,8 @@
       "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
+    "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.none": ["The watcher watches no project yet."],
     "ui.projects.sync": [
       [
         "sync",
@@ -5727,6 +5750,7 @@
           "waiting": ["Waiting"],
           "paused": ["Paused"],
           "look": ["Needs a look"],
+          "unstarted": ["Not started yet"],
           "other": ["Stopped"]
         }
       ]
@@ -5737,6 +5761,7 @@
         "select",
         {
           "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
           "missing": ["CedarLoom is not installed on this computer"],

@@ -8,6 +8,7 @@ import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
 import { text } from './message.ts';
+import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { ProjectOverview } from './project-overview.tsx';
 import { ProjectSettingsTab } from './project-settings.tsx';
@@ -104,6 +105,7 @@ export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): Re
         {({ repos }) => {
           // GitHub names repositories without case, so an address in another case finds its project.
           const project = repos.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
+          if (repos.length === 0) return <NoProject link />;
           return project === undefined ? (
             <Empty>{text('ui.project.unwatched', { repo })}</Empty>
           ) : (

@@ -1,3 +1,4 @@
+import { neverRan, type WatcherRuns } from '@cedarloom/core';
 import './health.css';
 import { Anchor, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
@@ -123,6 +124,8 @@ const HealthTiles = ({
   pending: boolean;
 }): ReactNode => {
   const kept = useKeptNote(overview);
+  // The runs the top bar read, without a request of its own.
+  const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered)?.runs ?? [];
   const provider = dataOf(overview)?.health.sessionProvider;
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
@@ -130,7 +133,9 @@ const HealthTiles = ({
       tiles={[
         {
           name: text('ui.overview.health', { item: 'watcher' }),
-          value: tileOf(overview, ({ health: { running, pid } }) => <WatcherState running={running} pid={pid} />),
+          value: tileOf(overview, ({ health: { running, pid, polled } }) => (
+            <WatcherState running={running} pid={pid} never={!running && neverRan(polled, runs)} />
+          )),
           ...(provider !== undefined && { detail: text('ui.health.session', { provider }) }),
         },
         {
