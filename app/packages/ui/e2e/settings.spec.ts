@@ -1133,7 +1133,13 @@ test('autonomy: a drag only previews, and one that is given up writes nothing', 
 
   // A scroll takes the pointer from a touch.
   await dragTo(page, medium, low);
-  await row.locator('.stop-track').dispatchEvent('pointercancel');
+  await row.locator('.stop-track').evaluate((track) => {
+    // The mouse's id differs by browser.
+    const pointerId = [0, 1].find((id) => track.hasPointerCapture(id));
+    if (pointerId === undefined) throw new Error('the drag holds no pointer');
+    track.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  });
+  await expect(previewed).toHaveCount(0);
   await page.mouse.up();
   await expect(medium).toBeChecked();
   await expect(question(page)).toHaveCount(0);
