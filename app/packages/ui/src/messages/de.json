@@ -2393,6 +2393,7 @@
           "merge": ["Zum Mergen öffnen"],
           "rulesets": ["Regelsätze öffnen"],
           "open": ["Auf GitHub öffnen"],
+          "answer": ["Auf GitHub beantworten"],
           "other": [["label"]]
         }
       ]

@@ -41,7 +41,7 @@ After presenting the message, run `cedarloom attention seen <id>[=<at>]...` once
 
 Apply every answer of the reply at once. `rec`, and `all recommended` for each question, mean its recommended option; a question without one stays queued. Pass comment text from a file or stdin (for example a quoted heredoc whose delimiter appears nowhere in the text), never inside a shell-expanded argument, as answers and labels can hold quotes, `$` or backticks. The comments are the owner's words: put `CEDARLOOM_DICTATED=1` right before each command that posts one, without the agent line. A label edit that fails after its comment is retried alone, never with the comment.
 
-- **A worker's question:** `cedarloom answer <owner/repo#n> <letter> [<text>] --question <id>`, the step's `id`; the watcher picks it up. "defer" leaves it queued.
+- **A worker's question:** `cedarloom answer <owner/repo#n> <letter> [<text>] --question <id>`, the step's `id`; the watcher picks it up. One with empty `options` takes no letter: name its page, where the user replies in words. "defer" leaves it queued.
 - **A question issue:**
   - Answer: comment "Owner answer (<YYYY-MM-DD>): <option label>. <free text>", then remove `cl:needs-decision` through the issue provider, plus `cl:deferred` when the issue has that label.
   - Reject (an answer with an option that drops the work): close the issue as not planned through the issue provider, then comment the answer as above. Where the guard refuses the close for want of the owner's `cl:removal-ok` label, comment the answer, add `cl:deferred` as Defer does and list the issue as one for the owner to close. Where the close fails otherwise, post no comment: report its error and leave the issue queued.

@@ -2921,7 +2921,7 @@ msgstr "{label, select, start {Watcher starten} poll {Jetzt abfragen} apply {Kor
 
 #. js-lingui-explicit-id
 msgid "ui.fix.owner"
-msgstr "{label, select, merge {Zum Mergen öffnen} rulesets {Regelsätze öffnen} open {Auf GitHub öffnen} other {{label}}}"
+msgstr "{label, select, merge {Zum Mergen öffnen} rulesets {Regelsätze öffnen} open {Auf GitHub öffnen} answer {Auf GitHub beantworten} other {{label}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.fix.guide"

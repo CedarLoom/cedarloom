@@ -1,5 +1,5 @@
 import './task.css';
-import { failureReason } from '@cedarloom/core';
+import { failureReason, GAVE_UP } from '@cedarloom/core';
 import { Box, Group, Paper, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -10,18 +10,20 @@ import { numberText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 
 /** Whether the task's last job ended without success and nothing merged or closed the task since. */
-export const failed = ({ outcome }: Task): boolean => outcome !== null && outcome !== 'merged' && outcome !== 'closed';
+export const unfinished = ({ outcome }: Task): boolean =>
+  outcome !== null && outcome !== 'merged' && outcome !== 'closed';
 
+// A question, a usage limit, a cap, a stop or a takeover is no failure: only its reason shows.
 const verdictOf = (task: Task): string | null => {
   if (task.outcome === 'merged') return text('ui.tasks.verdict', { why: 'merged', reason: '' });
-  if (!failed(task)) return null;
   const reason = failureReason(task);
+  if (!GAVE_UP.has(task.outcome)) return reason;
   return text('ui.tasks.verdict', { why: reason === null ? 'none' : 'said', reason: reason ?? '' });
 };
 
 const toneOf = (task: Task): 'ok' | 'bad' | undefined => {
   if (task.outcome === 'merged') return 'ok';
-  return failed(task) ? 'bad' : undefined;
+  return GAVE_UP.has(task.outcome) ? 'bad' : undefined;
 };
 
 /** How a task ended, in words; nothing while it runs. */
@@ -45,9 +47,9 @@ export const Answer = ({ task, state }: { task: Task; state: ReactNode }): React
   </Paper>
 );
 
-/** The last output of the last run of a task that did not work. */
+/** The last output of the last run of a task that did not finish. */
 export const LastOutput = ({ task, client }: { task: Task; client: Api }): ReactNode =>
-  !failed(task) || (task.issue === null && task.pr === null) ? null : (
+  !unfinished(task) || (task.issue === null && task.pr === null) ? null : (
     <Box w="100%">
       <LoadRuns task={task} client={client} every={null}>
         {(runs) => {
