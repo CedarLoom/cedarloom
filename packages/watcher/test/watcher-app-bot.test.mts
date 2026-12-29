@@ -89,7 +89,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('remote', 'set-url', 'origin', 'gh-test:o/r.git');
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    autonomy: { actions: { merge: 'notify' } },
+    autonomy: { actions: { merge: { upTo: 'critical' } } },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
   }));
@@ -256,7 +256,7 @@ esac
   // 4) GET /app still fails, the App's bot trusted by name: its green pull request is not graded, as it would read as another author's
   //    and go to the owner.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    autonomy: { actions: { merge: 'notify' } },
+    autonomy: { actions: { merge: { upTo: 'critical' } } },
     trustedAuthors: ['cedar-app[bot]'],
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },

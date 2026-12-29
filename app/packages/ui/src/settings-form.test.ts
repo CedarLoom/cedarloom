@@ -82,7 +82,8 @@ it('the flow settings link to Triggers and keep only the wait of a trigger, whic
   expect(html).toContain('aria-label="flow.triggers.shape.waitHours"');
 });
 
-const gate: SchemaNode = { type: 'object', properties: { review: { type: 'integer' } } };
+const start: SchemaNode = { enum: ['low', 'never'] };
+const rounds: SchemaNode = { type: 'integer' };
 const withGates = (flow: NonNullable<SettingsRead['values']['user'][string]>): SettingsRead => ({
   ...read,
   schema: {
@@ -90,7 +91,7 @@ const withGates = (flow: NonNullable<SettingsRead['values']['user'][string]>): S
       flow: {
         'x-scopes': ['user'],
         properties: {
-          gates: { properties: { low: gate, medium: gate, high: gate, critical: gate } },
+          gates: { properties: { review: start, fixRounds: rounds, criticalFixRounds: rounds } },
           default: { type: 'string' },
         },
       },
@@ -99,22 +100,21 @@ const withGates = (flow: NonNullable<SettingsRead['values']['user'][string]>): S
   values: { ...read.values, user: { flow } },
 });
 const review = 'builtin/implement-review';
-const risky = { when: { risk: ['high', 'critical'] }, template: review };
+const risky = (...risk: string[]) => ({ select: [{ when: { risk }, template: review }] });
+const all = ['review', 'fixRounds', 'criticalFixRounds'];
 
 it.each([
   ['none', {}, []],
-  ['high', { select: [risky] }, ['high', 'critical']],
-  ['all', { default: review }, ['low', 'medium', 'high', 'critical']],
-  ['custom', { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, ['low', 'medium', 'high', 'critical']],
+  ['high', risky('high', 'critical'), all],
+  ['all', { default: review }, all],
+  ['custom', { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, all],
 ])(
-  'the flow settings show the review choice %s, and the gates only of the risks it can review',
+  'the flow settings show the review choice %s, and only the gates that count for a risk it can review',
   async (choice, flow, gates) => {
     const html = await render(withGates(flow), { key: 'flow.gates' });
     expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
-    expect(
-      new Set([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)\.review"/g)].map(([, risk]) => risk)),
-    ).toEqual(new Set(gates));
-    expect(html.includes('(flow.gates) show only where')).toBe(gates.length < 4);
+    expect([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)"/g)].map(([, key]) => key)).toEqual(gates);
+    expect(html.includes('No flow with a review can run')).toBe(['none', 'high'].includes(choice));
     expect(/<select[^>]*disabled/.test(html.slice(0, html.indexOf('<option')))).toBe(choice === 'custom');
   },
 );

@@ -140,15 +140,13 @@ describe('a write into a map', () => {
     expect(writes(['modelServers', 'home'], null)).toEqual(unknown('modelServers.home'));
   });
 
-  it('takes one cell of the actions, and refuses an unknown action or risk', () => {
-    expect(writes(['autonomy', 'actions', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['autonomy', 'levels', 'mine', 'merge', 'high'], 'ask')).toBeNull();
-    expect(writes(['autonomy', 'actions', 'nonsense', 'high'], 'ask')).toEqual(
-      unknown('autonomy.actions.nonsense.high'),
+  it('takes one key of the row of an action, and refuses an unknown action or key', () => {
+    expect(writes(['autonomy', 'actions', 'merge', 'upTo'], 'high')).toBeNull();
+    expect(writes(['autonomy', 'levels', 'mine', 'merge', 'upTo'], 'high')).toBeNull();
+    expect(writes(['autonomy', 'actions', 'nonsense', 'upTo'], 'high')).toEqual(
+      unknown('autonomy.actions.nonsense.upTo'),
     );
-    expect(writes(['autonomy', 'actions', 'merge', 'nonsense'], 'ask')).toEqual(
-      unknown('autonomy.actions.merge.nonsense'),
-    );
+    expect(writes(['autonomy', 'actions', 'merge', 'low'], 'ask')).toEqual(unknown('autonomy.actions.merge.low'));
   });
 
   it('takes a new entry of fixed keys only whole, and no key that config set would split into another one', () => {

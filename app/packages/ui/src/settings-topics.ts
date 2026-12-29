@@ -24,7 +24,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
   },
   review: {
     main: 'flow reviewBots stacks alerts branchRules features.alerts features.schedules',
-    rare: 'flow.select flow.gates.low.review flow.gates.medium.review flow.gates.high.review flow.gates.critical.review flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
+    rare: 'flow.select flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
   },
   models: {
     main: 'models agents grades grades.claude grades.codex',

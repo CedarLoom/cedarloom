@@ -3,7 +3,8 @@
 import { rank } from '@cedarloom/hosts/claude';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { belowHigh, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { FLOW, type Gate, GATE_FIELDS, looser } from './flow-gates.mts';
+import { FLOW, looser } from './flow-gates.mts';
+import { type Gate, GATE_FIELDS } from './gates.mts';
 import {
   canReach,
   canReachInclusive,

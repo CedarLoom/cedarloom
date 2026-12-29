@@ -75,7 +75,7 @@ test('flow runner config fingerprint: runs under one config end with the same fi
   const first = await fingerprint();
   assert.match(first!, /^[0-9a-f]{16}$/);
   assert.equal(await fingerprint(), first);
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { gates: { high: { fixRounds: 3 } } } }));
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { gates: { fixRounds: 3 } } }));
   try {
     assert.notEqual(await fingerprint(), first);
   } finally { writeFileSync(config, before); }

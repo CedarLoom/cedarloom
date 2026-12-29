@@ -250,7 +250,7 @@ type Recorded = { reason?: string; reviewer: string; verdict: Verdict['verdict']
 // still hold at the head), and what review it needs: a recheck of files since a reviewed commit, or a full review (null).
 export type Standing = { valid: true } | { valid: false; reason?: string; failed: boolean; recheck: { since: string; files: string[] } | null };
 
-// The standing of head (its tree and merge base) by the verdicts recorded for its pull request, need the distinct reviewers flow.gates.<risk>.review asks for, and
+// The standing of head (its tree and merge base) by the verdicts recorded for its pull request, need the distinct reviewers its class's gate asks for, and
 // fresh the freshness of a verdict's tree for head (freshness). A reviewer's latest verdict counts, a void one left out: a pass is valid
 // when given on head's tree, when its tree carries, or when it asks for a recheck and a pass was given on head's tree since. A fail on
 // head's tree, or on a tree that carries, keeps its findings; a fail on another tree holds until its reviewer passes, as only its own
