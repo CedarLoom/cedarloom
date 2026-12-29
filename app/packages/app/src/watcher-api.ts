@@ -278,7 +278,7 @@ const ofStore =
     storeVersion(watcher);
 
 // GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's. GET /api/projects/settings:
-// one repository's settings with their config layers. POST /api/projects/setting: sets or removes one of its own `watch` entry;
+// one repository's settings with their config layers. POST /api/projects/setting: sets or removes one of its own `repos` entry;
 // its work mode stands in the watch list too, which `stale` drops.
 const projectRoute = (
   app: FastifyInstance,

@@ -52,7 +52,7 @@ function readyRoom(l: ReadyList): Limit | null {
     pools: poll.serverPools,
     busy: busyServers(poll),
   }).eligible;
-  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: sessionOf(cfg.watch, repo, cfg.session) });
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates }, session: sessionOf(cfg, repo, cfg.session) });
   const room = Math.max(cap.limit - slotsTaken(poll), serverFree ? 1 : 0);
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
@@ -73,7 +73,7 @@ function readCandidates({ repo, home, base, head, prs, cfg, poll, inside, names,
   const blockers = (n: number) => openBlockers(home, n).map((b) => (b.toLowerCase().startsWith(`${home.toLowerCase()}#`) ? b.slice(home.length) : b));
   // Where the repository has areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf,
   // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
-  const areas = areasOf(poll.cfg.watch, repo);
+  const areas = areasOf(poll.cfg, repo);
   if (areas.length) readPrFiles(repo, prs, poll);
   const batchOn = inside && cfg.flow.batch.enabled;
   const files = areas.length || batchOn ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];

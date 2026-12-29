@@ -2,11 +2,11 @@
 
 ## `cedarloom watch add <owner>`
 
-Watches every repository of a user or organization on the repository host (`watch.owners`), lifting its [work mode](mode.md) `off`; its repositories' entries in `watch.repos` move under it.
+Watches every repository of a user or organization on the repository host (the `workMode` of its entry in `owners`), lifting its [work mode](mode.md) `off`.
 
 ## `cedarloom watch add <owner/repo> [<path>]`
 
-Watches a repository: with the path of its clone, in its entry under its owner when the owner is watched, else in `watch.repos`.
+Watches a repository, in its entry in `repos`, with the path of its clone, which one of a watched owner may leave out.
 
 - It lifts the entry's [work mode](mode.md) `off`; under an owner of work mode `off` an entry without another mode gets `fix`.
 
@@ -20,7 +20,7 @@ Stops watching an owner with its repositories' entries, or a repository: its ent
 
 ## `cedarloom watch list [--json]`
 
-Prints the repositories the watcher polls, sorted by name: those with a watch entry, and each watched owner's repositories as the watcher lists them (its own, not archived or forks, that you can push to), those of work mode `off` left out.
+Prints the repositories the watcher polls, sorted by name: those whose own entry watches them, and each watched owner's repositories as the watcher lists them (its own, not archived or forks, that you can push to), those of work mode `off` left out.
 
 - Each line names its [work mode](mode.md) and what the watcher merges there by itself (`merges`, from the user config and the `cedarloom.json` of the default branch, as `todo` reads it).
 - It takes the `cedarloom.json` of each repository's default branch from the watcher's [stored answers](../watcher/index.md#stored-answers), else reads it, the reads at once, and resolves all of them in one config loader process.

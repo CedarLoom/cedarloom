@@ -7,7 +7,7 @@ import { inSession } from '@cedarloom/hosts/agents';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { shortAnswerSteps } from '@cedarloom/hosts/short-answers';
 import { escaped } from '@cedarloom/shared/child';
-import { entryValue } from '@cedarloom/shared/order';
+import { entryOf, entryValue, ownerOf, watchesRepo } from '@cedarloom/shared/order';
 import { scan, Usage } from '../arguments.mts';
 import { appOf, offerApproval, rightsOf } from '../approving-app.mts';
 import { codexAgentsCurrent, codexAgentsFolder } from '../codex-agents.mts';
@@ -113,7 +113,7 @@ async function rulesCommand(c: Setup, repo: string, cfg: Resolved) {
 }
 
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
-// roles agents.mts proposes as balanced, and the repository's watch entry where owner discovery misses it, in the work mode the user
+// roles agents.mts proposes as balanced, and the repository's entry where owner discovery misses it, in the work mode the user
 // picks) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(command: Setup) {
   useListedInstall();
@@ -124,7 +124,7 @@ async function setupCommand(command: Setup) {
     if (!isObject(approved) || typeof approved.path !== 'string') throw new Error(`${command.apply}: no plan of cedarloom setup --plan`);
   }
   const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
-  // The repository's top folder, as --scope project needs it: the watch entry's path.
+  // The repository's top folder, as --scope project needs it: its entry's path.
   if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository; run it there, or name that folder: cedarloom setup <path>`);
   if (!(await firstInstall(c))) return;
   // The bytes the plan is made from, which the write checks: read before the loader reads them, so no later change is missed.
@@ -165,11 +165,10 @@ async function setupCommand(command: Setup) {
   }
 
   // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
-  const watched = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
-  const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
+  const watched = watchesRepo(entryOf(cfg, repo)), owner = ownerOf(cfg, repo);
   if (!watched && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
   // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
-  if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
+  if (entryValue(cfg, repo, 'workMode') === undefined) {
     if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests and a red default branch of ${repo}, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
     else {
       const build = await asked(`May CedarLoom build tickets marked ready here (${repo})? No sets mode fix, which repairs open pull requests. [y/N] `);
@@ -292,7 +291,7 @@ export default command({
   help: { order: 270, text: `  setup [<path>] [--yes] [--models] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
-                                   antigravity, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
+                                   antigravity, opencode and copilot, the repository's entry) and the labels the repository lacks; prints the plan,
                                    applies it after one yes (--yes: without asking), then the warnings and how many rules the
                                    repository's host lacks; --models also prints the models of each role and each agent's room; --plan
                                    also saves the plan in a file; where no agent has the plugin yet, it first installs it in the

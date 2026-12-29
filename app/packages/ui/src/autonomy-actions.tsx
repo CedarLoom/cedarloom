@@ -89,7 +89,7 @@ export const askedRow = (
   };
 };
 
-/** The change of the actions of a `watch` entry or of a cedarloom.json, and its question for the table and, while that is not `open`, for the row. */
+/** The change of the actions of an owners or repos entry or of a cedarloom.json, and its question for the table and, while that is not `open`, for the row. */
 export const usePlaceActions = (
   client: Api,
   { field, user, of, repo, open }: PlaceOf & { field: SettingField; user: SettingValues; open: boolean },
@@ -191,7 +191,7 @@ export const ActionsForm = ({
   </Stack>
 );
 
-/** The actions of a `watch` entry or of a cedarloom.json, over what applies there without them; `field` holds them and `change` writes them whole. */
+/** The actions of an owners or repos entry or of a cedarloom.json, over what applies there without them; `field` holds them and `change` writes them whole. */
 export const PlaceActions = ({
   read,
   field,

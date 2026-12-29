@@ -55,7 +55,7 @@ const useEntryActions = (client: Api, read: SettingsRead, field: SettingField, o
   return { of, ...usePlaceActions(client, place, kept) };
 };
 
-/** The actions of a `watch` entry in Settings: the names of those it sets, and Change, which opens their table. */
+/** The actions of an owners or repos entry in Settings: the names of those it sets, and Change, which opens their table. */
 export const EntryActions = ({
   client,
   read,
