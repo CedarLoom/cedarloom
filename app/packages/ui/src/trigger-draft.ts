@@ -119,6 +119,10 @@ const fieldsOf = (set: SetFields) => ({
   ...listsOf(set),
 });
 
+/** Whether the config switches a trigger on, also while the project's work mode holds it. */
+export const isSwitchedOn = ({ enabled, workMode }: Pick<TriggerRow, 'enabled' | 'workMode'>): boolean =>
+  enabled || workMode !== null;
+
 /** What each config scope sets on one trigger. */
 export type TriggerSets = Record<ConfigScope, TriggerOverride>;
 
@@ -133,7 +137,7 @@ export const draftFromRow = (
   const { builtin, name, trigger } = row;
   const head = { isNew: false, builtin, name, scope, trigger, ...(builtin || own === null ? NO_STEP : own.step) };
   if (scope === 'project') return { ...head, enabled: true, flow: row.flow, ...fieldsOf({}) };
-  if (!builtin) return { ...head, enabled: row.enabled, flow: row.flow, ...fieldsOf(row) };
+  if (!builtin) return { ...head, enabled: isSwitchedOn(row), flow: row.flow, ...fieldsOf(row) };
   const set = sets?.[scope] ?? {};
   return { ...head, enabled: set.enabled ?? null, flow: set.flow ?? '', ...fieldsOf(set) };
 };

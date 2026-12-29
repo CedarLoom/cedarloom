@@ -15,7 +15,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { HOSTS as FACTS } from '../../packages/hosts/src/registry.mts';
-import { ANTIGRAVITY_TIERS, digests, files as generatedFiles } from './agent-files.mjs';
+import { ANTIGRAVITY_TIERS, digests, files as generatedFiles, skillsFiles } from './agent-files.mjs';
 import { isMain } from './main.mjs';
 import { bundle, licenseFiles, packageOf, workspacePackages } from './plugin-bundle.mjs';
 
@@ -199,7 +199,8 @@ async function buildSkills(dir) {
     // The blank line ends the help text: esbuild starts the code with a comment that names its file.
     writeFileSync(file.path, toMjs(withHead(file.text, `${helpText(source)}\n`)));
   }
-  copyFiles({ from, paths, to: dir });
+  const made = new Map(skillsFiles());
+  copyFiles({ from, paths: [...paths, ...made.keys()], to: dir, made });
 
   const json = (path, doc) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });

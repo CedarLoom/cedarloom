@@ -498,12 +498,19 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
 });
 
-test('an approval of no known risk asks like a critical one, and shows why it is or would be refused', async ({
-  page,
-}) => {
-  const reason = 'acme/app#16: its gate is on an older head';
+test('an approval that would be refused says why and takes no answer', async ({ page }) => {
   const gateRefusal = 'worker acme-1 ran without a sandbox';
   const runs = [{ ...gateRun(16, null, '2026-11-19T05:00:00.000Z'), gateRefusal }];
+  const { card } = await waiting(page, { 'GET /api/journal': () => [200, { runs, findings: [] }] }, { runs });
+  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  await accessible(page);
+});
+
+test('an approval of no known risk asks like a critical one, and shows why it is refused', async ({ page }) => {
+  const reason = 'acme/app#16: its gate is on an older head';
+  const runs = [gateRun(16, null, '2026-11-19T05:00:00.000Z')];
   const { rows, card } = await waiting(
     page,
     { 'GET /api/journal': () => [200, { runs, findings: [] }] },
@@ -512,7 +519,6 @@ test('an approval of no known risk asks like a critical one, and shows why it is
       refuse: () => reason,
     },
   );
-  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();

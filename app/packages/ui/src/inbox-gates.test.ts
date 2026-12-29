@@ -62,4 +62,13 @@ describe('the owner gates of the Inbox', () => {
     ]);
     expect(stepped).toContain('0c1d2e3');
   });
+
+  it('a gate cedarloom would refuse an answer at says why, and neither Approve nor Reject can be pressed', async () => {
+    const run = gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00.000Z'));
+    const disabled = /<button[^>]* disabled=""/g;
+    expect((await shown([run])).match(disabled)).toBeNull();
+    const refused = await shown([{ ...run, gateRefusal: 'worker acme-1 ran without a sandbox' }]);
+    expect(refused).toContain('worker acme-1 ran without a sandbox');
+    expect(refused.match(disabled)).toHaveLength(2);
+  });
 });

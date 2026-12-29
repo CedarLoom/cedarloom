@@ -7,6 +7,7 @@ type File = {path: string};
 // Repository docs served as reference pages, by path from the repository root.
 export const referencePages: Record<string, {slug: string; title?: string; sidebar_label?: string}> = {
   'README.md': {slug: '/reference', title: 'Get started', sidebar_label: 'Get started'},
+  'docs/install.md': {slug: '/reference/install'},
   'docs/plugins/index.md': {slug: '/reference/plugins'},
   'docs/plugins/rules.md': {slug: '/reference/plugins/rules', sidebar_label: 'Working rules, short answers and mishap log'},
   'docs/plugins/questions.md': {slug: '/reference/plugins/questions', sidebar_label: 'Terminal and owner questions'},

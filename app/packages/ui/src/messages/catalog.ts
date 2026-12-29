@@ -296,6 +296,7 @@ export const MESSAGE_IDS = [
   'ui.choices.link',
   'ui.choices.none',
   'ui.choices.risk',
+  'ui.choices.row-decides',
   'ui.choices.since',
   'ui.cli.report',
   'ui.cli.restart-failed',
@@ -932,8 +933,6 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
-  'ui.new-work.label',
-  'ui.new-work.said',
   'ui.note.kaizen',
   'ui.note.metrics',
   'ui.offline',
@@ -1829,6 +1828,7 @@ export interface MessagePlaceholders {
   'ui.choices.link': never;
   'ui.choices.none': never;
   'ui.choices.risk': 'risk';
+  'ui.choices.row-decides': 'action';
   'ui.choices.since': 'since';
   'ui.cli.report': never;
   'ui.cli.restart-failed': 'step';
@@ -2465,8 +2465,6 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
-  'ui.new-work.label': 'repo';
-  'ui.new-work.said': 'on' | 'repo';
   'ui.note.kaizen': 'tab';
   'ui.note.metrics': never;
   'ui.offline': 'since';

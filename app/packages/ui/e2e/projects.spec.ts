@@ -152,6 +152,61 @@ test('projects: the mode a failed reread still shows as checked is sent when pic
     ]);
 });
 
+// acme/app in one mode, which the page changes: as cedarloom answers, the list leaves it out while it is off.
+const oneProject = (start: string) => {
+  const held = { workMode: start };
+  const answers: Answers = {
+    'GET /api/watcher/repos': () => [
+      200,
+      { repos: held.workMode === 'off' ? [] : [{ repo: 'acme/app', ...held, clone: null }], findings: [] },
+    ],
+    'POST /api/watcher/mode': (request) => {
+      held.workMode = request.postDataJSON().workMode;
+      return [200, { output: '' }];
+    },
+  };
+  return { held, answers };
+};
+
+test('projects: one set to Off stays in the list, folded under Off, and its menu there brings it back', async ({
+  page,
+}) => {
+  const { held, answers } = oneProject('build');
+  const settings = () => ({
+    ...settingsRead,
+    values: { ...settingsRead.values, user: { watch: { repos: { 'acme/app': { path: '/work/app', ...held } } } } },
+  });
+  await viewWith(page, { ...projectAnswers, ...answers, 'GET /api/settings': () => [200, settings()] }, '/projects');
+  await page.getByRole('button', { name: 'Build: work mode of acme/app' }).click();
+  await page.getByRole('menuitemradio', { name: /^Off/ }).click();
+  await expect(page.getByRole('status')).toHaveText('app: work mode is Off');
+  await expect(page.getByRole('status')).toBeFocused();
+  await page.reload();
+  const fold = page.getByRole('main').getByRole('button', { name: 'Off 1', exact: true });
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.press('Enter');
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: 'Off: work mode of acme/app' }).click();
+  await page.getByRole('menuitemradio', { name: /^Watch/ }).click();
+  await expect(page.getByRole('region', { name: 'acme' })).toContainText('Watch');
+  await expect(fold).toHaveCount(0);
+  await fitsEverywhere(page);
+});
+
+test('project: a change of the mode on its own page says so with Undo, also to Off, where the page has no more to show', async ({
+  page,
+}) => {
+  const { held, answers } = oneProject('watch');
+  await viewWith(page, { ...pageAnswers().answers, ...answers }, '/projects/acme/app');
+  const watch = page.getByRole('button', { name: 'Watch: work mode of acme/app' });
+  await watch.click();
+  await page.getByRole('menuitemradio', { name: /^Off/ }).click();
+  await expect(page.getByRole('main')).toContainText('The watcher does not watch acme/app.');
+  await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
+  await expect(watch).toBeVisible();
+  expect(held.workMode).toBe('watch');
+});
+
 // acme is watched as a whole, with a limit for all its projects and one of acme/app alone, unless `reset`.
 const configOf = (reset: boolean) => ({
   ...settingsRead,

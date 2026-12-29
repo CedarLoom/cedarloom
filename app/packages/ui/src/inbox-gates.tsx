@@ -85,8 +85,8 @@ const Noted = ({ refusal, children }: { refusal: OpenGate['refusal']; children: 
 
 /**
  * Approve and Reject of a gate; approving a critical one asks first, in their place, and then goes out at once (`now`).
- * `sending` is the decision on its way, `decided` keeps both off once one was taken. Without a connection a critical one
- * cannot be approved.
+ * `sending` is the decision on its way, `decided` keeps both off once one was taken, as does a gate cedarloom would refuse any
+ * answer at. Without a connection a critical one cannot be approved.
  */
 export const GateButtons = ({
   gate,
@@ -102,7 +102,8 @@ export const GateButtons = ({
   // `back` once the question closed, so Approve takes the focus the question had.
   const [asking, setAsking] = useState<'no' | 'yes' | 'back'>('no');
   const lost = useLost();
-  if (asking === 'yes' && !decided) {
+  const off = decided || typeof gate.refusal === 'string';
+  if (asking === 'yes' && !off) {
     return (
       <MergeQuestion
         gate={gate}
@@ -125,7 +126,7 @@ export const GateButtons = ({
             size="xs"
             variant={decision === 'approve' ? 'filled' : 'default'}
             loading={sending === decision}
-            disabled={sending !== null || decided || (lost && decision === 'approve' && isCritical(gate.risk))}
+            disabled={sending !== null || off || (lost && decision === 'approve' && isCritical(gate.risk))}
             onClick={() => press(decision)}
             ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
           >

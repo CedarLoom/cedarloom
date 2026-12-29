@@ -244,6 +244,10 @@ msgid "bench.use-changed"
 msgstr "Die Einstellungen aus diesem Lauf sind nicht mehr die bestätigten. Prüfen Sie sie erneut."
 
 #. js-lingui-explicit-id
+msgid "bench.use-partial"
+msgstr "In Ihrer Benutzerkonfiguration schon gesetzt: {set}. Danach hat cedarloom config set {key} nicht geändert{reason, select, null {. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen.} other {: {reason}}}"
+
+#. js-lingui-explicit-id
 msgid "bench.not-running"
 msgstr "Dieser Bench-Lauf läuft nicht mehr."
 

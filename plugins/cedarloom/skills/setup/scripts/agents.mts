@@ -4,7 +4,8 @@
 // Balanced names each role by its grade, whose rows run on each proposed agent; strict names each role by a candidate list that gains the
 // grade's rows on each proposed agent it lacks. The proposed agents are Claude, where selected, and each other selected agent whose model
 // list reads and holds every model of its grade rows; OpenCode and Copilot CLI have no list, so setup proposes roles on them only where the
-// user config's agents names them or no other agent is proposed. Accounts are counted, never named.
+// user config's agents names them or no other agent is proposed. Where none of these leaves an agent, the selected agents installed here are
+// proposed, unchecked. Accounts are counted, never named.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -152,21 +153,25 @@ function main() {
   const value = (r: { grade?: Grade; effort?: { low: string; high: string }; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => (r.grade && r.effort ? { grade: r.grade, effort: r.effort.low === r.effort.high ? r.effort.low : [r.effort.low, r.effort.high] } : r.grade) ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
   const monitor = Object.fromEntries(MONITOR_ROLES.map((role) => [role, value(resolved[role])]));
   const current: Models = { build: everyClass((risk) => value(resolved.levels.build[risk])), review: everyClass((risk) => resolved.levels.review[risk].map((r) => ('command' in r ? { command: r.command } : value(r)))), light: value(resolved.light), ...monitor };
-  const notProposed: string[] = [];
+  const unchecked: [agent: string, why: string][] = [];
   const proposable: string[] = [];
   for (const { agent, names } of others) {
     const missing = GRADES.flatMap((g) => rows(agent, g, grades).map((c) => c.model)).filter((m) => !names?.includes(m));
-    if (!names) notProposed.push(`${agent} (no model list read)`);
-    else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
+    if (!names) unchecked.push([agent, 'no model list read']);
+    else if (missing.length) unchecked.push([agent, `lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config`]);
     else proposable.push(agent);
   }
   // The current agents stay in their order, one with a model list only where proposable, Claude only where selected; another without a list stays.
   const agents = [...config.agents.filter((h) => (agent(h).models ? proposable.includes(h) : h !== 'claude' || selected.includes(h))), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   const unlisted = AGENTS.filter((a) => a !== 'claude' && !agent(a).models && selected.includes(a) && program(hostOf(a).program));
   if (!agents.length) agents.push(...unlisted);
+  // Never an agent this machine lacks in place of an unchecked one it has.
+  if (!agents.length) agents.push(...AGENTS.filter((a) => selected.includes(a) && program(hostOf(a).program)));
   if (!agents.length) agents.push(...config.agents);
+  const reasons = (proposed: boolean) => unchecked.filter(([a]) => agents.includes(a) === proposed).map(([a, why]) => `${a} (${why})`);
+  const notProposed = reasons(false);
   for (const name of unlisted) if (!agents.includes(name)) notProposed.push(`${name} (no model list read; ${openModels(name) ? 'its sessions run the open models of each grade where a model provider is configured' : 'name it in agents in the user config to run its grade rows on it'})`);
-  for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
+  for (const h of config.agents) if (!agents.includes(h) && program(hostOf(h).program)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const own = (r: { layer: string }) => r.layer !== 'default';
   const set: Partial<Record<keyof Models, boolean>> = { build: RISKS.some((risk) => own(resolved.levels.build[risk])), review: RISKS.some((risk) => resolved.levels.review[risk].some(own)), light: own(resolved.light), ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, own(resolved[role])])) };
@@ -174,8 +179,8 @@ function main() {
   const modes = (['balanced', 'strict'] as const).map((mode) => {
     const models = propose(current, mode, agents, grades);
     const written = changed(models);
-    // Only a grade reads agents, so strict leaves them as they are.
-    const withAgents = mode === 'balanced' && (agents.length > 1 || config.agents.length > 1 || agents[0] !== config.agents[0]);
+    // Only a grade and the derived verifier read agents, so strict leaves them as they are while one of them is proposed.
+    const withAgents = mode === 'balanced' ? agents.length > 1 || config.agents.length > 1 || agents[0] !== config.agents[0] : !config.agents.some((h) => agents.includes(h));
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
@@ -193,6 +198,7 @@ function main() {
     for (const name of MONITOR_ROLES) { const v = models[name]; if (v !== undefined) role(name, v); }
     lines.push(` ${'verifier'.padEnd(10)}${verifierOf(doc, grades)} (derived)`);
   }
+  if (reasons(true).length) lines.push('', `Proposed unchecked: ${reasons(true).join('; ')}.`);
   if (notProposed.length) lines.push('', `Not proposed: ${notProposed.join('; ')}.`);
   for (const { mode, doc } of modes) lines.push('', Object.keys(doc).length ? `${mode}:\n${JSON.stringify(doc, null, 2)}` : `${mode}: unchanged`);
   console.log(lines.join('\n'));

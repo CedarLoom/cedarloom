@@ -1,5 +1,5 @@
 // The GitHub App under which the owner lets the watcher approve pull requests (workers.tokens.github.app.approve): where it counts, what
-// GitHub says of it, and the optional step of cedarloom setup that sets it up.
+// GitHub says of it, and the optional step of cedarloom setup --rules that sets it up.
 import type { AppRights } from '@cedarloom/contracts/session';
 import { escaped } from '@cedarloom/shared/child';
 import { type SetKey } from './config-edit.mts';
@@ -39,19 +39,18 @@ export const tooMany = (permissions: Record<string, string>) => Object.entries(p
 // The rights a worker's token asks for that permissions lack.
 export const tooFew = (permissions: Record<string, string>) => Object.entries(NEEDED).filter(([name, level]) => permissions[name] !== level).map(([name, level]) => `${name} ${level}`);
 
-type Step = { repo: string; app: App | undefined; token: boolean; sandboxed: boolean; rule: Offer | undefined };
+type Step = { repo: string; app: App | undefined; token: boolean; rule: Offer | undefined };
 type Deeds = Terminal & { rights(app?: App): Promise<AppRights>; set(edit: SetKey): void };
-// The optional step of cedarloom setup: what it brings and costs, then the App in the user config and the branch rule, each shown first and
+// The optional step of cedarloom setup --rules, taken only where a sandbox keeps the user's login from the workers: what it brings and costs, then the App in the user config and the branch rule, each shown first and
 // changed only after a yes of its own. The App comes first, as the rule without it stops the watcher's merges. How many rule changes the
 // host took and refused.
-export async function offerApproval({ repo, app, token, sandboxed, rule }: Step, terminal: Deeds): Promise<{ sent: number; failed: number }> {
+export async function offerApproval({ repo, app, token, rule }: Step, terminal: Deeds): Promise<{ sent: number; failed: number }> {
   const { say, ask, rights, set } = terminal, none = { sent: 0, failed: 0 };
   if (app?.approve && !rule) return none;
   say([
     '\noptional: GitHub tells your approval from an agent\'s, through a GitHub App of your own',
     '  gain: a sandboxed worker holds the App\'s token and never your login, and the watcher opens its pull requests as the App. A rule on the default branch then asks for one approval, which GitHub takes from no account for its own pull request. The watcher approves under your login only a commit that autonomy.actions.merge and the merge grade let it merge, and each push needs a new approval',
     '  cost: you register the App, keep its key on this machine and renew it by hand. A pull request you open yourself, also one open now, then needs the approval of another account. GitHub enforces the rule in a private repository on a paid plan only',
-    ...(sandboxed ? [] : ['  first: set sandbox in the user config, as a worker without a sandbox has your login and could approve its own work']),
     `  by hand: register and install the App, and name yourself in CODEOWNERS: ${DOCS}`,
   ].join('\n'));
   if (!isYes(await ask('Set this up? [y/N] '))) { say('not set'); return none; }
