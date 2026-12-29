@@ -174,7 +174,7 @@ The watcher reads them as a sandboxed worker's credentials, with the same [rules
 
 ## The notice
 
-A notice goes out only: answers are given on the ticket ([0024](../decisions/0024-answers-on-the-ticket.md)). A command and an extension's notify provider get each notice as one JSON object:
+A notice goes out only: answers are given on the ticket, or in a [chat you connected](chat.md) ([0026](../decisions/0026-answers-from-a-chat.md)). A command and an extension's notify provider get each notice as one JSON object:
 
 | Field | Holds |
 |---|---|
@@ -184,7 +184,7 @@ A notice goes out only: answers are given on the ticket ([0024](../decisions/002
 | `repo`, `number` | the issue or pull request, for an owner step; no `number` for a failed run of neither |
 | `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
 
-`cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command` and each of `notify.providers`), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
+`cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command`, each of `notify.providers` and a connected chat), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
 
 ### Relay to chat and mail
 

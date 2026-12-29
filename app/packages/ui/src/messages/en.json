@@ -3007,6 +3007,7 @@
           "all": ["All actors"],
           "cli": ["Terminal"],
           "app": ["App"],
+          "telegram": ["Telegram"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Owner"],

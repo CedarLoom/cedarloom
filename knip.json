@@ -102,6 +102,7 @@
     },
     "packages/watcher": {
       "entry": [
+        "src/chat-cli.mts",
         "src/history.mts",
         "src/hooks-cli.mts",
         "src/replay.mts",

@@ -93,10 +93,11 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { ...source.app, key: shownSecret(source.app.key) } } : shownSecret(source));
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const hooks = { ...result.hooks, sources: Object.fromEntries(Object.entries(result.hooks.sources).map(([name, source]) => [name, { ...source, secret: shownSecret(source.secret) }])) };
+  const chat = Object.fromEntries(Object.entries(result.chat).map(([name, link]) => [name, { ...link, token: shownSecret(link.token) }]));
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   const { gates, ...settings } = result;
-  return { ...settings, flow: { ...result.flow, gates }, workers, hooks, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
+  return { ...settings, flow: { ...result.flow, gates }, workers, hooks, chat, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as

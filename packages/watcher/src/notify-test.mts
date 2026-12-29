@@ -8,6 +8,7 @@ import { notice } from '@cedarloom/contracts/notify';
 import { extensionNotify } from '@cedarloom/extensions/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
 import { help } from '@cedarloom/shared/help';
+import { chatNotify } from './chat.mts';
 
 if (!help(import.meta.url, process.argv.slice(2))) {
   const file = userFile(process.env);
@@ -16,7 +17,7 @@ if (!help(import.meta.url, process.argv.slice(2))) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { console.error(`${file} was not read as JSON`); process.exit(1); }
   }
   // Each failure is printed with its place below.
-  const sent = await notify(notice('test', 'CedarLoom test notice'), file, () => {}, extensionNotify);
+  const sent = await notify(notice('test', 'CedarLoom test notice'), file, () => {}, extensionNotify, chatNotify);
   for (const { to, failed } of sent) console.log(failed === null ? `${to}: sent` : `${to}: not sent: ${failed}`);
   if (!sent.length) console.log('no place is set up: notify in the user config, or a desktop notifier');
   process.exitCode = sent.length && sent.every((s) => s.failed === null) ? 0 : 1;

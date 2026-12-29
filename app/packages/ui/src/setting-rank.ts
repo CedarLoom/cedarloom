@@ -277,6 +277,7 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^sandboxRuntime$/, { why: 'container', looser: leaves }],
   [/^workers\./, { why: 'token', looser: gives }],
   [/^hooks\.sources/, { why: 'other', looser: changes }],
+  [/^chat\./, { why: 'other', looser: changes }],
 ];
 
 // The settings no value of which is looser than another: what they change is seen and taken back.

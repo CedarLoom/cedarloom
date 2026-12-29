@@ -4,7 +4,7 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 // Two sidebars: the guides, which the top bar's Guides opens, and one for every other docs page: the top bar holds the product
 // switcher, so the site's own pages are here.
 const sidebars: SidebarsConfig = {
-  guides: ['site/docs/guides/index', 'site/docs/guides/your-first-change', 'site/docs/guides/let-cedarloom-build-your-tickets', 'site/docs/guides/write-a-ticket', 'site/docs/guides/decide-how-much-gets-checked', 'site/docs/guides/step-away-and-come-back', 'site/docs/guides/when-a-check-turns-red', 'site/docs/guides/keep-the-last-word', 'site/docs/guides/learn-from-mistakes', 'site/docs/guides/use-another-agent', 'site/docs/guides/see-what-is-going-on', 'site/docs/guides/add-a-project', 'site/docs/guides/follow-a-ticket', 'site/docs/guides/answer-what-waits-for-you', 'site/docs/guides/see-what-it-costs', 'site/docs/guides/change-a-setting', 'site/docs/guides/file-tickets-from-alerts'],
+  guides: ['site/docs/guides/index', 'site/docs/guides/your-first-change', 'site/docs/guides/let-cedarloom-build-your-tickets', 'site/docs/guides/write-a-ticket', 'site/docs/guides/decide-how-much-gets-checked', 'site/docs/guides/step-away-and-come-back', 'site/docs/guides/when-a-check-turns-red', 'site/docs/guides/keep-the-last-word', 'site/docs/guides/learn-from-mistakes', 'site/docs/guides/use-another-agent', 'site/docs/guides/see-what-is-going-on', 'site/docs/guides/add-a-project', 'site/docs/guides/follow-a-ticket', 'site/docs/guides/answer-what-waits-for-you', 'site/docs/guides/see-what-it-costs', 'site/docs/guides/change-a-setting', 'site/docs/guides/file-tickets-from-alerts', 'site/docs/guides/answer-from-telegram'],
   docs: [
     'site/docs/index',
     {
@@ -46,7 +46,7 @@ const sidebars: SidebarsConfig = {
           type: 'category',
           label: 'The watcher',
           link: {type: 'doc', id: 'docs/watcher/index'},
-          items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/intake', 'docs/watcher/batch', 'docs/watcher/stacks', 'docs/watcher/config'],
+          items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/intake', 'docs/watcher/chat', 'docs/watcher/batch', 'docs/watcher/stacks', 'docs/watcher/config'],
         },
         {
           type: 'category',

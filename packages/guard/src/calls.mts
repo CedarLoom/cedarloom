@@ -95,7 +95,7 @@ function guarded(words: string[], depth: number): string[][] {
   return [...folders.map(inFolder), ...inside(folders, () => ran(rest, depth))];
 }
 // The commands of cedarloom that change a setting, by the subcommand, key or scope after them.
-const SETTINGS = /^(?:config|flow|hooks|merge|triggers|watch)$/;
+const SETTINGS = /^(?:chat|config|flow|hooks|merge|triggers|watch)$/;
 // The words of a cedarloom call with the mark FILLED on what a wrapper fills in, as on what an expansion does: the command, words[at],
 // where own, and each word after it where one of SETTINGS stands anywhere in the call, as a runner's options may stand before the command.
 const marked = (words: string[], at: number, own = true) => {

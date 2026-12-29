@@ -3173,6 +3173,7 @@
           "all": ["Alle Akteure"],
           "cli": ["Terminal"],
           "app": ["App"],
+          "telegram": ["Telegram"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Besitzer"],

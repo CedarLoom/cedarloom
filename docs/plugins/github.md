@@ -253,7 +253,7 @@ Without a [sandbox](../providers/sandbox.md), nothing but its worktree isolates 
 
 ### Outside text
 
-The watcher files an [alert of another service](../watcher/intake.md) with the line `<!-- cedarloom: outside -->` at its end, and a script of yours that files such text under your login ends it with the same line, on a line of its own. Such an issue, comment or pull request text does not count ([Trusted text](../watcher/follow-ups.md#trusted-text)) until you read it and remove the line.
+The watcher files an [alert of another service](../watcher/intake.md) and an [idea sent by message](../watcher/chat.md) with the line `<!-- cedarloom: outside -->` at its end, and a script of yours that files such text under your login ends it with the same line, on a line of its own. Such an issue, comment or pull request text does not count ([Trusted text](../watcher/follow-ups.md#trusted-text)) until you read it and remove the line.
 
 The guard refuses an agent's edit of a GitHub issue's text that drops the line, or whose new text it cannot read while the old one holds the line (rule `outside-line`), whatever `autonomy.actions.removals` answers and with `cl:removal-ok` too. `cedarloom issue edit` refuses it and `cedarloom backlog apply` skips it, on every tracker.
 

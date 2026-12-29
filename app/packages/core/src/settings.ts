@@ -164,8 +164,8 @@ export type SettingSet = z.infer<typeof SettingSet>;
 
 // These can hold a secret and config show never prints them: the view shows only whether a scope sets each, but the file one is read from.
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
-// The credentials of a sandboxed worker and the secrets of the senders of alerts, each named by a file, a command or an app.
-const CREDENTIALS = ['workers', 'hooks'];
+// The credentials of a sandboxed worker, the secrets of the senders of alerts and the tokens of the chat bots, each named by a file, a command or an app.
+const CREDENTIALS = ['workers', 'hooks', 'chat'];
 // The keys other views or scopes own: the feature switches write features, owners holds the owner scope and repos the local scope.
 const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'owners', 'repos']);
 // A $ref chain longer than this is refused rather than followed.

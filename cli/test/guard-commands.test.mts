@@ -25,6 +25,8 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   mode: ['mode o/r build', /refused a change of the owner's settings/],
   'watch add': ['watch add o/r', /refused a change of the owner's settings/],
   'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
+  'chat connect': ['chat connect telegram --token-file /t', /refused a change of the owner's settings/],
+  'chat disconnect': ['chat disconnect telegram', /refused a change of the owner's settings/],
   'hooks add': ['hooks add ci --repo o/r --standard --secret-file /s --title t', /refused a change of the owner's settings/],
   'hooks remove': ['hooks remove ci', /refused a change of the owner's settings/],
   'config set': ['config set autonomy.level full', /refused a change of the owner's settings/],

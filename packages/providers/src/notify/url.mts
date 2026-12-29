@@ -11,7 +11,7 @@ export const failure = (e: unknown) => escaped(String((e as { stderr?: string })
 type Doc = { notify?: Record<string, unknown> } & Record<string, unknown>;
 // The user config, read here at each notice, as the file may have changed since the loader read it at the poll's start; an unreadable file
 // sends nothing and is logged as `<what> not sent`.
-function userDoc(userFile: string | undefined, what: string, log: Log): Doc | undefined {
+export function userDoc(userFile: string | undefined, what: string, log: Log): Doc | undefined {
   if (userFile === undefined) return undefined;
   try {
     return JSON.parse(readFileSync(userFile, 'utf8')) as Doc;
