@@ -34,14 +34,17 @@ const featuresTab = async (
   const sent: unknown[] = [];
   let current = initial;
   const next = [...replies];
+  const advance = () => (current = next.shift() ?? current);
   await viewWith(
     page,
     {
       'GET /api/features': () => [200, current],
       'GET /api/settings': () => [200, settingsRead],
-      'POST /api/features/switch': () => {
-        current = next.shift() ?? current;
-        return [200, { ...current, findings: [] }];
+      'POST /api/features/switch': () => [200, { ...advance(), findings: [] }],
+      // A switch back to the default takes the user's value out by a settings write.
+      'POST /api/settings': () => {
+        advance();
+        return [200, settingsRead];
       },
     },
     path,
@@ -148,7 +151,7 @@ test('the features tab of Settings switches a feature in the user config by keyb
   const initial = featuresOf(false, 'default');
   const afterJudge = {
     ...initial,
-    features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'user' } },
+    features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'default' } },
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\?tab=features/);
@@ -159,7 +162,8 @@ test('the features tab of Settings switches a feature in the user config by keyb
     await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
     await expect(page.getByRole('button', { name: 'Undo: judge' })).toBeVisible();
   });
-  expect(sent).toEqual([{ feature: 'judge', scope: 'user', on: false }]);
+  // Off is the default, so switching to it takes the user's value out.
+  expect(sent).toEqual([{ path: ['features', 'judge'], scope: 'user', value: null }]);
   await fitsEverywhere(page);
 });
 
@@ -1132,8 +1136,10 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
-  // The sticky status line can cover part of a row's button at the window's end, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // A sticky bar can cover part of a control at a window's edge, which axe counts against its size: show the whole page.
+  const showAll = async (width: number): Promise<void> =>
+    page.setViewportSize({ width, height: await page.evaluate(() => document.body.scrollHeight) });
+  await showAll(390);
   await accessibleInBoth(page);
   await block.getByRole('button', { name: 'Save' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -1142,8 +1148,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  // Where the page is scrolled, the sticky top bar can cover part of a select, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await showAll(1280);
   await accessibleInBoth(page);
   const questions = { high: 'notify' };
   expect(sent).toEqual([
