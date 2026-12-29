@@ -975,6 +975,63 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
+          "acts": {
+            "type": "object",
+            "properties": {
+              "holds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": { "type": "string", "enum": ["mode", "off", "hours", "held"] },
+                    "value": { "type": "string" },
+                    "key": { "type": ["string", "null"] }
+                  },
+                  "required": ["code", "value", "key"]
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                    "start": {
+                      "type": "object",
+                      "properties": { "auto": { "type": "boolean" }, "key": { "type": "string" } },
+                      "required": ["auto", "key"]
+                    },
+                    "build": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": ["string", "null"] },
+                        "model": { "type": ["string", "null"] },
+                        "key": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "key"]
+                    },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": ["string", "null"] },
+                        "model": { "type": ["string", "null"] },
+                        "key": { "type": "string" },
+                        "varies": { "type": "boolean" }
+                      },
+                      "required": ["agent", "model", "key", "varies"]
+                    },
+                    "merge": {
+                      "type": "object",
+                      "properties": { "auto": { "type": "boolean" }, "key": { "type": "string" } },
+                      "required": ["auto", "key"]
+                    }
+                  },
+                  "required": ["risk", "start", "build", "review", "merge"]
+                }
+              }
+            },
+            "required": ["holds", "rows"]
+          },
           "settings": {
             "type": "object",
             "properties": {
@@ -1107,7 +1164,7 @@
             ]
           }
         },
-        "required": ["repo", "settings"]
+        "required": ["repo", "acts", "settings"]
       },
       "ReportInput": {
         "type": "object",
@@ -13178,6 +13235,70 @@
             "type": "string",
             "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
           },
+          "acts": {
+            "type": "object",
+            "properties": {
+              "holds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": { "type": "string", "enum": ["mode", "off", "hours", "held"] },
+                    "value": { "type": "string" },
+                    "key": { "type": ["string", "null"] }
+                  },
+                  "required": ["code", "value", "key"],
+                  "additionalProperties": false
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+                    "start": {
+                      "type": "object",
+                      "properties": { "auto": { "type": "boolean" }, "key": { "type": "string" } },
+                      "required": ["auto", "key"],
+                      "additionalProperties": false
+                    },
+                    "build": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": ["string", "null"] },
+                        "model": { "type": ["string", "null"] },
+                        "key": { "type": "string" }
+                      },
+                      "required": ["agent", "model", "key"],
+                      "additionalProperties": false
+                    },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "agent": { "type": ["string", "null"] },
+                        "model": { "type": ["string", "null"] },
+                        "key": { "type": "string" },
+                        "varies": { "type": "boolean" }
+                      },
+                      "required": ["agent", "model", "key", "varies"],
+                      "additionalProperties": false
+                    },
+                    "merge": {
+                      "type": "object",
+                      "properties": { "auto": { "type": "boolean" }, "key": { "type": "string" } },
+                      "required": ["auto", "key"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["risk", "start", "build", "review", "merge"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["holds", "rows"],
+            "additionalProperties": false
+          },
           "settings": {
             "type": "object",
             "properties": {
@@ -13322,7 +13443,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["repo", "settings"],
+        "required": ["repo", "acts", "settings"],
         "additionalProperties": false
       },
       "Report": {
