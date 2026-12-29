@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
-import { detectCedarLoom } from '../lib/detect.mts';
 import { executable } from '../lib/git.mts';
 import { crossSpawn } from '../lib/start.mts';
 import { fakeCli } from './fake-cli.mjs';
