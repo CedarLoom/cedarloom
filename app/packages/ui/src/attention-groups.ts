@@ -58,7 +58,7 @@ export interface AttentionLayout {
 type Classified = { kind: WarningGroupKind; row: WarningRow };
 
 /** Groups appear in this order, each omitted when empty. */
-export const GROUP_ORDER: readonly WarningGroupKind[] = [
+const GROUP_ORDER: readonly WarningGroupKind[] = [
   'merge',
   'pull-needs-owner',
   'owner-issue',
