@@ -3,12 +3,15 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from '../../shared/test/ext-provider.mts';
+import { pollOf } from '../../watcher/test/poll-memory.mts';
 
-// gh logs the start and end of each call; o/limited-* meets a rate limit and o/broken a server error.
+// gh logs the start and end of each call; o/limited-* meets a rate limit and o/broken a server error, and o/hung never answers.
 const root = mkdtempSync(join(tmpdir(), 'read-ahead-'));
 const log = join(root, 'gh.log');
 writeFileSync(join(root, 'gh'), `#!/bin/sh
 echo "> $*" >> '${log}'
+case "$*" in *o/hung*) while [ ! -e '${root}/over' ]; do sleep 0.1; done ;; esac
 sleep 0.2
 echo "< $*" >> '${log}'
 case "$*" in
@@ -47,6 +50,26 @@ test('reads ahead: a write drops the answers of the repository it names, and non
   budget.ahead.clear();
   budget(list('o/b', 'y'));
   assert.equal(ran().length, 4);
+});
+
+test('reads ahead: a turn that holds the loop past the time limits makes no answered read or status late, and a host that hangs is still skipped', async () => {
+  const { loader } = await import('../../watcher/src/common.mts');
+  const { readAhead } = await import('../../watcher/src/poll/read-ahead.mts');
+  const { readStatuses } = await import('../../watcher/src/poll/job-poll.mts');
+  const sessionProvider = installSessionProvider(`console.log(JSON.stringify({ job: 'w', status: 'running', result: null }));`);
+  const poll = pollOf(loader()), turns: string[] = [], says = console.log;
+  console.log = () => {};
+  try {
+    const statuses = readStatuses([{ job: 'w', sessionProvider, repo: 'o/quiet', pr: 1, branch: 'x', started: new Date().toISOString() }]);
+    const next = (async () => { for await (const [repo] of readAhead(poll, [['o/quiet', undefined], ['o/hung', undefined]], () => {})) turns.push(repo); })();
+    // The turn: longer than a status and a host's first reads may take.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15_500);
+    await next;
+    assert.deepEqual([turns, [...poll.late!], (await statuses).get('w')], [['o/quiet'], ['o/hung'], { s: { job: 'w', status: 'running', result: null } }]);
+  } finally {
+    writeFileSync(join(root, 'over'), '');
+    console.log = says;
+  }
 });
 
 // Last: its rate limit pauses the budget of this process.
