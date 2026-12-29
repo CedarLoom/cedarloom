@@ -1960,7 +1960,7 @@ export interface MessagePlaceholders {
   'ui.extension.run': never;
   'ui.extension.run-lines': 'action';
   'ui.extension.run-waiting': never;
-  'ui.extension.saved': 'setting';
+  'ui.extension.saved': 'removed' | 'setting';
   'ui.extension.send': never;
   'ui.extension.settings': never;
   'ui.extension.settings-of': 'id';
