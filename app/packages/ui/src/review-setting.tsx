@@ -6,14 +6,15 @@ import {
   type SettingField,
   type SettingsRead,
 } from '@cedarloom/core';
+import { Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
+import { SteadyLine } from './action-lines.tsx';
 import type { Api } from './api.ts';
 import { type AskedChange, AskedChangeQuestion, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
 import { BackLink } from './back-link.tsx';
 import type { From } from './review-cells.ts';
 import { fromStops, fromText } from './review-text.ts';
-import { OriginText } from './setting-origin.tsx';
 import { text } from './message.ts';
 import { inOrder, saveSetting } from './setting-change.tsx';
 import { SettingLine, SettingParts } from './setting-line.tsx';
@@ -60,10 +61,17 @@ export const useReviewChoice = (client: Api, read: SettingsRead): AskedChange =>
   });
 };
 
+const ORIGINS = ['default', 'here'] as const;
+const originText = (origin: (typeof ORIGINS)[number]): string =>
+  text('ui.setting.origin', { origin, owner: '', looser: 'false' });
+
 // Where the choice comes from, what it sets, and what its last change came to.
 const State = ({ change, from }: { change: AskedChange; from: From | null }): ReactNode => (
   <>
-    <OriginText from={from === 'never' ? 'default' : 'here'} />
+    {/* The hint stands beside it, so another origin moves nothing. */}
+    <Text size="xs" c="dimmed" component="span">
+      <SteadyLine shown={originText(from === 'never' ? 'default' : 'here')} all={ORIGINS.map(originText)} />
+    </Text>
     <ChangeBar
       change={change}
       name={text('ui.settings.reviews')}

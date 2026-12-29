@@ -763,11 +763,10 @@ test('settings: a step of the review writes the gate of each risk, and values se
   await stopOf(recheck, 'Medium').click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(stopOf(recheck, 'Medium')).toBeChecked();
-  expect(sent.toSorted((one, other) => JSON.stringify(one).localeCompare(JSON.stringify(other)))).toEqual([
-    gate('high', 'recheck', 'always'),
-    gate('low', 'recheck', null),
-    gate('medium', 'recheck', 'always'),
-  ]);
+  // The stop shows as picked while its gates are still written.
+  await expect
+    .poll(() => sent.toSorted((one, other) => JSON.stringify(one).localeCompare(JSON.stringify(other))))
+    .toEqual([gate('high', 'recheck', 'always'), gate('low', 'recheck', null), gate('medium', 'recheck', 'always')]);
   sent.length = 0;
   // Fewer checks below the stop ask first.
   await recheck.getByRole('combobox').selectOption('never');
@@ -775,14 +774,11 @@ test('settings: a step of the review writes the gate of each risk, and values se
   await expect.poll(() => sent).toEqual([gate('low', 'recheck', 'never')]);
   await stopOf(stepRow(page, '*.fixRounds'), '3').click();
   await expect(stopOf(stepRow(page, '*.fixRounds'), '3')).toBeChecked();
+  const rounds = ['low', 'medium', 'high'].map((risk) => gate(risk, 'fixRounds', 3));
+  await expect.poll(() => sent.slice(1)).toEqual(rounds);
   await stopOf(stepRow(page, 'critical.fixRounds'), '4').click();
   await expect(stopOf(stepRow(page, 'critical.fixRounds'), '4')).toBeChecked();
-  expect(sent.slice(1)).toEqual([
-    gate('low', 'fixRounds', 3),
-    gate('medium', 'fixRounds', 3),
-    gate('high', 'fixRounds', 3),
-    gate('critical', 'fixRounds', 4),
-  ]);
+  await expect.poll(() => sent.slice(1)).toEqual([...rounds, gate('critical', 'fixRounds', 4)]);
 });
 
 for (const language of ['en', 'de'])
@@ -827,6 +823,7 @@ for (const width of [390, 1280])
       page,
       {
         'GET /api/settings': () => [200, settingsRead],
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
         'POST /api/branch-rules': () => {
           asked += 1;
           return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
