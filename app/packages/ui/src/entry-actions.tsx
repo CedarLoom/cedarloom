@@ -91,17 +91,7 @@ export const EntryActions = ({
       >
         <Opener name={key} value={value} open={open} toggle={() => setOpen((now) => !now)} />
       </SettingParts>
-      {open && (
-        <PlaceActions
-          read={read}
-          field={field}
-          of={of}
-          keyName={key}
-          headedBy={`${id}-title`}
-          change={change}
-          asked={asked}
-        />
-      )}
+      {open && <PlaceActions read={read} field={field} of={of} keyName={key} change={change} asked={asked} />}
     </SettingLine>
   );
 };

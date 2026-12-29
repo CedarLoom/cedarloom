@@ -65,14 +65,9 @@ export const MESSAGE_IDS = [
   'ui.attention.restore',
   'ui.attention.restore-picked',
   'ui.attention.show-resolved',
-  'ui.autonomy.action',
   'ui.autonomy.answer',
-  'ui.autonomy.answer.name',
+  'ui.autonomy.answer.about',
   'ui.autonomy.answers.about',
-  'ui.autonomy.back',
-  'ui.autonomy.cell',
-  'ui.autonomy.cell.hint',
-  'ui.autonomy.first',
   'ui.autonomy.group',
   'ui.autonomy.level',
   'ui.autonomy.level.about',
@@ -80,25 +75,28 @@ export const MESSAGE_IDS = [
   'ui.autonomy.level.hint',
   'ui.autonomy.level.said',
   'ui.autonomy.list',
-  'ui.autonomy.lists',
-  'ui.autonomy.merges',
+  'ui.autonomy.more',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
   'ui.autonomy.own.hint',
   'ui.autonomy.own.name',
   'ui.autonomy.own.refused',
-  'ui.autonomy.read-at',
+  'ui.autonomy.reach',
+  'ui.autonomy.reach.about',
+  'ui.autonomy.refused',
   'ui.autonomy.replay',
   'ui.autonomy.replay.about',
   'ui.autonomy.replay.changed',
   'ui.autonomy.replay.hint',
   'ui.autonomy.replay.result',
   'ui.autonomy.replay.unknown',
-  'ui.autonomy.reset',
   'ui.autonomy.said',
   'ui.autonomy.scope',
   'ui.autonomy.stale',
+  'ui.autonomy.stop',
+  'ui.autonomy.tells',
+  'ui.autonomy.tells.about',
   'ui.autonomy.yours',
   'ui.bench.about',
   'ui.bench.absent',
@@ -1607,14 +1605,9 @@ export interface MessagePlaceholders {
   'ui.attention.restore': never;
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
-  'ui.autonomy.action': never;
   'ui.autonomy.answer': 'answer';
-  'ui.autonomy.answer.name': 'action' | 'own';
+  'ui.autonomy.answer.about': 'answer' | 'risk';
   'ui.autonomy.answers.about': 'of';
-  'ui.autonomy.back': 'action';
-  'ui.autonomy.cell': 'action' | 'own' | 'risk';
-  'ui.autonomy.cell.hint': never;
-  'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
   'ui.autonomy.group': 'group';
   'ui.autonomy.level': 'level';
   'ui.autonomy.level.about': 'level';
@@ -1622,25 +1615,28 @@ export interface MessagePlaceholders {
   'ui.autonomy.level.hint': never;
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
   'ui.autonomy.list': 'action' | 'list';
-  'ui.autonomy.lists': 'action';
-  'ui.autonomy.merges': 'choice';
+  'ui.autonomy.more': 'action' | 'open';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;
   'ui.autonomy.own.hint': never;
   'ui.autonomy.own.name': never;
   'ui.autonomy.own.refused': 'name' | 'taken';
-  'ui.autonomy.read-at': 'risk';
+  'ui.autonomy.reach': 'reach' | 'tells';
+  'ui.autonomy.reach.about': 'reach' | 'stops' | 'tells';
+  'ui.autonomy.refused': 'by' | 'of';
   'ui.autonomy.replay': never;
   'ui.autonomy.replay.about': 'place';
   'ui.autonomy.replay.changed': 'action' | 'answer' | 'risk' | 'would';
   'ui.autonomy.replay.hint': never;
   'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
   'ui.autonomy.replay.unknown': 'count';
-  'ui.autonomy.reset': 'action';
   'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'risk' | 'said' | 'to' | 'undo';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
+  'ui.autonomy.stop': 'stop';
+  'ui.autonomy.tells': never;
+  'ui.autonomy.tells.about': 'reach';
   'ui.autonomy.yours': never;
   'ui.bench.about': never;
   'ui.bench.absent': 'setups';

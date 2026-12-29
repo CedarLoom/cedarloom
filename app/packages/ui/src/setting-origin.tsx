@@ -6,8 +6,8 @@ import { text } from './message.ts';
 import { turnedOffBy } from './setting-rank.ts';
 import { valueAt } from './setting-rows.ts';
 
-/** Where a row's value comes from: set at the place the page writes, the level of autonomy, or the layer it is inherited from. */
-export type Origin = ConfigLayer | 'here' | 'level';
+/** Where a row's value comes from: set at the place the page writes, the level of autonomy, the layer it is inherited from, or several of them. */
+export type Origin = ConfigLayer | 'here' | 'level' | 'inherited';
 
 /** The origin of a row's value in one vocabulary, `looser` where it is riskier than the inherited one. */
 export const OriginText = ({

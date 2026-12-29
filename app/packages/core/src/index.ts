@@ -335,18 +335,19 @@ export {
   actionTitles,
   autonomyLevel,
   autonomyLevels,
-  cellAnswers,
   isBuiltInLevel,
   isLevelName,
   levelDisorder,
-  MERGE_CHOICES,
-  type MergeChoice,
-  mergeChoice,
+  type Reach,
+  reachOf,
   setCells,
+  stopsOf,
+  tellingOf,
+  withAnswer,
   withAutonomy,
-  withCell,
-  withMergeChoice,
   withoutCells,
+  withReach,
+  withTelling,
 } from './autonomy.ts';
 export {
   ACTION_LISTS,
@@ -358,6 +359,7 @@ export {
   listOf,
   type Loosened,
   loosenedCells,
+  userTable,
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';

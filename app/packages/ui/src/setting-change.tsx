@@ -66,8 +66,8 @@ interface SettingChange {
   byButton: boolean;
 }
 
-// Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo.
-const lineTakesFocus = (
+/** Whether the line of the change `last` takes the focus, as what had it is gone; after a cancelled question only for one about Undo. */
+export const lineTakesFocus = (
   { undo, value, byButton }: SettingChange,
   { cancelled, undoCancelled }: { cancelled: boolean; undoCancelled: boolean },
 ): boolean => (cancelled ? undoCancelled : undo || value === null || byButton);

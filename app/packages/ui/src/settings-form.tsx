@@ -19,6 +19,7 @@ import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { HostSection, UserWins } from './host-settings.tsx';
+import { isLevel } from './level-slider.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
@@ -175,6 +176,7 @@ const SAVES = {
 // How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
 // value as its switch is flipped, else as the control of the value does, but a list by Save, as its items take effect together.
 const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'button' => {
+  if (isLevel(field)) return 'now';
   if (draft.kind === 'offOr' && draft.by === 'switch') return 'now';
   if (draft.kind === 'offOr') return draft.inner.kind === 'list' ? 'button' : savesAs(field, draft.inner);
   return draft.kind === 'list' && isSecretSetting(field.path[0] ?? '') ? 'button' : SAVES[draft.kind];
@@ -344,6 +346,8 @@ export const useSettingEdit = (
     control: {
       field: shown,
       draft,
+      levels: field.levels,
+      asked: asked?.to,
       disabled: busy,
       onChange,
       ending: { leave, drop },

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { type ActionsOf, actionTable, levelChange, withList } from './autonomy-tables.ts';
+import { reachOf, withAnswer, withReach } from './autonomy.ts';
+import { type ActionsOf, actionTable, levelChange, userTable, withList } from './autonomy-tables.ts';
 import type { JsonValue } from './canonical-json.ts';
 import type { SettingValues } from './settings.ts';
 
@@ -25,10 +26,15 @@ const merge = (of: ActionsOf, actions?: JsonValue) =>
     .rows.find(({ action }) => action === 'merge')
     ?.cells.map(({ answer, isOwn }) => (isOwn ? `${answer}*` : answer));
 const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['watch', 'repos', 'other/app'], level });
-const first = (of: ActionsOf, actions: JsonValue) =>
-  table(of, actions)
-    .answers('merge', 'low')
-    .map(({ answer, first: before }) => [answer, before?.risk ?? null]);
+// The place that keeps the merges of a table from each stop, null where they can go there and `file` for a cedarloom.json.
+const refusals = ({ rows, refused }: ReturnType<typeof actionTable>, held?: JsonValue) => {
+  const row = rows.find(({ action }) => action === 'merge');
+  if (row === undefined) throw new Error('no row of merge');
+  return (['none', 'low', 'medium', 'high', 'full'] as const).map((reach) => {
+    const found = refused('merge', withReach(held, row, reach));
+    return found && (found.of ?? 'file');
+  });
+};
 
 it('the actions of a watch entry stand over those of its organization and of the user config', () => {
   expect(merge({ kind: 'entry', path: ['watch', 'owners', 'acme'] }, undefined)).toEqual([
@@ -58,7 +64,12 @@ it('cedarloom.json shows its own answers over what applies without it, stricter 
 });
 
 it('cedarloom.json lets no more merge than what applies without it, whatever it holds', () => {
-  expect([at(), at('low'), at('none')].map((of) => table(of).mergesUpTo)).toEqual(['high', 'low', 'none']);
+  expect(refusals(table(at()))).toEqual([null, null, null, null, 'file']);
+  expect(refusals(table(at('low')))).toEqual([null, null, 'file', 'file', 'file']);
+  expect(refusals(table(at('none')))).toEqual([null, 'file', 'file', 'file', 'file']);
+  const { refused } = table(at('none'));
+  expect(refused('closes', withAnswer(undefined, 'closes', 'notify'))).toEqual({ of: null });
+  expect(refused('closes', withAnswer(undefined, 'closes', 'ask'))).toBeNull();
   expect(merge({ kind: 'project', path: site, level: undefined }, { merge: 'notify' })).toEqual([
     'ask*',
     'ask*',
@@ -67,33 +78,15 @@ it('cedarloom.json lets no more merge than what applies without it, whatever it 
   ]);
 });
 
-it('an answer that would leave a higher risk looser names the risk to change first, in each kind of table', () => {
-  const held = { merge: { low: 'notify', medium: 'notify' } };
-  const refused = [
-    ['ask', 'medium'],
-    ['notify', null],
-    ['allow', null],
-  ];
-  expect(first({ kind: 'entry', path: site }, held)).toEqual(refused);
-  expect(first({ kind: 'level', name: 'careful' }, held)).toEqual(refused);
-  expect(first({ kind: 'project', path: site, level: undefined }, held)).toEqual(refused);
-});
-
-it('a level names the answers over it that would be out of order, where they are set', () => {
-  const autonomy = { level: 'careful', actions: { merge: { high: 'notify' } }, levels: { careful: {} } };
-  const { answers } = actionTable(
-    { autonomy },
-    { kind: 'level', name: 'careful' },
-    { merge: { low: 'notify', medium: 'notify', high: 'notify' } },
-  );
-  expect(answers('merge', 'medium')[0]).toEqual({ answer: 'ask', first: { risk: 'high', of: null } });
-  expect(
-    actionTable(
-      { autonomy },
-      { kind: 'level', name: 'careful' },
-      { merge: { low: 'notify', medium: 'notify' } },
-    ).answers('merge', 'medium')[0],
-  ).toEqual({ answer: 'ask', first: { risk: 'high', of: 'autonomy.actions' } });
+it('a stop names the place whose own answers would be out of order with it', () => {
+  const autonomy = { level: 'medium', levels: { careful: { merge: 'notify' } } };
+  const app = { autonomy: { actions: { merge: { high: 'notify' } } } };
+  const watched: SettingValues = { autonomy, watch: { repos: { 'acme/app': app } } };
+  expect(refusals(userTable(watched))).toEqual(['acme/app', 'acme/app', null, null, null]);
+  const own = { autonomy: { ...autonomy, level: 'careful', actions: { merge: { high: 'notify' } } } };
+  const careful = actionTable(own, { kind: 'level', name: 'careful' }, { merge: 'notify' });
+  expect(refusals(careful, { merge: 'notify' })).toEqual(['autonomy.actions', 'autonomy.actions', null, null, null]);
+  expect(careful.rows.map(({ action, cells }) => action === 'merge' && reachOf({ action, cells }))[0]).toBe('full');
 });
 
 it('an entry that lets the guard pass an action says that it asks where another place asks', () => {

@@ -18,35 +18,36 @@ import type { SettingValues } from './settings.ts';
 
 export { isLevelName };
 
-/** What may merge by itself, as the level of autonomy whose merge row lets it: from nothing to everything. */
-export const MERGE_CHOICES = AUTONOMY;
-export type MergeChoice = Autonomy;
+/** Up to which risk an action needs no question, as the level of autonomy that reaches it: from none to all. */
+export type Reach = Autonomy;
 export type { Action, Answer, Disorder, Risk };
 
-/** The groups the table of actions shows, in order. */
-export const ACTION_GROUPS = ['merges', 'work', 'other'] as const;
+/** The groups the actions show in, in order: up to a risk, always counted as one risk, and what no built-in level reaches. */
+export const ACTION_GROUPS = ['byRisk', 'oneRisk', 'optIn'] as const;
 type ActionGroup = (typeof ACTION_GROUPS)[number];
 
+// In the order they show.
 const GROUP_OF: Record<Action, ActionGroup> = {
-  merge: 'merges',
-  sensitivePaths: 'merges',
-  dependencies: 'merges',
-  ciPaths: 'merges',
-  hookPaths: 'merges',
-  gatePaths: 'merges',
-  trustPaths: 'merges',
-  providerPaths: 'merges',
-  supplyChainPaths: 'merges',
-  questions: 'work',
-  cappedStop: 'work',
-  ready: 'work',
-  plans: 'work',
-  closes: 'other',
-  removals: 'other',
-  release: 'other',
-  dispatch: 'other',
-  configEdits: 'other',
+  merge: 'byRisk',
+  questions: 'byRisk',
+  cappedStop: 'byRisk',
+  ready: 'byRisk',
+  sensitivePaths: 'oneRisk',
+  dependencies: 'oneRisk',
+  closes: 'oneRisk',
+  removals: 'oneRisk',
+  dispatch: 'oneRisk',
+  configEdits: 'oneRisk',
+  ciPaths: 'optIn',
+  hookPaths: 'optIn',
+  gatePaths: 'optIn',
+  trustPaths: 'optIn',
+  providerPaths: 'optIn',
+  supplyChainPaths: 'optIn',
+  release: 'optIn',
+  plans: 'optIn',
 };
+const SHOWN_AT = Object.keys(GROUP_OF);
 
 const isObject = (value: unknown): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -117,8 +118,6 @@ export const setCells = (action: string, row: JsonValue | undefined): Record<str
   return action in READ_AT ? { answer: row } : Object.fromEntries(RISKS.map((risk) => [risk, row]));
 };
 
-const actionsIn = (user: SettingValues): Record<string, JsonValue> => objectOf(objectOf(user['autonomy'])['actions']);
-
 /** A row per action, in groups: `resolve` gives what applies of it, `actions` what the table's own place sets. */
 export const rowsOf = (
   actions: JsonValue | undefined,
@@ -145,38 +144,77 @@ export const rowsOf = (
       narrowed,
       narrowable,
     };
-  }).toSorted((a, b) => ACTION_GROUPS.indexOf(a.group) - ACTION_GROUPS.indexOf(b.group));
+  }).toSorted((a, b) => SHOWN_AT.indexOf(a.action) - SHOWN_AT.indexOf(b.action));
 
 /** Each action as the user config answers it, by the rules cedarloom's loader resolves it with. */
 export const actionRows = (user: SettingValues): ActionRow[] =>
-  rowsOf(actionsIn(user), (action) => userRow(user, action));
+  rowsOf(objectOf(user['autonomy'])['actions'], (action) => userRow(user, action));
 
-/**
- * The actions with one cell set: a row of one answer for every risk is spelled out, any other keeps its other cells. An action read at one
- * risk gets its one answer, beside its lists where it has some.
- */
-export const withCell = (
+/** The actions with the one answer of an action read at one risk, beside its lists where it has some. */
+export const withAnswer = (
   actions: JsonValue | undefined,
-  { action, risk, answer }: { action: Action; risk: Risk; answer: Answer },
+  action: Action,
+  answer: Answer,
 ): Record<string, JsonValue> => {
   const all = objectOf(actions);
   const held = setCells(action, all[action]);
-  if (READ_AT[action] === undefined) return { ...all, [action]: { ...held, [risk]: answer } };
   const isAlone = Object.keys(held).every((key) => key === 'answer');
   return { ...all, [action]: isAlone ? answer : { ...held, answer } };
 };
 
-/** What merges by itself where the merge row holds `cells`. */
-export const mergeChoice = (cells: readonly Pick<ActionCell, 'risk' | 'answer'>[]): MergeChoice =>
-  levelOf({ ...presetRow('none'), ...Object.fromEntries(cells.map(({ risk, answer }) => [risk, answer])) });
+/** Where the slider of an action stops: a capped run counts as medium or critical alone. */
+export const stopsOf = (action: Action): readonly Reach[] =>
+  action === 'cappedStop' ? ['none', 'medium', 'full'] : AUTONOMY;
 
-/** The actions with the merge row that lets `choice` merge by itself. */
-export const withMergeChoice = (actions: JsonValue | undefined, choice: MergeChoice): Record<string, JsonValue> => {
-  const all = objectOf(actions);
-  const [row, held] = [presetRow(choice), all['merge']];
-  if (row.low === row.critical && typeof held !== 'object') return { ...all, merge: row.low };
-  return { ...all, merge: { ...setCells('merge', held), ...row } };
+type Answered = Pick<ActionRow, 'action'> & { cells: readonly Pick<ActionCell, 'risk' | 'answer'>[] };
+
+/** The stop up to which a row needs no question. */
+export const reachOf = ({ action, cells }: Answered): Reach => {
+  const level = levelOf({
+    ...presetRow('none'),
+    ...Object.fromEntries(cells.map(({ risk, answer }) => [risk, answer])),
+  });
+  return stopsOf(action).findLast((stop) => AUTONOMY.indexOf(stop) <= AUTONOMY.indexOf(level)) ?? 'none';
 };
+
+/** Whether the user is told of all, some or none of what a row does without a question; all where it asks at every risk. */
+export const tellingOf = ({ cells }: Pick<Answered, 'cells'>): 'all' | 'some' | 'none' => {
+  const done = cells.filter(({ answer }) => answer !== 'ask');
+  const silent = done.filter(({ answer }) => answer === 'allow').length;
+  if (silent === 0) return 'all';
+  return silent === done.length ? 'none' : 'some';
+};
+
+// The actions with every answer of a row set, as one answer where all are the same and the row holds nothing else.
+const withRow = (
+  actions: JsonValue | undefined,
+  { action, cells }: Answered,
+  answerOf: (cell: Answered['cells'][number]) => Answer,
+): Record<string, JsonValue> => {
+  const all = objectOf(actions);
+  const held = all[action];
+  const row = cells.map((cell) => [cell.risk, answerOf(cell)] as const);
+  const [[, first] = [null, 'ask' as const]] = row;
+  if (typeof held !== 'object' && row.every(([, answer]) => answer === first)) return { ...all, [action]: first };
+  return { ...all, [action]: { ...setCells(action, held), ...Object.fromEntries(row) } };
+};
+
+/** The actions with `row` asking only above `reach`; what it does already tells the user as before, and what is new as that does. */
+export const withReach = (actions: JsonValue | undefined, row: Answered, reach: Reach): Record<string, JsonValue> => {
+  const added = tellingOf(row) === 'none' ? 'allow' : 'notify';
+  const upTo = presetRow(reach);
+  return withRow(actions, row, ({ risk, answer }) => {
+    if (upTo[risk] === 'ask') return 'ask';
+    return answer === 'ask' ? added : answer;
+  });
+};
+
+/** The actions with `row` telling the user what it does without a question, or only logging it. */
+export const withTelling = (actions: JsonValue | undefined, row: Answered, tells: boolean): Record<string, JsonValue> =>
+  withRow(actions, row, ({ answer }) => {
+    if (answer === 'ask') return 'ask';
+    return tells ? 'notify' : 'allow';
+  });
 
 /** The actions without the answers of `action`, whose level's then apply; its lists stay. */
 export const withoutCells = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
@@ -187,13 +225,14 @@ export const withoutCells = (actions: JsonValue | undefined, action: Action): Re
 
 /** What a change of the actions does: the one answer it sets, or the whole row (answer and risk null) it changes or takes out, and its one write. */
 export interface ActionChange {
+  action: Action;
   title: string;
   /** The risk of the answer, null for a row and for the one answer of an action read at one risk. */
   risk: Risk | null;
   /** The answer set, null where the level's applies again and for a row. */
   answer: Answer | null;
-  /** What merges by itself then, null for another action and where the row leaves a risk out. */
-  merges: MergeChoice | null;
+  /** Up to where it needs no question then and what it tells, null for an action read at one risk and where the row leaves a risk out. */
+  reach: { upTo: Reach; tells: ReturnType<typeof tellingOf> } | null;
   /** Whether a list of the action changes, and no answer. */
   isList: boolean;
   /** Whether the list of the only things the action may take goes. */
@@ -237,12 +276,12 @@ export const actionTitles = (actions: JsonValue | undefined): string[] =>
     .filter((action) => !isComment(action))
     .map(actionTitle);
 
-// What a merge row lets merge, null where it leaves a risk out.
-const choiceIn = (row: Record<string, JsonValue>): MergeChoice | null => {
+// What a row reaches, null where it leaves a risk out.
+const reachIn = (action: Action, row: Record<string, JsonValue>): ActionChange['reach'] => {
   const cells = RISKS.flatMap((risk) =>
     ANSWERS.filter((answer) => answer === row[risk]).map((answer) => ({ risk, answer })),
   );
-  return cells.length === RISKS.length ? mergeChoice(cells) : null;
+  return cells.length === RISKS.length ? { upTo: reachOf({ action, cells }), tells: tellingOf({ cells }) } : null;
 };
 
 // The one answer among the `changed` keys of a row: its key, its risk and what it is `now`, each null for a list and for several.
@@ -266,10 +305,11 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
   const row = ['autonomy', 'actions', action];
   const isCell = key !== null && typeof from[action] !== 'string' && isObject(to[action]);
   const words = {
+    action,
     title: ACTION_TITLES[action],
     risk,
     answer,
-    merges: action === 'merge' ? choiceIn(now) : null,
+    reach: reachIn(action, now),
     isList: changed.every((name) => !ANSWER_KEYS.some((one) => one === name)),
     isLifted: changed.includes('allow') && now['allow'] === undefined,
     followsLevel: changed.every((name) => now[name] === undefined),
@@ -278,32 +318,6 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
     ? { ...words, path: [...row, key], value: answer }
     : { ...words, path: row, value: rowOver(action, from[action], to[action]) };
 };
-
-/** An answer a cell may take, and the risk to change first where a higher risk would answer looser than a lower one. */
-export interface CellAnswer {
-  answer: Answer;
-  first: { risk: Risk; of: string | null } | null;
-}
-
-/** Each answer a cell at `risk` may take, the strictest first; `disordersOf` finds what an answer would leave out of order. */
-export const answersAt = (
-  risk: Risk,
-  disordersOf: (answer: Answer) => readonly Pick<Disorder, 'lower' | 'higher' | 'of'>[],
-): CellAnswer[] =>
-  ANSWERS.toReversed().map((answer) => {
-    const found = disordersOf(answer);
-    // The lowest of the stricter risks below, or the highest of the looser ones above, is the one that can change now.
-    const below = found.find(({ higher }) => higher === risk);
-    const above = found.findLast(({ lower }) => lower === risk);
-    if (below !== undefined) return { answer, first: { risk: below.lower, of: below.of } };
-    return { answer, first: above === undefined ? null : { risk: above.higher, of: above.of } };
-  });
-
-/** Each answer a cell of the user config may take. */
-export const cellAnswers = (user: SettingValues, { action, risk }: { action: Action; risk: Risk }): CellAnswer[] =>
-  answersAt(risk, (answer) =>
-    disorders(withAutonomy(user, { actions: withCell(actionsIn(user), { action, risk, answer }) }), action),
-  );
 
 /** Why the user config cannot take the level it holds: an action whose own answers leave a higher risk looser than a lower one. */
 export const levelDisorder = (user: SettingValues): (Disorder & { title: string }) | null => {
