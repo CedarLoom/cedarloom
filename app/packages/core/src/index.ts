@@ -338,7 +338,6 @@ export {
   isBuiltInLevel,
   isLevelName,
   levelDisorder,
-  type Reach,
   reachOf,
   setCells,
   stopsOf,
