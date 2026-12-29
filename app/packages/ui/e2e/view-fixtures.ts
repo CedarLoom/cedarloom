@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { type Answers, dashboards, ownerSteps, type Reply } from './fixtures.ts';
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
-export const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
+const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
 // The features as GET /api/features answers them: bench on or off in a layer, the guard and rules on by default and
 // affecting security, scores off by the local config, and judge on by the user.
 const ALL_SCOPES = ['user', 'owner', 'local', 'project'] as const;

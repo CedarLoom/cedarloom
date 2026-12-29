@@ -10,6 +10,7 @@ export const SettingParts = ({
   wide = false,
   state,
   back,
+  question,
   children,
 }: {
   name: ReactNode;
@@ -18,20 +19,25 @@ export const SettingParts = ({
   wide?: boolean;
   state: ReactNode;
   back?: ReactNode;
+  /** The question before a looser change, which floats below or above the parts. */
+  question?: ReactNode;
   children: ReactNode;
 }): ReactNode => (
-  <div className="setting-line-parts" data-wide={wide || undefined}>
+  <div className="setting-line-parts asked-at" data-wide={wide || undefined}>
     <div className="setting-line-name">
       {name}
       <Text component="div" size="xs" c="dimmed">
         {about}
       </Text>
     </div>
-    <div className="setting-line-control">{children}</div>
+    <div className="setting-line-control" data-asked={Boolean(question) || undefined}>
+      {children}
+    </div>
     <div className="setting-line-state">
       {state}
       {back}
     </div>
+    {question}
   </div>
 );
 

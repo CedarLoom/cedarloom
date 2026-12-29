@@ -284,10 +284,6 @@ msgid "ui.config.set-all-done"
 msgstr "{count, plural, one {# empfohlene Einstellung} other {# empfohlene Einstellungen}} für {agent} angewendet."
 
 #. js-lingui-explicit-id
-msgid "ui.config.confirm-one"
-msgstr "{key} in Ihrer Benutzerkonfiguration auf {value} setzen? Es betrifft die Sicherheit."
-
-#. js-lingui-explicit-id
 msgid "ui.config.saved"
 msgstr "{key} auf {value} gesetzt."
 
@@ -2053,7 +2049,7 @@ msgstr "{key, select, blocked {Durch ein Ticket blockiert} starts_after {Startet
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
-msgstr "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
+msgstr "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unavailable"
@@ -2085,11 +2081,11 @@ msgstr "{level, select, none {Fragt Sie bei allem.} low {Entscheidet bei niedrig
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.hint"
-msgstr "Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."
+msgstr "Eine Stufe, die mehr ohne Sie zulässt, fragt zuerst und zeigt, was mit ihr anders gelaufen wäre. Eine strengere gilt sofort."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.said"
-msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Die Tabelle zeigt {level}, noch nicht gespeichert.}} Es ändert, was ohne Sie läuft und gemergt wird.} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
+msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Auf {level} ändern?}}} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.blocked"
@@ -2133,7 +2129,7 @@ msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} here {, hier 
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.cell.hint"
-msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur dieses Feld.}}"
+msgstr "Eine Wahl speichert nur dieses Feld. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.merges"
@@ -2145,7 +2141,7 @@ msgstr "{action}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt}
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"
@@ -2177,7 +2173,7 @@ msgstr "{taken, select, true {Die Stufe {name} gibt es schon.} other {{name} kan
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.own.hint"
-msgstr "Eine Änderung fragt zuerst und speichert dann nur diese Stufe."
+msgstr "Eine Änderung speichert nur diese Stufe. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.read-at"
@@ -2220,8 +2216,24 @@ msgid "ui.settings.ask.label"
 msgstr "Die Änderung bestätigen"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.ask"
-msgstr "{removed, select, true {Dies entfernt {key} aus} other {Dies setzt {key} auf {value} in}} {scope, select, user {Ihrer Benutzerkonfiguration.} owner {dem Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration.} local {dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration.} other {der cedarloom.json des Repositorys.}} {effects, select, security {Es betrifft die Sicherheit.} merging {Es betrifft das Mergen.} other {Es betrifft die Sicherheit und das Mergen.}}"
+msgid "ui.settings.ask.title"
+msgstr "{does, select, on {„{name}“ einschalten} off {„{name}“ ausschalten} add {Zu „{name}“ hinzufügen} remove {Aus „{name}“ entfernen} back {„{name}“ herausnehmen} other {„{name}“ ändern}}{place, select, owner { für diese Organisation} local { für dieses Projekt} project { in cedarloom.json} entry { für {of}} other {}}?"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.about"
+msgstr "{why, select, level {Dann läuft und merget mehr ohne Sie.} answers {CedarLoom macht das dann, ohne auf Sie zu warten.} work {CedarLoom startet hier dann von selbst mehr Arbeit, und die nutzt Ihre Konten.} others {CedarLoom arbeitet hier dann auch an Tickets und Pull Requests anderer.} watched {CedarLoom arbeitet dort dann von selbst, oder eine dort gesetzte Grenze fällt weg.} trusted {CedarLoom folgt dann den Review-Texten dieser Konten und darf ihre Pull Requests mergen.} bots {CedarLoom behebt dann von selbst, was diese Konten in einem Review schreiben.} sensitive {Änderungen an diesen Pfaden werden dann wie jede andere Datei eingestuft, nicht als kritisch.} held {Änderungen an diesen Pfaden warten dann nicht mehr auf Sie.} unheld {Änderungen an diesen Pfaden werden dann wie jede andere Datei gemergt.} workflows {Sitzungen können diese Workflows dann starten, mit allem, was sie ausrollen oder veröffentlichen.} branch {CedarLoom merget dann, wo diese Regel es gestoppt hätte. Der Code-Host selbst kann trotzdem ablehnen.} resume {Ihre Antwort startet einen wartenden Worker dann von selbst wieder.} stacks {CedarLoom baut dann auf Pull Requests auf, die noch nicht gemergt sind.} alerts {CedarLoom liest dann die Sicherheitswarnungen und darf ihre Behebung von selbst starten.} away {Sitzungen starten dann, ohne auf Ihre Antworten zu warten.} findings {Die Details von Sicherheitsbefunden stehen dann im Pull Request, für alle, die ihn lesen können.} issues {CedarLoom legt dann von selbst Issues an.} review {Mehr Änderungen kommen dann ohne Review durch einen zweiten Agenten in ihren Pull Request.} fixes {Weniger Befunde eines Reviews werden dann vor dem Pull Request behoben.} recheck {Mehr Änderungen nach einem Review werden dann ohne weiteres volles Review gemergt.} spec {Diese Änderungen werden dann direkt nach dem Issue-Text gebaut, ohne Spezifikation.} security {Diese Änderungen werden dann ohne Blick auf ihre Sicherheit gemergt.} followUps {CedarLoom arbeitet dann länger an einem Pull Request, bevor es ihn Ihnen übergibt.} growth {Eine Änderung kann dann stärker wachsen, bevor CedarLoom Sie danach fragt.} checks {Diese Prüfung läuft dann nicht mehr, also stoppt nichts, was sie gefunden hätte.} commands {Diese Befehle laufen dann von selbst.} container {Was dort läuft, ist dann anders abgetrennt oder gar nicht mehr.} guard {Agenten könnten dann ungeprüft mergen, Releases veröffentlichen, Admin-Einstellungen ändern und Tokens lesen.} rule {Agenten können dann die Aufrufe machen, die diese Regel stoppt oder nachfragt, außer eine andere Regel stoppt sie.} tools {Der Guard lässt dann Aufrufe dieser Tools durch, die er jetzt prüft.} rules {Sitzungen starten dann ohne die Arbeitsregeln, etwa nie von selbst zu mergen.} cap {Ein Job läuft dann über diese Grenze hinaus und verbraucht weiter.} usage {Keine Nutzungslinie stoppt dann noch neue Arbeit.} limit {Neue Arbeit startet dann, egal was die letzten 7 Tage gekostet haben.} hours {CedarLoom macht das dann von selbst zu mehr Stunden des Tages.} spends {Das ruft von selbst Modelle auf, und das nutzt Ihre Konten.} starts {CedarLoom startet diese Arbeit dann von selbst, und das nutzt Ihre Konten.} deletes {Was älter oder mehr ist, wird beim nächsten Aufräumen gelöscht. Rückgängig bringt es nicht zurück.} permissions {Ein Worker führt dann mehr Befehle ohne Rechteprüfung aus.} sandbox {Worker sind dann weniger von diesem Computer getrennt: Ohne Sandbox lesen und ändern sie alles, was Sie können.} network {Worker in der Sandbox können dann Daten an mehr Orte senden.} token {Worker bekommen dann diese Zugangsdaten und können damit handeln.} other {Das betrifft Sicherheit oder Merges.}}{critical, select, true { Kritische Arbeit gehört dazu.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.count"
+msgstr "{state, select, reading {Die Entscheidungen der letzten 30 Tage werden gezählt …} failed {Die Entscheidungen der letzten 30 Tage ließen sich nicht zählen.} own {Die Entscheidungen der letzten 30 Tage lassen sich nicht zählen, weil Ihre eigene Antwort sie zurückhielt.} other {{count, plural, =0 {In den letzten 30 Tagen wäre damit keine Entscheidung ohne Sie gefallen.} one {In den letzten 30 Tagen wäre # Entscheidung mehr ohne Sie gefallen.} other {In den letzten 30 Tagen wären # Entscheidungen mehr ohne Sie gefallen.}}{unknown, plural, =0 {} one { # ließ sich nicht vergleichen.} other { # ließen sich nicht vergleichen.}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.confirm"
+msgstr "{does, select, on {Einschalten} off {Ausschalten} add {Hinzufügen} remove {Entfernen} back {Herausnehmen} set {Auf {value} ändern} other {Änderung machen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.keep"
+msgstr "{does, select, on {Aus lassen} off {An lassen} add {Liste behalten} remove {Liste behalten} set {{value} behalten} other {So lassen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.confirm"
@@ -2380,14 +2392,6 @@ msgid "ui.settings.effect"
 msgstr "{effect, select, security {Betrifft die Sicherheit} other {Betrifft das Mergen}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.confirm-off"
-msgstr "{feature} in {scope, select, user {Ihrer Benutzerkonfiguration} owner {Ihrer Organisationskonfiguration} local {Ihrer lokalen Konfiguration} other {der Projektkonfiguration}} ausschalten? Es betrifft die Sicherheit."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.confirm-off-action"
-msgstr "{feature} ausschalten"
-
-#. js-lingui-explicit-id
 msgid "ui.feature.off"
 msgstr "Die Funktion {feature} ist aus"
 
@@ -2406,10 +2410,6 @@ msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes R
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
 msgstr "In den Einstellungen aktivieren"
-
-#. js-lingui-explicit-id
-msgid "ui.feature.change"
-msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration{file, select, null {} other { {file}}}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -4737,11 +4737,11 @@ msgstr "{choice, select, none {Kein Ticket} high {Hoch und kritisch} all {Alle T
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews.hint"
-msgstr "{custom, select, true {Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus.} other {Eine Wahl fragt zuerst und setzt dann flow.default und flow.select.}}"
+msgstr "{custom, select, true {Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus.} other {Eine Wahl setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews.said"
-msgstr "{undo, select, true {{said, select, asked {Zurücknehmen: } other {Zurückgenommen. }}} other {{said, select, asked {} other {Gespeichert. }}}}Review durch einen zweiten Agenten: {choice}.{said, select, asked { Es ändert, welche Tickets vor dem Mergen ein Review bekommen.} other {}}"
+msgstr "{undo, select, true {{said, select, asked {Zurücknehmen: } other {Zurückgenommen. }}} other {{said, select, asked {} other {Gespeichert. }}}}Review durch einen zweiten Agenten: {choice}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.gates.idle"
@@ -5981,7 +5981,7 @@ msgstr "{row, select, theme {Auch die Taste t wechselt es.} usage {In der rechte
 
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
-msgstr "Den Stand von {key} von vorher zurückholen? Das betrifft die Sicherheit."
+msgstr "Den Stand von {key} von vorher zurückholen? Das lässt mehr ohne Sie zu oder schwächt einen Schutz."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.custom-description"

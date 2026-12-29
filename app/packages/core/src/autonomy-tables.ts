@@ -186,6 +186,39 @@ export const actionTable = (user: SettingValues, of: ActionsOf, actions: JsonVal
   return of.kind === 'level' ? levelTable(user, of.name, actions) : projectTable(user, of, actions);
 };
 
+/** An action that answers looser at a risk than before, by its answer or by one of its lists. */
+export interface Loosened {
+  action: Action;
+  risk: Risk;
+  from: Answer;
+  to: Answer;
+  /** Whether the table's own actions gave the answer before. */
+  wasOwn: boolean;
+}
+
+type Scope = ActionRow['scope'];
+const holdsAll = (list: Scope['block'], items: Scope['block']): boolean =>
+  items.every((item) => list.some((held) => sameSaved(held, item)));
+
+// Whether an action takes more things: one it always asked about goes, or a list of the only things it may take goes or grows.
+const takesMore = (before: Scope, after: Scope): boolean =>
+  !holdsAll(after.block, before.block) ||
+  !before.allow.every((only) => after.allow.some((next) => holdsAll(only, next)));
+
+/** Where the rows `after` let more happen without the user than the rows `before`; a list counts where its action does not ask anyway. */
+export const loosenedCells = (before: readonly ActionRow[], after: readonly ActionRow[]): Loosened[] =>
+  after.flatMap(({ action, cells, scope }) => {
+    const held = before.find((row) => row.action === action);
+    if (held === undefined) return [];
+    const more = takesMore(held.scope, scope);
+    return cells.flatMap(({ risk, answer: to }) => {
+      const was = held.cells.find((cell) => cell.risk === risk);
+      if (was === undefined) return [];
+      const isLooser = ANSWERS.indexOf(to) < ANSWERS.indexOf(was.answer) || (more && to !== 'ask');
+      return isLooser ? [{ action, risk, from: was.answer, to, wasOwn: was.isOwn }] : [];
+    });
+  });
+
 /** The lists that narrow an action: the only things it may take, and those it always asks about. */
 export const ACTION_LISTS = ['allow', 'block'] as const;
 export type ActionList = (typeof ACTION_LISTS)[number];

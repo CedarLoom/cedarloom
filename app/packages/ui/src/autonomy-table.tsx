@@ -64,6 +64,15 @@ export interface RowLists {
   show: (row: ActionRow) => ReactNode;
 }
 
+/** A change of answers that is asked about: the action it is about, null for several, and the rows it would leave. */
+export interface AskedRow {
+  action: ActionRow['action'] | null;
+  /** Whether it changes a list of the action and no answer. */
+  ofList: boolean;
+  rows: readonly ActionRow[];
+  question: ReactNode;
+}
+
 interface RowProps {
   /** The dotted key of the table's actions. */
   keyName: string;
@@ -73,6 +82,7 @@ interface RowProps {
   /** Whether what a row leaves out follows a level, else what applies without the table's actions. */
   ofLevel: boolean;
   row: ActionRow;
+  asked: AskedRow | null;
   /** The row at each level that can be picked. */
   atLevels: readonly ActionRow[];
   disabled: boolean;
@@ -80,6 +90,10 @@ interface RowProps {
   pickMerges: (choice: MergeChoice) => void;
   reset: (action: ActionRow['action']) => void;
 }
+
+// The row as the change that is asked about would leave it.
+const askedOf = ({ asked, row }: Pick<RowProps, 'asked' | 'row'>): ActionRow | undefined =>
+  asked?.rows.find(({ action }) => action === row.action);
 
 const OwnMark = ({ isOwn }: { isOwn: boolean }): ReactNode => (
   <span aria-hidden className="autonomy-own" data-shown={isOwn || undefined}>
@@ -91,15 +105,18 @@ const ownText = (ofLevel: boolean, isOwn: boolean): string => (ofLevel ? String(
 
 // What merges by itself, one choice over every risk.
 const MergePick = ({
-  row: { title, cells },
+  row,
+  asked,
   ofLevel,
   mergesUpTo = 'full',
   disabled,
   pickMerges,
-}: Pick<RowProps, 'row' | 'ofLevel' | 'mergesUpTo' | 'disabled' | 'pickMerges'>): ReactNode => {
+}: Pick<RowProps, 'row' | 'asked' | 'ofLevel' | 'mergesUpTo' | 'disabled' | 'pickMerges'>): ReactNode => {
+  const { title, cells } = row;
+  const next = askedOf({ asked, row })?.cells ?? cells;
   const isOwn = cells.some((cell) => cell.isOwn);
   return (
-    <span className="autonomy-cell">
+    <span className="autonomy-cell" data-asked={mergeChoice(next) !== mergeChoice(cells) || undefined}>
       <NativeSelect
         size="xs"
         aria-label={text('ui.autonomy.answer.name', { action: title, own: ownText(ofLevel, isOwn) })}
@@ -124,20 +141,23 @@ const MergePick = ({
 const AnswerPick = ({
   answers: answersOf,
   ofLevel,
-  row: { action, title, readAt },
+  row,
+  asked,
   cell,
   disabled,
   pick,
-}: Pick<RowProps, 'answers' | 'ofLevel' | 'row' | 'disabled' | 'pick'> & { cell: Cell }): ReactNode => {
+}: Pick<RowProps, 'answers' | 'ofLevel' | 'row' | 'asked' | 'disabled' | 'pick'> & { cell: Cell }): ReactNode => {
+  const { action, title, readAt } = row;
+  const next = askedOf({ asked, row })?.cells.find((one) => one.risk === cell.risk) ?? cell;
   const { risk, answer: held, isOwn } = cell;
   const own = ownText(ofLevel, isOwn);
-  // The held answer is always one to show, also while its change is only asked about.
+  // The held answer is always one to show.
   const answers = answersOf(action, risk).map(({ answer, first }) => ({
     answer,
     first: answer === held ? null : first,
   }));
   return (
-    <span className="autonomy-cell">
+    <span className="autonomy-cell" data-asked={next.answer !== held || undefined}>
       <NativeSelect
         size="xs"
         aria-label={
@@ -206,6 +226,7 @@ const RowPicks = ({
       <td colSpan={4}>
         <MergePick
           row={row}
+          asked={pick.asked}
           ofLevel={pick.ofLevel}
           mergesUpTo={mergesUpTo}
           disabled={pick.disabled}
@@ -222,11 +243,17 @@ const RowPicks = ({
   ));
 };
 
+// What the question of a row stands beside: the whole row, from inside a cell, as one of its own would take a column.
+const AskedAt = ({ children }: { children: ReactNode }): ReactNode => <div className="autonomy-asked">{children}</div>;
+
 const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
+  const { asked } = picks;
+  const isAsked = asked !== null && asked.action === row.action;
+  const atLists = isAsked && asked.ofList && open;
   return (
     <>
-      <tr>
+      <tr className="asked-at">
         <RowName row={row} keyName={keyName} ofLevel={ofLevel} atLevels={atLevels}>
           {lists.has(row.action) && (
             <Button
@@ -254,11 +281,15 @@ const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowPro
           >
             {backText(ofLevel, 'none')}
           </Button>
+          {isAsked && !atLists && <AskedAt>{asked.question}</AskedAt>}
         </td>
       </tr>
       {open && (
-        <tr className="autonomy-lists">
-          <td colSpan={6}>{lists.show(row)}</td>
+        <tr className="autonomy-lists asked-at">
+          <td colSpan={6}>
+            {lists.show(row)}
+            {atLists && <AskedAt>{asked.question}</AskedAt>}
+          </td>
         </tr>
       )}
     </>

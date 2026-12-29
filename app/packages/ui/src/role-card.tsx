@@ -32,15 +32,7 @@ import { type Back, backFrom } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
-import {
-  Ask,
-  ChangedUnder,
-  Outcome,
-  saveSetting,
-  useFocusBack,
-  useSettingChange,
-  whileHeld,
-} from './setting-change.tsx';
+import { ChangedUnder, Outcome, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 // The `models.<role>` value a config layer holds.
 const heldIn = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): JsonValue | undefined => {
@@ -105,27 +97,18 @@ const Actions = ({
   sending,
   off,
   value,
-  cancelled,
   send,
   reset,
 }: {
   sending: boolean;
   off: boolean;
   value: JsonValue | undefined;
-  /** Whether the question before a change was cancelled, which gives the focus back. */
-  cancelled: boolean;
   send: (value: JsonValue) => void;
   reset: () => void;
 }): ReactNode =>
   value !== undefined && (
     <Group gap="xs">
-      <Button
-        ref={cancelled ? focused : undefined}
-        size="xs"
-        loading={sending}
-        disabled={off}
-        onClick={() => send(value)}
-      >
+      <Button size="xs" loading={sending} disabled={off} onClick={() => send(value)}>
         {text('ui.settings.save')}
       </Button>
       <Button size="xs" variant="default" disabled={sending} onClick={reset}>
@@ -134,7 +117,7 @@ const Actions = ({
     </Group>
   );
 
-// The unsaved choice and the change that writes it, asked first; a write made drops the draft, so the layer's value shows again.
+// The unsaved choice and the change that writes it; a write made drops the draft, so the layer's value shows again.
 const useLayerDraft = ({ client, settings, role, scope }: EditorProps, made: () => void) => {
   // The unsaved choice, over the value the layer held as it was first picked.
   const [picked, setPicked] = useState<{ draft: ModelChoice; over: JsonValue | undefined } | null>(null);
@@ -218,10 +201,10 @@ const LayerEditor = ({
 }): ReactNode => {
   const { settings, role, scope } = props;
   const held = heldIn(settings, scope, role);
-  const { draft, under, setDraft, saving, asked, cancelled, start } = change;
+  const { draft, under, setDraft, saving, start } = change;
   // A draft over nothing held counts even while it sets nothing yet, so Reset leads back.
   const dirty = draft !== null && (held === undefined || JSON.stringify(valueOf(role, draft)) !== JSON.stringify(held));
-  const busy = saving.sending || asked !== null || refused;
+  const busy = saving.sending || refused;
   return (
     <SidePane
       title={text('ui.agents.role-name', { role })}
@@ -231,7 +214,6 @@ const LayerEditor = ({
           sending={saving.sending}
           off={busy || draft === null || !choiceValid(draft)}
           value={dirty ? valueOf(role, draft) : undefined}
-          cancelled={cancelled}
           send={start}
           reset={() => {
             setDraft(null);
@@ -318,9 +300,9 @@ export const RoleCard = (props: EditorProps): ReactNode => {
   const { setup, role, scope } = props;
   const [open, setOpen] = useState(false);
   const change = useLayerDraft(props, () => setOpen(false));
-  const { field, saving, asked, start, confirm, cancel } = change;
+  const { field, saving, start } = change;
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
-  const busy = saving.sending || asked !== null || issue !== null;
+  const busy = saving.sending || issue !== null;
   const keepFocus = useFocusBack(busy);
   const reset = (): void => {
     keepFocus(document.activeElement);
@@ -337,8 +319,7 @@ export const RoleCard = (props: EditorProps): ReactNode => {
     <SettingLine headedBy={`agent-role-${role}-title`}>
       <RoleParts {...props} open={open} busy={busy} issue={issue} edit={() => setOpen(true)} reset={reset} />
       {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
-      {asked !== null && <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />}
-      {asked === null && !isSaidThere && <Outcome change={change} field={field} scope={scope} />}
+      {!isSaidThere && <Outcome change={change} field={field} scope={scope} />}
     </SettingLine>
   );
 };

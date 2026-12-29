@@ -11,7 +11,7 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { configKey } from './config-clone.ts';
-import type { ConfigWriteTarget, RecommendedChange } from './config-rows.ts';
+import { type ConfigWriteTarget, pathOf, type RecommendedChange } from './config-rows.ts';
 import { type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { valueAt } from './setting-rows.ts';
@@ -58,9 +58,6 @@ export const useConfigSchema = (client: Api): { schema: SchemaNode | undefined; 
   });
   return { schema: data ?? undefined, pending: isPending };
 };
-
-const pathOf = (target: ConfigWriteTarget): string[] =>
-  target.kind === 'feature' ? ['features', target.feature] : target.path;
 
 // What the configs hold at `targets` now, null for nothing; null where they cannot be read or keep one secret.
 const heldAt = async (client: Api, targets: readonly ConfigWriteTarget[]): Promise<JsonValue[] | null> => {

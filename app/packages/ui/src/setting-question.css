@@ -1,0 +1,82 @@
+/* The question before a looser change floats at its row, over what comes after it or before it, so the row stays in sight and nothing moves. */
+.setting-question {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + var(--cl-space-2xs));
+  right: 0;
+  width: min(30rem, 100%);
+  padding: var(--cl-space-sm-md) var(--cl-space-md);
+  /* Clear of the bars at the window's ends, where it has to be scrolled to. */
+  scroll-margin-block: calc(var(--top-bar) + 0.25rem) calc(var(--status-line) + 0.25rem);
+  border: 1px solid var(--cl-warn-line);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-warn-fill);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 22%);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.setting-question[data-above] {
+  top: auto;
+  bottom: calc(100% + var(--cl-space-2xs));
+}
+
+.setting-question[data-critical] {
+  border-color: var(--cl-danger-text);
+  background: var(--cl-danger-fill);
+}
+
+.setting-question-title {
+  display: flex;
+  gap: var(--cl-space-xs);
+  font-weight: 600;
+}
+
+.setting-question-title > svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+/* The value that is asked about, while the one in force stays chosen in the control. */
+.asked-value {
+  padding: 0 var(--cl-space-xs);
+  border: 2px dashed var(--cl-warn-line);
+  border-radius: var(--cl-radius-md);
+}
+
+.setting-question[data-critical] .asked-value {
+  border-color: var(--cl-danger-text);
+}
+
+[data-asked] :is(select, input:not([type="checkbox"], [type="radio"]), .mantine-Switch-track),
+.mantine-Radio-body:has([data-asked]) {
+  outline: 2px dashed var(--cl-warn-line);
+  outline-offset: 2px;
+}
+
+/* What the question belongs to; it lies over the rows after it, each of which may be a layer of its own. */
+.asked-at {
+  position: relative;
+}
+
+:is(.setting-line, .autonomy-table-box):has(.setting-question) {
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 48em) {
+  .setting-question {
+    width: 100%;
+  }
+
+  .setting-question-buttons > button {
+    flex: 1;
+    height: auto;
+    min-height: var(--cl-size-target-coarse);
+    white-space: normal;
+  }
+
+  .setting-question-buttons .mantine-Button-label {
+    white-space: normal;
+  }
+}

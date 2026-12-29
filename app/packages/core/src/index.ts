@@ -356,6 +356,8 @@ export {
   levelChange,
   listNode,
   listOf,
+  type Loosened,
+  loosenedCells,
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';

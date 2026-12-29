@@ -392,9 +392,6 @@ export const fits = async (page: Page): Promise<void> => {
 export const sidePane = (page: Page, title: string): Locator =>
   page.getByRole('complementary', { name: title, exact: true });
 
-/** The question before a change of a setting, in the side column with its buttons in the foot. */
-export const question = (page: Page): Locator => sidePane(page, 'Confirm the change');
-
 /** Nothing in the open side column reaches past its edge, on a phone and beside the page. */
 export const paneFits = async (page: Page, pane: Locator): Promise<void> => {
   const before = page.viewportSize();

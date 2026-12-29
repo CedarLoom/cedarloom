@@ -12,6 +12,7 @@ import {
   listOf,
   type SettingField,
   type SettingsRead,
+  type SettingValues,
   withCell,
   withList,
   withMergeChoice,
@@ -20,9 +21,20 @@ import {
 import { Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { ActionListEditor } from './action-lists.tsx';
-import { type AskedChange, ChangeBar, type Said } from './asked-change.tsx';
-import { ActionsTable, type RowLists } from './autonomy-table.tsx';
+import type { Api } from './api.ts';
+import {
+  type AskedChange,
+  AskedChangeQuestion,
+  ChangeBar,
+  type Kept,
+  type Said,
+  useAskedChange,
+} from './asked-change.tsx';
+import { AnswerCount } from './autonomy-replay.tsx';
+import { ActionsTable, type AskedRow, type RowLists } from './autonomy-table.tsx';
 import { text } from './message.ts';
+import type { Rate } from './setting-change.tsx';
+import { looserAnswers } from './setting-rank.ts';
 
 const NOTHING = { level: 'none', action: '', risk: '', answer: '', count: 0 };
 
@@ -63,6 +75,63 @@ export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): strin
   });
 };
 
+/** What a change of the actions of `of` loosens, by the answers it leaves in effect there. */
+export const actionsRate =
+  (user: SettingValues, of: ActionsOf): Rate =>
+  (from, to) =>
+    looserAnswers(
+      'answers',
+      actionTable(user, of, from ?? undefined).rows,
+      actionTable(user, of, to ?? undefined).rows,
+    );
+
+/** The question before looser answers, null for none: at the row of the one action it is about, or at the setting's for several. */
+export const askedRow = (
+  change: AskedChange,
+  words: (said: Said) => string,
+  {
+    client,
+    repo,
+    rows,
+  }: { client: Api; repo?: string | undefined; rows: (actions: JsonValue) => readonly ActionRow[] },
+): AskedRow | null => {
+  const { asked } = change;
+  if (asked === null) return null;
+  const { cells = [] } = asked.loosens;
+  const [first] = cells;
+  return {
+    action: cells.every(({ action }) => action === first?.action) ? (first?.action ?? null) : null,
+    ofList: cells.every(({ from, to }) => from === to),
+    rows: rows(asked.value),
+    question: (
+      <AskedChangeQuestion change={change} words={words}>
+        <AnswerCount client={client} cells={cells} repo={repo} />
+      </AskedChangeQuestion>
+    ),
+  };
+};
+
+/** The change of the actions of a `watch` entry or of a cedarloom.json, and its question for the table and, while that is not `open`, for the row. */
+export const usePlaceActions = (
+  client: Api,
+  { field, user, of, repo, open }: PlaceOf & { field: SettingField; user: SettingValues; open: boolean },
+  kept: Omit<Kept, 'rate'>,
+) => {
+  const change = useAskedChange(client, field, { ...kept, rate: actionsRate(user, of) });
+  const asked = askedRow(change, (said) => actionWords(false, said), {
+    client,
+    repo,
+    rows: (actions) => actionTable(user, of, actions ?? undefined).rows,
+  });
+  return { change, asked, question: open && asked?.action !== null ? null : asked?.question };
+};
+
+interface PlaceOf {
+  of: ActionsOf;
+  /** The repository whose decisions a question counts. */
+  repo: string | undefined;
+}
+
 interface FormProps {
   /** The ids of the heading that names the table. */
   headedBy: string;
@@ -70,14 +139,16 @@ interface FormProps {
   keyName: string;
   /** The schema of the actions. */
   node: SettingField['node'];
-  /** The actions as the config holds them, which `table` shows with the change that is asked about. */
+  /** The actions as the config holds them. */
   held: JsonValue | undefined;
   table: ActionTable;
+  /** The change that is asked about at the row of its action; null for none. */
+  asked: AskedRow | null;
   notes?: readonly (readonly ActionRow[])[];
   of: 'user' | ActionsOf['kind'];
   disabled: boolean;
   start: (actions: Record<string, JsonValue>) => void;
-  /** The place that asks about a change. */
+  /** What stands under the table. */
   children?: ReactNode;
 }
 
@@ -117,6 +188,7 @@ export const ActionsForm = ({
   node,
   held,
   table,
+  asked,
   notes = [],
   of,
   disabled,
@@ -132,6 +204,7 @@ export const ActionsForm = ({
       answers={table.answers}
       mergesUpTo={table.mergesUpTo}
       notes={notes}
+      asked={asked}
       lists={rowLists({ keyName, node, held, disabled, start })}
       ofLevel={of === 'user'}
       disabled={disabled}
@@ -151,6 +224,7 @@ export const PlaceActions = ({
   keyName,
   headedBy,
   change,
+  asked,
 }: {
   read: SettingsRead;
   field: SettingField;
@@ -158,6 +232,7 @@ export const PlaceActions = ({
   keyName: string;
   headedBy: string;
   change: AskedChange;
+  asked: AskedRow | null;
 }): ReactNode => (
   <ActionsForm
     headedBy={headedBy}
@@ -165,18 +240,17 @@ export const PlaceActions = ({
     node={field.node}
     held={field.value}
     table={actionTable(read.values.user, of, change.value)}
+    asked={asked}
     of={of.kind}
     disabled={change.busy}
     // Actions that set nothing go, so the place follows what applies without them.
     start={(actions) => change.start(Object.keys(actions).length === 0 ? null : actions)}
   >
-    <div className="autonomy-bar" data-sticky>
-      <ChangeBar
-        change={change}
-        name={keyName}
-        words={(said) => actionWords(false, said)}
-        hint={text('ui.autonomy.cell.hint', { preview: 'false' })}
-      />
-    </div>
+    <ChangeBar
+      change={change}
+      name={keyName}
+      words={(said) => actionWords(false, said)}
+      hint={text('ui.autonomy.cell.hint')}
+    />
   </ActionsForm>
 );

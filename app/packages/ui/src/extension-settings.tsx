@@ -27,7 +27,13 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const setting = field.path.join('.');
   // `cedarloom ext set` takes no value out again, so the first one has no Undo, as a hidden one.
-  const saved = { ...field, hidden: field.value === undefined, words: text('ui.extension.saved', { setting }) };
+  const saved = {
+    ...field,
+    hidden: field.value === undefined,
+    words: text('ui.extension.saved', { setting }),
+    // Its names are the extension's own, none a setting of CedarLoom that has a looser value.
+    rate: () => null,
+  };
   const shown = { ...field, value: field.value ?? field.node.default };
   const { control, ...change } = useSettingEdit(saved, shown, (value, over) =>
     inTurn('extensions', async () => {

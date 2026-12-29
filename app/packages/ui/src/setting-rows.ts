@@ -202,6 +202,18 @@ export const backFrom = (
   fallback: JsonValue | undefined,
 ): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
+/** What applies of a setting of the user config or host.json once it is not set: in a `watch` entry the owner's, then the user config's. */
+export const appliesWithout = (
+  { values: { user }, resolved }: Pick<SettingsRead, 'values' | 'resolved'>,
+  { path, node }: Pick<SettingField, 'path' | 'node'>,
+): JsonValue | undefined => {
+  const isEntry = path[0] === 'watch' && path.length > 3;
+  if (node.default !== undefined || !isEntry) return node.default ?? resolved[path.join('.')];
+  const owner = path[1] === 'owners' && path[3] === 'repos' ? path.slice(0, 3) : null;
+  const own = path.slice(owner === null ? 3 : 5);
+  return (owner === null ? undefined : valueAt(user, [...owner, ...own])) ?? valueAt(user, own);
+};
+
 // Whether the setting is a part of a guard rule of one's own, which a page only counts.
 const isOwnRule = ({ path }: SettingField): boolean => path.join('.').startsWith('guard.rules.custom-');
 

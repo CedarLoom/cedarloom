@@ -1,4 +1,5 @@
 import { type ConfigCompare, type ConfigScope, featureEffects, type JsonValue, type SchemaNode } from '@cedarloom/core';
+import { type Loosening, loosening } from './setting-rank.ts';
 
 export type CompareRow = Omit<ConfigCompare['rows'][number], 'set'> & {
   set?: { scope: ConfigScope; key: string; value?: JsonValue } | undefined;
@@ -28,6 +29,7 @@ export interface RecommendedChange {
   suggested: JsonValue;
   /** The JSON value passed to `cedarloom config set` (may be `null` to reset a role or grade). */
   value: JsonValue;
+  /** Whether the setting affects security. */
   security: boolean;
   command: string;
 }
@@ -170,15 +172,17 @@ const editableOf = (
   return editableFallback(row, path);
 };
 
-/** Whether setting `row` to `nextValue` requires security confirmation first. */
-export const needsConfigConfirm = (
-  model: Pick<ConfigRowModel, 'target' | 'security'>,
-  nextValue: JsonValue,
-): boolean => {
-  if (!model.security) return false;
-  if (model.target?.kind === 'feature') return nextValue !== true;
-  return true;
-};
+/** The path of the setting a write targets. */
+export const pathOf = (target: ConfigWriteTarget): string[] =>
+  target.kind === 'feature' ? ['features', target.feature] : target.path;
+
+/** What a write to `target` loosens where the setting holds `before`, null where it asks nothing; `security`: its section affects security. */
+export const loosensAt = (
+  { target, security }: Pick<ConfigRowModel, 'security'> & { target: ConfigWriteTarget },
+  before: JsonValue | undefined,
+  after: JsonValue,
+): Loosening | null =>
+  loosening({ path: pathOf(target), effects: security ? ['security'] : [] }, before ?? null, after);
 
 // Builds a RecommendedChange from an optional structured `row.set` target, else falls back to a scalar writable row.
 const recommendedOf = (
@@ -200,7 +204,7 @@ const recommendedOf = (
         actual: row.actual,
         suggested: row.suggested ?? value,
         value,
-        security: needsConfigConfirm({ target, security }, value),
+        security,
         command: configSetCommand(row.set.key, value, row.set.scope),
       },
     };
@@ -214,7 +218,7 @@ const recommendedOf = (
         actual: row.actual,
         suggested: row.suggested,
         value: row.suggested,
-        security: needsConfigConfirm({ target: editable.target, security: editable.security }, row.suggested),
+        security: editable.security,
         command: configSetCommand(row.key, row.suggested, editable.target.scope),
       },
     };

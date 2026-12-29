@@ -13,6 +13,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
+import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
@@ -34,9 +35,9 @@ import {
   simpleDraft,
   simpleValue,
 } from './setting-draft.ts';
-import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
+import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { isGateOf, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
+import { appliesWithout, isGateOf, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -44,9 +45,8 @@ import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { useIsLast } from './said.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
-  AskWrite,
+  Ask,
   type Save,
-  type Wording,
   whileHeld,
   saveSetting,
   inOrder,
@@ -143,7 +143,12 @@ const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'sc
     <>
       <OriginText
         from={field.value === undefined && !field.hidden ? inherited : 'here'}
-        looser={isLooser(key, field.node.default, field.value)}
+        looser={isLooser(
+          field.path,
+          appliesWithout(read, field),
+          field.value,
+          valueAt(read.values.user, ['autonomy', 'levels']),
+        )}
       />
       <TurnedOff settingKey={key} read={read} />
       {scope === 'user' ? <Overridden settingKey={key} /> : <UserWins read={read} field={field} />}
@@ -266,8 +271,8 @@ const useEditing = (
     }
     setTyped({ ...typed, tried: true });
     if (value === undefined) return;
-    // Without a question, a field left for elsewhere stays left.
-    if (field.effects.length > 0 || entered) keepFocus(from);
+    // A field left for elsewhere stays left, but for a question, which gives the focus back.
+    if (entered) keepFocus(from);
     start(value);
   };
   return { onChange, leave };
@@ -277,12 +282,12 @@ const useEditing = (
 const changedUnder = (field: SettingField, typed: Typed | null, value: JsonValue | undefined): boolean =>
   typed !== null && !field.hidden && !sameSaved(typed.over, field.value) && !sameSaved(value, field.value);
 
-/** The setting as a change that is asked about or sent leaves it, so its control shows that change meanwhile. */
+/** The setting as a change that is sent leaves it, so its control shows that change meanwhile. */
 export const changedBy = (
   shown: SettingField,
-  { saving, asked }: Pick<ReturnType<typeof useSettingChange>, 'saving' | 'asked'>,
+  { saving }: Pick<ReturnType<typeof useSettingChange>, 'saving'>,
 ): SettingField => {
-  const pending = asked ?? (saving.sending ? saving.variables : undefined);
+  const pending = saving.sending ? saving.variables : undefined;
   return pending === undefined ? shown : { ...shown, value: pending.value ?? undefined };
 };
 
@@ -305,7 +310,7 @@ const typedState = (field: SettingField, typed: Typed | null, value: JsonValue |
  * what the scope holds.
  */
 export const useSettingEdit = (
-  field: SettingField & Wording & { inherited?: JsonValue | undefined },
+  field: Parameters<typeof useSettingChange>[0] & SettingField,
   shown: SettingField,
   save: Save,
   made: () => void = () => undefined,
@@ -409,13 +414,22 @@ const saveOf =
       ),
     );
 
-// A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
-const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
+// The control of a setting and its change, with what applies without the setting.
+const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'client' | 'current'>) => {
   const queries = useQueryClient();
-  const write = (value: JsonValue) => settingWrite(read, scope, field, value);
-  const inherited = holdsEntries(field) || field.hidden ? undefined : defaultOf(field);
-  const save = saveOf(client, queries, { read, field, scope });
-  const { control, ...change } = useSettingEdit({ ...field, inherited }, shownOf(field), save);
+  const changing = {
+    ...field,
+    inherited: holdsEntries(field) || field.hidden ? undefined : defaultOf(field),
+    applies: appliesWithout(read, field),
+    title: field.node.title,
+    levels: valueAt(read.values.user, ['autonomy', 'levels']),
+  };
+  return { changing, ...useSettingEdit(changing, shownOf(field), saveOf(client, queries, { read, field, scope })) };
+};
+
+// A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; a looser change asks first.
+const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
+  const { changing, control, ...change } = useSetting(client, { read, field, scope });
   const { asked, saving, start, confirm, cancel } = change;
   const id = useId();
   const key = field.path.join('.');
@@ -427,6 +441,13 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
         about={description}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
+        question={
+          asked !== null && (
+            <Ask field={changing} scope={scope} asked={asked} confirm={confirm} cancel={cancel}>
+              <LevelCount client={client} path={field.path} level={asked.to} />
+            </Ask>
+          )
+        }
         back={
           settingActions(field, undefined).showRemove &&
           !holdsEntries(field) && (
@@ -444,11 +465,7 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
           field={{ ...control.field, node, headedBy: namedBy(id), command: setCommand(scope, key) }}
         />
       </SettingParts>
-      {asked === null ? (
-        <Outcome change={change} field={field} scope={scope} />
-      ) : (
-        <AskWrite field={field} write={write(asked.value)} scope={scope} send={confirm} cancel={cancel} />
-      )}
+      {asked === null && <Outcome change={change} field={field} scope={scope} />}
     </SettingLine>
   );
 };
@@ -677,8 +694,8 @@ interface SettingsFormProps {
 
 /**
  * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
- * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, with
- * security/merge confirmations. A setting some project or organization sets itself names them. The limits of this computer,
+ * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, after a
+ * question where the change is looser. A setting some project or organization sets itself names them. The limits of this computer,
  * which host.json holds, come last.
  */
 export const SettingsForm = ({ client, read, field, blocks, choices, actionsOf }: SettingsFormProps): ReactNode => {

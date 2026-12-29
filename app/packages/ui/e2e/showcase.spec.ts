@@ -81,7 +81,7 @@ const SHOTS: {
     // The decisions a picked level would have taken differently, before it is saved.
     open: async (page) => {
       const main = page.getByRole('main');
-      await main.getByRole('radio', { name: 'Medium' }).check();
+      await main.getByRole('radio', { name: 'Medium' }).click();
       await main.getByRole('link', { name: `${SHOWN.app}#87` }).scrollIntoViewIfNeeded();
     },
   },
