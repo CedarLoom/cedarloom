@@ -23,9 +23,8 @@ export function openSecret(path: string) {
   } catch (e) { closeSync(fd); throw e; }
 }
 
-type Clones = Record<string, { path?: string | undefined }>;
 // The folders a worker writes, real paths: the state folder, the clones given and watched with their worktrees, and the user config's.
-export function writableFolders(clones: string[], watch: { repos: Clones; owners: Record<string, { repos?: Clones }> }) {
-  const all = [...clones, ...[watch.repos, ...Object.values(watch.owners).map((o) => o.repos ?? {})].flatMap((repos) => Object.values(repos).flatMap((r) => (typeof r.path === 'string' ? [r.path] : [])))];
+export function writableFolders(clones: string[], { repos }: { repos: Record<string, { path?: string | undefined }> }) {
+  const all = [...clones, ...Object.values(repos).flatMap((r) => (typeof r.path === 'string' ? [r.path] : []))];
   return [stateFolder(), ...all.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(process.env), 'cedarloom')].map(realOr);
 }

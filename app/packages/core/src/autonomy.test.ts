@@ -14,7 +14,7 @@ import type { SettingValues } from './settings.ts';
 
 const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
   autonomy,
-  ...(app !== undefined && { watch: { repos: { 'acme/app': { autonomy: app } } } }),
+  ...(app !== undefined && { repos: { 'acme/app': { workMode: 'fix', autonomy: app } } }),
 });
 const ready = (answer: string) => ({ actions: { ready: { upTo: 'low', answer } } });
 const rowOf = (config: SettingValues, action: string) => actionRows(config).find((row) => row.action === action);

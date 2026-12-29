@@ -98,7 +98,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
 interface PanelProps {
   client: Api;
   read: SettingsRead;
-  /** The path of the `watch` entry whose settings show; null without one. */
+  /** The path of the entry whose settings show; null without one. */
   entry: readonly string[] | null;
   owner: string;
   place: Place;
@@ -170,13 +170,13 @@ const Opener = ({
   );
 };
 
-// Where a row is set, as a `cedarloom config set` names it: in the `watch` entry of the user config, or at the picked place.
+// Where a row is set, as a `cedarloom config set` names it: in the entry of the user config, or at the picked place.
 const commandOf = ({ row, field, entry, place }: Pick<ChangesProps, 'row' | 'field' | 'entry' | 'place'>): string =>
   row.entry === null
     ? setCommand(place, field.path.join('.'))
     : setCommand('user', [...(entry ?? []), ...field.path].join('.'));
 
-// The actions of a `watch` entry or of cedarloom.json and the link back, with their table below the row.
+// The actions of an owners or repos entry or of cedarloom.json and the link back, with their table below the row.
 const ActionsChanges = ({ client, row, field, read, entry, save, repo, children }: ChangesProps): ReactNode => {
   const { open, setOpen, refocus, close } = useOpen();
   const at = entry ?? [];
@@ -210,7 +210,7 @@ const ActionsChanges = ({ client, row, field, read, entry, save, repo, children 
   });
 };
 
-// Saves a row's setting, in its `watch` entry of the user config or at the picked place.
+// Saves a row's setting, in its entry of the user config or at the picked place.
 const saveOf =
   ({
     client,

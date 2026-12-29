@@ -19,7 +19,7 @@ function readsOf(repo: string, poll: Poll) {
   const { alertsDue, issuesDue, configRead } = dueOf(repo, poll, read(() => openPulls(repo, poll))?.length ?? 0);
   const found = configRead ? read(() => repoConfig(repo)) : null;
   if (!found) return;
-  const { base, cfg } = found, names = labelsOf(repo), mode = modeOf(cfg.watch, repo), shared = whoseWork(cfg.watch, repo) !== 'mine';
+  const { base, cfg } = found, names = labelsOf(repo), mode = modeOf(cfg, repo), shared = whoseWork(cfg, repo) !== 'mine';
   const on = (trigger: string) => triggerState(cfg, trigger).on && inActiveHours(cfg.flow.triggers[trigger]!, new Date());
   // Once per watcher run (createLabels).
   if (!poll.labelled.has(repo.toLowerCase())) read(() => trackerOf(repo).labelNames(repo));

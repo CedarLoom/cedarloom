@@ -36,6 +36,8 @@ function toolCall(name: unknown, given: unknown): { tool_name: string; tool_inpu
       if (!patches.length) throw new Error('the apply_patch call holds no patch');
       return { tool_name: name, tool_input: { command: patches.join('\n') } };
     }
+    // GitHub documents no argument of these, so the guard judges them by name (packages/guard/src/guard-core.mts).
+    case 'write_bash': case 'write_powershell': case 'stop_bash': case 'stop_powershell': case 'task': case 'write_agent': return { tool_name: name, tool_input: {} };
     case 'ask_user': return { tool_name: 'AskUserQuestion', tool_input: fields };
     default:
       // An MCP tool is <server>-<tool>, and its server's name may hold a hyphen too.

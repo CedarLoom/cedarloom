@@ -201,6 +201,8 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
 }
 
 const hostOf = (name: string): Agent | undefined => AGENTS.find((agent) => agent === name || HOSTS[agent].program === name || HOSTS[agent].switches.packages.includes(name));
+// The host a package runner's word starts: a program or a package, whose version does not count.
+const runBy = (word: string) => { const name = word.replace(/(?<=.)@[^/@]*$/, ''); return hostOf(diskFold(name)) ?? hostOf(program(name)); };
 const RUNS = new Set(['npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun']);
 const PLUGIN_OFF = new Set(['disable', 'uninstall', 'remove', 'rm']);
 // Whether a host's plugin command turns CedarLoom's plugin off: it names it, all plugins, none, or one the shell fills in.
@@ -303,8 +305,8 @@ export function switchedByShell(command: string, calls: string[][], written: str
   let other: boolean | undefined;
   for (const [name = '', ...rest] of calls) {
     let run = program(name), args = rest.map(shown);
-    const at = RUNS.has(run) ? args.findIndex((w) => hostOf(program(w.replace(/(?<=.)@[^/@]*$/, ''))) !== undefined) : -1;
-    if (at >= 0) { run = program(args[at]!.replace(/(?<=.)@[^/@]*$/, '')); args = args.slice(at + 1); }
+    const at = RUNS.has(run) ? args.findIndex((w) => runBy(w) !== undefined) : -1;
+    if (at >= 0) { run = runBy(args[at]!)!; args = args.slice(at + 1); }
     // gh copilot runs Copilot CLI with the words after it (gh copilot --help).
     const copilot = run === 'gh' ? after(args, 'copilot') : undefined;
     if (copilot) { run = 'copilot'; args = copilot; }

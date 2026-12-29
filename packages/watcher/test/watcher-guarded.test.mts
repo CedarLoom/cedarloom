@@ -75,7 +75,7 @@ process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 const userConfig = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
 const settings = { session: 'plain', caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
-writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(userConfig, JSON.stringify({ ...settings, repos: { 'o/a': { path: clone } } }));
 
 const { cycle }: typeof import('../src/poll/cycle.mts') = await import(WATCHER);
 // One poll over jobs; the plain provider's start and continue command lines in it.
@@ -102,6 +102,6 @@ test('watcher guarded: a repository whose provider the guard does not cover star
   assert.deepEqual(await poll([limited]), []);
 
   // In a repository the watcher does not poll, the job waits too: its providers come from the user config.
-  writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone, workMode: 'off' } } } }));
+  writeFileSync(userConfig, JSON.stringify({ ...settings, repos: { 'o/a': { path: clone, workMode: 'off' } } }));
   assert.deepEqual(await poll([limited]), []);
 });

@@ -20,7 +20,7 @@ const usesIn = (id: string, { flow }: Resolved): Uses => ({
 const reason = (e: unknown) => (e as Error).message.split('\n')[0] ?? '';
 
 // The uses of id in the config of the current folder and, for a flow of the owner's, in the one of each owner and repository the user
-// config names, a repository's own file too where its watch entry has a path: a repository's project flow is its own alone.
+// config names, a repository's own file too where its repos entry has a path: a repository's project flow is its own alone.
 export function configUses(id: string, owners: boolean, w: { readonly project: string | null; env: NodeJS.ProcessEnv }): Omit<FlowUses, 'chains'> {
   let own: Uses;
   const named = new Map<string, string | undefined>();
@@ -30,7 +30,7 @@ export function configUses(id: string, owners: boolean, w: { readonly project: s
     if (owners) {
       const user = readJson(userFile(w.env)) as { owners?: object; repos?: object } | undefined;
       for (const name of [...Object.keys(user?.owners ?? {}), ...Object.keys(user?.repos ?? {})]) if (!name.startsWith('//')) named.set(name, undefined);
-      for (const [repo, { path }] of [...Object.values(here.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(here.watch.repos)]) named.set(repo, path);
+      for (const [repo, { path }] of Object.entries(here.repos)) if (path !== undefined) named.set(repo, path);
     }
   } catch (e) { return { triggers: [], defaults: [], unread: [reason(e)] }; }
   const found = { triggers: [...own.triggers], defaults: [...own.defaults], unread: [] as string[] };

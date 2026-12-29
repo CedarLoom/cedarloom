@@ -72,8 +72,9 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['sandboxDomains', ['api.example.com'], null],
   ['sandboxNetwork', 'none', null],
   ['workers.tokens.github', null, { file: '/keys/token' }],
-  ['watch.repos', {}, { 'acme/site': { path: '/work/site' } }],
-  ['watch.owners.acme.repos', { 'acme/site': { workMode: 'off' } }, {}],
+  ['repos.acme/site.path', null, '/work/site'],
+  ['repos', {}, { 'acme/site': { path: '/work/site' } }],
+  ['owners', { acme: { workMode: 'off' } }, {}],
 ];
 
 describe('the looser direction of a setting', () => {
@@ -81,8 +82,8 @@ describe('the looser direction of a setting', () => {
     expect(asks(key, before, after)).toBe(true);
   });
 
-  // The entry of a repository that switches it off asks both ways: with it goes what it held back.
-  const oneWay = LOOSER.filter(([key]) => key !== 'watch.owners.acme.repos');
+  // The entry of an organization that switches it off asks both ways: with it goes what it held back.
+  const oneWay = LOOSER.filter(([key]) => key !== 'owners');
   it.each(oneWay)('%s saves at once from %j back', (key, before, after) => {
     expect(asks(key, after, before)).toBe(false);
   });
@@ -90,7 +91,7 @@ describe('the looser direction of a setting', () => {
   it.each([
     ['usage.lines.claude.weekly', 90, 99],
     ['maxWorkers', 2, 8],
-    ['watch.owners.acme.maxWorkers', 2, 8],
+    ['owners.acme.maxWorkers', 2, 8],
     ['maxTokensPerWeek', 5, 50],
     ['kaizen.auto.tokensPerWeek', 5, 50],
     ['models.build', 'fast', 'frontier'],
@@ -99,8 +100,8 @@ describe('the looser direction of a setting', () => {
     expect(asks(key, before, after)).toBe(false);
   });
 
-  it('reads the setting of a watch entry whose name holds dots', () => {
-    const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site.io', 'workMode'];
+  it('reads the setting of an entry whose name holds dots', () => {
+    const entry = ['repos', 'acme/site.io', 'workMode'];
     expect(loosening({ path: entry, effects: [] }, 'fix', 'build')).not.toBeNull();
     expect(loosening({ path: entry, effects: [] }, 'build', 'fix')).toBeNull();
   });

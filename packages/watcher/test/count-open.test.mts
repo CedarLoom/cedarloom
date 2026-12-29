@@ -24,7 +24,7 @@ test('limits: a flow run\'s open pull request counts once toward maxOpenPullRequ
   const followUp: Job = { job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, branch: 'own', handled: true, started: '2026-12-09T00:00:00Z' };
   const prs = [pull(5, 'feat/1-x'), pull(6, 'feat/2-x', ['cl:needs-human']), pull(7, 'own')];
   const held = (maxOpenPullRequests: number, maxNeedsOwner: number) => {
-    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner, watch: { owners: {}, repos: {} } }, jobs: [followUp], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
+    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner, owners: {}, repos: {} }, jobs: [followUp], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
     const { mine } = countOpen('o/r', prs, poll);
     return [mine.map((pr) => pr.number), scopeHeld(poll, 'o/r', true)];
   };
@@ -35,7 +35,7 @@ test('limits: a flow run\'s open pull request counts once toward maxOpenPullRequ
 
 test('limits: no limit of its own holds the 6 starts of a repository without a number, whatever its priority, its number caps it, and a burst stops at the host\'s maxOpenPullRequests', () => {
   const started = (entry: object, maxOpenPullRequests: number) => {
-    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner: 9, watch: { owners: { o: {} }, repos: { 'o/n': entry } } }, jobs: [], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
+    const poll = { cfg: { maxOpenPullRequests, maxNeedsOwner: 9, owners: { o: { workMode: 'fix' } }, repos: { 'o/n': entry } }, jobs: [], running: new Set<string>(), scoped: new Map(), committed: new Map(), appBot: null } as unknown as Poll;
     for (let n = 1; n <= 6 && scopeHeld(poll, 'o/n', true) === null; n++) poll.running.add(`o/n@issue-${n}`);
     return [poll.running.size, scopeHeld(poll, 'o/n', true)];
   };

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { StopSlider } from './stop-slider.tsx';
 
-/** Whether a setting is the level of autonomy of a config or a `watch` entry. */
+/** Whether a setting is the level of autonomy of a config or an owners or repos entry. */
 export const isLevel = ({ path }: Pick<SettingField, 'path'>): boolean =>
   path.at(-2) === 'autonomy' && path.at(-1) === 'level';
 
