@@ -62,7 +62,7 @@ export default command({
                                    given with --confirm, with --commit only at that commit. With --dry-run, approve nothing
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension and check its manifest; an approved version stays in use
                                    until ext approve names the new one
-  ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
+  ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store; null removes the stored value unless the schema takes it
   ext grant <id> <action> [--commit <sha>]
                                    let the app run an action of an approved extension without asking, until the extension changes
   ext revoke <id> <action>         have the app ask before each run of that action again
