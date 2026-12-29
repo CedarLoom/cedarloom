@@ -16,12 +16,13 @@ test('labels: create returns the commands that failed', () => {
 
 test('labels: create refuses a label outside the set before running gh', () => {
   const gh = () => assert.fail('gh ran');
-  assert.throws(() => create('acme/app', ['cl:plan', 'cl:ready-for-agent'], gh), /not a CedarLoom label: cl:ready-for-agent/);
+  assert.throws(() => create('acme/app', ['cl:plan', 'cl:session'], gh), /not a CedarLoom label: cl:session/);
 });
 
 test('labels: missing lists none on a tracker that makes a label once an item carries it, which lists its labels all the same', () => {
   mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'acme/jira': { providers: { issues: 'jira' } } } }));
   assert.deepEqual(missing('acme/jira', JSON.stringify(['bug'])), []);
-  assert.ok(missing('acme/app', JSON.stringify(['bug'])).some((l) => l.name === 'cl:plan'));
+  // The ready label among them: the first ticket needs it.
+  assert.ok(missing('acme/app', JSON.stringify(['bug'])).some((l) => l.name === 'cl:ready-for-agent'));
 });
