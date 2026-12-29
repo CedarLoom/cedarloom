@@ -15,11 +15,11 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
 import { adoptRed, brief as briefOf, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault as capDefaultOn, headState, changedOwners, codeOwners, countLine, decide as decideOn, defaultComment, greenWait, infraReruns, infrastructure, heldFiles, mergeConflicts, mergeHold as mergeHoldOn, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause, releaseOf, releasePasses, labelsAddedBy, releaseThing, RELEASE_PROVIDERS, skipReason } from '../src/watch.mts';
 import { trusts } from '@cedarloom/shared/precheck';
-import { FLOW } from '@cedarloom/config/flow';
+import { FLOW, gatesByRisk, GATES } from '@cedarloom/config/flow';
 import { ruleHashOf } from '@cedarloom/config/verdict';
 import { acceptPlan } from '../src/plan.mts';
 import { claimOf, staleClaim } from '@cedarloom/shared/claim';
-import { inScope, LABELS } from '@cedarloom/config/config';
+import { inScope, LABELS, resolveConfig } from '@cedarloom/config/config';
 import type { Autonomy } from '@cedarloom/shared/ranks';
 import { acquireClaim, appendEvent, releaseClaim } from '@cedarloom/flow/journal';
 import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
@@ -902,13 +902,13 @@ test('watch: conflict brief hunks: the worker starts mid-merge of the base, and 
   assert.ok(!text.includes('not shown'));
 });
 
-test('follow-up brief no recheck: on a high or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+test('follow-up brief no recheck: on a pull request the review follow-up reviews, fix and conflict workers leave the recheck to the review follow-up', () => {
   const fix = toFix(pr(red), ctx());
   const conflict = toFix(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   const merge = { commit: 'b'.repeat(40), conflicts: [] };
   const briefed: [ReturnType<typeof toFix>, { merge?: typeof merge }][] = [[fix, {}], [conflict, { merge }]];
   for (const [d, over] of briefed) {
-    for (const reviewAfter of ['high', 'critical'] as const) {
+    for (const reviewAfter of ['low', 'medium', 'high', 'critical'] as const) {
       const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
       assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
     }
@@ -923,11 +923,28 @@ test('follow-up brief no recheck: on a high or critical pull request of the watc
   assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
-test('review after no merge: where nothing merges by itself no review follow-up runs, so no worker skips its review', () => {
-  const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { answers: answersAt({ merge: 'low' }), flow: { gates } })), [null, null, 'high', 'critical']);
-  assert.equal(reviewAfterOf('critical', { answers: answersAt({}), flow: { gates } }), null);
-  assert.equal(reviewAfterOf('critical', { answers: answersAt({ merge: 'low' }), flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
+test('review follow-up settings: at each risk flow.gates.review alone decides its start and flow.gates.securityReview its security pass', () => {
+  const RISKS = ['low', 'medium', 'high', 'critical'] as const;
+  const started = (review: 'low' | 'medium' | 'high' | 'critical' | 'never') => RISKS.map((r) => reviewAfterOf(r, { answers: answersAt({ merge: 'low' }), flow: { gates: gatesByRisk({ ...GATES, review }) } }));
+  assert.deepEqual(started('low'), ['low', 'medium', 'high', 'critical']);
+  assert.deepEqual(started('medium'), [null, 'medium', 'high', 'critical']);
+  assert.deepEqual(started('high'), [null, null, 'high', 'critical']);
+  assert.deepEqual(started('critical'), [null, null, null, 'critical']);
+  assert.deepEqual(started('never'), [null, null, null, null]);
+  const PASS = 'Each brief asks for a security pass over trust boundaries, permissions, secrets and input handling.', NONE = 'No brief asks for a security pass.';
+  const recheck = { since: 'b'.repeat(40), files: ['src/a.ts'] };
+  for (const risk of RISKS) for (const delta of [null, recheck]) {
+    // Without the config facts and the skill's text, which name the pass too.
+    const steps = (securityReview: boolean) => reviewBrief({ repo: 'o/r', pr: pr(), risk, securityReview, facts, head: HEAD, recheck: delta, findings: [] }).split('\n').find((l) => l.startsWith(delta ? '- Recheck: ' : '- Review: run step 3 '))!;
+    assert.ok(steps(true).endsWith(PASS), risk);
+    assert.ok(steps(false).endsWith(NONE) && (steps(false).match(/security/g) ?? []).length === 1, risk);
+  }
+});
+
+test('review follow-up settings: with the defaults nothing merges by itself, so no review follow-up runs and no worker skips its review', () => {
+  const home = mkdtempSync(join(tmpdir(), 'review-defaults-'));
+  const cfg = resolveConfig({ project: home, repo: 'o/r', env: { HOME: home, XDG_CONFIG_HOME: home } });
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, cfg)), [null, null, null, null]);
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {
@@ -2007,7 +2024,7 @@ test('watcher: taking recovered: a take that stopped between taking and taken is
   assert.match(log, /o\/r#7: worker a stopped for its take, taken/);
 });
 
-// The review gate of a high or critical pull request of the watcher (decide's review).
+// The review gate of a pull request of the watcher (decide's review).
 const gate = (standing: Standing, fixRounds = 2) => () => ({ standing, fixRounds });
 const reviewed = { trust: { ...trust, writes: (login: string | undefined) => login === 'me' || login === 'collab' } };
 
@@ -2023,9 +2040,9 @@ test('review follow-up starts on a green head without valid verdicts, its brief 
   const since = 'b'.repeat(40);
   const recheck = decide(pr(), ctx({ review: gate({ valid: false, failed: false, recheck: { since, files: ['src/a.ts'] } }) }));
   assert.deepEqual([recheck.action, recheck.recheck], ['review', { since, files: ['src/a.ts'] }]);
-  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', facts, head: HEAD, recheck: null, findings: [] });
+  const text = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'critical', securityReview: true, facts, head: HEAD, recheck: null, findings: [] });
   assert.match(text, /\n# Workflow\n[^]*run step 3 of the workflow skill above, no other step, for risk class critical on `origin\/main\.\.\.HEAD`/);
-  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
+  const delta = reviewBrief({ repo: 'o/r', pr: pr(), risk: 'high', securityReview: false, facts, head: HEAD, recheck: recheck.recheck!, findings: [] });
   assert.match(delta, new RegExp(`git diff ${since} HEAD -- <file>\`, in these files: \`src/a\\.ts\``));
   assert.doesNotMatch(delta, /run step 3/);
   // Valid verdicts: the gate holds nothing.
