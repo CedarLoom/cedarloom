@@ -685,35 +685,34 @@ test('extension settings form: each setting by its schema, a change goes through
   ]);
 });
 
+// An extension with two settings, one of which takes null, whose saves leave what `cedarloom ext set` would: null takes days out.
+const savedPulse = (): Answers => {
+  let held: Record<string, unknown> = { days: 7 };
+  const saves = [{}, { days: 7 }, {}, { days: 5 }, {}, { label: 'Team' }];
+  const list = (): [number, unknown] => {
+    const settings = [
+      { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 }, value: held['days'] },
+      { name: 'label', description: 'Its label.', schema: { type: ['string', 'null'] }, value: held['label'] },
+    ];
+    return [200, [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }]];
+  };
+  const save = () => {
+    held = saves.shift() ?? {};
+    return list();
+  };
+  return {
+    ...extensions,
+    'GET /api/extensions': list,
+    'POST /api/extensions/pulse/settings/days': save,
+    'POST /api/extensions/pulse/settings/label': save,
+  };
+};
+
 test('extension settings: a value goes back to the default and Undo takes the first one out, unless the schema takes null', async ({
   page,
 }) => {
   const sent = postsOf(page);
-  const held: Record<string, unknown> = { days: 7 };
-  const list = () => {
-    const settings = [
-      { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 } },
-      { name: 'label', description: 'Its label.', schema: { type: ['string', 'null'] } },
-    ].map((one) => (one.name in held ? { ...one, value: held[one.name] } : one));
-    return [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }];
-  };
-  // Each answer holds what `cedarloom ext set` leaves: null takes days out.
-  const saves = [{}, { days: 7 }, {}, { days: 5 }, {}, { label: 'Team' }];
-  const save = (): [number, unknown] => {
-    delete held['days'];
-    Object.assign(held, saves.shift());
-    return [200, list()];
-  };
-  await viewWith(
-    page,
-    {
-      ...extensions,
-      'GET /api/extensions': () => [200, list()],
-      'POST /api/extensions/pulse/settings/days': save,
-      'POST /api/extensions/pulse/settings/label': save,
-    },
-    '/settings?tab=extensions',
-  );
+  await viewWith(page, savedPulse(), '/settings?tab=extensions');
   const days = page.getByRole('group', { name: 'days', exact: true });
   const input = days.getByRole('spinbutton');
   const back = days.getByRole('button', { name: 'Back to 30: days' });
