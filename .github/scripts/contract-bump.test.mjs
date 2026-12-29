@@ -117,6 +117,10 @@ test('format check: a published format schema that does more than gain an option
     assert.equal(check(from, to, 'feat(flow): a chain', new Map()), 0, to);
   }
   assert.deepEqual(formatErrors(base, new Map(), 'feat: drop the chain'), ['site/schema/flow-chain.json removed, or changed beyond new optional fields and annotations: within a version of a file format only optional fields are added, so publish a new version at a new address or mark the title breaking, as in feat!:']);
+  // main carries a break of the release's: a new field on top of it is none, a break of what both hold is.
+  const shipped = schemas({ [file]: chain.replace('"risk":', '"class":') });
+  assert.equal(check('"risk":{', '"note":{"type":"string"},"risk":{', 'feat: a note', shipped), 0);
+  assert.equal(check('["id"]', '["id","risk"]', 'feat: a note', shipped), 1);
   // An object that takes any key: a new field narrows what that key may hold.
   assert.equal(formatErrors(schemas({ [file]: '{"type":"object"}' }), schemas({ [file]: '{"type":"object","properties":{"a":{"type":"string"}}}' }), 'feat: a').length, 1);
 });

@@ -122,22 +122,20 @@ export function derive(version, before, after) {
 
 // A title marked breaking, as Conventional Commits and release-please read it: `!` before its colon.
 const markedBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
-// The schemas head changes against base so that they break: against those the last release holds, null where no release tag precedes it.
-function brokenOf(base, head, shipped, kept) {
-  const { changed, broken } = changeOf(base, head, kept);
-  return shipped === null ? broken : changeOf(shipped, head, kept).broken.filter((name) => changed.includes(name));
-}
 
 /**
  * The errors of a pull request that changes the schemas of the file formats from base to head, each file's text by its path, under title,
- * null where unknown. shipped: those the last release holds, as contractErrors takes them.
+ * null where unknown. shipped: those the last release holds, null where no release tag precedes it. A break counts where it breaks base's and
+ * the release's: a form no release shipped needs no mark, nor does a new field after a break main already carries.
  * @param {Map<string, string>} base
  * @param {Map<string, string>} head
  * @param {string | null} title
  * @param {Map<string, string> | null} [shipped]
  */
 export function formatErrors(base, head, title, shipped = null) {
-  const broken = title === null || markedBreaking(title) ? [] : brokenOf(base, head, shipped, (_, a, b) => onlyAddsOptional(a, b));
+  if (title === null || markedBreaking(title)) return [];
+  const brokenSince = (from) => changeOf(from, head, (_, a, b) => onlyAddsOptional(a, b)).broken;
+  const broken = brokenSince(base).filter((name) => shipped === null || brokenSince(shipped).includes(name));
   return broken.length ? [`${broken.join(', ')} removed, or changed beyond new optional fields and annotations: within a version of a file format only optional fields are added, so publish a new version at a new address or mark the title breaking, as in feat!:`] : [];
 }
 
@@ -166,7 +164,8 @@ export function contractErrors(base, head, release, title, shipped = null) {
   if (title !== null && RELEASE_TITLE.test(title) && release && !same(head.version, release)) {
     errors.push(`${FOLDER}/${VERSION}: the release pull request takes ${shown(release)}, the version its schemas derive from the last release (now ${shown(head.version)})`);
   }
-  const broken = brokenOf(base.schemas, head.schemas, shipped);
+  const changed = changeOf(base.schemas, head.schemas).changed;
+  const broken = shipped === null ? changeOf(base.schemas, head.schemas).broken : changeOf(shipped, head.schemas).broken.filter((name) => changed.includes(name));
   if (broken.length && title !== null && !markedBreaking(title)) {
     errors.push(`${FOLDER}: ${broken.join(', ')} removed, no longer promised, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:`);
   }
@@ -174,8 +173,8 @@ export function contractErrors(base, head, release, title, shipped = null) {
 }
 
 function git(root, ...args) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.trim()}`);
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.error?.message ?? r.stderr.trim()}`);
   return r.stdout;
 }
 
