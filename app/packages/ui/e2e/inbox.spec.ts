@@ -91,10 +91,10 @@ test('the inbox lists what waits for you in one table below its filters, and j a
     'Approvals 0',
     'Your steps 6',
     'Problems 2',
-    'Tickets needing you 6',
-    'Log warnings and errors',
     'Dismissed 0',
   ]);
+  // In one row.
+  expect(new Set(await groups.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top))).size).toBe(1);
   await expect(groups.and(panel.locator('[aria-current]'))).toHaveText(['Everything 8']);
   await expectProblemCards(panel.locator('.problem-card'));
   // The filters stand above the list, not beside it.
@@ -238,7 +238,7 @@ test('attention: Mark seen keeps a card in its slot and takes it off the count, 
 test('attention: the Inbox marks every new item seen and dismisses the picked ones, its bulk line kept while nothing is picked', async ({
   page,
 }) => {
-  const store = await dashboardsMarked(page, { 'GET /api/todo': () => [200, manySteps] }, '/inbox?group=owner-issue');
+  const store = await dashboardsMarked(page, { 'GET /api/todo': () => [200, manySteps] }, '/inbox?group=steps');
   const panel = page.getByRole('main');
   const dismiss = panel.getByRole('button', { name: 'Dismiss selected (0)' });
   await expect(dismiss).toBeDisabled();
@@ -344,7 +344,7 @@ test('q opens the first question, and p a task that is stuck', async ({ page }) 
 test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
   page,
 }) => {
-  await withLogLines(page, '/inbox?group=logs');
+  await withLogLines(page, '/inbox');
   const section = page.locator('#inbox-logs');
   await expect(section.getByRole('heading')).toHaveText('Latest warnings and errors');
   await expect(section.locator('tbody tr')).toHaveCount(4);

@@ -1,7 +1,7 @@
 import { NO_PHASES, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
 import { createElement } from 'react';
 import { expect, it } from 'vitest';
-import { spentText, trendsOf } from './home-trends.ts';
+import { endedToday, spentText } from './home-trends.ts';
 import { renderView } from './render-view.ts';
 import { filtered, type Task, tasksTiles } from './task-measures.ts';
 import { Answer } from './task-verdict.tsx';
@@ -27,7 +27,7 @@ it('counts the same tasks as failed on Home, in the tile and in the filter', () 
   const tasks = ['failed', 'refused', 'timed out', 'stalled', 'question', 'limit', 'capped', 'stopped', 'taken'].map(
     ended,
   );
-  expect(trendsOf(tasks, NOW).failed.count).toBe(4);
+  expect(endedToday(tasks, NOW).failed).toBe(4);
   expect(tasksTiles(tasks).failed).toBe(4);
   expect(filtered(tasks, { status: 'failed' }, 'all', NOW).map(({ outcome }) => outcome)).toEqual([
     'failed',

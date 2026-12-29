@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, ItemText, Problems, useAttention } from './attention.tsx';
-import { type AttentionLayout, GROUP_ORDER } from './attention-groups.ts';
+import type { AttentionLayout } from './attention-groups.ts';
 import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
@@ -16,8 +16,8 @@ import { type Answers, takes, useSentAnswers } from './inbox-answers.ts';
 import { InboxDecisions } from './inbox-decisions.tsx';
 import { Reference } from './inbox-reference.tsx';
 import {
-  ASK_PICKS,
   byAge,
+  INBOX_PICKS,
   type InboxGroup,
   type InboxOrder,
   type InboxPick,
@@ -42,11 +42,9 @@ import { itemOf } from './starts.tsx';
 import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { When } from './when.tsx';
 
-const OWN_GROUPS: ReadonlySet<InboxPick> = new Set([...ASK_PICKS, 'problems', 'logs', 'dismissed']);
-const groupText = (group: InboxPick): string =>
-  OWN_GROUPS.has(group)
-    ? text('ui.inbox.group', { group })
-    : text('ui.attention.group', { kind: group.replaceAll('-', '_') });
+const isPick = (group: InboxGroup | InboxPick): group is InboxPick => INBOX_PICKS.some((pick) => pick === group);
+const groupText = (group: InboxGroup | InboxPick): string =>
+  isPick(group) ? text('ui.inbox.group', { group }) : text('ui.attention.group', { kind: group.replaceAll('-', '_') });
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
@@ -139,18 +137,21 @@ const GroupList = ({ counts }: { counts: readonly (readonly [InboxPick | undefin
   </nav>
 );
 
-// The problems and the groups with rows that `picked` shows; the dismissed items show every group of theirs.
+// The problems and the groups with rows that `picked` shows; everything and the dismissed items show every group.
 const shownOf = (
   { groups }: AttentionLayout,
   rows: readonly InboxRow[],
   picked: InboxPick | undefined,
 ): { problems: Finding[]; groups: { kind: InboxGroup; kept: InboxRow[] }[] } => {
-  const shows = (group: InboxPick): boolean => picked === undefined || picked === 'dismissed' || picked === group;
+  const all = picked === undefined || picked === 'dismissed';
   return {
-    problems: shows('problems') ? rows.filter(({ group }) => group === 'problems').map(({ item }) => item) : [],
-    groups: groups
-      .map(({ kind }) => ({ kind, kept: rows.filter(({ group }) => group === kind) }))
-      .filter(({ kind, kept }) => shows(kind) && kept.length > 0),
+    problems:
+      all || picked === 'problems' ? rows.filter(({ group }) => group === 'problems').map(({ item }) => item) : [],
+    groups: all
+      ? groups
+          .map(({ kind }) => ({ kind, kept: rows.filter(({ group }) => group === kind) }))
+          .filter(({ kept }) => kept.length > 0)
+      : [],
   };
 };
 
@@ -174,7 +175,7 @@ const Waiting = ({
   watched: WatchedRepos;
 }): ReactNode => {
   if (loading) return <Loader role="status" aria-label={text('ui.loading')} />;
-  if (picked === 'logs' || shown > 0) return null;
+  if (shown > 0) return null;
   if (picked === undefined && watchesNone(watched)) return <NoProject link />;
   return <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>;
 };
@@ -253,7 +254,7 @@ const ApprovePicked = ({
   );
 };
 
-// The bulk marks over what shows; the log's lines take none.
+// The bulk marks over what shows.
 const Bulk = ({
   marks,
   items,
@@ -266,12 +267,11 @@ const Bulk = ({
   pick: ReturnType<typeof usePicked>;
   picked: InboxPick | undefined;
   children: ReactNode;
-}): ReactNode =>
-  picked !== 'logs' && (
-    <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'}>
-      {children}
-    </BulkMarks>
-  );
+}): ReactNode => (
+  <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'}>
+    {children}
+  </BulkMarks>
+);
 
 interface GroupsProps {
   attention: Attention;
@@ -289,7 +289,7 @@ interface GroupsProps {
   keep: (repo: string | null) => boolean;
 }
 
-// What asks for the owner first, then the problems as cards, the other groups' sections and the log's warnings where asked.
+// What asks for the owner first, then the problems as cards, the other groups' sections and, under everything, the log's warnings.
 const Groups = (props: GroupsProps): ReactNode => {
   const { attention, layout, asks, answers, picked, client, watched, journal, keep } = props;
   const links = useLinks();
@@ -316,7 +316,7 @@ const Groups = (props: GroupsProps): ReactNode => {
         picked={picked}
         watched={watched}
       />
-      {(picked === undefined || picked === 'logs') && <LatestLogLines client={client} />}
+      {picked === undefined && <LatestLogLines client={client} />}
       <Unread findings={[...journal.findings, ...props.findings]} />
       <AttentionFailures asked={Object.values(attention.answers)} />
     </div>
@@ -327,48 +327,32 @@ const Groups = (props: GroupsProps): ReactNode => {
 const countsOf = ({
   listed,
   waiting,
-  kinds,
   dismissed,
 }: {
   /** Empty until the rows show. */
   listed: readonly InboxRow[];
   waiting: readonly Ask[] | null;
-  kinds: readonly InboxGroup[];
   dismissed: number;
-}): (readonly [InboxPick | undefined, number | null])[] => {
-  const count = (group: InboxGroup): number => listed.filter((row) => row.group === group).length;
-  return [
-    [undefined, listed.filter((row) => !isStepRow(row)).length + (waiting?.length ?? 0)],
-    ...ASK_PICKS.map((pick) => [pick, waiting?.filter((ask) => picksAsk(pick, ask)).length ?? null] as const),
-    ['problems', count('problems')],
-    // The kinds come with the rows: what stands after them waits, so none of them moves it.
-    ...(waiting === null
-      ? []
-      : [
-          ...kinds.map((kind) => [kind, count(kind)] as const),
-          ['logs', null] as const,
-          ['dismissed', dismissed] as const,
-        ]),
-  ];
-};
-
-// The rows that wait, the steps as the list has them: their filters stand from its first row on, so none wraps the line over it later.
-const waitsOf = (listed: readonly InboxRow[], asks: readonly Ask[]): InboxRow[] => [
-  ...listed.filter((row) => !isStepRow(row)),
-  ...asks.flatMap(({ row }) => (row === null ? [] : [row])),
+}): (readonly [InboxPick | undefined, number | null])[] => [
+  [undefined, listed.filter((row) => !isStepRow(row)).length + (waiting?.length ?? 0)],
+  ...INBOX_PICKS.map((pick) => {
+    if (pick === 'problems') return [pick, listed.filter((row) => row.group === pick).length] as const;
+    if (pick === 'dismissed') return [pick, waiting === null ? null : dismissed] as const;
+    return [pick, waiting?.filter((ask) => picksAsk(pick, ask)).length ?? null] as const;
+  }),
 ];
 
-// How many lines the filters take is known once the reads answered, so the rows wait for them. GitHub's steps alone come
-// later, as this machine's rows stand in for them.
+// The rows wait for the reads, so none moves the rows that stand. GitHub's steps alone come later, as this machine's rows
+// stand in for them.
 const useRowsReady = ({ answers }: Attention, asked: boolean): boolean => {
   const { steps: _steps, ...reads } = answers;
   return useOnceTrue(asked && Object.values(reads).every(({ answered }) => answered !== null));
 };
 
 /**
- * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters in one
- * line, then what asks for an answer in one table, the critical approvals first, the problems and a table of the other
- * groups, oldest first; the dismissed items on their own.
+ * Everything that waits for the owner in the repositories the filter keeps: the filters with their counts in one line,
+ * then what asks for an answer in one table, the critical approvals first, the problems and a table of the other groups,
+ * oldest first; the dismissed items on their own.
  */
 export const InboxView = ({
   client,
@@ -383,13 +367,12 @@ export const InboxView = ({
   const answers = useSentAnswers(client);
   const asked = useAsks(client, { attention, listed: listedAll, dismissed: dismissedAll }, journal);
   const asks = (resolves ? asked.dismissed : asked.listed).filter((ask) => picksAsk(picked, ask));
-  const waits = waitsOf(listedAll, asked.listed);
   const ready = useRowsReady(attention, asked.read);
   const shared = { attention, answers, picked, client, watched, journal, asks, findings: asked.findings };
   return (
     <Scoped refs={[...listedAll, ...dismissedAll, ...asked.listed].map(({ repo }) => repo)}>
       {(keep) => {
-        const listed = waits.filter(({ repo }) => keep(repo));
+        const listed = listedAll.filter(({ repo }) => keep(repo));
         const dismissed = dismissedAll.filter(({ repo }) => keep(repo));
         const rows = resolves ? dismissed : listed;
         return (
@@ -398,7 +381,6 @@ export const InboxView = ({
               counts={countsOf({
                 listed,
                 waiting: ready ? asked.listed.filter((ask) => keep(ask.repo) && !answers.isDone(ask)) : null,
-                kinds: GROUP_ORDER.filter((kind) => waits.some(({ group }) => group === kind)),
                 dismissed: dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length,
               })}
             />

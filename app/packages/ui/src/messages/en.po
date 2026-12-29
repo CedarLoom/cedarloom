@@ -189,7 +189,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
+msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} host {At the host} cedarloom {CedarLoom} in_force {In force} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} new_work {New work} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -452,20 +452,16 @@ msgid "ui.show-all"
 msgstr "Show all ({count})"
 
 #. js-lingui-explicit-id
-msgid "ui.home.first"
-msgstr "Running for {duration}"
-
-#. js-lingui-explicit-id
 msgid "ui.health.session"
 msgstr "Session provider: {provider}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{item, select, watcher {Watcher} polled {Last poll} first {First look for work} workers {Worker cap} ended {Last end} checks {Checks} since {Running since} other {{item}}}"
+msgstr "{item, select, watcher {Watcher} polled {Last poll} checks {Checks} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
-msgstr "{section, select, progress {In progress} pulls {Open pull requests} finished {Finished} held {Held starts} next {Next starts} tasks {Tasks per day} other {{section}}}"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} finished {Finished} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work"
@@ -2956,10 +2952,6 @@ msgid "ui.top.start"
 msgstr "Start"
 
 #. js-lingui-explicit-id
-msgid "ui.home.checks-more"
-msgstr "+{count} more"
-
-#. js-lingui-explicit-id
 msgid "ui.gates.title"
 msgstr "Owner gates"
 
@@ -3089,7 +3081,7 @@ msgstr "Everything"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.group"
-msgstr "{group, select, critical {Critical approvals} questions {Questions} approvals {Approvals} steps {Your steps} problems {Problems} logs {Log warnings and errors} dismissed {Dismissed} other {{group}}}"
+msgstr "{group, select, critical {Critical approvals} questions {Questions} approvals {Approvals} steps {Your steps} problems {Problems} dismissed {Dismissed} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.inbox.owner"
@@ -5924,6 +5916,10 @@ msgid "ui.home.task"
 msgstr "Task"
 
 #. js-lingui-explicit-id
+msgid "ui.home.step"
+msgstr "{step, select, build {Set the project to Build} other {Mark a ticket ready}}"
+
+#. js-lingui-explicit-id
 msgid "ui.home.open-task"
 msgstr "Open the task"
 
@@ -6081,7 +6077,7 @@ msgstr "All tasks"
 
 #. js-lingui-explicit-id
 msgid "ui.history.open-task"
-msgstr "Open task {task}"
+msgstr "{named, select, yes {Open task {task}} other {Open task}}"
 
 #. js-lingui-explicit-id
 msgid "ui.task.events.kind"

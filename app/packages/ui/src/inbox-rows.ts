@@ -1,14 +1,11 @@
 import { type AttentionReads, type Finding, restartedAt } from '@cedarloom/core';
-import { type AttentionLayout, GROUP_ORDER, type WarningGroup, type WarningRow } from './attention-groups.ts';
+import type { AttentionLayout, WarningGroup, WarningRow } from './attention-groups.ts';
 
 /** A group of the Inbox: the problems or a warning group's kind. */
 export type InboxGroup = 'problems' | WarningGroup['kind'];
 
-/** What the Inbox asks for, by kind. */
-export const ASK_PICKS = ['questions', 'approvals', 'steps'] as const;
-
-/** What the Inbox can show alone: what it asks for by kind, a group, the log's warnings or the dismissed items. */
-export const INBOX_PICKS = [...ASK_PICKS, 'problems', ...GROUP_ORDER, 'logs', 'dismissed'] as const;
+/** What the Inbox can show alone: what it asks for by kind, the problems or the dismissed items. */
+export const INBOX_PICKS = ['questions', 'approvals', 'steps', 'problems', 'dismissed'] as const;
 export type InboxPick = (typeof INBOX_PICKS)[number];
 
 /** A row of the Inbox: its finding, its warning row (null for a problem), and the repository, number and time it names. */

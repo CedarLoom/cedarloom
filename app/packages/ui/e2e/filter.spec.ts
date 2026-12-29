@@ -17,7 +17,7 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// The only item of acme/site: Home lists ended tasks, not the overview's merged pull requests.
+// The only item of acme/site: beside it, Home lists the overview's running job of acme/app.
 const siteTask = { ...endedTask('merged', '2026-11-19T04:00:00.000Z'), repo: 'acme/site' };
 const withSiteTask = {
   ...machine,
@@ -35,7 +35,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 5 items, all its projects', 'acme/app 4 items', 'acme/site 1 item']);
+    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/site 1 item']);
   await accessible(page);
   await page
     .getByRole('option')
@@ -44,7 +44,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
-  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 2 items.');
   await expect(panel.getByRole('button', { name: 'All 0' })).toBeVisible();
   await accessible(page);
   await viewLink(page, 'Board').click();
@@ -65,7 +65,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 5 items, all its projects', 'acme/app 4 items', 'acme/gone 0 items', 'acme/site 1 item']);
+    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/gone 0 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(filterButton(page)).toBeFocused();

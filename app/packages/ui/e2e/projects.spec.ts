@@ -65,11 +65,13 @@ test('with nothing set up, Home leads to Projects, which names the command that 
   const main = page.getByRole('main');
   await viewWith(page, nothingSetUp, '/');
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
-  await expect(main.getByText('gh auth login', { exact: true }).first()).toBeVisible();
+  // The command and the two steps after it, and nothing else of Home.
+  await expect(main.getByRole('listitem')).toHaveText(['Set the project to Build', 'Mark a ticket ready']);
+  await expect(main.locator('#overview-facts, table')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
   await fitsEverywhere(page);
-  await main.getByRole('link', { name: 'Projects', exact: true }).click();
+  await main.getByRole('link', { name: 'Set the project to Build' }).click();
   await expect(page).toHaveURL(new URL('/projects', target.url).href);
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Copy' }).first()).toBeVisible();
