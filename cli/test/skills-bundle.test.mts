@@ -17,3 +17,11 @@ test('the Copilot skills install runs in the home folder, whatever folder it is 
   assert.match(readFileSync(join(home, 'calls'), 'utf8'), new RegExp(`^${home} plugin marketplace add CedarLoom/cedarloom#stable\\n${home} plugin install cedarloom-skills@cedarloom\\n$`));
   assert.equal(after.trim(), repository);
 });
+
+test('a Codex config.toml that cannot be read is named, not taken as empty', () => {
+  const home = testFolder('skills-bundle-'), file = join(home, 'config.toml');
+  process.env['CODEX_HOME'] = home;
+  assert.equal(SKILLS.codex.installed(), false);
+  mkdirSync(file);
+  assert.throws(() => SKILLS.codex.installed(), (e: Error) => e.message.startsWith(`${file}: not read: `));
+});

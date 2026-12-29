@@ -7,8 +7,11 @@ import { agySkillsInstalled, SKILLS } from '../skills-bundle.mts';
 async function missingBundles({ agyPlugins }: Machine): Promise<Check[]> {
   const missing = (host: 'codex' | 'antigravity' | 'copilot', name: string): Check => ({ id: `skills:missing-bundle:${host}`, status: 'advice', text: `skills plugin of this release missing in ${name}: run ${SKILLS[host].install()}` });
   const listed = await agyPlugins();
+  const codex = (): Check[] => {
+    try { return SKILLS.codex.installed() ? [] : [missing('codex', 'Codex')]; } catch (e) { return [{ id: 'skills:missing-bundle:codex', status: 'warn', text: `skills plugin in Codex not checked: ${(e as Error).message}` }]; }
+  };
   return [
-    ...(installOf('codex') && !SKILLS.codex.installed() ? [missing('codex', 'Codex')] : []),
+    ...(installOf('codex') ? codex() : []),
     ...(listed.some((p) => p['name'] === PLUGIN) && !agySkillsInstalled(listed) ? [missing('antigravity', 'Antigravity')] : []),
     ...(installOf('copilot') && !SKILLS.copilot.installed() ? [missing('copilot', 'Copilot CLI')] : []),
   ];

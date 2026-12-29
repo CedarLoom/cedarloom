@@ -3,6 +3,7 @@ import { type SpawnOptions } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { codexTables } from '@cedarloom/hosts/agent/codex';
 import { openCodeConfig, openCodeInstall } from '@cedarloom/hosts/agent/installs';
 import { hooksDisabled } from '@cedarloom/hosts/copilot';
 import { REPOSITORY } from '@cedarloom/hosts/host';
@@ -10,7 +11,6 @@ import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { AGY_INSTALL, agyListed, claudeInstall, codexHome, codexInstall, configuredHosts, copilotHome, installedList, installOf, MARKETPLACE, PLUGIN, PLUGIN_AGENTS, pluginAgent, scriptIn, SOURCE, userFile, versionOf } from './plugin.mts';
 import { onPath, started } from './process.mts';
 import { releasedTag } from './release.mts';
-import { codexTables } from './skills-bundle.mts';
 import { type Doc, isObject, quoted, readJson, same } from './values.mts';
 
 // A host as the rows name it: by its plugin bundle.
@@ -96,7 +96,9 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     installedAgents.push('codex');
     folders.codex = inCodex.folder;
     const configFile = join(codexHome(), 'config.toml');
-    const tables = codexTables();
+    // A config.toml that is not read leaves the values it holds unread, with the reason as their fix.
+    let tables = new Map<string, Record<string, string>>(), unread: string | undefined;
+    try { tables = codexTables(); } catch (e) { unread = (e as Error).message; }
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
     const unquoted = (value: string | undefined) => value?.replace(/^"(.*)"$/, '$1');
     const id = `${PLUGIN}@${MARKETPLACE}`;
@@ -113,8 +115,8 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
       return [
         compared('codex', 'installed', true, true, ''),
         compared('codex', 'version', latest, inCodex.version, versionFix(updateFix())),
-        (() => { const actual = sourceOf(unquoted(market?.['source']), unquoted(market?.['ref'])); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
-        compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
+        (() => { const actual = sourceOf(unquoted(market?.['source']), unquoted(market?.['ref'])); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, unread ?? `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
+        compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', unread ?? `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
       ];
     }));

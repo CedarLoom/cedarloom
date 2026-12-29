@@ -2,8 +2,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { codexTables } from '@cedarloom/hosts/agent/codex';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
-import { claudeFolder, codexFolder, codexTables, entries, installedList } from './installed.mts';
+import { claudeFolder, codexFolder, entries, installedList } from './installed.mts';
 
 export const UNUSED_DAYS = 30;
 const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
