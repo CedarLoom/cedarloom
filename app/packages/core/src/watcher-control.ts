@@ -93,7 +93,7 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** Sets the work mode of a watched repository. */
 export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
-/** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
+/** The settings the watcher reads of an entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
   'whoseWork',
@@ -108,7 +108,7 @@ export const EntrySetting = z.enum([
 ]);
 export type EntrySetting = z.infer<typeof EntrySetting>;
 
-/** Sets a setting of a watched repository's own `watch` entry, or removes it with null. */
+/** Sets a setting of a watched repository's own `repos` entry, or removes it with null. */
 export const EntryChange = z.strictObject({ repo: RepoName, setting: EntrySetting, value: JsonValue });
 export type EntryChange = z.infer<typeof EntryChange>;
 

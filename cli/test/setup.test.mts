@@ -27,7 +27,7 @@ async function answering(home: string, env: NodeJS.ProcessEnv, answer: string, .
   return { out, questions };
 }
 
-test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
+test('cli: setup basic path writes the missing user-config keys, the entry of the repository and the labels after one yes, and a second run changes nothing', () => {
   const { home, file, env } = setup('{}\n');
   const { folder } = inRepository(env);
   const bin = join(home, 'bin');
@@ -48,7 +48,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : []);
 
-  // Only the agents --agents selects: Antigravity alone gets the watch entry too, and no Claude Code steps.
+  // Only the agents --agents selects: Antigravity alone gets an entry too, and no Claude Code steps.
   const selected = run('--agents', 'antigravity');
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /^agents found: antigravity;/m);
@@ -70,7 +70,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
 
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], repos: { 'Acme/Site': { path: folder } } });
   assert.deepEqual(creates().toSorted((a, b) => a.localeCompare(b)), ['cl:deferred', 'cl:effort:high', 'cl:effort:max', 'cl:effort:medium', 'cl:effort:xhigh', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:model:fast', 'cl:model:frontier', 'cl:model:standard', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:ready-for-agent', 'cl:refine', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:high', 'cl:risk:low', 'cl:risk:medium', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
   assert.match(applied.stdout, /\nnext: cedarloom start\n$/);
@@ -78,7 +78,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], repos: { 'Acme/Site': { path: folder } } });
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
@@ -100,8 +100,8 @@ if (args[0] === 'label' && args[1] === 'list') console.log(JSON.stringify(names(
 else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(existing)}, '\\n' + args[2]);
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
-  // The watch entry is in the user config, so the labels are the whole plan.
-  writeFileSync(file, JSON.stringify({ agents: ['claude'], watch: { repos: { 'Acme/Site': { path: folder } } } }));
+  // The entry is in the user config, so the labels are the whole plan.
+  writeFileSync(file, JSON.stringify({ agents: ['claude'], repos: { 'Acme/Site': { path: folder } } }));
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', ...args], { env: { ...env, PATH: bin }, encoding: 'utf8', cwd: folder });
   const plan = join(home, 'plan.json');
   const planned = run(folder, '--agents', 'claude', '--plan', plan);

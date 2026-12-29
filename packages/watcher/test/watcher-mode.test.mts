@@ -60,7 +60,7 @@ const { logAt } = await import('../src/common.mts');
 const poll = async (mode: string, owner: string) => {
   writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 1, flow: { triggers: { alerts: { enabled: true }, analyze: { enabled: true } } },
-    watch: { owners: { CedarLoom: { workMode: owner, repos: { [REPO]: { path: join(root, 'clone'), workMode: mode } } } } },
+    owners: { CedarLoom: { workMode: owner } }, repos: { [REPO]: { path: join(root, 'clone'), workMode: mode } },
   }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: provider, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify([`${REPO}#3`]));

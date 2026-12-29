@@ -44,7 +44,7 @@ const Row = ({
 }): ReactNode => (
   <Table.Tr role="row">
     {row.map((cell, at) => (
-      <Table.Td key={at} role="cell" data-label={columns[at]} {...align(at)}>
+      <Table.Td key={at} role="cell" data-label={columns[at]} data-name={at === 0 || undefined} {...align(at)}>
         <CellText cell={cell} />
       </Table.Td>
     ))}

@@ -15,13 +15,13 @@ import {
   userRow,
 } from '@cedarloom/config/action-rows';
 import { type Answer, ANSWERS, AUTONOMY, type Risk } from '@cedarloom/shared/ranks';
-import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
+import { type ActionRow, objectOf, rowObject, rowsOf } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
 
 /**
- * Whose actions a table sets, under what applies without them: those of the `watch` entry at `path`, of the user config's own level
+ * Whose actions a table sets, under what applies without them: those of the owners or repos entry at `path`, of the user config's own level
  * `name`, or of the cedarloom.json, with its `level`, of the repository whose entry is at `path`.
  */
 export type ActionsOf =
@@ -45,14 +45,19 @@ const withAt = (
   return next === undefined ? at : { ...at, [key]: next };
 };
 
-// The path of an entry as contextsOf names its layers: watch.owners["acme"].repos["acme/app"].
-const layerOf = (path: readonly string[]): string =>
-  `${path.map((key, at) => (at === 0 || at % 2 === 1 ? `${at === 0 ? '' : '.'}${key}` : `[${JSON.stringify(key)}]`)).join('')}.autonomy.actions`;
+// The path of an entry as contextsOf names its layers: repos["acme/app"].
+const layerOf = ([top, name]: readonly string[]): string => `${top}[${JSON.stringify(name)}].autonomy.actions`;
 
 // The level of the entry at `path` and the layers of actions that apply there, the most specific last.
 const contextAt = (user: SettingValues, path: readonly string[]) => {
-  const found = contextsOf(user).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
-  if (found === undefined) throw new RangeError(`no watch entry at ${path.join('.')}`);
+  // An entry that sets none of its own takes what applies above it.
+  const set = withAt(
+    user,
+    [...path, 'autonomy'],
+    path.reduce<SettingValues>((at, key) => objectOf(at[key]), user)['autonomy'] ?? {},
+  );
+  const found = contextsOf(set).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
+  if (found === undefined) throw new RangeError(`no entry at ${path.join('.')}`);
   const [level, layers] = found;
   return { level, layers: layers.map(([, actions]) => actions) };
 };
@@ -112,15 +117,14 @@ const projectTable = (
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
       const most = strictest(row, floor);
-      const held = rowOver(ANYTHING, own?.[action]);
-      // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
-      const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
+      // What counts, also where cedarloom.json holds a looser answer.
+      const counts = strictest(most, rowOver(ANYTHING, own?.[action]));
       const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
       const added = lists.block.filter(
         (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
       );
       const shown = {
-        row: isHeld ? held : strictest(most, held),
+        row: counts,
         scope: { allow: scope.allow, block: [...scope.block, ...added] },
       };
       return { ...guardedAt(watched, action, shown), most };

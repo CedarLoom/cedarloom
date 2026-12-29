@@ -1,5 +1,5 @@
-// The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
-// repository; the rest of watch.owners need discovery, which the watcher does.
+// The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: one its own entry watches, or that has an entry under a watched
+// owner; the rest of a watched owner's need discovery, which the watcher does.
 import { mergesItself } from '@cedarloom/config/action-rows';
 import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import type { BranchRules } from '@cedarloom/contracts/tracker';
@@ -13,15 +13,9 @@ import { scriptGate } from '../pulls.mts';
 import { namedRepos, repoSections } from '../repositories.mts';
 import { same } from '../values.mts';
 
-// A repository its host does not find: the user config keys that name it, and the command that stops watching it.
-const gone = (repo: string, resolved: Resolved, sections: string[], why: string) => {
-  const watched = [
-    ...Object.entries(resolved.watch.owners).flatMap(([owner, o]) => Object.keys(o.repos).filter((k) => same(k, repo)).map((k) => `watch.owners.${owner}.repos.${k}`)),
-    ...Object.keys(resolved.watch.repos).filter((k) => same(k, repo)).map((k) => `watch.repos.${k}`),
-  ];
-  const keys = [...watched, ...sections.filter((k) => same(k, repo)).map((k) => `repos.${k}`)];
-  return `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove ${keys.join(' and ')} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
-};
+// A repository its host does not find: the user config's entry that names it, and the command that stops watching it.
+const gone = (repo: string, sections: string[], why: string) =>
+  `${repo}: no such repository (${why}): it no longer exists, was renamed, or this login cannot see it. Remove repos.${sections.find((k) => same(k, repo)) ?? repo} from ${userFile()}, or stop watching it: cedarloom watch remove ${repo}`;
 // What the plugin's host-rules.mts prints of a repository, or why it read nothing.
 type Compared = { branch: string; guarded: boolean; missing: string[]; unread: string[]; uncertain: string[]; bypassed: string[]; unbound?: string[]; optional?: string[]; checked?: boolean | null; refs?: Record<string, string>; pages?: { rules: string; settings: string }; rules?: BranchRules; changed: string[] | null; noPlan?: string[]; identity?: string[]; creation?: string; offers?: Offer[]; approval?: Offer };
 export type Offer = { names: string[]; check?: string; why?: string; change?: { method: string; path: string; body: Record<string, unknown> } };
@@ -49,7 +43,7 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
   if ('why' in read) {
     const plan = withoutRules(repo, read.why);
     if (plan !== null) return [{ id, status: 'advice', text: plan }, ...(approvesIn(resolved, repo) ? [{ id: `approval:${repo}`, status: 'warn' as const, text: `${repo}: GitHub enforces no approval on this plan, so an agent's token can merge there: upgrade the plan, or make the repository public` }] : [])];
-    return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, resolved, sections, read.why) : `${repo}: branch rules not read: ${read.why}${NO_ACCESS.test(read.why) ? '. The token needs Metadata read of the repository' : ''}`)];
+    return [line(id, false, /\(HTTP 404\)/.test(read.why) ? gone(repo, sections, read.why) : `${repo}: branch rules not read: ${read.why}${NO_ACCESS.test(read.why) ? '. The token needs Metadata read of the repository' : ''}`)];
   }
   // Doctor also runs with a plugin of another version, whose answer may lack unbound, optional, checked, refs, pages, noPlan, identity and creation.
   const { branch, guarded, missing, unread, uncertain, bypassed, unbound = [], optional = [], checked, refs = {}, pages, changed, noPlan = [], identity = [], creation } = read;

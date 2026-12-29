@@ -20,7 +20,7 @@ const answers = (value: unknown): boolean => typeof value === 'string' || (isObj
 function rowRefusal(path: string, a: Action, value: unknown, merged: AnswerRow[], project: boolean): string {
   const risks = risksOf(a), row = merged[0]!, takes = `${path}: takes "ask" or the highest risk class it answers at, not an answer per class`;
   const open = risks.find((r) => merged.some((m) => m[r] !== row[r]));
-  if (open) return `${takes}; ${open} has no match: it is left to the level, which answers it differently in your watch entries; set "upTo" in each`;
+  if (open) return `${takes}; ${open} has no match: it is left to the level, which answers it differently in your owners and repos entries; set "upTo" in each`;
   const at = risks.findIndex((r, i) => i > 0 && row[r] !== 'ask' && row[r] !== row[risks[i - 1]!]);
   if (at > 0) return `${takes}; ${risks[at]} has no match: it answers ${row[risks[at]!]} where ${risks[at - 1]} answers ${row[risks[at - 1]!]}, and a row gives one answer up to a class and asks above it`;
   const lists = isObject(value) && isScoped(a) ? Object.fromEntries((project ? ['block'] : ['allow', 'block']).filter((l) => value[l] !== undefined).map((l) => [l, value[l]])) : {};

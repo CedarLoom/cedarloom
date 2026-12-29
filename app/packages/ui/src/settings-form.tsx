@@ -16,7 +16,7 @@ import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
-import { UserWins } from './host-settings.tsx';
+import { isLevel } from './level-slider.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
@@ -75,7 +75,7 @@ export const initialDraft = (field: SettingField): FieldDraft => {
   );
 };
 
-/** Whether a setting is the actions of autonomy of a config or a `watch` entry, which a table of their own edits. */
+/** Whether a setting is the actions of autonomy of a config or an owners or repos entry, which a table of their own edits. */
 export const isActions = ({ path }: Pick<SettingField, 'path'>): boolean =>
   path.at(-2) === 'autonomy' && path.at(-1) === 'actions';
 
@@ -141,7 +141,7 @@ const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'sc
         )}
       />
       <TurnedOff settingKey={key} read={read} />
-      {scope === 'user' ? <Overridden settingKey={key} /> : <UserWins read={read} field={field} />}
+      {scope === 'user' && <Overridden settingKey={key} />}
     </>
   );
 };
@@ -165,6 +165,7 @@ const SAVES = {
 // How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
 // value as its switch is flipped, else as the control of the value does, but a list by Save, as its items take effect together.
 const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'button' => {
+  if (isLevel(field)) return 'now';
   if (draft.kind === 'offOr' && draft.by === 'switch') return 'now';
   if (draft.kind === 'offOr') return draft.inner.kind === 'list' ? 'button' : savesAs(field, draft.inner);
   return draft.kind === 'list' && isSecretSetting(field.path[0] ?? '') ? 'button' : SAVES[draft.kind];
@@ -334,6 +335,8 @@ export const useSettingEdit = (
     control: {
       field: shown,
       draft,
+      levels: field.levels,
+      asked: asked?.to,
       disabled: busy,
       onChange,
       ending: { leave, drop },
@@ -519,7 +522,7 @@ export const SettingRows = ({
   fields: readonly SettingField[];
   /** The row before the settings, a choice that sets several of them. */
   choice?: ReactNode;
-  /** What edits the actions of a `watch` entry. */
+  /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
   /** The key the address names. */
   current: string | undefined;

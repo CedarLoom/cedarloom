@@ -498,11 +498,17 @@ const elsewhereFrom = (was: string, at: string): boolean => {
   return (a[0] !== b[0] || a[1] !== b[1]) && (a[2] !== b[2] || a[3] !== b[3]);
 };
 
+// The page has drawn what it held.
+const drawn = (page: Page): Promise<unknown> =>
+  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
 // Nothing on the page moves while `act` runs, after a click too: no control stands elsewhere afterwards, also one drawn
 // anew, and Chromium records no layout shift. `asked` selects what `act` asks to move, as the rows it filters.
 export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''): Promise<void> => {
-  // The page answers a resize just before in its next frame, which is not of `act`.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // The page answers a resize just before in its next frame, and its font may still load, which are not of `act`.
+  await drawn(page);
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await drawn(page);
   const before = new Map(await places(page, asked));
   const stayed = async (): Promise<void> => {
     const elsewhere = (await places(page, asked)).flatMap(([key, at]) => {
@@ -608,16 +614,6 @@ export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
-};
-
-// Keeps the address window.open gets on the page's body, opening nothing.
-export const stubOpen = async (page: Page): Promise<void> => {
-  await page.evaluate(() => {
-    window.open = (href) => {
-      document.body.dataset['opened'] = String(href);
-      return null;
-    };
-  });
 };
 
 // The path of each POST the page sends from now on, but the session's own.

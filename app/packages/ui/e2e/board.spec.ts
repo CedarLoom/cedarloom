@@ -126,6 +126,8 @@ test('the board has one row per project, whose numbers list their tasks beside i
 // Picks the mode `next` for `repo`, which is in the mode `from`.
 const pickMode = async (page: Page, repo: string, from: string, next: string): Promise<void> => {
   await page.getByRole('button', { name: `${from}: work mode of ${repo}` }).press('Enter');
+  // The menu gives the current mode the focus after a timer: an Enter before it would land there.
+  await expect(page.getByRole('menuitemradio', { name: new RegExp(`^${from}`) })).toBeFocused();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${next}`) }).press('Enter');
 };
 

@@ -144,8 +144,8 @@ test('weekly analysis files its drafts: a done builtin/analyze run files an issu
   gh({ answers: [['issue create', 'https://github.com/o/r/issues/91']] });
   // The user config also watches acme/secret-app.
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
-  const { watch, ...rest } = JSON.parse(before);
-  writeFileSync(user, JSON.stringify({ ...rest, watch: { repos: { ...watch.repos, 'acme/secret-app': {} } } }));
+  const { repos, ...rest } = JSON.parse(before);
+  writeFileSync(user, JSON.stringify({ ...rest, repos: { ...repos, 'acme/secret-app': { workMode: 'fix' } } }));
   t.after(() => writeFileSync(user, before));
   // The mishap list, from a skills package of its own.
   const skills = join(root, 'skills-kaizen'), log = join(root, 'mishaps');
@@ -434,7 +434,7 @@ test('flow runner host fault: a step whose worker would load an agent plugin tha
 console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true } : args[0] === 'start' ? { job: 'loads-1', worktree: args[args.indexOf('--worktree') + 1] } : { job: args[1], status: 'running', result: null }));
 `, { id: 'loads-session' });
   const doc = JSON.parse(before);
-  doc.watch.repos['o/r'].session = loads;
+  doc.repos['o/r'].session = loads;
   writeFileSync(config, JSON.stringify(doc));
   const runId = startFlowRun(start('skill-look'));
   await advanceFlowRun(runId);
@@ -613,7 +613,7 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   // A default the repository's autonomy allows is posted, and the step goes on.
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const user = JSON.parse(before);
-  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], autonomy: { level: 'medium' } } } } }));
+  writeFileSync(config, JSON.stringify({ ...user, repos: { 'o/r': { ...user.repos['o/r'], autonomy: { level: 'medium' } } } }));
   try {
     gh({ autonomy: { level: 'medium' } });
     status(next.job, { status: 'done', result: { summary: 'built', default: 'Took the other way.', reason: null } });

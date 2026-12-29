@@ -314,26 +314,20 @@
     "ui.attention.restore": ["Restore"],
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
-    "ui.autonomy.action": ["Action"],
-    "ui.autonomy.answer": [
-      ["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answer.about": [
       [
-        "upTo",
+        "answer",
         "select",
         {
-          "none": [],
-          "low": [" at low risk"],
-          "medium": [" up to medium risk"],
-          "high": [" up to high risk"],
-          "other": [" at every risk"]
+          "ask": ["Asks you every time."],
+          "notify": ["Does it and tells you."],
+          "other": ["Does it and only logs it."]
         }
-      ]
-    ],
-    "ui.autonomy.answer.column": ["Answer"],
-    "ui.autonomy.answer.hint": ["A pick saves that one answer. It asks first where it lets more happen without you."],
-    "ui.autonomy.answer.name": [
-      ["action"],
-      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+      ],
+      " Always counts as ",
+      ["risk"],
+      "."
     ],
     "ui.autonomy.answers.about": [
       "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ",
@@ -341,22 +335,23 @@
         "of",
         "select",
         {
-          "user": ["● marks your own answer, which holds at every level."],
-          "level": ["● marks an answer this level sets. An action it leaves out asks at every risk."],
-          "entry": ["● marks an answer set here. The others follow what applies without it."],
-          "other": [
-            "● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count."
-          ]
+          "user": ["An answer of your own holds at every level."],
+          "level": ["An action this level leaves out asks at every risk."],
+          "entry": ["What is not set here follows what applies without it."],
+          "other": ["cedarloom.json only ever asks more: where your own settings are stricter, they count."]
         }
       ],
-      " An action with a risk under its name always counts as that risk. The others answer up to a risk and ask above it."
+      " A change is saved at once. It asks first where it lets more happen without you."
     ],
-    "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.group": [
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Work on tickets"], "other": ["Tickets, releases and settings"] }
+        {
+          "byRisk": ["Depends on the risk"],
+          "oneRisk": ["Always counts as critical"],
+          "other": ["Only when you allow it"]
+        }
       ]
     ],
     "ui.autonomy.level": [
@@ -383,7 +378,7 @@
           "medium": ["Decides up to medium, asks about high and critical."],
           "high": ["Decides up to high, asks about critical only."],
           "full": ["Decides everything and tells you after. A few steps always stay yours."],
-          "other": ["Your own level. The table below shows what it decides and what it asks."]
+          "other": ["Your own level. The rows below show what it decides and what it asks."]
         }
       ]
     ],
@@ -411,7 +406,10 @@
     "ui.autonomy.list": [
       ["list", "select", { "allow": [["action"], ": only these"], "other": [["action"], ": always ask about these"] }]
     ],
-    "ui.autonomy.lists": [["action", "select", { "none": ["Lists"], "other": ["Lists: ", ["action"]] }]],
+    "ui.autonomy.more": [
+      ["open", "select", { "true": ["Less"], "other": ["More"] }],
+      ["action", "select", { "none": [], "other": [": ", ["action"]] }]
+    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -443,7 +441,53 @@
         }
       ]
     ],
-    "ui.autonomy.read-at": ["Always counts as ", ["risk"]],
+    "ui.autonomy.reach": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Never"],
+          "low": ["Low risk"],
+          "medium": ["Up to medium risk"],
+          "high": ["Up to high risk"],
+          "other": ["Every risk, critical too"]
+        }
+      ],
+      ["tells", "select", { "false": [", without telling you"], "other": [] }]
+    ],
+    "ui.autonomy.reach.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Asks you every time."],
+          "low": [
+            "Alone at low risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "medium": [
+            "Alone up to medium risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "high": [
+            "Alone up to high risk",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            ". Asks above."
+          ],
+          "other": [
+            "Alone at every risk, critical too",
+            ["tells", "select", { "false": [", and only logs it"], "other": [", and tells you"] }],
+            "."
+          ]
+        }
+      ],
+      ["stops", "select", { "few": [" Only medium and critical happen here."], "other": [] }]
+    ],
+    "ui.autonomy.refused": [
+      "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
+    ],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
       "Compared with your settings as they are today, so a setting you changed since then counts too. ",
@@ -497,7 +541,6 @@
       ],
       " drops out after 30 days, a list of yours or a cedarloom.json that CedarLoom has not kept could have decided, or the record names no repository."
     ],
-    "ui.autonomy.reset": [["action", "select", { "none": ["Reset"], "other": ["Reset: ", ["action"]] }]],
     "ui.autonomy.said": [
       [
         "said",
@@ -531,6 +574,24 @@
       ["never", "select", { "none": [], "other": ["Always asks about ", ["block"], "."] }]
     ],
     "ui.autonomy.stale": ["This changed elsewhere meanwhile, so nothing was saved. Pick again."],
+    "ui.autonomy.stop": [
+      [
+        "stop",
+        "select",
+        { "none": ["Never"], "low": ["Low"], "medium": ["Medium"], "high": ["High"], "other": ["Critical"] }
+      ]
+    ],
+    "ui.autonomy.tells": ["Tells you each time"],
+    "ui.autonomy.tells.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["No effect now: it asks you every time."],
+          "other": ["Off: what it did alone is only written to the log."]
+        }
+      ]
+    ],
     "ui.autonomy.yours": ["What always stays yours"],
     "ui.bench.about": ["The bench tries setups on the same tasks. Open a run to see it against the run before."],
     "ui.bench.absent": ["Not in the chart, as a value is missing: ", ["setups"]],
@@ -4779,6 +4840,7 @@
         {
           "here": ["Set here"],
           "level": ["From the level"],
+          "inherited": ["Inherited"],
           "owner": ["From ", ["owner"]],
           "user": ["From all projects"],
           "project": ["From cedarloom.json"],
@@ -5263,13 +5325,6 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
-    "ui.settings.user-wins": [
-      "Your user config sets ",
-      ["key"],
-      " to ",
-      ["value"],
-      ", which wins over the value here."
-    ],
     "ui.settings.worth": ["Worth a look"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
