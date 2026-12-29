@@ -3,6 +3,7 @@ import {
   type ConfigScope,
   type FeatureStates,
   type FeatureSwitched,
+  type JsonValue,
   partRefusal,
   type Refusal,
   scopeRefusal,
@@ -22,7 +23,9 @@ import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-
 import { focused, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
-import { errorText, useRequest } from './request.ts';
+import { errorText, Refused, useRequest } from './request.ts';
+import { OriginText } from './setting-origin.tsx';
+import { isLooser } from './setting-rank.ts';
 import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
@@ -169,6 +172,8 @@ const SecurityConfirm = ({
 // The title of each setting by its key, which names a feature and its parts.
 type Titles = ReadonlyMap<string, string | undefined>;
 const TitlesContext = createContext<Titles>(new Map());
+/** The scope the switches write, whose own values read as set here; owner names no organization here. */
+const ScopeContext = createContext<ConfigScope>('user');
 const idPart = (key: string): string => key.replace(/[^A-Za-z0-9]/g, '_');
 // The schema has no title for a trigger, which is a key of flow.triggers.
 const partTitle = (titles: Titles, key: string): string =>
@@ -183,6 +188,8 @@ type InfoProps = {
   row: Pick<FeatureRow, 'model' | 'effects' | 'source'>;
   description: string;
   refusal: Refusal | null;
+  /** Whether the scope's own switch is riskier than the inherited one. */
+  looser?: boolean;
   /** The link that takes the switch out of the scope. */
   back?: ReactNode;
   children: ReactNode;
@@ -195,47 +202,47 @@ const RowInfo = ({
   row,
   description,
   refusal,
+  looser = false,
   back,
   children,
-}: InfoProps): ReactNode => (
-  <SettingParts
-    name={
-      <SettingName id={id} title={title} settingKey={settingKey}>
-        {row.model && (
-          <StatusBadge kind="feature" status="model">
-            {text('ui.settings.model')}
-          </StatusBadge>
-        )}
-        {row.effects.map((effect) => (
-          <StatusBadge key={effect} kind="feature" status={effect}>
-            {text('ui.settings.effect', { effect })}
-          </StatusBadge>
-        ))}
-      </SettingName>
-    }
-    about={
-      <>
-        {description}
-        {refusal !== null && <div id={reasonId}>{text(refusal.code, refusal.params)}</div>}
-      </>
-    }
-    state={
-      settingKey !== null && (
+}: InfoProps): ReactNode => {
+  const scope = use(ScopeContext);
+  return (
+    <SettingParts
+      name={
+        <SettingName id={id} title={title} settingKey={settingKey}>
+          {row.model && (
+            <StatusBadge kind="feature" status="model">
+              {text('ui.settings.model')}
+            </StatusBadge>
+          )}
+          {row.effects.map((effect) => (
+            <StatusBadge key={effect} kind="feature" status={effect}>
+              {text('ui.settings.effect', { effect })}
+            </StatusBadge>
+          ))}
+        </SettingName>
+      }
+      about={
         <>
-          <Text size="xs" c="dimmed">
-            {row.source === null
-              ? text('ui.project.origin', { origin: 'default', owner: '' })
-              : text('ui.settings.source', { layer: row.source })}
-          </Text>
-          <Overridden settingKey={settingKey} />
+          {description}
+          {refusal !== null && <div id={reasonId}>{text(refusal.code, refusal.params)}</div>}
         </>
-      )
-    }
-    back={back}
-  >
-    {children}
-  </SettingParts>
-);
+      }
+      state={
+        settingKey !== null && (
+          <>
+            <OriginText from={row.source === scope ? 'here' : (row.source ?? 'default')} looser={looser} />
+            <Overridden settingKey={settingKey} />
+          </>
+        )
+      }
+      back={back}
+    >
+      {children}
+    </SettingParts>
+  );
+};
 
 // A switch and the last change made of it.
 interface SwitchChange {
@@ -351,13 +358,25 @@ interface ToggleProps {
   held: Held;
   made: (change: Made) => void;
   failed: (error: unknown) => never;
+  /** What applies without the scope's switch: switched back to it, the switch is removed. */
+  inherited: JsonValue | undefined;
+  switched: Switched;
 }
-const useRowToggle = ({ client, row, scope, held, made, failed }: ToggleProps) => {
+const useRowToggle = ({ client, row, scope, held, made, failed, inherited, switched }: ToggleProps) => {
   const [confirming, setConfirming] = useState(false);
   const run = useFeatureSwitch(client);
+  const { write } = useSwitchWrite(switched);
   const switching = useRequest(async ({ on, confirmed }: { on: boolean; confirmed: boolean }) => {
-    const { findings } = await run(row.feature, scope, on).catch(failed);
-    made({ findings, focus: confirmed, undone: false, before: held, after: on });
+    const removes = on === inherited;
+    const { findings } = removes
+      ? await write(null)
+          .then((answer) => {
+            if (answer.refused !== null) throw new Refused(answer.refused);
+            return answer;
+          })
+          .catch(failed)
+      : await run(row.feature, scope, on).catch(failed);
+    made({ findings, focus: confirmed, undone: false, before: held, after: removes ? null : on });
   });
   const keepFocus = useFocusBack(confirming || switching.sending);
 
@@ -525,6 +544,7 @@ const RowMain = ({
   busy = false,
   toggle,
   back,
+  looser = false,
 }: {
   id: string;
   row: FeatureRow;
@@ -532,6 +552,7 @@ const RowMain = ({
   busy?: boolean;
   toggle?: () => void;
   back?: ReactNode;
+  looser?: boolean;
 }): ReactNode => {
   const reasonId = `${id}-reason`;
   const titles = use(TitlesContext);
@@ -545,6 +566,7 @@ const RowMain = ({
       description={text('ui.settings.description', { feature: row.feature })}
       refusal={refusal}
       back={back}
+      looser={looser}
     >
       {row.key !== null && (
         <Switch
@@ -577,23 +599,15 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
   const switched = switchedBy(client, row, scope);
   const { isLast, changed, made, failed } = useMade(switched);
   const held = heldOf(row);
-  const toggling = useRowToggle({ client, row, scope, held, made, failed });
+  const toggling = useRowToggle({ client, row, scope, held, made, failed, inherited: back?.value, switched });
   const { toggle, confirming, sending, error, confirm, cancel } = toggling;
   // A change by the link back or Undo also ends an older refusal of the switch.
-  const other = (one: Made): void => {
+  const ended = (one: Made): void => {
     toggling.reset();
-    last.reset();
     made(one);
   };
-  const last = useSwitchBack({ switched, changed, isLast, held }, (undone) => {
-    toggling.reset();
-    made(undone);
-  });
+  const last = useSwitchBack({ switched, changed, isLast, held }, ended);
   const busy = sending || confirming;
-  const start = (): void => {
-    last.reset();
-    toggle();
-  };
   const reset = back !== null && (
     <FeatureReset
       // Anew after each change, which ends its refusal.
@@ -604,7 +618,10 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
       scope={scope}
       held={held}
       back={back}
-      made={() => other({ findings: [], focus: true, undone: false, before: held, after: null })}
+      made={() => {
+        last.reset();
+        ended({ findings: [], focus: true, undone: false, before: held, after: null });
+      }}
     />
   );
   return (
@@ -614,8 +631,12 @@ const SwitchedFeature = ({ client, row, states, scope, back, heldOf }: SwitchedP
         row={row}
         refusal={scopeRefusal(states, feature, scope, !on)}
         busy={busy || last.saving.sending || last.asked !== null}
-        toggle={start}
+        toggle={() => {
+          last.reset();
+          toggle();
+        }}
         back={reset}
+        looser={back !== null && isLooser(key, back.value, on)}
       />
       {on && confirming && <SecurityConfirm {...{ feature, scope, sending, confirm, cancel }} configKey={key} />}
       <SwitchResult name={feature} error={error} busy={busy} changed={changed} isLast={isLast} back={last}>
@@ -700,7 +721,11 @@ export const FeatureGroups = ({
       </SettingLines>
     </Section>
   ));
-  return <TitlesContext value={titles}>{sections}</TitlesContext>;
+  return (
+    <ScopeContext value={scope}>
+      <TitlesContext value={titles}>{sections}</TitlesContext>
+    </ScopeContext>
+  );
 };
 
 // What the user config holds of a switch, which the page cannot tell where another config decides it.

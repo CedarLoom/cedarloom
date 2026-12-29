@@ -20,8 +20,6 @@ export const MESSAGE_IDS = [
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
-  'ui.agents.default',
-  'ui.agents.default-derived',
   'ui.agents.effort',
   'ui.agents.effort-up-to',
   'ui.agents.form',
@@ -1023,7 +1021,6 @@ export const MESSAGE_IDS = [
   'ui.project.needs',
   'ui.project.no-clone',
   'ui.project.nothing',
-  'ui.project.origin',
   'ui.project.part',
   'ui.project.place',
   'ui.project.places',
@@ -1032,7 +1029,6 @@ export const MESSAGE_IDS = [
   'ui.project.state',
   'ui.project.switch',
   'ui.project.tab',
-  'ui.project.unset',
   'ui.project.unwatched',
   'ui.project.waiting',
   'ui.project.working',
@@ -1177,6 +1173,9 @@ export const MESSAGE_IDS = [
   'ui.score.unreadable',
   'ui.setting.back',
   'ui.setting.back.about',
+  'ui.setting.off',
+  'ui.setting.origin',
+  'ui.setting.show',
   'ui.settings.all',
   'ui.settings.area',
   'ui.settings.ask',
@@ -1188,14 +1187,12 @@ export const MESSAGE_IDS = [
   'ui.settings.confirm',
   'ui.settings.confirm-off',
   'ui.settings.confirm-off-action',
-  'ui.settings.default',
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
   'ui.settings.gates.idle',
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
-  'ui.settings.held',
   'ui.settings.holds',
   'ui.settings.host-refused',
   'ui.settings.intro',
@@ -1233,7 +1230,6 @@ export const MESSAGE_IDS = [
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
   'ui.settings.set-only',
-  'ui.settings.source',
   'ui.settings.token',
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
@@ -1560,8 +1556,6 @@ export interface MessagePlaceholders {
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
-  'ui.agents.default': 'value';
-  'ui.agents.default-derived': never;
   'ui.agents.effort': never;
   'ui.agents.effort-up-to': 'effort';
   'ui.agents.form': 'form';
@@ -2563,7 +2557,6 @@ export interface MessagePlaceholders {
   'ui.project.needs': 'count' | 'questions';
   'ui.project.no-clone': 'kind';
   'ui.project.nothing': never;
-  'ui.project.origin': 'origin' | 'owner';
   'ui.project.part': 'part';
   'ui.project.place': 'place';
   'ui.project.places': never;
@@ -2572,7 +2565,6 @@ export interface MessagePlaceholders {
   'ui.project.state': 'state';
   'ui.project.switch': 'on';
   'ui.project.tab': 'tab';
-  'ui.project.unset': never;
   'ui.project.unwatched': 'repo';
   'ui.project.waiting': 'count' | 'reason';
   'ui.project.working': 'count';
@@ -2715,8 +2707,11 @@ export interface MessagePlaceholders {
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.score.unreadable': 'jobs';
-  'ui.setting.back': 'origin';
+  'ui.setting.back': 'kind' | 'value';
   'ui.setting.back.about': 'known' | 'value';
+  'ui.setting.off': 'key';
+  'ui.setting.origin': 'looser' | 'origin' | 'owner';
+  'ui.setting.show': 'key';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
@@ -2728,14 +2723,12 @@ export interface MessagePlaceholders {
   'ui.settings.confirm': never;
   'ui.settings.confirm-off': 'feature' | 'scope';
   'ui.settings.confirm-off-action': 'feature';
-  'ui.settings.default': 'value';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
   'ui.settings.gates.idle': 'risks';
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
-  'ui.settings.held': 'held' | 'value';
   'ui.settings.holds': 'from';
   'ui.settings.host-refused': 'file' | 'reason';
   'ui.settings.intro': 'file';
@@ -2773,7 +2766,6 @@ export interface MessagePlaceholders {
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
-  'ui.settings.source': 'layer';
   'ui.settings.token': 'part';
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;

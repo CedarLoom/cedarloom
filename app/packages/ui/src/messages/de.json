@@ -52,8 +52,6 @@
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
-    "ui.agents.default": ["Standard: ", ["value"]],
-    "ui.agents.default-derived": ["Standard: folgt dem Review"],
     "ui.agents.effort": ["Aufwand"],
     "ui.agents.effort-up-to": ["(Aufwand bis ", ["effort"], ")"],
     "ui.agents.form": [
@@ -4537,20 +4535,6 @@
       ]
     ],
     "ui.project.nothing": ["Keine"],
-    "ui.project.origin": [
-      [
-        "origin",
-        "select",
-        {
-          "here": ["Hier gesetzt"],
-          "local": ["Hier gesetzt, auf diesem Rechner"],
-          "project": ["Hier gesetzt, in cedarloom.json"],
-          "owner": ["Von ", ["owner"]],
-          "user": ["Aus Ihren Einstellungen"],
-          "other": ["Standard"]
-        }
-      ]
-    ],
     "ui.project.part": [["part", "select", { "needs": ["Braucht Sie"], "other": ["In der Warteschlange"] }]],
     "ui.project.place": [
       [
@@ -4580,7 +4564,6 @@
     "ui.project.tab": [
       ["tab", "select", { "settings": ["Einstellungen"], "guards": ["Guards"], "other": ["Übersicht"] }]
     ],
-    "ui.project.unset": ["Nicht gesetzt"],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
@@ -5137,13 +5120,12 @@
     "ui.score.unreadable": ["Nicht bewertbar, weil das Transkript nicht lesbar ist: ", ["jobs"]],
     "ui.setting.back": [
       [
-        "origin",
+        "kind",
         "select",
         {
-          "default": ["Standard verwenden"],
-          "owner": ["Einstellung der Organisation verwenden"],
-          "project": ["Einstellung des Repositorys verwenden"],
-          "other": ["Eigene Einstellung verwenden"]
+          "value": ["Zurück zu ", ["value"]],
+          "default": ["Zurück zum Standard"],
+          "other": ["Zurück zum geerbten Wert"]
         }
       ]
     ],
@@ -5155,6 +5137,24 @@
       ],
       " Es werden keine Daten gelöscht."
     ],
+    "ui.setting.off": ["Ohne Wirkung: ", ["key"], " schaltet es ab."],
+    "ui.setting.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "here": ["Hier gesetzt"],
+          "level": ["Von der Stufe"],
+          "owner": ["Von ", ["owner"]],
+          "user": ["Von allen Projekten"],
+          "project": ["Aus cedarloom.json"],
+          "local": ["Von diesem Rechner"],
+          "other": ["Standard"]
+        }
+      ],
+      ["looser", "select", { "true": [" · lockerer"], "other": [] }]
+    ],
+    "ui.setting.show": [["key"], " zeigen"],
     "ui.settings.all": [
       "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
     ],
@@ -5230,11 +5230,6 @@
       " ausschalten? Es betrifft die Sicherheit."
     ],
     "ui.settings.confirm-off-action": [["feature"], " ausschalten"],
-    "ui.settings.default": [
-      "Standard: ",
-      ["value", "select", { "true": ["an"], "false": ["aus"], "other": [["value"]] }],
-      "."
-    ],
     "ui.settings.description": [
       [
         "feature",
@@ -5284,18 +5279,6 @@
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
     ],
     "ui.settings.guards-link": ["Guard-Regeln im Tab „Guards“ bearbeiten"],
-    "ui.settings.held": [
-      [
-        "held",
-        "select",
-        {
-          "value": ["Hier ", ["value", "select", { "true": ["an"], "false": ["aus"], "other": [["value"]] }], "."],
-          "set": ["Hier gesetzt."],
-          "hidden": ["Hier gesetzt und verborgen, weil der Wert geheim ist."],
-          "other": ["Hier nicht gesetzt."]
-        }
-      ]
-    ],
     "ui.settings.holds": [
       ["from", "select", { "tasks": ["Es gilt für Aufgaben, die ab jetzt starten."], "other": ["Es gilt ab jetzt."] }]
     ],
@@ -5474,18 +5457,6 @@
       ]
     ],
     "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
-    "ui.settings.source": [
-      [
-        "layer",
-        "select",
-        {
-          "user": ["In Benutzerkonfiguration gesetzt"],
-          "owner": ["In Organisationskonfiguration gesetzt"],
-          "local": ["In lokaler Konfiguration gesetzt"],
-          "other": ["In Projektkonfiguration gesetzt"]
-        }
-      ]
-    ],
     "ui.settings.token": [
       [
         "part",

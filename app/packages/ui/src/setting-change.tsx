@@ -215,7 +215,18 @@ const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: Js
 };
 
 // A setting that changes, and what the lines about it say.
-type Changing = Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'> & Wording;
+type Changing = Pick<SettingField, 'path' | 'scope' | 'effects' | 'value' | 'hidden'> &
+  Wording & {
+    /** The value that applies without the scope's own: a value equal to it is not stored. */
+    inherited?: JsonValue | undefined;
+  };
+
+// What a change to `value` writes: null, which removes the own value, where it is the inherited one; undefined for
+// nothing, as where the scope holds no value to remove.
+const stored = ({ inherited, value: held, hidden }: Changing, value: JsonValue): JsonValue | undefined => {
+  if (inherited === undefined || !sameSaved(value, inherited)) return value;
+  return held === undefined && !hidden ? undefined : null;
+};
 
 // Whether a change took the one before it back, as by an Undo that writes what its field already names as the value.
 const isBack = ({ undo, value }: SettingChange, before: JsonValue | undefined): boolean =>
@@ -310,7 +321,11 @@ export const useSettingChange = (field: Changing, save: Save, made: (value: Json
     moved,
     cancelled: cancelled !== null,
     undoCancelled: cancelled?.undo === true,
-    start: (value: JsonValue, byButton = false) => request({ value, undo: false, byButton }),
+    start: (value: JsonValue, byButton = false) => {
+      const written = stored(field, value);
+      if (written === undefined) reset();
+      else request({ value: written, undo: false, byButton });
+    },
     confirm: () => {
       if (asked !== null) void send({ ...asked, byButton: true });
     },
