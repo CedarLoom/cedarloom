@@ -2,7 +2,7 @@
 
 ## Context
 
-Where `merge` is on, the watcher merges pull requests on its own. You, the watcher and every worker post under the same gh login, so a review comment or an approval cannot gate a merge ([Trust boundaries](../architecture.md#trust-boundaries)).
+Where your level of autonomy lets it, the watcher merges pull requests on its own. You, the watcher and every worker post under the same gh login, so a review comment or an approval cannot gate a merge ([Trust boundaries](../architecture.md#trust-boundaries)).
 
 Some files run code in CI with its secrets or on your machine, or decide what a merge needs and who may merge. Part of the watcher's own code decides what merges, whose text counts and which work a trusted issue starts. A worker that changes it could change the rules that judge its own pull request.
 

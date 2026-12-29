@@ -53,7 +53,7 @@ The watcher runs a ready issue on the flow set on its trigger, `flow.triggers.im
 
 - **What the labels decide**: with a risk label the build starts at once. Without one, a short model call sets it first, whatever flow you chose, and asks you where the text is too thin: refine it first, or build it as it is. With `cl:refine` the issue is refined, then built ([Triage and refine](../../docs/watcher/start-order.md#triage-and-refine)).
 - **When to use it**: in a repository whose own rules and checks say how to build and test. One worker builds from the issue's text by those rules, runs the changed-files check and opens the pull request.
-- **What it skips**: the spec, the review, the security review, the fix round and the recheck. No agent reviews its pull request, with [`merge`](/settings#merge) on or off.
+- **What it skips**: the spec, the review, the security review, the fix round and the recheck. No agent reviews its pull request, whatever [merges by itself](/reference/watcher/config#autonomy).
 - **With reviews**: `cedarloom config set flow.default builtin/implement-review` runs the Implement with review flow, with the two flows above by risk class, for every issue whose trigger has no flow of its own. For some issues, add a `flow.select` rule.
 
 ### Helper agents
@@ -84,7 +84,7 @@ The watcher and its workers run only when you start the watcher. Until then, you
 
 <Architecture />
 
-A guard in the plugin (`features.guard`, on by default) refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
+A guard in the plugin (`features.guard`, on by default) refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where your [level of autonomy](/reference/watcher/config#autonomy) allows it.
 
 The guard is a hook: a check that runs before each command.
 
@@ -201,7 +201,7 @@ No. You need the plugin for your agent with its skills, and the `cedarloom` comm
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every session. It also refuses a command it cannot read, and a guard that fails refuses the call ([limits](/reference/plugins/github#guard)). Only the watcher merges, and only where you turn [`merge`](/settings#merge) on and your [`autonomy.level`](/reference/watcher/config#autonomy) lets it.
+Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every session. It also refuses a command it cannot read, and a guard that fails refuses the call ([limits](/reference/plugins/github#guard)). Only the watcher merges, and only where your [`autonomy.level`](/reference/watcher/config#autonomy) lets it.
 
 ### Does it spend tokens while nothing happens?
 

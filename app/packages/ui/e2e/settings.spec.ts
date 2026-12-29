@@ -965,6 +965,14 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   ]);
 });
 
+// Picks what merges by itself, and saves it.
+const pickMerges = async (page: Page, choice: string, said: string): Promise<void> => {
+  await page.getByRole('combobox', { name: 'Merges by itself' }).selectOption(choice);
+  await expect(question(page).locator(':focus')).toContainText(`Merges by itself: ${said}.`);
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText(`Saved. Merges by itself: ${said}.`)).toBeFocused();
+};
+
 test('autonomy: what merges by itself is one choice, which writes the whole merge row and goes back to the level', async ({
   page,
 }) => {
@@ -978,19 +986,11 @@ test('autonomy: what merges by itself is one choice, which writes the whole merg
     'Up to high risk',
     'Everything',
   ]);
-  const ask = question(page);
-  for (const [choice, said] of [
-    ['high', 'Up to high risk'],
-    ['none', 'Nothing'],
-  ] as const) {
-    await merges.selectOption(choice);
-    await expect(ask.locator(':focus')).toContainText(`Merges by itself: ${said}.`);
-    await ask.getByRole('button', { name: 'Make the change' }).click();
-    await expect(page.getByText(`Saved. Merges by itself: ${said}.`)).toBeFocused();
-  }
+  await pickMerges(page, 'high', 'Up to high risk');
+  await pickMerges(page, 'none', 'Nothing');
   await expect(merges).toHaveAccessibleName('Merges by itself, your own answer');
   await page.getByRole('button', { name: 'Use level: Merges by itself' }).click();
-  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(merges).toHaveValue('medium');
   expect(sent).toEqual([
     { path: 'autonomy.actions.merge', value: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' } },

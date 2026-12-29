@@ -4,7 +4,7 @@ This page states how the [watcher](index.md) builds related ready issues togethe
 
 ## What a batch is
 
-With `flow.batch.enabled` on, the watcher groups the ready issues that would start but for their open blockers and the room, and starts each group as one [flow run](index.md#flow-runs) on the branch of its first issue. The run builds all of the group's issues as one change and opens one pull request whose body holds a closing line for each issue and each issue's Done when items, one row per item. The pull request then follows the normal path: the watcher watches its checks and reviews, fixes what fails and merges it where `merge` is on ([Follow-ups and merges](follow-ups.md)). Each issue of the batch gets `cl:session` and loses its ready label when the run starts, as a ready issue does, and the pull request closes each on merge.
+With `flow.batch.enabled` on, the watcher groups the ready issues that would start but for their open blockers and the room, and starts each group as one [flow run](index.md#flow-runs) on the branch of its first issue. The run builds all of the group's issues as one change and opens one pull request whose body holds a closing line for each issue and each issue's Done when items, one row per item. The pull request then follows the normal path: the watcher watches its checks and reviews, fixes what fails and merges it where your [level of autonomy](config.md#autonomy) lets it ([Follow-ups and merges](follow-ups.md)). Each issue of the batch gets `cl:session` and loses its ready label when the run starts, as a ready issue does, and the pull request closes each on merge.
 
 An issue starts alone, never in a batch, where it is:
 

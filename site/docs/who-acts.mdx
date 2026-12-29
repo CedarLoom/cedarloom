@@ -12,7 +12,7 @@ CedarLoom runs coding agents through a flow of steps. The flow and the risk leve
 
 Four roles act. The **watcher** is the background process that starts the work and runs the scripts. An **agent** does the work. A **reviewer** is a fresh agent that did not write the change. The **human** is you.
 
-This page shows the shipped flows with their default gates. It assumes that the setting [`merge`](/settings#merge) is on. It is off by default, and then the human merges at every level.
+This page shows the shipped flows with their default gates. It assumes that your [level of autonomy](/reference/watcher/config#autonomy) lets the watcher merge. By default it lets nothing merge, and then the human merges every pull request.
 
 <FlowChoices>
 

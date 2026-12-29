@@ -189,17 +189,36 @@ const RowName = ({
 const backText = (ofLevel: boolean, action: string): string =>
   text(ofLevel ? 'ui.autonomy.back' : 'ui.autonomy.reset', { action });
 
-const Row = ({
+// What an action answers: a choice per risk, and for merges one over all of them.
+const RowPicks = ({
   row,
-  keyName,
-  atLevels,
-  lists,
-  ofLevel,
   mergesUpTo,
   pickMerges,
-  reset,
   ...pick
-}: RowProps): ReactNode => {
+}: Omit<RowProps, 'keyName' | 'atLevels' | 'lists' | 'reset'>): ReactNode =>
+  row.action === 'merge' ? (
+    <td colSpan={row.cells.length}>
+      <MergePick
+        row={row}
+        ofLevel={pick.ofLevel}
+        mergesUpTo={mergesUpTo}
+        disabled={pick.disabled}
+        pickMerges={pickMerges}
+      />
+    </td>
+  ) : (
+    row.cells.map((cell) => (
+      <td
+        key={cell.risk}
+        data-label={riskText(cell.risk)}
+        data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
+      >
+        <AnswerPick row={row} cell={cell} {...pick} />
+      </td>
+    ))
+  );
+
+const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -217,32 +236,12 @@ const Row = ({
             </Button>
           )}
         </RowName>
-        {row.action === 'merge' ? (
-          <td colSpan={row.cells.length}>
-            <MergePick
-              row={row}
-              ofLevel={ofLevel}
-              mergesUpTo={mergesUpTo}
-              disabled={pick.disabled}
-              pickMerges={pickMerges}
-            />
-          </td>
-        ) : (
-          row.cells.map((cell) => (
-            <td
-              key={cell.risk}
-              data-label={riskText(cell.risk)}
-              data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
-            >
-              <AnswerPick row={row} cell={cell} ofLevel={ofLevel} {...pick} />
-            </td>
-          ))
-        )}
+        <RowPicks row={row} ofLevel={ofLevel} {...picks} />
         <td className="autonomy-back" data-shown={row.cells.some(({ isOwn }) => isOwn) || undefined}>
           <Button
             size="compact-xs"
             variant="default"
-            disabled={pick.disabled}
+            disabled={picks.disabled}
             aria-label={backText(ofLevel, row.title)}
             onClick={(event) => {
               event.currentTarget.focus();
