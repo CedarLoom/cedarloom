@@ -1218,7 +1218,6 @@ export const MESSAGE_IDS = [
   'ui.settings.reviews',
   'ui.settings.reviews.about',
   'ui.settings.reviews.hint',
-  'ui.settings.reviews.said',
   'ui.settings.row',
   'ui.settings.row-add',
   'ui.settings.row-down',
@@ -2773,7 +2772,6 @@ export interface MessagePlaceholders {
   'ui.settings.reviews': never;
   'ui.settings.reviews.about': never;
   'ui.settings.reviews.hint': 'custom';
-  'ui.settings.reviews.said': 'said' | 'undo' | 'whom';
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
   'ui.settings.row-down': 'key' | 'n';

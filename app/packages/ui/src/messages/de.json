@@ -5548,19 +5548,6 @@
         }
       ]
     ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
-        }
-      ],
-      "Zweiter Agent prüft ",
-      ["whom"],
-      "."
-    ],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
     "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],

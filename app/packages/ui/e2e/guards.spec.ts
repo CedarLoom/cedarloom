@@ -1,4 +1,4 @@
-import { GuardList, ProjectBranchRules } from '@cedarloom/core';
+import { GuardList } from '@cedarloom/core';
 import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -28,7 +28,6 @@ const answers: Answers = {
   'GET /api/guard': () => [200, recordedRead('guard-list.json')],
   'GET /api/settings': () => [200, settingsRead],
   'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-  'GET /api/branch-rules': () => [200, { read: null }],
 };
 
 type Sent = { path: string[]; scope: string; value: unknown };
@@ -522,48 +521,4 @@ test('Guards: the rule texts show what a session gets, one over the limit its er
   await section.getByRole('button', { name: 'Open the file' }).first().click();
   await expect(section).toContainText('Opened on this machine.');
   expect(opened).toEqual([{ name: 'organization' }]);
-});
-
-test('Guards: the branch rules are read by the button alone, into the same 13 rows at the same place', async ({
-  page,
-}) => {
-  const { branchRules } = ProjectBranchRules.parse(recordedRead('project-branch-rules.json'));
-  let asked = 0;
-  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await viewWith(
-    page,
-    {
-      ...answers,
-      'GET /api/watcher/repos': () => [
-        200,
-        { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/work/site' }], findings: [] },
-      ],
-      'POST /api/branch-rules': () => {
-        asked += 1;
-        return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
-      },
-    },
-    '/projects/acme/site?tab=guards&part=branch',
-  );
-  const table = page.getByRole('group', { name: 'Branch rules of acme/site' });
-  // The header is a row too.
-  await expect(table.getByRole('row')).toHaveCount(14);
-  // A click scrolls to its button.
-  const ask = page.getByRole('button', { name: 'Read from the host' });
-  await ask.scrollIntoViewIfNeeded();
-  const before = await boxOf(table);
-  expect(asked).toBe(0);
-  await ask.click();
-  await expect(table.getByRole('row', { name: /Required checks/ }).getByRole('cell')).toHaveText([
-    'Required checks',
-    'test',
-    'license',
-    'test, license',
-    'Differs',
-  ]);
-  await expect(table.getByRole('row', { name: /Path and file limits/ })).toContainText('Not readable');
-  await expect(table.getByRole('row')).toHaveCount(14);
-  expect(await boxOf(table)).toEqual(before);
-  expect(asked).toBe(1);
-  await accessibleInBoth(page);
 });

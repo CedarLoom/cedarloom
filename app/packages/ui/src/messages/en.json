@@ -5204,19 +5204,6 @@
         }
       ]
     ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
-        }
-      ],
-      "A second agent reviews ",
-      ["whom"],
-      "."
-    ],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
     "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],

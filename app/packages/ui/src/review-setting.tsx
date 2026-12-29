@@ -12,7 +12,7 @@ import type { Api } from './api.ts';
 import { type AskedChange, AskedChangeQuestion, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
 import { BackLink } from './back-link.tsx';
 import type { From } from './review-cells.ts';
-import { fromStops, fromText, whomText } from './review-text.ts';
+import { fromStops, fromText } from './review-text.ts';
 import { OriginText } from './setting-origin.tsx';
 import { text } from './message.ts';
 import { inOrder, saveSetting } from './setting-change.tsx';
@@ -27,10 +27,11 @@ export const reviewsFrom = (held: JsonValue | undefined): From | null =>
   REVIEW_CHOICES.find((one) => one === held) ?? null;
 
 const saidText = ({ value, undo, isAsked }: Said): string =>
-  text('ui.settings.reviews.said', {
+  text('ui.settings.steps.said', {
     said: isAsked ? 'asked' : 'saved',
     undo: String(undo),
-    whom: whomText(reviewsFrom(value)),
+    name: text('ui.settings.reviews'),
+    value: fromText(reviewsFrom(value)),
   });
 
 /** The choice as a setting that is asked about, whose write sets the settings that hold it. */

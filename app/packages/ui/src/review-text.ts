@@ -32,8 +32,8 @@ export const fromText = (from: From | null): string => {
 export const fromStops = (refused: (from: From) => string | null = () => null): Stop[] =>
   FROMS.map((from) => ({ value: from, label: fromText(from), refused: refused(from) }));
 
-/** The tickets a step from the risk `from` up is for, null for some set by hand. */
-export const whomText = (from: From | null): string => text('ui.settings.steps.whom', { from: from ?? 'custom' });
+// The tickets a step from the risk `from` up is for, null for some set by hand.
+const whomText = (from: From | null): string => text('ui.settings.steps.whom', { from: from ?? 'custom' });
 
 // A value of a gate as its row lists it: rounds as their number, any other in words.
 const cellText = (value: JsonValue): string =>

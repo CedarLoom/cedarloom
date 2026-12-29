@@ -4728,10 +4728,6 @@ msgid "ui.settings.reviews.hint"
 msgstr "{custom, select, true {Custom: your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement.} other {A stop sets flow.default and flow.select. It asks first where fewer tickets get a review.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.reviews.said"
-msgstr "{undo, select, true {{said, select, asked {Take back: } other {Taken back. }}} other {{said, select, asked {} other {Saved. }}}}A second agent reviews {whom}."
-
-#. js-lingui-explicit-id
 msgid "ui.settings.steps"
 msgstr "Steps around the review"
 
