@@ -131,7 +131,8 @@ export const rowsOf = (
   actions: JsonValue | undefined,
   resolve: (
     action: Action,
-  ) => Pick<ActionRow, 'scope'> & Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow; most?: AnswerRow },
+  ) => Pick<ActionRow, 'scope'> &
+    Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow; most?: AnswerRow },
 ): ActionRow[] =>
   ACTIONS.map((action) => {
     const { row, scope, most, narrowed = false, narrowable = false } = resolve(action);
