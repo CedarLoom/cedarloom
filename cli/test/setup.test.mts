@@ -3,13 +3,28 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { CLI, inRepository, PLUGINS, setup, VERSION } from './fixtures.mts';
+import { SESSION_MARKS } from '../../packages/hosts/src/agents.mts';
+import { CLI, fakeHost, fakeHostRules, inRepository, PLUGINS, setup, VERSION } from './fixtures.mts';
 
 // The answer comes from a pipe that counts as a terminal.
 function terminal(home: string) {
   const file = join(home, 'terminal.mjs');
   writeFileSync(file, 'process.stdin.isTTY = true;\n');
   return file;
+}
+
+// A run in that terminal in which each question gets answer as it comes: its output and how many it asked.
+async function answering(home: string, env: NodeJS.ProcessEnv, answer: string, ...args: string[]) {
+  const child = spawn(process.execPath, ['--import', terminal(home), CLI, 'setup', ...args], { env });
+  let out = '', questions = 0;
+  child.stdout.on('data', (chunk) => {
+    out += String(chunk);
+    for (const asked = out.split('[y/N] ').length - 1; questions < asked; questions++) child.stdin.write(`${answer}\n`);
+  });
+  child.stderr.on('data', (chunk) => { out += String(chunk); });
+  const status = await new Promise((done) => child.on('close', done));
+  assert.equal(status, 0, out);
+  return { out, questions };
 }
 
 test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
@@ -36,15 +51,15 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   // Only the agents --agents selects: Antigravity alone gets the watch entry too, and no Claude Code steps.
   const selected = run('--agents', 'agy');
   assert.equal(selected.status, 0, selected.stderr);
-  assert.match(selected.stdout, /agents: antigravity$/m);
-  assert.match(selected.stdout, /set agents \["antigravity"\]/);
+  assert.match(selected.stdout, /^agents found: antigravity;/m);
+  assert.match(selected.stdout, /set agents antigravity$/m);
   assert.ok(selected.stdout.includes(`watch add Acme/Site ${folder}`), selected.stdout);
-  assert.doesNotMatch(selected.stdout, /statusLine/);
+  assert.doesNotMatch(selected.stdout, /status line:/);
 
   // Without --yes and without a terminal: the plan, and nothing applied.
   const plan = run();
   assert.equal(plan.status, 0, plan.stderr);
-  assert.match(plan.stdout, /set agents \["claude","antigravity"\]/);
+  assert.match(plan.stdout, /set agents claude, antigravity$/m);
   assert.ok(plan.stdout.includes(`watch add Acme/Site ${folder}`), plan.stdout);
   assert.match(plan.stdout, /cl:needs-decision/);
   assert.match(plan.stdout, /^plugin to install at [\d.]+ in: Antigravity$/m);
@@ -201,22 +216,48 @@ test('cli: setup in a terminal ends on each No, names mode fix and the next comm
   symlinkSync(join(PLUGINS, '..', 'packages'), join(plugin, '..', '..', 'packages'));
   writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n`, { mode: 0o755 });
-  // Each question is answered No as it comes.
-  const child = spawn(process.execPath, ['--import', terminal(home), CLI, 'setup', folder], { env: { ...env, PATH: bin, CODEX_HOME: codex } });
-  let out = '', answered = 0;
-  child.stdout.on('data', (chunk) => {
-    out += String(chunk);
-    const questions = out.split('[y/N] ').length - 1;
-    while (answered < questions) { answered++; child.stdin.write('n\n'); }
-  });
-  child.stderr.on('data', (chunk) => { out += String(chunk); });
-  const status = await new Promise((done) => child.on('close', done));
-  assert.equal(status, 0, out);
-  assert.equal(answered, 2, out);
-  assert.match(out, /set agents \["codex"\]/);
+  const { out, questions } = await answering(home, { ...env, PATH: bin, CODEX_HOME: codex }, 'n', folder);
+  assert.equal(questions, 2, out);
+  assert.match(out, /set agents codex$/m);
   assert.match(out, /work mode fix: .*cedarloom mode Acme\/Site build/);
   assert.match(out, /your steps:\n(?: {2}.*\n)*? {2}Codex hooks: .*\/hooks/);
   assert.match(out, /nothing applied\nnext: cedarloom setup .*\n$/);
   assert.doesNotMatch(out, /claude|warnings:|missing at the host/i);
   assert.equal(readFileSync(file, 'utf8'), '{}\n');
+});
+
+test('cli: setup asks a first run three questions and prints no JSON, and only --rules sends a rule or offers the App, that with a sandbox alone', async () => {
+  const { home, file, env } = setup('{}\n');
+  // The user's own terminal, also where an agent runs this test.
+  for (const mark of SESSION_MARKS) delete env[mark];
+  const { folder } = inRepository(env);
+  const host = fakeHost(home, (_capability, operation) => (operation === 'labelNames' ? [] : operation === 'applyRuleChange' ? null : undefined));
+  const change = { method: 'POST', path: 'repos/Acme/Site/rulesets', body: { name: 'CedarLoom: pull requests' } };
+  fakeHostRules(home, { 'Acme/Site': { branch: 'main', guarded: false, missing: ['main: Require a pull request', 'main: Block force pushes'], unread: [], uncertain: [], bypassed: [], changed: null, rules: {}, offers: [{ names: ['main: Require a pull request'], change }] } });
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true });
+  const bin = join(home, 'bin'), installed = join(home, 'agy-installed');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; elif [ "$1 $2" = "plugin install" ]; then : > '${installed}'; elif [ "$1 $2" = "plugin list" ]; then if [ -f '${installed}' ]; then printf '[{"name":"cedarloom","path":"%s","version":"%s"}]' '${join(home, 'host', 'plugins', 'cedarloom')}' ${VERSION}; else echo []; fi; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" != "label create" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
+  const sent = () => host.calls().filter(([, operation]) => operation === 'applyRuleChange').length;
+  const run = (...args: string[]) => answering(home, { ...env, PATH: bin }, 'y', folder, ...args);
+
+  const first = await run();
+  assert.equal(first.questions, 3, first.out);
+  assert.doesNotMatch(first.out, /[{}]|\["|Proposed roles/);
+  assert.match(first.out, /^agents found: antigravity; their models: cedarloom setup .* --models$/m);
+  assert.match(first.out, /^missing at the host: 2 rules and settings; .*: cedarloom setup .* --rules$/m);
+  assert.equal(sent(), 0);
+  assert.match((await run('--models')).out, /Proposed roles, balanced[^]*Proposed roles, strict/);
+
+  const rules = await run('--rules');
+  assert.equal(rules.questions, 1, rules.out);
+  assert.match(rules.out, /main: Block force pushes/);
+  assert.equal(sent(), 1);
+  // A sandbox opens the App's step; without its client ID nothing is set.
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), sandbox: 'podman' }));
+  const child = spawnSync(process.execPath, ['--import', terminal(home), CLI, 'setup', folder, '--rules'], { env: { ...env, PATH: bin }, input: 'n\n', encoding: 'utf8' });
+  assert.match(child.stdout, /GitHub App of your own/);
+  assert.doesNotMatch(rules.out, /GitHub App/);
 });
