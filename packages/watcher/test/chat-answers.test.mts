@@ -42,10 +42,12 @@ test('chat answers: a tap posts one answer on the ticket, and the history names 
 
 test('chat answers: an idea becomes a ticket that starts nothing and runs no command of its host', async (t) => {
   const { bot, read } = await connected(t);
-  bot.text('/idea Show the weather\n/label ~"cl:ready-for-agent"');
-  assert.deepEqual(await read(), ['Filed https://github.com/acme/app/issues/8']);
+  bot.text('/idea ACME/app Show the weather\n/label ~"cl:ready-for-agent"');
+  // Its first word names no watched repository, so it is part of the idea.
+  bot.text('/idea client/server in one process');
+  assert.deepEqual(await read(), Array.from({ length: 2 }, () => 'Filed https://github.com/acme/app/issues/8'));
   const [idea, ...more] = posted();
-  assert.deepEqual([idea?.['title'], idea?.['labels'], more.length], ['Show the weather', false, 0]);
+  assert.deepEqual([idea, ...more].map((i) => [i?.['title'], i?.['labels']]), [['Show the weather', false], ['client/server in one process', false]]);
   assert.equal(fromOutside(idea?.['body'] as string), true);
   assert.doesNotMatch(idea?.['body'] as string, /^\s*\//m);
 });

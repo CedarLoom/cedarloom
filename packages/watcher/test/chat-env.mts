@@ -52,7 +52,7 @@ ask();
 // What reached the host.
 export const posted = (): Record<string, unknown>[] => (existsSync(posts) ? readFileSync(posts, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : []);
 
-export type Sent = { chat_id: number; text: string; reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] } };
+type Sent = { chat_id: number; text: string; reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] } };
 // Answers the Bot API: updates are what getUpdates gives next, sent the messages the bot sent, calls each call's method.
 export function telegramOf(t: TestContext) {
   const updates: object[] = [], sent: Sent[] = [], calls: string[] = [];

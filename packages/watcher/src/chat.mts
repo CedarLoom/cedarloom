@@ -3,7 +3,7 @@
 // the user config names, in its private chat alone. A message can do two things: answer an open question, with the check `cedarloom answer`
 // makes, and file a ticket that starts nothing (chat-acts.mts). No log line holds a token or a message.
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';

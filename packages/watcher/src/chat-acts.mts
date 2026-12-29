@@ -30,14 +30,14 @@ function answer({ repo, n, question, letter, label }: Answer): string {
 
 const TITLE = 80;
 // The repository an idea names as its first word, where the watcher watches it or its owner, else the only one watched; and its text.
-export function placeOf(idea: string, watch: Config['watch']): { repo: string; text: string } {
+function placeOf(idea: string, watch: Config['watch']): { repo: string; text: string } {
   const [, first = '', rest = ''] = /^(\S+)\s+([^]+)$/.exec(idea) ?? [], entries = [...watchEntries(watch).values()].map(([repo]) => repo), owners = Object.keys(watch.owners);
   const named = REPO_NAME.test(first) ? entries.find((repo) => sameRepo(repo, first)) ?? (owners.some((o) => o.toLowerCase() === first.split('/')[0]!.toLowerCase()) ? first : undefined) : undefined;
   if (named !== undefined) return { repo: named, text: rest };
   if (entries.length === 1 && !owners.length) return { repo: entries[0]!, text: idea };
   throw new Refusal('start with the repository, as in /idea owner/repo your idea; it has to be one CedarLoom watches');
 }
-function file({ service, idea }: Idea, { repo, text }: ReturnType<typeof placeOf>): string {
+function file({ service }: Idea, { repo, text }: ReturnType<typeof placeOf>): string {
   const line = Array.from(redactShapes(text.split('\n')[0]!.trim())), title = line.length > TITLE ? `${line.slice(0, TITLE - 3).join('').trimEnd()}...` : line.join('');
   // A line that starts with a slash is a command on some hosts, which could close the ticket or label it as ready.
   const body = redactShapes(text).replace(/^(\s*)\//gm, '$1\\/');
