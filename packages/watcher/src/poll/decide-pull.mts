@@ -2,9 +2,8 @@
 import { answerAt } from '@cedarloom/config/config';
 import { failsAt, holdsHuman, ownerCleared } from '@cedarloom/config/verdict';
 import type { Check } from '@cedarloom/contracts/tracker';
-import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
-import { COMMIT, commitDate, headChecks, key, message, note, noTriesOf, own, repositoryOf, sameLabel } from '../common.mts';
+import { COMMIT, commitDate, headChecks, hostPause, key, message, note, noTriesOf, own, repositoryOf, sameLabel } from '../common.mts';
 import { labelTimes, ownerAnswer, texts } from '../ends.mts';
 import { approvable, asApproved } from '../merge/approve.mts';
 import { conflicted } from '../merge/comments.mts';
@@ -45,7 +44,7 @@ function checksOf({ repo, cfg, poll }: RepoPoll, pr: Pr): { checks: Check[]; los
   try {
     return { checks, all, lost: lostRunner(repo, { ...pr, checks: withoutBots(checks, () => cfg.reviewBots.logins, all).checks }, poll) };
   } catch (e) {
-    if (budget.paused() || !refusal(e)) throw e;
+    if (hostPause(repo) || !refusal(e)) throw e;
     note(poll, `${repo}#${pr.number} jobs`, `not read why they ended: ${message(e)}`, 'warn');
     return { checks, all, lost: null };
   }
@@ -184,7 +183,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     const why = { text: 'a trusted text asks for changes', verdict: `a review has Blocking or Important findings at ${pr.headRefOid}`, worker: 'a follow-up works on its branch' };
     if (by && !takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'dequeue', by, read: readAt, reason: why[by] };
   } catch (e) {
-    if (budget.paused()) throw e;
+    if (hostPause(repo)) throw e;
     note(poll, `${at} queue`, `not checked for a finding or a follow-up in the merge queue: ${message(e)}`, 'warn');
   }
   // An objection makes it a draft, whatever holds it, as a merge queue, an auto-merge or a person could merge it meanwhile; not in the work
@@ -195,7 +194,7 @@ export function decidePull(p: PullPoll, h: PullHold, queueOf: () => QueueState):
     if (newObjection(repo, pr.number, standing, drafted ? [] : poll.undrafted?.get(at))) objected = standing;
     else (poll.unobjected ??= new Map()).set(at, pr.updatedAt);
   } catch (e) {
-    if (budget.paused()) throw e;
+    if (hostPause(repo)) throw e;
     note(poll, `${at} objections`, `not read: ${message(e)}`, 'warn');
   }
   return { d, objected, runHeld: runHeld && d.action === 'skip', all: read?.texts ?? [], waiting: d.action === 'rerun' || ('runner' in d && d.runner === 'due') ? unstarted : null };

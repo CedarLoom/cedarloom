@@ -2,11 +2,11 @@
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
 import { answerAt, mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
-import { budget, unguarded } from '@cedarloom/providers/registry';
+import { unguarded } from '@cedarloom/providers/registry';
 import { giveWay } from '@cedarloom/shared/free-loop';
 import { modeOf, whoseWork } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
-import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
+import { cloneOf, hostPause, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
 import { ownerListsOf } from './merge/land.mts';
 import { faultsOf } from './merge/queue-fault.mts';
 import { ownersOf } from './merge/reviewers.mts';
@@ -85,8 +85,9 @@ export async function pollRepo(repo: string, path: string | undefined, poll: Pol
   for (const pr of prs) {
     // Each pull request is judged and acted on in one go; between two, what runs beside the loop goes on.
     await giveWay();
-    // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
-    if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
+    // After a rate limit the rest of this poll leaves the host alone: the next poll reads the repository again.
+    const pause = hostPause(repo, false);
+    if (pause) throw new Error(`${pause}, the rest of this repository waits for the next poll`);
     if (!theirs(pr)) pollPull(r, pr);
     else if (!appUnread(pr)) note(poll, `${repo}#${pr.number}`, `skip: by ${authorLogin(pr.author?.login) || 'a deleted account'}, whoseWork ${whose} leaves it alone`);
   }

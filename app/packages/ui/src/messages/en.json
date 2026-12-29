@@ -2993,7 +2993,7 @@
           "starts_after": ["Starts after another ticket"],
           "overlap": ["Changes files a running worker changes"],
           "red_branch": ["Waits for a red default branch"],
-          "rate_limit": ["GitHub rate limit"],
+          "rate_limit": ["Rate limit"],
           "conflict_follow_up": ["A conflict follow-up runs"],
           "machine": ["Machine memory, processor, load or disk"],
           "usage": ["Usage room"],

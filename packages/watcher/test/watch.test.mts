@@ -1205,19 +1205,19 @@ test('watch: a failed job whose runner log says no runner took it is rerun in pl
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
 });
 
-test('watcher rate gate: hold stops every GitHub call until its time and names the budget; a rate limit after it names the limit', () => {
+test('watcher rate gate: a pause of its host stops every GitHub call until its time and names its reason; a rate limit after it names the limit', () => {
+  const pauses = new Map<string, { until: number; wait?: number; why?: string }>();
   let clock = Date.parse('2026-12-13T21:00:00Z');
   const call = rateGate((name) => {
     if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
     return 'ok';
-  }, () => {}, () => clock);
-  assert.equal(call.hold(clock + 600_000), true);
+  }, () => {}, () => clock, 'GitHub', () => 'github.com', pauses);
+  pauses.set('github.com', { until: clock + 600_000, why: 'to keep the GitHub budget' });
   assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
   clock += 600_000;
   assert.equal(call('b'), 'ok');
   assert.throws(() => call('limited'));
-  assert.equal(call.hold(clock + 30_000), false);
-  assert.equal(call.why(), 'after a rate limit');
+  assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:11:00.000Z after a rate limit$/);
 });
 
 test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
@@ -2112,14 +2112,15 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
   assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:00:00Z' }), true);
   assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:01:00Z' }), false);
   assert.equal(staleClaim({ ...c, labelled: null }), false);
-  // The newest claim comment of a trusted author since the label counts, by its own time whatever time it names.
+  // The newest claim comment of an author who counts since the label counts, by its own time whatever time it names.
   const claim = (owner: string, named: string) => `CedarLoom claim by \`${owner}\` at ${named}.\n\n<!-- cedarloom: agent -->`;
-  const post = (owner: string, at: string, association = 'OWNER') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, association });
+  const post = (owner: string, at: string, by = 'me') => ({ body: claim(owner, '2030-01-01T00:00:00Z'), at, by });
+  const counts = (p: { by: string }) => p.by === 'me';
   const since = '2026-12-01T09:00:00Z';
-  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z')], since), { owner: 'b', at: '2026-12-01T10:00:00Z' });
-  assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since), null);
-  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'NONE')], since), { owner: 'a', at: '2026-12-01T09:10:00Z' });
-  assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', association: 'OWNER' }], since), null);
+  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z')], since, counts), { owner: 'b', at: '2026-12-01T10:00:00Z' });
+  assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since, counts), null);
+  assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'outsider')], since, counts), { owner: 'a', at: '2026-12-01T09:10:00Z' });
+  assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', by: 'me' }], since, counts), null);
 });
 
 test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {

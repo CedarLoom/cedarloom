@@ -3,13 +3,12 @@
 import { statSync } from 'node:fs';
 import { labelRisk } from '@cedarloom/config/flow';
 import { ISSUE_PROVIDERS, type Origin } from '@cedarloom/contracts/tracker';
-import { budget } from '@cedarloom/providers/registry';
 import { size } from '@cedarloom/shared/issue-text';
 import { authorLogin, trusts, writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { SIZES } from '@cedarloom/shared/ranks';
 import type { AuthorGroup, Task, TaskOrigin } from '@cedarloom/shared/task-record';
-import { committedConfig, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
+import { committedConfig, hostPause, HOUR, labelsOf, message, namesOf, note, type Poll, repositoryOf, TASKS, trackerOf, writeJson } from '../common.mts';
 import { priority } from '../ready.mts';
 import { fold, originKey, originsFile, read, readOrigins } from '../tasks.mts';
 
@@ -117,7 +116,7 @@ export function fillOrigins(repos: string[], poll: Poll, now = Date.now()) {
     return !pr;
   });
   for (const r of readsOf(unlisted).slice(0, READS)) {
-    if (budget.paused()) break;
+    if (hostPause(r.of[0]!.home)) continue;
     let found: Map<number, Origin>;
     try { found = r.read(); } catch (e) { unread(r.of, e); continue; }
     for (const m of r.of) keep(m, found.get(m.number));

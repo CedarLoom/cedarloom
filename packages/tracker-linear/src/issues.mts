@@ -85,7 +85,7 @@ const issueKey = (repo: string, n: number) => `${repo}-${n}`;
 const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) => /entity not found/i.test(e.message ?? ''));
 
 // The GraphQL endpoint and its login: an OAuth token goes as a bearer, an API key as it is.
-const access = (): Access => {
+export const access = (): Access => {
   const host = (process.env['LINEAR_HOST'] || 'api.linear.app').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const key = process.env['LINEAR_API_KEY'];
   return { api: `https://${host}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };

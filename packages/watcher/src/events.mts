@@ -22,8 +22,8 @@ export function byRepo(pulls: Pull[]) {
 }
 
 // The probe of one watcher. read(repo, numbers) gives the digest of pull requests numbers of repo; log: one line when a repository's reads start to
-// fail; paused: whether GitHub calls are held (a rate limit, a short budget), which reads nothing and counts as no failure.
-export function prober(read: (repo: string, numbers: number[]) => string | Promise<string>, log: (line: string) => void, paused: () => boolean, now = Date.now) {
+// fail; paused: whether the calls to a repository's host are held (a rate limit, a short budget), which reads nothing and counts as no failure.
+export function prober(read: (repo: string, numbers: number[]) => string | Promise<string>, log: (line: string) => void, paused: (repo: string) => boolean, now = Date.now) {
   let watched = new Map<string, number[]>();
   let seen = new Map<string, string>();
   // The repositories whose last read failed: the wait after the next failure, and when the next read may run.
@@ -31,14 +31,14 @@ export function prober(read: (repo: string, numbers: number[]) => string | Promi
   // Whether repo changed since its last read. One whose read failed is skipped until its wait ends.
   const moved = async (repo: string, numbers: number[]): Promise<boolean> => {
     const failed = failing.get(repo), known = seen;
-    if (paused() || (failed && now() < failed.next)) return false;
+    if (paused(repo) || (failed && now() < failed.next)) return false;
     try {
       const state = await read(repo, numbers), before = known.get(repo);
       known.set(repo, state);
       failing.delete(repo);
       return before !== undefined && before !== state;
     } catch (e) {
-      if (paused()) return false;
+      if (paused(repo)) return false;
       const wait = failed?.wait ?? PROBE;
       if (!failed) log(`${repo}: change probe failed (${e instanceof Error ? e.message.trim().split('\n')[0] : String(e)}); polled only, read again after a wait that doubles from a minute up to an hour`);
       failing.set(repo, { wait: Math.min(wait * 2, MAX_WAIT), next: now() + wait });

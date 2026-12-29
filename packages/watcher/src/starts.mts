@@ -12,7 +12,7 @@ import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { isExtensionProvider } from '@cedarloom/contracts/names';
 import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/contracts/session';
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
-import { budget, provider as registered } from '@cedarloom/providers/registry';
+import { provider as registered } from '@cedarloom/providers/registry';
 import { belowHigh, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { copilotSessions, lastWrite } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
@@ -42,7 +42,7 @@ import { beforeRemoval, takeLines } from './starts/action-lines.mts';
 import { continuesCapped } from './starts/continued.mts';
 import { madeIn } from './starts/made-commits.mts';
 import { standingIn } from './starts/stand-in.mts';
-import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { hostPause, isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 import { weeksOf } from './week.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -591,7 +591,7 @@ const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ 
 export const starting = new Set<Promise<void>>();
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
-// behind. The checks run one after the other, the session providers' starts beside each other, and it ends once all have. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// behind. The checks run one after the other, the session providers' starts beside each other, and it ends once all have. While the host of its repository or issue is paused, a start waits for the next poll, as it reads that host; a ready issue's read is due again then. Writes
 // the order with each start's hold to order.json, after those of an earlier call in this poll. The ready source that did not start the last ready worker (lastReady) goes first.
 export async function startAll(poll: Poll): Promise<void> {
   let before: string | undefined;
@@ -621,9 +621,10 @@ export async function startAll(poll: Poll): Promise<void> {
       held.set(s, message(e));
       note(poll, s.at, message(e), 'error');
     };
-    if (budget.paused()) {
+    const pause = hostPause(s.home ?? s.repo, s.home !== undefined);
+    if (pause) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      hold(`held: GitHub calls paused ${budget.why()}, it waits for the next poll`);
+      hold(`held: ${pause}, it waits for the next poll`);
     } else try {
       const going = s.run((why, notHeld) => { if (notHeld === null) hold(why, null); else hold(why); }, () => idle.add(s));
       if (going) {

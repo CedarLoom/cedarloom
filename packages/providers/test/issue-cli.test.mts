@@ -253,8 +253,9 @@ const tracker = (issues) => {
   return {
     at: (time) => { clock = time; },
     provider: () => ({
-      name: 'github',
+      name: 'gitea',
       session: 'cl:session',
+      claims: (post) => post.author === 'me',
       issues: {
         view: (_repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '', labels: issues[n].labels.map((name) => ({ name })), milestone: null, createdAt: clock, updatedAt: clock }),
         comments,
@@ -262,7 +263,7 @@ const tracker = (issues) => {
         list: (_repo, filter) => Object.entries(issues).filter(([, i]) => i.labels.includes(filter.label)).map(([number]) => ({ number: Number(number) })),
         addLabel: (_repo, n, name) => { issues[n].labels.push(name); issues[n].labeledAt = clock; },
         removeLabel: (_repo, n, name) => { issues[n].labels = issues[n].labels.filter((l) => l !== name); },
-        comment: (_repo, n, body) => { issues[n].comments.push({ body, at: clock, association: 'OWNER' }); return 'link'; },
+        comment: (_repo, n, body) => { issues[n].comments.push({ author: 'me', body, at: clock }); return 'link'; },
       },
     }),
   };
@@ -308,7 +309,7 @@ test('issue cli: claim release by owner removes the label from that owner\'s cla
   assert.throws(() => run(['claim', 'acme/site#1', '--owner', 'alice']), BadInput);
   run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
   assert.deepEqual(issues[1].labels, ['cl:session']);
-  issues[3].comments.push({ body: issues[2].comments[0].body.replace('bob', 'alice'), at: '2026-12-01T09:30:00Z', association: 'NONE' });
+  issues[3].comments.push({ body: issues[2].comments[0].body.replace('bob', 'alice'), at: '2026-12-01T09:30:00Z', author: 'outsider' });
   run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
   assert.deepEqual(issues[3].labels, ['cl:session']);
 });

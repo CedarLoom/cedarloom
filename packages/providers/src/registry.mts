@@ -9,6 +9,8 @@ import { executable } from '@cedarloom/shared/git';
 export { lackedRights, rightsText } from './tracker/rights.mts';
 export type { Picture } from './tracker/pictures.mts';
 import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
+import { azureConfig, giteaBase, githubHost, gitlabBase } from '@cedarloom/contracts/origins';
+import { AFTER_LIMIT, hostPauses } from './tracker/pauses.mts';
 
 // Why the watcher starts no worker with these providers: one the guard does not cover, null when each is guarded.
 export const unguarded = (providers: Record<Hosted, string>) => {
@@ -80,6 +82,25 @@ export const jiraSite = (): string | null => {
   const { base, gateway } = jira().config();
   return gateway ? null : new URL(base).href.replace(/\/+$/, '');
 };
+// The host the calls of a repository or issue provider go to, as its URL names it.
+const HOST_OF: Record<string, () => string> = {
+  github: githubHost, gitlab: () => gitlabBase().url.host, gitea: () => giteaBase('gitea').url.host, forgejo: () => giteaBase('forgejo').url.host, azure: () => azureConfig().host,
+  jira: () => new URL(jira().config().base).host, linear: () => new URL(linear().access().api).host,
+};
+const called = (name: string, host: string) => (name === 'github' ? 'GitHub' : host);
+// Why no call goes to the host of the provider name now, as `GitHub calls paused after a rate limit`; null while calls go out.
+export const pausedAt = (name: string): string | null => {
+  const host = HOST_OF[name]!(), pause = hostPauses.get(host);
+  return pause && Date.now() < pause.until ? `${called(name, host)} calls paused ${pause.why ?? AFTER_LIMIT}` : null;
+};
+// Holds the calls of this process to the host of the provider name until at (epoch ms), to keep its budget: the host as a line names it, null
+// where they are held as long already.
+export const holdHost = (name: string, at: number): string | null => {
+  const host = HOST_OF[name]!(), line = called(name, host);
+  if (at <= (hostPauses.get(host)?.until ?? 0)) return null;
+  hostPauses.set(host, { until: at, why: `to keep the ${line} budget` });
+  return line;
+};
 // The CLI program of a repository or issue provider by its name, undefined where it is in no absolute folder of PATH.
 export const hostProgram = (capability: Hosted, name: string): string | undefined => {
   status(capability, name);
@@ -125,6 +146,6 @@ export const posting = (names: Record<Hosted, string>, run?: Run | Partial<Recor
   };
 };
 // The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
-// through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
+// through, held while its host is paused (pausedAt); calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; aheadRunner, one of gh whose reads can go out several at once; standalone, the runner of a script run on its own.
 export { aheadRunner, budget, calls, onRateLimit, runner, standalone } from './tracker/github/repository.mts';

@@ -4,7 +4,6 @@ import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
 import type { Thread } from '@cedarloom/contracts/tracker';
-import { budget } from '@cedarloom/providers/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { onOf } from '@cedarloom/shared/metrics';
 import { authorLogin } from '@cedarloom/shared/precheck';
@@ -12,7 +11,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { applied, capOf } from '../caps.mts';
 import { CARE_TRIGGER, careHeldOf } from '../care.mts';
-import { branchKey, comment, dropLabel, headChecks, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
+import { branchKey, comment, dropLabel, headChecks, hostPause, isTaken, type Job, key, labelsOf, log, message, namesOf, note, notes, ownerLift, ownerStep, type Poll, repositoryOf, sameLabel, trackerOf, writeJobs } from '../common.mts';
 import { defaulted, recordAsk } from '../ends.mts';
 import { prRisk } from '../merge/grade.mts';
 import { NextPoll } from '../merge/land.mts';
@@ -294,8 +293,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
   } catch (e) {
     // The change probe keeps reading the pull request.
     poll.handled.push({ repo, number: pr.number });
-    // A rate limit pauses the budget, which the next poll waits out.
-    const failed = !(e instanceof NextPoll) && !budget.paused();
+    // A rate limit pauses the host, which a later poll waits out; a wait it names as over already pauses nothing.
+    const failed = !(e instanceof NextPoll) && (e as { status?: unknown }).status !== 429 && hostPause(repo) === null;
     // cedarloom todo lists a failed step until a poll gets through it: one the next poll handles is not through yet.
     if (failed || stepFailed(at)) note(poll, at, `${failed ? 'step failed' : 'not through yet'} at ${pr.url} (${message(e)})`, 'error', 'owner');
     else note(poll, at, message(e), 'error');
