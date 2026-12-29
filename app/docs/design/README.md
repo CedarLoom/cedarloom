@@ -70,23 +70,23 @@ The changed screenshots are committed in both themes, and the way of each task i
 
 ## Pages
 
-| In the file                                               | View in `packages/ui/src`                                                                                                                             |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                        |
-| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                            |
-| `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                    |
-| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                        |
-| `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                             |
-| `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                              |
-| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
-| `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
-| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
-| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
-| `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
-| `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
+| In the file                                               | View in `packages/ui/src`                                                                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                                                               |
+| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                                   |
+| `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                                                           |
+| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                               |
+| `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                    |
+| `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                                                                     |
+| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                                                                    |
+| `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                             |
+| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                    |
+| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                                                            |
+| `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                                                       |
+| `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                                                                    |
 | `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `usage-now.tsx`, `account-limits.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
-| `accounts`                                                | `accounts.tsx`                                                                                                                                        |
-| `ext`                                                     | `extension-view.tsx`                                                                                                                                  |
+| `accounts`                                                | `accounts.tsx`                                                                                                                                                                               |
+| `ext`                                                     | `extension-view.tsx`                                                                                                                                                                         |
 
 Pages the file does not show are made of its parts:
 

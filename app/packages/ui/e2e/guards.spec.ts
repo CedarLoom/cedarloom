@@ -503,7 +503,7 @@ test('Guards: a project and an organization show the rules that hold there witho
     );
     const rules = rulesOf(page);
     const open = sidePane(page, 'shell-unread');
-    await openGroup(page, 'General');
+    for (const name of ['General', 'GitHub', 'Protects the guard itself']) await openGroup(page, name);
     await rules.getByRole('link', { name: 'shell-unread', exact: true }).click();
     // The router may name the parameters in another order.
     await expect(page).toHaveURL(
@@ -516,9 +516,7 @@ test('Guards: a project and an organization show the rules that hold there witho
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Test a command or a path' })).toHaveCount(tested);
     expect(new Set(asked)).toEqual(new Set([query]));
-    await openGroup(page, 'GitHub');
     await expect(rules.getByRole('row', { name: /github-merge/ })).toContainText('On');
-    await openGroup(page, 'Protects the guard itself');
     await expect(rules.getByRole('row', { name: /guard-files/ })).toContainText('Locked');
     await accessibleInBoth(page);
   }

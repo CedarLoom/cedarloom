@@ -83,6 +83,16 @@ const opencodeAccounts = {
   why: 'the accounts readers failed',
   accounts: [],
 };
+// The action whose place is Settings.
+const setLimit = {
+  name: 'set-limit',
+  description: 'Switch away at this use.',
+  slot: 'accounts.row',
+  row: 'id',
+  role: 'set-limit',
+  when: { provider: 'cswap/cswap' },
+  input: { type: 'number', minimum: 40, maximum: 99.9 },
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -156,15 +166,7 @@ const accountsAnswers: Answers = {
             role: 'turn-on',
             when: { provider: 'cswap/cswap' },
           },
-          {
-            name: 'set-limit',
-            description: 'Switch away at this use.',
-            slot: 'accounts.row',
-            row: 'id',
-            role: 'set-limit',
-            when: { provider: 'cswap/cswap' },
-            input: { type: 'number', minimum: 40, maximum: 99.9 },
-          },
+          setLimit,
           { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
         ],
         settings: [

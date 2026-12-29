@@ -33,7 +33,10 @@ const offerText = (value: JsonValue): string => {
   const grade = valueAt(value, ['grade']) ?? value;
   if (typeof grade !== 'string') return valueText(value);
   const efforts = [valueAt(value, ['effort']) ?? []].flat();
-  return [text('ui.model.grade-name', { grade }), ...(efforts.length > 0 ? [efforts.join(' – ')] : [])].join(', ');
+  return [
+    text('ui.model.grade-name', { grade }),
+    ...(efforts.length > 0 ? [efforts.map(String).join(' – ')] : []),
+  ].join(', ');
 };
 
 const isWord = (value: JsonValue): boolean => typeof value === 'string';
