@@ -275,6 +275,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    assert.equal(call('stackBelow', repo, 22), null);
     assert.throws(() => call('approvePullRequest', repo, 22, HEAD_SHA, ''), /approves no pull request/);
     assert.throws(() => call('dismissApprovals', repo, 22, 'me', null), /approves no pull request/);
     for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => call(op, []), /reads no p/, op);
