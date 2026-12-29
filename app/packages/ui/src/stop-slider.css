@@ -3,6 +3,12 @@
   container-type: inline-size;
 }
 
+/* The layers of the stops stay among themselves: a question that floats over the row lies over them and takes the clicks. */
+.stop-track,
+.stop-buttons {
+  isolation: isolate;
+}
+
 .stop-track {
   position: relative;
   display: grid;
