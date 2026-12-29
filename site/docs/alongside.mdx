@@ -86,7 +86,7 @@ The full table per agent, with the guard and the question switch: [Agents](/refe
 
 ### The `@cedarloom/skills` plugin
 
-It adds general skills you can use without the watcher ([Skills](../../docs/skills.md)). On Claude Code, Codex and Antigravity, its session-start hook adds one line on how to record a mishap in the [mishap log](/reference/plugins/rules#mishap-log); OpenCode and Copilot CLI get the skills alone.
+It adds general skills you can use without the watcher ([Skills](../../docs/skills.md)). Its session-start hook adds one line on how to record a mishap in the [mishap log](/reference/plugins/rules#mishap-log). In OpenCode the `cedarloom` plugin adds that line; the skills installed alone cannot.
 
 ### Turning parts off
 

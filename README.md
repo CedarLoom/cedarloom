@@ -32,19 +32,18 @@ Tests run on Linux and macOS; Windows is untested.
 
 ## Quick start
 
-These steps use Claude Code. Another agent: [Use another agent](https://cedarloom.github.io/cedarloom/guides/use-another-agent).
+Run this in the folder of a project whose remote `origin` is on GitHub:
 
-1. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
+```sh
+npm install --global @cedarloom/cli
+cedarloom setup
+```
 
-   ```text
-   /plugin marketplace add CedarLoom/cedarloom#stable
-   /plugin install cedarloom@cedarloom
-   ```
+The setup installs the plugin in the agents it finds (Claude Code, Codex, Antigravity, Copilot CLI), shows what it will write and changes nothing until you agree ([setup](docs/cli/setup.md)). OpenCode has [its own steps](https://cedarloom.github.io/cedarloom/guides/use-another-agent#opencode).
 
-   The first line adds CedarLoom's plugin marketplace; the second installs `cedarloom` and with it `cedarloom-skills`, the skills its flows use. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
-2. Run `/reload-plugins`, or start a new session.
-3. Type `/workflow` with a change, for example `/workflow Fix the broken link in the README`. The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
-4. Optional, once per repository: `npm install --global @cedarloom/cli`, then `cedarloom setup` in the repository's folder. It shows one plan and changes nothing until you approve ([setup](docs/cli/setup.md)).
+Then start your agent again and type `/workflow` with a change, for example `/workflow Fix the broken link in the README` ([how each agent spells it](https://cedarloom.github.io/cedarloom/guides/use-another-agent#step-2-learn-how-to-call-a-skill)). The guide [Your first change with CedarLoom](https://cedarloom.github.io/cedarloom/guides/your-first-change) takes you through one.
+
+Only for a chat, without the `cedarloom` command: [Install without the command](docs/install.md).
 
 A chat gets a flow only when you type `/workflow`. The agent then writes one line before its first edit, such as `Risk: high (dependency major)`: the risk class sets how much checking the change gets ([Concepts](https://cedarloom.github.io/cedarloom/concepts#kind-and-risk-class)). At the end you get a short report with each check and its result.
 

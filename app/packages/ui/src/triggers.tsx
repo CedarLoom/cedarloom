@@ -23,6 +23,7 @@ import {
   flowMayDiffer,
   formatFilter,
   formatWindow,
+  isSwitchedOn,
   removeTrigger,
   replacedStep,
   runsByHand,
@@ -204,8 +205,8 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
     <Title order={3} size="h5" id={id}>
       <Code fz="inherit">{row.name}</Code>
     </Title>
-    <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
-      {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
+    <StatusBadge kind="trigger" status={isSwitchedOn(row) ? 'on' : 'off'}>
+      {text('ui.triggers.state', { state: isSwitchedOn(row) ? 'on' : 'off' })}
     </StatusBadge>
     {row.workMode !== null && (
       <Text span size="xs" c="dimmed">
@@ -271,12 +272,12 @@ const CardControls = ({
   actions: ReturnType<typeof useCardActions>;
 }): ReactNode => {
   const { busy, runToggle } = actions;
-  const canToggle = busy === null && !(scope === 'project' && !row.enabled) && (hasClone || scope === 'user');
+  const canToggle = busy === null && !(scope === 'project' && !isSwitchedOn(row)) && (hasClone || scope === 'user');
   return (
     <Group gap="xs" wrap="wrap">
       <Switch
         aria-label={text('ui.triggers.toggle-aria', { name: row.name })}
-        checked={row.enabled}
+        checked={isSwitchedOn(row)}
         disabled={!canToggle}
         onChange={(e) => void runToggle(e.currentTarget.checked)}
       />
@@ -353,7 +354,7 @@ const CardGrid = ({ row, clone, scope, sets }: Pick<CardProps, 'row' | 'clone' |
     <div className="triggers-grid">
       <MetaField
         label={text('ui.triggers.field.state')}
-        value={text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
+        value={text('ui.triggers.state', { state: isSwitchedOn(row) ? 'on' : 'off' })}
         note={setBy(row.enabledLayer)}
       />
       <MetaField

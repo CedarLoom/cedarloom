@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GIT, gitOptions, NO_FSMONITOR } from '../lib/git.mts';
+import { MISHAP_HOSTS } from '../lib/mishap-hosts.mts';
 import { answering, fakeCli } from './fake-cli.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -40,22 +41,25 @@ function standaloneEnv(root, extra = {}) {
 }
 
 test('each host starts the hook, in the default shell of the system where it uses one, and the command it names runs there', () => {
-  const read = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
   const root = mkdtempSync(join(tmpdir(), 'kaizen-hosts-'));
   try {
     const options = { env: standaloneEnv(root, { PATH: dirname(process.execPath) }), input: '{}', encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true };
-    const claude = read('hooks/claude-code.json').hooks.SessionStart[0].hooks[0];
+    const claude = MISHAP_HOSTS.claude.hooks.hooks.SessionStart[0].hooks[0];
     // Codex fills in ${PLUGIN_ROOT} itself and starts the hook in the session's folder; Antigravity starts it in the plugin's.
-    const codex = read('hooks/codex.json').hooks.SessionStart[0].hooks[0].command.replaceAll('${PLUGIN_ROOT}', ROOT);
-    const antigravity = read('hooks.json')['cedarloom-skills'].SessionStart[0].command;
+    const codex = MISHAP_HOSTS.codex.hooks.hooks.SessionStart[0].hooks[0].command.replaceAll('${PLUGIN_ROOT}', ROOT);
+    const antigravity = MISHAP_HOSTS.antigravity.hooks['cedarloom-skills'].SessionStart[0].command;
+    // Copilot sets PLUGIN_ROOT for a plugin's hook; the cedarloom plugin starts the script itself in OpenCode.
+    const copilot = MISHAP_HOSTS.copilot.hooks.hooks.sessionStart[0].bash;
     for (const r of [
       spawnSync(claude.command, claude.args.map((arg) => arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', ROOT)), { ...options, cwd: root }),
       spawnSync(codex, { ...options, cwd: root, shell: true }),
       spawnSync(antigravity, { ...options, cwd: ROOT, shell: true }),
+      spawnSync(copilot, { ...options, env: { ...options.env, PLUGIN_ROOT: ROOT }, cwd: root, shell: '/bin/bash' }),
+      spawnSync(process.execPath, [HOOK, '--agent', 'opencode'], { ...options, cwd: root }),
     ]) {
       assert.equal(r.status, 0, r.stderr);
       const reply = JSON.parse(r.stdout);
-      const line = reply.hookSpecificOutput?.additionalContext ?? reply.injectSteps[0].systemMessage.systemMessage;
+      const line = reply.hookSpecificOutput?.additionalContext ?? reply.additionalContext ?? reply.injectSteps[0].systemMessage.systemMessage;
       const list = spawnSync(/`(node "[^"\\]+" list)`/.exec(line)[1], { ...options, cwd: root, shell: true });
       assert.equal(list.status, 0, list.stderr);
     }
@@ -528,6 +532,11 @@ test('mishap-hook.mts emits slim mishap guidance per host, writes no sessions.js
     const agyOut = JSON.parse(agyRes.stdout);
     assert.equal(agyOut.injectSteps.length, 1);
     assert.match(agyOut.injectSteps[0].systemMessage.systemMessage, /^Mishap log:/);
+
+    // Copilot reads the line at the top level, and a resumed session has it already.
+    const copilot = (source) => spawnSync(process.execPath, [HOOK, '--agent', 'copilot'], { cwd: root, env, input: JSON.stringify({ sessionId: 's1', cwd: root, source }), encoding: 'utf8' });
+    assert.match(JSON.parse(copilot('new').stdout).additionalContext, /^Mishap log:/);
+    assert.equal(copilot('resume').stdout, '');
 
     // Disabled via env variable (empty stdout on Claude/Codex; empty JSON object {} on Antigravity)
     const envDisabled = spawnSync(process.execPath, [HOOK], {

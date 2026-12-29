@@ -16,6 +16,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { CloneQuery, ERRORS } from './api.ts';
+import { createSerializer } from './extensions-api.ts';
 import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
 import { BODIES } from './route-schema.ts';
 import { replies } from './replies.ts';
@@ -124,20 +125,8 @@ const triggerActionRoutes = (
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const inWatched = triggerInClone(run);
-  const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
   routes.get('/api/triggers/events', cloneRead(BODIES.triggerEvents), async ({ query }, reply) =>
     answer(reply, maskUserEvents(query.clone, await run(lists.read, query.clone, triggersEvents))),
-  );
-  routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
-    answer(
-      reply,
-      await run(
-        lists.write,
-        query.clone,
-        (e) => triggerRemove(e, params.name, body.scope),
-        triggerKey(params.name, body.scope),
-      ),
-    ),
   );
   routes.post('/api/triggers/:name/test', triggerNamed(BODIES.triggerTest), async ({ params, query }, reply) =>
     answer(
@@ -157,22 +146,21 @@ const triggerActionRoutes = (
   );
 };
 
-// GET /api/triggers and /api/triggers/events, POST /api/triggers/preview and /api/triggers/:name/{enable,disable,remove,test,run},
-// PUT /api/triggers/:name.
-export const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
-  const { answer } = replies(machine.version);
+// POST /api/triggers/:name/{enable,disable}.
+const triggerToggleRoutes = (
+  app: FastifyInstance,
+  version: string,
+  lists: ReturnType<typeof watchLists>,
+  write: ReturnType<typeof triggerRunner>,
+): void => {
+  const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const run = triggerRunner(machine);
   const on = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerEnabled);
   const off = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerDisabled);
-  const put = triggerNamedWrite(BODIES.triggerPut, BODIES.triggerList);
-  routes.get('/api/triggers', cloneRead(BODIES.triggerList), async ({ query }, reply) =>
-    answer(reply, maskUserList(query.clone, await run(lists.read, query.clone, triggersList))),
-  );
   routes.post('/api/triggers/:name/enable', on, async ({ params, query, body }, reply) =>
     answer(
       reply,
-      await run(
+      await write(
         lists.write,
         query.clone,
         (e) => triggerEnable(e, params.name, body.scope),
@@ -183,7 +171,7 @@ export const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: Ret
   routes.post('/api/triggers/:name/disable', off, async ({ params, query, body }, reply) =>
     answer(
       reply,
-      await run(
+      await write(
         lists.write,
         query.clone,
         (e) => triggerDisable(e, params.name, body.scope),
@@ -191,12 +179,28 @@ export const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: Ret
       ),
     ),
   );
+};
+
+// The routes that write a trigger run one after another: a save reads the whole entry and writes it back.
+const triggerWriteRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  lists: ReturnType<typeof watchLists>,
+  run: ReturnType<typeof triggerRunner>,
+): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const serialize = createSerializer();
+  const write: ReturnType<typeof triggerRunner> = (...args) => serialize(() => run(...args));
+  const put = triggerNamedWrite(BODIES.triggerPut, BODIES.triggerList);
+  const remove = triggerNamedWrite(BODIES.triggerToggle, BODIES.triggerRemoved);
+  triggerToggleRoutes(app, machine.version, lists, write);
   routes.put('/api/triggers/:name', put, async ({ params, query, body }, reply) =>
     answer(
       reply,
       maskUserList(
         query.clone,
-        await run(
+        await write(
           lists.write,
           query.clone,
           (e) => triggerPut(e, machine.config, params.name, body),
@@ -205,6 +209,30 @@ export const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: Ret
       ),
     ),
   );
+  routes.post('/api/triggers/:name/remove', remove, async ({ params, query, body }, reply) =>
+    answer(
+      reply,
+      await write(
+        lists.write,
+        query.clone,
+        (e) => triggerRemove(e, params.name, body.scope),
+        triggerKey(params.name, body.scope),
+      ),
+    ),
+  );
+};
+
+// GET /api/triggers and /api/triggers/events, POST /api/triggers/preview and /api/triggers/:name/{enable,disable,remove,test,run},
+// PUT /api/triggers/:name.
+export const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer } = replies(machine.version);
+  const run = triggerRunner(machine);
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get('/api/triggers', cloneRead(BODIES.triggerList), async ({ query }, reply) =>
+      answer(reply, maskUserList(query.clone, await run(lists.read, query.clone, triggersList))),
+    );
+  triggerWriteRoutes(app, machine, lists, run);
   triggerActionRoutes(app, machine.version, lists, run);
   triggerPreviewRoute(app, machine.version, lists, run);
 };

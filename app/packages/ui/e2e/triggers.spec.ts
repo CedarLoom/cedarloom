@@ -146,6 +146,42 @@ test('the Triggers page shows and edits the state and flow of each shipped trigg
   expect(puts).toEqual([{ scope: 'local', enabled: false, flow: 'quick-fix', activeHours: '08:00-20:00' }]);
 });
 
+test('a trigger the work mode holds keeps its own switch, and the mode that holds it stands beside it', async ({
+  page,
+}) => {
+  let enabled = true;
+  const held = () =>
+    shipped('red-main', 'branch.red', 'quick-fix', { enabled: false, workMode: enabled ? 'watch' : null });
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/triggers': () => [200, { repo: 'acme/app', triggers: [held()] }],
+      'POST /api/triggers/red-main/disable': () => {
+        enabled = false;
+        return [200, { name: 'red-main', scope: 'user', enabled: false, effective: false }];
+      },
+      'POST /api/triggers/red-main/enable': () => {
+        enabled = true;
+        return [200, { name: 'red-main', scope: 'user', enabled: true, effective: false }];
+      },
+    },
+    '/triggers?clone=acme/app',
+  );
+  const card = page.getByRole('group', { name: 'red-main' });
+  const own = card.getByRole('switch');
+  const holds = card.getByText("Held by the project's work mode Watch");
+  await expect(own).toBeChecked();
+  await expect(holds).toBeVisible();
+  await accessibleInBoth(page);
+  await own.press('Space');
+  await expect(own).not.toBeChecked();
+  await expect(holds).toHaveCount(0);
+  await own.press('Space');
+  await expect(own).toBeChecked();
+  await expect(holds).toBeVisible();
+});
+
 // The server of the form, which records in `sent` what a save and a run send.
 const formServer = () => {
   const sent: { path: string; body: unknown }[] = [];

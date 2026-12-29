@@ -30,6 +30,7 @@ const sidebars: SidebarsConfig = {
       label: 'In depth',
       items: [
         'README',
+        'docs/install',
         {
           type: 'category',
           label: 'The plugin',

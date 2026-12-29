@@ -26,7 +26,8 @@ import { count } from '../src/count.js';
 test('count', () => assert.equal(count(), 0));
 EOF
 cat > .recorded/cedarloom-setup.txt <<'EOF'
-cedarloom setup: tally-org/tally in /work/tally; agents: claude
+cedarloom setup: tally-org/tally in /work/tally
+agents found: claude; their models: cedarloom setup '/work/tally' --models
 user config /home/me/.config/cedarloom/cedarloom.json:
   watch add tally-org/tally /work/tally
 labels to create in tally-org/tally:

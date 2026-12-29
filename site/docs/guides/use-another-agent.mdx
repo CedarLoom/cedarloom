@@ -18,35 +18,35 @@ You need:
 
 ## Step 1: Install CedarLoom in the agent
 
-Each agent has its own install commands. Run those of your agent in a terminal. There are two plugins, `cedarloom` and `cedarloom-skills`; with OpenCode, the first one brings both. `stable` is the generated branch that moves to each release. Then start the agent again.
+For Codex, Antigravity and Copilot CLI, run this in the folder of your project:
+
+```sh
+npm install --global @cedarloom/cli
+cedarloom setup
+```
+
+Where no agent has CedarLoom yet, the setup installs it in each of these agents it finds. Where another agent has it already, name both, then run the setup again:
+
+```sh
+cedarloom config set agents '["claude","codex"]'
+cedarloom setup
+```
+
+The names are `claude`, `codex`, `antigravity` and `copilot`. Then start the agent again. To install by hand, without the `cedarloom` command: [Install without the command](/reference/install).
 
 ### Codex
 
-Codex installs its own build of the plugin from the same marketplace:
-
-```sh
-codex plugin marketplace add CedarLoom/cedarloom@stable
-codex plugin add cedarloom@cedarloom
-codex plugin add cedarloom-skills@cedarloom
-```
-
 **Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, do not count on the guard: Codex can run commands and file edits without it. Or it refuses each one with `PreToolUse hook failed`, as Codex 0.173.0 or later does after an update of the plugin.
 
-Codex does not take the review agents from a plugin. The `cedarloom` command (`npm install --global @cedarloom/cli`) puts them in Codex's own folder with `cedarloom setup` and each `cedarloom update`.
+Codex does not take the review agents from a plugin. `cedarloom setup` and each `cedarloom update` put them in Codex's own folder.
 
-### Antigravity
+### GitHub Copilot CLI
 
-Google Antigravity (`agy`) installs each plugin's folder from the `stable` branch, and the same command again updates the installed copy:
-
-```sh
-repo=https://github.com/CedarLoom/cedarloom
-agy plugin install "$repo/tree/stable/plugins/antigravity"
-agy plugin install "$repo/tree/stable/plugins/cedarloom-skills"
-```
+Support is [experimental](/experimental). You need Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)) or later ([GitHub Copilot CLI](../../../docs/plugins/copilot.md)).
 
 ### OpenCode
 
-You need OpenCode 2: `opencode --version` shows yours, and version 1 does not load the plugin. It loads the plugin folder of a clone of the `stable` branch. Clone it into a folder that stays, here `cedarloom` in your home folder, and install the review agents into OpenCode's agents folder:
+The setup does not install CedarLoom in OpenCode. You need OpenCode 2: `opencode --version` shows yours, and version 1 does not load the plugin. It loads the plugin folder of a clone of the `stable` branch. Clone it into a folder that stays, here `cedarloom` in your home folder, and install the review agents into OpenCode's agents folder:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git ~/cedarloom
@@ -60,17 +60,6 @@ Then add the clone's `plugins/opencode` folder to `plugins` in `~/.config/openco
 ```
 
 After each `git pull` there, run `install.mjs` again to refresh the agents.
-
-### GitHub Copilot CLI
-
-Support is [experimental](/experimental). You need Copilot CLI 1.0.119 ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)) or later ([GitHub Copilot CLI](../../../docs/plugins/copilot.md)).
-
-```sh
-cd ~
-copilot plugin marketplace add CedarLoom/cedarloom#stable
-copilot plugin install cedarloom@cedarloom
-copilot plugin install cedarloom-skills@cedarloom
-```
 
 ## Step 2: Learn how to call a skill
 
@@ -117,13 +106,7 @@ A reviewer reads the change by itself, as in Claude Code by default. With the se
 
 ## Step 5: Let the watcher use the agent
 
-The watcher can also start its workers on another agent. For this you need the `cedarloom` command:
-
-```sh
-npm install --global @cedarloom/cli
-```
-
-The command uses the CedarLoom plugin of Claude Code. If Claude Code does not have the plugin and one of Codex, Antigravity and Copilot CLI has it, the command uses that one by itself. OpenCode alone is not enough here.
+The watcher can also start its workers on another agent. The `cedarloom` command uses the CedarLoom plugin of Claude Code. If Claude Code does not have the plugin and one of Codex, Antigravity and Copilot CLI has it, the command uses that one by itself. OpenCode alone is not enough here.
 
 If several of them have it and Claude Code does not, it uses the first of them in the list of agents below. To choose another one, name it: `claude`, `codex`, `antigravity` or `copilot`.
 
@@ -149,7 +132,7 @@ You should see the names you set. The watcher then picks an agent for each ticke
 
 - **The agent does not know the command.** Check the spelling in step 2, and start the agent again after the install.
 - **There is no risk line.** You asked without the `workflow` command of step 2.
-- **Every change is `critical`, and the agent names a missing package.** The second plugin, `cedarloom-skills`, is missing. Run its install commands from step 1.
+- **Every change is `critical`, and the agent names a missing package.** The second plugin, `cedarloom-skills`, is missing. Run `cedarloom setup` again: under `your steps`, it names the command that installs it.
 - **Codex runs a command that the guard should refuse.** Open `/hooks` and trust the hooks again.
 
 ## Next

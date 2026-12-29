@@ -1518,6 +1518,38 @@ describe('the use of a bench run', () => {
   });
 });
 
+const setLine = (key: string) => `cedarloom config set --scope user ${key} []`;
+
+describe('the refused use of a bench run', () => {
+  it('names the settings already set where a later one is refused, and only the refusal where the first one is', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}/use`;
+    const set = ['models.build.low', 'models.build.medium', 'flow.select'].map((key) => ({ key, value: [] }));
+    const answers = {
+      [`cedarloom bench use ${BENCH_RUN} --json`]: JSON.stringify({ run: BENCH_RUN, classes: [], set }),
+      [setLine('models.build.low')]: 'set\n',
+      [setLine('models.build.medium')]: 'set\n',
+      [setLine('flow.select')]: { exitCode: 1, stdout: '', stderr: 'no such flow\n' },
+      ...IN_APP,
+    };
+    const later = await served(answers);
+    expect(await later.send('POST', at, { repo: 'acme/app', set })).toEqual([
+      409,
+      {
+        code: 'bench.use-partial',
+        params: { set: ['models.build.low', 'models.build.medium'], key: 'flow.select', reason: 'no such flow' },
+      },
+    ]);
+    const first = await served({
+      ...answers,
+      [setLine('models.build.low')]: { exitCode: 1, stdout: '', stderr: 'locked\n' },
+    });
+    expect(await first.send('POST', at, { repo: 'acme/app', set })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'models.build.low', reason: 'locked' } },
+    ]);
+  });
+});
+
 describe('the bench add routes', () => {
   it('adds the task of an issue to a suite of a scope with cedarloom bench add in the clone of its repository, and runs nothing for an issue or suite a command could take for a flag', async () => {
     const add = 'cedarloom bench add acme/app#7 --suite smoke --scope project';
@@ -2242,7 +2274,7 @@ describe('settings apply refusals', () => {
 const triggerFixture = (name: string) =>
   readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
 
-const triggerAnswers = (extra: Record<string, string | Executed> = {}) => ({
+const triggerAnswers = (extra: Parameters<typeof served>[0] = {}) => ({
   'cedarloom triggers list --json': triggerFixture('triggers-list.json'),
   'cedarloom triggers enable nightly --scope user --json': triggerFixture('triggers-enable.json'),
   'cedarloom triggers disable nightly --scope local --json': JSON.stringify({
@@ -2302,6 +2334,31 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
     'triggers remove',
     'watch list',
     'triggers remove',
+  ]);
+});
+
+it('triggers api: a disable sent during a save waits for it, so the trigger stays off', async () => {
+  const show = Promise.withResolvers<string>();
+  const spec = { enabled: true, trigger: 'schedule', flow: 'builtin/implement-review', at: 'Tue 05:00' };
+  const putLine = `cedarloom config set --scope user flow.triggers.nightly ${JSON.stringify(spec)}`;
+  const offLine = 'cedarloom triggers disable nightly --scope user --json';
+  const { send, ran } = await served(
+    triggerAnswers({
+      [SHOW]: show.promise,
+      [putLine]: 'written\n',
+      [offLine]: triggerFixture('triggers-disable.json'),
+    }),
+  );
+  const save = send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec });
+  await vi.waitFor(() => expect(commands(ran)).toContain('config show'));
+  const off = send('POST', '/api/triggers/nightly/disable', { scope: 'user' });
+  // A whole request after it gives the disable time to run, were it not waiting.
+  await send('POST', '/api/triggers/preview?clone=acme/app', { ...spec, trigger: 'issue.labeled' });
+  show.resolve(triggerFixture('config-show.json'));
+  expect([(await save)[0], (await off)[0]]).toEqual([200, 200]);
+  expect(commands(ran).filter((c) => c === 'config set' || c === 'triggers disable')).toEqual([
+    'config set',
+    'triggers disable',
   ]);
 });
 

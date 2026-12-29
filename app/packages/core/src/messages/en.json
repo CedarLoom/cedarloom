@@ -122,6 +122,13 @@
       ". Start another bench run once it ends."
     ],
     "bench.use-changed": ["The settings this run gives are no longer the ones you confirmed. Check them again."],
+    "bench.use-partial": [
+      "Already set in your user config: ",
+      ["set"],
+      ". Then cedarloom config set did not change ",
+      ["key"],
+      ["reason", "select", { "null": [". Run it in a terminal to see why."], "other": [": ", ["reason"]] }]
+    ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above: ", ["url"]],
