@@ -21,6 +21,8 @@ export type Finding = { key: string; id: string; severity: (typeof SEVERITIES)[n
 // The most findings a verdict holds, and the most characters of each one's text.
 export const MAX_FINDINGS = 50;
 export const MAX_FINDING_TEXT = 200;
+// The most paths a verdict declares as new public surface.
+export const MAX_SURFACE = 100;
 export type Verdict = {
   at: string;
   reviewer: string;
@@ -37,6 +39,8 @@ export type Verdict = {
   // The findings findings and raised count, and how many of them were left out past MAX_FINDINGS.
   items?: Finding[];
   cut?: number;
+  // The paths the reviewer declared as new public surface, [] for none; only a repository with reviewSpecs has it.
+  surface?: string[];
 };
 
 // A time as review.mts writes it (Date.toISOString).
@@ -45,13 +49,14 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
 // A reviewer's name: one line without control or format characters, which a terminal would run.
 export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'reason', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised', 'items', 'cut']);
+const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'reason', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised', 'items', 'cut', 'surface']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 const isFindings = (f: unknown): f is Findings => typeof f === 'object' && f !== null && !Array.isArray(f) && Object.keys(f).length === 3 && ['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]));
 const FINDING_KEYS = 'file,id,key,line,severity,taken,text';
 export const FINDING_ID = /^[\w.-]{1,40}$/;
 // A file of the repository: relative, without control characters and without a step up.
 export const isFindingFile = (v: unknown): v is string => typeof v === 'string' && /^(?!\/)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,300}$/u.test(v) && !v.split('/').includes('..');
+export const isSurface = (v: unknown): v is string[] => Array.isArray(v) && v.length <= MAX_SURFACE && v.every(isFindingFile);
 const isFinding = (v: unknown): v is Finding => {
   if (typeof v !== 'object' || v === null || Object.keys(v).sort().join() !== FINDING_KEYS) return false;
   const f = v as Record<string, unknown>;
@@ -102,6 +107,7 @@ export function parseVerdict(line: string): Verdict | string {
   if (items !== undefined && !isFindingList(items)) return `items is no list of at most ${MAX_FINDINGS} findings`;
   if (!count(cut) || (items === undefined && v['cut'] !== undefined)) return 'cut is no count of findings left out of items';
   if (items !== undefined && miscounted(f as Findings, r as Findings, items, cut)) return 'findings and raised are not the counts of items';
+  if (v['surface'] !== undefined && (!isSurface(v['surface']) || v['verdict'] === 'void')) return `surface is no list of at most ${MAX_SURFACE} files, or on a void verdict`;
   if (v['verdict'] === 'needs-human') {
     if (typeof v['reason'] !== 'string' || !REVIEWER.test(v['reason']) || f !== undefined) return 'needs-human requires a one-line reason and no counts';
   } else if (v['reason'] !== undefined || v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;

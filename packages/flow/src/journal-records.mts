@@ -163,6 +163,8 @@ export type JournalEventPayload =
       // The findings the counts count, and how many were left out; the journal alone holds their texts.
       items?: Finding[] | undefined;
       cut?: number | undefined;
+      // The paths the reviewer declared as new public surface, [] for none.
+      surface?: string[] | undefined;
       artifactId?: string | undefined;
       // The step's run time, where a flow point step ran in the watcher (merge.before).
       durationMs?: number | undefined;
@@ -383,6 +385,7 @@ export type VerdictState = {
   raised?: FindingsCount | undefined;
   items?: Finding[] | undefined;
   cut?: number | undefined;
+  surface?: string[] | undefined;
   artifactId?: string | undefined;
   durationMs?: number | undefined;
 };

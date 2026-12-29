@@ -77,7 +77,7 @@ const specRepo = (specsOnBase: boolean) => {
   git('commit', '-qm', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
   const run = (...args: string[]) => spawnSync(process.execPath, [review, ...args, '--risk', 'high'], { cwd: root, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: root, HOME: root } });
-  return { run };
+  return { root, run };
 };
 
 test('review verdict: in a review loop a finding with an id that is neither a new one of the round nor an earlier one is refused, and nothing recorded', () => {
@@ -119,6 +119,25 @@ test('review verdict: surface with a spec on the base passes', () => {
   const { run } = specRepo(true);
   const result = run('verdict', 'main', '--reviewer', 'a', '--findings', findingsIn(mkdtempSync(join(tmpdir(), 'review-found-')), []), '--surface', 'README.md');
   assert.equal(JSON.parse(result.stdout).verdict, 'pass');
+});
+
+test('review verdict: with reviewSpecs a verdict without a statement on new public surface is refused and nothing recorded, without the setting it needs none', () => {
+  const { root, run } = specRepo(true);
+  const none = findingsIn(mkdtempSync(join(tmpdir(), 'review-found-')), []);
+  const verdict = (...args: string[]) => run('verdict', 'main', '--reviewer', 'a', ...args);
+  const silent = verdict('--findings', none);
+  assert.equal(silent.status, 2);
+  assert.match(silent.stderr, /--surface <path>.*--no-surface/);
+  assert.equal(verdict('--findings', none, '--surface', 'README.md', '--no-surface').status, 2);
+  assert.equal(verdict('--findings', none, '--surface', '../x').status, 2);
+  assert.equal(existsSync(join(root, '.cedarloom', 'verdicts.jsonl')), false);
+  const declared = (...args: string[]) => { const { verdict: v, surface } = JSON.parse(verdict(...args).stdout); return [v, surface]; };
+  assert.deepEqual(declared('--findings', none, '--no-surface'), ['pass', []]);
+  assert.deepEqual(declared('--findings', none, '--surface', 'README.md'), ['pass', ['README.md']]);
+  assert.deepEqual(declared('--void'), ['void', undefined]);
+  writeFileSync(join(root, 'cedarloom.json'), '{}');
+  assert.deepEqual(declared('--findings', none), ['pass', undefined]);
+  assert.deepEqual(declared('--findings', none, '--surface', 'gone.md'), ['pass', undefined]);
 });
 
 test('parseVerdict: a line whose counts are not those of its findings is refused', async () => {
