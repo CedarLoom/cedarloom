@@ -107,6 +107,7 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
     { job: 'live-17', sessionProvider: provider, repo: 'acme/app', pr: 17, branch: 'feat/17', started, ended: true },
     { job: 'live-19', sessionProvider: provider, repo: 'acme/app', pr: 19, branch: 'feat/19', started },
     { job: 'exited-18', sessionProvider: provider, repo: 'acme/app', pr: 18, branch: 'feat/18', started },
+    { job: 'live-20', sessionProvider: provider, repo: 'acme/app', issue: 13, tracker: 'ENG', branch: 'feat/20', started },
   ]));
   assert.equal(cli('take', 'acme/app#10').status, 0);
   assert.equal(cli('take', 'acme/app#11').status, 0);
@@ -167,7 +168,12 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
   assert.equal(c19.status, 0, c19.stderr);
   assert.equal(listStatus()['live-19'], 'stopped');
 
-  // Run history holds exactly the 4 cancelled jobs with outcome 'stopped'.
+  // An outside tracker's issue by its KEY-n: the repository's issue 13 keeps its job.
+  const c20 = cli('cancel', 'ENG-13');
+  assert.equal(c20.status, 0, c20.stderr);
+  assert.deepEqual([listStatus()['live-20'], listStatus()['refuse-13']], ['stopped', 'running']);
+
+  // Run history holds exactly the 5 cancelled jobs with outcome 'stopped'.
   assert.deepEqual(
     history().map((e) => ({ event: e.event, job: e.job, pr: e.pr, outcome: e.outcome })),
     [
@@ -175,6 +181,7 @@ test('cli cancel: ends running, limit-waiting and set-aside jobs, records run hi
       { event: 'ended', job: 'limit-12', pr: 12, outcome: 'stopped' },
       { event: 'ended', job: 'exited-15', pr: 15, outcome: 'stopped' },
       { event: 'ended', job: 'live-19', pr: 19, outcome: 'stopped' },
+      { event: 'ended', job: 'live-20', pr: null, outcome: 'stopped' },
     ],
   );
 });

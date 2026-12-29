@@ -10,7 +10,7 @@ const SCRIPT = fileURLToPath(new URL('../skills/setup/scripts/questions.mts', im
 
 // A detection report: Claude Code and Codex installed, no sandbox, GitHub issues with gh, no review bots, no AGENTS.md.
 const FACTS = {
-  agents: { claude: true, codex: true, agy: false, opencode: false },
+  agents: { claude: true, codex: true, antigravity: false, opencode: false },
   containers: { podman: true, docker: false, devcontainerCli: true, config: null as string | null },
   sandbox: { value: 'none', srt: false },
   tracker: { repository: 'github', issues: 'github', cli: { gh: true, glab: false, tea: false, fj: false, az: false } },
@@ -36,7 +36,7 @@ test('setup questions: round 1 asks the areas, the missing ones recommended, and
   const first = next({});
   assert.deepEqual([first.ids, first.recommended], ['1 areas\n2 agents\n', ['cedarloom, sandbox, reviewBots, agents-md', 'claude, codex']]);
   // One agent installed: settled, not asked; an answer may repeat it, not change it.
-  const alone = { ...FACTS, agents: { claude: true, codex: false, agy: false, opencode: false } };
+  const alone = { ...FACTS, agents: { claude: true, codex: false, antigravity: false, opencode: false } };
   const one = next({}, alone);
   assert.deepEqual([one.recommended!.length, one.decided], [1, ['agents']]);
   assert.equal(next({ areas: 'agents-md', agents: 'claude' }, alone).status, 0);
@@ -69,13 +69,13 @@ test('setup questions: each tracker and models choice opens its own questions', 
 });
 
 test('setup questions: AGENTS.md alone asks where the commands run; Antigravity alone is never offered the container', () => {
-  const agy = { ...FACTS, agents: { claude: true, codex: false, agy: true, opencode: false }, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } };
+  const antigravity = { ...FACTS, agents: { claude: true, codex: false, antigravity: true, opencode: false }, containers: { ...FACTS.containers, config: '.devcontainer/devcontainer.json' } };
   // Without a config, AGENTS.md alone settles the host; with one, it asks.
   const md = next({ areas: 'agents-md', agents: 'claude' });
   assert.deepEqual([md.ids, md.decided], ['no question left\n', ['agents-md.scope', 'devcontainer']]);
   assert.deepEqual([next({ areas: 'agents-md', agents: 'claude', devcontainer: 'host' }).status, next({ areas: 'agents-md', agents: 'claude', devcontainer: 'container' }).status], [0, 2]);
-  assert.deepEqual(next({ areas: 'agents-md', agents: 'claude' }, agy).asks, [['host', 'container', 'host-agent']]);
-  const r = next({ areas: 'devcontainer', agents: 'agy' }, agy);
+  assert.deepEqual(next({ areas: 'agents-md', agents: 'claude' }, antigravity).asks, [['host', 'container', 'host-agent']]);
+  const r = next({ areas: 'devcontainer', agents: 'antigravity' }, antigravity);
   assert.deepEqual([r.asks, r.recommended], [[['host', 'host-agent']], ['host-agent']]);
   // The dev container area without a config: the container, and the offer of one.
   assert.deepEqual(next({ areas: 'devcontainer', agents: 'claude', devcontainer: 'container' }).asks, [['yes', 'no']]);

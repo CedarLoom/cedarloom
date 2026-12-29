@@ -14,4 +14,8 @@ test('cli: hold labels an open issue cl:deferred and release removes it; an issu
   assert.equal(closed.status, 1);
   assert.match(closed.stderr, /not open/);
   assert.deepEqual(writes(), done);
+  // An outside tracker's issue gets the label in its tracker.
+  assert.equal(cli('hold', 'ACME-5').status, 0);
+  assert.equal(cli('release', 'ACME-5').status, 0);
+  assert.deepEqual(writes(), [...done, ['addLabel', ['ACME', 5, 'cl:deferred']]]);
 });

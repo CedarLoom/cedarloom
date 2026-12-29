@@ -10,7 +10,7 @@
 // Exit 0, 2 usage error or an answer the round does not take.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { configSchema } from '@cedarloom/config/config';
-import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
+import { AGENTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
 import { userFolder } from '@cedarloom/shared/state';
 
@@ -51,7 +51,7 @@ function scopesOf(area: Area, schema: { properties: Record<string, { 'x-scopes':
 
 function round(data: Data, facts: Record<string, unknown>, given: Answers) {
   const schema = configSchema() as never;
-  const installed = AGENTS.map((a) => HOSTS[a].program).filter((a) => fact(facts, `agents/${a}`) === true);
+  const installed = AGENTS.filter((a) => fact(facts, `agents/${a}`) === true);
   const answers: Answers = { ...given };
   const decisions: (Decision & { level: number })[] = [];
   const asks: (Question & { id: string; level: number; keys?: string[] })[] = [];

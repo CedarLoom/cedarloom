@@ -55,7 +55,7 @@ test('setup detect: a missing or outdated app is offered at npm\'s newest versio
   assert.equal(report(facts({ app: '0.20.3' })).app.install, 'npm install --global @cedarloom/app@0.21.0');
   assert.equal(report(facts({ app: null, appLatest: null })).app.install, 'npm install --global @cedarloom/app');
   assert.equal(report(facts()).app.install, undefined);
-  assert.deepEqual(report(facts()).agents, { claude: true, codex: false, agy: true, opencode: false, copilot: false });
+  assert.deepEqual(report(facts()).agents, { claude: true, codex: false, antigravity: true, opencode: false, copilot: false });
 });
 
 test('setup detect: a config the loader refuses is reported, not guessed', () => {

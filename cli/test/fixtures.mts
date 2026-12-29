@@ -204,14 +204,14 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 }
 
 // A user config with the default trigger implement on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
-// cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
+// cl:needs-human, as ACME-5 and ACME-6 of the Jira project whose issues build there; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed. entry: more of acme/site's watch entry; refine: the switch of the default trigger; filed: the
 // number of a new issue.
 export function filing({ entry = {}, refine = true, filed = 41 }: { entry?: object; refine?: boolean; filed?: number } = {}) {
-  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
   const issue = (labels: string[]) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
     created: `https://github.com/acme/site/issues/${filed}`,

@@ -5,7 +5,7 @@ import { applied, capOf, type Caps, keysOf, next as nextCap, parse as parseCaps,
 import { loginAt } from '../branch-rules.mts';
 import { CAPS, edited, labelsOf, message, readJobs, unlabel, writeJson } from '../common.mts';
 import { labelTimes, texts } from '../ends.mts';
-import { entryOf } from '../queue.mts';
+import { taskKeyOf } from '../queue.mts';
 import { capStopped } from '../watch.mts';
 import { metricsOf, metricsOn } from './read.mts';
 import { CAP_USAGE } from './usage.mts';
@@ -17,9 +17,8 @@ import { CAP_USAGE } from './usage.mts';
 // another metric's cap, a cap at or under what its current job used by the last poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-human where that stop alone
 // set it (capStopped), and decide starts the follow-up that goes on; a failed removal exits 1 with the cap set.
 export function capCommand(target: string, value: string) {
-  const entry = entryOf(target);
-  if (!entry || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
-  const key = `${entry.tracker.toLowerCase()}#${entry.n}`;
+  const key = taskKeyOf(target);
+  if (!key || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
   const { jobs } = readJobs();
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);

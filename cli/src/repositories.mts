@@ -73,18 +73,19 @@ export async function cedarloomFile(repo: string): Promise<string | null> {
   return file;
 }
 // The repository a label is to start work in, as the watcher reads it: its config, its name as the host gives it, and why the default
-// trigger would start nothing there, one line per reason. The work mode is the caller's to judge: a start may wait for another one.
-export async function startIn(repo: string, trigger: 'implement' | 'refine'): Promise<{ cfg: Resolved; name: string; refusals: string[] }> {
+// trigger would start nothing there, one line per reason. trigger null: a start from the queue, which needs neither a trigger nor the
+// access. The work mode is the caller's to judge: a start may wait for another one.
+export async function startIn(repo: string, trigger: 'implement' | 'refine' | null): Promise<{ cfg: Resolved; name: string; refusals: string[] }> {
   const owner = repo.split('/')[0] ?? '';
-  const [file, permission] = await Promise.all([cedarloomFile(repo), host<string>('repository', 'viewerPermission', repo, repo)]);
+  const [file, permission] = await Promise.all([cedarloomFile(repo), trigger && host<string>('repository', 'viewerPermission', repo, repo)]);
   const cfg = await repoConfigOf(repo, file);
   // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
   const listing = Object.keys(cfg.watch.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
   const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
   const refusals = [
-    !cfg.flow.triggers[trigger].enabled && `the default trigger ${trigger} is off for ${r.nameWithOwner}: cedarloom triggers enable ${trigger}`,
+    trigger && !cfg.flow.triggers[trigger].enabled && `the default trigger ${trigger} is off for ${r.nameWithOwner}: cedarloom triggers enable ${trigger}`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
-    !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+    trigger && !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');
   return { cfg, name: r.nameWithOwner, refusals };
 }
