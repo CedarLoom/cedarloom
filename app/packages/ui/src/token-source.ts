@@ -172,7 +172,8 @@ const sourceValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefine
 };
 
 /** The schema an endpoint's address is checked by: that of one without a key while no source is picked. */
-export const addressForm = ({ open, keyed }: EndpointForms, { by }: TokenDraft): SchemaNode => (by === '' ? open : keyed);
+export const addressForm = ({ open, keyed }: EndpointForms, { by }: TokenDraft): SchemaNode =>
+  by === '' ? open : keyed;
 
 /** The source that is entered, with the endpoint's address where it has one; undefined while one of its fields does not fit. */
 export const tokenDraftValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefined => {
