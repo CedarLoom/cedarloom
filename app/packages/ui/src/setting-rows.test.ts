@@ -39,12 +39,12 @@ const schema: SchemaNode = {
 const read: SettingsRead = {
   schema,
   repo: 'acme/site',
-  sources: { merge: 'user', daysKept: 'owner' },
+  sources: { stacks: 'user', daysKept: 'owner' },
   resolved: {},
-  inEffect: { merge: true, daysKept: 21 },
+  inEffect: { stacks: true, daysKept: 21 },
   values: {
     user: {
-      merge: true,
+      stacks: true,
       watch: { owners: { acme: { maxOpenPullRequests: 8, repos: { 'acme/site': { maxWorkers: 2 } } } } },
     },
     owner: { daysKept: 21 },
@@ -64,7 +64,6 @@ const project: ProjectSettings = {
   settings: {
     workMode: { value: 'build', ...by('default', 'workMode') },
     onlyMine: { value: false, ...by('default', 'onlyMine') },
-    merge: { value: true, layer: 'user', key: ['merge'] },
     priority: { value: 'normal', ...by('default', 'priority') },
     'autonomy.level': { value: 'none', ...by('default', 'autonomy') },
     session: { value: 'plain', ...by('default', 'session') },

@@ -9207,12 +9207,6 @@ export interface components {
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           key: string[];
         };
-        merge: {
-          value: boolean;
-          /** @enum {string} */
-          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
-          key: string[];
-        };
         priority: {
           /** @enum {string} */
           value: 'high' | 'normal' | 'low';
@@ -15202,12 +15196,6 @@ export interface components {
           key: string[];
         };
         onlyMine: {
-          value: boolean;
-          /** @enum {string} */
-          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
-          key: string[];
-        };
-        merge: {
           value: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'owner' | 'local' | 'project';

@@ -144,14 +144,14 @@ mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
   [LIST]: JSON.stringify({
-    repos: [{ repo: 'acme/app', workMode: 'build', merge: true, clone: APP_CLONE, cloned: true }],
+    repos: [{ repo: 'acme/app', workMode: 'build', merges: 'high', clone: APP_CLONE, cloned: true }],
     pages: {},
   }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (workMode: string) =>
   JSON.stringify({
-    repos: [{ repo: 'acme/site', workMode, merge: true, clone: '/nowhere/site', cloned: false }],
+    repos: [{ repo: 'acme/site', workMode, merges: 'high', clone: '/nowhere/site', cloned: false }],
     pages: {},
   });
 const watched = (workMode: string) => ({
@@ -644,9 +644,9 @@ describe('the watcher reads', () => {
     mkdirSync(join(docs, 'site'));
     const listed = {
       repos: [
-        { repo: 'acme/docs', workMode: 'build', merge: true, clone: docs, cloned: true },
-        { repo: 'acme/site', workMode: 'build', merge: true, clone: join(docs, 'site'), cloned: true },
-        { repo: 'acme/off', workMode: 'watch', merge: true, clone: docs, cloned: false },
+        { repo: 'acme/docs', workMode: 'build', merges: 'high', clone: docs, cloned: true },
+        { repo: 'acme/site', workMode: 'build', merges: 'high', clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', workMode: 'watch', merges: 'high', clone: docs, cloned: false },
       ],
       pages: {},
     };
@@ -1998,9 +1998,9 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { merge: 'user', workers: 'user', maxWorkers: 'default', notify: 'user' },
+    sources: { stacks: 'user', workers: 'user', maxWorkers: 'default', notify: 'user' },
     answers: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } },
-    merge: false,
+    stacks: false,
     workers: { githubToken: { file: '/home/sam/token' } },
     maxWorkers: 'auto',
     notify: { ntfy: NTFY },
@@ -2017,13 +2017,13 @@ const shownFiles = (files: object) =>
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
   [USER]: JSON.stringify({
-    merge: false,
+    stacks: false,
     notify: { ntfy: NTFY },
     watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
     owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
     repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
   }),
-  [PROJECT]: JSON.stringify({ merge: true }),
+  [PROJECT]: JSON.stringify({ stacks: true }),
 };
 const settingsAnswers = (files: object = { user: USER, project: PROJECT }) => ({
   [SCHEMA]: SETTINGS_SCHEMA,
@@ -2045,9 +2045,9 @@ describe('config routes', () => {
   it('offers only the user scope without a clone, though the home folder is a repository, and writes no other', async () => {
     const { send, ran } = await served(settingsAnswers(), configs);
     expect((await send('GET', '/api/settings'))[1].repo).toBeNull();
-    expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'project', value: false })).toEqual([
+    expect(await send('POST', '/api/settings', { path: ['stacks'], scope: 'project', value: false })).toEqual([
       409,
-      { code: 'config.scope', params: { key: 'merge', scope: 'project', reason: 'no_repo', layer: null } },
+      { code: 'config.scope', params: { key: 'stacks', scope: 'project', reason: 'no_repo', layer: null } },
     ]);
     expect(commands(ran)).toEqual(['config schema', 'config show']);
   });
@@ -2073,9 +2073,9 @@ describe('the limits of this computer', () => {
     const [status, body] = await send('POST', '/api/settings', { path: ['cpu', 'holdPct'], scope: 'host', value: 90 });
     expect([status, body.host.values]).toEqual([200, { cpu: { holdPct: 90 } }]);
     expect(commands(ran)).toEqual(['config schema', 'config show', 'config show', 'config set', 'config show']);
-    expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'host', value: true })).toEqual([
+    expect(await send('POST', '/api/settings', { path: ['stacks'], scope: 'host', value: true })).toEqual([
       409,
-      { code: 'setting.unknown', params: { key: 'merge' } },
+      { code: 'setting.unknown', params: { key: 'stacks' } },
     ]);
   });
 
@@ -2097,20 +2097,20 @@ describe('settings apply', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({
       values: {
-        user: { merge: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        user: { stacks: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
         owner: { daysKept: 21 },
         local: { daysKept: 14 },
-        project: { merge: true },
+        project: { stacks: true },
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
-      sources: { merge: 'user' },
+      sources: { stacks: 'user' },
       resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     // The value in effect of each key but the secrets and the maps only the user config sets, as workers.
     expect([Object.keys(body.values.user), body.inEffect]).toEqual([
-      ['merge', 'watch'],
-      { merge: false, maxWorkers: 'auto' },
+      ['stacks', 'watch'],
+      { stacks: false, maxWorkers: 'auto' },
     ]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
   });
@@ -2126,7 +2126,7 @@ describe('settings apply', () => {
       'cedarloom config set --scope user rules.extra "true"',
     ],
     [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
-    [{ path: ['merge'], scope: 'project', value: false }, 'cedarloom config set --scope project merge false'],
+    [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
     [
       { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
       'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
@@ -2148,14 +2148,14 @@ describe('the overrides of the user config', () => {
     const clone = join(APP_CLONE, 'cedarloom.json');
     const { send } = await served(
       { ...settingsAnswers(), ...IN_APP },
-      { ...configs, [clone]: JSON.stringify({ $schema: 'x', merge: true, labels: { ready: 'go' } }) },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', stacks: true, labels: { ready: 'go' } }) },
     );
     expect(await send('GET', '/api/settings/overrides')).toEqual([
       200,
       {
         overrides: [
           { key: 'daysKept', by: ['acme', 'acme/app'] },
-          { key: 'merge', by: ['acme/app'] },
+          { key: 'stacks', by: ['acme/app'] },
           { key: 'labels.ready', by: ['acme/app'] },
         ],
         findings: [],
@@ -2220,8 +2220,8 @@ describe('settings apply refusals', () => {
 
   it.each([
     { path: [], scope: 'user', value: 1 },
-    { path: ['merge'], scope: 'default', value: true },
-    { path: ['merge'], scope: 'user' },
+    { path: ['stacks'], scope: 'default', value: true },
+    { path: ['stacks'], scope: 'user' },
   ])('runs nothing for a body that is no setting change: %j', async (payload) => {
     const { send, ran } = await served(settingsAnswers(), configs);
     expect((await send('POST', '/api/settings', payload))[0]).toBe(400);

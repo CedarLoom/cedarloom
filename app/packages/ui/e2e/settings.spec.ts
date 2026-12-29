@@ -283,7 +283,7 @@ test('settings: All settings leads to the models, and finds a setting by its tit
 
 test('settings: a setting that a project or organization sets itself links to it there', async ({ page }) => {
   const overrides = [
-    { key: 'merge', by: ['acme', 'acme/app'] },
+    { key: 'stacks', by: ['acme', 'acme/app'] },
     { key: 'features.judge', by: ['acme/app'] },
   ];
   await viewWith(
@@ -295,14 +295,14 @@ test('settings: a setting that a project or organization sets itself links to it
     },
     '/settings',
   );
-  const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
-  await expect(merge.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
+  const stacks = page.getByRole('group', { name: 'stacks', exact: true }).last();
+  await expect(stacks.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
     'href',
-    '/projects/acme?key=merge',
+    '/projects/acme?key=stacks',
   );
-  await expect(merge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
+  await expect(stacks.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=merge',
+    '/projects/acme/app?tab=settings&key=stacks',
   );
   await expect(page.getByRole('group', { name: 'daysKept' }).getByRole('link')).toHaveCount(0);
   await accessible(page);
@@ -926,7 +926,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const { sent } = await autonomyWith(page, { level: 'medium', actions: { closes: 'ask' } });
-  const cell = page.getByRole('combobox', { name: 'Merge risky changes, High' });
+  const cell = page.getByRole('combobox', { name: 'Decide worker questions, High' });
   const table = page.getByRole('table', { name: 'What runs without asking' });
   await expect(cell).toHaveValue('ask');
   await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
@@ -935,15 +935,15 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
 
   await cell.selectOption('notify');
   const ask = question(page);
-  await expect(ask.locator(':focus')).toContainText('Merge risky changes at High: Tell.');
+  await expect(ask.locator(':focus')).toContainText('Decide worker questions at High: Tell.');
   expect(sent).toEqual([]);
   await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(cell).toHaveValue('ask');
   await expect(cell).toBeFocused();
   await cell.selectOption('notify');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText('Saved. Merge risky changes at High: Tell.')).toBeFocused();
-  await expect(cell).toHaveAccessibleName('Merge risky changes, High, your own answer');
+  await expect(page.getByText('Saved. Decide worker questions at High: Tell.')).toBeFocused();
+  await expect(cell).toHaveAccessibleName('Decide worker questions, High, your own answer');
   expect(await placeOf(table)).toEqual(before);
   await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -958,19 +958,53 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   expect(sent).toEqual([
-    { path: 'autonomy.actions.merge.high', value: 'notify' },
-    { path: 'autonomy.actions.merge', value: null },
+    { path: 'autonomy.actions.questions.high', value: 'notify' },
+    { path: 'autonomy.actions.questions', value: null },
     { path: 'autonomy.actions.closes', value: { low: 'allow', medium: 'ask', high: 'ask', critical: 'ask' } },
     { path: 'autonomy.actions.closes', value: null },
+  ]);
+});
+
+test('autonomy: what merges by itself is one choice, which writes the whole merge row and goes back to the level', async ({
+  page,
+}) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const merges = page.getByRole('combobox', { name: 'Merges by itself' });
+  await expect(merges).toHaveValue('medium');
+  await expect(merges.getByRole('option')).toHaveText([
+    'Nothing',
+    'Low risk',
+    'Up to medium risk',
+    'Up to high risk',
+    'Everything',
+  ]);
+  const ask = question(page);
+  for (const [choice, said] of [
+    ['high', 'Up to high risk'],
+    ['none', 'Nothing'],
+  ] as const) {
+    await merges.selectOption(choice);
+    await expect(ask.locator(':focus')).toContainText(`Merges by itself: ${said}.`);
+    await ask.getByRole('button', { name: 'Make the change' }).click();
+    await expect(page.getByText(`Saved. Merges by itself: ${said}.`)).toBeFocused();
+  }
+  await expect(merges).toHaveAccessibleName('Merges by itself, your own answer');
+  await page.getByRole('button', { name: 'Use level: Merges by itself' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(merges).toHaveValue('medium');
+  expect(sent).toEqual([
+    { path: 'autonomy.actions.merge', value: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' } },
+    { path: 'autonomy.actions.merge', value: 'ask' },
+    { path: 'autonomy.actions.merge', value: null },
   ]);
 });
 
 test('autonomy: a picked level shows its answers and past decisions before it is saved, and moves nothing', async ({
   page,
 }) => {
-  const levels = { careful: { merge: { low: 'allow' } } };
+  const levels = { careful: { questions: { low: 'allow' } } };
   const { sent } = await autonomyWith(page, { level: 'medium', levels });
-  const low = page.getByRole('combobox', { name: 'Merge risky changes, Low' });
+  const low = page.getByRole('combobox', { name: 'Decide worker questions, Low' });
   const table = page.getByRole('table', { name: 'What runs without asking' });
   await expect(page.getByRole('radio', { name: 'Medium' })).toBeChecked();
   const replay = page.getByRole('region', { name: 'What would have happened?' });
@@ -985,9 +1019,7 @@ test('autonomy: a picked level shows its answers and past decisions before it is
   await expect(replay).toContainText(
     /With None, 2 of the 7 decisions .*: 2 with Ask, 0 with Tell, 0 with Do\. 41 decisions cannot be compared/,
   );
-  await expect(replay.getByRole('listitem').first()).toContainText(
-    'Merge risky changes at Medium: Ask instead of Tell',
-  );
+  await expect(replay.getByRole('listitem').first()).toContainText('Merges by itself at Medium: Ask instead of Tell');
   await expect(replay.getByRole('link', { name: 'acme/app#45' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/pull/46',
@@ -1013,15 +1045,15 @@ test('autonomy: the actions of a watched organization have the same table, and a
   const key = 'watch.owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
-  const cell = actions.getByRole('combobox', { name: 'Merge risky changes, High' });
+  const cell = actions.getByRole('combobox', { name: 'Decide worker questions, High' });
   await expect(cell).toHaveValue('ask');
   await cell.selectOption('notify');
   const ask = question(page);
-  await expect(ask.locator(':focus')).toContainText('Merge risky changes at High: Tell.');
+  await expect(ask.locator(':focus')).toContainText('Decide worker questions at High: Tell.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
   // The cell reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
-  await expect(page.getByText('Saved. Merge risky changes at High: Tell.')).toBeFocused();
-  await expect(cell).toHaveAccessibleName('Merge risky changes, High, set here');
+  await expect(page.getByText('Saved. Decide worker questions at High: Tell.')).toBeFocused();
+  await expect(cell).toHaveAccessibleName('Decide worker questions, High, set here');
 
   const lists = actions.getByRole('button', { name: 'Lists: Start other workflows' });
   await lists.press('Enter');
@@ -1043,11 +1075,11 @@ test('autonomy: the actions of a watched organization have the same table, and a
   // Where the page is scrolled, the sticky top bar can cover part of a select, which axe counts against its size.
   await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
-  const merge = { high: 'notify' };
+  const questions = { high: 'notify' };
   expect(sent).toEqual([
-    { path: key, value: { merge } },
-    { path: key, value: { merge, dispatch: { block: [{ workflow: 'deploy.yml' }] } } },
-    { path: key, value: { merge } },
+    { path: key, value: { questions } },
+    { path: key, value: { questions, dispatch: { block: [{ workflow: 'deploy.yml' }] } } },
+    { path: key, value: { questions } },
   ]);
 });
 
@@ -1065,12 +1097,12 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   const ask = question(page);
   await ask.getByRole('button', { name: 'Make the change' }).click();
   const level = page.getByRole('group', { name: 'careful', exact: true });
-  const cell = level.getByRole('combobox', { name: 'Merge risky changes, Low' });
+  const cell = level.getByRole('combobox', { name: 'Decide worker questions, Low' });
   await expect(cell).toHaveValue('ask');
   await cell.selectOption('allow');
-  await expect(ask).toContainText('careful: Merge risky changes at Low: Do.');
+  await expect(ask).toContainText('careful: Decide worker questions at Low: Do.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(cell).toHaveAccessibleName('Merge risky changes, Low, set here');
+  await expect(cell).toHaveAccessibleName('Decide worker questions, Low, set here');
   await fits(page);
   await accessibleInBoth(page);
   await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
@@ -1078,14 +1110,14 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   await expect(level).toHaveCount(0);
   expect(sent).toEqual([
     { path: 'autonomy.levels.careful', value: {} },
-    { path: 'autonomy.levels.careful', value: { merge: { low: 'allow' } } },
+    { path: 'autonomy.levels.careful', value: { questions: { low: 'allow' } } },
     { path: 'autonomy.levels.careful', value: null },
   ]);
 });
 
 test('autonomy: a cell asked about is not written once the actions changed elsewhere', async ({ page }) => {
   const { sent, set } = await autonomyWith(page, { level: 'medium' });
-  await page.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption('notify');
+  await page.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption('notify');
   set({ level: 'medium', actions: { closes: 'ask' } });
   await page.evaluate(() => {
     const channel = new BroadcastChannel('cedarloom-events');
@@ -1099,7 +1131,7 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
 
   // Also a change the page has not read yet.
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('combobox', { name: 'Merge risky changes, High' }).selectOption('notify');
+  await page.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption('notify');
   set({ level: 'medium', actions: { closes: 'allow' } });
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();

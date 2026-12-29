@@ -319,7 +319,7 @@
           ]
         }
       ],
-      " A dashed cell is never read: that action always counts as the risk under its name. CedarLoom merges only where merge is on."
+      " A dashed cell is never read: that action always counts as the risk under its name."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -428,6 +428,23 @@
       ["list", "select", { "allow": [["action"], ": only these"], "other": [["action"], ": always ask about these"] }]
     ],
     "ui.autonomy.lists": [["action", "select", { "none": ["Lists"], "other": ["Lists: ", ["action"]] }]],
+    "ui.autonomy.merges": [
+      [
+        "choice",
+        "select",
+        {
+          "none": ["Nothing"],
+          "low": ["Low risk"],
+          "medium": ["Up to medium risk"],
+          "high": ["Up to high risk"],
+          "other": ["Everything"]
+        }
+      ]
+    ],
+    "ui.autonomy.merges.name": [
+      ["action"],
+      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -531,6 +548,7 @@
           "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
           "cellUnder": [["action"], " at ", ["risk"], " is no longer set here."],
+          "merges": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " has its own answers."],
           "rowLevel": [["action"], " follows the level."],
           "rowUnder": [["action"], " is no longer set here."],

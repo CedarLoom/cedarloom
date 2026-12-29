@@ -14,7 +14,7 @@
     "features.bench": "default",
     "features.improve": "user",
     "mode": "default",
-    "merge": "user",
+    "autonomy.actions.merge": "user",
     "sensitivePaths": "default",
     "hotFiles": "default",
     "trustedAuthors": "project",
@@ -498,7 +498,6 @@
     "mishaps": true
   },
   "mode": "here",
-  "merge": true,
   "sensitivePaths": [],
   "ownerPaths": {
     "ciPaths": { "allow": [], "block": [] },

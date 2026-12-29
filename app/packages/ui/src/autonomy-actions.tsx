@@ -14,6 +14,7 @@ import {
   type SettingsRead,
   withCell,
   withList,
+  withMergeChoice,
   withoutCells,
 } from '@cedarloom/core';
 import { Stack, Text } from '@mantine/core';
@@ -45,7 +46,11 @@ export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): strin
   if (count > 1) return saidText(said, { to: 'several', level, count });
   const change = actionChange(said.before, said.value);
   if (change === null) return '';
-  const { title, risk, answer } = change;
+  const { title, risk, answer, merges } = change;
+  if (merges !== null) {
+    const choice = text('ui.autonomy.merges', { choice: merges });
+    return saidText(said, { to: 'merges', level, action: title, answer: choice });
+  }
   return saidText(said, {
     to: whatChanges(ofLevel, change),
     level,
@@ -122,11 +127,13 @@ export const ActionsForm = ({
       keyName={keyName}
       rows={table.rows}
       answers={table.answers}
+      mergesUpTo={table.mergesUpTo}
       notes={notes}
       lists={rowLists({ keyName, node, held, disabled, start })}
       ofLevel={of === 'user'}
       disabled={disabled}
       pick={(cell) => start(withCell(held, cell))}
+      pickMerges={(choice) => start(withMergeChoice(held, choice))}
       reset={(action) => start(withoutCells(held, action))}
     />
     {children}
