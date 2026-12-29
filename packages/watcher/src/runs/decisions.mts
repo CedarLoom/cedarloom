@@ -14,6 +14,7 @@ import type { Answer, Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
+import { answerByline } from '../byline.mts';
 import { type Config, labelsOf, log, message, namesOf, ownerLabel, ownerLift, repositoryOf, trackerOf } from '../common.mts';
 import { appBotOf, type IssueTrust, issueTrust } from '../issue-trust.mts';
 import { questionComment } from '../merge/comments.mts';
@@ -269,7 +270,7 @@ export function pollDecisionAnswer(runId: string, state: RunState): boolean {
     const picked = choiceIn(question.body, reply.body);
     const fallback = escaped(reply.body.trim().split('\n')[0] ?? '', ' ').trim().slice(0, 200);
     const answer = picked ? picked.label : fallback || 'rejected';
-    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...replyFields(reply) });
+    appendEvent(runId, { event: 'question.answered', questionId: DECISION_CHANGE_QUESTION, answer, ...replyFields(reply), ...answerByline(repo, reply.author ?? undefined) });
     try { ownerLift(repo, state.issue, 'issue'); } catch (e) { log(`${repo}#${state.issue}: ${labelsOf(repo).needsHuman} not removed after decision answer: ${message(e)}`, 'warn'); }
     return true;
   } catch (e) {

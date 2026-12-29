@@ -140,6 +140,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['parseRepository', ['https://gitlab.example.com/o/r.git'], 'o/r'],
     ['parseWebUrl', ['https://gitlab.example.com/o/r/-/issues/1'], { repo: 'o/r', kind: 'issue', number: 1 }],
     ['login', [], 'john_smith'],
+    ['account', [], { host: 'gitlab.example.com', id: '1', login: 'john_smith' }],
     ['viewerPermission', ['o/r'], 'ADMIN'],
     ['permission', ['o/r', 'raymond_smith'], 'write'],
     ['admins', ['o/r'], ['owner_user']],

@@ -246,6 +246,8 @@ export function labelsOf(repo: string): Labels {
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
+// The provider names of repo, or without one those of the user config.
+export const namesFor = (repo: string | null) => (repo === null ? userNames() : namesOf(repo));
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)

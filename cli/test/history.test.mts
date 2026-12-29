@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SESSION_MARKS } from '../../packages/hosts/src/agents.mts';
@@ -88,4 +88,54 @@ test('cli: history keeps the task of an entry whatever the window, two callers o
   ]);
   assert.match(out.stderr, /j2\.take/);
   assert.match(out.stderr, /EISDIR/);
+});
+
+test('cli: history shows the account and computer of a take, a hand back and a command, and works where the account cannot be read', () => {
+  const { home, cli: plain } = setup('{"daysKept": 5}');
+  const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), user = join(home, 'user.json');
+  mkdirSync(state, { recursive: true });
+  mkdirSync(bin);
+  // gh names the account while user.json is there, and fails as one signed out after.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api user "*) cat '${user}' ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
+  writeFileSync(user, '{"id":583231,"login":"octocat"}');
+  const job = '00000000-0000-4000-8000-000000000001';
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-01T00:00:00Z' }]));
+  // The approval and the answer of an older version: the first names nobody, the second the login alone.
+  const old = join(state, 'runs', 'flow-7');
+  mkdirSync(old, { recursive: true, mode: 0o700 });
+  writeFileSync(join(old, 'journal.jsonl'), [
+    { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'high', issue: 7 },
+    { event: 'gate.opened', gateId: 'g', kind: 'owner', headSha: 'a'.repeat(40) },
+    { event: 'gate.resolved', gateId: 'g', decision: 'approved', actor: 'owner', authenticated: true, headSha: 'a'.repeat(40) },
+    { event: 'question.asked', questionId: 'q', prompt: 'Ship?' },
+    { event: 'question.answered', questionId: 'q', answer: 'A', actor: 'hubot' },
+  ].map((e, i) => `${JSON.stringify({ seq: i + 1, at: `2026-12-01T1${i}:00:00.000Z`, ...e })}\n`).join(''), { mode: 0o600 });
+  const marks = Object.fromEntries(SESSION_MARKS.map((name) => [name, '']));
+  const env = { ...marks, PATH: `${bin}:${process.env['PATH']}` };
+  const cli = plain.env(env), agent = plain.env({ ...env, CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's1' });
+  assert.equal(cli('take', 'o/r#5').status, 0);
+  assert.equal(agent('config', 'set', 'daysKept', '7').status, 0);
+  rmSync(user);
+  assert.equal(cli('handback', 'o/r#5').status, 0);
+  const computer = readFileSync(join(state, 'computer-id'), 'utf8').trim();
+  assert.match(computer, /^[0-9a-f-]{36}$/);
+  const out = cli('history', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const octocat = { host: 'github.com', id: '583231', login: 'octocat' };
+  const found = JSON.parse(out.stdout).map((e: Record<string, unknown>) => [e['actor'], e['command'], e['account'], e['computer']]);
+  const sorted = (entries: unknown[]) => entries.map((e) => JSON.stringify(e)).sort();
+  assert.deepEqual(sorted(found), sorted([
+    ['owner', 'take', octocat, computer],
+    ['cli', 'take', octocat, computer],
+    ['agent', 'config set', octocat, computer],
+    ['owner', 'hand back', null, computer],
+    ['cli', 'handback', null, computer],
+    ['owner', 'answer', { host: null, id: null, login: 'hubot' }, null],
+    ['watcher', 'question', null, null],
+    ['owner', 'approved', null, null],
+  ]));
+  const lines = cli('history').stdout;
+  assert.ok(lines.includes(`owner    take  o/r#5  as octocat at github.com  on ${computer.slice(0, 8)}\n`), lines);
+  assert.ok(lines.includes(`owner    hand back  o/r#5  on ${computer.slice(0, 8)}\n`), lines);
+  assert.ok(lines.includes('owner    answer  o/r#7  as hubot\n'), lines);
 });

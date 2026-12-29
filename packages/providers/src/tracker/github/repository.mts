@@ -445,6 +445,11 @@ export const github = (run: Run): RepositoryProvider => {
   const provider: RepositoryProvider = {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
+    account: (of) => {
+      if (of && !validLogin(of.login)) throw new Error('no login of an account');
+      const { id, login } = JSON.parse(gh('api', of ? `users/${of.login}` : 'user', '--jq', '{id, login}')) as { id: number; login: string };
+      return { host: githubHost(), id: String(id), login };
+    },
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
     permission: (repo, login) => {
       if (!validLogin(login)) return 'none';

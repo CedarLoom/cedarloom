@@ -420,10 +420,15 @@ export type RepositoryLinks = {
   parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
 };
 
+// An account at a code host: id, the host's own, stays when the account's login changes.
+export type Account = { host: string; id: string; login: string };
+
 export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
   viewerPermission(repo: string): string;
+  // The authenticated user's account, or that of the login of, who wrote on repo. Throws where the host names none.
+  account(of?: { repo: string; login: string }): Account;
   // A login's permission on repo, as the REST API's legacy one: admin, write (maintain reads as write), read or none.
   permission(repo: string, login: string): string;
   // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.

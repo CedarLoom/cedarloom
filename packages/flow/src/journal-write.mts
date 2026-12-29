@@ -16,7 +16,7 @@ import {
   runsRoot,
 } from './journal-files.mts';
 import { readJournal, readTaskGeneration } from './journal-read.mts';
-import type { JournalEvent, JournalEventPayload, RunState, Stage } from './journal-records.mts';
+import type { Byline, JournalEvent, JournalEventPayload, RunState, Stage } from './journal-records.mts';
 import {
   isArtifactId,
   isNonEmptyString,
@@ -174,6 +174,7 @@ export function acquireClaim(
     branch?: string | undefined;
     jobId?: string | undefined;
     reason?: string | undefined;
+    by?: Byline | undefined;
   },
   opts: JournalOptions = {},
 ): Extract<JournalEvent, { event: 'claim.acquired' }> {
@@ -219,6 +220,7 @@ export function acquireClaim(
         generation: state.claim.generation + 1,
         ...(taskKeys.length > 0 ? { taskKeys } : {}),
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        ...input.by,
       },
       opts,
     );
@@ -236,6 +238,7 @@ export function releaseClaim(
     stage?: Stage | undefined;
     endRun?: boolean | undefined;
     outcome?: string | undefined;
+    by?: Byline | undefined;
   } = {},
   opts: JournalOptions = {},
 ): Extract<JournalEvent, { event: 'claim.released' }> {
@@ -259,6 +262,7 @@ export function releaseClaim(
         ...(input.reason !== undefined ? { reason: input.reason } : {}),
         ...(input.summary !== undefined ? { summary: input.summary } : {}),
         ...(input.stage !== undefined ? { stage: input.stage } : {}),
+        ...input.by,
       },
       opts,
     );
