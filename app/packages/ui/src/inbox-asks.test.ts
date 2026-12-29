@@ -7,7 +7,7 @@ import { ownerStepFix } from './row-actions.ts';
 const step = {
   kind: 'owner-issue',
   target: 'acme/docs#9',
-  reason: 'labelled needs-decision',
+  reason: 'labeled needs-decision',
   page: 'https://github.com/acme/docs/issues/9',
   question: { id: 'IC_1', text: 'Which week start?', options: [] },
 };
