@@ -308,8 +308,8 @@ test('settings: the entry page leads to the topics, and its search jumps to a se
 test('settings: the entry page, what is changed and every topic fit, pass axe and open by keyboard', async ({
   page,
 }) => {
-  // Eleven pages, each at six widths in two languages and through axe.
-  test.slow();
+  // Eleven pages, each at six widths in two languages and six times through axe.
+  test.setTimeout(240_000);
   await viewWith(
     page,
     {
@@ -341,7 +341,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
   for (const name of [...pages, 'computer']) {
     await page.goto(new URL(`/settings/${name}`, target.url).href);
     await expect(page.getByLabel('Search settings')).toBeVisible();
-    await fitsEverywhere(page);
+    await fitsEverywhere(page, { scan: true });
     await accessibleInBoth(page);
   }
   /* oxlint-enable no-await-in-loop */
