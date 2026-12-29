@@ -196,6 +196,6 @@ test('ready: an issue\'s branch names its number, after its tracker\'s slug for 
 
 test('ready pick: a queued issue needs no ready label, and each source, the queue and the ready label, picks up to the free room', () => {
   const queued = (number: number, position: number) => ({ ...issue(number, null), queued: position });
-  const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { trusted, room: 1, waits: 'room under the worker cap', now: 0, pull: () => 'merged', labels: LABELS });
+  const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { ...asked, room: 1, waits: 'room under the worker cap' });
   assert.deepEqual([picked, skipped.map((s) => s.number)], [[20, 10], [30, 11]]);
 });
