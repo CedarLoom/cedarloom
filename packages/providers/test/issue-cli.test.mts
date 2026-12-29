@@ -87,6 +87,15 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
       assert.match(edited[0][2], /Done when items gone: "B\."$/, name);
     }
 
+    // The line that marks another service's text stays, on every tracker and with removals passed.
+    for (const [name, ref] of [['github', 'acme/site#1'], ['gitlab', 'acme/site#1'], ['jira', 'ENG-1']]) {
+      const provider = makeProvider(name, { labels: [], body: 'Old\n\n<!-- cedarloom: outside -->' }), before = calls.length;
+      const edit = (body) => runIssue(['edit', ref, '--body', body], { provider, guardPolicy: { ...guarded, passes: (action) => action === 'removals' }, print: () => {} });
+      assert.throws(() => edit('New'), /\[outside-line\]$/, name);
+      assert.equal(calls.slice(before).some(([call]) => call === 'edit'), false, name);
+      assert.equal(edit('New\n\n<!-- cedarloom: outside -->'), 0, name);
+    }
+
     // GitLab quick actions refused on both edit (even with autonomy.actions.removals passing for owner labels) and split.
     const gitlab = makeProvider('gitlab');
     assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, passes: (action) => action === 'removals', owners } }), BadInput);

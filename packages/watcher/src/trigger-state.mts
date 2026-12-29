@@ -27,7 +27,10 @@ const MAX_SEEN = 1000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 // passed: an event its trigger's precheck skipped, which no run starts and a later read passes as it does a started one.
-type Seen = { runId: string; at: string; state: 'starting' | 'started' } | { runId: null; at: string; state: 'passed' };
+// marked: an event (its trigger event and time) of issue n, which held the outside line when last read at at: the cursor passes it, and
+// it is judged again once the issue changed (markedDue).
+type Marked = { runId: null; at: string; state: 'marked'; event: string; n: number; on: string };
+type Seen = { runId: string; at: string; state: 'starting' | 'started' } | { runId: null; at: string; state: 'passed' } | Marked;
 // event: the trigger's event its cursor was read for; none for an entry no cursor of an event was written to. last: the default branch
 // head and the time at its last start that gave a head.
 type Last = { head: string; at: string };
@@ -79,6 +82,10 @@ function read(file: string): TriggerFile {
       for (const [key, seen] of Object.entries(entry['seen'])) {
         if (!DEDUP_KEY.test(key) || !isObject(seen) || typeof seen['at'] !== 'string') throw bad();
         if (seen['state'] === 'passed') { if (seen['runId'] !== null) throw bad(); continue; }
+        if (seen['state'] === 'marked') {
+          if (seen['runId'] !== null || typeof seen['event'] !== 'string' || !EVENT.test(seen['event']) || !Number.isSafeInteger(seen['n']) || [seen['at'], seen['on']].some((t) => typeof t !== 'string' || Number.isNaN(Date.parse(t)))) throw bad();
+          continue;
+        }
         if (typeof seen['runId'] !== 'string' || (seen['state'] !== 'starting' && seen['state'] !== 'started')) throw bad();
         validateRunId(seen['runId']);
       }
@@ -107,9 +114,9 @@ const entryOf = (state: TriggerFile, repo: string, trigger: string): Entry => {
   return (triggers[trigger] ??= { cursor: null, seen: dict() });
 };
 
-// Keeps the MAX_SEEN newest started or passed keys; a starting one stays until its run is settled.
+// Keeps the MAX_SEEN newest started or passed keys; a starting one stays until its run is settled, a marked one until its issue is released.
 function prune(entry: Entry): void {
-  const started = Object.entries(entry.seen).filter(([, s]) => s.state !== 'starting').sort(([, a], [, b]) => b.at.localeCompare(a.at));
+  const started = Object.entries(entry.seen).filter(([, s]) => s.state !== 'starting' && s.state !== 'marked').sort(([, a], [, b]) => b.at.localeCompare(a.at));
   for (const [key] of started.slice(MAX_SEEN)) delete entry.seen[key];
 }
 
@@ -164,18 +171,18 @@ export function startedKeys(repo: string, trigger: string, opts: Options = {}): 
   check(repo, trigger);
   const env = opts.env ?? process.env;
   const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen ?? {};
-  return new Set(Object.entries(seen).filter(([key, s]) => s.state !== 'starting' || startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key));
+  return new Set(Object.entries(seen).filter(([key, s]) => s.state === 'started' || s.state === 'passed' || (s.state === 'starting' && startedFor(s.runId, repo, trigger, key, env))).map(([key]) => key));
 }
 
 // Drops key of a repository's trigger where its start left it starting without its run's run.started, as a start that threw does, so
-// it holds back no other key; the cursor stays. A key whose run started stays.
+// it holds back no other key, or where it is marked; the cursor stays. A key whose run started stays.
 export function dropUnstarted(repo: string, trigger: string, key: string, opts: Options = {}): void {
   check(repo, trigger);
   const env = opts.env ?? process.env;
   edit(env, (state) => {
     const entry = entryOf(state, repo, trigger);
     const seen = entry.seen[key];
-    if (seen?.state !== 'starting' || startedFor(seen.runId, repo, trigger, key, env)) return;
+    if (seen?.state !== 'marked' && (seen?.state !== 'starting' || startedFor(seen.runId, repo, trigger, key, env))) return;
     delete entry.seen[key];
     write(triggerStateFile(env), state);
   });
@@ -201,24 +208,62 @@ export function dropUnread(repo: string, trigger: string, given: ReadonlySet<str
 }
 
 // Marks key of a repository's trigger passed: an event its precheck skipped, so a later read of it passes it, as a started one; a key
-// already marked stays as it is.
+// that started or passed stays as it is.
 export function passEvent(repo: string, trigger: string, key: string, opts: Options = {}): void {
   check(repo, trigger);
   if (!DEDUP_KEY.test(key)) throw new Error(`trigger state: dedupKey ${key}: 1 to 256 printable ASCII characters without a space`);
   const env = opts.env ?? process.env;
   edit(env, (state) => {
     const entry = entryOf(state, repo, trigger);
-    if (entry.seen[key]) return;
+    if (entry.seen[key] && entry.seen[key].state !== 'marked') return;
     entry.seen[key] = { runId: null, at: opts.at ?? new Date().toISOString(), state: 'passed' };
     prune(entry);
     write(triggerStateFile(env), state);
   });
 }
 
+// Marks key of a repository's trigger as an event of an issue that holds the outside line, read at at.
+export function markEvent(repo: string, trigger: string, key: string, marked: Pick<Marked, 'event' | 'n' | 'on'>, at: Date, opts: Options = {}): void {
+  check(repo, trigger);
+  if (!DEDUP_KEY.test(key)) throw new Error(`trigger state: dedupKey ${key}: 1 to 256 printable ASCII characters without a space`);
+  const env = opts.env ?? process.env;
+  edit(env, (state) => {
+    entryOf(state, repo, trigger).seen[key] = { runId: null, at: at.toISOString(), state: 'marked', ...marked };
+    write(triggerStateFile(env), state);
+  });
+}
+
+// How far before their last read the marked issues' changes are asked for, as the host's clock may be behind this one's.
+const SKEW_MS = 5 * 60_000;
+// The marked events of a repository's trigger for event whose issues changed since they were last read, to judge again; the others count as
+// read now. changed: the numbers of the issues changed since a time, null where more changed than it lists. An event marked for
+// another trigger event is dropped, as its cursor is.
+export function markedDue(repo: string, trigger: string, event: string, changed: (since: string) => number[] | null, now: Date, opts: Options = {}): { key: string; n: number; on: string }[] {
+  check(repo, trigger);
+  const env = opts.env ?? process.env;
+  const marks = (entry: Entry | undefined) => Object.entries(entry?.seen ?? {}).flatMap(([key, s]) => (s.state === 'marked' ? [{ key, ...s }] : []));
+  // Read first without the lock: most triggers have none.
+  const before = marks(read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]);
+  if (!before.length) return [];
+  const mine = before.filter((m) => m.event === event);
+  const numbers = mine.length ? changed(new Date(Math.min(...mine.map((m) => Date.parse(m.at))) - SKEW_MS).toISOString()) : [];
+  const due = mine.filter((m) => numbers === null || numbers.includes(m.n));
+  edit(env, (state) => {
+    const { seen } = entryOf(state, repo, trigger);
+    for (const m of before) {
+      if (seen[m.key]?.state !== 'marked') continue;
+      if (m.event !== event) delete seen[m.key];
+      else if (!due.includes(m)) seen[m.key]!.at = now.toISOString();
+    }
+    write(triggerStateFile(env), state);
+  });
+  return due.map(({ key, n, on }) => ({ key, n, on }));
+}
+
 // Starts the run of a trigger's event once: start(runId) appends the run's run.started, with this repository, trigger and dedupKey, as
 // its first write, and a start that wrote none throws. A key already started, or left starting with its run's run.started written,
 // starts nothing and gives that run's id; the cursor stays, for the caller to move with advanceCursor. A start that throws leaves the
-// key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
+// key starting, or marked where it was, and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
 // until it starts or advanceCursor moves past it.
 export function startTriggered(
   { repo, trigger, event, dedupKey, cursor, runId, head }: { repo: string; trigger: string; event: string; dedupKey: string; cursor?: string | null | undefined; runId: string; head?: string | undefined },
@@ -238,7 +283,7 @@ export function startTriggered(
     const prior = entry.seen[dedupKey];
     // A passed key starts nothing and has no run: its run id is empty.
     if (prior?.state === 'passed') return { started: false, runId: '' };
-    if (prior && (prior.state === 'started' || startedFor(prior.runId, repo, trigger, dedupKey, env))) {
+    if (prior && prior.state !== 'marked' && (prior.state === 'started' || startedFor(prior.runId, repo, trigger, dedupKey, env))) {
       if (prior.state === 'starting') {
         entry.seen[dedupKey] = { ...prior, state: 'started' };
         write(file, state);
@@ -248,7 +293,11 @@ export function startTriggered(
     const at = opts.at ?? new Date().toISOString();
     entry.seen[dedupKey] = { runId, at, state: 'starting' };
     write(file, state);
-    start(runId);
+    try { start(runId); } catch (e) {
+      // No read gives a marked event again, so its mark stays.
+      if (prior?.state === 'marked' && !startedFor(runId, repo, trigger, dedupKey, env)) { entry.seen[dedupKey] = prior; write(file, state); }
+      throw e;
+    }
     if (!startedFor(runId, repo, trigger, dedupKey, env)) throw new Error(`trigger state: run ${runId} holds no run.started for ${repo} ${trigger} ${dedupKey}`);
     entry.seen[dedupKey] = { runId, at, state: 'started' };
     if (cursor !== undefined && cursor !== null) Object.assign(entry, { cursor, event });

@@ -145,7 +145,7 @@ test('bench stop: the running bench run ends and keeps its finished tries', asyn
   const { repo, suite, lines } = machine('pass,cap');
   const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
   mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
+  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ schemaVersion: 1, name: 'core', configurations: [CLAUDE], tasks: suite.tasks }));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core'], k: 2 } }));
   const env = { ...process.env, XDG_CONFIG_HOME: config };
   const stop = (...args: string[]) => spawnSync(process.execPath, [BENCH, 'stop', ...args], { cwd: repo, env, encoding: 'utf8' });
@@ -312,7 +312,7 @@ test('bench flow: a run takes a flow that changes the code, the user\'s own too,
 
 test('bench settings: a configuration sets any setting of the user config but the refused ones, checked as the config is', () => {
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
-  const read = (settings: unknown, more: object = {}) => suiteOf({ name: 'core', configurations: [{ ...CLAUDE, settings, ...more }], tasks }, 'suite.json').configurations[0]!;
+  const read = (settings: unknown, more: object = {}) => suiteOf({ schemaVersion: 1, name: 'core', configurations: [{ ...CLAUDE, settings, ...more }], tasks }, 'suite.json').configurations[0]!;
   const settings = { flow: { gates: { fixRounds: 1 } }, rules: { extra: '/rules.md' } };
   assert.equal(labelOf(read(settings, { tokenCap: 500 })), 'claude/opus/high/full+cap:500+{flow.gates.fixRounds=1,rules.extra="/rules.md"}');
   // The settings go over the user config's, an object field by field.

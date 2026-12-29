@@ -50,6 +50,7 @@ exit(2);
     { mode: 0o755 },
   );
   const manifest = {
+    schemaVersion: 1,
     id: 'cancel-ext',
     version: '1.0.0',
     description: 'Fake session provider for cancel tests.',

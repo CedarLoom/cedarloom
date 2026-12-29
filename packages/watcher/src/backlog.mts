@@ -24,6 +24,7 @@ import { appBotOf, type IssueTrust, issueTrust } from './issue-trust.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '@cedarloom/shared/images';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
+import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 
 type Gh = Run;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -99,7 +100,7 @@ export function trustedOnly(issues: Record<string, unknown>[], trust: Pick<Issue
   const counts = (node: Record<string, unknown>) => trust.counts({
     author: isObject(node['author']) && typeof node['author']['login'] === 'string' ? node['author']['login'] : null,
     association: typeof node['association'] === 'string' && node['association'] !== 'NONE' ? node['association'] : 'COLLABORATOR',
-    editors: Array.isArray(node['editors']) ? node['editors'] as Post['editors'] : [UNKNOWN_EDITOR], body: '', at: '', url: '',
+    editors: Array.isArray(node['editors']) ? node['editors'] as Post['editors'] : [UNKNOWN_EDITOR], body: typeof node['body'] === 'string' ? node['body'] : '', at: '', url: '',
   });
   const plain = ({ editors: _editors, association: _association, ...node }: Record<string, unknown>) => node;
   return issues.map((found) => {
@@ -274,6 +275,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
       const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
+      if (a.kind === 'edit' && a.body !== undefined && fromOutside(before.body) && !fromOutside(a.body)) { note(a, 'skipped', { why: `its new text leaves out the line ${OUTSIDE_LINE}, which only the owner removes` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) issues.comment(plan.repo, a.issue, markedText(plan, a, a.note));
       const id = a.kind === 'blocked-by' ? blockerId(issues, plan, a) : '';
       if (a.kind === 'blocked-by' && !id.trim()) throw new Error(`no issue id for ${refOf(plan, a)}`);
