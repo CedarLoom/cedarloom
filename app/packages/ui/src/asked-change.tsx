@@ -1,14 +1,14 @@
 import { type JsonValue, sameSaved, type SettingField, type SettingsRead } from '@cedarloom/core';
-import { Button, Text } from '@mantine/core';
+import { Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import { focused, refusalText } from './load.tsx';
+import { refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { Question } from './question.tsx';
 import { RefusedLine, SavedLine } from './said.tsx';
-import { useFocusBack, useSettingChange } from './setting-change.tsx';
+import { type Rate, useFocusBack, useSettingChange } from './setting-change.tsx';
+import { SettingQuestion } from './setting-question.tsx';
 import { changedBy } from './settings-form.tsx';
 
 /** Where a setting that is asked about is kept: what a new read holds of it, in `clone` where one is named, and its write, which gets the values just read and gives the refusal or null. */
@@ -16,18 +16,20 @@ export interface Kept {
   clone?: string | undefined;
   heldIn: (values: SettingsRead['values']) => JsonValue | undefined;
   write: (over: JsonValue | undefined, value: JsonValue, values: SettingsRead['values']) => Promise<string | null>;
+  /** What a change loosens, where the setting alone does not tell. */
+  rate?: Rate;
 }
 
 /**
- * A change of a setting that is asked about first, and the value the page shows meanwhile. It is written as it was asked about, by
+ * A change of a setting that is asked about first where it is looser, and the value the page shows meanwhile. It is written as it was made, by
  * `write`: `over` is what the config held then, and `stale` that it holds something else since. The config is read once more before the
  * write, which a change this page has not seen yet refuses.
  */
-export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn, write }: Kept) => {
+export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn, write, rate }: Kept) => {
   const queries = useQueryClient();
   const [over, setOver] = useState(field.value);
   const change = useSettingChange(
-    field,
+    { ...field, ...(rate !== undefined && { rate }) },
     async (value, made) => {
       const { data, error } = await client.GET('/api/settings', { params: { query: cloneQuery(clone) } });
       if (data === undefined) return refusalText(error);
@@ -73,60 +75,41 @@ interface BarProps {
   /** The setting, as Undo names it. */
   name: string;
   words: (said: Said) => string;
-  /** Why the change cannot be made, null where it can. */
-  blocked?: string | null;
-  /** What shows while there is no change. */
+  /** What shows under the control. */
   hint: string;
-  /** Whether a question stands under the control and leaves the focus there, as the next pick may follow; its place then announces it. */
-  isQuiet?: boolean;
 }
 
-const AskedChangeQuestion = ({
-  change: { over, stale, confirm, cancel },
-  asked,
+/** The question before a looser change that `words` puts in words, null for none; it stands in the `.asked-at` of the row it is about. */
+export const AskedChangeQuestion = ({
+  change: { asked, over, stale, confirm, cancel },
   words,
-  blocked,
-  isQuiet,
-}: Pick<BarProps, 'change' | 'words' | 'blocked' | 'isQuiet'> & {
-  asked: NonNullable<AskedChange['asked']>;
-}): ReactNode => {
-  const problem = stale ? text('ui.autonomy.stale') : (blocked ?? null);
-  const prompt = problem ?? words({ ...asked, before: over, isAsked: true });
-  if (isQuiet !== true)
-    return (
-      <Question
-        label={text('ui.settings.ask.label')}
-        prompt={prompt}
-        sending={false}
-        disabled={problem !== null}
-        confirmLabel={text('ui.settings.confirm')}
-        onConfirm={confirm}
-        onCancel={cancel}
-      >
-        {null}
-      </Question>
-    );
+  values,
+  staysOut,
+  children,
+}: Pick<BarProps, 'change' | 'words'> &
+  Pick<Parameters<typeof SettingQuestion>[0], 'values' | 'staysOut' | 'children'>): ReactNode => {
+  if (asked === null) return null;
+  const { why, critical } = asked.loosens;
   return (
-    <div className="autonomy-said" role="group" aria-label={text('ui.settings.ask.label')}>
-      <Text size="sm" tabIndex={-1} ref={asked.undo ? focused : undefined}>
-        {prompt}
-      </Text>
-      <Button
-        size="compact-sm"
-        aria-disabled={problem !== null}
-        {...(problem === null ? { onClick: confirm } : { 'data-disabled': true })}
-      >
-        {text('ui.settings.confirm')}
-      </Button>
-      <Button size="compact-sm" variant="default" onClick={cancel}>
-        {text('ui.feature.cancel')}
-      </Button>
-    </div>
+    <SettingQuestion
+      title={words({ ...asked, before: over, isAsked: true })}
+      values={values}
+      about={text('ui.settings.ask.about', { why, critical: String(critical) })}
+      critical={critical}
+      problem={stale ? text('ui.autonomy.stale') : null}
+      confirmLabel={text('ui.settings.ask.confirm', { does: 'change', value: '' })}
+      keepLabel={text('ui.settings.ask.keep', { does: 'change', value: '' })}
+      staysOut={staysOut === true && !asked.undo}
+      confirm={confirm}
+      keep={cancel}
+    >
+      {children}
+    </SettingQuestion>
   );
 };
 
 // What the change came to, in the line under the title.
-const ChangeSaid = ({ change, name, words }: Pick<BarProps, 'change' | 'name' | 'words'>): ReactNode => {
+const ChangeSaid = ({ change, name, words }: Omit<BarProps, 'hint'>): ReactNode => {
   const { saving, last, isLast, undo, moved, cancelled, undoCancelled } = change;
   const { error } = saving;
   return (
@@ -143,19 +126,15 @@ const ChangeSaid = ({ change, name, words }: Pick<BarProps, 'change' | 'name' | 
   );
 };
 
-/** The place under a control: a hint, or its question where the next pick may follow; else that stands in the side column. Nothing moves. */
-export const ChangeBar = ({ hint, name, ...question }: BarProps): ReactNode => {
-  const { change, words, isQuiet } = question;
-  const { asked, saving } = change;
+/** The hint under a control, and what its last change came to. */
+export const ChangeBar = ({ hint, ...said }: BarProps): ReactNode => {
+  const { asked, saving } = said.change;
   return (
     <>
-      {asked !== null && <AskedChangeQuestion asked={asked} {...question} />}
-      {(asked === null || isQuiet !== true) && (
-        <Text size="sm" c="dimmed">
-          {hint}
-        </Text>
-      )}
-      {asked === null && !saving.sending && <ChangeSaid change={change} name={name} words={words} />}
+      <Text size="sm" c="dimmed">
+        {hint}
+      </Text>
+      {asked === null && !saving.sending && <ChangeSaid {...said} />}
     </>
   );
 };

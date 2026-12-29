@@ -1,6 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
+import { appliesWithout, ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
 const risk: SchemaNode = { enum: ['critical', 'high'] };
@@ -133,4 +133,17 @@ it('the gates of a project count by its own rules over yours, and of an organiza
   expect(unreviewedRisks({ values }, [])).toEqual(['low', 'medium', 'high']);
   expect(unreviewedRisks({ values }, [{ key: 'flow.gates.review', by: ['acme/app'] }])).toHaveLength(3);
   expect(unreviewedRisks({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toEqual([]);
+});
+
+it('without a work mode an entry follows its owner, and is off where nothing else has the watcher poll it', () => {
+  const user = {
+    owners: { Acme: { workMode: 'build' }, idle: { stacks: false } },
+    repos: { 'acme/site': {}, 'idle/site': {}, 'idle/app': { path: '/work/app' } },
+  };
+  const without = (...path: string[]) =>
+    appliesWithout({ ...read, values: { ...read.values, user } }, { path: [...path, 'workMode'], node: {} });
+  expect(without('repos', 'acme/site')).toBe('build');
+  expect(without('owners', 'idle')).toBe('off');
+  expect(without('repos', 'idle/site')).toBe('off');
+  expect(without('repos', 'idle/app')).toBeUndefined();
 });

@@ -52,7 +52,7 @@ process.chdir(clone);
 // The repository of an extension ext add installs.
 const extensionFolder = join(home, 'extension'), extension = pathToFileURL(extensionFolder).href;
 mkdirSync(extensionFolder);
-writeFileSync(join(extensionFolder, 'cedarloom-extension.json'), JSON.stringify({ id: 'sample-ext', version: '1.0.0', description: 'Sample.' }));
+writeFileSync(join(extensionFolder, 'cedarloom-extension.json'), JSON.stringify({ schemaVersion: 1, id: 'sample-ext', version: '1.0.0', description: 'Sample.' }));
 execFileSync('git', ['init', '-q', extensionFolder]);
 execFileSync('git', ['-C', extensionFolder, 'add', '.']);
 execFileSync('git', ['-C', extensionFolder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'init']);
@@ -119,7 +119,7 @@ writeFileSync(join(setups, `${'b'.repeat(12)}.json`), active('1.3.0', [], 2));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
 // The user's default bench suite, one task of the clone's repository, which bench run --dry-run plans.
 mkdirSync(join(home, 'config', 'cedarloom', 'bench'), { recursive: true });
-writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.stringify({ name: 'default', configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }], tasks: [{ title: `${REPO}#2`, repo: REPO, prompt: 'Add a widget.', successCriteria: ['test -f done'], startingRepoRefs: ['main'], tags: ['split:dev'] }] }));
+writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.stringify({ schemaVersion: 1, name: 'default', configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }], tasks: [{ title: `${REPO}#2`, repo: REPO, prompt: 'Add a widget.', successCriteria: ['test -f done'], startingRepoRefs: ['main'], tags: ['split:dev'] }] }));
 // Two tries of a bench run of it: one solved with every measure and its files kept, one its usage limit ended.
 const benchRun = '20261201080000000', trial = '20261201081000000-0a1b2c3d';
 const tried = { repo: REPO, suite: 'default', started: '2026-12-01T08:00:00.000Z', planned: 2, k: 2, cells: [], task: `${REPO}#2`, configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, plugin: { version: '1.0.0' }, agentVersion: '2.1.345', capped: false, timedOut: false, account: null, wallMs: 60_000, tokens: { input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 } };

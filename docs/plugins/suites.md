@@ -1,13 +1,14 @@
 # Bench suite files
 
-This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `packages/watcher/src/bench-suite.mts`, and refuses a suite with a wrong or missing field, naming each wrong suite field and the first wrong field of each configuration and task.
+This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `packages/watcher/src/bench-suite.mts`, and refuses a suite with a wrong, missing or unknown field, naming each wrong suite field and the first wrong field of each configuration and task.
 
 ## File
 
-A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2.
+A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2. A key that the tables below do not name is refused, in the suite, a configuration, its `review` and a task.
 
 ```json
 {
+  "schemaVersion": 1,
   "name": "default",
   "tokenCap": 2000000,
   "configurations": [
@@ -32,6 +33,7 @@ A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites fr
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `schemaVersion` | yes | `1`: the version of this form. |
 | `name` | yes | The suite's name, a text that is not empty. |
 | `configurations` | yes | A list of at least one configuration (below), no two of one label. |
 | `tasks` | yes | A list of at least one task (below), no two of one `title`. |

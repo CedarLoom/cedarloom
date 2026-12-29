@@ -49,6 +49,15 @@ export interface RowLists {
   show: (row: ActionRow) => ReactNode;
 }
 
+/** A change of answers that is asked about: the action it is about, null for several, and the rows it would leave. */
+export interface AskedRow {
+  action: ActionRow['action'] | null;
+  /** Whether it changes a list of the action and no answer. */
+  ofList: boolean;
+  rows: readonly ActionRow[];
+  question: ReactNode;
+}
+
 interface RowProps {
   /** The dotted key of the table's actions. */
   keyName: string;
@@ -56,12 +65,17 @@ interface RowProps {
   /** Whether what a row leaves out follows a level, else what applies without the table's actions. */
   ofLevel: boolean;
   row: ActionRow;
+  asked: AskedRow | null;
   /** The row at each level that can be picked. */
   atLevels: readonly ActionRow[];
   disabled: boolean;
   pick: (picked: Picked) => void;
   reset: (action: ActionRow['action']) => void;
 }
+
+// The row as the change that is asked about would leave it.
+const askedOf = ({ asked, row }: Pick<RowProps, 'asked' | 'row'>): ActionRow | undefined =>
+  asked?.rows.find(({ action }) => action === row.action);
 
 const OwnMark = ({ isOwn }: { isOwn: boolean }): ReactNode => (
   <span aria-hidden className="autonomy-own" data-shown={isOwn || undefined}>
@@ -90,14 +104,16 @@ const isOver = ({ most, risks }: ActionRow, { answer, upTo }: ActionAnswer): boo
 
 const AnswerPick = ({
   row,
+  asked,
   ofLevel,
   disabled,
   pick,
-}: Pick<RowProps, 'row' | 'ofLevel' | 'disabled' | 'pick'>): ReactNode => {
+}: Pick<RowProps, 'row' | 'asked' | 'ofLevel' | 'disabled' | 'pick'>): ReactNode => {
   const { action, title, isOwn } = row;
   const answers = answersOf(row);
+  const next = askedOf({ asked, row }) ?? row;
   return (
-    <span className="autonomy-cell">
+    <span className="autonomy-cell" data-asked={valueOf(next) !== valueOf(row) || undefined}>
       <NativeSelect
         size="xs"
         aria-label={text('ui.autonomy.answer.name', { action: title, own: ownText(ofLevel, isOwn) })}
@@ -147,23 +163,31 @@ const RowName = ({
 const backText = (ofLevel: boolean, action: string): string =>
   text(ofLevel ? 'ui.autonomy.back' : 'ui.autonomy.reset', { action });
 
+// What the question of a row stands beside: the whole row, from inside a cell, as one of its own would take a column.
+const AskedAt = ({ children }: { children: ReactNode }): ReactNode => <div className="autonomy-asked">{children}</div>;
+
+const ListsButton = ({ title, open, toggle }: { title: string; open: boolean; toggle: () => void }): ReactNode => (
+  <Button
+    size="compact-xs"
+    variant="default"
+    aria-expanded={open}
+    aria-label={text('ui.autonomy.lists', { action: title })}
+    onClick={toggle}
+  >
+    {text('ui.autonomy.lists', { action: 'none' })}
+  </Button>
+);
+
 const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
+  const { asked } = picks;
+  const isAsked = asked !== null && asked.action === row.action;
+  const atLists = isAsked && asked.ofList && open;
   return (
     <>
-      <tr>
+      <tr className="asked-at">
         <RowName row={row} keyName={keyName} ofLevel={ofLevel} atLevels={atLevels}>
-          {lists.has(row.action) && (
-            <Button
-              size="compact-xs"
-              variant="default"
-              aria-expanded={open}
-              aria-label={text('ui.autonomy.lists', { action: row.title })}
-              onClick={() => setOpen((now) => !now)}
-            >
-              {text('ui.autonomy.lists', { action: 'none' })}
-            </Button>
-          )}
+          {lists.has(row.action) && <ListsButton title={row.title} open={open} toggle={() => setOpen((now) => !now)} />}
         </RowName>
         <td>
           <AnswerPick row={row} ofLevel={ofLevel} {...picks} />
@@ -181,11 +205,15 @@ const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowPro
           >
             {backText(ofLevel, 'none')}
           </Button>
+          {isAsked && !atLists && <AskedAt>{asked.question}</AskedAt>}
         </td>
       </tr>
       {open && (
-        <tr className="autonomy-lists">
-          <td colSpan={3}>{lists.show(row)}</td>
+        <tr className="autonomy-lists asked-at">
+          <td colSpan={3}>
+            {lists.show(row)}
+            {atLists && <AskedAt>{asked.question}</AskedAt>}
+          </td>
         </tr>
       )}
     </>

@@ -20,6 +20,7 @@ const ARGV = 'The program and its fixed arguments, started without a shell';
 const OUTPUT = 'The JSON Schema its printed JSON must pass';
 const NAME = 'Its name, unique in its list';
 const MEANING = {
+  schemaVersion: 'The version of the manifest\'s form',
   id: 'The name of the extension in every command',
   version: 'Your own version text, shown beside the commit',
   description: 'What the extension does, shown before approval and in the app',

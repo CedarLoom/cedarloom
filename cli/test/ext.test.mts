@@ -79,6 +79,7 @@ setTimeout(() => {}, 60000);
 `);
   chmodSync(join(repo, 'bin', 'run.mjs'), 0o755);
   writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    schemaVersion: 1,
     id: 'long-ext',
     version: '1.0.0',
     description: 'Long-running action.',
@@ -116,7 +117,7 @@ test('cedarloom ext add --id: an extension whose manifest declares another id in
   const repo = join(home, 'repo');
   mkdirSync(repo);
   writeFileSync(join(repo, 'run.mjs'), '');
-  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'real-ext', version: '1.0.0', description: 'One command.', commands: [{ name: 'status', description: 'Status.', argv: ['run.mjs'], output: { type: 'object' } }] }));
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ schemaVersion: 1, id: 'real-ext', version: '1.0.0', description: 'One command.', commands: [{ name: 'status', description: 'Status.', argv: ['run.mjs'], output: { type: 'object' } }] }));
   const git = (...args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: repo, env: { ...env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
   git('add', '-A');

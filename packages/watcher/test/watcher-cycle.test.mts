@@ -261,7 +261,7 @@ test('watcher: an extension whose view hangs holds up no other extension\'s view
     const ext = join(store, id);
     mkdirSync(join(ext, 'bin'), { recursive: true });
     writeFileSync(join(ext, 'bin', 'run.mjs'), `#!${process.execPath}\nimport { existsSync } from 'node:fs';\n${wait}\nconsole.log('{}');\n`, { mode: 0o755 });
-    const manifest = { id, version: '1.0.0', description: `Ext ${id}.`, commands: [{ name: 'c', description: 'Prints.', argv: ['bin/run.mjs'], output: { type: 'object' } }], views: [{ name: 'v', kind: 'stat', command: 'c', refresh: 10 }] };
+    const manifest = { schemaVersion: 1, id, version: '1.0.0', description: `Ext ${id}.`, commands: [{ name: 'c', description: 'Prints.', argv: ['bin/run.mjs'], output: { type: 'object' } }], views: [{ name: 'v', kind: 'stat', command: 'c', refresh: 10 }] };
     writeFileSync(join(ext, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
     const commit = initRepo(ext)('rev-parse', 'HEAD').toString('utf8').trim(), at = new Date().toISOString();
     records[id] = { source: pathToFileURL(ext).href, commit, approved: true, approvedCommit: commit, approvedAt: at, added: at, manifest };
@@ -312,7 +312,7 @@ test('worker loads extension plugins', async () => {
   const makeExt = (id: string, approved: boolean) => {
     const extDir = join(extStore, id);
     mkdirSync(join(extDir, 'plugin'), { recursive: true });
-    const manifest = { id, version: '1.0.0', description: `Ext ${id}.`, agentPlugins: [{ name: 'p', path: 'plugin' }] };
+    const manifest = { schemaVersion: 1, id, version: '1.0.0', description: `Ext ${id}.`, agentPlugins: [{ name: 'p', path: 'plugin' }] };
     writeFileSync(join(extDir, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
     writeFileSync(join(extDir, 'plugin', 'plugin.json'), JSON.stringify({ name: id }));
     const g = initRepo(extDir);

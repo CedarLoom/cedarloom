@@ -12,47 +12,6 @@
   }
 }
 
-/* Room of a fixed height for a question and its buttons; one that needs more grows over the page, away from the control it is about. */
-.autonomy-bar {
-  position: relative;
-  height: 5rem;
-}
-
-@media (max-width: 48em) {
-  .autonomy-bar {
-    height: 8rem;
-  }
-}
-
-.autonomy-bar[data-sticky] {
-  position: sticky;
-  bottom: var(--status-line);
-  z-index: 2;
-  height: 2.75rem;
-  display: flex;
-  align-items: center;
-  background: var(--cl-surface);
-  border-top: 1px solid var(--cl-line);
-}
-
-.autonomy-said {
-  position: absolute;
-  z-index: 2;
-  inset: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cl-space-xs);
-  padding-block: var(--cl-space-2xs);
-  background: var(--cl-surface);
-}
-
-.autonomy-bar[data-sticky] .autonomy-said {
-  inset: auto 0 0;
-  min-height: 100%;
-  border-top: 1px solid var(--cl-line);
-}
-
 .autonomy-table-box {
   container-type: inline-size;
 }
@@ -111,8 +70,19 @@
 
 .autonomy-steady > :not([data-shown]),
 .autonomy-own:not([data-shown]),
-.autonomy-back:not([data-shown]) > * {
+.autonomy-back:not([data-shown]) > button {
   visibility: hidden;
+}
+
+/* It covers its row and lets every press through, so the question stands beside the row. */
+.autonomy-asked {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.autonomy-asked .setting-question {
+  pointer-events: auto;
 }
 
 .autonomy-cell {
@@ -141,12 +111,7 @@
   padding-bottom: var(--cl-space-md);
 }
 
-/* The focused control stays clear of the bar that sticks to the bottom. */
-.autonomy-table :is(select, button) {
-  scroll-margin-block: 1rem 4rem;
-}
-
-/* A preview is read, so an answer that takes no pick keeps its contrast. */
+/* The answers are read beside a question, so one that takes no pick keeps its contrast. */
 .autonomy-table select:disabled {
   opacity: 1;
   color: var(--cl-ink);

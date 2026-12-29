@@ -80,6 +80,7 @@ export function installSessionProvider(scriptSource: string, opts: Options = {})
   chmodSync(entry, 0o755);
 
   const manifest = {
+    schemaVersion: 1,
     id,
     version: '1.0.0',
     description: `Test session provider ${id}/${provider}.`,

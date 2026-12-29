@@ -10,6 +10,7 @@ import { expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
+import { isRated } from './setting-rank.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
@@ -68,6 +69,24 @@ it.each([
 ] as const)('every setting of the scope %s has a control', (scope, one) => {
   expect(settingFields(read, scope).map(({ path }) => path.join('.'))).toContain(one);
   expect(without(scope)).toEqual([]);
+});
+
+// The Triggers page and the Guards topic ask about these themselves.
+const isAskedElsewhere = (field: SettingField): boolean =>
+  onTriggersPage(field) || field.path.join('.').startsWith('guard.rules.custom-');
+
+it.each(['user', 'owner', 'local', 'project', 'host'] as const)(
+  'every setting of the scope %s says which direction is looser, or that none is',
+  (scope) => {
+    const unrated = settingFields(read, scope).filter((field) => !isAskedElsewhere(field) && !isRated(field.path));
+    expect(unrated.map(({ path }) => path.join('.'))).toEqual([]);
+  },
+);
+
+it('every feature says so too', () => {
+  const features = Object.keys(schema.properties?.['features']?.properties ?? {});
+  expect(features).toContain('guard');
+  expect(features.filter((feature) => !isRated(['features', feature]))).toEqual([]);
 });
 
 const found = schemaSettings(read);

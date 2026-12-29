@@ -1,10 +1,10 @@
-import type { SettingField, SettingsRead } from '@cedarloom/core';
+import type { ActionsOf, JsonValue, SettingField, SettingsRead } from '@cedarloom/core';
 import { Button, Group, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
-import { useAskedChange } from './asked-change.tsx';
-import { PlaceActions } from './autonomy-actions.tsx';
+import { PlaceActions, usePlaceActions } from './autonomy-actions.tsx';
+import { repoIn } from './autonomy-replay.tsx';
 import { BackLink, settingText } from './back-link.tsx';
 import { text } from './message.ts';
 import { SettingName } from './setting-name.tsx';
@@ -43,6 +43,18 @@ const Opener = ({
   </Group>
 );
 
+const useEntryActions = (client: Api, read: SettingsRead, field: SettingField, open: boolean) => {
+  const queries = useQueryClient();
+  const { path } = field;
+  const of: ActionsOf = { kind: 'entry', path: path.slice(0, -2) };
+  const place = { field, user: read.values.user, of, repo: repoIn(path), open };
+  const kept = {
+    heldIn: ({ user }: SettingsRead['values']) => valueAt(user, path),
+    write: (_over: unknown, value: JsonValue) => saveSetting(client, queries, { path, value, scope: 'user' }),
+  };
+  return { of, ...usePlaceActions(client, place, kept) };
+};
+
 /** The actions of an owners or repos entry in Settings: the names of those it sets, and Change, which opens their table. */
 export const EntryActions = ({
   client,
@@ -53,19 +65,11 @@ export const EntryActions = ({
   read: SettingsRead;
   field: SettingField;
 }): ReactNode => {
-  const queries = useQueryClient();
   const [open, setOpen] = useState(false);
   const id = useId();
   const { path, node, value } = field;
   const key = path.join('.');
-  const change = useAskedChange(client, field, {
-    heldIn: ({ user }) => valueAt(user, path),
-    write: (_over, next) => saveSetting(client, queries, { path, value: next, scope: 'user' }),
-  });
-  const reset = (): void => {
-    setOpen(true);
-    change.start(null);
-  };
+  const { of, change, asked, question } = useEntryActions(client, read, field, open);
   return (
     <SettingLine label={key}>
       <SettingParts
@@ -75,9 +79,15 @@ export const EntryActions = ({
         state={<OriginText from={value === undefined ? 'level' : 'here'} />}
         back={
           value !== undefined && (
-            <BackLink name={key} back={{ origin: 'level', value: undefined }} disabled={change.busy} onClick={reset} />
+            <BackLink
+              name={key}
+              back={{ origin: 'level', value: undefined }}
+              disabled={change.busy}
+              onClick={() => change.start(null)}
+            />
           )
         }
+        question={question}
       >
         <Opener name={key} value={value} open={open} toggle={() => setOpen((now) => !now)} />
       </SettingParts>
@@ -85,10 +95,11 @@ export const EntryActions = ({
         <PlaceActions
           read={read}
           field={field}
-          of={{ kind: 'entry', path: path.slice(0, -2) }}
+          of={of}
           keyName={key}
           headedBy={`${id}-title`}
           change={change}
+          asked={asked}
         />
       )}
     </SettingLine>

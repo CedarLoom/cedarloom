@@ -1280,6 +1280,7 @@ function runCapabilitiesPoll({ providerBody, issues, configOver = {} }: { provid
   const extDir = join(extStore, 'helper-ext');
   mkdirSync(join(extDir, 'plugin'), { recursive: true });
   const extManifest = {
+    schemaVersion: 1,
     id: 'helper-ext',
     version: '1.0.0',
     description: 'Helper extension.',

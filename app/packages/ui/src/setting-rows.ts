@@ -206,6 +206,10 @@ export const backFrom = (
   fallback: JsonValue | undefined,
 ): Back => heldBy(read, BELOW[scope], path) ?? { value: fallback, origin: 'default' };
 
+/** Whether the setting at `path` stands in the owners or repos entry of an organization or a repository. */
+export const isInEntry = ([top, , key]: readonly string[]): boolean =>
+  (top === 'owners' || top === 'repos') && key !== undefined;
+
 // Whether the setting is a part of a guard rule of one's own, which a page only counts.
 const isOwnRule = ({ path }: SettingField): boolean => path.join('.').startsWith('guard.rules.custom-');
 
@@ -279,11 +283,26 @@ const ownerAt = (read: SettingsRead, owner: string): string[] | undefined => {
 
 // What the organization of the repository's `entry` sets for each of its repositories; its limits count all of them together, so
 // they are not a repository's.
-const ofOwner = (read: SettingsRead, [, repo = '']: readonly string[], name: EntrySetting): JsonValue | undefined => {
+const ofOwner = (read: SettingsRead, [, repo = '']: readonly string[], name: string): JsonValue | undefined => {
   const at = ownerAt(read, repo.split('/')[0] ?? '');
   return at === undefined || name === 'maxWorkers' || name === 'maxOpenPullRequests' || name === 'maxTokensPerWeek'
     ? undefined
     : valueAt(read.values.user, [...at, ...name.split('.')]);
+};
+
+/** What applies of a setting of the user config or host.json once it is not set: in an owners or repos entry the owner's, then the user config's. */
+export const appliesWithout = (
+  read: SettingsRead,
+  { path, node }: Pick<SettingField, 'path' | 'node'>,
+): JsonValue | undefined => {
+  if (node.default !== undefined || !isInEntry(path)) return node.default ?? read.resolved[path.join('.')];
+  const { user } = read.values;
+  const own = path.slice(2);
+  const isRepo = path[0] === 'repos';
+  const owner = isRepo ? ofOwner(read, path, own.join('.')) : undefined;
+  if (own.join('.') !== 'workMode') return owner ?? valueAt(user, own);
+  // Without a work mode the watcher polls only a repository with a path.
+  return owner ?? (isRepo && valueAt(user, [...path.slice(0, 2), 'path']) !== undefined ? undefined : 'off');
 };
 
 // The value and layer of a setting of a repository's entry, whose own value reads as set here, not as the user config's.
