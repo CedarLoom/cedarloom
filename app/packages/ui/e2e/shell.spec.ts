@@ -275,7 +275,7 @@ test.describe('in UTC', () => {
     // While every project only watches, no ticket starts now.
     await freeView(page, 'watch');
     const ready = column.getByRole('listitem').filter({ hasText: 'Ready ticket' });
-    await expect(ready).toContainText('New work off');
+    await expect(ready).toContainText('Not in Build');
     await expect(ready).not.toContainText('Starts now');
   });
 });

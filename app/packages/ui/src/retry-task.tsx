@@ -13,7 +13,7 @@ import { itemOf } from './starts.tsx';
 import { SideForm } from './side-form.tsx';
 import { useReadAnew } from './stop-agent.tsx';
 import type { Task } from './task-measures.ts';
-import { failed } from './task-verdict.tsx';
+import { unfinished } from './task-verdict.tsx';
 
 interface Asked {
   fresh: boolean;
@@ -97,7 +97,7 @@ const Retry = ({
 // A task whose last job failed, or whose pull request waits for the user, with no agent at work. The command refuses one that waits for
 // something else than a retry, and says for what. A pull request past its token or time limit goes on with a new limit instead.
 const stoppedShort = (task: Task, card: MatrixTask | undefined): boolean =>
-  card?.running == null && (failed(task) || (task.pr !== null && card?.state === 'needs' && !card.capped));
+  card?.running == null && (unfinished(task) || (task.pr !== null && card?.state === 'needs' && !card.capped));
 
 /**
  * Has the watcher go on with a failed task or a stopped pull request with `cedarloom retry`. The form stays open with the command's

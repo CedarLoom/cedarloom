@@ -162,7 +162,6 @@ type Column =
   | 'review'
   | 'needs'
   | 'shipped'
-  | 'new_work'
   | 'place'
   | 'starts'
   | 'why';

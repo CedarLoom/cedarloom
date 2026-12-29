@@ -94,12 +94,17 @@ function updateCodex(u: Updating) {
 // Codex trusts a plugin's hooks for the folder's files as they were; a call it refuses because they changed names no reason to the agent.
 // Says nothing where the installed plugin's check gives no answer: doctor and config compare report that.
 function hooksToTrust() {
+  const fix = untrustedHooks();
+  if (fix !== undefined) complain(`warning: Codex does not run the plugin's hooks as they are now: ${fix}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
+}
+// What to do so that Codex runs the installed plugin's hooks; undefined where it does, or where the check gives no answer.
+export function untrustedHooks(): string | undefined {
   const folder = installOf('codex')?.folder;
   if (folder === undefined) return;
   const check = run(process.execPath, [scriptIn(folder, 'packages/hosts/src/agent/codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
   let trust: { trusted?: unknown; fix?: unknown } | null = null;
   try { trust = JSON.parse(check.stdout); } catch { /* no answer */ }
-  if (trust?.trusted === false) complain(`warning: Codex does not run the plugin's hooks as they are now: ${String(trust.fix)}. Until then Codex can run shell commands and file edits without the guard, or refuse them with "PreToolUse hook failed".`);
+  return trust?.trusted === false ? String(trust.fix) : undefined;
 }
 // A folder that takes no files stops no update: the plugin works without them, and doctor names them until they are there.
 function reviewAgents() {

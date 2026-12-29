@@ -1,16 +1,17 @@
 // Usage, as OpenCode's plugin entry (package.json exports it): the default export { id, setup }.
 //   or, as the away skill's command from the project folder: node <plugin folder>/hooks/opencode.mts --away [<span>|off]
-// setup registers the skills of opencode/plugin.json and runs its hook scripts on OpenCode's V2 plugin hooks, with each event
-// mapped to the shape the scripts read, in the project folder. The start scripts run once per session, at its first model request,
-// the away switch's again once the away state changed, and their context goes into the system prompt of each request. A tool script's
-// deny becomes a throw, which refuses the call and gives the model the reason. A script that fails is logged and lets the call
-// through, unless Claude Code blocks on its failure (block), as for the away switch.
+// setup registers the skills of opencode/plugin.json and of the cedarloom-skills plugin, and runs the first one's hook scripts and the
+// second one's mishap hook on OpenCode's V2 plugin hooks, with each event mapped to the shape the scripts read, in the project folder.
+// The start scripts run once per session, at its first model request, the away switch's again once the away state changed, and their
+// context goes into the system prompt of each request. A tool script's deny becomes a throw, which refuses the call and gives the model
+// the reason. A script that fails is logged and lets the call through, unless Claude Code blocks on its failure (block), as for the
+// away switch.
 // --away runs the away command, which OpenCode has no prompt-expansion hook for, through the question switch's own hook logic, and
 // prints its line.
 import { spawn } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 type Script = { args: [string, ...string[]]; block?: true };
 type Plugin = { hooks: { SessionStart: Script[]; PreToolUse: Record<string, Script[]> }; skills: { name: string; description: string; autoinvoke: boolean }[] };
@@ -29,9 +30,10 @@ const root = new URL('../', import.meta.url);
 const plugin: Plugin = JSON.parse(readFileSync(new URL('opencode/plugin.json', root), 'utf8'));
 const warn = (line: string) => process.stderr.write(`${line}\n`);
 
-// A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure rejects. OpenCode runs plugins in its
-// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process. packages/shared/src/git.mts
-// loads here, not at the top, so a module that fails to load fails the script's run, which refuses a guarded call, not the plugin.
+// A hook script's run, by its path from the plugin folder or its file URL, with input in folder: its stdout parsed, its stderr passed
+// on; a failure rejects. OpenCode runs plugins in its own process, so the scripts run under the node of PATH, as on the other agents, and
+// without blocking that process. packages/shared/src/git.mts loads here, not at the top, so a module that fails to load fails the
+// script's run, which refuses a guarded call, not the plugin.
 async function runScript([script, ...args]: Script['args'], input: object, folder: string): Promise<Output> {
   const { program } = await import('@cedarloom/shared/git');
   return new Promise((resolve, reject) => {
@@ -123,6 +125,10 @@ export default {
         added.add(skill.name);
       }
     });
+    // The mishap hook of the skills plugin, which OpenCode starts no hook of: .mjs in a build, .mts in a checkout.
+    const skillsRoot = external?.root;
+    const mishap = skillsRoot ? ['mjs', 'mts'].map((type) => join(skillsRoot, 'hooks', `mishap-hook.${type}`)).find((path) => existsSync(path)) : undefined;
+    const starts: Script[] = [...plugin.hooks.SessionStart, ...(mishap ? [{ args: [pathToFileURL(mishap).href, '--agent', 'opencode'] } satisfies Script] : [])];
     // OpenCode has no session start event and keeps no added text in the session, so the context goes into every request.
     const started = new Map<string, Promise<string>>();
     // The away switch's last answer, the same for each session, with the state it was given in. A failed run is not kept.
@@ -134,8 +140,8 @@ export default {
     };
     await ctx.session.hook('context', async (event) => {
       let once = started.get(event.sessionID);
-      if (once === undefined) started.set(event.sessionID, (once = startContext(plugin.hooks.SessionStart.filter((s) => !live(s)), event.sessionID, folder)));
-      const context = [await startContext(plugin.hooks.SessionStart.filter(live), event.sessionID, folder, runLive), await once].filter(Boolean).join('\n');
+      if (once === undefined) started.set(event.sessionID, (once = startContext(starts.filter((s) => !live(s)), event.sessionID, folder)));
+      const context = [await startContext(starts.filter(live), event.sessionID, folder, runLive), await once].filter(Boolean).join('\n');
       if (context) event.system.push({ type: 'text', text: context });
     });
     await ctx.tool.hook('execute.before', async (event) => {

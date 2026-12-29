@@ -73,3 +73,24 @@ test('setup agents: Copilot CLI is not proposed until agents names it, and the o
   assert.match(run({}), /^Not proposed: .*copilot \(no model list read; name it in agents/m);
   assert.doesNotMatch(run({ agents: ['claude', 'copilot'] }), /copilot \(no model list read/);
 });
+
+test('setup agents: with Codex alone nothing proposed names Claude, with a readable model list, a short one and none', () => {
+  for (const models of [['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'], ['gpt-6.2-sol'], null]) {
+    const home = mkdtempSync(join(tmpdir(), 'setup-agents-')), bin = mkdtempSync(join(tmpdir(), 'setup-agents-'));
+    // Codex's app server, which answers the model list alone; without one it ends at once.
+    writeFileSync(join(bin, 'codex'), `#!${process.execPath}
+if (process.argv[2] !== 'app-server' || ${models === null}) { console.log('0.180.0'); process.exit(); }
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') console.log(JSON.stringify({ id, result: {} }));
+  else if (method === 'model/list') console.log(JSON.stringify({ id, result: { data: ${JSON.stringify(models)}.map((model) => ({ model })) } }));
+  else if (id) process.exit();
+});
+`, { mode: 0o755 });
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/scripts/agents.mts', import.meta.url)), 'codex'], { env: { ...process.env, PATH: bin, HOME: home, XDG_CONFIG_HOME: home, CODEX_HOME: home }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    assert.doesNotMatch(out.stdout, /claude/i);
+    assert.match(out.stdout, /\nbalanced:\n\{\n {2}"agents": \[\n {4}"codex"\n {2}\]/);
+    assert.equal(/^Proposed unchecked: codex /m.test(out.stdout), models?.length !== 3, out.stdout);
+  }
+});

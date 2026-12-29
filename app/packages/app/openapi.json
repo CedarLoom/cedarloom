@@ -53,6 +53,7 @@
               "bench.not-running",
               "bench.running",
               "bench.use-changed",
+              "bench.use-partial",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -454,6 +455,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -613,6 +615,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -830,6 +833,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1666,6 +1670,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1968,6 +1973,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2505,6 +2511,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2684,6 +2691,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -4868,6 +4876,7 @@
                   "bench.not-running",
                   "bench.running",
                   "bench.use-changed",
+                  "bench.use-partial",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -5295,6 +5304,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -5530,6 +5540,7 @@
                             "bench.not-running",
                             "bench.running",
                             "bench.use-changed",
+                            "bench.use-partial",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -5921,6 +5932,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -7925,6 +7937,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -8241,6 +8254,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -8466,6 +8480,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -8647,6 +8662,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -9411,6 +9427,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -10394,6 +10411,7 @@
                   "bench.not-running",
                   "bench.running",
                   "bench.use-changed",
+                  "bench.use-partial",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -11715,6 +11733,7 @@
                       "bench.not-running",
                       "bench.running",
                       "bench.use-changed",
+                      "bench.use-partial",
                       "cli.bad-value",
                       "cli.flag-conflict",
                       "cli.internal",
@@ -12231,6 +12250,7 @@
               "bench.not-running",
               "bench.running",
               "bench.use-changed",
+              "bench.use-partial",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -12642,6 +12662,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -12802,6 +12823,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -13022,6 +13044,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -13888,6 +13911,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -14197,6 +14221,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -14753,6 +14778,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -14934,6 +14960,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -17208,6 +17235,7 @@
                   "bench.not-running",
                   "bench.running",
                   "bench.use-changed",
+                  "bench.use-partial",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -17649,6 +17677,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -17885,6 +17914,7 @@
                             "bench.not-running",
                             "bench.running",
                             "bench.use-changed",
+                            "bench.use-partial",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -18294,6 +18324,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -20396,6 +20427,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -20732,6 +20764,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -20957,6 +20990,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -21140,6 +21174,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -21930,6 +21965,7 @@
                     "bench.not-running",
                     "bench.running",
                     "bench.use-changed",
+                    "bench.use-partial",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -22949,6 +22985,7 @@
                   "bench.not-running",
                   "bench.running",
                   "bench.use-changed",
+                  "bench.use-partial",
                   "cli.bad-value",
                   "cli.flag-conflict",
                   "cli.internal",
@@ -24326,6 +24363,7 @@
                       "bench.not-running",
                       "bench.running",
                       "bench.use-changed",
+                      "bench.use-partial",
                       "cli.bad-value",
                       "cli.flag-conflict",
                       "cli.internal",
@@ -24933,36 +24971,6 @@
         }
       }
     },
-    "/api/triggers/events": {
-      "get": {
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-            },
-            "in": "query",
-            "name": "clone",
-            "required": false,
-            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerEvents" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          }
-        }
-      }
-    },
     "/api/triggers/{name}/remove": {
       "post": {
         "requestBody": {
@@ -24991,6 +24999,36 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerRemoved" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/events": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerEvents" } } }
           },
           "4XX": {
             "description": "Default Response",

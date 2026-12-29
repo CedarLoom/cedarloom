@@ -42,7 +42,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
 test('the skills bundle runs each script on its own, without a node_modules folder', () => {
   const dir = join(out, 'plugins/cedarloom-skills');
   const files = readdirSync(dir, { recursive: true });
-  for (const manifest of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'plugin.json', 'package.json', 'hooks.json']) assert.ok(files.includes(manifest), manifest);
+  for (const manifest of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'plugin.json', 'package.json', 'hooks.json', 'hooks/claude-code.json', 'hooks/codex.json', 'com.github.copilot/hooks/hooks.json']) assert.ok(files.includes(manifest), manifest);
   assert.ok(!files.some((f) => f.endsWith('.mts') || f.split('/').includes('node_modules')));
   const scripts = files.filter((f) => f.endsWith('.mjs'));
   assert.equal(scripts.length, 11);

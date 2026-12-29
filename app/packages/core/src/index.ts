@@ -60,6 +60,7 @@ export {
   type Entry,
   type EntryState,
   entryState,
+  GAVE_UP,
   itemEntry,
   markArgument,
   mishapEntry,
@@ -355,6 +356,7 @@ export {
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';
+export { offProjects } from './off-projects.ts';
 export { isComment, sameSaved } from './same-saved.ts';
 export {
   ConfigFiles,

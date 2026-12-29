@@ -1,4 +1,5 @@
-import { endedInQueue } from '@cedarloom/core';
+import { endedInQueue, GAVE_UP, type Report } from '@cedarloom/core';
+import { costSumText, costText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 
 const DAY_MS = 86_400_000;
@@ -19,7 +20,15 @@ export interface Trends {
   outcomes: { outcome: string; days: Days }[];
 }
 
+const gaveUp = (outcome: string): boolean => GAVE_UP.has(outcome);
+
 const sum = (counts: readonly number[]): number => counts.reduce((total, n) => total + n, 0);
+
+/** What the tokens of `rows` cost, a part without a price named; null before they are read. */
+export const spentText = (rows: Report['tokens'] | null): string | null => {
+  if (rows === null) return null;
+  return rows.length === 0 ? costText(0) : costSumText(rows.map(({ costUsd }) => costUsd));
+};
 
 /** The trends of the tasks that ended within 14 days before `now`, in milliseconds. */
 export const trendsOf = (tasks: readonly Task[], now: number): Trends => {
@@ -29,22 +38,22 @@ export const trendsOf = (tasks: readonly Task[], now: number): Trends => {
       ? []
       : [{ outcome: task.outcome, back: Math.max(0, Math.floor((now - Date.parse(task.end)) / DAY_MS)) }],
   );
-  // An outcome's counts in the 7 days that end `skip` days before now.
-  const week = (outcome: string, skip = 0): Days =>
+  // The counts of the outcomes `counts` takes, in the 7 days that end `skip` days before now.
+  const week = (counts: (outcome: string) => boolean, skip = 0): Days =>
     Array.from({ length: WEEK }, (_, index) => {
       const back = skip + WEEK - 1 - index;
-      return ended.filter((task) => task.outcome === outcome && task.back === back).length;
+      return ended.filter((task) => counts(task.outcome) && task.back === back).length;
     });
-  const failed = week('failed');
-  const merged = week('merged');
+  const failed = week(gaveUp);
+  const merged = week((outcome) => outcome === 'merged');
   return {
     days: Array.from({ length: WEEK }, (_, index) =>
       new Date(now - (WEEK - 1 - index) * DAY_MS).toISOString().slice(0, 10),
     ),
     merged: { count: merged.at(-1) ?? 0, days: merged },
-    failed: { count: sum(failed), days: failed, before: sum(week('failed', WEEK)) },
+    failed: { count: sum(failed), days: failed, before: sum(week(gaveUp, WEEK)) },
     outcomes: [...new Set(ended.filter(({ back }) => back < WEEK).map(({ outcome }) => outcome))]
       .toSorted()
-      .map((outcome) => ({ outcome, days: week(outcome) })),
+      .map((outcome) => ({ outcome, days: week((one) => one === outcome) })),
   };
 };

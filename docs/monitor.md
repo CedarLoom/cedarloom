@@ -267,7 +267,7 @@ A poll makes at most 5 reads of up to 50 issues, newest tasks first, and asks fo
 | Filter | Values |
 | --- | --- |
 | `created-by` | `team`, `outside`, `bots`, `unknown` (not read), or a person as `@login` |
-| `status` | the outcome, or for an open task `queued`, `running` or `owner` (it waits for you) |
+| `status` | the outcome, or for an open task `queued`, `running` or `owner` (it waits for you); in the app, `failed` also takes `refused`, `timed out` and `stalled` |
 | `model`, `agent` | those of its workers, or `none` |
 | `built-by` | `cedarloom` when a worker was started to build or fix it, else `others` |
 | `work-done` | the kinds of its workers: `build`, `fix`, `follow-up`, `review`, `conflict` |

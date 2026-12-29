@@ -306,6 +306,7 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const issue = { number: 5, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://github.com/o/r/issues/5', labels: [{ name: 'cl:needs-human' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
   const decision = { ...issue, number: 6, url: 'https://github.com/o/r/issues/6', labels: [{ name: 'cl:needs-decision' }] };
+  const inWords = { ...issue, number: 7, url: 'https://github.com/o/r/issues/7' };
   const pr = openPr('o/r', 9, 'CLEAN');
   const makeQuestionRead = (kind: string, id: string, n: number) => ({
     repo: 'o/r',
@@ -325,11 +326,14 @@ test('cli: todo --json attaches structured question metadata via question.mts op
     }],
     reviews: [],
   });
+  // A worker that waits posts its own words, without options.
+  const asked = makeQuestionRead('Issue', 'IC_issue7', 7);
+  const waiting = { ...asked, comments: asked.comments.map((c) => ({ ...c, body: 'CedarLoom follow-up question:\n\n> Which week start?\n\n<!-- cedarloom: agent -->' })) };
   fakeHost(home, hostAnswer, {
     open: { 'o/r': [pr] },
     heads: { 9: 'o/r' },
-    issues: { 'o/r': { 'cl:needs-human': [issue], 'cl:needs-decision': [decision] } },
-    questions: { 'o/r#5': makeQuestionRead('Issue', 'IC_issue5', 5), 'o/r#6': makeQuestionRead('Issue', 'IC_issue6', 6), 'o/r#9': makeQuestionRead('PullRequest', 'IC_pr9', 9) },
+    issues: { 'o/r': { 'cl:needs-human': [issue, inWords], 'cl:needs-decision': [decision] } },
+    questions: { 'o/r#5': makeQuestionRead('Issue', 'IC_issue5', 5), 'o/r#6': makeQuestionRead('Issue', 'IC_issue6', 6), 'o/r#7': waiting, 'o/r#9': makeQuestionRead('PullRequest', 'IC_pr9', 9) },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
 
@@ -351,6 +355,8 @@ test('cli: todo --json attaches structured question metadata via question.mts op
   assert.equal(issueStep?.question?.id, 'IC_issue5');
   assert.equal(issueStep?.question?.text, 'Ship it?');
   assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+  const wordsStep = steps.find((s: { target: string }) => s.target === 'o/r#7');
+  assert.deepEqual(wordsStep?.question, { id: 'IC_issue7', text: 'Which week start?', options: [] });
   assert.equal(prStep?.question?.id, 'IC_pr9');
   assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
 });
