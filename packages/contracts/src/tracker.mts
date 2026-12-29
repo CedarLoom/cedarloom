@@ -792,8 +792,8 @@ export type IssueProvider = {
   events(repo: string, n: number, cached: boolean): IssueEvent[];
   timeline(repo: string, n: number): IssueEvent[];
 
-  // The issues that block an issue, and those it blocks; a blocker added or removed by its REST id (id above).
-  blockers(repo: string, n: number, cached: boolean): Blocker[];
+  // The issues that block an issue, each with its stateReason as Issue has it, and those it blocks; a blocker added or removed by its REST id (id above).
+  blockers(repo: string, n: number, cached: boolean): (Blocker & Pick<Issue, 'stateReason'>)[];
   blocking(repo: string, n: number): Blocker[];
   addBlocker(repo: string, n: number, id: string): void;
   removeBlocker(repo: string, n: number, id: string): void;

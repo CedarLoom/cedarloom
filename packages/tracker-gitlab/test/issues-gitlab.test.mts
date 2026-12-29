@@ -174,7 +174,7 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     ];
     assert.deepEqual(p.events('example/project', 1, false), expectedEvents);
     assert.deepEqual(p.timeline('example/project', 1), expectedEvents);
-    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN', stateReason: null }]);
     p.addBlocker('example/project', 1, '4:14');
     assert.deepEqual(calls[22]!.body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
     p.removeBlocker('example/project', 1, '4:14');
@@ -186,18 +186,19 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
   },
 ));
 
-test('gitlab issues: one closed as a duplicate says so, and a blocker in another project keeps that project, by its /-/work_items/ address', () => withEnv(
+test('gitlab issues: one closed as a duplicate says so, also as a blocker, and a blocker in another project keeps that project, by its /-/work_items/ address', () => withEnv(
   { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
   () => {
     const reply = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
     const [link] = JSON.parse(readFileSync(join(FIXTURES, 'links.json'), 'utf8')).body;
     const issue = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+    const _links = { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' };
     const { run } = replay([
-      reply([{ ...link, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
-      reply({ ...issue, _links: { closed_as_duplicate_of: 'https://gitlab.example.com/api/v4/projects/4/issues/2' } }),
+      reply([{ ...link, state: 'closed', _links, web_url: 'https://gitlab.example.com/other/tool/-/work_items/14' }]),
+      reply({ ...issue, _links }),
     ]);
     const p = gitlabIssues(run);
-    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'other/tool', number: 14, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
     assert.equal(p.view('example/project', 1).stateReason, 'DUPLICATE');
   },
 ));

@@ -543,9 +543,10 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=issuelinks`, cached);
       return (i.fields.issuelinks ?? [])
         .filter((l) => l.inwardIssue && (l.type.name.toLowerCase() === 'blocks' || /blocked by/i.test(l.type.inward ?? '')))
-        .flatMap((l): Blocker[] => {
-          const parsed = parseKey(l.inwardIssue!.key);
-          return parsed ? [{ repo: parsed.repo, number: parsed.number, state: stateOf(l.inwardIssue!.fields?.status) }] : [];
+        .flatMap((l) => {
+          const { key, fields } = l.inwardIssue!, parsed = parseKey(key), state = stateOf(fields?.status);
+          // A link holds no resolution, so a closed blocker is read itself.
+          return parsed ? [{ ...parsed, state, stateReason: state === 'CLOSED' ? reasonOf(getJson<JiraIssue>(`/issue/${encodeURIComponent(key)}?fields=status,resolution,issuelinks`, cached).fields) : null }] : [];
         });
     },
 

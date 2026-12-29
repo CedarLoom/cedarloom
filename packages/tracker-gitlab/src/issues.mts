@@ -2,7 +2,7 @@
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import { gitlabBase } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, noteEditors, permissionOf } from './repository.mts';
@@ -51,11 +51,11 @@ type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: s
 const MATCH_FILTERS = ['labels', 'not[labels]', 'assignee_username', 'author_username', 'milestone', 'search', 'in'];
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
-type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string };
+type GitLabLink = { id: number; iid: number; issue_link_id: number; project_id: number; state: string; link_type: string; web_url?: string } & Pick<GitLabIssue, '_links'>;
 type GitLabLabel = { id: number; name: string };
 
 const stateOf = (state: string) => (state === 'closed' ? 'CLOSED' : 'OPEN');
-const reasonOf = (i: GitLabIssue) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
+const reasonOf = (i: Pick<GitLabIssue, 'state' | '_links'>) => (i.state !== 'closed' ? null : i['_links']?.closed_as_duplicate_of ? 'DUPLICATE' : 'COMPLETED');
 const mrStateOf = (state: string) => (state === 'merged' ? 'MERGED' : state === 'opened' ? 'OPEN' : 'CLOSED');
 
 // Extracts the project path from a GitLab issue web_url (https://host/group/sub/-/work_items/1, .../-/issues/1 or .../issues/1), without
@@ -133,11 +133,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     headRefOid: mr.sha ?? mr.diff_refs?.head_sha ?? '',
     isCrossRepository: mr.source_project_id !== undefined && mr.target_project_id !== undefined && mr.source_project_id !== mr.target_project_id,
   });
-  // The issues linked to n as type, each with its state.
+  // The issues linked to n as type, each with its state and why it closed.
   const links = (repo: string, n: number, type: string, cached: boolean) =>
     getPages<GitLabLink>(`${project(repo)}/issues/${n}/links`, undefined, cached)
       .filter((l) => l.link_type === type)
-      .map((l): Blocker => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state) }));
+      .map((l) => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state), stateReason: reasonOf(l) }));
 
   const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {

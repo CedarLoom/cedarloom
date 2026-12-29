@@ -8,10 +8,10 @@ A stack is a chain of pull requests where each is opened on the branch of the on
 
 It stacks, on GitHub and GitLab and where [`stacks`](config.md#keys) is not turned off, when the pull request it follows is one the watcher itself opened for the open [flow run](index.md#flow-runs) of that issue, is ready (no draft), of this repository, green on every check (a [review bot](config.md#keys)'s never counts) and without `cl:needs-human`, and nothing and no run is stacked on it yet, and the stack stays within 3 parts. Two cases name that issue:
 
-- **A blocker with a pull request.** The issue has exactly one open blocker (the issue provider's dependencies) and no `Starts after` line, and a flow run of that blocker has an open pull request. The parts of an L ticket that `refine split` cut into a chain are this case: `issue split --chain` blocks each part on the one before.
+- **A blocker with a pull request.** The issue has exactly one blocker that holds it (the issue provider's dependencies), which is open, and no `Starts after` line, and a flow run of that blocker has an open pull request. The parts of an L ticket that `refine split` cut into a chain are this case: `issue split --chain` blocks each part on the one before.
 - **An ordered series.** The issue has no blocker and a `**Starts after:**` line with one pull request and no time, in this repository. A refactor series names its order there.
 
-An issue that stacks is not held by the blocker or the line. One that fails any condition above is held as before: it starts once its blocker closes, or its `Starts after` items pass. A pull request of a person never takes a part: nothing the watcher did not open is linked, rebased or merged as a stack.
+An issue that stacks is not held by the blocker or the line. One that fails any condition above is held as before: it starts once its blocker closes [as done](start-order.md#ready-issues), or its `Starts after` items pass. A pull request of a person never takes a part: nothing the watcher did not open is linked, rebased or merged as a stack.
 
 - **Cap.** A stack has at most 3 parts. A fourth issue waits until the bottom part merges, then stacks on the new top.
 - **Queued issues.** An issue of your [queue](start-order.md#queue) keeps its order and does not stack.
