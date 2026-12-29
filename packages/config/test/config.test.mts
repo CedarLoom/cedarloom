@@ -248,10 +248,22 @@ void test('config: config facts pick a graded review by the usage reading given,
   const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   const window = (pct: number) => ({ pct, resetsAt: null });
   const reading = (agent: Agent, room: number): AgentUsage => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
-  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
+  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }, 'critical'), /reviewers for critical codex gpt-6\.2-sol high \(/);
   for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }] as Usage[]) {
-    assert.match(configFacts(config, 'claude', usage), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
+    assert.match(configFacts(config, 'claude', usage, 'critical'), /reviewers for critical frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
   }
+});
+
+void test('config: the reviewers named are those of the task\'s risk for a worker, and those of each risk for a session', () => {
+  const review = { low: [[candidate('claude', 'haiku', 'medium')]], medium: [[candidate('claude', 'sonnet', 'medium')]], high: [[candidate('claude', 'sonnet', 'medium')]], critical: [[candidate('claude', 'opus', 'high')], [candidate('codex', 'gpt-6.2-sol', 'high')]] };
+  const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review } } }));
+  const lines = (risk: 'high' | 'critical') => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }, risk, 'review').split('\n');
+  const named = (risk: 'high' | 'critical') => lines(risk).filter((l) => l.startsWith('- Reviewer ')).map((l) => l.split(' ').slice(2, 5).join(' '));
+  assert.deepEqual(named('high'), ['claude sonnet medium']);
+  assert.deepEqual(named('critical'), ['claude opus high', 'codex gpt-6.2-sol high']);
+  assert.match(lines('high')[1] ?? '', /, reviewers for high claude sonnet medium \(each/);
+  assert.match(lines('critical')[1] ?? '', /, reviewers for critical claude opus high; codex gpt-6\.2-sol high \(each/);
+  assert.match(modelLine(config, 'claude', () => null), /, reviewers for low claude haiku medium, for medium and high claude sonnet medium, for critical claude opus high; codex gpt-6\.2-sol high \(each/);
 });
 
 void test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
@@ -791,7 +803,7 @@ void test('config: autonomy.level is the user config\'s, the watch entry\'s goes
   assert.equal(resolved(at('full'), at('low')).answers.merge.medium, 'ask');
   assert.deepEqual(level(owner({}, at('full'), at('low')), undefined, null), ['low', 'user']);
   // A worker's brief names the resolved level.
-  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
+  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }, 'medium');
   assert.match(facts(resolved(at('full'))), /^- autonomy: full: ask nothing/m);
   assert.match(facts(resolved()), /^- autonomy: none: a question goes in/m);
   assert.throws(() => resolved(undefined, at('full')), /cedarloom\.json: autonomy\.level: "full" is set only in the user config/);
@@ -1075,7 +1087,7 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
   assert.deepEqual(readyAt({ autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
-  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
+  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }, 'medium').split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
   assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
   assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {}, 'o/x': { autonomy: { actions: { removals: 'ask' } } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
   for (const [files, message] of [
