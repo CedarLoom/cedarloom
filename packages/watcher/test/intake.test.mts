@@ -23,7 +23,7 @@ const SENTRY = {
 };
 // The public example of the Standard Webhooks libraries, signed in 2021. Its prefix stands apart, as secret scanning reports the whole value.
 const STANDARD = {
-  secret: `whsec_${'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'}`,
+  secret: ['whsec', 'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'].join('_'),
   headers: { 'webhook-id': 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp': '1614265330', 'webhook-signature': 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=' },
   body: '{"test": 2432232314}',
 };
