@@ -182,6 +182,8 @@ for (const locale of ['en', 'de'])
         await featuresTab(page, initial, [{ ...initial, features: { ...initial.features, judge: off } }]);
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
+        // The key press would scroll to a switch below the window, which is not the page moving.
+        await judge.scrollIntoViewIfNeeded();
         await unmoved(page, async () => {
           await judge.press('Space');
           await expect(judge).not.toBeChecked();

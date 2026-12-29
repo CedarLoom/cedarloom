@@ -126,7 +126,10 @@ const SHOTS: {
     answers: extensions.INSTALLED,
     // The extensions stand after the topic's rows.
     open: (page) =>
-      page.getByRole('main').getByText('Shows and starts the deploys of the web app.').scrollIntoViewIfNeeded(),
+      page
+        .getByRole('main')
+        .getByRole('row', { name: /deploys/ })
+        .scrollIntoViewIfNeeded(),
   },
 ];
 const SCHEMES = ['light', 'dark'] as const;
