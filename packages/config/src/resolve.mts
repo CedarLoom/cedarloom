@@ -37,7 +37,7 @@ const SOURCE_KEYS = [
   ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
 ];
 
-// { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, maxTokensPerWeek, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, maxTokensPerWeek, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone where it sets none); the user config's grades replace the default rows one by one. A repo
@@ -46,8 +46,7 @@ const SOURCE_KEYS = [
 // owner set for the repository on this machine. review is the list of reviewers: the user layer's list replaces the default's,
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
-// so that file can raise it, never lower it; without one, the first reviewer that runs a model. A project config's lists, which name Claude candidates alone, count only where agents holds claude. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths and generated add up over the layers, alerts.enabled and
+// so that file can raise it, never lower it; without one, the first reviewer that runs a model. A project config's lists, which name Claude candidates alone, count only where agents holds claude. For the same reason sensitivePaths and generated add up over the layers, alerts.enabled and
 // resumeOnReply and stacks are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
@@ -82,8 +81,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
   const watch = resolveWatch(all);
   const session = resolveSession(all, watch.settings.watch);
   const actions = resolveActions(all, watch.settings.watch);
-  // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
-  // last user or local layer turning it on, a list the last layer adding to it (reviewBots.logins, where none adds, the last whose empty list replaces its default), any other key the last layer that sets it (an object
+  // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, a list the last layer adding to it (reviewBots.logins, where none adds, the last whose empty list replaces its default), any other key the last layer that sets it (an object
   // with no field set sets nothing); else default.
   const sourceOf = (key: string): Layer => {
     const keys = key.split('.');
@@ -93,7 +91,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     });
     if (key === 'reviewBots.logins' && set.length === 0) return found.findLast(({ layer, settings }) => layer !== 'default' && Array.isArray(valueAt(settings, keys)))?.layer ?? 'default';
     const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
-    return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';
+    return (off ?? set.at(-1))?.layer ?? 'default';
   };
   return {
     defaultSession: session.defaultSession,

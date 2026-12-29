@@ -45,7 +45,7 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
     { repo: 'o/r', number: 3, title: 'p3', url: 'https://github.com/o/r/pull/3' },
   ]);
   assert.deepEqual(local('todo').steps.filter((s: { target: string }) => s.target).map((s: { kind: string; target: string; reason: string }) => [s.kind, s.target, s.reason]), [
-    ['merge', 'o/r#2', 'green and clean, merge is off: https://github.com/o/r/pull/2'],
+    ['merge', 'o/r#2', 'green and clean, nothing merges by itself there: https://github.com/o/r/pull/2'],
     ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict'],
     ['needs-human', 'o/r#1', 'labelled cl:needs-human: blocked'],
   ]);

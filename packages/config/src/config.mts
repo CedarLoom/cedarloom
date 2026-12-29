@@ -23,6 +23,7 @@ export { configHome, userFolder } from '@cedarloom/shared/state';
 export type { Facts } from './hook-output.mts';
 export type { Routes } from './role-picks.mts';
 export type { Action, ActionScope, Answers, Guarded, Scoped } from './action-rows.mts';
+export { levelOf, mergesItself } from './action-rows.mts';
 export type { Taking, Thing } from './settings-actions.mts';
 export type { LabelRole, Labels, OwnerLabels } from './settings-guard.mts';
 export type { DecisionTarget, OwnerPaths, ReviewFindings } from './settings-merge.mts';

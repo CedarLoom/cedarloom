@@ -1,5 +1,6 @@
 // The host's rules on the default branch and release tag, the settings and the security alerts of each repository the user config names that the watcher polls: a watch entry, or a section of a watched owner's
 // repository; the rest of watch.owners need discovery, which the watcher does.
+import { mergesItself } from '@cedarloom/config/action-rows';
 import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import type { BranchRules } from '@cedarloom/contracts/tracker';
 import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
@@ -7,7 +8,6 @@ import { escaped } from '@cedarloom/shared/child';
 import { modeOf } from '@cedarloom/shared/order';
 import { approvesIn } from '../approving-app.mts';
 import { type Check, type CheckModule, line } from '../doctor.mts';
-import { mergeWaits, mergeWaitsText } from '../merge-waiting.mts';
 import { configsOf, entryNames, hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
 import { started } from '../process.mts';
 import { scriptGate } from '../pulls.mts';
@@ -71,11 +71,11 @@ function check(repo: string, resolved: Resolved, sections: string[], config: Res
   ].filter(Boolean).join('. ');
   const unasked = approvesIn(resolved, repo) ? approvalGap(branch, read.rules) : null;
   // The watcher waits for the checks branchRules names, so there a pull request without them does not merge.
-  const unchecked = checked === false && !(config instanceof Error) && config.merge && !config.branchRules.add.requiredChecks?.length;
+  const unchecked = checked === false && !(config instanceof Error) && mergesItself(config.answers) && !config.branchRules.add.requiredChecks?.length;
   return [
     { id, status: !guarded ? 'fail' : missing.length || uncertain.length || bypassed.length || unbound.length || identity.length ? 'warn' : 'pass', text: escaped(`${repo}: ${text}`) },
     ...(unasked === null ? [] : [{ id: `approval:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${unasked}. Let cedarloom setup offer the rule${pages ? `, or set it at ${pages.rules}` : ''}`) }]),
-    ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while merge is on, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
+    ...(unchecked ? [{ id: `required-check:${repo}`, status: 'warn' as const, text: escaped(`${repo}: ${branch} requires no check while the watcher merges by itself, so a pull request without checks merges${pages ? `: require one at ${pages.rules}` : ''}`) }] : []),
     ...Object.entries(refs).map(([ref, said]) => ({ id: `ruleset:${repo}:${ref}`, status: 'warn' as const, text: escaped(said) })),
   ];
 }
@@ -130,13 +130,11 @@ async function checks(resolved: Resolved): Promise<Check[]> {
     const read = repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
     const alerted = await alerts(read.flatMap(({ repo, config }) => (config instanceof Error || !config.alerts.enabled ? [] : [repo])));
     return read.map(({ repo, config }) => {
-      const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether merge is on without a required check`) }] : [];
+      const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether the watcher merges by itself without a required check`) }] : [];
       return { repo, config, read: alerted.get(repo) ?? unread };
     });
   };
   const [rules, rest] = await Promise.all([hostRules(repos), others()]);
-  // One line for all: merge is on, and the merge row asks at every risk, so each merge waits for the owner.
-  const waiting = rest.flatMap(({ repo, config }) => (!(config instanceof Error) && mergeWaits(config) ? [repo] : []));
   const configs = [resolved, ...rest.flatMap(({ config }) => (config instanceof Error ? [] : [config]))];
   // The issue hosts whose own rule on deleting work items no read here shows.
   const trackers = new Set(configs.flatMap((c) => [c.providers?.['issues'], ...Object.values(c.issueMap ?? {}).map((t) => t.issues)]));
@@ -144,7 +142,6 @@ async function checks(resolved: Resolved): Promise<Check[]> {
   return [
     ...deletion,
     ...await jiraEmails(configs),
-    ...(waiting.length ? [{ id: 'merge-level', status: 'advice' as const, text: mergeWaitsText(waiting) }] : []),
     ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
   ];
 }

@@ -37,7 +37,7 @@ test('cli: mode refuses a repository of a watched owner that discovery skips, bu
 });
 
 test('cli: watch remove refuses what is not watched and writes nothing, and removes a repository its host no longer finds without asking it', () => {
-  const user = JSON.stringify({ repos: { 'acme/gone': { merge: false } }, watch: { owners: { acme: {} }, repos: { 'o/site': { path: '/srv/site' } } } });
+  const user = JSON.stringify({ repos: { 'acme/gone': { stacks: false } }, watch: { owners: { acme: {} }, repos: { 'o/site': { path: '/srv/site' } } } });
   const { home, file, cli } = setup(user);
   const host = fakeHost<HostData>(home, hostAnswer, { owned: { acme: [{ nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE' }] } });
   const remove = (target: string) => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'remove', target);
@@ -54,22 +54,22 @@ test('cli: watch remove refuses what is not watched and writes nothing, and remo
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch, { owners: { acme: { repos: { 'acme/gone': { workMode: 'off' }, 'acme/site': { workMode: 'off' } } } }, repos: {} });
 });
 
-test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its mode, sorted by name', () => {
-  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { workMode: 'off' }, 'acme/site': { workMode: 'watch' } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } } } }));
+test('cli: watch list gives each repository what merges by itself there, which its default branch\'s cedarloom.json tightens, and its mode, sorted by name', () => {
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'high' }, watch: { owners: { acme: { repos: { 'acme/old': { workMode: 'off' }, 'acme/site': { workMode: 'watch' } } } }, repos: { 'o/r': { path: '/tmp/o-r', autonomy: { actions: { merge: 'ask' } } }, 'o/gone': { path: '/tmp/o-gone' } } } }));
   const owned = (name: string, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
   // The default branch's cedarloom.json by repository; one without an entry has none.
   const data = {
     owned: { acme: [...['acme/site', 'acme/d', 'acme/c', 'acme/b', 'acme/a', 'acme/old'].map((name) => owned(name)), owned('acme/fork', { isFork: true }), owned('acme/api', { viewerPermission: 'READ' })] },
-    files: { 'acme/a/cedarloom.json': '{ "merge": false }', 'acme/c/cedarloom.json': '{ "merge": false }', 'acme/d/cedarloom.json': '{}' },
+    files: { 'acme/a/cedarloom.json': '{ "autonomy": { "actions": { "merge": "ask" } } }', 'acme/c/cedarloom.json': '{ "autonomy": { "level": "low" } }', 'acme/d/cedarloom.json': '{}' },
   };
   const host = fakeHost<HostData>(home, hostAnswer, data);
   const list = () => cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
   const out = list();
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, workMode, merge }: { repo: string; workMode: string; merge: boolean }) => ({ repo, workMode, merge })) }, { repos: [
-    { repo: 'acme/a', workMode: 'fix', merge: false }, { repo: 'acme/b', workMode: 'fix', merge: true }, { repo: 'acme/c', workMode: 'fix', merge: false },
-    { repo: 'acme/d', workMode: 'fix', merge: true }, { repo: 'acme/site', workMode: 'watch', merge: true }, { repo: 'o/gone', workMode: 'fix', merge: true },
-    { repo: 'o/r', workMode: 'fix', merge: false },
+  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, workMode, merges }: { repo: string; workMode: string; merges: string }) => ({ repo, workMode, merges })) }, { repos: [
+    { repo: 'acme/a', workMode: 'fix', merges: 'none' }, { repo: 'acme/b', workMode: 'fix', merges: 'high' }, { repo: 'acme/c', workMode: 'fix', merges: 'low' },
+    { repo: 'acme/d', workMode: 'fix', merges: 'high' }, { repo: 'acme/site', workMode: 'watch', merges: 'high' }, { repo: 'o/gone', workMode: 'fix', merges: 'high' },
+    { repo: 'o/r', workMode: 'fix', merges: 'none' },
   ] });
   // A file the host does not read ends the command.
   host.host({ ...data, unread: ['acme/b'] });

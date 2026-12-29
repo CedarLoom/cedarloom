@@ -1,6 +1,6 @@
 // The poll of one repository (pollRepo): its config and default branch, its open pull requests with their follow-ups, regenerate
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
-import { answerAt } from '@cedarloom/config/config';
+import { answerAt, mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { budget, unguarded } from '@cedarloom/providers/registry';
 import { modeOf, onlyMine } from '@cedarloom/shared/order';
@@ -91,7 +91,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     repo,
     polled: new Date().toISOString(),
     // The sensitive paths that hold a merge: none where the sensitivePaths row does not ask; ownerPaths, each kind of the built-in list with its level and paths.
-    ...(configRead ? { merge: cfg.merge, sensitivePaths: answerAt(cfg.answers, 'sensitivePaths', 'critical') === 'ask' ? cfg.sensitivePaths : [], ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
+    ...(configRead ? { merge: mergesItself(cfg.answers), sensitivePaths: answerAt(cfg.answers, 'sensitivePaths', 'critical') === 'ask' ? cfg.sensitivePaths : [], ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
     ...(listCut(repo, prs, poll) ? { cut: true } : {}),
     prs: prs.filter((pr) => !r.mergedNumbers.has(pr.number)),
   });

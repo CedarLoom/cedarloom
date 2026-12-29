@@ -3,6 +3,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdt
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hostFile, parseHost } from '@cedarloom/config/host';
+import { originRepo } from '@cedarloom/config/origin';
 import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
@@ -20,12 +21,12 @@ const identical = (a: string, b: string) => {
 };
 
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
-// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import and setup
+// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import, merge keep and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup and config import, the user config's bytes the plan was made from, null for none.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
 export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) {
-  const scope = !Array.isArray(c) && c.name === 'config set' ? c.scope : 'user';
+  const scope = !Array.isArray(c) && 'scope' in c ? c.scope : 'user';
   const project = scope === 'project';
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (project && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
@@ -41,9 +42,9 @@ export function write(c: Edit | Edit[], planned?: Buffer | null, quiet = false) 
 let configChange: ConfigChange | undefined;
 function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefined, quiet: boolean) {
   const one = Array.isArray(c) ? undefined : c;
-  const scope = one?.name === 'config set' ? one.scope : 'user';
+  const scope = one && 'scope' in one ? one.scope : 'user';
   // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
-  const repo = scope === 'user' || scope === 'host' ? null : repoHere();
+  const repo = scope === 'user' || scope === 'host' ? null : repoHere(scope === 'project');
   if ((scope === 'local' || scope === 'owner') && !repo) throw new Error(`--scope ${scope}: no origin here names a supported repository`);
   // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
   // write a file elsewhere, and a FIFO would hang the read.
@@ -85,10 +86,10 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   // the clone holds there is replaced, not followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
-  // config set, config import and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  // config set, config import, merge keep and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
-  const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
+  const backup = (!one || 'scope' in one) && old ? `${target}.bak` : undefined;
   if (backup && old) writeFileAtomic(backup, old.bytes, { mode: old.mode });
   // A new cedarloom.json is a repository's file, with the usual mode of one; a new user config is its owner's alone.
   writeFileAtomic(target, next, { mode: old?.mode ?? (scope === 'project' ? 0o666 & ~process.umask() : 0o600) });
@@ -143,8 +144,9 @@ function loaderAccepts(file: string, next: string, old: Buffer | undefined, { ed
 }
 
 // The repository here, as the loader finds it from origin; null without one. Where the config here is refused, it is read again
-// without the user config, so the command that repairs that one still names the repository.
-export function repoHere(): string | null {
+// without the user config, so the command that repairs that one still names the repository; for one that repairs the project config, from
+// origin alone.
+export function repoHere(repairs = false): string | null {
   const read = (env: NodeJS.ProcessEnv) => run(process.execPath, [loaderPath(), process.cwd(), '--json'], { env });
   let here = read(process.env);
   if (here.status !== 0) {
@@ -154,6 +156,7 @@ export function repoHere(): string | null {
       if (alone.status === 0) here = alone;
     } finally { rmSync(empty, { recursive: true, force: true }); }
   }
+  if (here.status !== 0 && repairs) return originRepo(process.cwd()) ?? null;
   if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
   const { repo } = JSON.parse(here.stdout) as { repo?: string | null };
   if (repo === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
