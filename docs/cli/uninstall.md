@@ -23,7 +23,7 @@ Where they are without these variables: [State](../architecture.md#state). Nothi
 - **A step that fails** is named at the end, with exit status 1. The other agents go on, but the agent whose plugin runs the watcher (`pluginAgent`) keeps its plugins, and `--purge` deletes nothing. Fix the step, then run the command again.
 - **A service of another state folder** stays, and nothing is removed, as its watcher needs the plugin too. End that one first with `cedarloom stop` in its environment.
 - **Without the plugin** in the plugin agent it goes on only where no watcher, service or worker of it is left; else it names the install command, as only the plugin can end them.
-- **Yours to remove**, which it names where it finds them: the clone OpenCode loads the plugin from, with its entry in `opencode.json` and its agents; a plugin in an agent whose program is not on `PATH`; and a Claude Code `statusLine` that runs `cedarloom statusline`.
+- **Yours to remove**, which it names where it finds them: the clone OpenCode loads the plugin from, with its entry in `opencode.json` or `opencode.jsonc` and its agents; a plugin in an agent whose program is not on `PATH`; and a Claude Code `statusLine` that runs `cedarloom statusline`.
 - What CedarLoom wrote into your repositories stays, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. So do the labels and settings on the host.
 
 ## Uninstall without the command

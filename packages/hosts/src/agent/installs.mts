@@ -46,8 +46,10 @@ export function agyInstall(env: NodeJS.ProcessEnv): { path?: string; enabled: bo
   } catch { return undefined; }
 }
 
-/** The global config file OpenCode's plugins are read from. */
-export const openCodeConfig = (env: NodeJS.ProcessEnv) => join(HOSTS.opencode.stateFolder(env), 'opencode.json');
+// The global config files OpenCode reads plugins from, in its order (packages/core/src/config/discovery.ts).
+const openCodeConfigs = (env: NodeJS.ProcessEnv) => ['opencode.json', 'opencode.jsonc'].map((name) => join(HOSTS.opencode.stateFolder(env), name));
+/** The global config file a new plugin entry goes in: the last one there, as its entries win, else opencode.json. */
+export const openCodeConfig = (env: NodeJS.ProcessEnv) => { const files = openCodeConfigs(env); return files.findLast((file) => existsSync(file)) ?? files[0]!; };
 
 /** The plugin in the text of an OpenCode settings file. path: the first folder in its entries that serves OpenCode, undefined where there is
  * none. enabled: whether the file turns the plugin on, undefined where no entry says so. */
@@ -86,15 +88,18 @@ export function openCodePlugin(text: string, file: string, env: NodeJS.ProcessEn
   return { path, enabled };
 }
 
-/** OpenCode's install of the plugin: the folder its global config names and whether it is on (openCodePlugin).
- * serves: the cedarloom command, which is no plugin bundle, passes its own, as a built folder names its hook file otherwise than the source.
- * shortcut: reads opencode.json, not opencode.jsonc beside it; read both if a setup goes unseen. */
-export function openCodeInstall(env: NodeJS.ProcessEnv, serves = (folder: string) => servesHost(folder, 'opencode')): { path: string; enabled: boolean } | undefined {
-  const file = openCodeConfig(env);
-  let text: string;
-  try { text = readFileSync(file, 'utf8'); } catch { return undefined; }
-  const { path, enabled } = openCodePlugin(text, file, env, serves);
-  return path === undefined ? undefined : { path, enabled: enabled === true };
+/** OpenCode's install of the plugin: the folder its global config names, the file that names it and whether it is on (openCodePlugin).
+ * serves: the cedarloom command, which is no plugin bundle, passes its own, as a built folder names its hook file otherwise than the source. */
+export function openCodeInstall(env: NodeJS.ProcessEnv, serves = (folder: string) => servesHost(folder, 'opencode')): { path: string; file: string; enabled: boolean } | undefined {
+  let found: { path: string; file: string } | undefined, on: boolean | undefined;
+  for (const file of openCodeConfigs(env)) {
+    let text: string;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    const { path, enabled } = openCodePlugin(text, file, env, serves);
+    if (path !== undefined) found ??= { path, file };
+    on = enabled ?? on;
+  }
+  return found && { ...found, enabled: on === true };
 }
 
 // A plugin folder's version (release.json), or undefined.

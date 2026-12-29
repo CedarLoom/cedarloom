@@ -70,7 +70,7 @@ export const copilot = {
   workerSettings: false,
   ownSandbox: false,
   // An older one may skip a plugin's hooks, the guard among them, in a folder the user has not trusted, as a new worktree is.
-  minimum: 'copilotCli',
+  minimum: { key: 'copilotCli', update: 'run copilot update' },
   container: null,
   process: null,
   switches: {

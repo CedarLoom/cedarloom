@@ -144,7 +144,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
       compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(openFix(open.path))),
-      compared('opencode', 'enabled', true, open.enabled, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
+      compared('opencode', 'enabled', true, open.enabled, `add "${PLUGIN}" at the end of plugins in ${openFile}`),
     ]));
   }
 
