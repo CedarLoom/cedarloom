@@ -392,14 +392,14 @@ The rows of `dependencies`, `configEdits`, `dispatch`, `release`, `ready` and `p
 
 A watched repository is in one of four work modes, `workMode`: its own, else its owner's, else `fix`. `cedarloom mode <owner | owner/repo> <mode>` sets it and wakes the watcher:
 
-| Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | New issues, queued issues, plans, your own triggers, scheduled runs | Shown |
-|---|---|---|---|---|
-| `build` | yes | yes | yes | yes |
-| `fix` | yes | yes | no | yes |
-| `watch` | no | no | no | yes |
-| `off` | no | no | no | no |
+| Mode | Follow-ups, conflicts, a red default branch, security alerts | Merges | Issues with the refine label alone | New issues, queued issues, plans, your own triggers, scheduled runs | Shown |
+|---|---|---|---|---|---|
+| `build` | yes | yes | yes | yes | yes |
+| `fix` | yes | yes | yes | no | yes |
+| `watch` | no | no | no | no | yes |
+| `off` | no | no | no | no | no |
 
-- **Triggers.** A mode takes triggers away and never turns one on: `build` leaves each as [`flow.triggers`](#flowtriggers) sets it, `fix` leaves only `pull-requests`, `red-main` and `alerts`, `watch` and `off` leave none. `merge` and `alerts.enabled` hold in every mode. `cedarloom triggers list` names the mode where it alone keeps a trigger off.
+- **Triggers.** A mode takes triggers away and never turns one on: `build` leaves each as [`flow.triggers`](#flowtriggers) sets it, `fix` leaves only `pull-requests`, `red-main`, `alerts` and `refine`, which writes a ticket's text and no code, `watch` and `off` leave none. `merge` and `alerts.enabled` hold in every mode. `cedarloom triggers list` names the mode where it alone keeps a trigger off.
 - **Held.** The log says `the repository is in work mode <mode>` for each start or merge the mode holds. A security alert whose fix the mode holds waits and gets no owner issue. A `schedule` trigger that came due meanwhile is due once from the first poll in `build`.
 - **What goes on in `watch` and `fix`.** Workers and flow runs that started go on and are handled as they end, their questions posted. The labels, `cl:needs-human` at the safety stop of follow-ups, the owner issues of alerts without a fix, the cleanup of merged or closed pull requests and the daily cleanup go on too.
 - **Sessions.** The [guard](../plugins/github.md#guard) lets a session set `off`, and `watch` where the mode is not `off`; the rest is yours.

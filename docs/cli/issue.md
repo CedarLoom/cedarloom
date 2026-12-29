@@ -8,6 +8,15 @@ Files one issue in the repository from the file: its first line, without a headi
 - The text of a new issue is checked as that of an edited one: on GitLab, which runs quick actions from it, by the guard's quick-action rules while the guard is on ([GitLab](../plugins/github.md#gitlab)). A refused text files nothing.
 - It prints the new issue's link, as the issue provider gives it, and adds no label: `cedarloom ready` adds the ready label.
 
+## `cedarloom issue new <owner/repo> --idea "<text>" [--plan]`
+
+Files a rough idea as one issue, without the ready check: its first line, without a heading's `#` and cut to 80 characters, is the title, and the whole text is the body. It prints the issue's link. The GitLab check above holds here too.
+
+- `--plan` adds the refine label (`labels.refine`) once the issue is filed and wakes the watcher, whose default trigger `refine` drafts the spec from the idea ([Triage and refine](../watcher/start-order.md#triage-and-refine)). It builds nothing: `cedarloom ready` starts the build.
+- Where planning cannot start, it prints each reason, exits 1 and files nothing: the watcher does not watch the repository, the trigger `refine` is off, the [work mode](../watcher/config.md#work-mode) is `off` or `watch`, or your login cannot push there.
+- Where the label fails after the issue is filed, it prints the link, says that the issue is unplanned and exits 1. Add the label to plan it: the same command again would file a second issue.
+- With [`onlyMine`](../watcher/config.md#several-watchers-on-one-repository) your watcher plans the issue once it is assigned to its login, and the command says so.
+
 ## `cedarloom issue view <ref> [--json]`
 
 Reads an issue, its comments and its blockers through the configured `IssueProvider` (`github`, `linear`, `jira`, `gitlab`, `gitea`, `forgejo` or `azure`) via the plugin's `issue.mts`.

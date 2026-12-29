@@ -304,8 +304,8 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
   return found;
 }
 
-// The shipped triggers the mode fix leaves on: the care of what exists.
-const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests'];
+// The shipped triggers the mode fix leaves on: the care of what exists, and refine, which writes a ticket's text and no code.
+const FIX_MODE: readonly string[] = [...FIX_TRIGGERS, 'pull-requests', 'refine'];
 // The mode where it takes trigger name away: watch and off every one, fix all but FIX_MODE's; null where the mode, or no repository, leaves it.
 const heldByMode = (mode: Mode | null, name: string): Mode | null => (mode === null || mode === 'build' || (mode === 'fix' && FIX_MODE.includes(name)) ? null : mode);
 // Why a start in a repository does not come: its mode.

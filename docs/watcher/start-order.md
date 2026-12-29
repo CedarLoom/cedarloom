@@ -182,7 +182,7 @@ An issue with a risk label starts on the flow its class picks at once. The label
 - **Refine.** A worker drafts the refined text with the `refine` skill and keeps the issue's intent. The watcher writes the text to the issue, comments once on what changed, sets the draft's risk class or keeps a higher label, and takes the refine label off. Where you changed the issue meanwhile, it writes nothing, takes the refine label off, and the issue goes to you. The build reads the refined text.
 - **Back to the start.** The run also gives the issue back where [`flow.batch`](batch.md) may group it, and where the flow of its class cannot be picked: the next ready read then holds the issue and the log says why. Where the risk label is off again after the triage and another flow than the run's builds work of its class, the run ends and the issue goes to you.
 
-`cedarloom setup` creates `cl:refine` and the risk labels. The trigger `refine` starts `builtin/refine` and ships on ([`flow.triggers`](config.md#flowtriggers)), so a watcher that only fixes needs both `implement` and `refine` off.
+`cedarloom setup` creates `cl:refine` and the risk labels. The trigger `refine` starts `builtin/refine` and ships on ([`flow.triggers`](config.md#flowtriggers)). It also runs in the [work mode](config.md#work-mode) `fix`, as it writes no code: a watcher that only fixes needs `refine` off too.
 
 The [triage run](scheduled.md#triage-run) sets the same labels on every open issue that lacks them, before any is ready.
 

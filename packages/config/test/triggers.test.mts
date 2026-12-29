@@ -87,11 +87,11 @@ void test('mergeTriggers: the user, owner and local configs switch a trigger, th
   assert.equal(mergeTriggers({}, { constructor: { enabled: false } }, 'project').errors.length, 1);
 });
 
-void test('mode: build leaves every trigger as set, fix only the care of what exists, watch and off none, and no mode turns one on', () => {
+void test('mode: build leaves every trigger as set, fix only the care of what exists and refine, watch and off none, and no mode turns one on', () => {
   const names = ['implement', 'refine', 'shape', 'maintain', 'backlog', 'triage', 'nightly', 'red-main', 'alerts', 'pull-requests'];
   const triggers = Object.fromEntries(names.map((name) => [name, weekly]));
   const on = (workMode: 'off' | 'watch' | 'fix' | 'build', enabled = true) => names.filter((name) => triggerState({ workMode, sources: {}, flow: { triggers: { ...triggers, [name]: { ...weekly, enabled } } } }, name).on);
-  assert.deepEqual({ off: on('off'), watch: on('watch'), fix: on('fix'), build: on('build') }, { off: [], watch: [], fix: ['red-main', 'alerts', 'pull-requests'], build: names });
+  assert.deepEqual({ off: on('off'), watch: on('watch'), fix: on('fix'), build: on('build') }, { off: [], watch: [], fix: ['refine', 'red-main', 'alerts', 'pull-requests'], build: names });
   for (const mode of ['off', 'watch', 'fix', 'build'] as const) assert.deepEqual(on(mode, false), [], mode);
 });
 

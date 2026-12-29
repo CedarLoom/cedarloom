@@ -6,9 +6,9 @@ import { modeOf } from '@cedarloom/shared/order';
 import { stateFolder } from '@cedarloom/shared/state';
 import { issueArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { host, labelsFor, repoConfigOf } from '../plugin.mts';
+import { host, labelsFor } from '../plugin.mts';
 import { labelled } from '../pulls.mts';
-import { cedarloomFile, type Listed, ownerRepositories, PUSH, watched } from '../repositories.mts';
+import { startIn } from '../repositories.mts';
 import { jobsNow, jobsOn } from '../task-views.mts';
 import { same } from '../values.mts';
 import { wake } from '../wake.mts';
@@ -36,30 +36,19 @@ function alone(issue: string, fn: () => Promise<void>) {
 // watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
 async function ready(issue: string, refine: boolean, json: boolean) {
   const [repo = '', n = ''] = issue.split('#');
-  const owner = repo.split('/')[0] ?? '';
-  const [file, item, permission] = await Promise.all([
-    cedarloomFile(repo),
-    view(repo, n),
-    host<string>('repository', 'viewerPermission', repo, repo),
-  ]);
-  const cfg = await repoConfigOf(repo, file);
-  // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
-  const listing = Object.keys(cfg.watch.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
-  const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
+  const [{ cfg, name: at, refusals }, item] = await Promise.all([startIn(repo, 'implement'), view(repo, n)]);
   const { ready: label, refine: refineLabel, session, needsHuman } = cfg.labels;
   const failed = [
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !cfg.flow.triggers.implement.enabled && `the default trigger implement is off for ${r.nameWithOwner}: cedarloom triggers enable implement`,
-    !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
-    !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+    ...refusals,
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
   // The refine label first: the ready label alone would start the work without it.
   const added = [...(refine ? [refineLabel] : []), label].filter((name) => !labelled(item, name));
   try {
-    for (const name of added) await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, Number(n), name);
+    for (const name of added) await host('issues', 'addLabel', at, at, Number(n), name);
   } catch (e) {
     // All or none: a refine label left alone would start a refinement. Read anew, as a write whose answer was lost may have landed.
     try { await takeOff(repo, n, await view(repo, n), added.toReversed()); } catch (left) {
@@ -67,11 +56,11 @@ async function ready(issue: string, refine: boolean, json: boolean) {
     }
     throw e;
   }
-  const mode = modeOf(cfg.watch, r.nameWithOwner);
+  const mode = modeOf(cfg.watch, at);
   if (json) console.log(JSON.stringify({ added }));
   else {
-    console.log(`${r.nameWithOwner}#${n}: ${added.length ? `labelled ${added.join(', ')}` : `already has ${label}`}`);
-    if (mode !== 'build') console.log(`${r.nameWithOwner} is in work mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`);
+    console.log(`${at}#${n}: ${added.length ? `labelled ${added.join(', ')}` : `already has ${label}`}`);
+    if (mode !== 'build') console.log(`${at} is in work mode ${mode}: the issue waits until cedarloom mode ${at} build`);
   }
   wake(json ? console.error : console.log);
 }
