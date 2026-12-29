@@ -134,7 +134,7 @@ test('guard: a change of OpenCode\'s plugins passes unless it turns the plugin o
   // Through a link, a relative entry counts from the link's folder.
   rmSync(file);
   symlinkSync(join(home, 'dotfiles', 'oc.json'), file);
-  await answers((content: string) => ask('Write', { file_path: join(home, 'dotfiles', 'oc.json'), content }), ['{ "plugins": [] }'], [OPENCODE.replace('[', '["x", ')], SWITCH);
+  await answers((content: string) => ask('Write', { file_path: join(home, 'dotfiles', 'oc.json'), content }), ['{ "plugins": [] }'], ['{ "plugins": ["x", "../../clone/cedarloom"] }'], SWITCH);
 });
 
 test('guard: a worker\'s file tool changes no env block of a Claude Code settings file', async () => {
