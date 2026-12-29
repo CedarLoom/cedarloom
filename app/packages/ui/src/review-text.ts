@@ -3,7 +3,7 @@ import { text } from './message.ts';
 import {
   type Cells,
   type From,
-  FROMS,
+  STARTS,
   gateOf,
   isRounds,
   type ReviewStep,
@@ -30,7 +30,7 @@ export const fromText = (from: From | null): string => {
 
 /** The stops from a risk up, and never, each with why it cannot be picked, by `refused`. */
 export const fromStops = (refused: (from: From) => string | null = () => null): Stop[] =>
-  FROMS.map((from) => ({ value: from, label: fromText(from), refused: refused(from) }));
+  STARTS.map((from) => ({ value: from, label: fromText(from), refused: refused(from) }));
 
 // The tickets a step from the risk `from` up is for, null for some set by hand.
 const whomText = (from: From | null): string => text('ui.settings.steps.whom', { from: from ?? 'custom' });
@@ -69,7 +69,7 @@ export const aboutStep = (step: ReviewStep, values: Cells, start: Start): { show
   const shown = about(step, whomText(from));
   return {
     shown: from === null ? `${shown} ${eachText(values)}.` : shown,
-    all: FROMS.map((one) => about(step, whomText(one))),
+    all: STARTS.map((one) => about(step, whomText(one))),
   };
 };
 

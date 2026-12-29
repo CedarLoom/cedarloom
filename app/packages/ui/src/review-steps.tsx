@@ -16,7 +16,7 @@ import {
   cellsOfRounds,
   cellWrites,
   type From,
-  FROMS,
+  STARTS,
   type Gate,
   gateOf,
   heldOf,
@@ -201,7 +201,7 @@ const Starts = ({
   const refused = (from: From): string | null => {
     if (from === start.from) return null;
     // The line above the control says this one.
-    return floor !== undefined && FROMS.indexOf(from) < FROMS.indexOf(floor) ? '' : refusedIn(gates, cellsAt(from));
+    return floor !== undefined && STARTS.indexOf(from) < STARTS.indexOf(floor) ? '' : refusedIn(gates, cellsAt(from));
   };
   return (
     <>
@@ -214,7 +214,7 @@ const Starts = ({
         asked={asked === null ? null : startOf(asked, floor).from}
         disabled={change.saving.sending || gates.some(({ field }) => field === null)}
         pick={(value) => {
-          const from = FROMS.find((one) => one === value);
+          const from = STARTS.find((one) => one === value);
           if (from !== undefined) pickOf({ change })(from === start.from, cellsAt(from));
         }}
       />
@@ -356,7 +356,7 @@ const Lines = ({
     .filter((gate) => isOfStep('review')(gate) && reviewed.includes(gate.risk) && Number(gate.inForce) > 0)
     .map(({ risk }) => risk);
   // From which risk up a second agent does review: as it is set to, where the gate does not skip it.
-  const floor = byGate.find((risk) => from === null || FROMS.indexOf(risk) >= FROMS.indexOf(from));
+  const floor = byGate.find((risk) => from === null || STARTS.indexOf(risk) >= STARTS.indexOf(from));
   const own = steps
     .map((step) => ({ step, gates: gates.filter(isOfStep(step)) }))
     .filter((one) => one.gates.some((gate) => shown.has(keyOf(gate))));

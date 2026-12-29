@@ -10,7 +10,7 @@ export type ReviewStep = (typeof REVIEW_STEPS)[number];
 
 /** From which risk up a step runs. */
 export type From = ChoiceRisk | 'never';
-export const FROMS: readonly From[] = [...RISKS, 'never'];
+export const STARTS: readonly From[] = [...RISKS, 'never'];
 
 /** A gate of one risk, `flow.gates.<risk>.<gate>`, as a place holds it. */
 export interface Gate {
@@ -107,7 +107,7 @@ export const cellsFrom = (
   step: keyof typeof ON,
   gates: readonly Gate[],
   { from, below }: Start & { from: From },
-): Cells => cellsFor(gates, (risk) => (FROMS.indexOf(risk) >= FROMS.indexOf(from) ? ON[step] : offOf(step, below)));
+): Cells => cellsFor(gates, (risk) => (STARTS.indexOf(risk) >= STARTS.indexOf(from) ? ON[step] : offOf(step, below)));
 
 /** The cells that give each of `gates` the number `rounds`. */
 export const cellsOfRounds = (gates: readonly Gate[], rounds: number): Cells => cellsFor(gates, () => rounds);

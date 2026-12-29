@@ -587,13 +587,6 @@ export const endedOverview = {
   },
 };
 
-// The tasks of the home view: merged an hour before its clock, failed two and nine days before.
-export const homeTasks = [
-  endedTask('merged', '2026-11-19T05:10:00.000Z'),
-  endedTask('failed', '2026-11-17T06:00:00.000Z'),
-  endedTask('failed', '2026-11-10T06:00:00.000Z'),
-];
-
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.
 export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
