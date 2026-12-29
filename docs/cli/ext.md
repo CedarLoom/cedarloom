@@ -47,6 +47,7 @@ Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, whi
 
 Validates the JSON text `<value>` against the JSON Schema of `<key>` in the installed extension's `settings` list and stores it under `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 
+- `null` removes the stored value, so the schema's default holds again, and changes nothing where none is stored. Where the setting's schema takes `null` as a value, it is stored.
 - Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
 
 ## `cedarloom ext grant <id> <action> [--commit <sha>]`

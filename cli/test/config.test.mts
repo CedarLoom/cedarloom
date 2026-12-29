@@ -355,3 +355,11 @@ test('cli: config compare set applies cleanly across user, local, and project sc
     assert.equal(get(after, rowKey)?.set, undefined, `${rowKey} should omit set once matched`);
   }
 });
+
+test('cli: config refuses onlyMine with the command that sets whoseWork in its place, which takes it out in the same write', () => {
+  const { file, cli } = setup(JSON.stringify({ watch: { owners: { o: { onlyMine: true, repos: { 'o/r': { onlyMine: false } } } } } }));
+  const commands = [...cli('config', 'show').stderr.matchAll(/cedarloom config set (\S+) (\S+)/g)].map((m) => [m[1]!, m[2]!]);
+  assert.deepEqual(commands, [['watch.owners.o.whoseWork', 'mine'], ['watch.owners.o.repos.o/r.whoseWork', 'all']]);
+  for (const args of commands) cli('config', 'set', ...args);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch, { owners: { o: { whoseWork: 'mine', repos: { 'o/r': { whoseWork: 'all' } } } } });
+});

@@ -118,7 +118,7 @@ export function writeSessionEnv(variable: string, env: Env): string | undefined 
   }
 }
 
-// The gates of each risk class by their names in flow.gates, as the workflow skill reads them: for a session and in a worker's brief.
+// What flow.gates asks of each risk class, as the workflow skill reads them: for a session and in a worker's brief.
 export const gatesLine = ({ gates, reviewCommand }: Flow) => `CedarLoom gates: ${RISKS.map((r) => {
   const { review, fixRounds, recheck, spec, securityReview } = gates[r];
   return `${r} review ${review}, fixRounds ${fixRounds}, recheck ${recheck}${spec ? ', spec' : ''}${securityReview ? ', securityReview' : ''}`;

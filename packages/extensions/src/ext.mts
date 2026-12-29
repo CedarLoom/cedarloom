@@ -366,6 +366,7 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   }
 
   const realStore = storeWith(id, rt.env);
+  let removed = false;
   withLock(storeLock(realStore), () => {
     const rec = recordOf(id, rt.env);
     const manifest = isObject(rec) ? own(rec, 'manifest') : undefined;
@@ -382,15 +383,20 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
     const sErrors = schemaErrors(schema);
     if (sErrors.length) fail(`${id} setting ${key} schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
     const vErrors = validateSchema(schema, parsedValue);
-    if (vErrors.length) fail(`${id} setting ${key} failed schema:\n${vErrors.map((e) => `  ${e}`).join('\n')}`);
+    // null takes the stored value out, unless the schema takes it as a value.
+    removed = parsedValue === null && vErrors.length > 0;
+    if (vErrors.length && !removed) fail(`${id} setting ${key} failed schema:\n${vErrors.map((e) => `  ${e}`).join('\n')}`);
 
     const allSettings = readMap(realStore, 'settings.json');
     const current = Object.hasOwn(allSettings, id) ? { ...allSettings[id] } : {};
-    current[key] = parsedValue;
+    if (removed && !Object.hasOwn(current, key)) return;
+    if (removed) delete current[key];
+    else current[key] = parsedValue;
     allSettings[id] = current;
+    if (Object.keys(current).length === 0) delete allSettings[id];
     writeMap(realStore, 'settings.json', allSettings);
   }, LOCK_WAIT_MS);
-  rt.stdout(`Set ${id}.${key}.\n`);
+  rt.stdout(removed ? `Unset ${id}.${key}.\n` : `Set ${id}.${key}.\n`);
 }
 
 const RUN_USAGE = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--confirm] [--json] | run <id> <check> --point <point> (JSON on stdin)';

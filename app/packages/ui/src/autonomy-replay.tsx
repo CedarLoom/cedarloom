@@ -15,7 +15,7 @@ interface Query {
   repo?: string;
 }
 
-const answerText = (answer: string): string => text('ui.autonomy.answer', { answer });
+const answerText = (answer: string): string => text('ui.autonomy.answer', { answer, upTo: 'none' });
 
 // The replay of `query`, none without one. It stays while it is read again for a new decision, and goes once the settings changed (watcher-events.tsx).
 const useReplay = (client: Api, query: Query | null): Asked<Replayed> => {

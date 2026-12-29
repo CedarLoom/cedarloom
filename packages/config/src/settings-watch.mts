@@ -3,13 +3,13 @@ import { isAbsolute } from 'node:path';
 import { refusal, REPO_NAME } from '@cedarloom/contracts/names';
 import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
-import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
+import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched, WHOSE_WORK } from '@cedarloom/shared/order';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
 import { ownLevels } from './action-rows.mts';
 import { autonomyErrors, watchAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -27,7 +27,7 @@ export const MAX_WORKERS = 128;
 const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
-const RANGE = { hours: [1, 168], logDays: [7, 365], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { hours: [1, 168], logDays: [7, 365], failedHours: [1, 8760], nearPoints: [1, 99], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -89,10 +89,14 @@ function areaErrors(areas: unknown, path: string): string[] {
   });
 }
 
-// What the form of a watch entry at path (WATCH_OWNER, WATCH_REPO) cannot state: the levels it may name (own, the user config's), its
+// The errors of a watch entry at path, key as config set takes it: its form's (WATCH_OWNER, WATCH_REPO), and what that cannot state: the levels it may name (own, the user config's), its
 // actions, the sandbox its session goes with, its clone's path and its areas.
-function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | 'watch.repos', own: string[], sandbox?: string): string[] {
-  const found = formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, entry, path);
+function watchEntryErrors(entry: unknown, path: string, key: string, form: 'watch.owners' | 'watch.repos', own: string[], sandbox?: string): string[] {
+  const { onlyMine, ...rest } = isObject(entry) ? entry : {};
+  const found = [
+    ...(onlyMine === undefined ? [] : [`${path}.onlyMine: no setting: whoseWork decides whose work the watcher takes; to set it and take onlyMine out: cedarloom config set ${key}.whoseWork ${onlyMine === false ? 'all' : 'mine'} (mine-and-shared also does the work for the whole repository)`]),
+    ...formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, isObject(entry) ? rest : entry, path),
+  ];
   if (!isObject(entry)) return found;
   const { session } = entry;
   const why = sandbox !== undefined && session !== undefined && refusal('session', session) === null ? sandboxSessionWhy(sandbox, String(session)) : null;
@@ -119,7 +123,7 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
   const activeBox = typeof box === 'string' && refusal('sandbox', box) === null ? box : undefined;
   // The owners with an entry, in lower case.
   const owners = new Set<string>();
-  const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, 'watch.repos', own, activeBox))
+  const repoEntries = (repos: unknown, at: string, key: string, owner?: string) => repoKeyErrors(repos, at, (entry, where, name) => watchEntryErrors(entry, where, `${key}.${name}`, 'watch.repos', own, activeBox))
     .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
   const ownerMap = watch['owners'];
   if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -128,11 +132,11 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
     if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
     if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
     owners.add(login.toLowerCase());
-    found.push(...watchEntryErrors(entry, at, 'watch.owners', own, activeBox));
-    if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
+    found.push(...watchEntryErrors(entry, at, `watch.owners.${login}`, 'watch.owners', own, activeBox));
+    if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, `watch.owners.${login}.repos`, login));
   }
   if (watch['repos'] !== undefined) {
-    found.push(...repoEntries(watch['repos'], 'watch.repos'));
+    found.push(...repoEntries(watch['repos'], 'watch.repos', 'watch.repos'));
     // One place per repository: a watched owner's repository goes under its owner.
     for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
       const owner = name.split('/')[0] ?? '';
@@ -197,7 +201,7 @@ const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once', whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.')) }, 'The watcher\'s limits of a repository.');
 const ENTRY: Record<string, Schema> = {
   workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
-  onlyMine: named('Only my own work', bool('true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository\'s own beats its owner\'s; false where neither sets one.')),
+  whoseWork: named('Whose work it takes', { enum: [...WHOSE_WORK], description: 'Whose work the watcher takes there, and your lists show: all, everyone\'s; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository\'s own beats its owner\'s; all where neither sets one.' }),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
   autonomy: watchAutonomy(),
   session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS, maxTokensPerWeek: weekForm('there'),
@@ -236,8 +240,8 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     }, 'What the watcher polls and how it logs.')),
     app: named('Home page warnings', fields({
       stalePollMinutes: named('Minutes until watcher red', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes))),
-      failedTaskHours: named('Hours failures stay red', ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours))),
-      usageNearPoints: named('Warn this close to a limit', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
+      failedTaskHours: named('Hours failures stay red', ruled(`${wholeRule(RANGE.failedHours)}, as the watcher keeps its task records for a year at most`, whole(RANGE.failedHours, 'The hours within which Home marks a task that gave up red, a year at most.', d.app.failedTaskHours))),
+      usageNearPoints: named('Warn this close to a limit', ruled(`${wholeRule(RANGE.nearPoints)}: from 100 on, every account shows amber at any use`, whole(RANGE.nearPoints, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
       stuckMinutes: named('Minutes until a task is stuck', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without output from its agent after which the app calls a running task stuck.', d.app.stuckMinutes))),
     }, 'The thresholds of the app\'s Home.')),
     priority: named('Start priority', { enum: [...PRIORITY] }),

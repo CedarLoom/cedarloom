@@ -28,7 +28,7 @@
 }
 
 .autonomy-table thead th {
-  width: 6.5rem;
+  width: 16rem;
   font-size: var(--cl-type-caption-font-size);
   color: var(--cl-ink-2);
 }
@@ -111,13 +111,13 @@
   padding-bottom: var(--cl-space-md);
 }
 
-/* The cells are read beside a question, so one that takes no pick keeps its contrast. */
+/* The answers are read beside a question, so one that takes no pick keeps its contrast. */
 .autonomy-table select:disabled {
   opacity: 1;
   color: var(--cl-ink);
 }
 
-/* Each action as a card where its columns do not fit: its name and the way back, then its four risks under their names or its one choice. */
+/* Each action as a card where its columns do not fit: its name and the way back, then its answer. */
 @container (max-width: 44rem) {
   .autonomy-table,
   .autonomy-table tbody {
@@ -130,7 +130,7 @@
 
   .autonomy-table tr {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto;
     padding-block: var(--cl-space-2xs);
   }
 
@@ -139,7 +139,7 @@
   }
 
   .autonomy-table th {
-    grid-area: 1 / 1 / auto / span 3;
+    grid-area: 1 / 1;
   }
 
   .autonomy-table .autonomy-group {
@@ -147,40 +147,12 @@
   }
 
   .autonomy-table .autonomy-lists > td,
-  .autonomy-table td[colspan="4"] {
+  .autonomy-table td:not([class]) {
     grid-column: 1 / -1;
   }
 
   .autonomy-table .autonomy-back {
-    grid-area: 1 / 4;
+    grid-area: 1 / 2;
     justify-self: end;
-  }
-
-  .autonomy-table td[data-label]::before {
-    content: attr(data-label);
-    font-size: var(--cl-type-caption-font-size);
-    color: var(--cl-ink-2);
-  }
-}
-
-/* On a phone each answer keeps its word: the mark moves up beside the risk, and the arrows go. */
-@container (max-width: 26rem) {
-  .autonomy-cell [data-position="right"] {
-    display: none;
-  }
-
-  .autonomy-table select {
-    padding-inline: 0.375rem;
-  }
-
-  .autonomy-table td[data-label] {
-    position: relative;
-    padding-right: var(--cl-space-xs);
-  }
-
-  .autonomy-table td[data-label] .autonomy-own {
-    position: absolute;
-    top: var(--cl-space-2xs);
-    right: 0.75rem;
   }
 }

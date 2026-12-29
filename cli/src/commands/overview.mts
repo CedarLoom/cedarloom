@@ -18,6 +18,7 @@ import { reads, storedEach, storedLogin, takeStored } from '../stored.mts';
 import { ago, table } from '../table.mts';
 import { gib, HOUR, isObject, printable, same, warn } from '../values.mts';
 import { type Note, watcherNotes } from '../watcher-state.mts';
+import { appLogin, onGithub } from '../whose.mts';
 
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the class of its risk
@@ -123,11 +124,14 @@ async function overview(since: number, localOnly: boolean) {
     }
     repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
+  // Whose merged pull requests it lists, an app's as the host filters by it; openRows warns where the App's login is not read.
+  const app = (await appLogin().catch(() => null))?.replace(/^(.+)\[bot\]$/, 'app/$1');
+  const mergedAsks = (await Promise.all((login ? repos : []).map(async (repo) => [login, ...(app && await onGithub(repo) ? [app] : [])].map((author) => ({ repo, args: [repo, { state: 'merged', author, limit: 100 }] }))))).flat();
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
   const [{ rows: open }, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
-    openRows(login ? repos : [], { login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
-    // shortcut: the newest 100 merged pull requests of the login in each repository; read on once the watcher merges more within since.
-    storedEach<Merged[]>('repository', 'pullRequests', login ? repos.map((repo) => ({ repo, args: [repo, { state: 'merged', author: login, limit: 100 }] })) : []),
+    openRows(login ? repos : [], { cfg, login, names, polled, owned, watcher: (key) => current.get(key) ?? notes.get(key)?.text ?? null, local: localOnly }),
+    // shortcut: the newest 100 merged pull requests of each author in each repository; read on once the watcher merges more within since.
+    storedEach<Merged[]>('repository', 'pullRequests', mergedAsks),
     storedEach<Item>('issues', 'read', ask(items)),
     storedEach<{ repo: string; number: number; state: string }[]>('issues', 'blocking', ask(readyItems)),
     storedEach<{ head: { state: string | null } | null } | null>('repository', 'defaultBranch', reds.map((repo) => ({ repo, args: [repo, []] }))),
@@ -140,7 +144,7 @@ async function overview(since: number, localOnly: boolean) {
   const itemOfRef = new Map(items.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), value(itemRead[k])]));
   const lookup = (repo: string, n: number) => itemOfRef.get(`${repo}#${n}`.toLowerCase());
   const pullRequests = open.map((o) => o.row);
-  const merged = repos.flatMap((repo, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
+  const merged = mergedAsks.flatMap(({ repo }, k) => (value(mergedRead[k], `${repo}: merged pull requests`) ?? []).filter((p) => p.closedAt !== null && Date.parse(p.closedAt) >= Date.parse(from))
     .map((p) => ({ repo, number: p.number, title: p.title, url: p.url, mergedAt: p.closedAt! }))).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   const [probed, listed, counted] = await local;
   let permissions: string | undefined;

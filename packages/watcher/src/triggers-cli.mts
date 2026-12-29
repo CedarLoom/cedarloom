@@ -17,7 +17,7 @@ import { hosted, standalone } from '@cedarloom/providers/registry';
 import { type EventDeclaration, type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '@cedarloom/contracts/trigger-events';
 import { DEFAULT_TRIGGERS, eventSupport, FIX_TRIGGERS, heldByMine, inActiveHours, inMode, NOT_MINE, READ_TRIGGERS, type TriggerLayer, type TriggerSpec, type TriggerState, triggerState, validateTrigger, withinRunWindow } from '@cedarloom/config/triggers';
 import type { Candidate } from '@cedarloom/config/account-usage';
-import { onlyMine } from '@cedarloom/shared/order';
+import { whoseWork } from '@cedarloom/shared/order';
 import { mergesSince } from './schedules.mts';
 import { help } from '@cedarloom/shared/help';
 import { escaped, printableJson } from '@cedarloom/shared/child';
@@ -264,7 +264,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     const reasons: string[] = [];
     if (repo === null) reasons.push('no repository');
     if (!row.enabled) reasons.push(offWhy);
-    if (repo !== null && onlyMine(cfg.watch, repo) && heldByMine(name)) reasons.push(`held: ${NOT_MINE}`);
+    if (repo !== null && whoseWork(cfg.watch, repo) === 'mine' && heldByMine(name)) reasons.push(`held: ${NOT_MINE}`);
     if (name === 'alerts' && !cfg.alerts.enabled) reasons.push(`alerts.enabled is off (${cfg.sources['alerts.enabled'] ?? 'default'})`);
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);

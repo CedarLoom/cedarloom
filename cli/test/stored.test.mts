@@ -28,7 +28,7 @@ test('cli: after a poll of the watcher, what a page of the app loads asks GitHub
   const later = '2026-12-14T01:00:00Z';
   const pulls = [pull(1, 'BLOCKED', 'cl:needs-human'), pull(2, 'CLEAN')];
   const blocking = { nodes: [{ number: 9, state: 'OPEN', repository: { nameWithOwner: 'o/r' } }] }, none = { nodes: [] };
-  const issue = { number: 5, title: 'Pick a color', state: 'OPEN', url: 'https://github.com/o/r/issues/5', createdAt: at, updatedAt: at, labels: { nodes: labels('cl:needs-decision') }, blocking };
+  const issue = { number: 5, title: 'Pick a color', state: 'OPEN', url: 'https://github.com/o/r/issues/5', createdAt: at, updatedAt: at, author: { __typename: 'User', login: 'me' }, assignees: none, labels: { nodes: labels('cl:needs-decision') }, blocking };
   const branch = { name: 'main', target: { oid, statusCheckRollup: { state: 'SUCCESS' }, history: none } };
   const page = {
     nameWithOwner: 'o/r', l0: none, l1: { nodes: [issue] }, i7: { title: 'Seven', state: 'OPEN', blocking: none },

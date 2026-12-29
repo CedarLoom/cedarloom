@@ -11,12 +11,15 @@ const OPERATORS = ['starts_with', 'ends_with', 'contains', 'regex'] as const;
 const METHODS = ['merge', 'squash', 'rebase'] as const;
 const RANGE = { approvals: [1, 10], maxPathLength: [1, 32_767], maxFileSize: [1, 1024 ** 4] } as const;
 
-// What the form cannot state: a project config turns no rule off, and a regex pattern is one the check can run.
+// What the form cannot state: a project config turns no rule off, a regex pattern is one the check can run, and the merge methods hold
+// CedarLoom's own.
 export function branchRuleErrors(value: unknown, prefix: string, layer: Layer): string[] {
   if (!isObject(value)) return [];
   const patterns = (['commitPattern', 'branchPattern'] as const).flatMap((name) => (Array.isArray(value[name]) ? value[name] as unknown[] : []).flatMap((p, i) => (
     isObject(p) && p['operator'] === 'regex' && typeof p['pattern'] === 'string' && !rulePattern(p['pattern']) ? [`${prefix}branchRules.${name}[${i}].pattern: no regular expression the check can run`] : [])));
-  return [...(layer === 'project' ? entries(value).filter(([, v]) => v === false).map(([name]) => `branchRules.${name}: a project config may only add to the rules; turn one off in the user or local config`) : []), ...patterns];
+  const methods = value['mergeMethods'];
+  const unmergeable = Array.isArray(methods) && !methods.includes('squash') ? [`${prefix}branchRules.mergeMethods: CedarLoom merges by squash only, so a list without squash holds every merge: add squash, or remove branchRules.mergeMethods`] : [];
+  return [...(layer === 'project' ? entries(value).filter(([, v]) => v === false).map(([name]) => `branchRules.${name}: a project config may only add to the rules; turn one off in the user or local config`) : []), ...patterns, ...unmergeable];
 }
 
 // A layer's value of a rule in the form BranchRules has.
@@ -43,7 +46,7 @@ export const branchRuleForms = (): Record<string, Schema> => ({
   branchRules: named('Branch rule checks', fields({
     signedCommits: named('Require signed commits', bool('Each commit needs a verified signature. Its worker re-signs.')),
     linearHistory: named('Forbid merge commits', bool('No merge commit lands on the branch.')),
-    mergeMethods: named('Allowed merge methods', orOff('a non-empty list of merge, squash and rebase', list({ enum: [...METHODS] }), 'The merge methods allowed; the watcher merges by squash.')),
+    mergeMethods: named('Allowed merge methods', orOff('a non-empty list of merge, squash and rebase', list({ enum: [...METHODS] }), 'The merge methods allowed, squash among them, as CedarLoom merges by squash only.')),
     requiredChecks: named('Required green checks', orOff('a non-empty list of check names', list(strings), 'Checks that must be green, by name.')),
     upToDate: named('Require up-to-date branch', bool('The head must hold the tip of the branch it merges into.')),
     approvals: named('Required approvals', orOff(`a whole number from ${RANGE.approvals[0]} to ${RANGE.approvals[1]}`, whole(RANGE.approvals, 'The approvals.'), 'The approving reviews a pull request needs.')),

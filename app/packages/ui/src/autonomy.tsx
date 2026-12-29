@@ -4,10 +4,8 @@ import {
   actionRows,
   autonomyLevel,
   autonomyLevels,
-  cellAnswers,
   isBuiltInLevel,
   type JsonValue,
-  levelDisorder,
   type SettingField,
   settingFields,
   type SettingsRead,
@@ -75,20 +73,6 @@ const Levels = ({
     </Stack>
   </Radio.Group>
 );
-
-// Why the user config cannot take the level it holds, null where it can.
-const levelProblem = (user: SettingValues): string | null => {
-  const found = levelDisorder(user);
-  return found === null
-    ? null
-    : text('ui.autonomy.level.blocked', {
-        action: found.title,
-        lower: text('ui.agents.risk', { risk: found.lower }),
-        higher: text('ui.agents.risk', { risk: found.higher }),
-        at: found.of === null ? 'all' : 'entry',
-        of: found.of ?? '',
-      });
-};
 
 // The user config with its level set to `level`, or taken out by null.
 const withLevel = (user: SettingValues, level: JsonValue): SettingValues =>
@@ -162,13 +146,11 @@ interface FormProps {
   levels: SettingField;
 }
 
-// What a change loosens of the user config `shownWith` it. One that cannot be made asks nothing: its write says why.
+// What a change loosens of the user config `shownWith` it.
 const rateOf =
   (why: 'level' | 'answers', shownWith: (value: JsonValue) => SettingValues): Rate =>
   (from, to) =>
-    levelProblem(shownWith(to)) === null
-      ? looserAnswers(why, actionRows(shownWith(from)), actionRows(shownWith(to)))
-      : null;
+    looserAnswers(why, actionRows(shownWith(from)), actionRows(shownWith(to)));
 
 const tableWords = (said: Said): string => actionWords(true, said);
 
@@ -180,15 +162,14 @@ const useChanges = ({ client, read, level, actions, levels }: FormProps) => {
   return {
     level: useAskedChange(client, level, {
       heldIn: (values) => valueAt(values.user, level.path),
-      write: async (_over, value) => levelProblem(withLevel(user, value)) ?? save(level.path, value),
+      write: (_over, value) => save(level.path, value),
       rate: rateOf('level', (value) => withLevel(user, value)),
     }),
     table: useAskedChange(client, actions, {
       heldIn: (values) => valueAt(values.user, actions.path),
       write: async (over, value) => {
-        const problem = levelProblem(withActions(value));
         const change = actionChange(over, value);
-        return problem ?? (change === null ? null : save(change.path, change.value));
+        return change === null ? null : save(change.path, change.value);
       },
       rate: rateOf('answers', withActions),
     }),
@@ -227,7 +208,7 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
           keyName="autonomy.actions"
           node={actions.node}
           held={actions.value}
-          table={{ rows: actionRows(shown), answers: (action, risk) => cellAnswers(shown, { action, risk }) }}
+          table={{ rows: actionRows(shown) }}
           asked={askedAnswer(client, change.table, shown)}
           notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
           of="user"
@@ -238,7 +219,7 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
             change={alone(change.table, change.level, change.levels)}
             name="autonomy.actions"
             words={tableWords}
-            hint={text('ui.autonomy.cell.hint')}
+            hint={text('ui.autonomy.answer.hint')}
           />
         </ActionsForm>
       </Stack>
@@ -255,8 +236,8 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
 };
 
 /**
- * The autonomy group of the user config: the level, with what each decides alone and asks, what each action does at each risk, of the
- * level, and the user's own levels. A cell saves alone; a change that lets more happen without the user asks first.
+ * The autonomy group of the user config: the level, with what each decides alone and asks, what each action answers, of the level,
+ * and the user's own levels. An answer saves alone; a change that lets more happen without the user asks first.
  */
 export const AutonomyBlock = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
   const fields = new Map(settingFields(read, 'user').map((field) => [field.path.join('.'), field]));

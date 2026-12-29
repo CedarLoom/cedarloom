@@ -140,7 +140,7 @@ export const movedReviews = <J extends { repo: string; pr?: number; review?: tru
   jobs.filter((j) => j.review && !j.handled && !j.stopped && (j.takenAt === undefined || j.released !== undefined) && j.pr === pr.number && sameRepo(j.repo, repo) && j.head !== pr.headRefOid);
 
 // The class at which the review follow-up reviews a pull request of the watcher of class risk once green, null where none runs: nothing merges
-// by itself (decide waits before its review gate) or gates that review nothing (low and medium, or flow.gates.<risk>.review 0). There the workers
+// by itself (decide waits before its review gate) or gates that review nothing (low and medium, or a class flow.gates.review starts above). There the workers
 // review their own work.
 export const reviewAfterOf = (risk: Risk, cfg: { answers: Pick<Answers, 'merge'>; flow: { gates: Record<Risk, { review: number }> } }): Risk | null =>
   (mergesItself(cfg.answers) && !belowHigh(risk) && cfg.flow.gates[risk].review > 0 ? risk : null);

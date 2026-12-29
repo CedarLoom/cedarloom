@@ -1743,7 +1743,7 @@ const unbuilt = async (risk: string, flow: object, options: Gate = {}, jobs: Par
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const job = { sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true };
   writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
-  try { await gate([10], { files: A_TXT, built: false, labels: risk === 'high' ? [{ name: 'cl:risk:high' }] : [], m, ...options, config: { autonomy: { actions: { merge: 'notify' } }, ...(options.config ?? { flow }) } }); } finally { writeFileSync(jobsFile, before); }
+  try { await gate([10], { files: A_TXT, built: false, labels: risk === 'high' ? [{ name: 'cl:risk:high' }] : [], m, ...options, config: { autonomy: { actions: { merge: { upTo: 'critical' } } }, ...(options.config ?? { flow }) } }); } finally { writeFileSync(jobsFile, before); }
   return m.seen.get('o/a#10');
 };
 const waitsForReview = (line: string | undefined) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);
@@ -2085,10 +2085,10 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
   });
 });
 
-test('watcher merge: merge queue fault: with onlyMine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
+test('watcher merge: merge queue fault: with whoseWork mine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
   await queuePolls(async (poll) => {
     const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), cfg = JSON.parse(readFileSync(user, 'utf8'));
-    cfg.watch.repos['o/a'].onlyMine = true;
+    cfg.watch.repos['o/a'].whoseWork = 'mine';
     writeFileSync(user, JSON.stringify(cfg));
     const { m, lines, enqueued } = await poll([TEN, ELEVEN]);
     assert.deepEqual([queueRuns(), enqueued], [[], []], lines.join('\n'));

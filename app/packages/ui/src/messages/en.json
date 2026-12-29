@@ -49,6 +49,23 @@
         }
       ]
     ],
+    "ui.acts.hold": [
+      [
+        "code",
+        "select",
+        {
+          "mode": ["Work mode ", ["value"], ": a ready ticket does not start by itself."],
+          "off": ["The trigger implement is off, so a ready ticket does not start by itself."],
+          "hours": ["The trigger implement is outside its active hours, ", ["value"], "."],
+          "other": ["At the last check: ", ["value"]]
+        }
+      ]
+    ],
+    "ui.acts.merge": [["auto", "select", { "true": ["CedarLoom"], "other": ["You"] }]],
+    "ui.acts.nobody": ["Nobody"],
+    "ui.acts.start": [["auto", "select", { "true": ["By itself"], "other": ["You start it"] }]],
+    "ui.acts.title": ["Who acts"],
+    "ui.acts.varies": ["May differ per ticket"],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
@@ -302,7 +319,22 @@
     "ui.attention.restore-picked": ["Restore selected (", ["count"], ")"],
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
     "ui.autonomy.action": ["Action"],
-    "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answer": [
+      ["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }],
+      [
+        "upTo",
+        "select",
+        {
+          "none": [],
+          "low": [" at low risk"],
+          "medium": [" up to medium risk"],
+          "high": [" up to high risk"],
+          "other": [" at every risk"]
+        }
+      ]
+    ],
+    "ui.autonomy.answer.column": ["Answer"],
+    "ui.autonomy.answer.hint": ["A pick saves that one answer. It asks first where it lets more happen without you."],
     "ui.autonomy.answer.name": [
       ["action"],
       ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
@@ -321,24 +353,9 @@
           ]
         }
       ],
-      " An action with a risk under its name always counts as that risk and has one answer."
+      " An action with a risk under its name always counts as that risk. The others answer up to a risk and ask above it."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
-    "ui.autonomy.cell": [
-      ["action"],
-      ", ",
-      ["risk"],
-      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
-    ],
-    "ui.autonomy.cell.hint": ["A pick saves that one cell. It asks first where it lets more happen without you."],
-    "ui.autonomy.first": [
-      ["answer"],
-      " (change ",
-      ["risk"],
-      " first",
-      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
-      ")"
-    ],
     "ui.autonomy.group": [
       [
         "group",
@@ -374,22 +391,6 @@
         }
       ]
     ],
-    "ui.autonomy.level.blocked": [
-      "Not with your own answers: ",
-      ["action"],
-      " would be stricter at ",
-      ["lower"],
-      " than at ",
-      ["higher"],
-      [
-        "at",
-        "select",
-        {
-          "entry": [" in ", ["of"], ". Change that row or the answers of ", ["of"], " first."],
-          "other": [". Change that row first."]
-        }
-      ]
-    ],
     "ui.autonomy.level.hint": [
       "A level that lets more happen without you asks first and shows what would have gone differently with it. A stricter one holds at once."
     ],
@@ -415,19 +416,6 @@
       ["list", "select", { "allow": [["action"], ": only these"], "other": [["action"], ": always ask about these"] }]
     ],
     "ui.autonomy.lists": [["action", "select", { "none": ["Lists"], "other": ["Lists: ", ["action"]] }]],
-    "ui.autonomy.merges": [
-      [
-        "choice",
-        "select",
-        {
-          "none": ["Nothing"],
-          "low": ["Low risk"],
-          "medium": ["Up to medium risk"],
-          "high": ["Up to high risk"],
-          "other": ["Everything"]
-        }
-      ]
-    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -528,13 +516,9 @@
         "to",
         "select",
         {
-          "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
-          "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
-          "cellUnder": [["action"], " at ", ["risk"], " is no longer set here."],
-          "answer": [["action"], ": ", ["answer"], "."],
-          "row": [["action"], " has its own answers."],
           "rowLevel": [["action"], " follows the level."],
           "rowUnder": [["action"], " is no longer set here."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "list": [["action"], " has its lists changed."],
           "lifted": [
             ["action"],
@@ -2104,7 +2088,13 @@
     "ui.extension.run": ["Run"],
     "ui.extension.run-lines": ["Lines of ", ["action"]],
     "ui.extension.run-waiting": ["Its progress shows here while it runs."],
-    "ui.extension.saved": ["Saved ", ["setting"], "."],
+    "ui.extension.saved": [
+      [
+        "removed",
+        "select",
+        { "true": ["Removed the value of ", ["setting"], "."], "other": ["Saved ", ["setting"], "."] }
+      ]
+    ],
     "ui.extension.send": ["Send"],
     "ui.extension.settings": [
       "Settings that belong to an extension. A change is checked against what the extension declares and runs none of its code."
@@ -5009,9 +4999,9 @@
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.first-match": ["The first row that matches wins."],
     "ui.settings.gates.idle": [
-      "The review settings of a risk level (flow.gates) show only where a flow with a review can run for its tickets. Not shown now: ",
+      "No flow with a review can run now for tickets of these risk levels: ",
       ["risks"],
-      ". The workflow skill in your own session follows them all the same."
+      ". The review settings (flow.gates) change nothing for them, and one that counts for no other level does not show. The workflow skill in your own session still follows them."
     ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],

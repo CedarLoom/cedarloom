@@ -17,6 +17,12 @@ export const MESSAGE_IDS = [
   'ui.accounts.switch',
   'ui.accounts.unknown',
   'ui.accounts.why',
+  'ui.acts.hold',
+  'ui.acts.merge',
+  'ui.acts.nobody',
+  'ui.acts.start',
+  'ui.acts.title',
+  'ui.acts.varies',
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
@@ -67,21 +73,18 @@ export const MESSAGE_IDS = [
   'ui.attention.show-resolved',
   'ui.autonomy.action',
   'ui.autonomy.answer',
+  'ui.autonomy.answer.column',
+  'ui.autonomy.answer.hint',
   'ui.autonomy.answer.name',
   'ui.autonomy.answers.about',
   'ui.autonomy.back',
-  'ui.autonomy.cell',
-  'ui.autonomy.cell.hint',
-  'ui.autonomy.first',
   'ui.autonomy.group',
   'ui.autonomy.level',
   'ui.autonomy.level.about',
-  'ui.autonomy.level.blocked',
   'ui.autonomy.level.hint',
   'ui.autonomy.level.said',
   'ui.autonomy.list',
   'ui.autonomy.lists',
-  'ui.autonomy.merges',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
@@ -1559,6 +1562,12 @@ export interface MessagePlaceholders {
   'ui.accounts.switch': 'id';
   'ui.accounts.unknown': 'why';
   'ui.accounts.why': 'why';
+  'ui.acts.hold': 'code' | 'value';
+  'ui.acts.merge': 'auto';
+  'ui.acts.nobody': never;
+  'ui.acts.start': 'auto';
+  'ui.acts.title': never;
+  'ui.acts.varies': never;
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
@@ -1608,22 +1617,19 @@ export interface MessagePlaceholders {
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
-  'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answer': 'answer' | 'upTo';
+  'ui.autonomy.answer.column': never;
+  'ui.autonomy.answer.hint': never;
   'ui.autonomy.answer.name': 'action' | 'own';
   'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
-  'ui.autonomy.cell': 'action' | 'own' | 'risk';
-  'ui.autonomy.cell.hint': never;
-  'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
   'ui.autonomy.group': 'group';
   'ui.autonomy.level': 'level';
   'ui.autonomy.level.about': 'level';
-  'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
   'ui.autonomy.level.hint': never;
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
   'ui.autonomy.list': 'action' | 'list';
   'ui.autonomy.lists': 'action';
-  'ui.autonomy.merges': 'choice';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;
@@ -1638,7 +1644,7 @@ export interface MessagePlaceholders {
   'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
   'ui.autonomy.replay.unknown': 'count';
   'ui.autonomy.reset': 'action';
-  'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'risk' | 'said' | 'to' | 'undo';
+  'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'said' | 'to' | 'undo';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
   'ui.autonomy.yours': never;
@@ -1947,7 +1953,7 @@ export interface MessagePlaceholders {
   'ui.extension.run': never;
   'ui.extension.run-lines': 'action';
   'ui.extension.run-waiting': never;
-  'ui.extension.saved': 'setting';
+  'ui.extension.saved': 'removed' | 'setting';
   'ui.extension.send': never;
   'ui.extension.settings': never;
   'ui.extension.settings-of': 'id';

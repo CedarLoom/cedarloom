@@ -24,7 +24,7 @@ test('flow runner review standing: a review step ends by the standing of the run
     writeFileSync(join(tree, 'b.js'), 'x\n');
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
-    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: { medium: tight } } }));
+    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: tight } }));
     if (moved) {
       git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
       git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
@@ -59,7 +59,7 @@ test('flow runner review standing: a review step ends by the standing of the run
   assert.equal(state.outcome, 'failed');
   assert.match(state.steps.at(-1)!.reason!, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
   // Verdicts under the gates the worktree's config tightens count.
-  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, false, { recheck: 'always' });
+  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, false, { recheck: { from: 'medium' } });
   assert.equal(state.outcome, 'escalated');
   state = await reviewed([['a', 'pass'], ['b', 'pass']]);
   assert.equal(state.outcome, 'escalated');

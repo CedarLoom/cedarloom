@@ -1,44 +1,63 @@
 // Flow: the review gates, the hook points' steps, and the templates and triggers of flow runs (flow), and the gate commands (gate).
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
-import { RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { AT_NEVER, type Batch, BATCH_RISKS, BUILTIN_TEMPLATES, type Conflict, type FixStep, FLOW, type Flow, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, TEMPLATE_ID } from './flow.mts';
+import { rankOf, type Risk } from '@cedarloom/shared/ranks';
+import { AT_NEVER, type Batch, BATCH_RISKS, BELOW, BUILTIN_TEMPLATES, type Conflict, type FixStep, FLOW, type Flow, FLOW_RANGES, GATE_KEYS, GATES, type Gates, gatesByRisk, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, STARTS, TEMPLATE_ID } from './flow.mts';
 import { type LayeredRule, mergeSelectRules, SELECT_SCHEMA, type SelectLayer } from './flow-select.mts';
+import { gatesRefusal, isPerClassGates } from './per-class.mts';
 import type { Labels } from './settings-guard.mts';
 import { candidateErrors } from './settings-roles.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, ON_TRIGGERS, type TriggerLayer, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerSpec } from './triggers.mts';
-import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, named, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole } from './values.mts';
+import { bool, COMMAND, type Effect, entries, fields, inCode, isObject, isStrings, isWhole, lastOf, type Layer, type Layers, named, oneOf, ownerOnly, pattern, Refused, ruled, type Schema, type Sources, strings, unknownKeys, valueAt, valuesIn, whole, wholeRule } from './values.mts';
 
 // The minutes one gate command of the workflow may run (skills/workflow/scripts/gate.mts).
 const GATE_MINUTES = 60;
 const RANGE = { ...FLOW_RANGES, gateMinutes: [1, 1440] } as const;
 export type FlowSettings = {
-  // The review gates per risk class and the follow-up cap (packages/config/src/flow.mts), field by field from the last layer that sets it; the steps
+  // The review gates and the follow-up cap (packages/config/src/flow.mts), field by field from the last layer that sets it; the steps
   // of each point, each with its layer: gate.before's from every layer in order, followUp.conflict's from the project config alone.
   flow: Flow;
+  // flow.gates as the config writes it, which flow.gates of --json is.
+  gates: Gates;
   // The minutes one gate command of the workflow may run before it is ended.
   gate: { minutes: number };
 };
 export const FLOW_SOURCES = [
   'gate.minutes',
-  'flow.followUps', 'flow.recheckShare', 'flow.reviewCommand', 'flow.growth.percent', 'flow.growth.lines', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.reviewCommand', 'flow.growth.percent', 'flow.growth.lines', 'flow.default', 'flow.batch.enabled', 'flow.batch.flow', 'flow.batch.issues', 'flow.batch.softFiles', 'flow.batch.hardFiles', ...GATE_KEYS.flatMap((key) => (key === 'recheck' ? ['flow.gates.recheck.from', 'flow.gates.recheck.below'] : [`flow.gates.${key}`])),
 ];
 export const FLOW_EFFECTS: Record<string, Effect[]> = { flow: ['security', 'merging'] };
 
-// What the form of flow cannot state, at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's
-// value is tighter is checked against the layers before it on resolving.
-export function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
+// What the form of flow cannot state, at path; ignored takes the project config's unknown keys (unknownKeys). before: the
+// user config's sections before this one (gatesRefusal). Whether a project config's value is tighter is checked against the layers before it on resolving.
+export function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[], before: Record<string, unknown>[] = []): string[] {
   if (!isObject(flow)) return [];
   return [
     // A cloned repository does not pick the flow its own changes follow, nor what its own issues build together.
     ...ownerOnly(flow['default'], `${path}.default`, layer === 'project'),
     ...ownerOnly(flow['batch'], `${path}.batch`, layer === 'project'),
-    // More critical fix rounds are a tighter gate; for another class they are neither tighter nor looser.
-    ...RISKS.filter((risk) => risk !== 'critical').flatMap((risk) => ownerOnly(valueAt(flow, ['gates', risk, 'fixRounds']), `${path}.gates.${risk}.fixRounds`, layer === 'project')),
+    ...(flow['gates'] === undefined ? [] : gatesErrors(flow['gates'], `${path}.gates`, layer, before, ignored)),
     ...(layer === 'project' ? [] : batchErrors(flow['batch'], `${path}.batch`)),
     ...(flow['points'] === undefined ? [] : pointsErrors(flow['points'], `${path}.points`, layer, ignored)),
     // A project's rules pick among the templates a flow run follows; selectTemplate holds them to the owner's pick.
     ...mergeSelectRules([], flow['select'], layer, ignored, `${path}.select`).errors,
     ...(flow['triggers'] === undefined || isObject(flow['triggers']) ? [] : [`${path}.triggers: must be an object`]),
+  ];
+}
+
+// The errors of flow.gates at path from layer.
+function gatesErrors(gates: unknown, path: string, layer: PointLayer, before: Record<string, unknown>[], ignored?: string[]): string[] {
+  if (isPerClassGates(gates)) return [gatesRefusal(gates, path, before, layer === 'project')];
+  const bad = unknownKeys(gates, path, [...GATE_KEYS], ignored);
+  if (bad.length || !isObject(gates)) return bad;
+  const { recheck } = gates;
+  const rounds = (key: 'fixRounds' | 'criticalFixRounds') => (gates[key] === undefined || isWhole(gates[key], RANGE.fixRounds) ? [] : [`${path}.${key}: ${wholeRule(RANGE.fixRounds)}`]);
+  return [
+    ...(['review', 'spec', 'securityReview'] as const).flatMap((key) => oneOf(gates[key], STARTS, `${path}.${key}`)),
+    ...(recheck === undefined ? [] : unknownKeys(recheck, `${path}.recheck`, ['from', 'below'], ignored)),
+    ...(isObject(recheck) ? [...oneOf(recheck['from'], STARTS, `${path}.recheck.from`), ...oneOf(recheck['below'], BELOW, `${path}.recheck.below`)] : []),
+    ...rounds('fixRounds'), ...rounds('criticalFixRounds'),
+    // More critical fix rounds are a tighter gate; for another class they are neither tighter nor looser.
+    ...ownerOnly(gates['fixRounds'], `${path}.fixRounds`, layer === 'project'),
   ];
 }
 
@@ -205,31 +224,55 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels)
     if (badModels.length) throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
   }
   const onlyLower = (value: number, before: number) => (value > before ? `is looser than ${before} from the layers before it; a project config may only lower it` : null);
+  // Why a value that stands later, or earlier, in list than the one before is refused.
+  const tighterIn = (list: readonly string[], loose: 'later' | 'earlier') => (value: string, before: string) => (loose === 'later' ? rankOf(value, list) > rankOf(before, list) : rankOf(value, list) < rankOf(before, list)) ? `is looser than ${before} from the layers before it; a project config may only tighten it` : null;
+  const startOf = (key: 'review' | 'spec' | 'securityReview') => flowValue<Gates['spec']>(['gates', key], GATES[key], tighterIn(STARTS, 'later'));
+  const gates: Gates = {
+    review: startOf('review'),
+    recheck: { from: flowValue(['gates', 'recheck', 'from'], GATES.recheck.from, tighterIn(STARTS, 'later')), below: flowValue(['gates', 'recheck', 'below'], GATES.recheck.below, tighterIn(BELOW, 'earlier')) },
+    spec: startOf('spec'), securityReview: startOf('securityReview'),
+    fixRounds: flowValue(['gates', 'fixRounds'], GATES.fixRounds, () => null),
+    criticalFixRounds: flowValue(['gates', 'criticalFixRounds'], GATES.criticalFixRounds, (value, before) => (value < before ? `is looser than ${before} from the layers before it; a project config may only raise it` : null)),
+  };
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, onlyLower),
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, onlyLower),
     growth: { percent: flowValue(['growth', 'percent'], FLOW.growth.percent, onlyLower), lines: flowValue(['growth', 'lines'], FLOW.growth.lines, onlyLower) },
     reviewCommand: flowValue(['reviewCommand'], FLOW.reviewCommand, (value, before) => (value === before ? null : `differs from ${String(before)} of the layers before it; only your user or local config changes it`)),
-    gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
+    gates: gatesByRisk(gates),
     points: pointsOf(found),
     default: defaultFlow,
     select,
     triggers: mergedTriggers,
     batch: batchOf(),
   };
+  // Over all layers, as one may set the review and another the security review: the user config's error where its own layers clash already.
+  const clash = (from: Layers['found']): string | null => {
+    const startIn = (key: 'review' | 'securityReview') => lastOf(from, ['flow', 'gates', key], GATES[key]), review = startIn('review'), security = startIn('securityReview');
+    if (rankOf(security, STARTS) >= rankOf(review, STARTS)) return null;
+    const last = from.findLast(({ settings }) => ['review', 'securityReview'].some((key) => valueAt(settings, ['flow', 'gates', key]) !== undefined))!;
+    return `${last.path}: ${last.at.slice(0, -'models'.length)}flow.gates: securityReview starts at ${security} and review at ${review}, and no security review runs where no review does: set securityReview to ${review}, or review to ${security}`;
+  };
+  const own = clash(owners), merged = own ?? clash(found);
   if (loosened.length && repoFile) throw new Refused(loosened.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  return { settings: { flow, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources] };
+  if (merged) throw new Refused(merged, own ? 'user' : 'project');
+  return { settings: { flow, gates, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources] };
 }
 
+const start = (title: string, description: string, value: string): Schema => named(title, { enum: [...STARTS], default: value, description });
 export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
   flow: named('Review and run flow', fields({
-    gates: named('Review gates per risk', fields(Object.fromEntries(RISKS.map((r) => [r, named(`Gates for ${r} risk`, fields({
-      review: named('Number of reviews', whole(RANGE.review, `The reviews of a ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review)),
-      fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, `The fix rounds after the review of a ${r} change.`, d.flow.gates[r].fixRounds)),
-      recheck: named('Review again after fixes', { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always.' }),
-      spec: named('Write a spec first', bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec)),
-      securityReview: named('Add a security review', bool('true: the change also gets a security review.', d.flow.gates[r].securityReview)),
-    }, `The gates of a ${r} change.`))])), 'The review gates per risk class.')),
+    gates: named('Review gates', inCode('it names the form that means the same as an object per risk class', fields({
+      review: start('Review from risk', 'The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds.', d.gates.review),
+      recheck: named('Review again after fixes', fields({
+        from: start('Recheck every fix from risk', 'The risk class every fix round is reviewed again from, and every higher one.', d.gates.recheck.from),
+        below: named('Recheck fixes below that risk', { enum: [...BELOW], default: d.gates.recheck.below, description: 'When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment).' }),
+      }, 'When a fix round is reviewed again: always from one risk class up, and what holds below it.')),
+      spec: start('Write a spec first from risk', 'The risk class a spec with an acceptance table comes first from, and every higher one.', d.gates.spec),
+      securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one: none below the class review starts from.', d.gates.securityReview),
+      fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, 'The fix rounds after the review of a low, medium or high change.', d.gates.fixRounds)),
+      criticalFixRounds: named('Fix rounds for critical risk', whole(RANGE.fixRounds, 'The fix rounds after the review of a critical change.', d.gates.criticalFixRounds)),
+    }, 'The review gates, each with the risk class it starts from.'))),
     followUps: named('Follow-ups per pull request', whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps)),
     recheckShare: named('Largest change to recheck', { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' }),
     reviewCommand: named('Review with the agent\'s own command', bool('true: a review or security review step uses its agent\'s own review command where the agent has one; false: CedarLoom\'s skill makes the review. A step\'s own reviewCommand wins.', d.flow.reviewCommand)),
@@ -260,7 +303,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
       softFiles: named('Files that fill a batch', whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles)),
       hardFiles: named('Most files per batch', whole(RANGE.batchFiles, 'The most files a batch may change: a run past it opens no pull request and gives its issues back.', d.flow.batch.hardFiles)),
     }, 'Batches of related ready issues; the user, owner and local configs set it.')),
-  }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.')),
+  }, 'The review gates, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.')),
   gate: named('Gate commands', fields({
     minutes: named('Time limit per command', whole(RANGE.gateMinutes, 'The minutes one gate command of the workflow may run before it is ended.', d.gate.minutes)),
   }, 'The workflow\'s gate commands.')),

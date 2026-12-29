@@ -15,7 +15,7 @@ Files a rough idea as one issue, without the ready check: its first line, withou
 - `--plan` adds the refine label (`labels.refine`) once the issue is filed and wakes the watcher, whose default trigger `refine` drafts the spec from the idea ([Triage and refine](../watcher/start-order.md#triage-and-refine)). It builds nothing: `cedarloom ready` starts the build in the [work mode](../watcher/config.md#work-mode) `build`; in any other mode, such as the default `fix`, the issue waits until you change it.
 - Where planning cannot start, it prints each reason, exits 1 and files nothing: the watcher does not watch the repository, the trigger `refine` is off, the work mode is `off` or `watch`, or `fix` while the trigger `refine` starts another flow than `builtin/refine`, or your login cannot push there.
 - Where the label fails after the issue is filed, it prints the link, says that the issue is unplanned and exits 1. Add the label to plan it: the same command again would file a second issue.
-- With [`onlyMine`](../watcher/config.md#several-watchers-on-one-repository) your watcher plans the issue once it is assigned to its login, and the command says so.
+- With [`whoseWork`](../watcher/config.md#several-watchers-on-one-repository) `mine` your watcher plans the issue once it is assigned to its login, and the command says so.
 
 ## `cedarloom issue view <ref> [--json]`
 

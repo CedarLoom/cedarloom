@@ -15,7 +15,7 @@ test('every shipped flow and every level of the settings schema is on the page',
   const shipped = readdirSync(new URL('../../plugins/cedarloom/skills/workflow/assets/flows/', import.meta.url)).map((file) => file.replace(/\.(flow|chain)\.json$/, ''));
   assert.deepEqual(facts.flows.map(({id}) => id).sort(), shipped.sort());
   const {properties} = JSON.parse(read('packages/config/src/cedarloom.schema.json'));
-  assert.deepEqual(facts.risks, Object.keys(properties.flow.properties.gates.properties));
+  assert.deepEqual([...facts.risks, 'never'], properties.flow.properties.gates.properties.review.enum);
   // The schema is the project config's, which may not set full.
   assert.deepEqual(facts.levels, [...properties.autonomy.properties.level.enum, 'full']);
 });
