@@ -335,7 +335,7 @@
           ]
         }
       ],
-      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -447,6 +447,23 @@
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
     "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
+    "ui.autonomy.merges": [
+      [
+        "choice",
+        "select",
+        {
+          "none": ["Nichts"],
+          "low": ["Niedriges Risiko"],
+          "medium": ["Bis mittleres Risiko"],
+          "high": ["Bis hohes Risiko"],
+          "other": ["Alles"]
+        }
+      ]
+    ],
+    "ui.autonomy.merges.name": [
+      ["action"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -549,6 +566,7 @@
           "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
           "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
+          "merges": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
@@ -1706,7 +1724,6 @@
           "effort": ["Aufwand"],
           "layer": ["Ebene"],
           "merges": ["Merges"],
-          "period": ["Zeitraum"],
           "first_try": ["Quote beim ersten Versuch"],
           "agents": ["Je Agent"],
           "failed_calls": ["Fehlgeschlagene Tool-Aufrufe"],
@@ -3249,7 +3266,9 @@
       ]
     ],
     "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
-    "ui.history.open-task": ["Aufgabe ", ["task"], " öffnen"],
+    "ui.history.open-task": [
+      ["named", "select", { "yes": ["Aufgabe öffnen: ", ["task"]], "other": ["Aufgabe öffnen"] }]
+    ],
     "ui.history.outcome": [
       [
         "outcome",
@@ -3287,7 +3306,6 @@
     "ui.home.all-tasks": ["Alle Aufgaben"],
     "ui.home.changed": [["ended"], " beendet und ", ["started"], " gestartet, seit Sie die Liste geöffnet haben."],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
-    "ui.home.checks-more": ["+", ["count"], " weitere"],
     "ui.home.fact": [
       [
         "fact",
@@ -3300,7 +3318,6 @@
         }
       ]
     ],
-    "ui.home.first": ["Läuft seit ", ["duration"]],
     "ui.home.last-output": ["Letzte Ausgabe"],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
@@ -3334,6 +3351,13 @@
         "state",
         "select",
         { "working": ["In Arbeit"], "review": ["Im Review"], "finished": ["Beendet"], "other": [["state"]] }
+      ]
+    ],
+    "ui.home.step": [
+      [
+        "step",
+        "select",
+        { "build": ["Stellen Sie das Projekt auf Build"], "other": ["Markieren Sie ein Ticket als bereit"] }
       ]
     ],
     "ui.home.task": ["Aufgabe"],
@@ -3396,7 +3420,6 @@
           "approvals": ["Freigaben"],
           "steps": ["Ihre Schritte"],
           "problems": ["Probleme"],
-          "logs": ["Warnungen und Fehler im Log"],
           "dismissed": ["Verworfen"],
           "other": [["group"]]
         }
@@ -4178,16 +4201,7 @@
       [
         "item",
         "select",
-        {
-          "watcher": ["Watcher"],
-          "polled": ["Letzte Abfrage"],
-          "first": ["Erste Suche nach Arbeit"],
-          "workers": ["Worker-Obergrenze"],
-          "ended": ["Letztes Ende"],
-          "checks": ["Prüfungen"],
-          "since": ["Läuft seit"],
-          "other": [["item"]]
-        }
+        { "watcher": ["Watcher"], "polled": ["Letzte Abfrage"], "checks": ["Prüfungen"], "other": [["item"]] }
       ]
     ],
     "ui.overview.never": ["Nie"],
@@ -4199,9 +4213,6 @@
           "progress": ["In Arbeit"],
           "pulls": ["Offene Pull Requests"],
           "finished": ["Beendet"],
-          "held": ["Zurückgehaltene Starts"],
-          "next": ["Nächste Starts"],
-          "tasks": ["Aufgaben pro Tag"],
           "other": [["section"]]
         }
       ]
@@ -6651,7 +6662,7 @@
           "off": ["Tut dort nichts; Projekte führt es unter Aus"],
           "watch": ["Zeigt es, startet und mergt nichts"],
           "fix": [
-            "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo merge an ist, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
+            "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
           ],
           "other": ["Baut auch neue Tickets"]
         }

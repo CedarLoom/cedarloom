@@ -1,6 +1,6 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
-import { answerAt, type Answers, type Labels, type Taking } from '@cedarloom/config/config';
+import { answerAt, type Answers, type Labels, mergesItself, type Taking } from '@cedarloom/config/config';
 import { FLOW } from '@cedarloom/config/flow';
 import { checkKey, checkStates, FAILED, mergeable, withoutBots } from '@cedarloom/config/merge';
 import { inMode } from '@cedarloom/config/triggers';
@@ -338,7 +338,7 @@ export function decide(pr: Pr, c: Context): Decision {
 // rules: how it stands to a part of its base's branch rules (rule-check.mts ruleCheck); headSeen: when the watcher first saw its head;
 // lastEnd: when the last of its head's checks and workflow runs ended (runs/checks-gate.mts lastEnd).
 // approves: the watcher may give the approval its base asks for, and pr stands as approved (approve.mts).
-type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; retry?: { after: string } | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
+type Context = { threads: () => Thread[]; approves?: Approvable | null; rules: (part: RulePart, clean: boolean, recent?: boolean) => RuleCheck; headSeen?: number | undefined; lastEnd: () => number; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; watchOnly: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; retry?: { after: string } | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; unpushed?: 'done' | 'cut' | undefined; answers: Answers; risk: Risk; release?: Release; now?: number; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; authored?: () => Check[]; requiredChecks?: () => string[]; queueFailed?: string[]; lost?: Lost | null };
 // The watcher's own comments that start with prefix, oldest first; triedOf: less those of workers that ended quickly (noTries).
 const ownPostsOf = (c: Context, prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 function triedOf(c: Context, prefix: string) {
@@ -510,7 +510,7 @@ function decided(pr: Pr, c: Context): Decision {
   // The branch rules its commits and files break, which a push can mend. Read only where the host blocks the merge, or every check is
   // green and it would merge, to save API calls.
   const mergeState = pr.mergeStateStatus, clean = mergeable(mergeState, unbotted.bots) || mergeState === 'BEHIND';
-  const commits = mergeState === 'BLOCKED' || (clean && c.merge && checks.every((x) => x.state === 'green')) ? c.rules('commits', clean) : null;
+  const commits = mergeState === 'BLOCKED' || (clean && mergesItself(c.answers) && checks.every((x) => x.state === 'green')) ? c.rules('commits', clean) : null;
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   const reviewed = !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
   // A host lists a pull request's first commits only: where it blocks with all else met, a later one may lack its signature, which the
@@ -674,7 +674,7 @@ function decided(pr: Pr, c: Context): Decision {
   // Where questions asks at high, a default taken waits DEFAULT_HOLD for the owner to overrule it, also once the task's risk rose above the level.
   const until = answerAt(c.answers, 'questions', 'high') === 'ask' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
-  if (!c.merge) return { action: 'wait', reason: 'merge is off' };
+  if (!mergesItself(c.answers)) return { action: 'wait', reason: 'nothing merges by itself here' };
   if (c.watchOnly) return { action: 'wait', reason: `${WATCH_ONLY}, no merge` };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
   // CLEAN: GitHub's own gate (required checks, reviews) passes too; UNSTABLE, where only review bots' checks are not green.

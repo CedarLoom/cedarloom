@@ -60,8 +60,8 @@ const without = (scope: SettingScope): string[] =>
 
 it.each([
   ['user', 'watch.owners.acme.repos.acme/site.autonomy.actions'],
-  ['owner', 'merge'],
-  ['local', 'merge'],
+  ['owner', 'stacks'],
+  ['local', 'stacks'],
   ['project', 'autonomy.actions'],
   ['host', 'maxWorkers'],
 ] as const)('every setting of the scope %s has a control', (scope, one) => {

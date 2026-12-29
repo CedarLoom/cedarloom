@@ -10,7 +10,7 @@ const POLL = fileURLToPath(new URL('../../packages/watcher/src/poll/cycle.mts', 
 const MEMORY = fileURLToPath(new URL('../../packages/watcher/test/poll-memory.mts', import.meta.url));
 
 test('cli: after a poll of the watcher, what a page of the app loads asks GitHub for nothing', () => {
-  const { home, env, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } }, merge: false, monitor: { issues: false } }));
+  const { home, env, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } }, monitor: { issues: false } }));
   const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), log = join(home, 'gh.log');
   // Files the fake gh looks for: GitHub answers nothing, not the page read, or gives every pull request a later update.
   const [down, broken, moved] = ['down', 'broken', 'moved'].map((name) => join(home, name)) as [string, string, string];
@@ -95,7 +95,7 @@ else if (/^(pr|issue|label) list|--paginate/.test(args)) say('[]');
     ['needs-human', 'o/r#1', undefined, undefined],
   ]);
   assert.deepEqual(json('pr').pullRequests.map((p: { number: number }) => p.number), [1, 2]);
-  assert.deepEqual(json('watch', 'list').repos.map((r: { repo: string; merge: boolean }) => [r.repo, r.merge]), [['o/r', false]]);
+  assert.deepEqual(json('watch', 'list').repos.map((r: { repo: string; merges: string }) => [r.repo, r.merges]), [['o/r', 'none']]);
   const { projects, reads } = json('project');
   assert.deepEqual(projects.map((p: { unreleased: number; checks: string }) => [p.unreleased, p.checks]), [[4, 'SUCCESS']]);
   assert.deepEqual(reads.map((r: { repo: string }) => r.repo), ['o/r']);

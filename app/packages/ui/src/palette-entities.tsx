@@ -121,13 +121,13 @@ const outcomeOfUpdate = (updated: Updated): Outcome => {
   return { shown: `${updated.output}\n${note}` };
 };
 
-// An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix or the update in place, else shows its
-// Inbox group.
+// An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix or the update in place, else shows it
+// in the Inbox.
 const inboxEntry = (
   { group, item }: ReturnType<typeof inboxRows>[number],
   reads: Parameters<typeof attentionFix>[1],
   { client, queries, links }: { client: Api; queries: QueryClient; links: Links },
-  show: (group: InboxPick) => void,
+  show: (group: InboxPick | undefined) => void,
 ): PaletteCommand => {
   const command: PaletteCommand = {
     id: `inbox:${item.code}:${JSON.stringify(item.params)}`,
@@ -158,7 +158,7 @@ const inboxEntry = (
     };
   } else {
     command.navigates = true;
-    command.run = () => show(group);
+    command.run = () => show(group === 'problems' ? group : undefined);
   }
   return command;
 };

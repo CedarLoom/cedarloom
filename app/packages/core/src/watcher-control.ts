@@ -122,7 +122,6 @@ export const ProjectSettings = z.object({
   settings: z.object({
     workMode: projectSetting(WorkMode),
     onlyMine: projectSetting(z.boolean()),
-    merge: projectSetting(z.boolean()),
     priority: projectSetting(z.enum(PRIORITY)),
     'autonomy.level': projectSetting(z.string()),
     session: projectSetting(z.string()),

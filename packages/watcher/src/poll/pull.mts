@@ -1,5 +1,5 @@
 // The poll of one open pull request: who holds it, the decision (decide-pull.mts) and what it starts, merges or leaves to the owner.
-import { answerAt } from '@cedarloom/config/config';
+import { answerAt, mergesItself } from '@cedarloom/config/config';
 import { checkStates } from '@cedarloom/config/merge';
 import { keep } from '@cedarloom/config/policy';
 import type { FlowStep } from '@cedarloom/config/flow';
@@ -193,7 +193,7 @@ function pullHold(p: PullPoll): PullHold {
   const cut = asked?.cut ?? null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
-  const lifted = liftApproved(p, !taken && !watchOnly && cfg.merge);
+  const lifted = liftApproved(p, !taken && !watchOnly && mergesItself(cfg.answers));
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.

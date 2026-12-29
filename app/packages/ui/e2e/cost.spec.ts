@@ -33,6 +33,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
   const panel = page.getByRole('main');
   await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
+  await panel.locator('.chart-numbers summary').click();
   await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText(
     '$4.10',
   );
@@ -184,6 +185,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(tile('Tokens')).toContainText('2.1M');
   await expect(tile('Merged tasks')).toContainText('1');
   await expect(tile('Mean task score')).toContainText('55.5');
+  await page.getByRole('main').locator('.chart-numbers summary').click();
   await expect(page.getByRole('row', { name: /^2026-11-19/ })).toContainText(/500K.*300K.*90K/);
   await expect(page.getByRole('row', { name: /^acme\/site 4/ })).toContainText('1.5M');
   await expect(page.getByRole('row', { name: /No project/ })).toBeVisible();

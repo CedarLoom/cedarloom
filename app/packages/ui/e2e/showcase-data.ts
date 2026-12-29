@@ -116,7 +116,7 @@ const heldPull = PullView.parse({
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase', readOnly: false },
   'GET /api/flows': { templates: [] },
-  'GET /api/settings/overrides': { overrides: [{ key: 'merge', by: [APP] }], findings: [] },
+  'GET /api/settings/overrides': { overrides: [{ key: 'stacks', by: [APP] }], findings: [] },
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
@@ -565,20 +565,20 @@ export const ANSWERS: Record<string, unknown> = {
       readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
     ),
     values: {
-      user: { merge: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
+      user: { stacks: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
       owner: {},
       local: { daysKept: 14 },
-      project: { merge: true, priority: 'high' },
+      project: { stacks: true, priority: 'high' },
     },
     hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
     sources: {
-      merge: 'user',
+      stacks: 'user',
       mode: 'user',
       maxWorkers: 'user',
       workerPermissionMode: 'user',
     },
     resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
-    inEffect: { merge: true, mode: 'away' },
+    inEffect: { stacks: true, mode: 'away' },
     repo: APP,
     host: { file: '/state/host.json', values: {}, error: null },
   }),
@@ -712,7 +712,7 @@ export const PROJECT: Record<string, unknown> = {
     values: {
       ...settings.values,
       user: {
-        merge: true,
+        stacks: true,
         mode: 'away',
         watch: {
           owners: {
@@ -731,7 +731,6 @@ export const PROJECT: Record<string, unknown> = {
     settings: {
       workMode: byUser('workMode', 'build'),
       onlyMine: byDefault('onlyMine', false),
-      merge: { value: true, layer: 'user', key: ['merge'] },
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),
       session: byUser('session', 'terminal'),

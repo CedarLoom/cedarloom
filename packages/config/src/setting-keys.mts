@@ -2,7 +2,7 @@
 // in its kind's file (settings-*.mts). An object whose fields each have a layer of their own is also left out of SOURCE_KEYS (resolve.mts).
 
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-export const REPO_SETTINGS = ['features', 'guard', 'mode', 'merge', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'branchRules', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
+export const REPO_SETTINGS = ['features', 'guard', 'mode', 'reviewSpecs', 'reviewFindings', 'decisions', 'sensitivePaths', 'generated', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'branchRules', 'alerts', 'resumeOnReply', 'stacks', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow', 'gate'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork, sandboxRuntime and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network, weaken its runtime or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -28,5 +28,5 @@ export const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 export const PROJECT_KEYS = ['$schema', 'priority', 'autonomy', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-export const OFF_WINS = ['merge', 'alerts.enabled', 'resumeOnReply', 'stacks'];
+export const OFF_WINS = ['alerts.enabled', 'resumeOnReply', 'stacks'];
 export const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];

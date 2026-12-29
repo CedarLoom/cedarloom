@@ -78,12 +78,14 @@ const isKnownAncestor = (git: Git, a: string, b: string) => { try { return isAnc
 // since the part below is rebased itself when the one under it merges. An open lower part's tip must be in the part's history, else the
 // part goes onto it, leaving the commits of the lower head it was built on (`git rebase --onto <lower tip> <that head>`: the newest of seen
 // the part holds). A merged lower part was squashed, so the part still holds its original commits: they leave, the part goes onto the
-// default branch's tip the same way. A lower part closed unmerged leaves the stack broken: throws.
+// default branch's tip the same way. A part that holds a merge of its own, as a conflict follow-up makes, is never rebased, which would drop
+// how that merge was resolved: it follows its base by merges from then on. A lower part closed unmerged leaves the stack broken: throws.
 export function restackOnto(git: Git, head: string, lower: { number: number; state: string; head: string }, tip: string, seen: string[]): { onto: string; from?: string } | null {
   const from = [lower.head, ...seen].find((h) => isKnownAncestor(git, h, head));
-  if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) ? null : { onto: lower.head, ...(from === undefined ? {} : { from }) };
+  const merged = () => git('rev-list', '--merges', '-n', '1', `${from ?? lower.head}..${head}`).trim() !== '';
+  if (lower.state === 'OPEN') return isAncestor(git, lower.head, head) || merged() ? null : { onto: lower.head, ...(from === undefined ? {} : { from }) };
   // A merge commit or a fast-forward left the part's lower commits on the default branch: nothing to take out.
-  if (lower.state === 'MERGED') return !isAncestor(git, lower.head, tip) && from !== undefined ? { onto: tip, from } : null;
+  if (lower.state === 'MERGED') return !isAncestor(git, lower.head, tip) && from !== undefined && !merged() ? { onto: tip, from } : null;
   throw new Error(`the part below it, #${lower.number}, closed without merging`);
 }
 

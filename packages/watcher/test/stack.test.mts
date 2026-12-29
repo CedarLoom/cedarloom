@@ -159,6 +159,25 @@ void test('a rebase that conflicts pushes nothing, leaves the branch as it was a
   assert.equal(git(clone, 'worktree', 'list').split('\n').length, 1);
 });
 
+void test('a part whose conflict follow-up merged its base in is rebased no more, which would drop how the conflict was resolved', (t) => {
+  const { git, clone, commit } = fixture(t);
+  git(clone, 'checkout', '--quiet', '-b', 'lower');
+  const built = commit('shared.txt', 'one\n', 'lower');
+  git(clone, 'checkout', '--quiet', '-b', 'upper');
+  commit('upper.txt', 'u\n', 'upper');
+  git(clone, 'checkout', '--quiet', 'lower');
+  const lower = commit('shared.txt', 'two\n', 'lower moves');
+  git(clone, 'checkout', '--quiet', 'upper');
+  git(clone, 'merge', '--quiet', '--no-edit', 'lower');
+  const head = git(clone, 'rev-parse', 'HEAD');
+  git(clone, 'checkout', '--quiet', 'lower');
+  const moved = commit('shared.txt', 'three\n', 'lower moves again');
+  git(clone, 'checkout', '--quiet', 'main');
+  const tip = commit('shared.txt', 'three\n', 'lower (#1)');
+  assert.equal(restackOnto(hookFreeGit(clone), head, { number: 1, state: 'OPEN', head: moved }, tip, [lower, built]), null);
+  assert.equal(restackOnto(hookFreeGit(clone), head, { number: 1, state: 'MERGED', head: lower }, tip, [built]), null);
+});
+
 void test('a part whose lower part squash-merged is restacked onto the default branch, one whose lower part merged by a commit or is open and unmoved is left', (t) => {
   const { git, clone, origin, commit } = fixture(t);
   git(clone, 'checkout', '--quiet', '-b', 'lower');

@@ -18,7 +18,7 @@ const schema = SchemaNode.parse(
 
 const user = {
   '//': 'a comment',
-  merge: false,
+  stacks: false,
   workerPermissionMode: 'auto',
   watch: {
     owners: { acme: { priority: 'normal', repos: { 'acme/site.github.io': { priority: 'low' } } } },
@@ -30,9 +30,9 @@ const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 
 const read: SettingsRead = {
   schema,
   host: { file: '/state/host.json', values: {}, error: null },
-  values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
+  values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { stacks: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
-  sources: { merge: 'user', daysKept: 'local' },
+  sources: { stacks: 'user', daysKept: 'local' },
   resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   inEffect: {},
   repo: 'acme/app',
@@ -104,7 +104,7 @@ describe('setting refusal', () => {
   it('refuses a scope the schema does not allow, and local and project without a repository', () => {
     expect(refusal('workerPermissionMode', 'project')).toEqual(scoped('workerPermissionMode', 'project', 'schema'));
     expect(refusal('daysKept', 'local', { repo: null })).toEqual(scoped('daysKept', 'local', 'no_repo'));
-    expect(refusal('merge', 'project', { repo: null })).toEqual(scoped('merge', 'project', 'no_repo'));
+    expect(refusal('stacks', 'project', { repo: null })).toEqual(scoped('stacks', 'project', 'no_repo'));
   });
 
   it('config set null and scope: takes a grade entry whole and null for it, a model role and a scoped feature, and refuses any other value and sections', () => {

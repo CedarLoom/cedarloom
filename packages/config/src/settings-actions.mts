@@ -1,8 +1,8 @@
 // Actions and answers: what CedarLoom does without the owner (autonomy: its level, own levels and actions).
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
-import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, type AnswerRow, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
+import { type Answer, ANSWERS, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
 import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
@@ -56,8 +56,6 @@ function answersOf(level: string, levels: Record<string, Overrides>, overrides: 
 export const ASKS_ALL: Answers = answersOf('none', {}, []);
 // What CedarLoom does for action at risk: at the class a check judges, its task's where that is higher.
 export const answerAt = (answers: Answers, action: Action, risk: Risk): Answer => answers[action][risk];
-// The built-in level row reaches, for a text, a log line or a record that names it: the highest class it decides without the owner.
-export const levelOf = (row: AnswerRow): Autonomy => AUTONOMY.find((l) => ASKS_FROM[l] === (RISKS.find((r) => row[r] === 'ask') ?? null))!;
 // The level under which a default of action at risk is taken in place of the owner, its row's; null where the row asks there.
 export type Taking = Exclude<Autonomy, 'none'>;
 export const takenAt = (answers: Answers, action: Action, risk: Risk): Taking | null => (answerAt(answers, action, risk) === 'ask' ? null : levelOf(answers[action]) as Taking);
@@ -150,6 +148,9 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
     return passesIn(user, a)(contextsOf(user)[0]!) || [levels[top ?? ''], actions].some((r) => r?.[a] !== undefined) ? 'user' : 'default';
   };
   const scopes = Object.fromEntries(SCOPED.map((a) => [a, a === 'dependencies' || a === 'plans' ? scopeOf(a, scopeLayers) : everywhere(user, a, scopeOf(a, scopeLayers))])) as Record<Scoped, ActionScope>;
+  // The merge row's source: the project config where it moves a cell of it, else the user config where that sets its level or the row.
+  const untightened = answersOf(own, levels, layers).merge;
+  const mergeLayer: Layer = RISKS.some((r) => answers.merge[r] !== untightened[r]) ? 'project' : entry !== undefined || top !== undefined || layers.some((l) => l?.merge !== undefined) ? 'user' : 'default';
   return {
     settings: {
       autonomy: { level: tighter ?? own },
@@ -159,7 +160,7 @@ export function resolveActions({ user, repo, repoFile }: Pick<Layers, 'user' | '
       readyAt: Object.fromEntries(RISKS.map((r) => [r, [answers.ready[r], ...contextsOf(user).map(([level, layers]) => mergedRow(level, levels, layers.map(([, l]) => l), 'ready')[r])].reduce(stricter)])) as Record<Risk, Answer>,
       actionLayers: Object.fromEntries(([...GUARDED, 'ready'] as const).map((a) => [a, layerOf(a)])) as Record<Guarded | 'ready', Layer>,
     },
-    sources: [['autonomy.level', tighter !== undefined ? 'project' : own === top || entry !== undefined ? 'user' : 'default']],
+    sources: [['autonomy.level', tighter !== undefined ? 'project' : own === top || entry !== undefined ? 'user' : 'default'], ['autonomy.actions.merge', mergeLayer]],
   };
 }
 

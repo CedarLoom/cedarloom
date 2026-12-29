@@ -11,11 +11,6 @@
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "onlyMine"]
     },
-    "merge": {
-      "value": true,
-      "layer": "user",
-      "key": ["repos", "acme/site", "merge"]
-    },
     "priority": {
       "value": "normal",
       "layer": "default",
@@ -25,6 +20,11 @@
       "value": "high",
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "autonomy", "level"]
+    },
+    "autonomy.actions.merge": {
+      "value": "high",
+      "layer": "default",
+      "key": ["watch", "repos", "acme/site", "autonomy", "actions", "merge"]
     },
     "session": {
       "value": "claude",

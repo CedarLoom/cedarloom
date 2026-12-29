@@ -14,6 +14,7 @@
     "./external-skills": "./src/external-skills.mts",
     "./failure": "./src/failure.mts",
     "./fold": "./src/fold.mts",
+    "./free-loop": "./src/free-loop.mts",
     "./front-matter": "./src/front-matter.mts",
     "./git": "./src/git.mts",
     "./glob": "./src/glob.mts",

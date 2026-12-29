@@ -112,7 +112,7 @@
   },
   "verifier": { "agent": "claude", "model": "opus", "effort": "max" },
   "sources": {
-    "merge": "user",
+    "autonomy.actions.merge": "user",
     "mode": "local",
     "daysKept": "local",
     "sensitivePaths": "project",
@@ -332,7 +332,6 @@
     }
   },
   "mode": "here",
-  "merge": true,
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5, "stuckMinutes": 30 },
   "answers": {
     "questions": { "low": "ask", "medium": "ask", "high": "ask", "critical": "ask" },

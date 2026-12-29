@@ -996,15 +996,6 @@
                 },
                 "required": ["value", "layer", "key"]
               },
-              "merge": {
-                "type": "object",
-                "properties": {
-                  "value": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
-                  "key": { "type": "array", "items": { "type": "string" } }
-                },
-                "required": ["value", "layer", "key"]
-              },
               "priority": {
                 "type": "object",
                 "properties": {
@@ -1104,7 +1095,6 @@
             "required": [
               "workMode",
               "onlyMine",
-              "merge",
               "priority",
               "autonomy.level",
               "session",
@@ -13220,16 +13210,6 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
-              "merge": {
-                "type": "object",
-                "properties": {
-                  "value": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
-                  "key": { "type": "array", "items": { "type": "string" } }
-                },
-                "required": ["value", "layer", "key"],
-                "additionalProperties": false
-              },
               "priority": {
                 "type": "object",
                 "properties": {
@@ -13338,7 +13318,6 @@
             "required": [
               "workMode",
               "onlyMine",
-              "merge",
               "priority",
               "autonomy.level",
               "session",

@@ -1,4 +1,12 @@
-import { ACTION_GROUPS, type ActionRow, type ActionTable, type withCell } from '@cedarloom/core';
+import {
+  ACTION_GROUPS,
+  type ActionRow,
+  type ActionTable,
+  MERGE_CHOICES,
+  type MergeChoice,
+  mergeChoice,
+  type withCell,
+} from '@cedarloom/core';
 import { Button, NativeSelect, Text, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
@@ -60,6 +68,7 @@ interface RowProps {
   /** The dotted key of the table's actions. */
   keyName: string;
   answers: ActionTable['answers'];
+  mergesUpTo?: ActionTable['mergesUpTo'];
   lists: RowLists;
   /** Whether what a row leaves out follows a level, else what applies without the table's actions. */
   ofLevel: boolean;
@@ -68,8 +77,49 @@ interface RowProps {
   atLevels: readonly ActionRow[];
   disabled: boolean;
   pick: (cell: PickedCell) => void;
+  pickMerges: (choice: MergeChoice) => void;
   reset: (action: ActionRow['action']) => void;
 }
+
+const OwnMark = ({ isOwn }: { isOwn: boolean }): ReactNode => (
+  <span aria-hidden className="autonomy-own" data-shown={isOwn || undefined}>
+    ●
+  </span>
+);
+
+const ownText = (ofLevel: boolean, isOwn: boolean): string => (ofLevel ? String(isOwn) : (isOwn && 'here') || 'false');
+
+// What merges by itself, one choice over every risk.
+const MergePick = ({
+  row: { title, cells },
+  ofLevel,
+  mergesUpTo = 'full',
+  disabled,
+  pickMerges,
+}: Pick<RowProps, 'row' | 'ofLevel' | 'mergesUpTo' | 'disabled' | 'pickMerges'>): ReactNode => {
+  const isOwn = cells.some((cell) => cell.isOwn);
+  return (
+    <span className="autonomy-cell">
+      <NativeSelect
+        size="xs"
+        aria-label={text('ui.autonomy.merges.name', { action: title, own: ownText(ofLevel, isOwn) })}
+        disabled={disabled}
+        value={mergeChoice(cells)}
+        data={MERGE_CHOICES.map((choice, at) => ({
+          value: choice,
+          disabled: at > MERGE_CHOICES.indexOf(mergesUpTo),
+          label: text('ui.autonomy.merges', { choice }),
+        }))}
+        onChange={(event) => {
+          event.currentTarget.focus();
+          const picked = MERGE_CHOICES.find((choice) => choice === event.currentTarget.value);
+          if (picked !== undefined) pickMerges(picked);
+        }}
+      />
+      <OwnMark isOwn={isOwn} />
+    </span>
+  );
+};
 
 const AnswerPick = ({
   answers: answersOf,
@@ -80,7 +130,6 @@ const AnswerPick = ({
   pick,
 }: Pick<RowProps, 'answers' | 'ofLevel' | 'row' | 'disabled' | 'pick'> & { cell: Cell }): ReactNode => {
   const { risk, answer: held, isOwn } = cell;
-  const own = ofLevel ? String(isOwn) : (isOwn && 'here') || 'false';
   // The held answer is always one to show, also while its change is only asked about.
   const answers = answersOf(action, risk).map(({ answer, first }) => ({
     answer,
@@ -90,7 +139,7 @@ const AnswerPick = ({
     <span className="autonomy-cell">
       <NativeSelect
         size="xs"
-        aria-label={text('ui.autonomy.cell', { action: title, risk: riskText(risk), own })}
+        aria-label={text('ui.autonomy.cell', { action: title, risk: riskText(risk), own: ownText(ofLevel, isOwn) })}
         disabled={disabled}
         value={held}
         data={answers.map(({ answer, first }) => ({
@@ -105,9 +154,7 @@ const AnswerPick = ({
           if (picked?.first === null) pick({ action, risk, answer: picked.answer });
         }}
       />
-      <span aria-hidden className="autonomy-own" data-shown={isOwn || undefined}>
-        ●
-      </span>
+      <OwnMark isOwn={isOwn} />
     </span>
   );
 };
@@ -142,7 +189,36 @@ const RowName = ({
 const backText = (ofLevel: boolean, action: string): string =>
   text(ofLevel ? 'ui.autonomy.back' : 'ui.autonomy.reset', { action });
 
-const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...pick }: RowProps): ReactNode => {
+// What an action answers: a choice per risk, and for merges one over all of them.
+const RowPicks = ({
+  row,
+  mergesUpTo,
+  pickMerges,
+  ...pick
+}: Omit<RowProps, 'keyName' | 'atLevels' | 'lists' | 'reset'>): ReactNode =>
+  row.action === 'merge' ? (
+    <td colSpan={row.cells.length}>
+      <MergePick
+        row={row}
+        ofLevel={pick.ofLevel}
+        mergesUpTo={mergesUpTo}
+        disabled={pick.disabled}
+        pickMerges={pickMerges}
+      />
+    </td>
+  ) : (
+    row.cells.map((cell) => (
+      <td
+        key={cell.risk}
+        data-label={riskText(cell.risk)}
+        data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
+      >
+        <AnswerPick row={row} cell={cell} {...pick} />
+      </td>
+    ))
+  );
+
+const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -160,20 +236,12 @@ const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...pick }: RowProp
             </Button>
           )}
         </RowName>
-        {row.cells.map((cell) => (
-          <td
-            key={cell.risk}
-            data-label={riskText(cell.risk)}
-            data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
-          >
-            <AnswerPick row={row} cell={cell} ofLevel={ofLevel} {...pick} />
-          </td>
-        ))}
+        <RowPicks row={row} ofLevel={ofLevel} {...picks} />
         <td className="autonomy-back" data-shown={row.cells.some(({ isOwn }) => isOwn) || undefined}>
           <Button
             size="compact-xs"
             variant="default"
-            disabled={pick.disabled}
+            disabled={picks.disabled}
             aria-label={backText(ofLevel, row.title)}
             onClick={(event) => {
               event.currentTarget.focus();
@@ -194,7 +262,7 @@ const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...pick }: RowProp
 };
 
 /**
- * What each action does at each risk: a choice per cell, marked where the table's own actions give its answer, the way back to what
+ * What each action does at each risk, and for merges one choice of what merges by itself: a choice per cell, marked where the table's own actions give its answer, the way back to what
  * applies without them, and the lists of an action. `notes` holds the rows at each level that can be picked, so a pick changes no height.
  */
 export const ActionsTable = ({

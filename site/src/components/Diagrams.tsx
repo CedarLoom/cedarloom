@@ -187,7 +187,7 @@ export function StartDecision(): ReactNode {
 export function ConfigScopes(): ReactNode {
   return (
     <Flow
-      caption="Each layer over the one before. trustedAuthors and sensitivePaths add up; a project config cannot switch a feature off, turn merge on or raise a limit."
+      caption="Each layer over the one before. trustedAuthors and sensitivePaths add up; a project config cannot switch a feature off, let more merge by itself or raise a limit."
       steps={[
         {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
         {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
@@ -408,7 +408,7 @@ export function BuildToMerge(): ReactNode {
         ['worker', 'worker', 'build, a review where the flow has one, open the pull request', false],
         ['worker', 'watcher', 'pull request, summary, question', true],
         ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
-        ['watcher', 'watcher', 'merge on, autonomy allows, checks green, no sensitive path: merge', false],
+        ['watcher', 'watcher', 'autonomy allows, checks green, no sensitive path: merge', false],
         ['watcher', 'you', 'a sensitive path or a refused merge: cl:needs-human', false],
       ]}
     />

@@ -74,7 +74,7 @@ writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 const userConfig = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
-const settings = { session: 'plain', merge: false, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
+const settings = { session: 'plain', caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
 writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle }: typeof import('../src/poll/cycle.mts') = await import(WATCHER);

@@ -23,13 +23,13 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'watch.repos.o/site.autonomy.actions.removals', 'ask'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site', 'autonomy', 'actions', 'removals'], value: 'ask' }],
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     // An owner with a dot, as GitLab allows; one with a key of a section among its parts names no repository, as for the guard.
-    [['config', 'set', 'repos.jane.doe/app.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'merge'], value: true }],
+    [['config', 'set', 'repos.jane.doe/app.stacks', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'stacks'], value: true }],
     [['config', 'set', 'watch.repos.jane.doe/app.maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'jane.doe/app', 'maxWorkers'], value: 2 }],
-    [['config', 'set', 'repos.flow.doe/app.merge', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'flow', 'doe/app', 'merge'], value: true }],
+    [['config', 'set', 'repos.flow.doe/app.stacks', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'flow', 'doe/app', 'stacks'], value: true }],
     [['config', 'set', 'watch.repos.o/site.github.io.workMode', 'off'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'workMode'], value: 'off' }],
   ], [
-    ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'],
-    ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope']
+    ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'stacks'],
+    ['config', 'set', '--scope', 'team', 'stacks', 'true'], ['config', 'set', '--scope', 'local', 'stacks'], ['config', 'set', '--scope']
   ]);
 });
 
@@ -51,8 +51,8 @@ test('cli: config set names a file of the rules folder in the user and local sco
   const { file, env, cli } = setup('{}\n');
   const rules = join(dirname(file), 'rules'), org = join(rules, 'org.md'), site = join(rules, 'site.md');
   const { set } = inRepository(env);
-  for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'merge', 'true')]) assert.equal(done.status, 0, done.stderr);
-  const written = { rules: { extra: org }, maxWorkers: 3, watch: { owners: { acme: {} } }, repos: { 'Acme/Site': { rules: { extra: site }, merge: true } } };
+  for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'stacks', 'true')]) assert.equal(done.status, 0, done.stderr);
+  const written = { rules: { extra: org }, maxWorkers: 3, watch: { owners: { acme: {} } }, repos: { 'Acme/Site': { rules: { extra: site }, stacks: true } } };
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
   const refused = set('rules.extra', join(dirname(file), 'org.md'));
   assert.equal(refused.status, 1);
@@ -128,7 +128,7 @@ test('cli: config set removes a refused key from a refused config, inside its re
   const ready = { flow: { triggers: { ready: { enabled: false } } } };
   const { env, file } = setup(JSON.stringify({ ...ready, repos: { 'Acme/Site': ready } }));
   const { set } = inRepository(env);
-  const other = set('--scope', 'local', 'merge', 'true');
+  const other = set('--scope', 'local', 'stacks', 'true');
   assert.equal(other.status, 1);
   assert.match(other.stderr, /^not written: /);
   const local = set('--scope', 'local', 'flow.triggers.ready', 'null');
@@ -140,22 +140,22 @@ test('cli: config set removes a refused key from a refused config, inside its re
 });
 
 test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
-  const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "merge": true\n    }\n  }\n}\n');
+  const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "stacks": true\n    }\n  }\n}\n');
   const { project, set } = inRepository(env);
   const toProject = set('--scope', 'project', 'features.rules', 'true');
   assert.equal(toProject.status, 0, toProject.stderr);
   assert.deepEqual(JSON.parse(readFileSync(project, 'utf8')), { features: { rules: true } });
   const toLocal = set('--scope', 'local', 'features.scores', 'true');
   assert.equal(toLocal.status, 0, toLocal.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { scores: true } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { stacks: true, features: { scores: true } } } });
 });
 
 test('cli: config set owner scope writes the user config\'s section of the origin\'s owner, case aside, which each of its repositories takes', () => {
-  const { file, env } = setup('{\n  "owners": {\n    "ACME": {\n      "merge": true\n    }\n  }\n}\n');
+  const { file, env } = setup('{\n  "owners": {\n    "ACME": {\n      "stacks": true\n    }\n  }\n}\n');
   const { set } = inRepository(env);
   const toOwner = set('--scope', 'owner', 'flow.triggers.implement.enabled', 'true');
   assert.equal(toOwner.status, 0, toOwner.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { implement: { enabled: true } } } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { stacks: true, flow: { triggers: { implement: { enabled: true } } } } } });
   const refused = set('--scope', 'owner', 'maxWorkers', '2');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);
@@ -198,7 +198,7 @@ test('cli: config set --scope project writes no user config whose folder, or the
   const dotfiles = join(home, 'dotfiles');
   const set = (cwd: string) => {
     mkdirSync(join(cwd, '.git'), { recursive: true });
-    return spawnSync(process.execPath, [CLI, 'config', 'set', '--scope', 'project', 'merge', 'true'], { cwd, env, encoding: 'utf8' });
+    return spawnSync(process.execPath, [CLI, 'config', 'set', '--scope', 'project', 'stacks', 'true'], { cwd, env, encoding: 'utf8' });
   };
   assert.match(set(dirname(file)).stderr, /the cedarloom\.json here is the user config/);
   assert.equal(readFileSync(file, 'utf8'), '{}\n');

@@ -53,8 +53,9 @@ export async function readBeside<T>(repo: string, name: string, ask: () => T): P
   await new Promise<void>((done, failed) => { budget.ahead.beside({ repo: name, reads: ask }, () => failed(new Error('the host has not answered in time'))).then(() => done(), failed); });
   try { return ask(); } finally { budget.ahead.clear(name); }
 }
-// An older answer is read again (packages/providers/src/tracker/github/read-ahead.mts FRESH), which would hold the loop as long again.
-const TOO_OLD = 60_000;
+// Reads its host took this long for have answers too old to use (packages/providers/src/tracker/github/read-ahead.mts FRESH), and a turn that
+// reads them again would hold the loop as long.
+const TOO_SLOW = 60_000;
 // Gives repos for their turns as their reads come, which run beside the loop. A repository whose host does not answer in time gets no
 // turn now (poll.late), so it holds up no other: arrived tells the loop once its reads came (poll.came), for a turn of its own.
 export async function* readAhead(poll: Poll, repos: [string, string | undefined][], arrived: () => void): AsyncGenerator<[string, string | undefined]> {
@@ -73,7 +74,7 @@ export async function* readAhead(poll: Poll, repos: [string, string | undefined]
       settle();
     }).catch(() => 0).then((ms) => {
       if (!late.delete(at)) { ready.push(entry); settle(); }
-      else if (ms < TOO_OLD) { came.push(entry); arrived(); }
+      else if (ms < TOO_SLOW) { came.push(entry); arrived(); }
       else {
         budget.ahead.clear(repo);
         note(poll, repo, `not polled: its reads took ${Math.round(ms / 1000)} s, tried again next poll`, 'warn');

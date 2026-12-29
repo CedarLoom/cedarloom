@@ -208,7 +208,7 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
 });
 
 test('cli: todo names a hold that comes back after the label\'s removal, with the sensitive paths of the pull request', () => {
-  const { home, cli } = setup(JSON.stringify({ merge: true, sensitivePaths: ['secret'], watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, sensitivePaths: ['secret'], watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // A built-in path, a nested owner-only name and the config's sensitivePaths hold; the last of four is counted. A fork the watcher never
   // merges keeps no label coming back.
   fakeHost(home, hostAnswer, { open: { 'o/r': [
