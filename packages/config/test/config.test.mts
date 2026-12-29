@@ -1168,6 +1168,45 @@ void test('config: modelServers maps an OpenCode provider id to an extension\'s 
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
+void test('config: a setting that can never do what it says is refused with its reason', () => {
+  const gpu = candidate('opencode', 'gpu/Qwen/Qwen3.8-27B-FP8'), hosted = candidate('opencode', 'lab/Qwen/Qwen3.8-27B-FP8');
+  const served = (build: unknown) => ({ modelServers: { gpu: 'gpu-ext/vllm' }, models: { build } });
+  const gates = (set: object) => ({ flow: { gates: set } });
+  const at = (files: Files) => ({ ...setup(files), repo: 'owner/repo' });
+  for (const files of [
+    { user: gates({ review: 'high', securityReview: 'high' }) }, { user: gates({ review: 'never', securityReview: 'never' }) },
+    // One layer's gates are read with the others': the section starts the reviews its owner's config turns off.
+    { user: { ...gates({ review: 'never' }), repos: { 'owner/repo': gates({ review: 'critical' }) } } },
+    { user: gates({ review: 'high' }), project: gates({ review: 'low', securityReview: 'low' }) },
+    { user: served({ low: [gpu], medium: [gpu, hosted], high: [hosted] }) }, { user: { models: { build: [gpu] } } },
+    { user: { sandbox: 'docker', containerEngine: 'docker' } }, { user: { sandbox: 'srt', agents: ['claude'], containerEngine: 'podman' } },
+    { user: { branchRules: { mergeMethods: ['rebase', 'squash'] } } }, { user: { branchRules: { mergeMethods: false } } },
+    { user: { app: { usageNearPoints: 99, failedTaskHours: 8760 } } },
+  ] as Files[]) assert.doesNotThrow(() => resolveConfig(at(files)), JSON.stringify(files));
+  const never = (path: string, models = 'models') => `${path}: runs on modelServers.gpu, and high and critical work never runs on a model server: list it in ${models}.build.low and ${models}.build.medium only`;
+  const clash = (security: string, review: string) => `flow.gates: securityReview starts at ${security} and review at ${review}, and no security review runs where no review does: set securityReview to ${review}, or review to ${security}`;
+  const local = 'repos["owner/repo"].';
+  for (const [files, message, file] of [
+    [{ user: gates({ review: 'high', securityReview: 'medium' }) }, clash('medium', 'high')],
+    // The default security review counts.
+    [{ user: gates({ review: 'never' }) }, clash('critical', 'never')],
+    [{ user: { ...gates({ securityReview: 'medium' }), repos: { 'owner/repo': gates({ review: 'high' }) } } }, `${local}${clash('medium', 'high')}`],
+    [{ user: gates({ review: 'high' }), project: gates({ securityReview: 'low' }) }, clash('low', 'high'), 'project'],
+    [{ user: served({ high: [gpu] }) }, never('models.build.high[0]')],
+    [{ user: served({ critical: [hosted, gpu] }) }, never('models.build.critical[1]')],
+    // A list for every class is high and critical work's too.
+    [{ user: served([gpu, hosted]) }, never('models.build[0]')],
+    [{ user: { ...served([hosted]), repos: { 'owner/repo': { models: { build: { high: [gpu] } } } } } }, never(`${local}models.build.high[0]`, `${local}models`)],
+    [{ user: { sandbox: 'docker', containerEngine: 'podman' } }, 'containerEngine: the machine checks would watch podman, and sandbox runs the workers on docker: set containerEngine to docker, or sandbox to podman'],
+    [{ user: { branchRules: { mergeMethods: ['merge', 'rebase'] } } }, 'branchRules.mergeMethods: CedarLoom merges by squash only, so a list without squash holds every merge: add squash, or remove branchRules.mergeMethods'],
+    [{ project: { branchRules: { mergeMethods: ['rebase'] } } }, 'branchRules.mergeMethods: CedarLoom merges by squash only, so a list without squash holds every merge: add squash, or remove branchRules.mergeMethods', 'project'],
+    [{ user: { app: { usageNearPoints: 100 } } }, 'app.usageNearPoints: must be a whole number from 1 to 99: from 100 on, every account shows amber at any use'],
+    [{ user: { app: { failedTaskHours: 8761 } } }, 'app.failedTaskHours: must be a whole number from 1 to 8760, as the watcher keeps its task records for a year at most'],
+  ] as [Files, string, string?][]) {
+    assert.throws(() => resolveConfig(at(files)), (e) => refusal(e).file === (file ?? 'user') && refusal(e).message.endsWith(`cedarloom.json: ${message}`) && !refusal(e).message.includes('\n'), message);
+  }
+});
+
 void test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { command: ['/usr/local/bin/apprise', '-vv'] } } }), repo: 'owner/repo' }));
   for (const [files, message] of [
@@ -1559,7 +1598,7 @@ void test('config: app thresholds: a user config that sets one shows it with the
   assert.deepEqual(JSON.parse(shown.stdout).app, { stalePollMinutes: 10, failedTaskHours: 48, usageNearPoints: 5, stuckMinutes: 30 });
   for (const [files, message] of [
     ...[0, -1, 2.5, '10'].map((minutes) => [{ user: { app: { stalePollMinutes: minutes } } }, /app\.stalePollMinutes: must be a whole number of 1 or more/]),
-    [{ user: { app: { usageNearPoints: 0 } } }, /app\.usageNearPoints: must be a whole number of 1 or more/],
+    [{ user: { app: { usageNearPoints: 0 } } }, /app\.usageNearPoints: must be a whole number from 1 to 99/],
     [{ user: { app: { staleMinutes: 5 } } }, /app\.staleMinutes: unknown key/],
     [{ project: { app: { failedTaskHours: 48 } } }, /cedarloom\.json: app: user-only/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);

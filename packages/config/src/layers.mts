@@ -16,7 +16,7 @@ import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
 import { featureErrors, guardRuleErrors, guardToolErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
 import { ownerPathErrors } from './settings-merge.mts';
-import { type Lists, modelServerErrors, refuseUnlisted } from './settings-models.mts';
+import { type Lists, modelServerErrors, refuseUnlisted, serverBuildErrors } from './settings-models.mts';
 import { benchErrors } from './settings-monitor.mts';
 import { extensionsErrors, issueMapErrors } from './settings-providers.mts';
 import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-roles.mts';
@@ -90,6 +90,7 @@ export function userErrors(given: unknown, rulesIn?: string): string[] {
     ...sandboxErrors(doc),
     ...autonomyErrors(doc['autonomy'], 'autonomy', 'user', ownLevels(doc)),
     ...modelServerErrors(doc['modelServers']),
+    ...serverBuildErrors(doc['models'], 'models', doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', doc, [doc]))),
     ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', doc, [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),
@@ -107,7 +108,7 @@ function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', doc
   // merge has its own error (mergeKeyError).
   const bad = unknownKeys(isObject(entry) ? Object.fromEntries(entries(entry).filter(([k]) => k !== 'merge')) : entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
-  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, before), ...entryErrors(entry, at, layer === 'owner' ? 'owners' : 'repos', doc)];
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...serverBuildErrors(entry['models'], `${at}.models`, doc['modelServers']), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, before), ...entryErrors(entry, at, layer === 'owner' ? 'owners' : 'repos', doc)];
 }
 
 // The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.

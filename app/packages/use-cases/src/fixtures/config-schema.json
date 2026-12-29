@@ -1123,7 +1123,7 @@
               "items": {
                 "enum": ["merge", "squash", "rebase"]
               },
-              "description": "The merge methods allowed. The watcher merges by squash.",
+              "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only.",
               "title": "Allowed merge methods"
             },
             "requiredChecks": {
@@ -1360,7 +1360,7 @@
                 "securityReview": {
                   "enum": ["low", "medium", "high", "critical", "never"],
                   "default": "critical",
-                  "description": "The risk class a change also gets a security review from, and every higher one. Here only an earlier value in that order than the layers before it.",
+                  "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. Here only an earlier value in that order than the layers before it.",
                   "title": "Add a security review from risk"
                 },
                 "criticalFixRounds": {
@@ -6397,7 +6397,7 @@
                       }
                     }
                   ],
-                  "description": "The merge methods allowed; the watcher merges by squash."
+                  "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
                 },
                 "requiredChecks": {
                   "title": "Required green checks",
@@ -6956,7 +6956,7 @@
                       "title": "Add a security review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "critical",
-                      "description": "The risk class a change also gets a security review from, and every higher one."
+                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
                     },
                     "fixRounds": {
                       "title": "Fix rounds after review",
@@ -11238,7 +11238,7 @@
                       }
                     }
                   ],
-                  "description": "The merge methods allowed; the watcher merges by squash."
+                  "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
                 },
                 "requiredChecks": {
                   "title": "Required green checks",
@@ -11797,7 +11797,7 @@
                       "title": "Add a security review from risk",
                       "enum": ["low", "medium", "high", "critical", "never"],
                       "default": "critical",
-                      "description": "The risk class a change also gets a security review from, and every higher one."
+                      "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
                     },
                     "fixRounds": {
                       "title": "Fix rounds after review",
@@ -16638,7 +16638,7 @@
               }
             }
           ],
-          "description": "The merge methods allowed; the watcher merges by squash."
+          "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
         },
         "requiredChecks": {
           "title": "Required green checks",
@@ -17228,7 +17228,7 @@
               "title": "Add a security review from risk",
               "enum": ["low", "medium", "high", "critical", "never"],
               "default": "critical",
-              "description": "The risk class a change also gets a security review from, and every higher one."
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from."
             },
             "fixRounds": {
               "title": "Fix rounds after review",
@@ -19670,7 +19670,7 @@
     "containerEngine": {
       "title": "Container engine to check",
       "enum": ["podman", "docker"],
-      "description": "The container engine whose failure holds the watcher's starts.",
+      "description": "The container engine whose failure holds the watcher's starts; with sandbox podman or docker, that same one.",
       "x-scopes": ["user"]
     },
     "modelServers": {
@@ -19708,15 +19708,15 @@
           "title": "Hours failures stay red",
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991,
+          "maximum": 8760,
           "default": 24,
-          "description": "The hours within which Home marks a task that gave up red."
+          "description": "The hours within which Home marks a task that gave up red, a year at most."
         },
         "usageNearPoints": {
           "title": "Warn this close to a limit",
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991,
+          "maximum": 99,
           "default": 5,
           "description": "The points below its usage line within which Home marks an account amber."
         },
