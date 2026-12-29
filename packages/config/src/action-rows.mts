@@ -17,11 +17,13 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The one class each check of an action reads its row at, whatever its task's class, so the config sets one answer for it; the actions left out
-// are read at several.
+// are read at several and take an answer up to a class (UpTo).
 export const READ_AT: Partial<Record<Action, Risk>> = {
   sensitivePaths: 'critical', ciPaths: 'critical', hookPaths: 'critical', gatePaths: 'critical', trustPaths: 'critical', providerPaths: 'critical', supplyChainPaths: 'critical',
   closes: 'critical', removals: 'critical', release: 'critical', dispatch: 'critical', dependencies: 'critical', configEdits: 'critical', plans: 'high',
 };
+// The classes the checks of action a read its row at: cappedStop's are medium without a red check and critical with one.
+export const risksOf = (a: Action): readonly Risk[] => { const at = READ_AT[a]; return at ? [at] : a === 'cappedStop' ? ['medium', 'critical'] : RISKS; };
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
 // the user config passes it (passesEverywhere).
 export const GUARDED = ['removals', 'release', 'dispatch', 'configEdits'] as const;
@@ -36,8 +38,8 @@ export const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 export type Match = Record<string, string>;
 type Lists = { allow?: Match[]; block?: Match[] };
 // A row as the config writes it: one answer for every class, alone or beside the action's allow and block lists where it has a match field;
-// an action read at several classes (READ_AT) takes some classes' answers over the row below it in place of answer.
-type RowSet = Answer | (Partial<AnswerRow> & { answer?: Answer } & Lists);
+// an action read at several classes (risksOf) takes ask, or upTo, the highest class it answers at, notify without answer, and asks above it.
+type RowSet = Answer | ({ answer?: Answer; upTo?: Risk } & Lists);
 // The entries a thing of an action must match: one of each allow list, and none of block.
 export type ActionScope = { allow: Match[][]; block: Match[] };
 export const BUILT_IN: readonly string[] = AUTONOMY;
@@ -53,18 +55,22 @@ export const mergesItself = (answers: { merge: Pick<AnswerRow, 'low'> }): boolea
 // What merges by itself where the merge row reaches level (levelOf), in words.
 export const MERGES: Readonly<Record<Autonomy, string>> = { none: 'nothing', low: 'low risk', medium: 'up to medium risk', high: 'up to high risk', full: 'everything' };
 export const rowOver = (base: AnswerRow, set: RowSet = {}): AnswerRow => {
-  const own = typeof set === 'string' ? { answer: set } : set;
-  return Object.fromEntries(RISKS.map((r) => [r, own[r] ?? own.answer ?? base[r]])) as AnswerRow;
+  const { answer, upTo }: { answer?: Answer; upTo?: Risk } = typeof set === 'string' ? { answer: set } : set;
+  if (answer === undefined && upTo === undefined) return base;
+  return Object.fromEntries(RISKS.map((r) => [r, upTo !== undefined && rankOf(r, RISKS) > rankOf(upTo, RISKS) ? 'ask' : answer ?? 'notify'])) as AnswerRow;
+};
+// The row of an action read at several classes as the config writes it, its answer left out where it is notify.
+export type UpTo = 'ask' | { upTo: Risk; answer?: 'allow' };
+export const upToOf = (a: Action, row: AnswerRow): UpTo => {
+  const upTo = risksOf(a).findLast((r) => row[r] !== 'ask');
+  return upTo === undefined ? 'ask' : { upTo, ...(row[upTo] === 'allow' ? { answer: 'allow' } : {}) };
 };
 export const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
 export type Overrides = Partial<Record<Action, RowSet>>;
-// action's row of level (a built-in one, else a table of levels, whose missing cells take none's), then replaced by each layer of
+// action's row of level (a built-in one, else a table of levels, whose missing rows ask), then replaced by each layer of
 // overrides in turn, the most specific last. release, plans and the owner-only kinds ask at every built-in level, full included: only actions passes them.
 export const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
   overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'none' : level as Autonomy) : rowOver(presetRow('none'), levels[level]?.[a]));
-// The error of a merged row at path in which a higher class answers looser than a lower one, else null.
-const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
-  ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
 export type Context = [level: string, layers: [path: string, Overrides | undefined][], of?: string, isOwn?: boolean];
 // The autonomy setting of a config file, valid in shape, and its own levels by name.
 export type Setting = { level?: string; levels?: Record<string, Overrides>; actions?: Overrides };
@@ -82,27 +88,6 @@ export function contextsOf(doc: Record<string, unknown>): Context[] {
     return [autonomyOf(watch, repo) ?? top, [['autonomy.actions', actions], [pathOf('owners', repo.split('/')[0]!), owner], ...(isRepo ? [[pathOf('repos', name), its] as [string, Overrides | undefined]] : [])], name, true];
   })];
 }
-// The errors of the user config doc, valid in shape, whose rows merge out of order: each level alone and each context, each named by
-// the most specific layer that sets the action.
-export function rowOrderErrors(doc: Record<string, unknown>): string[] {
-  const { levels = {} } = settingOf(doc);
-  const found = new Set<string>();
-  for (const [level, layers] of [...Object.keys(levels).map((name): Context => [name, []]), ...contextsOf(doc)]) {
-    for (const a of ACTIONS) {
-      const by = layers.findLast(([, l]) => l?.[a] !== undefined)?.[0] ?? `autonomy.levels.${level}`;
-      const error = disorder(mergedRow(level, levels, layers.map(([, l]) => l), a), `${by}.${a}`);
-      if (error) found.add(error);
-    }
-  }
-  return [...found];
-}
-// Two classes of action a's row in the user config doc of which the higher one answers looser, where that is: in every repository, or in the
-// owner's or repository's entry it names.
-export type Disorder = { action: Action; lower: Risk; higher: Risk; of: string | null };
-export const disorders = (doc: Record<string, unknown>, a: Action): Disorder[] => contextsOf(doc).flatMap(([level, layers, of = null]) => {
-  const row = mergedRow(level, settingOf(doc).levels ?? {}, layers.map(([, l]) => l), a);
-  return RISKS.flatMap((lower, i) => RISKS.slice(i + 1).filter((higher) => rankOf(row[higher], ANSWERS) < rankOf(row[lower], ANSWERS)).map((higher) => ({ action: a, lower, higher, of })));
-});
 const same = (a: Match, b: Match) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([field, glob]) => b[field] === glob);
 // The scope of action a in one context's layers, the most specific last: their block lists add up, the nearest allow list replaces.
 export function scopeOf(a: Scoped, layers: (Overrides | undefined)[]): ActionScope {

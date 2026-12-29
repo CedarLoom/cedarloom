@@ -341,7 +341,7 @@ const openGroups = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Everything else/ }).click();
   await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
-  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
+  await expect(page.getByText('tickets of these risk levels: Low, Medium, High, Critical.')).toBeVisible();
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({
@@ -411,11 +411,11 @@ test('project: a level typed for it alone is replayed for its own decisions befo
   expect(sent).toEqual([]);
 });
 
-// Picks what the actions of autonomy on the open page answer for a worker's question at high risk.
-const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => {
+// Picks that the actions of autonomy on the open page ask about every question of a worker.
+const askQuestions = async (page: Page): Promise<void> => {
   const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
   await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
-  await actions.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption(answer);
+  await actions.getByRole('combobox', { name: 'Decide worker questions' }).selectOption('ask');
   await accessibleInBoth(page);
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
@@ -424,14 +424,14 @@ const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => 
 test('project: the actions of autonomy have their table, for this machine and in the repository', async ({ page }) => {
   const { answers, sent } = pageAnswers();
   await viewWith(page, answers, '/projects/acme/app?tab=settings');
-  await pickHigh(page, 'ask');
+  await askQuestions(page);
   await page.getByRole('radio', { name: /^In the repository/ }).check();
-  await pickHigh(page, 'ask');
+  await askQuestions(page);
   // The repository only merges less than the level None of this machine, which merges nothing.
   const merges = page.getByRole('combobox', { name: 'Merges by itself' });
-  await expect(merges).toHaveValue('none');
-  await expect(merges.getByRole('option', { name: 'Low risk' })).toBeDisabled();
-  const value = { questions: { high: 'ask' } };
+  await expect(merges).toHaveValue('ask');
+  await expect(merges.getByRole('option', { name: 'Tell at low risk' })).toBeDisabled();
+  const value = { questions: 'ask' };
   // The first save's Undo still stands while the second one is on its way.
   await expect
     .poll(() => sent)
@@ -458,14 +458,14 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
-  await pickHigh(page, 'ask');
+  await askQuestions(page);
   await expect
     .poll(() => sent.slice(1))
     .toEqual([
       {
         path: ['owners', 'acme', 'autonomy', 'actions'],
         scope: 'user',
-        value: { questions: { high: 'ask' } },
+        value: { questions: 'ask' },
       },
     ]);
 });

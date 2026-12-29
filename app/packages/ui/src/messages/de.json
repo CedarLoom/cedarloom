@@ -333,7 +333,31 @@
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
     "ui.autonomy.action": ["Aktion"],
-    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer": [
+      ["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }],
+      [
+        "upTo",
+        "select",
+        {
+          "none": [],
+          "low": [" bei niedrigem Risiko"],
+          "medium": [" bis mittleres Risiko"],
+          "high": [" bis hohes Risiko"],
+          "other": [" bei jedem Risiko"]
+        }
+      ]
+    ],
+    "ui.autonomy.answer.column": ["Antwort"],
+    "ui.autonomy.answer.hint": [
+      [
+        "preview",
+        "select",
+        {
+          "true": ["Speichern oder verwerfen Sie zuerst die Stufe oben."],
+          "other": ["Eine Wahl fragt zuerst und speichert dann nur diese Antwort."]
+        }
+      ]
+    ],
     "ui.autonomy.answer.name": [
       ["action"],
       ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
@@ -354,33 +378,9 @@
           ]
         }
       ],
-      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko und hat eine Antwort."
+      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
-    "ui.autonomy.cell": [
-      ["action"],
-      ", ",
-      ["risk"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
-    ],
-    "ui.autonomy.cell.hint": [
-      [
-        "preview",
-        "select",
-        {
-          "true": ["Speichern oder verwerfen Sie zuerst die Stufe oben."],
-          "other": ["Eine Wahl fragt zuerst und speichert dann nur dieses Feld."]
-        }
-      ]
-    ],
-    "ui.autonomy.first": [
-      ["answer"],
-      " (zuerst ",
-      ["risk"],
-      " ändern",
-      ["at", "select", { "entry": [" in ", ["of"]], "other": [] }],
-      ")"
-    ],
     "ui.autonomy.group": [
       [
         "group",
@@ -413,22 +413,6 @@
           "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
           "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
           "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
-        }
-      ]
-    ],
-    "ui.autonomy.level.blocked": [
-      "Nicht mit Ihren eigenen Antworten: ",
-      ["action"],
-      " wäre bei ",
-      ["lower"],
-      " strenger als bei ",
-      ["higher"],
-      [
-        "at",
-        "select",
-        {
-          "entry": [" in ", ["of"], ". Ändern Sie zuerst diese Zeile oder die Antworten von ", ["of"], "."],
-          "other": [". Ändern Sie zuerst diese Zeile."]
         }
       ]
     ],
@@ -466,19 +450,6 @@
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
     "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
-    "ui.autonomy.merges": [
-      [
-        "choice",
-        "select",
-        {
-          "none": ["Nichts"],
-          "low": ["Niedriges Risiko"],
-          "medium": ["Bis mittleres Risiko"],
-          "high": ["Bis hohes Risiko"],
-          "other": ["Alles"]
-        }
-      ]
-    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -578,13 +549,9 @@
         "to",
         "select",
         {
-          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
-          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
-          "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
-          "answer": [["action"], ": ", ["answer"], "."],
-          "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "list": [["action"], " hat geänderte Listen."],
           "lifted": [
             ["action"],
@@ -2245,7 +2212,13 @@
     "ui.extension.run": ["Ausführen"],
     "ui.extension.run-lines": ["Zeilen von ", ["action"]],
     "ui.extension.run-waiting": ["Sein Fortschritt erscheint hier, während es läuft."],
-    "ui.extension.saved": [["setting"], " gespeichert."],
+    "ui.extension.saved": [
+      [
+        "removed",
+        "select",
+        { "true": ["Wert von ", ["setting"], " entfernt."], "other": [["setting"], " gespeichert."] }
+      ]
+    ],
     "ui.extension.send": ["Senden"],
     "ui.extension.settings": [
       "Einstellungen, die zu einer Erweiterung gehören. Eine Änderung wird gegen die Angaben der Erweiterung geprüft und führt keinen Code von ihr aus."
@@ -5291,9 +5264,9 @@
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
     "ui.settings.gates.idle": [
-      "Die Review-Einstellungen einer Risikostufe (flow.gates) erscheinen nur, wo für ihre Tickets ein Flow mit Review laufen kann. Jetzt ausgeblendet: ",
+      "Für Tickets dieser Risikostufen kann jetzt kein Flow mit Review laufen: ",
       ["risks"],
-      ". Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
+      ". Die Review-Einstellungen (flow.gates) ändern für sie nichts, und eine, die für keine andere Stufe zählt, erscheint nicht. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
     ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],

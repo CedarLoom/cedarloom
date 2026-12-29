@@ -1,7 +1,8 @@
 // cedarloom config migrate: rewrites a config of an earlier form, the one exception to this repository's rule against migrations. A project's
 // settings lay in two trees, repos and owners, and again under watch; the key merge stood beside the row autonomy.actions.merge; and
 // host.json held a maxWorkers of its own. The settings in force stay as they were.
-import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf } from '@cedarloom/config/action-rows';
+import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf, upToOf } from '@cedarloom/config/action-rows';
+import { rowRefusals } from '@cedarloom/config/per-class';
 import { OFF_ONLY, PLACED } from '@cedarloom/config/setting-keys';
 import { actionsOf, autonomyOf, entriesIn, entryOf, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
@@ -27,7 +28,7 @@ export function mergeRow(doc: Doc, repo?: string, levelAlone = false): AnswerRow
   const rows = levelAlone ? [] : [actions, ...(repo === undefined ? [] : actionsOf(watch, repo) as (Overrides | undefined)[])];
   return mergedRow((repo === undefined ? undefined : autonomyOf(watch, repo)) ?? level, levels, rows, 'merge');
 }
-export const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = RISKS.every((r) => row[r] === row.low) ? row.low : row; };
+export const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = upToOf('merge', row); };
 export const NOTHING = presetRow('none');
 const entriesOf = (at: unknown, key: string) => Object.entries(isObject(at) && isObject(at[key]) ? at[key] : {}).filter((e): e is [string, Doc] => !e[0].startsWith('//') && isObject(e[1]));
 // The sections of a config file that hold the key merge, which the loader refuses.
@@ -136,6 +137,9 @@ export function migrate(doc: Doc, { scope, byRow, maxWorkers }: Migration): Doc 
   }
   const placed = isPlaced(doc), byKey = mergeKeys(doc).length > 0;
   if (placed) place(doc);
+  // mergeRow does not read a row that answers per class, so keepMerges could loosen it.
+  const perClass = rowRefusals(doc);
+  if (perClass.length) throw new Error(perClass.join('\n'));
   // Each released version that read watch.owners and watch.repos merged nothing by itself without the key merge.
   const held = !byKey && (byRow === false || (byRow === undefined && placed)) && mergesSomewhere(doc);
   if (byKey || held) keepMerges(doc);

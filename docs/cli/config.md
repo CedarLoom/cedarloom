@@ -67,6 +67,7 @@ Rewrites a config of an earlier form, which the loader refuses with this command
 - The key `merge` goes, as the row `autonomy.actions.merge` alone decides: where merging was on, the row stays the level's; where it was off, for all, an owner or one repository, the row there is `ask`. Where nothing merged by itself without the key, the row is `ask` for all.
 - `alerts.enabled`, `resumeOnReply` and `stacks` stay off where any layer of the user config turned them off, as the earlier form had it: a `true` below that `false` goes.
 - `maxWorkers` of `host.json` moves into the user config where that sets no number, and leaves `host.json`.
+- A row of `autonomy` that gives an answer per risk class stops it, and the message names the row to write in its place.
 - `--scope project` takes the key `merge` out of the `cedarloom.json` of the repository you are in, in the same way.
 
 It keeps each file before the change beside it as `<file>.bak`, and writes nothing where no file holds an earlier form. [`cedarloom update`](update.md) runs it after asking.

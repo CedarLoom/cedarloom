@@ -230,12 +230,12 @@ test('review run: fix rounds by risk: a second low, medium or high fix round exi
 
 test('review run: the gates come from flow.gates of the config: more rounds, a recheck never, no review at all', () => {
   const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
-  const gates = (medium: object) => ({ flow: { gates: { medium } } });
+  const gates = (set: object) => ({ flow: { gates: set } });
   assert.equal(review(reviewers, ['--risk', 'medium', '--round', '2', '--blocking-fixed'], gates({ fixRounds: 2 })).status, 0);
-  const never = review(reviewers, ['--risk', 'medium', '--round', '1', '--blocking-fixed'], gates({ recheck: 'never' }));
+  const never = review(reviewers, ['--risk', 'medium', '--round', '1', '--blocking-fixed'], gates({ recheck: { below: 'never' } }));
   assert.deepEqual([never.status, never.stdout], [2, '']);
-  assert.match(never.stderr, /a medium change gets no recheck \(flow\.gates\.medium\.recheck is never\)/);
-  for (const round of ['0', '1']) assert.match(review(reviewers, ['--risk', 'medium', '--round', round, '--blocking-fixed'], gates({ review: 0, recheck: 'always' })).stderr, /a medium change gets no review \(flow\.gates\.medium\.review is 0\)/, round);
+  assert.match(never.stderr, /a medium change gets no recheck \(flow\.gates\.recheck\.below is never\)/);
+  for (const round of ['0', '1']) assert.match(review(reviewers, ['--risk', 'medium', '--round', round, '--blocking-fixed'], gates({ review: 'high', recheck: { from: 'low' } })).stderr, /a medium change gets no review \(flow\.gates\.review starts above it or never\)/, round);
 });
 
 test('review run: recheck only after blocking: a medium recheck runs after a fix round that fixed a Blocking finding or rejected a finding, else exits 2; a critical one always runs', () => {

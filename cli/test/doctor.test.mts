@@ -458,24 +458,24 @@ test('cli: doctor names each entry whose watcher leaves the shared work to a tea
 });
 
 test('cli: doctor names the gate settings that change no ticket, as no flow with a review runs for their risk class in any config it reads', () => {
-  const gates = { low: { recheck: 'always' }, high: { fixRounds: 3 } };
-  const rule = [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }];
+  const gates = { fixRounds: 3, criticalFixRounds: 3 };
+  const rule = [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }];
   const line = (user: object, files: Record<string, object> = {}) => {
     const { home, cli } = setup(JSON.stringify(user));
     fakeHost(home, (_capability, operation, repo, _args, data) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: [data[repo] ? JSON.stringify(data[repo]) : null] } : operation === 'alerts' ? [] : undefined), files);
     const found = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'gates');
     return found && [found.status, /change no ticket: (.*?)\. Choose/.exec(found.text)?.[1]];
   };
-  assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
-  assert.deepEqual(line({ flow: { gates, select: rule } }), ['warn', 'flow.gates.low.recheck']);
+  assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.fixRounds, flow.gates.criticalFixRounds']);
+  assert.deepEqual(line({ flow: { gates: { ...gates, spec: 'low' }, select: rule } }), ['warn', 'flow.gates.criticalFixRounds']);
   assert.equal(line({ flow: { gates, default: 'builtin/implement-review' } }), undefined);
   // A rule comes before the default flow its triggers take over, not before a flow set on a trigger.
   const plain = [{ when: { risk: ['low', 'medium', 'high', 'critical'] }, template: 'builtin/implement' }];
-  assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
+  assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.fixRounds, flow.gates.criticalFixRounds']);
   assert.equal(line({ flow: { gates, select: plain, triggers: { implement: { flow: 'builtin/implement-review' } } } }), undefined);
   // An owner's section is one, however its repositories write the owner.
-  assert.equal(line({ repos: { 'Acme/a': { workMode: 'fix' }, 'acme/b': { workMode: 'fix' } }, owners: { acme: { flow: { gates: { high: { fixRounds: 3 } } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
+  assert.equal(line({ repos: { 'Acme/a': { workMode: 'fix' }, 'acme/b': { workMode: 'fix' } }, owners: { acme: { flow: { gates: { fixRounds: 3 } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
   // A repository's own rule uses the user config's gates, and its own gates count there alone.
-  assert.deepEqual(line({ flow: { gates }, repos: { 'o/a': { workMode: 'fix' }, 'o/b': { workMode: 'fix', flow: { gates: { critical: { fixRounds: 4 } } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { medium: { spec: true } } } } }),
-    ['warn', 'flow.gates.low.recheck, flow.gates.medium.spec (cedarloom.json of o/b), flow.gates.critical.fixRounds (repos.o/b)']);
+  assert.deepEqual(line({ flow: { gates }, repos: { 'o/a': { workMode: 'fix' }, 'o/b': { workMode: 'fix', flow: { gates: { criticalFixRounds: 4 } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { spec: 'medium' } } } }),
+    ['warn', 'flow.gates.criticalFixRounds, flow.gates.spec (cedarloom.json of o/b), flow.gates.criticalFixRounds (repos.o/b)']);
 });

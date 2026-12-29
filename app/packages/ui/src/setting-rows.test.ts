@@ -102,15 +102,18 @@ it('the level of autonomy of an entry goes over the one of the user config', () 
 });
 
 it('actions show what each layer sets, as one setting for this machine and in the repository', () => {
-  const actions = { merge: { critical: 'ask' }, release: 'ask' };
+  const actions = { merge: { upTo: 'high' }, ready: { block: [{ label: 'x' }] }, release: 'ask' };
   const site = { autonomy: { actions } };
-  const user = { owners: { acme: { autonomy: { actions: { merge: 'notify' } } } }, repos: { 'acme/site': site } };
+  const user = {
+    owners: { acme: { autonomy: { actions: { merge: { upTo: 'low', answer: 'allow' }, ready: { upTo: 'low' } } } } },
+    repos: { 'acme/site': site },
+  };
   const set = { ...read, values: { ...read.values, user } };
   const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('autonomy.actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
     [
       'autonomy.actions',
-      { merge: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' }, release: 'ask' },
+      { merge: { upTo: 'high' }, ready: { upTo: 'low', block: [{ label: 'x' }] }, release: 'ask' },
       'local',
     ],
   ]);
@@ -128,6 +131,6 @@ it('the gates of a project count by its own rules over yours, and of an organiza
     project: { flow: { select: [rule] } },
   };
   expect(unreviewedRisks({ values }, [])).toEqual(['low', 'medium', 'high']);
-  expect(unreviewedRisks({ values }, [{ key: 'flow.gates.low.review', by: ['acme/app'] }])).toHaveLength(3);
+  expect(unreviewedRisks({ values }, [{ key: 'flow.gates.review', by: ['acme/app'] }])).toHaveLength(3);
   expect(unreviewedRisks({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toEqual([]);
 });

@@ -8,7 +8,7 @@ test('cli: project prints each setting of a watched repository with the layer it
     maxWorkers: 4, autonomy: { level: 'full' },
     owners: { acme: { workMode: 'watch', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } },
   }));
-  fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "autonomy": { "actions": { "merge": { "critical": "ask" } } } }' } });
+  fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "autonomy": { "actions": { "merge": { "upTo": "high" } } } }' } });
   const project = (repo: string) => cli.env({ PATH: '/usr/bin:/bin' })('project', repo, '--json');
   const out = project('acme/site');
   assert.equal(out.status, 0, out.stderr);

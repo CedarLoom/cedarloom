@@ -35,7 +35,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
       match: [{ path: 'infra/**' }, { path: '/home/jane/keys/*' }, { command: 'terraform destroy', option: `--token=${token}` }, { command: 'gh repo delete other/repo' }],
       examples: { refused: [{ path: 'infra/main.tf' }, 'terraform -chdir=/srv/site destroy'], passes: ['terraform plan', 'mail jane@example.com'] },
     } } },
-    autonomy: { level: 'mine', levels: { mine: { merge: { low: 'allow' }, ready: { low: 'allow', block: [{ repo: 'other/secret' }] }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } },
+    autonomy: { level: 'mine', levels: { mine: { merge: { upTo: 'low', answer: 'allow' }, ready: { upTo: 'low', answer: 'allow', block: [{ repo: 'other/secret' }] }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } },
     models: { review: ['frontier', { command: 'review-tool --all' }], light: 'fast' },
     labels: { ready: 'go' },
   }));
@@ -50,7 +50,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
   shared('guard.rules.custom-infra', { guard: { rules: { 'custom-infra': { description: 'a change of infra', action: 'ask', match: [{ path: 'infra/**' }], examples: { refused: [{ path: 'infra/main.tf' }], passes: ['terraform plan'] } } } } },
     ['.reason', '.match[1].path', '.match[2].option', '.match[3].command', '.examples.refused[1]', '.examples.passes[1]']);
   // Without an entry of its block list an action would pass more, so it goes whole.
-  shared('autonomy.levels.mine', { autonomy: { levels: { mine: { merge: { low: 'allow' }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } } }, ['.ready.block[0].repo']);
+  shared('autonomy.levels.mine', { autonomy: { levels: { mine: { merge: { upTo: 'low', answer: 'allow' }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } } }, ['.ready.block[0].repo']);
   shared('models.review', { models: { review: ['frontier'] } }, ['[1].command']);
   shared('labels.ready', { labels: { ready: 'go' } }, []);
   assert.match(cli('config', 'export', 'labels.shape').stderr, /labels\.shape: not set in /);
@@ -80,7 +80,7 @@ test('cli: config import shows the difference and writes only after a yes in the
 });
 
 test('cli: config import switches a trigger off, only makes the guard stricter and gives an own level a new name', () => {
-  const mine = { merge: { low: 'notify' } };
+  const mine = { merge: { upTo: 'low' } };
   const { run, held } = importing({
     autonomy: { level: 'mine', levels: { mine } },
     flow: { triggers: { nightly } },
@@ -90,13 +90,13 @@ test('cli: config import switches a trigger off, only makes the guard stricter a
   });
   const other = { ...rule, action: 'ask' };
   const out = run({
-    autonomy: { levels: { mine: { merge: 'allow' } } },
+    autonomy: { levels: { mine: { merge: { upTo: 'critical', answer: 'allow' } } } },
     flow: { triggers: { nightly: { ...nightly, trigger: 'issue.closed' }, weekly: nightly, fresh: nightly } },
     guard: { rules: { 'comment-unmarked': { action: 'refuse' }, 'custom-destroy': other } },
   });
   assert.equal(out.status, 0, out.stderr);
   const { autonomy, flow, guard } = held();
-  assert.deepEqual(autonomy, { level: 'mine', levels: { mine, 'mine-2': { merge: 'allow' } } });
+  assert.deepEqual(autonomy, { level: 'mine', levels: { mine, 'mine-2': { merge: { upTo: 'critical', answer: 'allow' } } } });
   assert.deepEqual(flow.triggers, { nightly, 'nightly-2': { ...nightly, trigger: 'issue.closed', enabled: false }, 'weekly-2': { ...nightly, enabled: false }, fresh: { ...nightly, enabled: false } });
   assert.deepEqual(guard.rules, { 'comment-unmarked': { action: 'refuse' }, 'custom-destroy': rule, 'custom-destroy-2': other });
 });
@@ -110,7 +110,7 @@ test('cli: config import refuses and names what loosens CedarLoom or runs a comm
     assert.deepEqual(out.stderr.trim().split('\n').slice(1).map((line) => line.split(': ')[0]), keys, out.stderr);
     assert.equal(readFileSync(file, 'utf8'), before);
   };
-  refused({ labels: { ready: 'go' }, autonomy: { level: 'full', actions: { merge: 'allow' } }, mergeHours: {}, branchRules: {}, trustedAuthors: ['x'] },
+  refused({ labels: { ready: 'go' }, autonomy: { level: 'full', actions: { merge: { upTo: 'critical', answer: 'allow' } } }, mergeHours: {}, branchRules: {}, trustedAuthors: ['x'] },
     'autonomy.level', 'autonomy.actions', 'mergeHours', 'branchRules', 'trustedAuthors');
   refused({ flow: { triggers: { a1: { ...nightly, precheck: ['sh'] } }, reviewCommand: 'x', points: {} }, terminalCommand: 'x', models: { review: { low: ['fast', { command: 'x' }] } } },
     'flow.triggers.a1.precheck', 'flow.reviewCommand', 'flow.points', 'terminalCommand', 'models.review.low[1].command');

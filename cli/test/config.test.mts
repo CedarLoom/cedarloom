@@ -368,7 +368,7 @@ const EARLIER = {
       acme: { onlyMine: true, maxTokensPerWeek: 500, autonomy: { level: 'low' }, repos: { 'acme/site': { path: '/srv/site', priority: 'high' }, 'acme/fork': {}, 'acme/web': { session: 'terminal', areas: { ui: ['ui/**'] } } } },
       beta: { workMode: 'build', repos: { 'beta/a': { workMode: 'off' }, 'beta/b': { maxWorkers: 2, maxOpenPullRequests: 3 } } },
     },
-    repos: { 'o/x.github.io': { path: '/srv/x' }, 'p/q': { priority: 'low', onlyMine: false, autonomy: { actions: { merge: { high: 'ask' } } } }, 'p/held': { path: '/srv/held' } },
+    repos: { 'o/x.github.io': { path: '/srv/x' }, 'p/q': { priority: 'low', onlyMine: false, autonomy: { actions: { merge: { upTo: 'medium' } } } }, 'p/held': { path: '/srv/held' } },
     paused: ['p/held'],
   },
 };
@@ -405,6 +405,11 @@ test('cli: config migrate gives each project one place, with the settings in for
   assert.equal(repos['acme/fork']?.workMode, 'fix');
   assert.deepEqual([JSON.parse(readFileSync(`${file}.bak`, 'utf8')), readFileSync(`${host}.bak`, 'utf8')], [EARLIER, '{"maxWorkers":3,"memory":{"reservePct":15}}']);
   assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { memory: { reservePct: 15 } });
+  // A row that answers per class is refused with the row to write, never read as its level's.
+  const perClass = setup(JSON.stringify({ autonomy: { level: 'high' }, repos: { 'p/q': { merge: true, autonomy: { actions: { merge: { medium: 'ask', high: 'ask' } } } } }, watch: { repos: { 'p/q': {} } } }));
+  const refused = perClass.cli('config', 'migrate');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /repos\["p\/q"\]\.autonomy\.actions\.merge: .*write "merge": \{"upTo":"low"\}/);
   // A second run finds nothing of the earlier form, and changes nothing.
   const written = readFileSync(file, 'utf8');
   assert.equal(cli('config', 'migrate').status, 1);

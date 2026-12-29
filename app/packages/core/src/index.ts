@@ -104,6 +104,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
+export { countsFor, type Gates, gatesByRisk } from '@cedarloom/config/gates';
 export { TRANSITION_OUTCOMES } from '@cedarloom/config/flow-outcomes';
 export { REVIEW_CHOICES, reviewChoice, reviewedRisks, reviewWrites } from '@cedarloom/config/review-choice';
 export { AccountsReport, Resources, ResourcesPast, SignInPath, UsageResult } from './capacity.ts';
@@ -322,11 +323,13 @@ export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { loginCommand } from './github-login.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
+export { AUTONOMY } from '@cedarloom/shared/ranks';
 export { endedInQueue } from '@cedarloom/shared/task-record';
 export { median, type Phase, PHASES, phaseTime, typicalTimes } from './task-times.ts';
 export { findTaskForRef, isRunOf } from './task-ref.ts';
 export {
   ACTION_GROUPS,
+  type ActionAnswer,
   actionChange,
   type ActionRow,
   actionRows,
@@ -335,18 +338,13 @@ export {
   actionTitles,
   autonomyLevel,
   autonomyLevels,
-  cellAnswers,
   isBuiltInLevel,
   isLevelName,
-  levelDisorder,
-  MERGE_CHOICES,
-  type MergeChoice,
-  mergeChoice,
-  setCells,
+  rowObject,
+  setsAnswer,
+  withAnswer,
   withAutonomy,
-  withCell,
-  withMergeChoice,
-  withoutCells,
+  withoutOwnAnswer,
 } from './autonomy.ts';
 export {
   ACTION_LISTS,

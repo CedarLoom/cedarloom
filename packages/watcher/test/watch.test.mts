@@ -1731,7 +1731,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
 // on issue #9, whose take and handback both landed after the last poll. flow: the user config's, by default one that reviews no critical
 // work. brief: the brief of the worker it started. review: its review follow-up ended at the head with these findings and a failed
 // verdict, and visibility is the shell command that answers the read of o/r. comments: those posted on #7.
-function takeFence(color: string, at: string, handback?: { stage?: string } & Parameters<typeof releaseClaim>[1], noPr = handback?.stage === 'build', flow: { default?: string; gates?: { critical: { review: number } }; triggers?: { 'pull-requests': { flow: string } } } = { gates: { critical: { review: 0 } } }, review: { findings?: object[]; visibility?: string } | null = null) {
+function takeFence(color: string, at: string, handback?: { stage?: string } & Parameters<typeof releaseClaim>[1], noPr = handback?.stage === 'build', flow: { default?: string; gates?: { review: string }; triggers?: { 'pull-requests': { flow: string } } } = { gates: { review: 'never' } }, review: { findings?: object[]; visibility?: string } | null = null) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1789,7 +1789,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: 'notify' } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: { upTo: 'critical' } } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};

@@ -1,3 +1,4 @@
+import { type Gates, gatesByRisk } from '@cedarloom/core';
 import { Box } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -10,7 +11,7 @@ import { text } from './message.ts';
 import { effectiveAt } from './setting-rows.ts';
 
 const NONE: ReadonlySet<string> = new Set();
-const FIELDS = ['review', 'fixRounds', 'recheck', 'spec', 'securityReview'] as const;
+const KEYS = ['review', 'spec', 'securityReview', 'fixRounds', 'criticalFixRounds'] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -27,13 +28,13 @@ export const useRiskSkips = (client: Api, clone: string | undefined, template: F
   const skippedOf = (): ReadonlySet<string> => {
     if (risk === '' || settings === null) return NONE;
     const own = isRecord(template['gates']) ? template['gates'][risk] : undefined;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the config's schema types each gate field
-    const gate = Object.fromEntries(
-      FIELDS.map((field) => [
-        field,
-        (isRecord(own) ? own[field] : undefined) ?? effectiveAt(settings, `flow.gates.${risk}.${field}`),
-      ]),
-    ) as unknown as Gate;
+    const at = (key: string) => effectiveAt(settings, `flow.gates.${key}`);
+    const gates = {
+      ...Object.fromEntries(KEYS.map((key) => [key, at(key)])),
+      recheck: { from: at('recheck.from'), below: at('recheck.below') },
+    };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the config's schema types each gate
+    const gate: Gate = { ...gatesByRisk(gates as Gates)[risk], ...(isRecord(own) && own) };
     return skippedAt(template, risk, gate);
   };
   const picker: ReactNode = (

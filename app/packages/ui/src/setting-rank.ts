@@ -1,10 +1,11 @@
-import { type JsonValue, MERGE_CHOICES } from '@cedarloom/core';
+import { AUTONOMY, type JsonValue } from '@cedarloom/core';
 
 // The settings of an order, the strictest value first.
 const ORDERS: readonly [RegExp, readonly JsonValue[]][] = [
-  [/^autonomy\.level$/, MERGE_CHOICES],
-  [/^flow\.gates\.\w+\.recheck$/, ['always', 'blocking', 'never']],
-  [/^flow\.gates\.\w+\.(review|fixRounds|spec|securityReview)$/, [true, 3, 2, 1, false, 0]],
+  [/^autonomy\.level$/, AUTONOMY],
+  [/^flow\.gates\.(review|recheck\.from|spec|securityReview)$/, ['low', 'medium', 'high', 'critical', 'never']],
+  [/^flow\.gates\.recheck\.below$/, ['blocking', 'never']],
+  [/^flow\.gates\.criticalFixRounds$/, [5, 4, 3, 2, 1, 0]],
   [/^(features\.(guard|rules|away|scores)|branchRules\.\w+)$/, [true, false]],
   [/^sandbox$/, ['srt', 'none']],
 ];
@@ -25,7 +26,11 @@ export const isLooser = (key: string, inherited: JsonValue | undefined, own: Jso
 // The settings another one turns off: the keys, that other setting, and whether its value in force does.
 const OFF: readonly [RegExp, (key: string) => string, (value: JsonValue | undefined) => boolean][] = [
   [/^flow\.batch\.(?!enabled$)/, () => 'flow.batch.enabled', (value) => value === false],
-  [/^flow\.gates\.\w+\.(fixRounds|recheck)$/, (key) => key.replace(/\w+$/, 'review'), (value) => value === 0],
+  [
+    /^flow\.gates\.(fixRounds|criticalFixRounds|recheck\.\w+)$/,
+    () => 'flow.gates.review',
+    (value) => value === 'never',
+  ],
   [/^bench\./, () => 'features.bench', (value) => value === false],
   [/^(scoring\.|models\.judge$)/, () => 'features.judge', (value) => value === false],
   [/^sandboxDomains$/, () => 'sandbox', (value) => value !== undefined && value !== 'srt'],
