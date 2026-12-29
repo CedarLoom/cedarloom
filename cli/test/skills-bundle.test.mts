@@ -23,5 +23,5 @@ test('a Codex config.toml that cannot be read is named, not taken as empty', () 
   process.env['CODEX_HOME'] = home;
   assert.equal(SKILLS.codex.installed(), false);
   mkdirSync(file);
-  assert.throws(() => SKILLS.codex.installed(), (e: Error) => e.message.startsWith(`${file}: not read: `));
+  assert.throws(() => SKILLS.codex.installed(), (e: Error) => e.message.startsWith(`${file}: not read: EISDIR`));
 });

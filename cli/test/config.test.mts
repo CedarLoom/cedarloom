@@ -247,7 +247,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   rmSync(configFile);
   mkdirSync(configFile);
   const unread = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex })('config', 'compare').stdout).rows.filter((r: { agent: string; key: string }) => r.agent === 'codex' && ['source', 'enabled', 'hooks'].includes(r.key));
-  assert.deepEqual(unread.map((r: { key: string; actual: unknown; fix: string }) => [r.key, r.actual, r.fix.startsWith(`${configFile}: not read: `)]), [['source', null, true], ['enabled', null, true], ['hooks', null, true]]);
+  assert.deepEqual(unread.map((r: { key: string; actual: unknown; fix: string }) => [r.key, r.actual, r.fix.startsWith(`${configFile}: not read: EISDIR`)]), [['source', null, true], ['enabled', null, true], ['hooks', null, true]]);
 });
 
 test('cli: config compare finds an OpenCode install by its plugins entry, turned off by a later entry', () => {
