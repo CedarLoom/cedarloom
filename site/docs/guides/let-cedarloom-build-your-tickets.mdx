@@ -51,7 +51,7 @@ In any other repository, go to its folder and run the setup:
 cedarloom setup
 ```
 
-Where no agent has CedarLoom yet, it first offers to install it. Then it asks `May CedarLoom build tickets marked ready here`. Type `y`: without that yes, the watcher builds no tickets. It only works on open pull requests, a red main branch and security alerts. Then it shows what it will write and changes nothing yet, shortened here:
+Where no agent has CedarLoom yet, it first offers to install it. Then it asks `May CedarLoom build tickets marked ready here`. Type `y`: without that yes, the watcher builds no tickets. It only works on open pull requests and a red main branch, merges where [`merge`](/settings#merge) is on, and fixes security alerts only with the `alerts` trigger (`flow.triggers.alerts`, off by default). Then it shows what it will write and changes nothing yet, shortened here:
 
 ```text
 cedarloom setup: you/trail-notes in /home/you/trail-notes

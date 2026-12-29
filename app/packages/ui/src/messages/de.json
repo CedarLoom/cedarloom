@@ -6643,7 +6643,9 @@
         {
           "off": ["Tut dort nichts; Projekte führt es unter Aus"],
           "watch": ["Zeigt es, startet und mergt nichts"],
-          "fix": ["Repariert offene Pull Requests, einen roten Standardbranch und Sicherheitswarnungen"],
+          "fix": [
+            "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo merge an ist, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
+          ],
           "other": ["Baut auch neue Tickets"]
         }
       ]

@@ -15,10 +15,10 @@
 
 **Label a ticket, get back a green pull request you can merge, and nothing risky happens without you.**
 
-CedarLoom makes your coding agent plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. You use it in one of two ways:
+CedarLoom makes your coding agent plan, build and test a change and open the pull request. You use it in one of two ways:
 
-- **In a chat:** type `/workflow` with a change in your agent, and follow it to the pull request ([quick start](#quick-start)).
-- **Unattended, with the watcher:** label a GitHub issue, and a program on your computer starts a worker that builds it and opens the pull request ([hand issues to workers](#hand-issues-to-workers-optional)).
+- **In a chat:** type `/workflow` with a change in your agent, and follow it to the pull request ([quick start](#quick-start)). A second agent reviews the change first, unless it is a small one of plain docs text, and a critical change also gets a security review.
+- **Unattended, with the watcher:** label a GitHub issue, and a program on your computer starts a worker that builds it and opens the pull request ([hand issues to workers](#hand-issues-to-workers-optional)). By default no agent reviews that change, at any risk: your project's checks decide. To [turn on reviews](https://cedarloom.github.io/cedarloom/guides/decide-how-much-gets-checked), set `flow.default` or add a `flow.select` rule.
 
 It is free and has four parts: a plugin for your agent with its skills, the `cedarloom` command, an optional watcher that builds your issues, and an optional [app](https://cedarloom.github.io/cedarloom/app/getting-started) that shows your projects in the browser. How it works: [Concepts](https://cedarloom.github.io/cedarloom/concepts). What is not ready yet: [Experimental](https://cedarloom.github.io/cedarloom/experimental). What stays stable: [What 1.0 keeps](https://cedarloom.github.io/cedarloom/what-1-0-keeps).
 

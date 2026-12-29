@@ -33,7 +33,7 @@
     },
     {
       "id": "watcher",
-      "text": "Watches repositories to start follow-ups on pull requests, merge green ones, act on security alerts and start ready issues.",
+      "text": "Watches repositories to start follow-ups on pull requests, merge green ones, read security alerts and start ready issues.",
       "owner": "cedarloom"
     },
     {

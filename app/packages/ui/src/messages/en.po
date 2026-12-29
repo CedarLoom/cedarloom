@@ -3265,7 +3265,7 @@ msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Does nothing there; Projects lists it under Off} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests, a red default branch and security alerts} other {Builds new tickets too}}"
+msgstr "{mode, select, off {Does nothing there; Projects lists it under Off} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests and a red default branch, merges where merge is on, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
