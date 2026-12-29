@@ -32,6 +32,7 @@
     "./ready-label": "./src/ready-label.mts",
     "./removal-log": "./src/removal-log.mts",
     "./resolve": "./src/resolve.mts",
+    "./review-choice": "./src/review-choice.mts",
     "./scope": "./src/scope.mts",
     "./setting-keys": "./src/setting-keys.mts",
     "./settings-guard": "./src/settings-guard.mts",
