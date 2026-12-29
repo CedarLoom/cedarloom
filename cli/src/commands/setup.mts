@@ -47,7 +47,7 @@ function install(hosts: PluginAgent[]) {
 async function firstInstall(c: Setup): Promise<boolean> {
   const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
   if (all.some((h) => installOf(h) !== undefined)) return true;
-  const found = all.filter((h) => (c.agents?.includes(PLUGIN_AGENTS[h].program) ?? true) && onPath(PLUGIN_AGENTS[h].program));
+  const found = all.filter((h) => (c.agents?.includes(h) ?? true) && onPath(PLUGIN_AGENTS[h].program));
   // No agent that takes the plugin: the loader names the install by hand.
   if (!found.length) return true;
   console.log(`cedarloom setup: no agent has the plugin yet; to install ${PLUGIN} and ${SKILLS_PLUGIN} ${VERSION} in: ${found.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
@@ -91,8 +91,8 @@ async function setupCommand(command: Setup) {
   if (!repo) throw new Error(`${c.path}: ${origin ? `its origin is on no host CedarLoom knows. For a host of your own, set the variable that names it (GH_HOST, GITLAB_HOST, GITEA_HOST, FORGEJO_HOST or AZURE_DEVOPS_ORG_URL), then ${providerSettings('<provider>')}` : 'no origin names a supported repository; add its remote first: git remote add origin <url>'}`);
   const other = otherHost(origin, repo, cfg);
   if (other) throw new Error(`${c.path}: its origin is on a ${other} host, and its providers are ${cfg.providers?.['repository']} for the repository and ${cfg.providers?.['issues']} for the issues. In that folder, ${providerSettings(other)}`);
-  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(HOSTS[a].program) ?? true) && onPath(HOSTS[a].program));
-  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? PROGRAMS).join(', ')}`);
+  const agents: string[] = AGENTS.filter((a) => (c.agents?.includes(a) ?? true) && onPath(HOSTS[a].program));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${AGENTS.filter((a) => c.agents?.includes(a) ?? true).map((a) => HOSTS[a].program).join(', ')}`);
   const script = (name: string) => pluginScript(`skills/setup/scripts/${name}`);
   const items: Edit[] = [];
   const steps: string[] = [];
@@ -219,15 +219,13 @@ async function setupCommand(command: Setup) {
   }
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
-const PROGRAMS = AGENTS.map((agent) => HOSTS[agent].program);
-
 // setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
 function setupArgs(argv: string[]): Setup {
-  const usage = 'setup [<path>] [--yes] [--agents <claude,codex,agy,opencode,copilot>] [--plan <file>] | setup --apply <file>';
+  const usage = `setup [<path>] [--yes] [--agents <${AGENTS.join(',')}>] [--plan <file>] | setup --apply <file>`;
   const s = scan(argv, { yes: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
   const agents = s.one('agents')?.split(','), [path] = s.positionals;
-  if (agents && !agents.every((a) => PROGRAMS.includes(a))) throw new Usage(usage);
+  const other = agents?.find((a) => !(AGENTS as readonly string[]).includes(a));
+  if (other !== undefined) throw new Usage(`not an agent: ${other || '(none)'}; ${usage}`);
   const c: Setup = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes') };
   if (agents) c.agents = agents;
   for (const key of ['plan', 'apply'] as const) { const file = s.one(key); if (file !== undefined) c[key] = resolve(file); }
@@ -240,7 +238,7 @@ export default command({
   help: { order: 270, text: `  setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
-                                   agy, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
+                                   antigravity, opencode and copilot, the watch entry) and the labels the repository lacks; prints the plan,
                                    applies it after one yes (--yes: without asking), then the warnings; in a terminal it then offers
                                    each rule the repository's host lacks, one yes per rule, and on GitHub an App of your own whose pull
                                    requests the watcher approves for you; --plan also saves the plan in a file; where no agent has

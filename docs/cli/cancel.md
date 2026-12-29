@@ -1,6 +1,6 @@
 # cedarloom cancel
 
-## `cedarloom cancel <owner/repo#n> [--job <id>]`
+## `cedarloom cancel <owner/repo#n|KEY-n> [--job <id>]`
 
 Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, releases any active take claim in the run journal for it, and wakes the watcher.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { taskState } from './task-fixtures.mts';
@@ -62,4 +62,20 @@ test('cli: task --events --json gives the events of the record, the run journal 
   ]);
   // The header and each event have a line of their own.
   assert.ok(cli('task', 'o/r#5', '--events').stdout.split('\n').length > events.length);
+});
+
+test('cli: task KEY-n shows the record of the outside tracker\'s issue, apart from the repository\'s issue of that number', () => {
+  const { home, cli } = taskState();
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const events = readFileSync(join(state, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const outside = { ...events[1], tracker: 'ACME', job: 'k1', first: 'k1', at: '2026-12-01T13:00:00.000Z', start: '2026-12-01T12:30:00.000Z', exitAt: '2026-12-01T13:00:00.000Z' };
+  writeFileSync(join(state, 'tasks.jsonl'), [...events, outside].map((e) => `${JSON.stringify(e)}\n`).join(''));
+  const jobs = JSON.parse(readFileSync(join(state, 'jobs.json'), 'utf8'));
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([...jobs, { ...jobs[0], job: 'k2', pr: undefined, issue: 5, tracker: 'ACME', branch: 'k5' }]));
+  const read = (ref: string) => { const out = cli('task', ref, '--json'); assert.equal(out.status, 0, out.stderr); const t = JSON.parse(out.stdout); return [t.tracker, t.issue, t.pr, t.jobs.map((j: { job: string }) => j.job), t.workers.map((w: { job: string }) => w.job)]; };
+  assert.deepEqual(read('ACME-5'), ['ACME', 5, null, ['k1'], ['k2']]);
+  assert.deepEqual(read('o/r#5'), [null, 5, 9, ['b1', 'f1', 'f2'], ['f3']]);
+  assert.match(cli('task', 'acme-5').stdout, /^ACME-5 in o\/r: /);
+  assert.match(cli('task', 'ACME-9').stderr, /^no task record of ACME-9$/m);
 });

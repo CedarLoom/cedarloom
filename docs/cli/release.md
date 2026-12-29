@@ -1,6 +1,6 @@
 # cedarloom release
 
-## `cedarloom release <owner/repo#n> [--json]`
+## `cedarloom release <owner/repo#n|KEY-n> [--json]`
 
 Removes the deferred label that [`cedarloom hold`](hold.md) adds and wakes the watcher, which may then start the issue again.
 

@@ -1,5 +1,5 @@
 // cedarloom take: takes a task's running job from the watcher.
-import { issueArg, scan } from '../arguments.mts';
+import { entryArg, scan } from '../arguments.mts';
 import { command } from '../command.mts';
 import { watcher } from '../plugin.mts';
 import { runLine } from '../process.mts';
@@ -24,13 +24,13 @@ function take(task: string, json: boolean, open: boolean) {
 }
 
 export default command({
-  help: { order: 80, text: `  take <owner/repo#n> [--json] [--open]
+  help: { order: 80, text: `  take <owner/repo#n|KEY-n> [--json] [--open]
                                    take a task's running job from the watcher: stops its worker and hands you its worktree; until
                                    its handback the watcher holds the job's slot and does not follow up, continue or merge it;
                                    --open then opens the worker's session where its session provider links one` },
   parse([task, ...args]) {
-    const flags = scan(args, { json: {}, open: {} }, 'take <owner/repo#n> [--json] [--open]');
-    return { name: 'take', task: issueArg(task, 'a task'), json: flags.has('json'), open: flags.has('open') };
+    const flags = scan(args, { json: {}, open: {} }, 'take <owner/repo#n|KEY-n> [--json] [--open]');
+    return { name: 'take', task: entryArg(task, 'a task'), json: flags.has('json'), open: flags.has('open') };
   },
   run(c) { take(c.task, c.json, c.open); },
   action: (c) => ({ command: c.name, target: c.task }),

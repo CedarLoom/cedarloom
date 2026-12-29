@@ -27,7 +27,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : []);
 
   // Only the agents --agents selects: Antigravity alone gets the watch entry too, and no Claude Code steps.
-  const selected = run('--agents', 'agy');
+  const selected = run('--agents', 'antigravity');
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /agents: antigravity$/m);
   assert.match(selected.stdout, /set agents \["antigravity"\]/);

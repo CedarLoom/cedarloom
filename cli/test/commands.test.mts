@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { parse } from '../src/commands.mts';
 import { CLI, fakeHost, setup } from './fixtures.mts';
 
 test('cedarloom --json: wrong arguments print the usage error document, and without --json nothing on stdout', () => {
@@ -34,4 +35,51 @@ process.stdout.write('a line\\n'.repeat(500_000), () => { writeFileSync(${JSON.s
   child.stdout.destroy();
   const [status] = await once(child, 'close');
   assert.deepEqual([status, readFileSync(done, 'utf8')], [3, 'done']);
+});
+
+test('cli: --help before a -- prints help and runs nothing, whatever stands beside it', async () => {
+  const names = readdirSync(new URL('../src/commands/', import.meta.url)).map((f) => f.replace(/\.mts$/, ''));
+  assert.ok(names.length > 40, String(names.length));
+  for (const name of names) for (const help of ['--help', '-h']) {
+    assert.deepEqual((await parse([name, 'add', 'o/r', help, '--wrong'])).command, { name: `${name} help` }, name);
+  }
+  const { file, cli } = setup('{}\n');
+  const run = cli('watch', 'add', 'o/r', '--help');
+  assert.deepEqual([run.status, run.stderr, readFileSync(file, 'utf8')], [0, '', '{}\n']);
+  assert.match(run.stdout, /watch add <owner\/repo> \[<path>\]/);
+});
+
+test('cli: a wrong option is named, never its value', async () => {
+  const wrong: [string[], RegExp][] = [
+    [['watch', 'add', 'o/r', '--jsn'], /not an option here: --jsn\b/],
+    [['watch', 'list', '--jsn'], /not an option here: --jsn\b/],
+    [['take', 'o/r#5', '--opne'], /not an option here: --opne\b/],
+    [['take', '--opne', 'o/r#5'], /not an option here: --opne\b/],
+    [['batch', '--jsn'], /not an option here: --jsn\b/],
+    [['queue', '--jsn'], /not an option here: --jsn\b/],
+    [['config', 'show', '--jsn'], /not an option here: --jsn\b/],
+    [['run', 'show', 'x', '--jsn'], /not an option here: --jsn\b/],
+    [['ext', 'list', '--jsn'], /not an option here: --jsn\b/],
+    [['gate', 'approve', 'o/r#5', '--haed', 'x'], /not an option here: --haed\b/],
+    [['capabilities', '--js'], /not an option here: --js;/],
+    [['bench', 'run', '--foo'], /not an option here: --foo\b/],
+    [['guard', 'test', '--foo'], /not an option here: --foo\b/],
+    [['proposals', '--foo'], /not an option here: --foo\b/],
+    [['kaizen', 'auto', '--foo'], /not an option here: --foo\b/],
+    [['stop', '--force'], /not an option here: --force\b/],
+    [['sign-in', 'claude', '--cnfirm=s3cret'], /not an option here: --cnfirm\b(?!.*s3cret)/],
+    [['logs', '--n', '5'], /not an option here: --n;/],
+    [['logs', '--since=7d'], /--since must be an argument of its own/],
+    [['logs', '--since'], /--since needs a value/],
+  ];
+  for (const [args, message] of wrong) await assert.rejects(parse(args), { message }, args.join(' '));
+});
+
+test('cedarloom --help fits one screen of 24 lines and 80 columns and names real commands; --help --all prints every one', () => {
+  const { cli } = setup('{}\n');
+  const daily = cli('--help').stdout.trimEnd().split('\n'), all = cli('--help', '--all').stdout;
+  assert.ok(daily.length <= 24 && daily.every((l) => l.length <= 80), daily.join('\n'));
+  const named = daily.slice(2, -3).flatMap((l) => l.slice(12).split(/ {2,}/, 1)[0]?.match(/^[a-z-]+|(?<=\| )[a-z-]+/g) ?? []);
+  assert.deepEqual([named.length, named.filter((n) => !new RegExp(`^ {2}(?:[a-z-]+ \\| )*${n}\\b`, 'm').test(all))], [20, []]);
+  for (const other of ['handback', 'triage', 'uninstall']) assert.match(all, new RegExp(`^ {2}${other}\\b`, 'm'));
 });
