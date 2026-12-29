@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { hookSettings } from '../src/hook-settings.mts';
 
-const PASSING = { autonomy: { actions: { removals: 'allow', ready: 'allow' } } };
+const PASSING = { autonomy: { actions: { removals: 'allow', ready: { upTo: 'critical', answer: 'allow' } } } };
 
 // The settings of a project whose user config and project config hold these texts.
 function load(t: TestContext, user: string, project: string) {

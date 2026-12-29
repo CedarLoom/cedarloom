@@ -7,8 +7,9 @@ import { named, readJson, userFile } from './files.mts';
 import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
+import { rowRefusals } from './per-class.mts';
 import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
-import { ownLevels, rowOrderErrors } from './action-rows.mts';
+import { ownLevels } from './action-rows.mts';
 import { autonomyErrors } from './settings-actions.mts';
 import { alertErrors, notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
@@ -33,17 +34,17 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 });
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
-// ignored takes its unknown keys (unknownKeys). own: the own guard rules of the sections before it (settings-guard.mts ownIds).
-export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[], own?: string[]): string[] {
+// ignored takes its unknown keys (unknownKeys). before: the user config's sections before it.
+export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[], before: Record<string, unknown>[] = []): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
   const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
-    ...guardRuleErrors(section['guard'], prefix, layer, ignored, own),
+    ...guardRuleErrors(section['guard'], prefix, layer, ignored, before.flatMap(({ guard }) => ownIds(guard))),
     ...guardToolErrors(section['guard'], prefix, layer),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
-    ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
+    ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored, before)),
     ...issueMapErrors(section['providers'], prefix),
     ...alertErrors(section['alerts'], layer),
     ...(layer === 'project' ? [] : labelErrors(section['labels'], prefix)),
@@ -83,21 +84,23 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...modelServerErrors(doc['modelServers']),
     ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
-    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', undefined, ownIds(doc['guard'])))),
-    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', rulesIn, [doc, ownerSection(doc['owners'], name)?.[1]].flatMap((section) => (isObject(section) ? ownIds(section['guard']) : []))))),
+    ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', [doc]))),
+    ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),
   ];
+  // They read every place a row holds in, so what is around the rows must fit.
+  if (!errors.some((e) => /^(autonomy|watch)/.test(e))) errors.push(...rowRefusals(doc));
   // An example is tried on a rule that is whole.
   return errors.length ? errors : ownExampleErrors([['', doc], ...['owners', 'repos'].flatMap((key) => (isObject(doc[key]) ? entries(doc[key]).map(([name, entry]): [string, unknown] => [`${key}[${JSON.stringify(shown(name))}].`, entry]) : []))]);
 }
 
 // The owners section of a repository's owner with its key, matched without case as GitHub names are.
 const ownerSection = (owners: unknown, repo: string | undefined) => (isObject(owners) ? entries(owners).find(([login]) => login.toLowerCase() === repo?.split('/')[0]!.toLowerCase()) : undefined);
-// The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
-function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', rulesIn?: string, own?: string[]): string[] {
+// The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them over the sections before it.
+function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', before: Record<string, unknown>[], rulesIn?: string): string[] {
   // merge has its own error (mergeKeyError).
   const bad = unknownKeys(isObject(entry) ? Object.fromEntries(entries(entry).filter(([k]) => k !== 'merge')) : entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
-  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, own)];
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, before)];
 }
 
 // The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.
@@ -156,8 +159,7 @@ export function layers({ project, repository: given, text, repo, env, userAt, sk
     throw error instanceof Refused ? new Refused(error.message, 'user') : error;
   }
   if (user && userDoc !== undefined) {
-    const shape = userErrors(userDoc, rulesFolder(env!));
-    const errors = shape.length ? shape : rowOrderErrors(userDoc as Record<string, unknown>);
+    const errors = userErrors(userDoc, rulesFolder(env!));
     if (errors.length) throw new Refused(errors.map((e) => `${user}: ${e}`).join('\n'), 'user');
     const { models, owners, repos } = userDoc as { models?: unknown; owners?: Record<string, unknown>; repos?: Record<string, unknown> };
     found.push({ layer: 'user', path: user, at: 'models', models: models ?? {}, settings: userDoc as Record<string, unknown> });

@@ -192,11 +192,11 @@ test('cli flow: a template may not loosen flow.gates: a user template the user c
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data') };
   delete env['CLAUDE_CODE_PLUGIN_CACHE_DIR'];
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { medium: { recheck: 'always' } } } }));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { recheck: { from: 'medium' } } } }));
   const repo = join(home, 'repo');
   mkdirSync(repo);
   execFileSync(GIT, ['-C', repo, 'init', '-q']);
-  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { high: { securityReview: true } } } }));
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ flow: { gates: { securityReview: 'high' } } }));
   const file = join(home, 't.flow.json');
   const validate = (gates: object, scope: string) => {
     writeFileSync(file, JSON.stringify(template({ gates })));

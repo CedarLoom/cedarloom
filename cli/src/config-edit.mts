@@ -1,5 +1,5 @@
 // The changes a command makes to a config file: the path of a dotted key and the edit of the parsed file.
-import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf } from '@cedarloom/config/action-rows';
+import { type AnswerRow, contextsOf, mergedRow, mergesItself, type Overrides, presetRow, settingOf, upToOf } from '@cedarloom/config/action-rows';
 import { REPO_KEYS } from '@cedarloom/config/setting-keys';
 import { actionsOf, autonomyOf, entryOf, type Mode, type Watch } from '@cedarloom/shared/order';
 import { RISKS } from '@cedarloom/shared/ranks';
@@ -67,7 +67,7 @@ function mergeRow(doc: Doc, repo?: string, levelAlone = false): AnswerRow {
   const rows = levelAlone ? [] : [actions, ...(repo === undefined ? [] : actionsOf(watch, repo) as (Overrides | undefined)[])];
   return mergedRow((repo === undefined ? undefined : autonomyOf(watch, repo)) ?? level, levels, rows, 'merge');
 }
-const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = RISKS.every((r) => row[r] === row.low) ? row.low : row; };
+const setMerges = (entry: Doc, row: AnswerRow) => { section(section(entry, 'autonomy'), 'actions')['merge'] = upToOf('merge', row); };
 const NOTHING = presetRow('none');
 const entriesOf = (at: unknown, key: string) => Object.entries(isObject(at) && isObject(at[key]) ? at[key] : {}).filter((e): e is [string, Doc] => isObject(e[1]));
 // The sections of a config file that hold the key merge, which the loader refuses.
