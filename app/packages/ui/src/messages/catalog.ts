@@ -309,7 +309,6 @@ export const MESSAGE_IDS = [
   'ui.config.agents',
   'ui.config.change-line',
   'ui.config.compare',
-  'ui.config.confirm-one',
   'ui.config.intro',
   'ui.config.saved',
   'ui.config.set-all',
@@ -421,7 +420,6 @@ export const MESSAGE_IDS = [
   'ui.factory.show',
   'ui.factory.stuck',
   'ui.feature.cancel',
-  'ui.feature.change',
   'ui.feature.does',
   'ui.feature.enable',
   'ui.feature.off',
@@ -1187,8 +1185,12 @@ export const MESSAGE_IDS = [
   'ui.settings.advice',
   'ui.settings.all',
   'ui.settings.area',
-  'ui.settings.ask',
+  'ui.settings.ask.about',
+  'ui.settings.ask.confirm',
+  'ui.settings.ask.count',
+  'ui.settings.ask.keep',
   'ui.settings.ask.label',
+  'ui.settings.ask.title',
   'ui.settings.changed',
   'ui.settings.changed-count',
   'ui.settings.changed-under',
@@ -1196,8 +1198,6 @@ export const MESSAGE_IDS = [
   'ui.settings.clone-none',
   'ui.settings.close',
   'ui.settings.confirm',
-  'ui.settings.confirm-off',
-  'ui.settings.confirm-off-action',
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
@@ -1623,7 +1623,7 @@ export interface MessagePlaceholders {
   'ui.autonomy.action': never;
   'ui.autonomy.answer': 'answer' | 'upTo';
   'ui.autonomy.answer.column': never;
-  'ui.autonomy.answer.hint': 'preview';
+  'ui.autonomy.answer.hint': never;
   'ui.autonomy.answer.name': 'action' | 'own';
   'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
@@ -1860,7 +1860,6 @@ export interface MessagePlaceholders {
   'ui.config.agents': never;
   'ui.config.change-line': 'actual' | 'suggested';
   'ui.config.compare': 'actual' | 'suggested';
-  'ui.config.confirm-one': 'key' | 'value';
   'ui.config.intro': never;
   'ui.config.saved': 'key' | 'value';
   'ui.config.set-all': never;
@@ -1972,7 +1971,6 @@ export interface MessagePlaceholders {
   'ui.factory.show': never;
   'ui.factory.stuck': 'minutes';
   'ui.feature.cancel': never;
-  'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
@@ -2738,8 +2736,12 @@ export interface MessagePlaceholders {
   'ui.settings.advice': 'advice';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
-  'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
+  'ui.settings.ask.about': 'critical' | 'why';
+  'ui.settings.ask.confirm': 'does' | 'value';
+  'ui.settings.ask.count': 'count' | 'state' | 'unknown';
+  'ui.settings.ask.keep': 'does' | 'value';
   'ui.settings.ask.label': never;
+  'ui.settings.ask.title': 'does' | 'name' | 'of' | 'place';
   'ui.settings.changed': never;
   'ui.settings.changed-count': 'count';
   'ui.settings.changed-under': 'removed' | 'value';
@@ -2747,8 +2749,6 @@ export interface MessagePlaceholders {
   'ui.settings.clone-none': never;
   'ui.settings.close': never;
   'ui.settings.confirm': never;
-  'ui.settings.confirm-off': 'feature' | 'scope';
-  'ui.settings.confirm-off-action': 'feature';
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;

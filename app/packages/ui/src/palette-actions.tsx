@@ -20,6 +20,9 @@ import { useFeatureSwitch } from './feature-notice.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { saveSetting } from './setting-change.tsx';
+import { askedWords } from './setting-question.tsx';
+import { type Loosening, loosening } from './setting-rank.ts';
+import { backFrom, valueAt } from './setting-rows.ts';
 import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
 
 /** Features and settings each take a command to read: opening the palette again within this reads them no more. */
@@ -127,7 +130,18 @@ const repoActions = (client: Api, watched: WatchedRepos): PaletteCommand[] => {
   );
 };
 
-// The switch of each feature to its other state in the first scope that may make it, asked first.
+// What the palette asks before a change that `loosens`, null for a stricter one, which runs at once.
+const askOf = (
+  field: Parameters<typeof askedWords>[0],
+  scope: ConfigScope,
+  change: { from: JsonValue; to: JsonValue; loosens: Loosening | null },
+): string | null => {
+  if (change.loosens === null) return null;
+  const { title, about } = askedWords(field, scope, { ...change, loosens: change.loosens });
+  return `${title} ${about}`;
+};
+
+// The switch of each feature to its other state in the first scope that may make it, asked first where that is looser.
 const featureActions = (
   states: FeatureStates | null,
   switchFeature: ReturnType<typeof useFeatureSwitch>,
@@ -139,6 +153,8 @@ const featureActions = (
       (option) => states !== null && scopeRefusal(states, feature, option, on) === null,
     );
     if (states === null || scope === undefined) return [];
+    const path = state.key.split('.');
+    const loosens = loosening({ path, effects: state.effects }, state.on, on);
     return [
       {
         id: `action:feature:${feature}`,
@@ -147,7 +163,7 @@ const featureActions = (
         kind: 'action' as const,
         icon: <ToggleLeft size={16} aria-hidden />,
         send: {
-          ask: text('ui.feature.change', { key: state.key, value: String(on), scope, file: states.user }),
+          ask: askOf({ name: feature, path }, scope, { from: state.on, to: on, loosens }),
           run: async (): Promise<Outcome> => {
             const switched = await switchFeature(feature, scope, on);
             // The findings say what went wrong after the write, as a watcher that was not woken.
@@ -159,8 +175,8 @@ const featureActions = (
     ];
   });
 
-// Each level of autonomy a scope may hold but does not, and its removal where it holds one, asked first where the
-// setting affects security or merging, as in Settings.
+// Each level of autonomy a scope may hold but does not, and its removal where it holds one, asked first where that
+// is looser, as in Settings.
 const levelActions = (client: Api, read: SettingsRead | null, queries: QueryClient): PaletteCommand[] =>
   ConfigScope.options.flatMap((scope) => {
     const field = read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === LEVEL);
@@ -172,8 +188,11 @@ const levelActions = (client: Api, read: SettingsRead | null, queries: QueryClie
       ),
       ...(field.value === undefined ? [] : [null]),
     ];
+    const applies = backFrom(read, scope, field.path, undefined).value ?? 'none';
+    const levels = valueAt(read.values.user, ['autonomy', 'levels']);
     return values.map((value) => {
       const removed = String(value === null);
+      const [from, to] = [field.value ?? applies, value ?? applies];
       return {
         id: `action:setting:${scope}:${LEVEL}:${JSON.stringify(value)}`,
         label: text('ui.palette.setting', {
@@ -186,16 +205,11 @@ const levelActions = (client: Api, read: SettingsRead | null, queries: QueryClie
         kind: 'action' as const,
         icon: <UserCheck size={16} aria-hidden />,
         send: {
-          ask:
-            field.effects.length === 0
-              ? null
-              : text('ui.settings.ask', {
-                  key: LEVEL,
-                  value: JSON.stringify(value),
-                  removed,
-                  scope,
-                  effects: field.effects.join(' '),
-                }),
+          ask: askOf({ name: field.node.title ?? LEVEL, path: field.path }, scope, {
+            from,
+            to,
+            loosens: loosening(field, from, to, levels),
+          }),
           run: async (): Promise<Outcome> => {
             const failed = await saveSetting(client, queries, { path: field.path, scope, value });
             return failed === null ? { shown: text('ui.settings.saved', { key: LEVEL, scope, removed }) } : { failed };

@@ -1,6 +1,6 @@
 import { ConfigCompare, type SchemaNode } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { agentConfigTabs, configRowModel, needsConfigConfirm } from './config-rows.ts';
+import { agentConfigTabs, configRowModel } from './config-rows.ts';
 
 type Rows = ConfigCompare['rows'];
 
@@ -124,16 +124,6 @@ describe('config inputs', () => {
       input: null,
       security: false,
     });
-  });
-
-  it('asks for confirmation on security-affecting writes and skips it for safe changes', () => {
-    const guard = modelOf('features.guard', true, true, 'match');
-    const mode = modelOf('mode', 'here', 'away');
-    const permission = modelOf('workerPermissionMode', 'auto', 'dontAsk');
-    expect(needsConfigConfirm(guard, false)).toBe(true);
-    expect(needsConfigConfirm(guard, true)).toBe(false);
-    expect(needsConfigConfirm(mode, 'here')).toBe(false);
-    expect(needsConfigConfirm(permission, 'auto')).toBe(true);
   });
 });
 
@@ -304,7 +294,7 @@ describe('config structured set target', () => {
     expect(models[3]?.recommended).toMatchObject({
       target: { kind: 'feature', feature: 'guard', scope: 'local' },
       value: true,
-      security: false,
+      security: true,
     });
     expect(models[4]?.recommended).toMatchObject({
       target: { kind: 'setting', path: ['features', 'guard'], scope: 'project' },

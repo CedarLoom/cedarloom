@@ -76,6 +76,13 @@
   }
 }
 
-.setting-lines {
-  overflow: clip;
+/* A question of a row may stand out of the box, so its corners are the rows' own. */
+.setting-lines > :first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.setting-lines > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
 }

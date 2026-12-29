@@ -261,7 +261,11 @@ const endingProps = (ending: Ending | undefined) =>
     },
     onKeyDown: (event: KeyboardEvent) => {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Enter') ending.leave(event.currentTarget, true);
+      if (event.key === 'Enter') {
+        // Else the same press answers the question it opens, whose button has the focus by then.
+        event.preventDefault();
+        ending.leave(event.currentTarget, true);
+      }
       if (event.key === 'Escape') ending.drop();
     },
   };

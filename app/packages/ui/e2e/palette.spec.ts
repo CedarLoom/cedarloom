@@ -18,7 +18,7 @@ import {
   sidePane,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
-import { USER_CONFIG, featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
+import { featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -49,11 +49,6 @@ test('the command palette suggests turning on the feature of its view, asks firs
   const suggested = palette.getByRole('group', { name: 'Suggested' });
   await expect(suggested.getByRole('option').first()).toHaveAccessibleName(/^Turn on bench/);
   await suggested.getByRole('option').first().click();
-  const ask = palette.getByRole('group', { name: 'Turn on bench' });
-  await expect(ask).toContainText(USER_CONFIG);
-  await accessible(page);
-  expect(sent).toEqual([]);
-  await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(palette.locator(':focus')).toBeVisible();
   expect(sent).toEqual([{ feature: 'bench', scope: 'user', on: true }]);
   await palette.getByRole('button', { name: 'Back to the commands' }).click();
