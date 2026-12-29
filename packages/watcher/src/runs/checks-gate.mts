@@ -13,7 +13,7 @@ import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { keptBranchRules } from '../branch-rules.mts';
-import { headChecks, labelsOf, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
+import { headChecks, labelsOf, log, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
 import { OPEN, STOPPED } from '../merge/comments.mts';
 import { readyAt } from '../merge/objection.mts';
 import { restackDue, restackTo } from '../stack.mts';
@@ -219,13 +219,13 @@ function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>,
   return null;
 }
 
-// The follow-up and regenerate jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
-// pushed: running while one has not ended, else the heads those that ended clean left in their worktrees (Job left), which their
-// workers may have pushed to the run's branch, as a push by anyone else may not.
+// The follow-up and regenerate jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at a head the run
+// pushed, as a worker that continues a capped one keeps that one's start head: running while one has not ended, else the commits they left
+// (Job left) that the run has not taken yet, which their workers may have pushed to the run's branch, as a push by anyone else may not.
 function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
-  const repo = (state.repo ?? '').toLowerCase();
-  const found = readJobs().jobs.filter((j) => (j.followUp || j.regenerate) && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
-  return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
+  const repo = (state.repo ?? '').toLowerCase(), pushed = readJournal(state.runId).events.flatMap((e) => (e.event === 'pr.pushed' ? [e.headSha] : []));
+  const found = readJobs().jobs.filter((j) => (j.followUp || j.regenerate) && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head !== undefined && pushed.includes(j.head));
+  return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []).filter((head) => !pushed.includes(head));
 }
 
 // Takes head, which the run's pull request holds, as the run's: as a follow-up of the watcher on the run's last push left it, or as a merge
@@ -239,21 +239,26 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // The heads the pull request of a stack's part had, newest first, which the part above it may still hold: a part is rebased itself when the
 // one under it merges.
 const headsOf = (repo: string, part: number) => listRuns({ only: isFlowRun }).runs.filter((r) => sameRepo(r.repo, repo) && r.pr === part).flatMap((r) => readJournal(r.runId).events.filter((e): e is Pushed => e.event === 'pr.pushed').map((e) => e.headSha)).toReversed();
+// The rebases of a part that conflicted, by the part's head and the lower part's state and head: tried once each, then its follow-ups' to resolve.
+const unrestacked = new Set<string>();
+const restackKey = (repo: string, head: string, part: { state: string; headRefOid: string }) => `${repo.toLowerCase()} ${head} ${part.state} ${part.headRefOid}`;
 // Whether the gate of the open run rebases its stacked part, at head, on its next turn (restackPush), so its conflict is no worker's yet.
 export function restacks(state: RunState, head: string, def: string): boolean {
   const repo = state.repo ?? '', { clone, stack: lower } = runStart(state);
   if (lower === null || clone === null || state.branch === null) return false;
   const part = repositoryOf(repo).pullRequest(repo, lower);
-  return part.state !== 'CLOSED' && restackDue(clone, { branch: state.branch, head, def, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower) }) !== null;
+  return part.state !== 'CLOSED' && !unrestacked.has(restackKey(repo, head, part)) && restackDue(clone, { branch: state.branch, head, def, lower: { number: lower, state: part.state, head: part.headRefOid }, seen: headsOf(repo, lower) }) !== null;
 }
 // The run's part, pushed at push.headSha, brought up to date with the part below it, #lower, or the default branch (landing), once that
 // merged: rebased by the watcher (stack.mts, decision 0023), signed where the base's rules or git's config sign, and recorded as the run's
-// push, as a worker's push is. True where it pushed. A conflict fails the run: the owner takes the pull request. A lower part closed
-// unmerged fails it too.
+// push, as a worker's push is. True where it pushed. A conflict leaves the part as it is, as any pull request: its conflict follow-up merges
+// its base in where the host says that conflicts, and the gate goes on. A lower part closed unmerged fails the run.
 function restackPush(runId: string, state: RunState, push: Pushed, lower: number, landing: string | null): boolean {
   const repo = state.repo ?? '', branch = state.branch ?? '', { clone } = runStart(state), provider = repositoryOf(repo);
   if (clone === null || landing === null) throw new Error('the run recorded no clone, or its repository has no default branch');
   const part = read(`pull request #${lower}`, () => provider.pullRequest(repo, lower));
+  const at = restackKey(repo, push.headSha, part);
+  if (unrestacked.has(at)) return false;
   // A push would take it out of the merge queue, or the host refuses it: it lands as it is, or is restacked once out of it.
   if (part.state === 'MERGED' && read(`the merge queue of #${push.pr}`, () => provider.mergeQueue(repo, push.pr)).queued) return false;
   const own = hookFreeGit(clone);
@@ -264,7 +269,11 @@ function restackPush(runId: string, state: RunState, push: Pushed, lower: number
     throw new Unread(`pull request #${push.pr} not restacked: ${message(e)}`);
   }
   if (done === null) return false;
-  if (Array.isArray(done)) throw new Error(`restacking pull request #${push.pr} onto #${lower} conflicts in ${done.join(', ')}`);
+  if (Array.isArray(done)) {
+    unrestacked.add(at);
+    log(`${repo}#${push.pr}: not restacked onto #${lower}, conflicts in ${done.join(', ')}: left to its follow-ups`);
+    return false;
+  }
   const tree = flowWorktree(runId), git = runGit(state, tree);
   try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`); git('checkout', '--quiet', '--detach', done); } catch (e) { throw new Unread(`the restack ${done} not fetched: ${message(e)}`); }
   appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: done });

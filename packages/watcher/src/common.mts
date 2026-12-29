@@ -48,7 +48,7 @@ import { processCwds } from './resources.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-// pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
+// pr: its pull request; left: the head a follow-up's worktree held at a clean end, else the commits its worker made there (starts/made-commits.mts madeIn), which its pull request's flow run takes
 // (runs/checks-gate.mts followUpOf); cut: when a follow-up ended any other way, so what it pushed may be a part (ISO); issue: the ready issue its flow run builds;
 // outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
