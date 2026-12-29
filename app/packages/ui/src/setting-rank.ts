@@ -26,10 +26,8 @@ export const isLooser = (key: string, inherited: JsonValue | undefined, own: Jso
 const OFF: readonly [RegExp, (key: string) => string, (value: JsonValue | undefined) => boolean][] = [
   [/^flow\.batch\.(?!enabled$)/, () => 'flow.batch.enabled', (value) => value === false],
   [/^flow\.gates\.\w+\.(fixRounds|recheck)$/, (key) => key.replace(/\w+$/, 'review'), (value) => value === 0],
-  [/^kaizen\./, () => 'features.kaizen', (value) => value === false],
   [/^bench\./, () => 'features.bench', (value) => value === false],
-  [/^scoring\./, () => 'features.scores', (value) => value === false],
-  [/^models\.judge$/, () => 'features.judge', (value) => value === false],
+  [/^(scoring\.|models\.judge$)/, () => 'features.judge', (value) => value === false],
   [/^sandboxDomains$/, () => 'sandbox', (value) => value !== undefined && value !== 'srt'],
   [
     /^sandbox(Network|Runtime)$/,

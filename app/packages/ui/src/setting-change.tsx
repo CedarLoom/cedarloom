@@ -323,8 +323,13 @@ export const useSettingChange = (field: Changing, save: Save, made: (value: Json
     undoCancelled: cancelled?.undo === true,
     start: (value: JsonValue, byButton = false) => {
       const written = stored(field, value);
-      if (written === undefined) reset();
-      else request({ value: written, undo: false, byButton });
+      if (written !== undefined) {
+        request({ value: written, undo: false, byButton });
+        return;
+      }
+      // Nothing to write is a change made: what was typed or opened goes.
+      reset();
+      made(value);
     },
     confirm: () => {
       if (asked !== null) void send({ ...asked, byButton: true });

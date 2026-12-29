@@ -149,13 +149,17 @@ export const KeysSwitch = (): ReactNode => (
   />
 );
 
-// `?` lists the keys and `z` clicks the Undo of the status line `undoId`, outside fields and dialogs.
+// `?` lists the keys and `z` clicks the Undo of the status line `undoId`, else the one in a setting's row, outside fields
+// and dialogs.
 const useStatusKeys = (undoId: string, list: () => void): void => {
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     if (!singleKeys() || !pressedAlone(event)) return;
     if (event.key === '?') list();
     else if (event.key === 'z')
-      document.getElementById(undoId)?.querySelector<HTMLElement>(':scope > :last-child')?.click();
+      (
+        document.getElementById(undoId)?.querySelector<HTMLElement>(':scope > :last-child') ??
+        document.querySelector<HTMLElement>('.setting-line-said > button')
+      )?.click();
     else return;
     event.preventDefault();
   });
