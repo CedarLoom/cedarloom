@@ -660,6 +660,9 @@ export type Post = { author: string | null; association: string; body: string; a
 // names only the last of several, which no policy trusts.
 export type Editor = { author: string | null; association: string };
 export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
+// Thrown by close, before it writes anything, where the tracker's workflow offers no closing step that fits the reason; its message names
+// the steps it offers, on one line.
+export class NoClosingStep extends Error {}
 // An editor the provider cannot name either, of a text its host lets only the author and accounts with write access to the issues change:
 // it counts in the repository's own tracker alone, and only where the author does (packages/watcher/src/issue-trust.mts).
 export const UNNAMED_WRITER: Editor = { author: null, association: 'COLLABORATOR' };
@@ -757,7 +760,7 @@ export type IssueProvider = {
   create(repo: string, title: string, labels: string[], body: string): string;
   // Changes an issue's title, body, labels or milestone (null: none).
   edit(repo: string, n: number, change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null }): void;
-  // Closes an issue with a reason or as a duplicate of another, comment posted with the close; reopens one. canCloseAsDuplicate: whether
+  // Closes an issue with a reason or as a duplicate of another, comment posted with the close, or throws NoClosingStep; reopens one. canCloseAsDuplicate: whether
   // the close takes duplicateOf.
   close(repo: string, n: number, how: { reason?: string; duplicateOf?: number; comment?: string }): void;
   reopen(repo: string, n: number): void;

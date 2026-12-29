@@ -9,7 +9,7 @@ import type { Risk } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { agentPost } from '@cedarloom/shared/thread';
 import { type Alert, alertTask, type AlertUpdates, gone, grouped, type Handled, type OpenPr, reopen, REOPEN_DAYS, reopenText, reportText, retry, sentKey, todo, triage, turnOf, twin } from '../alerts.mts';
-import { ALERTS, branchKey, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
+import { ALERTS, branchKey, closeCompleted, type Config, edited, key, message, note, noteHeld, type Poll, readJson, repositoryOf, trackerOf, UNSETTLED, writeJson } from '../common.mts';
 import { issueAt, issueState, ownerIssue } from '../ends.mts';
 import { listedOf, runsOf } from '../records/flow-runs.mts';
 import { flowHooks } from '../runs/ended.mts';
@@ -277,10 +277,10 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
       for (const k of keys) handled[k] = { left: issue };
       save();
       const left = state === null ? [] : retext(issue);
-      if (!left.length && state === 'OPEN') trackerOf(repo).close(repo, issue, { reason: 'completed', comment: agentPost(`${NONE_LEFT} The CedarLoom watcher closed it.`) });
+      const closed = left.length > 0 || state !== 'OPEN' || closeCompleted(repo, issue, NONE_LEFT);
       for (const k of keys) delete handled[k];
       save();
-      note(poll, at, left.length ? `updated: ${left.map((a) => `#${a.number}`).join(', ')} still open` : 'closed, no open alert is left in it');
+      note(poll, at, left.length ? `updated: ${left.map((a) => `#${a.number}`).join(', ')} still open` : `${closed ? 'closed' : 'left to the owner to close'}, no open alert is left in it`);
     } catch (e) { note(poll, at, `not updated: ${message(e)}`, 'warn'); }
   }
 }

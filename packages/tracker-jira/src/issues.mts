@@ -4,10 +4,10 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from '@cedarloom/contracts/tracker';
 import { createdWith, issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
-import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { NoClosingStep, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
 import { adfToMarkdown, markdownToAdf } from './adf.mts';
-import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, mayHaveLinks, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
+import { changelogEvents, closingFromLinks, closingStep, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, mayHaveLinks, parseKey, type Reason, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
 
 // Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
 const etags: EtagCache = new Map();
@@ -16,7 +16,8 @@ const sites = new Map<string, string>();
 
 // The API's address and login, by the environment.
 export const config = () => {
-  const raw = (process.env['JIRA_URL'] || 'https://jira.atlassian.net').replace(/\/+$/, '');
+  const raw = (process.env['JIRA_URL'] ?? '').trim().replace(/\/+$/, '');
+  if (!raw) throw new Error('Jira: JIRA_URL is not set: it names the address of your Jira');
   const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   const { hostname } = new URL(base);
   // Atlassian's gateway (https://api.atlassian.com/ex/jira/<cloud id>), the only address that takes an API token with scopes.
@@ -117,8 +118,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           else if (parsed.inBody && !parsed.inTitle) parts.push(`description ~ "${escapeJql(parsed.text)}"`);
           else parts.push(`text ~ "${escapeJql(parsed.text)}"`);
         }
-        if (parsed.authorMe) parts.push('reporter = currentUser()');
-        else if (parsed.author) parts.push(`reporter = "${escapeJql(parsed.author)}"`);
+        if (parsed.authorMe) parts.push('creator = currentUser()');
+        else if (parsed.author) parts.push(`creator = "${escapeJql(parsed.author)}"`);
       }
       const jql = `${parts.join(' AND ')} ORDER BY created DESC`;
       const issues = searchIssues(jql, ['summary', 'description', 'status', 'labels', 'assignee', 'created', 'updated', 'resolutiondate'], limit);
@@ -140,14 +141,14 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     inventory: (repo, state): IssueInventory => {
-      const { cloud } = config();
       let base: string;
       try { base = site(); } catch (e) { return { viewerPermission: null, complete: false, issues: [], failures: [{ at: 'serverInfo', error: firstErrorLine(e) }] }; }
+      const { cloud } = config();
       const parts = [`project = "${escapeJql(repo)}"`];
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
       const jql = `${parts.join(' AND ')} ORDER BY created ASC`;
-      const fields = ['summary', 'description', 'status', 'resolution', 'resolutiondate', 'labels', 'created', 'updated', 'fixVersions', 'reporter', 'creator', 'assignee', 'comment', 'issuelinks'];
+      const fields = ['summary', 'description', 'status', 'resolution', 'resolutiondate', 'labels', 'created', 'updated', 'fixVersions', 'creator', 'assignee', 'comment', 'issuelinks'];
       const issues: Record<string, unknown>[] = [];
       const failures: { at: string; error: string }[] = [];
       let complete = false;
@@ -178,7 +179,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
             createdAt: i.fields.created ?? '',
             updatedAt: i.fields.updated ?? '',
             closedAt: i.fields.resolutiondate ?? null,
-            author: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
+            author: { login: userLogin(i.fields.creator) },
             labels: { nodes: (i.fields.labels ?? []).map((name) => ({ name })) },
             milestone: i.fields.fixVersions?.[0] ? { title: i.fields.fixVersions[0].name } : null,
             assignees: { nodes: assigneeLogin ? [{ login: assigneeLogin }] : [] },
@@ -259,7 +260,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const wideSince = Number.isNaN(sinceMs) ? since : new Date(sinceMs - 14 * 3600_000).toISOString();
       const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(wideSince))}" ORDER BY updated DESC`;
       const base = site();
-      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels', 'created', 'updated'], limit)
+      return searchIssues(jql, ['summary', 'creator', 'labels', 'created', 'updated'], limit)
         .filter((i) => Number.isNaN(sinceMs) || !i.fields.updated || Date.parse(i.fields.updated) >= sinceMs)
         .map((i) => ({
           number: parseKey(i.key)?.number ?? Number(i.id),
@@ -267,7 +268,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           createdAt: i.fields.created ?? '',
           pullRequest: false,
           title: i.fields.summary ?? '',
-          user: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
+          user: { login: userLogin(i.fields.creator) },
           labels: i.fields.labels ?? [],
         }));
     },
@@ -424,6 +425,10 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     close: (repo, n, { reason, duplicateOf, comment }) => {
       const { cloud } = config();
       const key = issueKey(repo, n);
+      const { transitions } = getJson<{ transitions: JiraTransition[] }>(`/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`);
+      const ends: Reason = duplicateOf !== undefined ? 'DUPLICATE' : /^not[_ ]planned$/i.test(reason ?? '') ? 'NOT_PLANNED' : 'COMPLETED';
+      const step = closingStep(transitions, ends);
+      if (!step) throw new NoClosingStep(`Jira: no step closes ${key} as ${ends.toLowerCase().replace('_', ' ')}; Jira offers ${transitions.map((t) => `"${t.name}" (to "${t.to.name}")`).join(', ') || 'no step at all'}`);
       if (comment !== undefined) {
         http.send('POST', `/issue/${encodeURIComponent(key)}/comment`, { body: { body: encodeBody(comment, cloud) } });
       }
@@ -432,14 +437,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           body: { type: { name: 'Duplicate' }, inwardIssue: { key }, outwardIssue: { key: issueKey(repo, duplicateOf) } },
         });
       }
-      const { transitions } = getJson<{ transitions: JiraTransition[] }>(`/issue/${encodeURIComponent(key)}/transitions?expand=transitions.fields`);
-      const done = transitions.filter((t) => t.to.statusCategory?.key === 'done');
-      const target = done[0];
-      if (!target) throw new Error(`Jira: no closing transition available for ${key}`);
-      const resolutionName = duplicateOf !== undefined ? 'Duplicate' : /^not[_ ]planned$/i.test(reason ?? '') ? "Won't Do" : 'Done';
-      const hasResolution = target.fields !== undefined && Object.hasOwn(target.fields, 'resolution');
       http.send('POST', `/issue/${encodeURIComponent(key)}/transitions`, {
-        body: { transition: { id: target.id }, ...(hasResolution ? { fields: { resolution: { name: resolutionName } } } : {}) },
+        body: { transition: { id: step.id }, ...(step.resolution === undefined ? {} : { fields: { resolution: { name: step.resolution } } }) },
       });
     },
 
