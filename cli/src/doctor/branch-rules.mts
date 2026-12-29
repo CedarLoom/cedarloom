@@ -5,18 +5,14 @@ import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import type { BranchRules } from '@cedarloom/contracts/tracker';
 import { PLAN_WITHOUT_RULES } from '@cedarloom/contracts/tracker-rules';
 import { escaped } from '@cedarloom/shared/child';
-import { modeOf } from '@cedarloom/shared/order';
 import { approvesIn } from '../approving-app.mts';
-import { type Check, type CheckModule, line } from '../doctor.mts';
-import { configsOf, entryNames, hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
+import { type Check, type CheckModule, line, type Machine } from '../doctor.mts';
+import { hostEach, pluginScript, type Resolved, userFile } from '../plugin.mts';
 import { started } from '../process.mts';
 import { scriptGate } from '../pulls.mts';
-import { cedarloomFiles } from '../repositories.mts';
-import { userDoc } from '../user-config.mts';
-import { isObject, same } from '../values.mts';
+import { namedRepos, repoSections } from '../repositories.mts';
+import { same } from '../values.mts';
 
-// The login of repo's owner as watch.owners writes it, where the watcher discovers that owner's repositories.
-const ownerOf = (resolved: Resolved, repo: string) => Object.keys(resolved.watch.owners).find((login) => same(login, repo.split('/')[0] ?? ''));
 // A repository its host does not find: the user config keys that name it, and the command that stops watching it.
 const gone = (repo: string, resolved: Resolved, sections: string[], why: string) => {
   const watched = [
@@ -120,14 +116,12 @@ async function jiraEmails(configs: Resolved[]): Promise<Check[]> {
     return [{ id: `trusted-authors:${email}`, status: 'warn', text: escaped(`trustedAuthors names ${email}, but Jira Cloud names an account by its id, so this one does not count there: ${use}, and remove the email unless another tracker needs it`) }];
   });
 }
-async function checks(resolved: Resolved): Promise<Check[]> {
-  const { repos: named } = userDoc(), sections = Object.keys(isObject(named) ? named : {});
-  const repos = [...new Set([...entryNames(resolved), ...sections.filter((r) => ownerOf(resolved, r) !== undefined && modeOf(resolved.watch, r) !== 'off')].filter((r) => !r.startsWith('//')))];
+async function checks(resolved: Resolved, watched: Machine['watched']): Promise<Check[]> {
+  const sections = repoSections(), repos = namedRepos(resolved);
   if (!repos.length) return [];
-  // Each repository's config with the cedarloom.json of its default branch, as the watcher reads it, and its alerts, beside the rules.
+  // Each repository's config and its alerts, beside the rules.
   const others = async () => {
-    const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
-    const read = repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
+    const read = await watched();
     const alerted = await alerts(read.flatMap(({ repo, config }) => (config instanceof Error || !config.alerts.enabled ? [] : [repo])));
     return read.map(({ repo, config }) => {
       const unread: Check[] = config instanceof Error ? [{ id: `alerts:${repo}`, status: 'warn', text: escaped(`${config.message}. Not checked: its security alerts, and whether the watcher merges by itself without a required check`) }] : [];
@@ -145,4 +139,4 @@ async function checks(resolved: Resolved): Promise<Check[]> {
     ...rest.flatMap(({ repo, config, read }) => [...check(repo, resolved, sections, config, rules.get(repo) ?? { why: 'no answer' }), ...read]),
   ];
 }
-export default { order: 130, async run({ resolved }) { const r = await resolved(); return r ? checks(r) : []; } } satisfies CheckModule;
+export default { order: 130, async run({ resolved, watched }) { const r = await resolved(); return r ? checks(r, watched) : []; } } satisfies CheckModule;

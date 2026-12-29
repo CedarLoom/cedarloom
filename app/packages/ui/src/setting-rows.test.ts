@@ -1,6 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { ownerRows, projectRows, type SettingRow } from './setting-rows.ts';
+import { ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
 const risk: SchemaNode = { enum: ['critical', 'high'] };
@@ -118,4 +118,16 @@ it('actions show what each layer sets, as one setting for this machine and in th
   expect(inRepository.map(({ id, field }) => [id, field?.path])).toEqual([
     ['autonomy.actions', ['autonomy', 'actions']],
   ]);
+});
+
+it('the gates of a project count by its own rules over yours, and of an organization also where a repository sets the flow itself', () => {
+  const rule = { when: { risk: ['critical'] }, template: 'builtin/implement-review' };
+  const values = {
+    ...read.values,
+    user: { flow: { default: 'builtin/implement' } },
+    project: { flow: { select: [rule] } },
+  };
+  expect(unreviewedRisks({ values }, [])).toEqual(['low', 'medium', 'high']);
+  expect(unreviewedRisks({ values }, [{ key: 'flow.gates.low.review', by: ['acme/app'] }])).toHaveLength(3);
+  expect(unreviewedRisks({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toEqual([]);
 });

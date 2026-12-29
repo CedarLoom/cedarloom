@@ -6,6 +6,7 @@ import type {
   FeatureStates,
   JsonValue,
   SettingField,
+  SettingOverrides,
   SettingsRead,
 } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
@@ -24,11 +25,13 @@ import { text } from './message.ts';
 import {
   type Back,
   backFrom,
+  isGateOf,
   matches,
   type Place,
   SETTING_GROUPS,
   type SettingGroup,
   type SettingRow,
+  unreviewedRisks,
   valueAt,
 } from './setting-rows.ts';
 import { holdsEntries, settingWrite, settingWrites } from './setting-map.ts';
@@ -37,6 +40,7 @@ import { SettingSearch } from './setting-search.tsx';
 import { AskWrite, inOrder, Outcome, type Save, whileHeld } from './setting-change.tsx';
 import {
   Effects,
+  IdleGates,
   initialDraft,
   isActions,
   SavingControl,
@@ -378,7 +382,12 @@ const featureHeld =
 
 // What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
 const groupBody = (
-  { clone, query, ...panel }: PanelProps & Omit<SettingsProps, 'rows' | 'field'> & { query: string },
+  {
+    clone,
+    query,
+    idle,
+    ...panel
+  }: PanelProps & Omit<SettingsProps, 'rows' | 'field' | 'others'> & { query: string; idle: readonly string[] },
   group: SettingGroup,
   rows: readonly SettingRow[],
 ): ReactNode => {
@@ -400,11 +409,13 @@ const groupBody = (
       />
     );
   }
-  return rows.length === 0 ? null : (
+  const idleHere = group === 'flows' ? idle : [];
+  return rows.length === 0 && idleHere.length === 0 ? null : (
     <div>
       {rows.map((row) => (
         <Row key={`${place} ${row.id}`} row={row} {...panel} />
       ))}
+      <IdleGates idle={idleHere} />
       {group === 'flows' && <TriggersLink />}
     </div>
   );
@@ -414,6 +425,8 @@ interface SettingsProps extends PanelProps {
   rows: readonly SettingRow[];
   /** The models and features of the clone; null without one. */
   clone: CloneReads | null;
+  /** What other repositories the settings reach set themselves. */
+  others?: SettingOverrides['overrides'];
   /** The key the search starts with. */
   field: string | undefined;
 }
@@ -422,15 +435,17 @@ interface SettingsProps extends PanelProps {
 const OPEN: ReadonlySet<SettingGroup> = new Set(['work', 'merging']);
 
 /** The settings of a project or an organization by group, each with its value, where that comes from, Change and the link back, and a search over them. */
-export const ScopeSettings = ({ rows, field, ...rest }: SettingsProps): ReactNode => {
+export const ScopeSettings = ({ rows, others = [], field, ...rest }: SettingsProps): ReactNode => {
   const [query, setQuery] = useState(field ?? '');
-  const shown = rows.filter(({ id, title, description }) => matches(query, id, title, description));
+  const idle = unreviewedRisks(rest.read, others);
+  const found = rows.filter(({ id, title, description }) => matches(query, id, title, description));
+  const shown = found.filter(({ id }) => !isGateOf(idle, id));
   return (
     <Stack gap="md">
       <SettingSearch query={query} search={setQuery} />
       {SETTING_GROUPS.map((group) => {
         const own = shown.filter((row) => row.group === group);
-        const body = groupBody({ ...rest, query }, group, own);
+        const body = groupBody({ ...rest, query, idle: shown.length < found.length ? idle : [] }, group, own);
         const id = `setting-group-${group}`;
         return body === null ? null : (
           <FoldSection

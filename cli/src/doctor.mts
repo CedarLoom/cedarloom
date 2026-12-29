@@ -5,6 +5,7 @@ import { type Rating } from '@cedarloom/extensions/directory';
 import { filesIn, loadFrom } from './folder.mts';
 import { agyListed, type Install, installOf, loaderPath, type PluginAgent, pluginAgent, type Resolved, stateFolder } from './plugin.mts';
 import { started } from './process.mts';
+import { namedRepos, repoConfigs } from './repositories.mts';
 
 export type Check = { id: string; status: 'pass' | 'warn' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 export const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
@@ -20,6 +21,8 @@ export type Machine = {
   // printed no JSON; the config check reports why.
   config: () => ReturnType<typeof started> | undefined;
   resolved: () => Promise<Resolved | undefined>;
+  // The repositories the user config names that the watcher polls, each with the config the watcher reads for it, or why it is not read.
+  watched: () => Promise<{ repo: string; config: Resolved | Error }[]>;
   agyPlugins: () => ReturnType<typeof agyListed>;
 };
 export type CheckModule = { order: number; run(machine: Machine): Check[] | Promise<Check[]> };
@@ -38,7 +41,11 @@ function machineHere(): Machine {
     const cfg = await config();
     try { return cfg?.status === 0 ? JSON.parse(cfg.stdout) as Resolved : undefined; } catch { return undefined; }
   });
-  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved, agyPlugins: once(agyListed) };
+  const watched = once(async () => {
+    const cfg = await resolved(), repos = cfg ? namedRepos(cfg) : [];
+    return repos.length ? repoConfigs(repos) : [];
+  });
+  return { ...(agent ? { agent } : {}), ...(own ? { own } : {}), ...(refused === undefined ? {} : { refused }), usageOff, config, resolved, watched, agyPlugins: once(agyListed) };
 }
 // Runs no model and writes no state but the branch rules read, the telemetry collector's config and the list of session profile folders an
 // accounts provider names (the hooks run on a temporary state folder):

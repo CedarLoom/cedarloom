@@ -1409,6 +1409,11 @@ void test('config: flow batch config: off by default, set by the user, owner or 
   // A batch follows the flow.default of the layers, each class until a layer names its flow.
   const shaped = resolveConfig(setup({ user: { flow: { default: 'builtin/shape', batch: { flow: { high: 'builtin/implement-review' } } } } }));
   assert.deepEqual(shaped.flow.batch.flow, { low: 'builtin/shape', medium: 'builtin/shape', high: 'builtin/implement-review' });
+  // A batch of a class one of the owner's rules picks for by the class alone follows that rule, unless the trigger implement names its flow.
+  const select = [{ when: { labels: ['docs'] }, template: 'docs' }, { when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }];
+  assert.deepEqual(resolveConfig(setup({ user: { flow: { select } } })).flow.batch.flow, { low: 'builtin/implement', medium: 'builtin/implement', high: 'builtin/implement-review' });
+  assert.equal(resolveConfig(setup({ user: { flow: { select, triggers: { implement: { flow: 'builtin/implement' } } } } })).flow.batch.flow.high, 'builtin/implement');
+  assert.equal(resolveConfig(setup({ project: { flow: { select } } })).flow.batch.flow.high, 'builtin/implement');
   const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { high: 'builtin/implement-review' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual(mine.flow.batch, { enabled: true, flow: { low: 'builtin/shape', medium: 'builtin/shape', high: 'builtin/implement-review' }, issues: 8, softFiles: 30, hardFiles: 30 });
   assert.deepEqual([mine.sources['flow.batch.enabled'], mine.sources['flow.batch.flow'], mine.sources['flow.batch.hardFiles'], mine.sources['flow.batch.softFiles']], ['user', 'local', 'local', 'user']);
@@ -1482,8 +1487,8 @@ void test('config: project flow only tightens: against the layers before it, a l
     [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
     [{ project: { flow: { gates: { medium: { review: 0 } } } } }, /flow\.gates\.medium\.review: 0 is looser than 1/],
     [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
-    [{ project: { flow: { gates: { medium: { fixRounds: 2 } } } } }, /flow\.gates\.medium\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of low, medium and high work are the user's to set/],
-    [{ project: { flow: { gates: { medium: { fixRounds: 0 } } } } }, /flow\.gates\.medium\.fixRounds: 0 differs from 1/],
+    // The value in force is refused too.
+    [{ project: { flow: { gates: { low: { fixRounds: 1 }, medium: { fixRounds: 1 }, high: { fixRounds: 1 } } } } }, /flow\.gates\.low\.fixRounds: set it in the user or local config\n.*flow\.gates\.medium\.fixRounds: set it in the user or local config\n.*flow\.gates\.high\.fixRounds: set it in the user or local config/],
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { medium: { recheck: 'always' } } } }, project: { flow: { gates: { medium: { recheck: 'blocking' } } } } }, /flow\.gates\.medium\.recheck: blocking is looser than always/],
