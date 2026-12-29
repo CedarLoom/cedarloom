@@ -3058,6 +3058,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tickets/idea': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['TicketIdeaInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tickets/ready': {
     parameters: {
       query?: never;
@@ -12455,7 +12512,6 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
-          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -12466,7 +12522,6 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
-            offWins: boolean;
           }[];
         };
       };
@@ -12634,7 +12689,6 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
-          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -12645,7 +12699,6 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
-            offWins: boolean;
           }[];
         };
       };
@@ -12886,6 +12939,11 @@ export interface components {
         number: number;
         state: string;
       }[];
+    };
+    TicketIdeaInput: {
+      repo: string;
+      text: string;
+      plan: boolean;
     };
     TicketReadyInput: {
       issue: string;
@@ -18469,7 +18527,6 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
-          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -18480,7 +18537,6 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
-            offWins: boolean;
           }[];
         };
       };
@@ -18658,7 +18714,6 @@ export interface components {
           model: boolean;
           scopes: ('user' | 'owner' | 'local' | 'project')[];
           project: ('on-only' | 'off-only') | null;
-          offWins: boolean;
           effects: ('security' | 'merging')[];
           parts: {
             key: string;
@@ -18669,7 +18724,6 @@ export interface components {
             model: boolean;
             scopes: ('user' | 'owner' | 'local' | 'project')[];
             project: ('on-only' | 'off-only') | null;
-            offWins: boolean;
           }[];
         };
       };
@@ -18910,6 +18964,11 @@ export interface components {
         number: number;
         state: string;
       }[];
+    };
+    TicketIdea: {
+      repo: string;
+      text: string;
+      plan: boolean;
     };
     TicketReady: {
       issue: string;

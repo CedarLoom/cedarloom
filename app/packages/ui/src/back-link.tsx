@@ -28,7 +28,7 @@ export const settingText = (name: string, value: JsonValue): string => {
   return value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
 };
 
-/** The link that takes the value of `name` out of a config, named by the layer that holds `back`, the value that then applies. */
+/** The link that takes the value of `name` out of a config, named by `back`, the value that then applies. */
 export const BackLink = ({
   name,
   back,
@@ -42,8 +42,12 @@ export const BackLink = ({
   onClick: () => void;
   ref?: Ref<HTMLButtonElement> | undefined;
 }): ReactNode => {
-  const label = text('ui.setting.back', { origin: back.origin });
   const applies = back.value === undefined ? '' : settingText(name, back.value);
+  // A value of several parts, or a long one, is told by the tooltip alone.
+  const short = applies !== '' && applies.length <= 32 && !applies.startsWith('{');
+  const unnamed = back.origin === 'default' ? 'default' : 'inherited';
+  const kind = short ? 'value' : unnamed;
+  const label = text('ui.setting.back', { kind, value: applies });
   return (
     <Tooltip
       label={text('ui.setting.back.about', { known: String(applies !== ''), value: applies })}

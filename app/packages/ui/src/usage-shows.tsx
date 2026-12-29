@@ -11,7 +11,8 @@ const changed = new Set<() => void>();
 let unkept: UsageShows | null = null;
 const stored = (): UsageShows => unkept ?? (localStorage.getItem(STORED) === 'left' ? 'left' : 'used');
 
-const choose = (shows: UsageShows): void => {
+/** Keeps how usage shows in this browser. */
+export const chooseUsageShows = (shows: UsageShows): void => {
   try {
     localStorage.setItem(STORED, shows);
     unkept = null;
@@ -53,6 +54,6 @@ export const UsageSwitch = (): ReactNode => (
     transitionDuration={0}
     value={useUsageShows()}
     data={(['used', 'left'] as const).map((shows) => ({ value: shows, label: text('ui.usage.shows', { shows }) }))}
-    onChange={choose}
+    onChange={chooseUsageShows}
   />
 );

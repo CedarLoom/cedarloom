@@ -7,10 +7,10 @@ import { named, readJson, userFile } from './files.mts';
 import type { PointLayer } from './flow.mts';
 import { checkedForms } from './forms.mts';
 import { originOnce } from './origin.mts';
-import { NOT_PROJECT, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
+import { NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { ownLevels, rowOrderErrors } from './action-rows.mts';
 import { autonomyErrors } from './settings-actions.mts';
-import { alertErrors, notifyErrors } from './settings-alerts.mts';
+import { notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
 import { featureErrors, guardRuleErrors, guardToolErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
@@ -22,7 +22,7 @@ import { agentsErrors, gradeErrors, type Grades, modelErrors } from './settings-
 import { rulesErrors, rulesFolder } from './settings-rules.mts';
 import { sandboxErrors } from './settings-session.mts';
 import { LOGIN, mergeHoursErrors, repoKeyErrors, watchErrors } from './settings-watch.mts';
-import { entries, type Env, type Found, isObject, type Layer, Refused, shown, unknownKeys } from './values.mts';
+import { entries, type Env, type Found, isObject, type Layer, Refused, shown, unknownKeys, valueAt } from './values.mts';
 
 export const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 
@@ -31,6 +31,10 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
   const form = section[key] === undefined ? undefined : checkedForms()[key];
   return form ? formErrors(key, form, section[key], `${prefix}${key}`, { ignored }) : [];
 });
+
+// What the forms cannot state: a cloned repository turns none of these switches on.
+const switchErrors = (section: Record<string, unknown>, layer: Layer): string[] => (layer === 'project' ? OFF_ONLY : []).filter((key) => valueAt(section, key.split('.')) === true)
+  .map((key) => `${key}: a project config may only switch it off; switch it on in the user or local config`);
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
 // ignored takes its unknown keys (unknownKeys). own: the own guard rules of the sections before it (settings-guard.mts ownIds).
@@ -45,7 +49,7 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
     ...branchRuleErrors(section['branchRules'], prefix, layer),
     ...(section['flow'] === undefined ? [] : flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored)),
     ...issueMapErrors(section['providers'], prefix),
-    ...alertErrors(section['alerts'], layer),
+    ...switchErrors(section, layer),
     ...(layer === 'project' ? [] : labelErrors(section['labels'], prefix)),
     ...benchErrors(section, prefix, layer),
     ...refused.map((key) => `${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`),

@@ -23,7 +23,7 @@ export const BoardTabs = ({ client, watched }: { client: Api; watched: WatchedRe
     panels={{
       board: <Board client={client} watched={watched} />,
       queue: <Queue client={client} watched={watched} />,
-      tickets: <Tickets client={client} />,
+      tickets: <Tickets client={client} watched={watched} />,
     }}
   />
 );

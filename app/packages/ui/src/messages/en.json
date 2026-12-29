@@ -52,8 +52,6 @@
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
-    "ui.agents.default": ["Default: ", ["value"]],
-    "ui.agents.default-derived": ["Default: follows Review"],
     "ui.agents.effort": ["Effort"],
     "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
     "ui.agents.form": [
@@ -3180,6 +3178,14 @@
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
+    "ui.idea.about": [
+      "Filed as a ticket at once. Everyone who can see the project can read it; in a public project, that is anyone."
+    ],
+    "ui.idea.action": [["plan", "select", { "true": ["Plan it"], "other": ["File as it is"] }]],
+    "ui.idea.filed": ["Filed:"],
+    "ui.idea.lost": ["No answer came: the ticket may be filed already. Check Tickets first."],
+    "ui.idea.pick": ["Pick a project"],
+    "ui.idea.text": ["Idea"],
     "ui.inbox.all": ["Everything"],
     "ui.inbox.answer": [
       [
@@ -4274,20 +4280,6 @@
       ]
     ],
     "ui.project.nothing": ["None"],
-    "ui.project.origin": [
-      [
-        "origin",
-        "select",
-        {
-          "here": ["Set here"],
-          "local": ["Set here, on this machine"],
-          "project": ["Set here, in cedarloom.json"],
-          "owner": ["From ", ["owner"]],
-          "user": ["From your settings"],
-          "other": ["Default"]
-        }
-      ]
-    ],
     "ui.project.part": [["part", "select", { "needs": ["Needs you"], "other": ["In the queue"] }]],
     "ui.project.place": [
       [
@@ -4315,7 +4307,6 @@
     "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
     "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "guards": ["Guards"], "other": ["Overview"] }]],
-    "ui.project.unset": ["Not set"],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
@@ -4822,13 +4813,12 @@
     "ui.score.unreadable": ["Cannot be scored, as the transcript cannot be read: ", ["jobs"]],
     "ui.setting.back": [
       [
-        "origin",
+        "kind",
         "select",
         {
-          "default": ["Use the default"],
-          "owner": ["Use the organization's setting"],
-          "project": ["Use the repository's setting"],
-          "other": ["Use my own setting"]
+          "value": ["Back to ", ["value"]],
+          "default": ["Back to the default"],
+          "other": ["Back to the inherited value"]
         }
       ]
     ],
@@ -4836,10 +4826,28 @@
       [
         "known",
         "select",
-        { "true": ["Then ", ["value"], " applies."], "other": ["Then CedarLoom's default applies."] }
+        { "true": ["Then ", ["value"], " applies."], "other": ["Then the inherited value applies."] }
       ],
       " No data is deleted."
     ],
+    "ui.setting.off": ["No effect: ", ["key"], " turns it off."],
+    "ui.setting.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "here": ["Set here"],
+          "level": ["From the level"],
+          "owner": ["From ", ["owner"]],
+          "user": ["From all projects"],
+          "project": ["From cedarloom.json"],
+          "local": ["From this machine"],
+          "other": ["Default"]
+        }
+      ],
+      ["looser", "select", { "true": [" · looser"], "other": [] }]
+    ],
+    "ui.setting.show": ["Show ", ["key"]],
     "ui.settings.all": [
       "A change holds at once, for every project on this computer. Undo is at the bottom left. What affects security or merging asks first. What a project or an organization sets itself is on its page in Projects."
     ],
@@ -4916,11 +4924,6 @@
       "? It affects security."
     ],
     "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
-    "ui.settings.default": [
-      "Default: ",
-      ["value", "select", { "true": ["on"], "false": ["off"], "other": [["value"]] }],
-      "."
-    ],
     "ui.settings.description": [
       [
         "feature",
@@ -4966,18 +4969,6 @@
       ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
     ],
     "ui.settings.guards-link": ["Edit guard rules in the Guards tab"],
-    "ui.settings.held": [
-      [
-        "held",
-        "select",
-        {
-          "value": [["value", "select", { "true": ["On"], "false": ["Off"], "other": [["value"]] }], " here."],
-          "set": ["Set here."],
-          "hidden": ["Set here, and hidden because it is a secret."],
-          "other": ["Not set here."]
-        }
-      ]
-    ],
     "ui.settings.holds": [
       [
         "from",
@@ -5158,18 +5149,6 @@
       ]
     ],
     "ui.settings.set-only": ["Only set in this config"],
-    "ui.settings.source": [
-      [
-        "layer",
-        "select",
-        {
-          "user": ["Set in user config"],
-          "owner": ["Set in organization config"],
-          "local": ["Set in local config"],
-          "other": ["Set in project config"]
-        }
-      ]
-    ],
     "ui.settings.token": [
       [
         "part",

@@ -146,7 +146,6 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
-      "offWins": false,
       "parts": []
     },
     "guard": {
@@ -157,7 +156,6 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
-      "offWins": false,
       "parts": []
     },
     "away": {
@@ -168,7 +166,6 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
-      "offWins": false,
       "parts": []
     },
     "scores": {
@@ -179,7 +176,6 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "on-only",
-      "offWins": false,
       "parts": []
     },
     "judge": {
@@ -190,7 +186,6 @@
       "model": true,
       "scopes": ["user", "owner", "local"],
       "project": null,
-      "offWins": false,
       "parts": []
     },
     "bench": {
@@ -201,7 +196,6 @@
       "model": true,
       "scopes": ["user", "owner", "local"],
       "project": null,
-      "offWins": false,
       "parts": []
     },
     "kaizen": {
@@ -212,7 +206,6 @@
       "model": true,
       "scopes": ["user"],
       "project": null,
-      "offWins": false,
       "parts": []
     },
     "alerts": {
@@ -223,7 +216,6 @@
       "model": false,
       "scopes": ["user", "owner", "local", "project"],
       "project": "off-only",
-      "offWins": true,
       "parts": [
         {
           "key": "flow.triggers.alerts.enabled",
@@ -232,8 +224,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         }
       ]
     },
@@ -245,7 +236,6 @@
       "model": false,
       "scopes": ["user"],
       "project": null,
-      "offWins": false,
       "parts": []
     },
     "schedules": {
@@ -256,7 +246,6 @@
       "model": false,
       "scopes": [],
       "project": null,
-      "offWins": false,
       "parts": [
         {
           "key": "flow.triggers.maintain.enabled",
@@ -265,8 +254,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.backlog.enabled",
@@ -275,8 +263,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.maintain-merges.enabled",
@@ -285,8 +272,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.backlog-merges.enabled",
@@ -295,8 +281,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.triage.enabled",
@@ -305,8 +290,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.triage-opened.enabled",
@@ -315,8 +299,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         },
         {
           "key": "flow.triggers.analyze.enabled",
@@ -325,8 +308,7 @@
           "layer": "default",
           "model": true,
           "scopes": ["user", "owner", "local", "project"],
-          "project": "off-only",
-          "offWins": false
+          "project": "off-only"
         }
       ]
     }

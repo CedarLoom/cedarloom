@@ -404,14 +404,6 @@ msgid "ui.agents.waits"
 msgstr "Waits for the bucket to refill"
 
 #. js-lingui-explicit-id
-msgid "ui.agents.default"
-msgstr "Default: {value}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.default-derived"
-msgstr "Default: follows Review"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.grade-effort"
 msgstr "{grade}, effort {effort}"
 
@@ -2084,14 +2076,6 @@ msgid "ui.settings.overridden"
 msgstr "Overridden in:"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.held"
-msgstr "{held, select, value {{value, select, true {On} false {Off} other {{value}}} here.} set {Set here.} hidden {Set here, and hidden because it is a secret.} other {Not set here.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.default"
-msgstr "Default: {value, select, true {on} false {off} other {{value}}}."
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.level"
 msgstr "{level, select, none {None} low {Low} medium {Medium} high {High} full {Full} other {{level}}}"
 
@@ -2390,10 +2374,6 @@ msgstr "{key} is {on, select, true {on} other {off}}."
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
 msgstr "Calls a model"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.source"
-msgstr "{layer, select, user {Set in user config} owner {Set in organization config} local {Set in local config} other {Set in project config}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.effect"
@@ -3356,16 +3336,8 @@ msgid "ui.project.group"
 msgstr "{group, select, work {Work} merging {Merging and autonomy} flows {Flows and triggers} models {Models} features {Features} other {Everything else}}"
 
 #. js-lingui-explicit-id
-msgid "ui.project.origin"
-msgstr "{origin, select, here {Set here} local {Set here, on this machine} project {Set here, in cedarloom.json} owner {From {owner}} user {From your settings} other {Default}}"
-
-#. js-lingui-explicit-id
 msgid "ui.project.switch"
 msgstr "{on, select, true {On} other {Off}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.unset"
-msgstr "Not set"
 
 #. js-lingui-explicit-id
 msgid "ui.project.automatic"
@@ -3385,11 +3357,11 @@ msgstr "{name, select, none {Change} other {Change {name}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.back"
-msgstr "{origin, select, default {Use the default} owner {Use the organization's setting} project {Use the repository's setting} other {Use my own setting}}"
+msgstr "{kind, select, value {Back to {value}} default {Back to the default} other {Back to the inherited value}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.back.about"
-msgstr "{known, select, true {Then {value} applies.} other {Then CedarLoom's default applies.}} No data is deleted."
+msgstr "{known, select, true {Then {value} applies.} other {Then the inherited value applies.}} No data is deleted."
 
 #. js-lingui-explicit-id
 msgid "ui.project.elsewhere"
@@ -6100,6 +6072,30 @@ msgid "ui.tickets.empty"
 msgstr "No ticket matches."
 
 #. js-lingui-explicit-id
+msgid "ui.idea.text"
+msgstr "Idea"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.about"
+msgstr "Filed as a ticket at once. Everyone who can see the project can read it; in a public project, that is anyone."
+
+#. js-lingui-explicit-id
+msgid "ui.idea.pick"
+msgstr "Pick a project"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.action"
+msgstr "{plan, select, true {Plan it} other {File as it is}}"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.filed"
+msgstr "Filed:"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.lost"
+msgstr "No answer came: the ticket may be filed already. Check Tickets first."
+
+#. js-lingui-explicit-id
 msgid "ui.history.all-tasks"
 msgstr "All tasks"
 
@@ -6134,3 +6130,15 @@ msgstr "{count, plural, one {# run could not be read, so events may be missing.}
 #. js-lingui-explicit-id
 msgid "ui.task.events.late"
 msgstr "{count, plural, one {Show # earlier line} other {Show # earlier lines}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.origin"
+msgstr "{origin, select, here {Set here} level {From the level} owner {From {owner}} user {From all projects} project {From cedarloom.json} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.off"
+msgstr "No effect: {key} turns it off."
+
+#. js-lingui-explicit-id
+msgid "ui.setting.show"
+msgstr "Show {key}"
