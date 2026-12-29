@@ -1,7 +1,7 @@
 // The agent provider of OpenCode (contract.mts): its CLI opencode, which runs the open-weight models on the route a pick finds
-// (providers/model), its worker's command line, its usage-limit end and its usage reading. Experimental: built from OpenCode's source
-// (`opencode run`), untested live. OpenCode's main interface takes no --model, so a session worker runs `opencode run` too: a person
-// watches it, and answers nothing.
+// (providers/model), its worker's command line, its usage-limit end and its usage reading. Experimental: run on a
+// real OpenCode against fixed answers (.github/scripts/live-agents.mjs), never on a real model. OpenCode's main interface takes no
+// --model, so a session worker runs `opencode run` too: a person watches it, and answers nothing.
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { opencode as host } from '../opencode.mts';
