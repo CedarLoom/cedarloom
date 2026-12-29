@@ -29,9 +29,8 @@ const EMAIL = /[^\s@]@[^\s@]/;
 const SLASH_OR_LOGIN = /[\w.-]\/[\w.-]|@\w/;
 // The logins the config names: the owners of its repositories and the authors it trusts.
 function loginsOf(doc: Doc): RegExp | undefined {
-  const watch = doc['watch'], owners = valueAt(watch, ['owners']), trusted = doc['trustedAuthors'];
-  const repos = [doc['repos'], valueAt(watch, ['repos']), ...entries(owners).map(([, owner]) => valueAt(owner, ['repos']))].flatMap(names);
-  const logins = [...names(doc['owners']), ...names(owners), ...repos.map((repo) => repo.split('/')[0]!), ...(Array.isArray(trusted) ? trusted.map(String) : [])].filter(Boolean);
+  const trusted = doc['trustedAuthors'];
+  const logins = [...names(doc['owners']), ...names(doc['repos']).map((repo) => repo.split('/')[0]!), ...(Array.isArray(trusted) ? trusted.map(String) : [])].filter(Boolean);
   return logins.length ? new RegExp(`(?<![a-z0-9])(?:${logins.map((login) => login.replace(/[^\w-]/g, '\\$&')).join('|')})(?![a-z0-9])`, 'i') : undefined;
 }
 

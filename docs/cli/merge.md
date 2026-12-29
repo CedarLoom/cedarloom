@@ -2,7 +2,7 @@
 
 ## `cedarloom merge on | off <owner/repo>`
 
-Sets what [merges by itself](../watcher/config.md#autonomy) in a watched repository: the `merge` row of `autonomy.actions` in its `watch` entry of the user config. Then it prints what merges there now: nothing, low risk, up to medium risk, up to high risk or everything.
+Sets what [merges by itself](../watcher/config.md#autonomy) in a watched repository: the `merge` row of `autonomy.actions` in its `repos` entry of the user config. Then it prints what merges there now: nothing, low risk, up to medium risk, up to high risk or everything.
 
 - `on` leaves a row that already lets something merge. Else it takes the row of the repository's level, or up to medium risk where that level merges nothing.
 - `off` lets nothing merge there, whatever the level.
@@ -10,15 +10,6 @@ Sets what [merges by itself](../watcher/config.md#autonomy) in a watched reposit
 - For another row, set the level or the row with [`cedarloom config set`](config.md), or choose it in the app under **Merges by itself**.
 
 The watcher then merges a pull request only when all of its [merge conditions](../watcher/follow-ups.md#merge) hold, among them: the row lets a merge at its risk run, every check is green, no sensitive path is touched, no test is weakened and the [merge grade](../watcher/follow-ups.md#merge-grade) allows it.
-
-## `cedarloom merge keep [--scope project]`
-
-A config with the key `merge` is refused, as the `merge` row alone decides, and the message names this command. It takes the key out of the user config, or with `--scope project` out of the `cedarloom.json` of the repository you are in, and sets the rows that leave what merges as it was, with merging on and with it off:
-
-- Where merging was on, the row stays the level's.
-- Where it was off, for all, an owner or one repository, the row there lets nothing merge.
-- A repository that is not watched has no row to set: a warning names each one that had it off.
-- It keeps the file before the change beside it, and writes nothing where no key is left.
 
 ## `cedarloom merge`
 

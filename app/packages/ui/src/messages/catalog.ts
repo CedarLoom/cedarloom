@@ -1261,7 +1261,6 @@ export const MESSAGE_IDS = [
   'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
-  'ui.settings.user-wins',
   'ui.settings.worth',
   'ui.show-all',
   'ui.show-more',
@@ -2824,7 +2823,6 @@ export interface MessagePlaceholders {
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
-  'ui.settings.user-wins': 'key' | 'value';
   'ui.settings.worth': never;
   'ui.show-all': 'count';
   'ui.show-more': 'count' | 'step';

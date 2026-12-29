@@ -3,11 +3,11 @@ import { modeOf } from '@cedarloom/shared/order';
 import { type Check, type CheckModule } from '../doctor.mts';
 import type { Resolved } from '../plugin.mts';
 
-// The watch entries that set whoseWork to mine, by name and with the key config set takes, of those whose work mode starts work.
-function mineIn({ watch }: Resolved): [name: string, key: string][] {
-  const repos = [...Object.entries(watch.owners).flatMap(([login, o]) => Object.entries(o.repos).map(([repo, e]) => [repo, `watch.owners.${login}.repos.${repo}`, e] as const)), ...Object.entries(watch.repos).map(([repo, e]) => [repo, `watch.repos.${repo}`, e] as const)];
-  const owners = Object.entries(watch.owners).map(([login, o]) => [`${login}/*`, `watch.owners.${login}`, o] as const);
-  return [...owners, ...repos].flatMap(([name, key, entry]) => (entry.whoseWork === 'mine' && ['fix', 'build'].includes(modeOf(watch, name)) ? [[name, key]] : []));
+// The entries that set whoseWork to mine, by name and with the key config set takes, of those whose work mode starts work.
+function mineIn(cfg: Resolved): [name: string, key: string][] {
+  const owners = Object.entries(cfg.owners).map(([login, o]) => [`${login}/*`, `owners.${login}`, o] as const);
+  const repos = Object.entries(cfg.repos).map(([repo, e]) => [repo, `repos.${repo}`, e] as const);
+  return [...owners, ...repos].flatMap(([name, key, entry]) => (entry.whoseWork === 'mine' && ['fix', 'build'].includes(modeOf(cfg, name)) ? [[name, key]] : []));
 }
 const note = ([name, key]: [name: string, key: string]): Check => ({
   id: `shared-work:${name}`, status: 'advice',

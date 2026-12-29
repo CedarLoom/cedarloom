@@ -1,7 +1,7 @@
 // cedarloom watch: the repositories and owners the watcher works in.
 import { resolve } from 'node:path';
 import { levelOf, MERGES } from '@cedarloom/config/action-rows';
-import { modeOf } from '@cedarloom/shared/order';
+import { entriesIn, modeOf } from '@cedarloom/shared/order';
 import { exactly, LOGIN, repoArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type WatchEdit } from '../config-edit.mts';
@@ -11,7 +11,7 @@ import { readPolledPulls } from '../polled-pulls.mts';
 import { cedarloomFiles, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
-import { type Doc, isObject, same } from '../values.mts';
+import { isObject, same } from '../values.mts';
 
 // watch list: each watched repository, by name, with its work mode and the highest risk the watcher merges there by itself:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
@@ -26,7 +26,7 @@ async function watchList(json: boolean) {
   pages?.catch(() => { /* thrown where it is awaited */ });
   // A file not read ends the command.
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
-  const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg.watch, repo), merges: levelOf(configIn(configs, repo).answers.merge) }));
+  const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg, repo), merges: levelOf(configIn(configs, repo).answers.merge) }));
   if (folders) {
     const at = await folders;
     return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), pages: await pages, reads: reads() }, null, 2));
@@ -39,18 +39,14 @@ async function watchList(json: boolean) {
 // Refuses to remove a repository that neither the user config names, by its own text, as a removal may repair one the loader refuses or stop
 // watching one its host no longer finds, nor its watched owner has.
 async function refuseUnknown(repo: string) {
-  const part = (doc: unknown, key: string): Doc => (isObject(doc) && isObject(doc[key]) ? doc[key] : {});
-  const doc = userDoc(), watch = part(doc, 'watch');
-  const named = [doc, watch, ...Object.values(part(watch, 'owners'))].flatMap((at) => Object.keys(part(at, 'repos')));
-  if (!named.some((name) => same(name, repo))) await refuseUndiscovered(resolved(), repo, '');
+  const { repos } = userDoc();
+  if (!Object.keys(isObject(repos) ? repos : {}).some((name) => same(name, repo))) await refuseUndiscovered(resolved(), repo, '');
 }
 
 // What watch add says once written: the work mode target starts in, and how to let the watcher build there.
 function startMode(target: string) {
-  const doc = userDoc();
-  const watch: Parameters<typeof modeOf>[0] = { owners: {}, repos: {}, ...(isObject(doc['watch']) ? doc['watch'] : {}) };
-  const owner = !target.includes('/');
-  const mode = owner ? Object.entries(watch.owners).find(([name]) => same(name, target))?.[1].workMode ?? 'fix' : modeOf(watch, target);
+  const watch = entriesIn(userDoc()), owner = !target.includes('/');
+  const mode = modeOf(watch, owner ? `${target}/*` : target);
   const does = {
     off: 'the watcher does not watch it', watch: 'the watcher only shows it, and starts and merges nothing',
     fix: 'the watcher works on open pull requests and a red default branch, merges where the level of autonomy allows it, fixes security alerts only with the trigger alerts, and builds no issue', build: 'the watcher also builds its ready issues',

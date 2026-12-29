@@ -287,22 +287,17 @@ const TopicRows = ({
   jump,
   ...props
 }: TopicProps & { held: ReturnType<typeof rowsOf>; jump: string | undefined }): ReactNode => {
-  const { client, read, states, idle, topic, search } = props;
+  const { client, read, states, idle, topic } = props;
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
-  // A key of both files is the user config's unless the address says otherwise, so only one row takes the jump.
-  const ofHost = search.of === 'host' || !held.fields.some((field) => keyOf(field) === jump);
-  const hostKey = ofHost ? jump : undefined;
-  const rows = { client, read, actionsOf, current: search.of === 'host' ? undefined : jump };
+  const rows = { client, read, actionsOf, current: jump };
   const switches = (features: readonly string[]): ReactNode => (
     <FeatureRows client={client} read={read} states={states} keeps={(feature) => features.includes(feature)} />
   );
   const limits = (fields: readonly SettingField[]): ReactNode => (
-    <JumpContext value={hostKey}>
-      <HostLimits client={client} read={read} fields={fields} current={hostKey} />
-    </JumpContext>
+    <HostLimits client={client} read={read} fields={fields} current={jump} />
   );
   return (
-    <JumpContext value={rows.current}>
+    <JumpContext value={jump}>
       {topic === 'auto' && <AutonomyBlock client={client} read={read} />}
       {switches(held.features)}
       <SettingRows
@@ -593,12 +588,12 @@ const Results = ({ read, query, picked }: { read: SettingsRead; query: string; p
       </Text>
       {found.length > 0 && (
         <Lines
-          lines={found.map(({ key, title, of }) => ({
-            id: `${key} ${of ?? ''}`,
+          lines={found.map(({ key, title }) => ({
+            id: key,
             to: (
               // The click also reaches the link's own handler, which navigates.
               <span onClickCapture={picked}>
-                <Anchor renderRoot={(props) => <Link {...settingAt(key, of)} {...props} />}>{title ?? key}</Anchor>
+                <Anchor renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>{title ?? key}</Anchor>
               </span>
             ),
             about: placeOf(key),

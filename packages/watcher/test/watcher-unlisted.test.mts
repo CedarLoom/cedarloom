@@ -13,7 +13,7 @@ process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-// acme/entry has a watch entry; acme/gone and acme/kept come from acme's listing.
+// acme/entry has an entry; acme/gone and acme/kept come from acme's listing.
 // A session provider that records each stop, which fails while the file stuck exists, and for g3, whose job folder is gone. Each worker
 // runs, but g1 is done while the file done exists.
 const stops = join(root, 'stops.log'), stuck = join(root, 'stuck'), done = join(root, 'done');
@@ -25,7 +25,7 @@ if (args[0] === 'stop' && existsSync(${JSON.stringify(stuck)})) { console.error(
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'g1' && existsSync(${JSON.stringify(done)}) ? 'done' : 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
 `);
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, watch: { owners: { acme: { repos: { 'acme/entry': {} } } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, owners: { acme: { workMode: 'fix' } }, repos: { 'acme/entry': { workMode: 'fix' } } }));
 
 // gh: acme's listing now holds acme/kept alone; every other call fails, so each repository's poll fails.
 const bin = join(root, 'bin');
@@ -41,7 +41,7 @@ process.env['PATH'] = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 const { cycle } = await import('../src/poll/cycle.mts');
 
-test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with a watch entry stays', async () => {
+test('watcher poll: a listed repository whose poll fails and that its owner no longer lists leaves pulls.json; one still listed or with an entry stays', async () => {
   const polled = '2026-12-18T00:00:00.000Z';
   writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ owners: {}, repos: { 'acme/gone': { polled }, 'acme/kept': { polled }, 'acme/entry': { polled } }, pulls: {} }));
   const listed = (name: string) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });

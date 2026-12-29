@@ -12,7 +12,7 @@ export default {
   order: 140,
   async run({ own, resolved }) {
     if (!own) return [];
-    const watch = (await resolved())?.watch;
-    return watch && !Object.keys(watch.owners).length && !Object.keys(watch.repos).length ? [unwatched] : [await check()];
+    const cfg = await resolved();
+    return cfg && !Object.keys(cfg.owners).length && !Object.keys(cfg.repos).length ? [unwatched] : [await check()];
   },
 } satisfies CheckModule;

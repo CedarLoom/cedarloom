@@ -116,7 +116,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   // Only GitHub reports who a comment's author is, which a claim comment needs.
   if (cfg.providers.issues !== 'github') return;
   const flows = listRuns({ only: isFlowRun });
-  const whose = whoseWork(cfg.watch, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
+  const whose = whoseWork(cfg, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
   if (!releases && !renews) return;
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);
