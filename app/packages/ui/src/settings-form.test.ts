@@ -1,11 +1,18 @@
-import type { SchemaNode, SettingsRead } from '@cedarloom/core';
+import { SchemaNode, type SettingsRead } from '@cedarloom/core';
 import createClient from 'openapi-fetch';
 import { createElement } from 'react';
+import { beforeAll, expect, it, vi } from 'vitest';
+// oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
+import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { configKey } from './config-clone.ts';
-import { expect, it } from 'vitest';
 import type { paths } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
-import { Settings } from './settings.tsx';
+import { Settings, type SettingsPage } from './settings.tsx';
+import { schemaSettings, settingAt } from './settings-topics.ts';
+import type { TopicSearch } from './view-search.ts';
+
+// Node has no storage of a browser, which the topic of this browser reads.
+beforeAll(() => vi.stubGlobal('localStorage', { getItem: () => null }));
 
 const client = createClient<paths>({ baseUrl: 'http://127.0.0.1:1' });
 const trigger: SchemaNode = {
@@ -36,20 +43,35 @@ const read: SettingsRead = {
   repo: null,
   host: { file: '/state/host.json', values: {}, error: null },
 };
-// The page of the topic that holds the flow, as it shows once the settings and the features answered; `key` opens a folded row.
-const render = (shown: SettingsRead, key?: string) =>
+const state = { default: false, model: false, effects: [], scopes: ['user'], project: null, offWins: false };
+const off = { ...state, on: false, layer: 'default', parts: [] };
+const feature = (name: string) => [name, { ...off, key: `features.${name}` }];
+const names = ['rules', 'guard', 'away', 'scores', 'judge', 'bench', 'kaizen', 'cswap', 'ponytail'];
+const part = { ...state, on: true, layer: 'user', key: 'flow.triggers.maintain.enabled' };
+const features = {
+  ...Object.fromEntries(names.map(feature)),
+  alerts: { ...off, key: 'alerts.enabled' },
+  monitor: { ...off, key: 'monitor.scripts' },
+  schedules: { ...off, key: null, parts: [part] },
+};
+// A page of Settings, by default the topic that holds the flow, as it shows once its reads answered.
+const render = (shown: SettingsRead, search: TopicSearch = {}, page: SettingsPage = 'review') =>
   renderView(
     '/',
     () =>
       createElement(Settings, {
         client,
         watched: { answered: null, refresh: () => undefined, again: () => undefined },
-        page: 'review',
-        search: { key },
+        page,
+        search,
       }),
     [
       [configKey('settings', undefined), okAnswer(shown)],
-      [configKey('features', undefined), okAnswer({ user: '/config.json', features: {} })],
+      [configKey('features', undefined), okAnswer({ user: '/config.json', features })],
+      [
+        configKey('agents', undefined),
+        okAnswer({ repo: null, agents: [], knownModels: {}, inEffect: [], fableFallback: null }),
+      ],
     ],
   );
 
@@ -87,7 +109,7 @@ it.each([
 ])(
   'the flow settings show the review choice %s, and the gates only of the risks it can review',
   async (choice, flow, gates) => {
-    const html = await render(withGates(flow), 'flow.gates');
+    const html = await render(withGates(flow), { key: 'flow.gates' });
     expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
     expect(
       new Set([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)\.review"/g)].map(([, risk]) => risk)),
@@ -96,3 +118,54 @@ it.each([
     expect(/<select[^>]*disabled/.test(html.slice(0, html.indexOf('<option')))).toBe(choice === 'custom');
   },
 );
+
+// The config schema as cedarloom prints it.
+const full: SettingsRead = {
+  ...read,
+  schema: SchemaNode.parse(JSON.parse(recorded)),
+  values: { ...read.values, user: {} },
+};
+
+it('what the search finds leads to a page that shows its row, also a folded one and a gate no flow uses now', async () => {
+  const links = schemaSettings(full).map(({ key, of }) => ({ key, link: settingAt(key, of) }));
+  const lost: string[] = [];
+  for (const { key, link } of links) {
+    if (link.to !== '/settings/$topic') continue;
+    // oxlint-disable-next-line no-await-in-loop -- one page at a time
+    const html = await render(full, link.search, link.params.topic);
+    if (!html.includes(`>${key}</code>`)) lost.push(key);
+  }
+  // The topic of the guard is the editor of its rules.
+  expect(lost).toEqual(['guard.rules']);
+  expect(links.filter(({ link }) => link.to === '/triggers').map(({ key }) => key)).toEqual(['flow.triggers']);
+  expect(links.filter(({ link }) => link.to === '/projects').map(({ key }) => key)).toEqual([
+    'owners',
+    'repos',
+    'priority',
+    'extensions',
+    'limits',
+  ]);
+}, 60_000);
+
+it('an address that names a feature or a group opens its first row, and one of host.json its own', async () => {
+  const current = /aria-current="true"/g;
+  expect(await render(full, { key: 'features.monitor' }, 'improve')).toContain('>monitor.scripts</code>');
+  expect((await render(full, { key: 'branchRules' }, 'review')).match(current)).toHaveLength(1);
+  const user = await render(full, { key: 'maxWorkers' }, 'limits');
+  const host = await render(full, { key: 'maxWorkers', of: 'host' }, 'limits');
+  expect(user.match(current)).toHaveLength(1);
+  expect(host.match(current)).toHaveLength(1);
+  expect(host.indexOf('aria-current="true"')).toBeGreaterThan(user.indexOf('aria-current="true"'));
+});
+
+const withTriggers = (triggers: Record<string, Record<string, boolean | string>>): SettingsRead => ({
+  ...full,
+  values: { ...full.values, user: { flow: { triggers } } },
+});
+
+it('what is changed names an automatic run the user config switches on, and leads to a trigger of their own', async () => {
+  const run = await render(withTriggers({ maintain: { enabled: true } }), {}, 'changed');
+  expect(run).toContain('>flow.triggers.maintain.enabled</code>');
+  expect(run).not.toContain('href="/triggers"');
+  expect(await render(withTriggers({ nightly: { template: 'docs' } }), {}, 'changed')).toContain('href="/triggers"');
+});
