@@ -949,7 +949,7 @@
           "items": {
             "enum": ["merge", "squash", "rebase"]
           },
-          "description": "The merge methods allowed. The watcher merges by squash.",
+          "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only.",
           "title": "Allowed merge methods"
         },
         "requiredChecks": {
@@ -1186,7 +1186,7 @@
             "securityReview": {
               "enum": ["low", "medium", "high", "critical", "never"],
               "default": "critical",
-              "description": "The risk class a change also gets a security review from, and every higher one. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request; where review skips a class, so does this. Here only an earlier value in that order than the layers before it.",
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it.",
               "title": "Add a security review from risk"
             },
             "criticalFixRounds": {

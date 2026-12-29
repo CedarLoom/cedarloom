@@ -1761,7 +1761,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
 // on issue #9, whose take and handback both landed after the last poll. flow: the user config's, by default one that reviews no critical
 // work. brief: the brief of the worker it started. review: its review follow-up ended at the head with these findings and a failed
 // verdict, and visibility is the shell command that answers the read of o/r. comments: those posted on #7.
-function takeFence(color: string, at: string, handback?: { stage?: string } & Parameters<typeof releaseClaim>[1], noPr = handback?.stage === 'build', flow: { default?: string; gates?: { review: string }; triggers?: { 'pull-requests': { flow: string } } } = { gates: { review: 'never' } }, review: { findings?: object[]; visibility?: string } | null = null) {
+function takeFence(color: string, at: string, handback?: { stage?: string } & Parameters<typeof releaseClaim>[1], noPr = handback?.stage === 'build', flow: { default?: string; gates?: { review: string; securityReview: string }; triggers?: { 'pull-requests': { flow: string } } } = { gates: { review: 'never', securityReview: 'never' } }, review: { findings?: object[]; visibility?: string } | null = null) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-fence-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');

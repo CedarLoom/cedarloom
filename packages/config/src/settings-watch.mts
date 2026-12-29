@@ -9,7 +9,7 @@ import { HOURS } from './grade.mts';
 import { ownLevels } from './action-rows.mts';
 import { autonomyErrors, watchAutonomy } from './settings-actions.mts';
 import { sandboxSessionWhy, SESSION_FORM } from './settings-session.mts';
-import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, GLOB, inCode, isObject, isStrings, keyed, type Layer, type Layers, named, pattern, REPOSITORY, ruled, type Schema, shown, type Sources, unknownKeys, whole, wholeRule } from './values.mts';
 
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -27,7 +27,7 @@ export const MAX_WORKERS = 128;
 const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
-const RANGE = { hours: [1, 168], logDays: [7, 365], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { hours: [1, 168], logDays: [7, 365], failedHours: [1, 8760], nearPoints: [1, 99], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -240,8 +240,8 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
     }, 'What the watcher polls and how it logs.')),
     app: named('Home page warnings', fields({
       stalePollMinutes: named('Minutes until watcher red', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without a sign of life from the watcher after which Home marks it red.', d.app.stalePollMinutes))),
-      failedTaskHours: named('Hours failures stay red', ruled(POSITIVE, whole(RANGE.positive, 'The hours within which Home marks a task that gave up red.', d.app.failedTaskHours))),
-      usageNearPoints: named('Warn this close to a limit', ruled(POSITIVE, whole(RANGE.positive, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
+      failedTaskHours: named('Hours failures stay red', ruled(`${wholeRule(RANGE.failedHours)}, as the watcher keeps its task records for a year at most`, whole(RANGE.failedHours, 'The hours within which Home marks a task that gave up red, a year at most.', d.app.failedTaskHours))),
+      usageNearPoints: named('Warn this close to a limit', ruled(`${wholeRule(RANGE.nearPoints)}: from 100 on, every account shows amber at any use`, whole(RANGE.nearPoints, 'The points below its usage line within which Home marks an account amber.', d.app.usageNearPoints))),
       stuckMinutes: named('Minutes until a task is stuck', ruled(POSITIVE, whole(RANGE.positive, 'The minutes without output from its agent after which the app calls a running task stuck.', d.app.stuckMinutes))),
     }, 'The thresholds of the app\'s Home.')),
     priority: named('Start priority', { enum: [...PRIORITY] }),
