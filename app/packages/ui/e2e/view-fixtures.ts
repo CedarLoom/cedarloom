@@ -10,7 +10,7 @@ const OWNER_SCOPES = ['user', 'owner', 'local'] as const;
 const USER_SCOPE = ['user'] as const;
 type Scopes = readonly ('user' | 'owner' | 'local' | 'project')[];
 type Rule = 'on-only' | 'off-only' | null;
-const autoPart = (key: string, scopes: Scopes, project: Rule, offWins = false) => ({
+const autoPart = (key: string, scopes: Scopes, project: Rule) => ({
   key,
   on: false,
   default: false,
@@ -18,7 +18,6 @@ const autoPart = (key: string, scopes: Scopes, project: Rule, offWins = false) =
   model: true,
   scopes: [...scopes],
   project,
-  offWins,
 });
 const DEFAULT_FEAT = {
   on: true,
@@ -27,7 +26,6 @@ const DEFAULT_FEAT = {
   model: false,
   scopes: [...ALL_SCOPES] as ('user' | 'owner' | 'local' | 'project')[],
   project: 'on-only' as Rule,
-  offWins: false,
   effects: [] as string[],
   parts: [] as ReturnType<typeof autoPart>[],
 };
@@ -37,7 +35,6 @@ const STATIC_FEATURES = {
   rules: feat('features.rules', { effects: ['security'] }),
   alerts: feat('alerts.enabled', {
     project: 'off-only',
-    offWins: true,
     parts: [autoPart('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only')],
   }),
   scores: feat('features.scores', { on: false, layer: 'local' }),
@@ -95,14 +92,14 @@ const settingsSchema = JSON.parse(
 export const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
-  sources: { stacks: 'user' },
+  sources: { stacks: 'project' },
   inEffect: { stacks: false },
   resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   values: {
     user: { stacks: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},
     local: { mode: 'away' },
-    project: { stacks: true },
+    project: { stacks: false },
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   host: { file: '/state/host.json', values: {}, error: null },
@@ -253,6 +250,7 @@ export const projectAnswers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
   'GET /api/projects': () => [200, { projects, findings: [] }],
+  'GET /api/projects/settings': () => [200, extensionFixture('project.json')],
   'GET /api/settings': () => [200, settingsRead],
   'GET /api/cost': () => [200, { weeks: [], repos: [] }],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],

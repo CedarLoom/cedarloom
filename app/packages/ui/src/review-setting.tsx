@@ -11,6 +11,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
 import { ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
+import { BackLink } from './back-link.tsx';
+import { OriginText } from './setting-origin.tsx';
 import { text } from './message.ts';
 import { inOrder, saveSetting } from './setting-change.tsx';
 import { SettingLine, SettingParts } from './setting-line.tsx';
@@ -61,12 +63,27 @@ export const ReviewSetting = ({ client, read }: { client: Api; read: SettingsRea
         name={<SettingName id={id} title={text('ui.settings.reviews')} settingKey={null} />}
         about={text('ui.settings.reviews.about')}
         state={
-          <ChangeBar
-            change={change}
-            name={text('ui.settings.reviews')}
-            words={saidText}
-            hint={text('ui.settings.reviews.hint', { custom: String(isCustom) })}
-          />
+          <>
+            <OriginText from={change.value === 'none' ? 'default' : 'here'} />
+            <ChangeBar
+              change={change}
+              name={text('ui.settings.reviews')}
+              words={saidText}
+              hint={text('ui.settings.reviews.hint', { custom: String(isCustom) })}
+            />
+          </>
+        }
+        back={
+          // `none` writes no setting of its own.
+          !isCustom &&
+          change.value !== 'none' && (
+            <BackLink
+              name={text('ui.settings.reviews')}
+              back={{ origin: 'default', value: choiceText('none') }}
+              disabled={change.busy}
+              onClick={() => change.start('none')}
+            />
+          )
         }
       >
         <NativeSelect

@@ -11,6 +11,7 @@ import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';
 import { shortRepoOf, useLinks } from './github-page.ts';
+import { IdeaForm } from './idea-form.tsx';
 import { PageLink } from './page-link.tsx';
 import { Listing, ListingSkeleton } from './listing.tsx';
 import { focusedInPlace, Load } from './load.tsx';
@@ -28,6 +29,7 @@ import {
   type TicketAction,
   useTicketActions,
 } from './ticket-actions.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 
 type Listed = components['schemas']['TicketList'];
 
@@ -297,13 +299,18 @@ const List = ({ client, list }: { client: Api; list: Listed }): ReactNode => {
   );
 };
 
-/** Every open ticket of the watched projects and where it stands, from `cedarloom tickets`. */
-export const Tickets = ({ client }: { client: Api }): ReactNode => (
-  <Load
-    queryKey={['tickets']}
-    request={() => client.GET('/api/tickets')}
-    pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
-  >
-    {(list) => <List client={client} list={list} />}
-  </Load>
+/** The form that files an idea, over every open ticket of the watched projects and where it stands, from `cedarloom tickets`. */
+export const Tickets = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+  <Stack gap="lg">
+    <IdeaForm client={client} watched={watched} />
+    <div>
+      <Load
+        queryKey={['tickets']}
+        request={() => client.GET('/api/tickets')}
+        pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
+      >
+        {(list) => <List client={client} list={list} />}
+      </Load>
+    </div>
+  </Stack>
 );

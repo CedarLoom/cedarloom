@@ -13,7 +13,8 @@ test('cli: project prints each setting of a watched repository with the layer it
   const out = project('acme/site');
   assert.equal(out.status, 0, out.stderr);
   const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
-  assert.deepEqual(JSON.parse(out.stdout), { repo: 'acme/site', settings: {
+  const { acts: _acts, ...printed } = JSON.parse(out.stdout);
+  assert.deepEqual(printed, { repo: 'acme/site', settings: {
     workMode: { value: 'fix', layer: 'user', key: [...entry, 'workMode'] },
     onlyMine: { value: false, layer: 'default', key: [...entry, 'onlyMine'] },
     priority: { value: 'low', layer: 'user', key: [...entry, 'priority'] },
@@ -32,6 +33,38 @@ test('cli: project prints each setting of a watched repository with the layer it
   const unwatched = project('o/r');
   assert.equal(unwatched.status, 1);
   assert.match(unwatched.stderr, /o\/r: not watched/);
+});
+
+test('cli: project says per risk class what happens alone, for each work mode and autonomy level', () => {
+  const repos = { 'o/off': { workMode: 'off' }, 'o/watch': { workMode: 'watch' }, 'o/fix': {}, ...Object.fromEntries(['none', 'low', 'medium', 'high', 'full'].map((level) => [`o/${level}`, { workMode: 'build', autonomy: { level } }])) };
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'full' }, watch: { repos: { ...repos, 'o/reviews': { workMode: 'build' } } }, repos: { 'o/high': { flow: { select: [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }] } }, 'o/reviews': { flow: { select: [{ when: { risk: ['low', 'medium'] }, template: 'builtin/implement-review', step: 'reviews' }] } } } }));
+  fakeHost<HostData>(home, hostAnswer, { owned: {}, files: {} });
+  const project = (...args: string[]) => cli.env({ PATH: '/usr/bin:/bin' })('project', ...args);
+  type Row = { start: { auto: boolean }; review: { model: string | null }; merge: { auto: boolean } };
+  const acts = (repo: string) => {
+    const out = project(repo, '--json');
+    assert.equal(out.status, 0, out.stderr);
+    const { holds, rows } = JSON.parse(out.stdout).acts as { holds: { code: string; value: string }[]; rows: Row[] };
+    // Low, medium, high and critical, a letter each: y where it happens without the owner.
+    const by = (of: (row: Row) => boolean) => rows.map((row) => (of(row) ? 'y' : '-')).join('');
+    return [holds.map(({ code, value }) => `${code} ${value}`).join(), by((r) => r.start.auto), by((r) => r.review.model !== null), by((r) => r.merge.auto)];
+  };
+  assert.deepEqual(Object.keys(repos).map((repo) => [repo, ...acts(repo)]), [
+    ['o/off', 'mode off', '----', '----', '----'],
+    ['o/watch', 'mode watch', '----', '----', '----'],
+    ['o/fix', 'mode fix', '----', '----', 'yyyy'],
+    ['o/none', '', 'yyyy', '----', '----'],
+    ['o/low', '', 'yyyy', '----', 'y---'],
+    ['o/medium', '', 'yyyy', '----', 'yy--'],
+    ['o/high', '', 'yyyy', '--yy', 'yyy-'],
+    ['o/full', '', 'yyyy', '----', 'yyyy'],
+  ]);
+  // A rule that enters a flow past its build names no builder.
+  const built = (repo: string) => (JSON.parse(project(repo, '--json').stdout).acts.rows as { build: { model: string | null } }[]).map((r) => (r.build.model === null ? '-' : 'y')).join('');
+  assert.deepEqual([built('o/high'), built('o/reviews')], ['yyyy', '--yy']);
+  const text = project('o/fix').stdout;
+  assert.match(text, /^work mode fix: a ready ticket does not start by itself$/m);
+  assert.match(text, /^low +by you +claude \S+ +nobody +CedarLoom$/m);
 });
 
 test("cli: project --branch-rules names each rule in which CedarLoom's own differs from the host's", () => {

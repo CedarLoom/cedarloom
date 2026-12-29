@@ -183,6 +183,7 @@ export {
   JobStop,
   JobTell,
   TaskRetry,
+  MAX_IDEA,
   MAX_NOTE,
   AttentionMark,
   AttentionMarks,
@@ -322,6 +323,7 @@ export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { loginCommand } from './github-login.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
+export { AUTONOMY } from '@cedarloom/shared/ranks';
 export { endedInQueue } from '@cedarloom/shared/task-record';
 export { median, type Phase, PHASES, phaseTime, typicalTimes } from './task-times.ts';
 export { findTaskForRef, isRunOf } from './task-ref.ts';
@@ -411,6 +413,7 @@ export {
   IssueRef,
   RepoPages,
   TicketAdded,
+  TicketIdea,
   TicketQuery,
   TicketReady,
   TicketUnready,

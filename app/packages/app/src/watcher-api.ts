@@ -18,6 +18,7 @@ import {
   holdIssue,
   ticketList,
   ticketView,
+  ticketIdea,
   ticketReady,
   ticketUnready,
   stopJob,
@@ -228,7 +229,7 @@ const cliRoutes = (
 };
 
 // GET /api/tickets: every open ticket with where it stands, in one read kept like the overview's. GET /api/tickets/view: one
-// ticket's text and blockers. POST /api/tickets/ready marks one ready, or to be refined first, and /unready takes back the
+// ticket's text and blockers. POST /api/tickets/idea files a rough idea as one. POST /api/tickets/ready marks one ready, or to be refined first, and /unready takes back the
 // labels that added. POST /api/watcher/hold holds one or lifts the hold. A write drops the kept list, so the next read is fresh.
 const ticketRoutes = (
   app: FastifyInstance,
@@ -244,6 +245,12 @@ const ticketRoutes = (
   routes.get('/api/tickets', read(BODIES.tickets), async (_req, reply) => kept(reply, await tickets()));
   const view = { schema: { querystring: TicketQuery, response: { 200: BODIES.ticket, ...ERRORS } } };
   routes.get('/api/tickets/view', view, async ({ query }, reply) => answer(reply, await ticketView(exec, query.issue)));
+  // Files at once, for everyone the repository shows its issues. A stopped one may have filed it.
+  const idea = { schema: { body: BODIES.ticketIdea, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/tickets/idea', idea, async ({ body }, reply) => {
+    const done = await ticketIdea(exec, body).finally(() => tickets.reset(log));
+    return output(reply, done);
+  });
   // Only a checked issue and label names reach the command line. A refused or stopped write may have done a part.
   const ready = { schema: { body: BODIES.ticketReady, response: { 200: BODIES.ticketAdded, ...ERRORS } } };
   routes.post('/api/tickets/ready', ready, async ({ body }, reply) => {
@@ -472,8 +479,8 @@ const taskRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
  * /api/overview/rows, /api/pulls/rows and /api/todo/rows give their rows before that, from the files of this machine.
  * What decides a merge or starts work never comes from such an answer: a write reads the watch list anew, and each command it
  * runs reads the state it changes itself. The queue, the tasks, one pull request, gates, runs, health and models are read live.
- * GET /api/tickets, /api/tickets/view and POST /api/tickets/ready and /api/tickets/unready: the open tickets, one of them,
- * and the ready label on and off (ticketRoutes).
+ * GET /api/tickets, /api/tickets/view and POST /api/tickets/idea, /api/tickets/ready and /api/tickets/unready: the open tickets,
+ * one of them, a new one from a rough idea, and the ready label on and off (ticketRoutes).
  * POST /api/watcher/stop: ends one job of a task, whose running step is lost. POST /api/watcher/tell: stops one and has the
  * watcher continue it with the user's note. POST /api/watcher/retry: starts a failed ticket again or gives a stopped pull
  * request one more follow-up.

@@ -64,7 +64,7 @@ const groupOf = (id: string): SettingGroup => {
 /** The value that applies once a config no longer sets a setting, undefined where only cedarloom knows it, and the layer it comes from. */
 export interface Back {
   value: JsonValue | undefined;
-  origin: ConfigLayer;
+  origin: ConfigLayer | 'level';
 }
 
 /** A setting of a project or an organization: its value in effect, the layer it comes from and what the picked place holds. */

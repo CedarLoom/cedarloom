@@ -116,7 +116,7 @@ const heldPull = PullView.parse({
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase', readOnly: false },
   'GET /api/flows': { templates: [] },
-  'GET /api/settings/overrides': { overrides: [{ key: 'stacks', by: [APP] }], findings: [] },
+  'GET /api/settings/overrides': { overrides: [{ key: 'daysKept', by: [APP] }], findings: [] },
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
@@ -363,7 +363,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
-        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -375,7 +374,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
-        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -387,7 +385,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
-        offWins: false,
         effects: [],
         parts: [],
       },
@@ -399,7 +396,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'off-only',
-        offWins: true,
         effects: [],
         parts: [
           {
@@ -410,7 +406,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
         ],
       },
@@ -422,7 +417,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user', 'owner', 'local', 'project'],
         project: 'on-only',
-        offWins: false,
         effects: [],
         parts: [],
       },
@@ -434,7 +428,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user', 'owner', 'local'],
         project: null,
-        offWins: false,
         effects: [],
         parts: [],
       },
@@ -446,7 +439,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user', 'owner', 'local'],
         project: null,
-        offWins: false,
         effects: [],
         parts: [],
       },
@@ -458,7 +450,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: true,
         scopes: ['user'],
         project: null,
-        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -470,7 +461,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: ['user'],
         project: null,
-        offWins: false,
         effects: ['security'],
         parts: [],
       },
@@ -482,7 +472,6 @@ export const ANSWERS: Record<string, unknown> = {
         model: false,
         scopes: [],
         project: null,
-        offWins: false,
         effects: [],
         parts: [
           {
@@ -493,7 +482,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.backlog.enabled',
@@ -503,7 +491,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.maintain-merges.enabled',
@@ -513,7 +500,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.backlog-merges.enabled',
@@ -523,7 +509,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.triage.enabled',
@@ -533,7 +518,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.triage-opened.enabled',
@@ -543,7 +527,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
           {
             key: 'flow.triggers.analyze.enabled',
@@ -553,7 +536,6 @@ export const ANSWERS: Record<string, unknown> = {
             model: true,
             scopes: ['user', 'owner', 'local', 'project'],
             project: 'off-only',
-            offWins: false,
           },
         ],
       },
@@ -568,7 +550,7 @@ export const ANSWERS: Record<string, unknown> = {
       user: { stacks: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
       owner: {},
       local: { daysKept: 14 },
-      project: { stacks: true, priority: 'high' },
+      project: { priority: 'high' },
     },
     hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
     sources: {
@@ -728,6 +710,19 @@ export const PROJECT: Record<string, unknown> = {
   },
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
+    acts: {
+      holds: [],
+      rows: (['low', 'medium', 'high', 'critical'] as const).map((risk) => ({
+        risk,
+        start: { auto: true, key: 'workMode' },
+        build: { agent: 'claude', model: 'claude-opus-5', key: 'models.build' },
+        review:
+          risk === 'low' || risk === 'medium'
+            ? { agent: null, model: null, key: 'flow.default', varies: false }
+            : { agent: 'codex', model: 'gpt-6-codex', key: 'models.review', varies: false },
+        merge: { auto: risk !== 'critical', key: 'autonomy.level' },
+      })),
+    },
     settings: {
       workMode: byUser('workMode', 'build'),
       onlyMine: byDefault('onlyMine', false),

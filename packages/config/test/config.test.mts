@@ -484,11 +484,6 @@ void test('config: sensitivePaths and trustedAuthors add up; user-only keys stay
     assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
   }
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
-  assert.equal(resolveConfig(setup()).resumeOnReply, true);
-  assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
-  assert.equal(resolveConfig(setup()).stacks, true);
-  assert.equal(resolveConfig({ ...setup({ user: { stacks: true }, project: { stacks: false } }), repo: 'owner/repo' }).stacks, false);
-  assert.equal(resolveConfig({ ...setup({ user: { stacks: false } }), repo: 'owner/repo' }).stacks, false);
 
   for (const [files, message] of [
     [{ project: { watch: { repos: {} } } }, /cedarloom\.json: watch: user-only, set it in the user config/],
@@ -550,14 +545,29 @@ void test('config: bench key: suites, k and maxTokens come from the last of the 
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-void test('config: alerts.enabled is on by default, off once any layer turns it off, and a project config may only turn it off', () => {
-  const resolved = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).alerts;
-  assert.deepEqual(resolved(undefined, undefined), { enabled: true });
-  assert.deepEqual(resolved({ alerts: { enabled: false }, repos: { 'owner/repo': { alerts: { enabled: true } } } }), { enabled: false });
-  assert.deepEqual(resolved({ alerts: { enabled: true } }, { alerts: { enabled: false } }), { enabled: false });
+void test('config: stacks, resumeOnReply and alerts.enabled are on by default and come from the nearest layer that sets them, which sources names; a project config may only turn them off', () => {
+  const switches = [
+    ['stacks', (on: boolean) => ({ stacks: on }), (r: Resolved) => r.stacks],
+    ['resumeOnReply', (on: boolean) => ({ resumeOnReply: on }), (r: Resolved) => r.resumeOnReply],
+    ['alerts.enabled', (on: boolean) => ({ alerts: { enabled: on } }), (r: Resolved) => r.alerts.enabled],
+  ] as const;
+  for (const [key, set, valueOf] of switches) {
+    const at = (user?: object, project?: object) => {
+      const result = resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+      return [valueOf(result), result.sources[key]];
+    };
+    const owner = (on: boolean) => ({ owners: { owner: set(on) } }), repo = (on: boolean) => ({ repos: { 'owner/repo': set(on) } });
+    assert.deepEqual(at(), [true, 'default'], key);
+    for (const on of [true, false]) {
+      assert.deepEqual(at({ ...set(!on), ...owner(on) }), [on, 'owner'], key);
+      assert.deepEqual(at({ ...set(!on), ...repo(on) }), [on, 'local'], key);
+      assert.deepEqual(at({ ...owner(!on), ...repo(on) }), [on, 'local'], key);
+    }
+    for (const user of [set(true), owner(true), repo(true)]) assert.deepEqual(at(user, set(false)), [false, 'project'], key);
+    assert.throws(() => at(set(true), set(true)), new RegExp(`cedarloom\\.json: ${key.replace('.', '\\.')}: a project config may only switch it off; switch it on in the user or local config`));
+  }
   for (const [files, message] of [
     [{ user: { alerts: false } }, /alerts: must be an object/],
-    [{ project: { alerts: { enabled: true } } }, /alerts\.enabled: a project config may only switch off/],
     [{ user: { alerts: { enabled: 'no' } } }, /alerts\.enabled: must be true or false/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -842,17 +852,17 @@ void test('config: --json gives sources per key: the layer that decides each fea
   assert.equal(printed.status, 0, printed.stderr);
   const { sources, featureDetails } = JSON.parse(printed.stdout);
   assert.deepEqual(featureDetails, {
-    rules: { key: 'features.rules', value: true, default: true, layer: 'project', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    guard: { key: 'features.guard', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', offWins: false, parts: [] },
-    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
-    bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, offWins: false, parts: [] },
-    kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, offWins: false, parts: [] },
-    cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
-    ponytail: { key: 'features.ponytail', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
-    alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: true, parts: [{ key: 'flow.triggers.alerts.enabled', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false }] },
-    monitor: { key: 'monitor.scripts', value: true, default: true, layer: 'default', model: false, scopes: ['user'], project: null, offWins: false, parts: [] },
+    rules: { key: 'features.rules', value: true, default: true, layer: 'project', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', parts: [] },
+    guard: { key: 'features.guard', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', parts: [] },
+    away: { key: 'features.away', value: true, default: true, layer: 'default', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', parts: [] },
+    scores: { key: 'features.scores', value: false, default: true, layer: 'local', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'on-only', parts: [] },
+    judge: { key: 'features.judge', value: true, default: false, layer: 'user', model: true, scopes: ['user', 'owner', 'local'], project: null, parts: [] },
+    bench: { key: 'features.bench', value: true, default: false, layer: 'local', model: true, scopes: ['user', 'owner', 'local'], project: null, parts: [] },
+    kaizen: { key: 'features.kaizen', value: false, default: false, layer: 'default', model: true, scopes: ['user'], project: null, parts: [] },
+    cswap: { key: 'features.cswap', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, parts: [] },
+    ponytail: { key: 'features.ponytail', value: false, default: false, layer: 'default', model: false, scopes: ['user'], project: null, parts: [] },
+    alerts: { key: 'alerts.enabled', value: false, default: true, layer: 'user', model: false, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', parts: [{ key: 'flow.triggers.alerts.enabled', value: false, default: false, layer: 'project', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' }] },
+    monitor: { key: 'monitor.scripts', value: true, default: true, layer: 'default', model: false, scopes: ['user'], project: null, parts: [] },
     schedules: {
       key: null,
       value: false,
@@ -861,15 +871,14 @@ void test('config: --json gives sources per key: the layer that decides each fea
       model: false,
       scopes: [],
       project: null,
-      offWins: false,
       parts: [
-        { key: 'flow.triggers.maintain.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.backlog.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.maintain-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.backlog-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.triage.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.triage-opened.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
-        { key: 'flow.triggers.analyze.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only', offWins: false },
+        { key: 'flow.triggers.maintain.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.backlog.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.maintain-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.backlog-merges.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.triage.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.triage-opened.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
+        { key: 'flow.triggers.analyze.enabled', value: false, default: false, layer: 'default', model: true, scopes: ['user', 'owner', 'local', 'project'], project: 'off-only' },
       ],
     },
   });

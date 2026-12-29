@@ -40,7 +40,8 @@ export function mergePull(a: PullAct, d: On<'merge'>): string {
   // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
   if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
   // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. Every ready pull request
-  // is enqueued in the same poll, and the queue groups them and tests each on the base's tip, so no branch gets the base merged in. A head
+  // is enqueued in the same poll, and the queue groups them and tests each on the base's tip, so a branch gets the base merged in only where
+  // GitHub's test merge of it stays stale (judgeMerge). A head
   // the queue or a person took out without a failure of its own (decidePull starts the follow-up of one) is not enqueued again: the
   // owner looks, with the host's reason.
   const { required, away: left } = queueOf();
@@ -76,7 +77,9 @@ function updateHead(a: PullAct, tip: string): string {
   r.updated = true;
   return `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
 }
-// How long a head with a merge queue waits for GitHub to make a test merge again that no longer shows what would land.
+// How long a head with a merge queue waits for GitHub to make a test merge again that no longer shows what would land, before the base gets
+// merged into it, and before the owner takes one that this did not help.
+const STALE_WAIT = 10 * 60_000;
 const STALE_HOLD = 60 * 60_000;
 // How the base takes the merge: at tip, through its merge queue or not, and as part of a stack or not.
 type MergeWay = { tip: string; queue: boolean; stacked: boolean };
@@ -102,8 +105,8 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
   const named = d.fix ? `the fix of red ${base}, ` : '', step = d.fix ? 'red default branch' : 'owner merge';
   let line: string;
   let landed: ReturnType<typeof landedFiles>;
-  // Without a queue the base merged into the head gives a test merge to judge; with one the pull request waits until GitHub makes it
-  // again, and goes to the owner once that held its head for STALE_HOLD, as nothing else would say that it is held.
+  // The base merged into the head gives a test merge to judge: at once without a queue, with one only once GitHub did not make it again
+  // within STALE_WAIT. A head that takes no push goes to the owner after STALE_HOLD, as nothing else would say that it is held.
   const stale = (poll.stale ??= new Map());
   try {
     landed = landedFiles(repo, pr, tip);
@@ -113,7 +116,17 @@ function judgeMerge(a: PullAct, d: On<'merge'>, way: MergeWay): string {
     if (!way.queue) return updateHead(a, tip);
     const before = stale.get(at), held = before?.head === pr.headRefOid ? before : { head: pr.headRefOid, since: Date.now() };
     stale.set(at, held);
-    if (Date.now() - held.since < STALE_HOLD) throw e;
+    const waited = Date.now() - held.since;
+    if (waited < STALE_WAIT) throw e;
+    try {
+      const said = updateHead(a, tip);
+      // Not updated: the merge conflicts.
+      if (a.r.updated || waited < STALE_HOLD) return said;
+    } catch (x) {
+      if (x instanceof NextPoll) throw x;
+      note(poll, `${at} merge`, `${base} not merged in code: ${message(x)}`, 'warn');
+    }
+    if (waited < STALE_HOLD) throw e;
     fence();
     line = `${named}${e.message}, labelled ${names.needsHuman}: merge ${base} into it, or merge it yourself`;
     ownerTakes(a, line, step);
