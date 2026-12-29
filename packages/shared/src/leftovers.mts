@@ -62,3 +62,16 @@ export function reap(folder: string, settleMs = 0): { pid: number; command: stri
   }
   return named;
 }
+
+const TRIES = 50;
+// Kills every process, node or not, whose environment or command line holds mark, a variable in ASCII with a value no other process has, until none
+// is left, since one may start another meanwhile; throws where some outlive it. Windows lists none.
+export function endMarked(mark: string): void {
+  for (let i = 0; ; i++) {
+    const found = listed().filter((p) => p.pid !== process.pid && p.text.includes(mark));
+    if (!found.length) return;
+    if (i === TRIES) throw new Error(`still running after ${TRIES} SIGKILL signals: ${found.map(({ pid }) => pid).join(', ')}`);
+    for (const { pid } of found) try { process.kill(pid, 'SIGKILL'); } catch { /* it ended, or the next listing names it again */ }
+    Atomics.wait(pause, 0, 0, 100);
+  }
+}

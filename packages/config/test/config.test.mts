@@ -801,6 +801,19 @@ void test('config: a repository\'s limits come from its entry, else the host\'s,
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
+void test('config: try names commands in a repository\'s entry of the user config alone; a project config, another section or a form that is no list of commands is refused', () => {
+  const run = [['pnpm', 'dev', '--port', '{port}']];
+  assert.doesNotThrow(() => resolveConfig(setup({ user: { repos: { 'o/r': { try: run } } } })));
+  for (const [files, message] of [
+    [{ project: { try: run } }, /cedarloom\.json: try: only the repository's entry in repos of the user config may set it/],
+    [{ user: { try: run } }, /try: unknown key/],
+    [{ user: { owners: { o: { try: run } } } }, /owners\["o"\]\.try: unknown key/],
+    [{ user: { repos: { 'o/r': { try: ['pnpm dev'] } } } }, /repos\["o\/r"\]\.try: must be a list of 1 or more commands/],
+    [{ user: { repos: { 'o/r': { try: [[]] } } } }, /repos\["o\/r"\]\.try: must be a list of 1 or more commands/],
+  ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
+  assert.ok(ownerSetting(['repos', 'o/r', 'try']));
+});
+
 void test('config: a project config may set priority to high, normal or low, and nothing else', () => {
   const priority = (project: object) => resolveConfig({ ...setup({ project }), repo: 'owner/repo' });
   assert.deepEqual([priority({ priority: 'low' }).priority, priority({ priority: 'low' }).ignored, priority({}).priority], ['low', [], null]);

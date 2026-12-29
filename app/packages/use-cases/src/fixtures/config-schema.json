@@ -13926,6 +13926,21 @@
                 }
               },
               "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
+            },
+            "try": {
+              "title": "Commands to try a pull request",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "A program and its arguments, run without a shell."
+              },
+              "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers."
             }
           },
           "description": "A repository's settings."
@@ -19829,6 +19844,23 @@
       },
       "description": "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.",
       "x-scopes": ["local"]
+    },
+    "try": {
+      "title": "Commands to try a pull request",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "A program and its arguments, run without a shell."
+      },
+      "description": "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers.",
+      "x-scopes": ["local"],
+      "x-effect": ["security"]
     },
     "extensions": {
       "title": "Extensions this repository wants",

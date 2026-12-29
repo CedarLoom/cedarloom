@@ -255,7 +255,7 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 
 ### `owners` and `repos`
 
-A project has one place in the user config: `owners["<login>"]` for every repository of a GitHub user or organization, and `repos["<owner/repo>"]` for one repository. Beside the keys of the config layers `owner` and `local` ([Keys](#keys)), an entry holds what the watcher reads: `workMode`, `whoseWork`, `priority`, `autonomy`, `session`, `maxWorkers`, `maxOpenPullRequests` and `maxTokensPerWeek`, a repository's `path` and `areas` too. An owner's `workMode`, and a repository's `workMode` or `path`, have the watcher watch it ([Which repositories](#which-repositories)).
+A project has one place in the user config: `owners["<login>"]` for every repository of a GitHub user or organization, and `repos["<owner/repo>"]` for one repository. Beside the keys of the config layers `owner` and `local` ([Keys](#keys)), an entry holds what the watcher reads: `workMode`, `whoseWork`, `priority`, `autonomy`, `session`, `maxWorkers`, `maxOpenPullRequests` and `maxTokensPerWeek`, a repository's `path` and `areas` too. A repository's entry also holds `try`, which has no watcher watch it. An owner's `workMode`, and a repository's `workMode` or `path`, have the watcher watch it ([Which repositories](#which-repositories)).
 
 A config of an earlier form, with the projects under `watch`, the key `merge` or `maxWorkers` in `host.json`, is refused with the command that rewrites it: [`cedarloom config migrate`](../cli/config.md#cedarloom-config-migrate---scope-project).
 
@@ -267,6 +267,7 @@ A config of an earlier form, with the projects under `watch`, the key `merge` or
 - `maxWorkers` (`"auto"` or 1 to 128) and `maxOpenPullRequests` (1 to 1000): the owner's or the repository's [limits](start-order.md#limits-per-scope). `"auto"`, the default, sets none: the host's worker cap decides; without `maxOpenPullRequests` the host's holds.
 - `maxTokensPerWeek` (`false` or a whole number of 1 or more): the owner's or the repository's [limit of tokens](start-order.md#limits-per-scope) in any 7 days, beside the host's; `false`, the default, sets none.
 - `path`: the absolute path of the repository's clone, whose `origin` must name that repository; without it the watcher makes its own clone.
+- `try`: the commands [`cedarloom try`](../cli/try.md) runs a pull request of the repository with on this computer, in their order, each a list of a program and its arguments without a shell: `[["pnpm", "install"], ["pnpm", "dev", "--port", "{port}"]]`. `{port}` becomes a free port. They run as you, outside any sandbox, so only you set them, and a project config that sets `try` is refused.
 - `areas`: a monorepo's projects, each `"<name>": ["<glob>", ...]` or `"<name>": { "paths": ["<glob>", ...], "maxWorkers", "maxOpenPullRequests" }`, which the watcher plans apart ([Areas](start-order.md#areas)).
   - A name has 1 to 50 letters, digits, `-` and `_`, starts with a letter or digit and is not `shared`, which holds the paths outside every area.
   - A glob is a path from the repository root, without a leading `/` or `./`, a trailing `/` or a `.` or `..` segment: `*` and `?` match within a segment, `**` across segments.

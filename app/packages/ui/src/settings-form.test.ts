@@ -144,6 +144,7 @@ it('what the search finds leads to a page that shows its row, also a folded one 
     'whoseWork',
     'priority',
     'areas',
+    'try',
     'extensions',
     'limits',
   ]);
