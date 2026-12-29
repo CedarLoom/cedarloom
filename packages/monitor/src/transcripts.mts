@@ -209,7 +209,7 @@ function opencode(env: Env, id: string): string | undefined {
         const part = fields(parsed(row['part']));
         if (part['type'] === 'text') out.say('assistant', str(part['text']));
         if (part['type'] !== 'tool') continue;
-        const state = fields(part['state']), call = `${row['id']}-${row['ordinal']}`;
+        const state = fields(part['state']), call = `${String(row['id'])}-${String(row['ordinal'])}`;
         out.call(call, namedTools(str(part['name']), state['input'], out.path));
         out.result(call, state['status'] === 'error' || Number(fields(state['metadata'])['exit'] ?? 0) !== 0, str(fields(state['error'])['message']) || list(state['content']).map((c) => str(c['text'])).join('\n'));
       }

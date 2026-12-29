@@ -4,7 +4,6 @@
 // CedarLoom's readers take its session, messages and tokens from what it left.
 // Usage: node .github/scripts/live-agents.mjs opencode
 // It downloads the CLI once, into node_modules/.cache, and checks its SHA-512 on each run. The version and the hashes move by hand.
-import './plugin-test-env.mjs';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,6 +31,9 @@ if (process.argv.slice(2).join(' ') !== 'opencode' || !sha512) {
   console.error(sha512 ? 'Usage: node .github/scripts/live-agents.mjs opencode' : `no OpenCode is pinned for ${platform}, only for ${Object.keys(SHA512).join(' and ')}`);
   process.exit(2);
 }
+
+// Config, data, state and temporary folders of its own, removed at the end.
+await import('./plugin-test-env.mjs');
 
 async function download() {
   const file = join(root, 'node_modules/.cache', `opencode-${VERSION}-${platform}.tgz`);
@@ -85,7 +87,7 @@ async function answer(req, res) {
   if (said === ANSWERS.session[4]) waiting.resolve();
   if (tools?.length && who === 'subagent') await waiting.promise;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
-  const send = (delta, finish_reason = null, usage = undefined) => res.write(`data: ${JSON.stringify({ id: `${who}-${turn}`, object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta, finish_reason }], usage })}\n\n`);
+  const send = (delta, finish_reason = null, usage) => res.write(`data: ${JSON.stringify({ id: `${who}-${turn}`, object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta, finish_reason }], usage })}\n\n`);
   if (typeof said === 'string') send({ role: 'assistant', content: said });
   else send({ role: 'assistant', tool_calls: [{ index: 0, id: `call_${who}_${turn}`, type: 'function', function: { name: said.name, arguments: JSON.stringify(said.args) } }] });
   send({}, typeof said === 'string' ? 'stop' : 'tool_calls', USAGE);
