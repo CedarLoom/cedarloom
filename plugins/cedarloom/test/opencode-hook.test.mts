@@ -69,6 +69,13 @@ test('opencode shim: each request of a session gets the start context, which los
   assert.ok(off.length > 0 && off.length < first.length);
 });
 
+test('opencode shim: the start context holds the mishap line of the skills plugin, but not while the mishap log is off', async () => {
+  machineConfig();
+  assert.match(await (await plugin()).context(), /^Mishap log: /m);
+  machineConfig({ monitor: { mishaps: false } });
+  assert.doesNotMatch(await (await plugin()).context(), /Mishap log|mishap-hook/);
+});
+
 test('opencode shim: the question tool is refused while the mode is away and allowed while here', async () => {
   machineConfig({ mode: 'away' });
   await assert.rejects((await plugin()).call('question', { questions: [] }));

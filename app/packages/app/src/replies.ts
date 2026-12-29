@@ -36,6 +36,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'bench.running': 409,
   'bench.not-running': 409,
   'bench.use-changed': 409,
+  'bench.use-partial': 409,
   'extension.setting-unknown': 404,
   'extension.not-installed': 404,
   'extension.installed': 409,

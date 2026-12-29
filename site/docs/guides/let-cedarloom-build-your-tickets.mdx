@@ -27,26 +27,35 @@ Workers use your agent's account, as your own sessions do.
 
 ## Step 1: Install the `cedarloom` command
 
+You have it from the first guide. If not, install it:
+
 ```sh
 npm install --global @cedarloom/cli
-cedarloom --version
 ```
 
-You should see a version number.
+`cedarloom --version` should print a version number.
 
 ## Step 2: Set up the repository
 
-Go to the folder of `trail-notes` and run the setup:
+`you` stands for your GitHub name, here and in the rest of this guide.
+
+If you set up `trail-notes` in the first guide, one command is left. It allows CedarLoom to build tickets there. Then go on with step 3:
 
 ```sh
-cedarloom setup --agents claude
+cedarloom mode you/trail-notes build
 ```
 
-It first asks `May CedarLoom build tickets marked ready here`. Type `y`: without that yes, the watcher builds no tickets. It only works on open pull requests, a red main branch and security alerts, and refines tickets you label for it. Then it shows a plan and changes nothing. The plan is long. Look for these parts, shortened here:
+In any other repository, go to its folder and run the setup:
+
+```sh
+cedarloom setup
+```
+
+Where no agent has CedarLoom yet, it first offers to install it. Then it asks `May CedarLoom build tickets marked ready here`. Type `y`: without that yes, the watcher builds no tickets. It only works on open pull requests, a red main branch and security alerts, and refines tickets you label for it. Then it shows what it will write and changes nothing yet, shortened here:
 
 ```text
-cedarloom setup: you/trail-notes in /home/you/trail-notes; agents: claude
-...
+cedarloom setup: you/trail-notes in /home/you/trail-notes
+agents found: claude; their models: cedarloom setup '/home/you/trail-notes' --models
 user config /home/you/.config/cedarloom/cedarloom.json:
   watch add you/trail-notes /home/you/trail-notes
   mode you/trail-notes build
@@ -60,15 +69,13 @@ your steps:
 Apply this plan? [y/N]
 ```
 
-`you` stands for your GitHub name, here and in the rest of this guide.
-
 - `watch add` tells the watcher to look after this repository, and `mode` that it may build its tickets.
 - The labels are how you and the watcher talk to each other on GitHub.
-- `your steps` are suggestions for Claude Code's own settings. You can skip them.
+- `your steps` are for your agent's own settings. With Codex, do the one on its hooks. You can skip the others.
 
 Type `y`. The setup then lists warnings, for example that your `gh` login is an admin of the repository. They do not stop you here.
 
-Last, it looks at the rules that protect your main branch on GitHub. For a private repository on the free plan, it says that CedarLoom's own checks are the only protection there. Otherwise it offers each missing rule, one at a time, and shows the exact change first. Press Enter to skip them for now: [Keep the last word](/guides/keep-the-last-word) explains these rules.
+Last, it looks at the rules that protect your main branch on GitHub. For a private repository on the free plan, it says that CedarLoom's own checks are the only protection there. Otherwise one line says how many rules and settings are missing and names `cedarloom setup --rules`, which offers them one at a time. Leave them for now: [Keep the last word](/guides/keep-the-last-word) explains these rules.
 
 ## Step 3: Write the ticket
 

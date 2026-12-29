@@ -123,8 +123,9 @@ const GROUPS = {
     // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs), and so does each host's plugin (build.mjs); both need the install above and the esbuild of ci/tools, which a new worktree lacks. No source branch holds them.
     ['Plugin bundle', [...(existsSync(join(root, 'ci/tools/node_modules/esbuild')) ? [] : [['npm', 'ci', '--prefix', 'ci/tools', '--ignore-scripts', '--no-audit', '--no-fund']]), node('--test', '.github/scripts/plugin-bundle.test.mjs'), node('--test', '.github/scripts/host-bundles.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**', ':(glob)dist/**'])]],
     // Own skills: front matter, name, quoted description, link targets, Codex policy; then the instruction lint every
-    // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/skills-audit.mjs')]],
+    // repository gets (the skills linter, skills-audit.mjs), which fails on an error and prints its warnings. The linter reads the hook
+    // files the manifests name, which agent-files.mjs writes first (docs/development.md#host-files).
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('.github/scripts/agent-files.mjs'), node('.github/scripts/skills-audit.mjs')]],
     // No hand-written source file is over 800 lines; each file-size-baseline.json lists the ones waiting for their split.
     ['File size', [node('.github/scripts/file-size.mjs')]],
     // A test ends a process group through packages/shared/src/process-group.mts (killGroup in packages/shared/test/leftovers.mts), never by its own kill(-pid).

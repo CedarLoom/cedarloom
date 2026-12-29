@@ -2,9 +2,11 @@
 // so a worker of another host loads that host's own install of the plugin, found as the cedarloom command's doctor finds it.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
+import { json } from '@cedarloom/shared/jsonc';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { claude } from '../claude.mts';
 import { codex } from '../codex.mts';
@@ -47,20 +49,22 @@ export function agyInstall(env: NodeJS.ProcessEnv): { path?: string; enabled: bo
 /** The global config file OpenCode's plugins are read from. */
 export const openCodeConfig = (env: NodeJS.ProcessEnv) => join(HOSTS.opencode.stateFolder(env), 'opencode.json');
 
-/** OpenCode's install of the plugin: the first folder in plugins of its global config that serves OpenCode, and whether it is on. A path
- * is relative to that file; a later "-<id>" entry, or a pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
- * serves: the cedarloom command, which is no plugin bundle, passes its own, as a built folder names its hook file otherwise than the source.
- * shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen. */
-export function openCodeInstall(env: NodeJS.ProcessEnv, serves = (folder: string) => servesHost(folder, 'opencode')): { path: string; enabled: boolean } | undefined {
-  const file = openCodeConfig(env), name = 'cedarloom';
-  let plugins: unknown;
-  try { plugins = (JSON.parse(readFileSync(file, 'utf8')) as { plugins?: unknown }).plugins; } catch { return undefined; }
+/** The plugin in the text of an OpenCode settings file. path: the first folder in plugins that serves OpenCode, undefined where there is
+ * none. enabled: whether the file turns the plugin on, undefined where no entry says so. */
+export type OpenCodePlugin = { path: string | undefined; enabled: boolean | undefined };
+
+/** Reads plugins in text, the content of the OpenCode settings file at file, JSON with or without comments. A folder's entry is a path,
+ * relative to that file or to the home folder (~/), a file:// URL, or either as the object form's package. After it, or in a file without
+ * one, a "-<id>" entry, or a pattern of it ("-*", "-<prefix>.*"), turns the plugin off and a later "<id>" back on. */
+export function openCodePlugin(text: string, file: string, env: NodeJS.ProcessEnv, serves: (folder: string) => boolean): OpenCodePlugin {
+  const name = 'cedarloom', config = json(text.replace(/^\uFEFF/, ''));
+  const plugins = isObject(config) ? config['plugins'] : undefined;
   const entries: unknown[] = Array.isArray(plugins) ? plugins : [];
-  // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
+  // A URL Node cannot convert names no folder.
   const folderOf = (entry: unknown) => {
     const e = isObject(entry) ? entry['package'] : entry;
-    if (typeof e !== 'string' || !/^(\.{0,2}\/|file:\/\/)/.test(e)) return undefined;
-    try { return resolve(dirname(file), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
+    if (typeof e !== 'string' || !/^(\.{0,2}\/|~\/|file:\/\/)/.test(e)) return undefined;
+    try { return e.startsWith('~/') ? join(env['HOME'] || homedir(), e.slice(2)) : resolve(dirname(file), e.startsWith('file://') ? fileURLToPath(e) : e); } catch { return undefined; }
   };
   const ours = (folder: string | undefined) => {
     if (folder === undefined || !serves(folder)) return false;
@@ -68,11 +72,21 @@ export function openCodeInstall(env: NodeJS.ProcessEnv, serves = (folder: string
   };
   const at = entries.findIndex((e) => ours(folderOf(e)));
   const path = folderOf(entries[at]);
-  if (path === undefined) return undefined;
   const matches = (p: string) => p === '*' || p === name || (p.endsWith('.*') && name.startsWith(p.slice(0, -1)));
-  let enabled = true;
+  let enabled = path === undefined ? undefined : true;
   for (const e of entries.slice(at + 1)) if (typeof e === 'string' && folderOf(e) === undefined && matches(e.replace(/^-/, ''))) enabled = !e.startsWith('-');
   return { path, enabled };
+}
+
+/** OpenCode's install of the plugin: the folder its global config names and whether it is on (openCodePlugin).
+ * serves: the cedarloom command, which is no plugin bundle, passes its own, as a built folder names its hook file otherwise than the source.
+ * shortcut: reads opencode.json, not opencode.jsonc beside it; read both if a setup goes unseen. */
+export function openCodeInstall(env: NodeJS.ProcessEnv, serves = (folder: string) => servesHost(folder, 'opencode')): { path: string; enabled: boolean } | undefined {
+  const file = openCodeConfig(env);
+  let text: string;
+  try { text = readFileSync(file, 'utf8'); } catch { return undefined; }
+  const { path, enabled } = openCodePlugin(text, file, env, serves);
+  return path === undefined ? undefined : { path, enabled: enabled === true };
 }
 
 // A plugin folder's version (release.json), or undefined.

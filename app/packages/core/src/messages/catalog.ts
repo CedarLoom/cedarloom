@@ -31,6 +31,7 @@ export const MESSAGE_IDS = [
   'bench.not-running',
   'bench.running',
   'bench.use-changed',
+  'bench.use-partial',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -129,6 +130,7 @@ export interface MessagePlaceholders {
   'bench.not-running': never;
   'bench.running': 'started' | 'suite';
   'bench.use-changed': never;
+  'bench.use-partial': 'key' | 'reason' | 'set';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': 'url';

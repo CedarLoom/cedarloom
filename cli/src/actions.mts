@@ -4,7 +4,7 @@
 import { inSession, sessionOf } from '@cedarloom/hosts/agents';
 import { type Action } from './command.mts';
 import { type Edit } from './config-edit.mts';
-import { pluginScript } from './plugin.mts';
+import { installOf, PLUGIN_AGENTS, type PluginAgent, pluginScript } from './plugin.mts';
 import { run } from './process.mts';
 import { type Doc, isObject } from './values.mts';
 
@@ -54,6 +54,8 @@ function actorOf(env: NodeJS.ProcessEnv) {
 export function record(what: Action, error: string | undefined, config: ConfigChange | undefined) {
   const { repo: scoped, ...shown } = config ?? { repo: null };
   const row = { ...actorOf(process.env), ...what, repo: /^(?:flow|ext) /.test(what.command) ? scoped : REPO.exec(what.target)?.[1] ?? scoped, outcome: error === undefined ? 'ok' : 'refused', reason: error === undefined ? null : reasonOf(error), config: config ? shown : null };
+  // A setup declined before any install has no history to write to and changed nothing.
+  if (what.command === 'setup' && (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).every((h) => installOf(h) === undefined)) return;
   try {
     const out = run(process.execPath, [pluginScript('packages/watcher/src/history.mts'), 'record', JSON.stringify(row)]);
     if (out.status !== 0) throw new Error(out.stderr.trim() || `exit status ${out.status}`);

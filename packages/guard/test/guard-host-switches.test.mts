@@ -1,10 +1,11 @@
 // The guard on what would stop it or change what it reads: a move of a folder that holds an owner file (packages/guard/src/owner-files.mts),
 // and a host's own switches of hooks and plugins (packages/guard/src/host-switches.mts).
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { decideHook } from './guard-helper.mts';
 
 const OWNER = /refused a write of a file only the owner writes/;
@@ -45,11 +46,13 @@ test('guard: a folder that holds an owner file is not moved, removed, replaced o
 
 const ENABLED = '{\n  "model": "opus",\n  "enabledPlugins": { "cedarloom@cedarloom": true }\n}\n';
 const CODEX = 'model = "gpt"\n\n[plugins."cedarloom@cedarloom"]\nenabled = true\n';
-const OPENCODE = '{ "plugin": ["/opt/cedarloom/plugins/cedarloom"] }\n';
-const OPENCODE_NOTED = `// cedarloom setup\n{\n  "model": "a", /* cedarloom */\n  "plugin": ["/opt/cedarloom/plugins/cedarloom"],\n}\n`;
+const OPENCODE = '{ "plugins": ["../../clone/cedarloom"] }\n';
+// A folder of the plugin's OpenCode build, below the home folder.
+const CLONE = { 'clone/cedarloom/package.json': '{ "name": "cedarloom" }', 'clone/cedarloom/hooks/opencode.mjs': '' };
+const OPENCODE_NOTED = `// cedarloom setup\n{\n  "model": "a", /* cedarloom */\n  "plugins": ["../../clone/cedarloom"],\n}\n`;
 
 test('guard: a file tool sets any host setting but one that turns the hooks or the plugin off', async () => {
-  const { home, cwd, ask } = machine({ '.claude/settings.json': ENABLED, 'project/.claude/settings.json': '{ "disableAllHooks": true, "model": "opus" }', '.codex/config.toml': CODEX, '.config/opencode/opencode.json': OPENCODE, '.config/opencode/opencode.jsonc': OPENCODE_NOTED, 'project/notes.txt': 'a\n' });
+  const { home, cwd, ask } = machine({ '.claude/settings.json': ENABLED, 'project/.claude/settings.json': '{ "disableAllHooks": true, "model": "opus" }', '.codex/config.toml': CODEX, '.config/opencode/opencode.json': OPENCODE, '.config/opencode/opencode.jsonc': OPENCODE_NOTED, ...CLONE, 'project/notes.txt': 'a\n' });
   const user = join(home, '.claude', 'settings.json'), local = join(cwd, '.claude', 'settings.local.json');
   const patch = (path: string, ...lines: string[]): Call => ['apply_patch', { command: ['*** Begin Patch', `*** Update File: ${path}`, '@@', ...lines, '*** End Patch'].join('\n') }];
   const codex = join(home, '.codex', 'config.toml'), opencode = join(home, '.config', 'opencode', 'opencode.json');
@@ -67,7 +70,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     ['Write', { file_path: user, content: `${ENABLED}/* open` }],
     ['Edit', { file_path: user, old_string: 'true', new_string: 'false' }],
     ['MultiEdit', { file_path: user, edits: [{ old_string: 'opus', new_string: 'sonnet' }, { old_string: '"cedarloom@cedarloom": true', new_string: '' }] }],
-    ['edit', { path: opencode, oldString: '"/opt/cedarloom/plugins/cedarloom"', newString: '' }],
+    ['edit', { path: opencode, oldString: '"../../clone/cedarloom"', newString: '' }],
     patch(codex, ' [plugins."cedarloom@cedarloom"]', '-enabled = true', '+enabled = false'),
     patch(codex, ' model = "gpt"', '+[features]', '+hooks = false'),
     files(`*** Delete File: ${codex}`),
@@ -79,7 +82,7 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     files('*** Add File: x.toml', '+hooks = false', '*** Update File: x.toml', `*** Move to: ${codex}`, '@@', ' hooks = false'),
     // A patch the guard cannot apply to the file as it is.
     patch(codex, '-model = "other"', '+model = "gpt-6"'),
-    ['edit', { path: `${opencode}c`, oldString: '"/opt/cedarloom/plugins/cedarloom"', newString: '' }],
+    ['edit', { path: `${opencode}c`, oldString: '"../../clone/cedarloom"', newString: '' }],
   ], [
     ['Write', { file_path: local, content: '{ "model": "opus" }' }],
     ['Write', { file_path: user, content: ENABLED.replace('opus', 'sonnet') }],
@@ -93,6 +96,45 @@ test('guard: a file tool sets any host setting but one that turns the hooks or t
     files('*** Update File: notes.txt', '*** Move to: b.txt', '@@', '-a', '+hooks = false', `*** Update File: ${codex}`, '@@ model = "gpt"', ' ', '-[plugins."cedarloom@cedarloom"]', '+[plugins."cedarloom@cedarloom"] # on'),
     ['edit', { path: `${opencode}c`, oldString: '"a"', newString: '"b"' }],
   ], SWITCH);
+});
+
+test('guard: a change of OpenCode\'s plugins passes unless it turns the plugin off, in each form of entry', async () => {
+  const other = { 'clone/other/package.json': '{ "name": "cedarloom" }', 'clone/other/hooks/opencode.mts': '' };
+  const { home, cwd, ask } = machine({ ...CLONE, ...other, 'dotfiles/oc.json': OPENCODE });
+  const clone = join(home, 'clone', 'cedarloom'), file = join(home, '.config', 'opencode', 'opencode.json'), project = join(cwd, 'opencode.json');
+  mkdirSync(dirname(file), { recursive: true });
+  const text = (...plugins: unknown[]) => JSON.stringify({ model: 'a', plugins });
+  // Each text of the file at path before the call, and one after it.
+  const write = async ([path, before, after]: [string, string, string]) => { writeFileSync(path, before); return ask('Write', { file_path: path, content: after }); };
+  const forms = [clone, '../../clone/cedarloom', '~/clone/cedarloom', pathToFileURL(clone).href, { package: clone }, { package: pathToFileURL(clone).href, options: {} }];
+  await answers(write, [
+    ...forms.flatMap((form): [string, string, string][] => [[file, text(form), text()], [file, text('x', form), text('x', form, '-cedarloom')]]),
+    [file, text(clone), text(clone, '-*')],
+    [file, text(clone, '-cedarloom', 'cedarloom'), text(clone, '-cedarloom')],
+    [file, text(clone), text('-cedarloom')],
+    [file, text(clone), text('../../clone/other', clone)],
+    [file, text(clone), JSON.stringify({ plugin: [clone] })],
+    [file, text(clone), text(clone).slice(0, -1)],
+    [file, `\uFEFF${text(clone)}`, text()],
+    // A project's file turns off what the user's turns on.
+    [project, '{}', text('-cedarloom')],
+    [project, '{}', '{ /* mine */ "plugins": ["-*",], }'],
+  ], [
+    ...forms.flatMap((form): [string, string, string][] => [[file, text(form), text(form).replace('"a"', '"b"')], [file, text(form), text('x', form, '-x', '-acme.*')], [file, text('x', form), text(form)]]),
+    [file, text(clone), text(pathToFileURL(clone).href)],
+    [file, text(clone), text(clone, '-*', 'cedarloom')],
+    [file, text(clone), text('-cedarloom', clone)],
+    // The owner's own choice stays as it is, or goes.
+    [file, text(clone, '-cedarloom'), text(clone, '-cedarloom', 'x')],
+    [file, text(clone, '-cedarloom'), text(clone)],
+    [project, text('-cedarloom'), text()],
+    [project, '{}', text('x', '-opencode.provider.*')],
+    [project, JSON.stringify({ agents: { cedarloom: {} } }), '{}'],
+  ], SWITCH);
+  // Through a link, a relative entry counts from the link's folder.
+  rmSync(file);
+  symlinkSync(join(home, 'dotfiles', 'oc.json'), file);
+  await answers((content: string) => ask('Write', { file_path: join(home, 'dotfiles', 'oc.json'), content }), ['{ "plugins": [] }'], ['{ "plugins": ["x", "../../clone/cedarloom"] }'], SWITCH);
 });
 
 test('guard: a worker\'s file tool changes no env block of a Claude Code settings file', async () => {

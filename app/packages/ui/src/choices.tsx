@@ -1,7 +1,15 @@
-import { type AttentionMarks, autonomyLevel, ChoiceLevel, ChoiceQuery, ChoiceRisk, choiceEntry } from '@cedarloom/core';
+import {
+  actionTitle,
+  type AttentionMarks,
+  autonomyLevel,
+  ChoiceLevel,
+  ChoiceQuery,
+  ChoiceRisk,
+  choiceEntry,
+} from '@cedarloom/core';
 import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -16,7 +24,7 @@ import {
 } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { Choice, WindowChoice } from './choice.tsx';
-import { type ChoiceMade, keptChoices } from './choices-kept.ts';
+import { type ChoiceMade, keptChoices, nextTime } from './choices-kept.ts';
 import { QuestionBox } from './question.tsx';
 import { SidePane } from './frame.tsx';
 import { Listing } from './listing.tsx';
@@ -30,8 +38,6 @@ import type { ChoicesSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 const WINDOWS = ChoiceQuery.shape.since.options;
-// The levels, the strictest first; a level below another asks about more.
-const LEVELS: readonly string[] = ['none', ...ChoiceLevel.options];
 const ALL = 'all';
 
 // The watcher takes defaults while the view shows; a minute keeps it current.
@@ -47,8 +53,7 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
   const settings = useAnswer(['autonomy-level'], () => client.GET('/api/settings'));
   const user = dataOf(settings.answered)?.values.user;
   const level = user === undefined ? null : autonomyLevel(user);
-  // A level of the user's own has no place in the order, so it is asked about.
-  const asksAlready = level !== null && LEVELS.includes(level) && LEVELS.indexOf(level) <= LEVELS.indexOf(made.asks);
+  const next = user === undefined ? null : nextTime(user, made);
   const request = useRequest(async () => {
     const refused = await saveSetting(client, queries, {
       path: ['autonomy', 'level'],
@@ -58,10 +63,20 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
     if (refused !== null) throw new Error(refused);
     await queries.invalidateQueries({ queryKey: ['autonomy-level'] });
   });
-  return { level, asksAlready, request };
+  return { level, next, request };
 };
 
 const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
+
+// That the user's own answer in the autonomy table lets a merge through, so no level would ask, with the way there.
+const RowDecides = (): ReactNode => (
+  <Text size="sm">
+    {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}
+    <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}>
+      {text('ui.view', { view: 'settings' })}
+    </Anchor>
+  </Text>
+);
 
 // Takes a choice as it is, or asks to be asked next time and then sets the stricter level.
 const ChoiceFoot = ({
@@ -73,7 +88,7 @@ const ChoiceFoot = ({
   made: ChoiceMade;
   marks: Marks<ChoiceMade>;
 }): ReactNode => {
-  const { level, asksAlready, request } = useAskNext(client, made);
+  const { level, next, request } = useAskNext(client, made);
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   if (asking && level !== null) {
@@ -92,7 +107,8 @@ const ChoiceFoot = ({
   }
   return (
     <Stack gap="xs">
-      {asksAlready && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
+      {next === 'asks' && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
+      {next === 'row' && <RowDecides />}
       <Group gap="xs">
         <Button
           size="xs"
@@ -101,7 +117,7 @@ const ChoiceFoot = ({
         >
           {text('ui.choices.fine')}
         </Button>
-        <Button size="xs" variant="default" disabled={level === null || asksAlready} onClick={() => setAsking(true)}>
+        <Button size="xs" variant="default" disabled={next !== 'level'} onClick={() => setAsking(true)}>
           {text('ui.choices.ask-next')}
         </Button>
       </Group>
