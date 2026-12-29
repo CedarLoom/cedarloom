@@ -2,6 +2,7 @@ import {
   ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
+  countsFor,
   EntrySetting,
   isComment,
   type JsonValue,
@@ -118,12 +119,8 @@ export const unreviewedRisks = (
 
 /** Whether the setting `key` is a gate that only counts for risk levels of `idle`. */
 export const isIdleGate = (idle: readonly string[], key: string): boolean => {
-  if (!key.startsWith('flow.gates.')) return false;
-  const counts = ChoiceRisk.options.filter((risk) => {
-    if (key === 'flow.gates.criticalFixRounds') return risk === 'critical';
-    return key !== 'flow.gates.fixRounds' || risk !== 'critical';
-  });
-  return counts.every((risk) => idle.includes(risk));
+  const gate = /^flow\.gates\.(.+)$/.exec(key)?.[1];
+  return gate !== undefined && ChoiceRisk.options.every((risk) => idle.includes(risk) || !countsFor(gate, risk));
 };
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
@@ -257,7 +254,7 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
 // An action's row with one of a more specific layer over it, whose answer replaces the one below whole.
 const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
   if (under === undefined || !isObject(over)) return over;
-  const { answer, upTo, ...lists } = rowObject(under);
+  const { answer: _answer, upTo: _upTo, ...lists } = rowObject(under);
   return { ...(setsAnswer(over) ? lists : rowObject(under)), ...over };
 };
 

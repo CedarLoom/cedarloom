@@ -14,6 +14,8 @@ export const BELOW = RECHECKS.filter((r) => r !== 'always');
 // below for the ones under it; the fix rounds of low, medium and high work, and of critical work.
 export type Gates = { review: Start; recheck: { from: Start; below: (typeof BELOW)[number] }; spec: Start; securityReview: Start; fixRounds: number; criticalFixRounds: number };
 export const GATE_KEYS = ['review', 'recheck', 'spec', 'securityReview', 'fixRounds', 'criticalFixRounds'] as const satisfies (keyof Gates)[];
+// Whether the gate at the dotted key below flow.gates counts for work of a class: the fix rounds name theirs, any other can start at each.
+export const countsFor = (key: string, risk: Risk): boolean => (key === 'criticalFixRounds' ? risk === 'critical' : key !== 'fixRounds' || risk !== 'critical');
 const startsAt = (start: Start, risk: Risk) => rankOf(risk, STARTS) >= rankOf(start, STARTS);
 const gateOf = ({ review, recheck, spec, securityReview, fixRounds, criticalFixRounds }: Gates, risk: Risk): Gate => ({
   review: startsAt(review, risk) ? 1 : 0, fixRounds: risk === 'critical' ? criticalFixRounds : fixRounds,

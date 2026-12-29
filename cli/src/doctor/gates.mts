@@ -1,14 +1,12 @@
 // The keys of flow.gates set only for risk classes no flow with a review runs for, so they change no ticket: of the user config where it holds in
 // no config read here (the folder here, each repository the user config names), and of a repository's own layers in that repository.
+import { countsFor } from '@cedarloom/config/gates';
 import { reviewedRisks } from '@cedarloom/config/review-choice';
-import type { Risk } from '@cedarloom/shared/ranks';
 import type { CheckModule } from '../doctor.mts';
 import type { Resolved } from '../plugin.mts';
 import { printable } from '../values.mts';
 
 const GATE = /^flow\.gates\.(.+)$/;
-// Whether the gate key changes work of one of the reviewed classes: the fix rounds name theirs, and any other can start at each class.
-const changes = (key: string, reviewed: readonly Risk[]) => reviewed.some((risk) => (key === 'criticalFixRounds' ? risk === 'critical' : key !== 'fixRounds' || risk !== 'critical'));
 type Gate = { key: string; layer: string; used: boolean };
 function gatesOf({ flow, sources }: Resolved): Gate[] {
   // A trigger's flow no layer set is flow.default's, which flow.select comes before.
@@ -16,7 +14,7 @@ function gatesOf({ flow, sources }: Resolved): Gate[] {
   const reviewed = reviewedRisks({}, { ...flow, triggers });
   return Object.entries(sources).flatMap(([key, layer]) => {
     const gate = GATE.exec(key)?.[1];
-    return gate === undefined || layer === 'default' ? [] : [{ key, layer, used: changes(gate, reviewed) }];
+    return gate === undefined || layer === 'default' ? [] : [{ key, layer, used: reviewed.some((risk) => countsFor(gate, risk)) }];
   });
 }
 // A gate as its line names it: an owner's section holds for each of its repositories, in any case of its name.

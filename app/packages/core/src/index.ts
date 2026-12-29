@@ -104,7 +104,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
-export { type Gates, gatesByRisk } from '@cedarloom/config/gates';
+export { countsFor, type Gates, gatesByRisk } from '@cedarloom/config/gates';
 export { TRANSITION_OUTCOMES } from '@cedarloom/config/flow-outcomes';
 export { REVIEW_CHOICES, reviewChoice, reviewedRisks, reviewWrites } from '@cedarloom/config/review-choice';
 export { AccountsReport, Resources, ResourcesPast, SignInPath, UsageResult } from './capacity.ts';
