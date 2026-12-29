@@ -1,12 +1,11 @@
-import { BRANCH_RULES, type BranchRule, type BranchRulesRead } from '@cedarloom/core';
+import './branch-rules.css';
+import { type BranchRule, type BranchRulesRead } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { createContext, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
-import { ownerOf, shortRepoOf } from './github-page.ts';
-import { Listing } from './listing.tsx';
+import { FoldSection } from './fold-section.tsx';
 import { dataOf, received, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
@@ -47,50 +46,80 @@ const hostText = ({ name, support, host, differs }: BranchRule): string => {
   return shownValue(name, host);
 };
 
-// What CedarLoom turns off or adds, and what the host named as it refused a merge.
-const ownText = ({ name, off, added, learned }: BranchRule): string =>
+// What holds of a rule once CedarLoom's own is set beside the host's, and what the host named as it refused a merge.
+const holdsText = ({ name, learned, inForce, differs }: BranchRule): string =>
   [
-    ...(off ? [text('ui.branch-rules.off')] : []),
-    ...(added === null ? [] : [shownValue(name, added)]),
+    text('ui.branch-rules.holds', { value: shownValue(name, inForce), differs: String(differs) }),
     ...(learned === null ? [] : [text('ui.branch-rules.learned', { value: valueText(learned) })]),
-  ].join('; ') || text('ui.branch-rules.none');
+  ].join(' ');
 
-const rowOf = (name: BranchRule['name'], rule: BranchRule | undefined): [string, ...string[]] => {
-  const label = text('ui.branch-rules.name', { name });
-  if (rule === undefined) return [name, label, '–', '–', '–', '–'];
-  const differs = text('ui.branch-rules.differs', { differs: String(rule.differs) });
-  return [name, label, hostText(rule), ownText(rule), shownValue(name, rule.inForce), differs];
+// The rules as last read from the host, null before the first read; undefined where no project's are shown.
+const HostRules = createContext<readonly BranchRule[] | null | undefined>(undefined);
+
+const RULE = /^branchRules\.(\w+)/;
+
+/** What the host requires for the branch rule the setting `settingKey` is about, for the middle of its row; nothing for any other setting. */
+export const useHostRule = (settingKey: string): ReactNode => {
+  const rules = use(HostRules);
+  const name = RULE.exec(settingKey)?.[1];
+  if (rules === undefined || name === undefined) return null;
+  const rule = rules?.find((one) => one.name === name);
+  return (
+    <div className="branch-rules-host">
+      <span className="branch-rules-label">{text('ui.branch-rules.column', { column: 'host' })}</span>
+      <div>{rule === undefined ? '–' : hostText(rule)}</div>
+      {rule !== undefined && (
+        <Text size="xs" c="dimmed">
+          {holdsText(rule)}
+        </Text>
+      )}
+    </div>
+  );
 };
 
 const LISTS = ['unread', 'other', 'changed'] as const;
 
 // What the host's answer says beside its rules: its merge queue, what this login may not read, and what its rows leave open.
-const Notes = ({ read }: { read: BranchRead }): ReactNode => (
-  <Stack gap={4}>
-    {read.queue !== null && <Text size="sm">{text('ui.branch-rules.queue')}</Text>}
-    {LISTS.map((list) => {
-      const names = read[list] ?? [];
-      return (
-        names.length > 0 && (
-          <Text key={list} size="sm">
-            {text('ui.branch-rules.list', { list, names: names.join(', ') })}
-          </Text>
-        )
-      );
-    })}
-    {read.rules.flatMap(({ name, notes }) =>
-      notes.map((note) => (
-        <Text key={`${name} ${note}`} size="xs" c="dimmed">
-          {text('ui.branch-rules.name', { name })}: {note}
+const notesOf = (read: BranchRead): string[] => [
+  ...(read.queue === null ? [] : [text('ui.branch-rules.queue')]),
+  ...LISTS.flatMap((list) => {
+    const names = read[list] ?? [];
+    return names.length === 0 ? [] : [text('ui.branch-rules.list', { list, names: names.join(', ') })];
+  }),
+  ...read.rules.flatMap(({ name, notes }) => notes.map((note) => `${text('ui.branch-rules.name', { name })}: ${note}`)),
+];
+
+// Folded away and there before the first read, so a read moves nothing below.
+const Notes = ({ read }: { read: BranchRead | null }): ReactNode => {
+  const id = useId();
+  const notes = read === null ? [] : notesOf(read);
+  return (
+    <FoldSection
+      id={id}
+      title={
+        <Title order={3} size="h5" id={id}>
+          {text('ui.branch-rules.notes')}
+        </Title>
+      }
+      note={read === null ? '–' : String(notes.length)}
+      startOpen={false}
+      forceOpen={false}
+    >
+      {notes.length === 0 && (
+        <Text size="sm">{read === null ? text('ui.branch-rules.never') : text('ui.branch-rules.none')}</Text>
+      )}
+      {notes.map((note) => (
+        <Text key={note} size="sm">
+          {note}
         </Text>
-      )),
-    )}
-  </Stack>
-);
+      ))}
+    </FoldSection>
+  );
+};
 
 // When the rules were read and from where, as high before the first read; a read that failed leaves the last one, so its line too.
 const ReadLine = ({ read, failed }: { read: BranchRead | null; failed: string | null }): ReactNode => (
-  <Text size="sm" c="dimmed" aria-live="polite">
+  <Text size="sm" c="dimmed" aria-live="polite" className="branch-rules-read">
     {failed !== null && (
       <Text span inherit c="var(--cl-danger-text)">
         {failed}{' '}
@@ -113,28 +142,8 @@ const ReadLine = ({ read, failed }: { read: BranchRead | null; failed: string | 
   </Text>
 );
 
-// Where the own additions are set: on the project's page, or in the user config for a project without a local copy.
-const OwnLink = ({ repo, cloned }: { repo: string; cloned: boolean }): ReactNode => (
-  <Anchor
-    size="sm"
-    renderRoot={(props) =>
-      cloned ? (
-        <Link
-          to="/projects/$owner/$repo"
-          params={{ owner: ownerOf(repo), repo: shortRepoOf(repo) }}
-          search={{ tab: 'settings', key: 'branchRules' }}
-          {...props}
-        />
-      ) : (
-        <Link to="/settings" search={{ key: 'branchRules' }} {...props} />
-      )
-    }
-  >
-    {text('ui.branch-rules.setting')}
-  </Anchor>
-);
-
-const Table = ({ client, repo, cloned }: { client: Api; repo: string; cloned: boolean }): ReactNode => {
+// The rules of one project, read again by the button alone, above the rows that set CedarLoom's own.
+const Table = ({ client, repo, children }: { client: Api; repo: string; children: ReactNode }): ReactNode => {
   const queries = useQueryClient();
   const queryKey = ['branch-rules', repo];
   const { answered } = useAnswer(queryKey, () => client.GET('/api/branch-rules', { params: { query: { repo } } }));
@@ -154,54 +163,53 @@ const Table = ({ client, repo, cloned }: { client: Api; repo: string; cloned: bo
           {text('ui.branch-rules.ask')}
         </Button>
         <ReadLine read={read} failed={error ?? failure} />
-        <OwnLink repo={repo} cloned={cloned} />
       </Group>
-      <div className="branch-rules" tabIndex={0} role="group" aria-label={text('ui.branch-rules.table', { repo })}>
-        <Listing
-          columns={['rule', 'host', 'cedarloom', 'in_force', 'state']}
-          rows={BRANCH_RULES.map((name) =>
-            rowOf(
-              name,
-              read?.rules.find((rule) => rule.name === name),
-            ),
-          )}
-        />
-        {read !== null && <Notes read={read} />}
+      <div className="branch-rules" role="group" aria-label={text('ui.branch-rules.table', { repo })}>
+        {/* Each row says it again to a screen reader, and on a phone to everyone. */}
+        <div className="branch-rules-columns" aria-hidden>
+          {(['rule', 'host', 'cedarloom'] as const).map((column) => (
+            <span key={column}>{text('ui.branch-rules.column', { column })}</span>
+          ))}
+        </div>
+        <HostRules value={read?.rules ?? null}>{children}</HostRules>
       </div>
+      <Notes read={read} />
     </>
   );
 };
 
 /**
- * The rules of a project's default branch at its host beside those CedarLoom turns off or adds, for one of `repos`. The host is asked
- * by the button alone; the rows are there before its answer, so nothing moves.
+ * The branch rules as one table: `children`, the rows that set what CedarLoom checks, each with what the host of one of `repos` requires
+ * for its default branch. The host is asked by the button alone. Without a project, the rows alone.
  */
 export const BranchRules = ({
   client,
   repos,
+  children,
 }: {
   client: Api;
-  repos: readonly { repo: string; clone: string | null }[];
+  repos: readonly string[];
+  children: ReactNode;
 }): ReactNode => {
   const [picked, setPicked] = useState<string>();
-  const shown = repos.find(({ repo }) => repo === picked) ?? repos[0];
-  if (shown === undefined) return null;
+  const shown = repos.find((repo) => repo === picked) ?? repos[0];
+  if (shown === undefined) return children;
   return (
     <Stack component="section" gap="sm" aria-label={text('ui.branch-rules')}>
-      <Title order={3} size="h5">
-        {text('ui.branch-rules')}
-      </Title>
       <Text size="sm">{text('ui.branch-rules.about')}</Text>
       {repos.length > 1 && (
         <Choice
           name={text('ui.branch-rules.project')}
-          value={shown.repo}
-          values={repos.map(({ repo }) => repo)}
+          value={shown}
+          values={repos}
           label={(repo) => repo}
           choose={setPicked}
         />
       )}
-      <Table key={shown.repo} client={client} repo={shown.repo} cloned={shown.clone !== null} />
+      {/* The rows stay as another project is picked, with what is typed in them. */}
+      <Table client={client} repo={shown}>
+        {children}
+      </Table>
     </Stack>
   );
 };

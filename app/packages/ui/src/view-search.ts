@@ -64,7 +64,7 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   tab: oneOf(['usage', 'groups'] as const, search['tab']),
 });
 
-const GUARD_PARTS = ['texts', 'branch'] as const;
+const GUARD_PARTS = ['texts'] as const;
 /** The search and filters of the Guards tab, every rule where none is named, and the rule it has open, an own one with the layer it is written in, as two may each hold one of its id. */
 export type GuardsSearch = {
   search?: string | undefined;

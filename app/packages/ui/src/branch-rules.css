@@ -1,0 +1,70 @@
+/* One table of the branch rules: the rule, what the host requires and the control of what CedarLoom checks. */
+.branch-rules {
+  container-type: inline-size;
+}
+
+.branch-rules-columns {
+  display: none;
+}
+
+.branch-rules-label {
+  display: block;
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+}
+
+/* As high before the host's answer as after a short one, so a read moves nothing. */
+.branch-rules-host {
+  min-width: 0;
+  min-height: 5rem;
+  font-size: var(--cl-type-ui-small-font-size);
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the line after a read takes two lines. */
+.branch-rules-read {
+  flex: 1 1 16rem;
+}
+
+@media (max-width: 56.25em) {
+  .branch-rules-read {
+    min-height: 2lh;
+  }
+}
+
+@container (width > 44rem) {
+  .branch-rules-columns,
+  .setting-line-parts[data-beside] {
+    grid-template-columns: minmax(0, 1fr) 11rem 15rem;
+  }
+
+  .branch-rules-columns {
+    display: grid;
+    gap: var(--cl-space-md);
+    padding: var(--cl-space-xs) var(--cl-space-md);
+    font-size: var(--cl-type-caption-font-size);
+    font-weight: 600;
+    color: var(--cl-ink-2);
+  }
+
+  .setting-line-parts[data-beside] > .setting-line-name,
+  .setting-line-parts[data-beside] > .setting-line-control,
+  .setting-line-parts[data-beside] > .setting-line-state {
+    grid-column: auto;
+  }
+
+  /* Beside the state too, so a longer answer of the host still fits. */
+  .setting-line-parts[data-beside] > .branch-rules-host,
+  .setting-line-parts[data-beside] > .setting-line-control {
+    grid-row: 1 / span 2;
+  }
+
+  .branch-rules-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

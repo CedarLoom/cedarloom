@@ -35,7 +35,7 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['reviewFindings', 'summary', 'full'],
   ['monitor.issues', false, true],
   ['flow.default', 'builtin/implement-review', 'builtin/implement'],
-  ['flow.reviews', 'high', 'none'],
+  ['flow.reviews', 'high', 'critical'],
   ['flow.select', [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }], []],
   ['flow.batch.flow', { high: 'builtin/implement-review' }, 'builtin/implement'],
   ['flow.gates.low.review', 1, 0],
@@ -113,8 +113,8 @@ describe('the looser direction of a setting', () => {
     expect(critical('autonomy.level', 'low', 'full')).toBe(true);
     expect(critical('flow.gates.low.review', 1, 0)).toBe(false);
     expect(critical('flow.gates.critical.review', 1, 0)).toBe(true);
-    expect(critical('flow.reviews', 'all', 'high')).toBe(false);
-    expect(critical('flow.reviews', 'high', 'none')).toBe(true);
+    expect(critical('flow.reviews', 'low', 'high')).toBe(false);
+    expect(critical('flow.reviews', 'high', 'never')).toBe(true);
     expect(critical('sandbox', 'podman', 'srt')).toBe(false);
     expect(critical('sandbox', 'srt', 'none')).toBe(true);
   });
@@ -141,7 +141,6 @@ describe('the order of a setting', () => {
   it('names the setting that turns another off', () => {
     expect(turnedOffBy('sandboxDomains', () => 'none')).toBe('sandbox');
     expect(turnedOffBy('sandboxDomains', () => 'srt')).toBeNull();
-    expect(turnedOffBy('flow.gates.low.fixRounds', () => 0)).toBe('flow.gates.low.review');
     expect(turnedOffBy('flow.batch.enabled', () => false)).toBeNull();
   });
 });

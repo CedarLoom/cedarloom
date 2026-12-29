@@ -250,7 +250,8 @@ export const MESSAGE_IDS = [
   'ui.branch-rules',
   'ui.branch-rules.about',
   'ui.branch-rules.ask',
-  'ui.branch-rules.differs',
+  'ui.branch-rules.column',
+  'ui.branch-rules.holds',
   'ui.branch-rules.lacks',
   'ui.branch-rules.learned',
   'ui.branch-rules.list',
@@ -258,13 +259,12 @@ export const MESSAGE_IDS = [
   'ui.branch-rules.never',
   'ui.branch-rules.no-method',
   'ui.branch-rules.none',
-  'ui.branch-rules.off',
+  'ui.branch-rules.notes',
   'ui.branch-rules.on',
   'ui.branch-rules.page',
   'ui.branch-rules.project',
   'ui.branch-rules.queue',
   'ui.branch-rules.read',
-  'ui.branch-rules.setting',
   'ui.branch-rules.table',
   'ui.branch-rules.unread',
   'ui.cap.choice',
@@ -1194,7 +1194,6 @@ export const MESSAGE_IDS = [
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
-  'ui.settings.gates.idle',
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
   'ui.settings.holds',
@@ -1218,7 +1217,6 @@ export const MESSAGE_IDS = [
   'ui.settings.remove',
   'ui.settings.reviews',
   'ui.settings.reviews.about',
-  'ui.settings.reviews.choice',
   'ui.settings.reviews.hint',
   'ui.settings.reviews.said',
   'ui.settings.row',
@@ -1234,6 +1232,23 @@ export const MESSAGE_IDS = [
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
   'ui.settings.set-only',
+  'ui.settings.steps',
+  'ui.settings.steps.about',
+  'ui.settings.steps.below',
+  'ui.settings.steps.cell',
+  'ui.settings.steps.custom',
+  'ui.settings.steps.head',
+  'ui.settings.steps.idle',
+  'ui.settings.steps.in-force',
+  'ui.settings.steps.name',
+  'ui.settings.steps.others',
+  'ui.settings.steps.rare',
+  'ui.settings.steps.refused',
+  'ui.settings.steps.rest',
+  'ui.settings.steps.said',
+  'ui.settings.steps.set',
+  'ui.settings.steps.set-for-all',
+  'ui.settings.steps.whom',
   'ui.settings.token',
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
@@ -1790,7 +1805,8 @@ export interface MessagePlaceholders {
   'ui.branch-rules': never;
   'ui.branch-rules.about': never;
   'ui.branch-rules.ask': never;
-  'ui.branch-rules.differs': 'differs';
+  'ui.branch-rules.column': 'column';
+  'ui.branch-rules.holds': 'differs' | 'value';
   'ui.branch-rules.lacks': never;
   'ui.branch-rules.learned': 'value';
   'ui.branch-rules.list': 'list' | 'names';
@@ -1798,13 +1814,12 @@ export interface MessagePlaceholders {
   'ui.branch-rules.never': never;
   'ui.branch-rules.no-method': never;
   'ui.branch-rules.none': never;
-  'ui.branch-rules.off': never;
+  'ui.branch-rules.notes': never;
   'ui.branch-rules.on': never;
   'ui.branch-rules.page': never;
   'ui.branch-rules.project': never;
   'ui.branch-rules.queue': never;
   'ui.branch-rules.read': 'branch';
-  'ui.branch-rules.setting': never;
   'ui.branch-rules.table': 'repo';
   'ui.branch-rules.unread': never;
   'ui.cap.choice': 'choice';
@@ -2734,7 +2749,6 @@ export interface MessagePlaceholders {
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
-  'ui.settings.gates.idle': 'risks';
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
   'ui.settings.holds': 'from';
@@ -2758,9 +2772,8 @@ export interface MessagePlaceholders {
   'ui.settings.remove': never;
   'ui.settings.reviews': never;
   'ui.settings.reviews.about': never;
-  'ui.settings.reviews.choice': 'choice';
   'ui.settings.reviews.hint': 'custom';
-  'ui.settings.reviews.said': 'choice' | 'said' | 'undo';
+  'ui.settings.reviews.said': 'said' | 'undo' | 'whom';
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
   'ui.settings.row-down': 'key' | 'n';
@@ -2774,6 +2787,23 @@ export interface MessagePlaceholders {
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.set-only': never;
+  'ui.settings.steps': never;
+  'ui.settings.steps.about': 'step' | 'whom';
+  'ui.settings.steps.below': 'below';
+  'ui.settings.steps.cell': 'value';
+  'ui.settings.steps.custom': never;
+  'ui.settings.steps.head': 'idle';
+  'ui.settings.steps.idle': 'why';
+  'ui.settings.steps.in-force': 'value';
+  'ui.settings.steps.name': 'step';
+  'ui.settings.steps.others': never;
+  'ui.settings.steps.rare': never;
+  'ui.settings.steps.refused': never;
+  'ui.settings.steps.rest': 'below';
+  'ui.settings.steps.said': 'name' | 'said' | 'undo' | 'value';
+  'ui.settings.steps.set': never;
+  'ui.settings.steps.set-for-all': never;
+  'ui.settings.steps.whom': 'from';
   'ui.settings.token': 'part';
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;

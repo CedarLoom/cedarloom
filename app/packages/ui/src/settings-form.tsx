@@ -15,6 +15,7 @@ import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
+import { useHostRule } from './branch-rules.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -25,7 +26,7 @@ import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
-import { Overridden, OverridesContext } from './overridden.tsx';
+import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import {
@@ -38,7 +39,9 @@ import {
 } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, isGateOf, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
+import { gateOf, stepPath } from './review-cells.ts';
+import { namedStep } from './review-text.ts';
+import { appliesWithout, onTriggersPage, valueAt } from './setting-rows.ts';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -438,11 +441,13 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
   const id = useId();
   const key = field.path.join('.');
   const { description, ...node } = control.field.node;
+  const beside = useHostRule(key);
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
         name={<SettingName id={id} title={field.node.title} settingKey={key} />}
         about={description}
+        beside={beside}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
         question={
@@ -474,6 +479,15 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
   );
 };
 
+/** What frames the rows of a group's `fields`, which `rowsOf` gives; it may show some in rows of its own. */
+export type Frame = (group: {
+  fields: readonly SettingField[];
+  rowsOf: (fields: readonly SettingField[]) => ReactNode;
+  /** The key the address names. */
+  current: string | undefined;
+  forceOpen: boolean;
+}) => ReactNode;
+
 interface SectionProps {
   client: Api;
   read: SettingsRead;
@@ -482,10 +496,8 @@ interface SectionProps {
   forceOpen: boolean;
   /** What edits the group in place of a control per setting. */
   block?: ReactNode;
-  /** The row before the settings, a choice that sets several of them. */
-  choice?: ReactNode;
-  /** The risk levels whose gates change no ticket. */
-  idle: readonly string[];
+  /** What shows the group's rows in a frame of its own. */
+  frame?: Frame | undefined;
   actionsOf: (field: SettingField) => ReactNode;
   isCurrent: (field: SettingField) => boolean;
 }
@@ -528,14 +540,6 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards tab edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates of the risk levels `idle` do not show, as no flow with a review can run for them; nothing without one. */
-export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
-  idle.length > 0 && (
-    <Text size="sm" c="dimmed">
-      {text('ui.settings.gates.idle', { risks: idle.map((risk) => text('ui.agents.risk', { risk })).join(', ') })}
-    </Text>
-  );
-
 // What leads from a section to the page or tab that edits the settings it leaves out.
 const OtherEditor = ({ name, read }: { name: string; read: SettingsRead }): ReactNode => {
   if (name === 'flow') return <TriggersLink />;
@@ -555,13 +559,12 @@ const isSame = (one: SettingField, other: SettingField): boolean =>
 const rowOf = (
   read: SettingsRead,
   field: string | undefined,
-  { blocks, idle }: Pick<SettingsFormProps, 'blocks'> & { idle: readonly string[] },
+  blocks: SettingsFormProps['blocks'],
 ): SettingField | null => {
   const named = [...settingFields(read, 'user'), ...settingFields(read, 'host')].find(
     ({ path }) => path.join('.') === field,
   );
   if (named === undefined || isActions(named) || isOfGuardRules(named) || onTriggersPage(named)) return null;
-  if (isGateOf(idle, named.path.join('.'))) return null;
   const [top = ''] = named.path;
   return top === 'models' || Object.hasOwn(blocks, top) ? null : named;
 };
@@ -571,15 +574,13 @@ const Rows = ({
   client,
   read,
   rows,
-  choice,
   actionsOf,
   isCurrent,
-}: Pick<SectionProps, 'client' | 'read' | 'choice' | 'actionsOf' | 'isCurrent'> & {
+}: Pick<SectionProps, 'client' | 'read' | 'actionsOf' | 'isCurrent'> & {
   rows: readonly SettingField[];
 }): ReactNode =>
-  (rows.length > 0 || choice !== undefined) && (
+  rows.length > 0 && (
     <SettingLines>
-      {choice}
       {rows.map((field) => {
         const key = field.path.join('.');
         if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
@@ -588,24 +589,30 @@ const Rows = ({
     </SettingLines>
   );
 
-// Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({
-  client,
-  read,
-  name,
-  fields,
+const keyOf = ({ path }: SettingField): string => path.join('.');
+
+// The rows of a section in its frame.
+const Framed = ({
+  frame = ({ fields, rowsOf }) => rowsOf(fields),
   forceOpen,
-  block,
-  choice,
-  idle,
-  actionsOf,
-  isCurrent,
-}: SectionProps): ReactNode => {
+  rows,
+  ...props
+}: Omit<SectionProps, 'name' | 'fields' | 'block'> & { rows: readonly SettingField[] }): ReactNode => {
+  const current = rows.find(props.isCurrent);
+  return frame({
+    fields: rows,
+    rowsOf: (some) => <Rows {...props} rows={some} />,
+    current: current && keyOf(current),
+    forceOpen,
+  });
+};
+
+// Collapsible section for one top-level key, with its count, effects, description and fields.
+const Section = ({ name, fields, block, ...props }: SectionProps): ReactNode => {
+  const { read, forceOpen } = props;
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
-  const rows = fields.filter(
-    (field) => !onTriggersPage(field) && !isOfGuardRules(field) && !isGateOf(idle, field.path.join('.')),
-  );
+  const rows = fields.filter((field) => !onTriggersPage(field) && !isOfGuardRules(field));
   return (
     <FoldSection
       id={id}
@@ -622,10 +629,7 @@ const Section = ({
     >
       {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
       {name === 'models' ? <ModelsLink /> : block}
-      {name !== 'models' && block === undefined && (
-        <Rows client={client} read={read} rows={rows} choice={choice} actionsOf={actionsOf} isCurrent={isCurrent} />
-      )}
-      {name === 'flow' && <IdleGates idle={idle} />}
+      {name !== 'models' && block === undefined && <Framed {...props} rows={rows} />}
       <OtherEditor name={name} read={read} />
     </FoldSection>
   );
@@ -690,8 +694,8 @@ interface SettingsFormProps {
   field?: string | undefined;
   /** What edits a whole group, by its top-level key. */
   blocks: Partial<Record<string, ReactNode>>;
-  /** The choice before a group's settings that sets several of them, by its top-level key. */
-  choices: Partial<Record<string, ReactNode>>;
+  /** What frames a group's rows, by its top-level key. */
+  frames: Partial<Record<string, Frame>>;
   /** What edits the actions of a `watch` entry. */
   actionsOf: (field: SettingField) => ReactNode;
 }
@@ -702,18 +706,22 @@ interface SettingsFormProps {
  * question where the change is looser. A setting some project or organization sets itself names them. The limits of this computer,
  * which host.json holds, come last.
  */
-export const SettingsForm = ({ client, read, field, blocks, choices, actionsOf }: SettingsFormProps): ReactNode => {
-  const idle = unreviewedRisks(read, use(OverridesContext));
-  const opened = rowOf(read, field, { blocks, idle });
+export const SettingsForm = ({ client, read, field, blocks, frames, actionsOf }: SettingsFormProps): ReactNode => {
+  const opened = rowOf(read, field, blocks);
   const [query, setQuery] = useState(opened === null ? (field ?? '') : '');
   const isCurrent = (one: SettingField): boolean => opened !== null && isSame(one, opened);
   const [setOnly, setSetOnly] = useState(false);
   const isLast = useIsLast();
+  // The gates of several risks are changed as the one setting their row is.
+  const isLastRow = (one: SettingField): boolean => {
+    const gate = gateOf(one.path.join('.'));
+    return isLast(gate === null ? one : { ...one, path: stepPath(gate.step) });
+  };
   const visible = (scope: SettingScope): SettingField[] => {
-    const all = settingFields(read, scope);
+    const all = settingFields(read, scope).map(namedStep);
     const shown = new Set(filterSettingFields(all, { query, setOnly }));
     // The setting changed last stays with its Undo, also once it is no longer set.
-    return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLast(one));
+    return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLastRow(one));
   };
   const user = visible('user');
   const sections = settingSections(user);
@@ -738,8 +746,7 @@ export const SettingsForm = ({ client, read, field, blocks, choices, actionsOf }
           fields={fields}
           forceOpen={forceOpen}
           block={blocks[name]}
-          choice={choices[name]}
-          idle={idle}
+          frame={frames[name]}
           actionsOf={actionsOf}
           isCurrent={isCurrent}
         />

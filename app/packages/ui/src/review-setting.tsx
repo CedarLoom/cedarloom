@@ -6,12 +6,13 @@ import {
   type SettingField,
   type SettingsRead,
 } from '@cedarloom/core';
-import { NativeSelect } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
 import { type AskedChange, AskedChangeQuestion, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
 import { BackLink } from './back-link.tsx';
+import type { From } from './review-cells.ts';
+import { fromStops, fromText, whomText } from './review-text.ts';
 import { OriginText } from './setting-origin.tsx';
 import { text } from './message.ts';
 import { inOrder, saveSetting } from './setting-change.tsx';
@@ -19,19 +20,21 @@ import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { AskedValues } from './setting-question.tsx';
 import { loosening } from './setting-rank.ts';
+import { StopSlider } from './stop-slider.tsx';
 
-const choiceText = (choice: JsonValue | undefined): string =>
-  text('ui.settings.reviews.choice', { choice: typeof choice === 'string' ? choice : 'custom' });
+/** From which risk up a second agent reviews tickets by the value `held` of the choice; null where settings of one's own pick the flow. */
+export const reviewsFrom = (held: JsonValue | undefined): From | null =>
+  REVIEW_CHOICES.find((one) => one === held) ?? null;
 
 const saidText = ({ value, undo, isAsked }: Said): string =>
   text('ui.settings.reviews.said', {
     said: isAsked ? 'asked' : 'saved',
     undo: String(undo),
-    choice: choiceText(value),
+    whom: whomText(reviewsFrom(value)),
   });
 
-// The choice as a setting that is asked about, whose write sets the settings that hold it.
-const useReviewChoice = (client: Api, read: SettingsRead) => {
+/** The choice as a setting that is asked about, whose write sets the settings that hold it. */
+export const useReviewChoice = (client: Api, read: SettingsRead): AskedChange => {
   const queries = useQueryClient();
   const field: SettingField = {
     path: ['flow'],
@@ -47,8 +50,8 @@ const useReviewChoice = (client: Api, read: SettingsRead) => {
     rate: (from, to) => loosening({ path: ['flow', 'reviews'], effects: field.effects }, from, to),
     heldIn: ({ user }) => reviewChoice(user['flow']),
     write: (_over, picked, { user }) => {
-      const choice = REVIEW_CHOICES.find((one) => one === picked);
-      const writes = choice === undefined ? [] : reviewWrites(user['flow'], choice);
+      const choice = reviewsFrom(picked);
+      const writes = choice === null ? [] : reviewWrites(user['flow'], choice);
       return inOrder(writes, ({ key, value }) =>
         saveSetting(client, queries, { path: ['flow', key], scope: 'user', value }),
       );
@@ -56,77 +59,62 @@ const useReviewChoice = (client: Api, read: SettingsRead) => {
   });
 };
 
-// The choice in force, and custom where settings of one's own pick the flow.
-const ReviewPick = ({
-  id,
-  isCustom,
-  change: { value, busy, start },
-}: {
-  id: string;
-  isCustom: boolean;
-  change: AskedChange;
-}): ReactNode => (
-  <NativeSelect
-    size="xs"
-    aria-labelledby={`${id}-title`}
-    disabled={isCustom || busy}
-    value={typeof value === 'string' ? value : 'custom'}
-    data={[...REVIEW_CHOICES, ...(isCustom ? ['custom'] : [])].map((choice) => ({
-      value: choice,
-      label: choiceText(choice),
-    }))}
-    onChange={(event) => {
-      // Not every browser focuses a control that is clicked, and the focus comes back to where the question began.
-      event.currentTarget.focus();
-      start(event.currentTarget.value);
-    }}
-  />
+// Where the choice comes from, what it sets, and what its last change came to.
+const State = ({ change, from }: { change: AskedChange; from: From | null }): ReactNode => (
+  <>
+    <OriginText from={from === 'never' ? 'default' : 'here'} />
+    <ChangeBar
+      change={change}
+      name={text('ui.settings.reviews')}
+      words={saidText}
+      hint={text('ui.settings.reviews.hint', { custom: String(from === null) })}
+    />
+  </>
 );
 
-/** Which tickets a second agent reviews, as one choice the user config's `flow.default` and `flow.select` hold; settings of one's own that pick the flow show as custom and stay. */
-export const ReviewSetting = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
+/**
+ * From which risk up a second agent reviews tickets, as one slider over the user config's `flow.default` and `flow.select`; settings
+ * of one's own that pick the flow show as custom and stay.
+ */
+export const ReviewSetting = ({ change }: { change: AskedChange }): ReactNode => {
   const id = useId();
-  const change = useReviewChoice(client, read);
-  const isCustom = change.value === 'custom';
+  const from = reviewsFrom(change.value);
+  const asked = change.asked === null ? null : reviewsFrom(change.asked.value);
+  const name = text('ui.settings.reviews');
+  const values = asked !== null && <AskedValues from={fromText(from)} to={[fromText(asked)]} />;
   return (
     <SettingLine headedBy={`${id}-title`}>
       <SettingParts
-        name={<SettingName id={id} title={text('ui.settings.reviews')} settingKey={null} />}
-        about={text('ui.settings.reviews.about')}
-        state={
-          <>
-            <OriginText from={change.value === 'none' ? 'default' : 'here'} />
-            <ChangeBar
-              change={change}
-              name={text('ui.settings.reviews')}
-              words={saidText}
-              hint={text('ui.settings.reviews.hint', { custom: String(isCustom) })}
-            />
-          </>
-        }
+        name={<SettingName id={id} title={name} settingKey={null} />}
+        about={<span id={`${id}-about`}>{text('ui.settings.reviews.about')}</span>}
+        state={<State change={change} from={from} />}
         question={
-          change.asked !== null && (
-            <AskedChangeQuestion
-              change={change}
-              words={saidText}
-              values={<AskedValues from={choiceText(change.value)} to={[choiceText(change.asked.value)]} />}
-            />
+          asked !== null && (
+            <AskedChangeQuestion key={asked} change={change} words={saidText} values={values} staysOut />
           )
         }
         back={
-          // `none` writes no setting of its own.
-          !isCustom &&
-          change.value !== 'none' && (
+          // Never writes no setting of its own; the link keeps its room, as it may take a line on a phone.
+          <span style={{ visibility: from === null || from === 'never' ? 'hidden' : undefined }}>
             <BackLink
-              name={text('ui.settings.reviews')}
-              back={{ origin: 'default', value: choiceText('none') }}
+              name={name}
+              back={{ origin: 'default', value: fromText('never') }}
               disabled={change.busy}
-              onClick={() => change.start('none')}
+              onClick={() => change.start('never')}
             />
-          )
+          </span>
         }
       >
-        <ReviewPick id={id} isCustom={isCustom} change={change} />
+        <StopSlider
+          startsAt
+          headedBy={`${id}-title`}
+          describedBy={`${id}-about`}
+          stops={fromStops()}
+          value={from}
+          asked={asked}
+          disabled={from === null || change.saving.sending}
+          pick={(next) => (next === from ? change.asked !== null && change.cancel() : change.start(next, true))}
+        />
       </SettingParts>
     </SettingLine>
   );

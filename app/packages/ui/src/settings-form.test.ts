@@ -4,8 +4,8 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import type { paths } from './openapi.d.ts';
 import { renderView } from './render-view.ts';
-import { ReviewSetting } from './review-setting.tsx';
-import { SettingsForm } from './settings-form.tsx';
+import { ReviewGroup } from './review-group.tsx';
+import { type Frame, SettingsForm } from './settings-form.tsx';
 
 const client = createClient<paths>({ baseUrl: 'http://127.0.0.1:1' });
 const trigger: SchemaNode = {
@@ -36,7 +36,7 @@ const read: SettingsRead = {
   repo: null,
   host: { file: '/state/host.json', values: {}, error: null },
 };
-const none = { blocks: {}, choices: {}, actionsOf: () => null };
+const none = { blocks: {}, frames: {}, actionsOf: () => null };
 const render = (field: string) =>
   renderView('/', () => createElement(SettingsForm, { client, read, field, ...none }), []);
 
@@ -53,7 +53,10 @@ it('the flow settings keep the wait of a trigger, which the Triggers page does n
   expect(await render('flow.triggers')).toContain('aria-label="flow.triggers.shape.waitHours"');
 });
 
-const gate: SchemaNode = { type: 'object', properties: { review: { type: 'integer' } } };
+const gate: SchemaNode = {
+  type: 'object',
+  properties: { review: { type: 'integer', default: 1 }, securityReview: { type: 'boolean', default: false } },
+};
 const withGates = (flow: NonNullable<SettingsRead['values']['user'][string]>): SettingsRead => ({
   ...read,
   schema: {
@@ -73,25 +76,26 @@ const review = 'builtin/implement-review';
 const risky = { when: { risk: ['high', 'critical'] }, template: review };
 
 it.each([
-  ['none', {}, []],
-  ['high', { select: [risky] }, ['high', 'critical']],
-  ['all', { default: review }, ['low', 'medium', 'high', 'critical']],
-  ['custom', { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, ['low', 'medium', 'high', 'critical']],
+  ['never', {}, true],
+  ['high', { select: [risky] }, false],
+  ['low', { default: review }, false],
+  [undefined, { select: [{ when: { labels: ['docs'] }, template: 'docs' }] }, false],
 ])(
-  'the flow settings show the review choice %s, and the gates only of the risks it can review',
-  async (choice, flow, gates) => {
+  'the flow settings show the review from %s, and the steps say so while no ticket is reviewed',
+  async (from, flow, isIdle) => {
     const shown = withGates(flow);
-    const choices = { flow: createElement(ReviewSetting, { client, read: shown }) };
+    const frames = {
+      flow: (group: Parameters<Frame>[0]) => createElement(ReviewGroup, { client, read: shown, ...group }),
+    };
     const html = await renderView(
       '/',
-      () => createElement(SettingsForm, { client, read: shown, field: 'flow', ...none, choices }),
+      () => createElement(SettingsForm, { client, read: shown, field: 'flow', ...none, frames }),
       [],
     );
-    expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
-    expect(
-      new Set([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)\.review"/g)].map(([, risk]) => risk)),
-    ).toEqual(new Set(gates));
-    expect(html.includes('(flow.gates) show only where')).toBe(gates.length < 4);
-    expect(/<select[^>]*disabled/.test(html.slice(0, html.indexOf('<option')))).toBe(choice === 'custom');
+    const slider = html.slice(0, html.indexOf('flow.gates.*.securityReview'));
+    expect(/<input[^>]*checked=""[^>]*value="(\w+)"/.exec(slider)?.[1]).toBe(from);
+    expect(/<input[^>]*disabled=""/.test(slider)).toBe(from === undefined);
+    expect(html.includes('data-idle="true"')).toBe(isIdle);
+    expect(html).toContain('aria-label="flow.gates.*.review"');
   },
 );

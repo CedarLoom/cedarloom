@@ -11,7 +11,7 @@ import {
   useState,
 } from 'react';
 
-/** A value to pick, and why it cannot be, null where it can. */
+/** A value to pick, and why it cannot be, blank where the row says so already and null where it can. */
 export interface Stop {
   value: string;
   label: string;
@@ -45,7 +45,7 @@ const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false 
     <label
       key={one}
       className="stop"
-      title={refused ?? undefined}
+      title={refused || undefined}
       data-in={isIn(at) || undefined}
       data-shown={(one === shown && one !== value) || undefined}
     >
@@ -70,7 +70,7 @@ const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false 
 
 // Why some stops cannot be picked, once per reason.
 const Refusals = ({ stops }: Pick<StopsProps, 'stops'>): ReactNode =>
-  [...new Set(stops.flatMap(({ refused = null }) => (refused === null ? [] : [refused])))].map((why) => (
+  [...new Set(stops.flatMap(({ refused }) => refused || []))].map((why) => (
     <Text key={why} size="xs" c="dimmed">
       {why}
     </Text>
@@ -149,29 +149,38 @@ const useDrag = (pick: (value: string) => void) => {
   };
 };
 
-/** Stops in an order on a track, filled from the left up to the value in force, with the values `apart` that have no place in it as buttons below. */
+/**
+ * Stops in an order on a track, filled from the left up to the value in force, or for `startsAt` from it up to the stop before the last,
+ * which is for never. The values `apart` that have no place in it are buttons below.
+ */
 export const StopSlider = ({
   headedBy,
   describedBy,
   stops,
   apart = [],
+  startsAt = false,
   value,
   asked = null,
   disabled,
   pick,
-}: StopsProps & { apart?: readonly Stop[] }): ReactNode => {
+}: StopsProps & { apart?: readonly Stop[]; startsAt?: boolean }): ReactNode => {
   const name = useId();
   const { preview, handlers } = useDrag(pick);
   const at = stops.findIndex((stop) => stop.value === value);
+  const [first, last] = startsAt ? [at, at === -1 ? at : stops.length - 2] : [0, at];
   const radios = { name, value, shown: preview ?? asked, disabled, pick };
   return (
     <div className="stop-slider" role="radiogroup" aria-labelledby={headedBy} aria-describedby={describedBy}>
       <Box
         className="stop-track"
-        __vars={{ '--stops': String(stops.length), '--filled': String(Math.max(at, 0)) }}
+        __vars={{
+          '--stops': String(stops.length),
+          '--first': String(Math.max(first, 0)),
+          '--filled': String(Math.max(last - first, 0)),
+        }}
         {...(!disabled && handlers)}
       >
-        <Radios {...radios} stops={stops} isIn={(one) => one > 0 && one <= at} />
+        <Radios {...radios} stops={stops} isIn={(one) => one >= Math.max(first, startsAt ? 0 : 1) && one <= last} />
       </Box>
       {apart.length > 0 && (
         <div className="stop-buttons">

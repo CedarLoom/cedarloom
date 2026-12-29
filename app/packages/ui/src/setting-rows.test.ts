@@ -1,6 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { ownerRows, projectRows, type SettingRow, unreviewedRisks } from './setting-rows.ts';
+import { ownerRows, projectRows, type SettingRow, reviewedNow } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
 const risk: SchemaNode = { enum: ['critical', 'high'] };
@@ -127,7 +127,7 @@ it('the gates of a project count by its own rules over yours, and of an organiza
     user: { flow: { default: 'builtin/implement' } },
     project: { flow: { select: [rule] } },
   };
-  expect(unreviewedRisks({ values }, [])).toEqual(['low', 'medium', 'high']);
-  expect(unreviewedRisks({ values }, [{ key: 'flow.gates.low.review', by: ['acme/app'] }])).toHaveLength(3);
-  expect(unreviewedRisks({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toEqual([]);
+  expect(reviewedNow({ values }, [])).toEqual(['critical']);
+  expect(reviewedNow({ values }, [{ key: 'flow.gates.low.review', by: ['acme/app'] }])).toEqual(['critical']);
+  expect(reviewedNow({ values }, [{ key: 'flow.select', by: ['acme/app'] }])).toHaveLength(4);
 });
