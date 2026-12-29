@@ -1,0 +1,35 @@
+{
+  "properties": {
+    "scoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scorers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The rubric scorers the judge runs on this repository's jobs, by name, among those your user or local config selects: a scorer of the plugin, yours or this repository's .cedarloom/scorers/. It only narrows your selection.",
+          "examples": [
+            [
+              "efficiency",
+              "redundant-tests"
+            ]
+          ]
+        }
+      },
+      "description": "The rubric scores of this repository's jobs. Only scorers: the sample and whether the judge runs are set in your user or local config, as the judge spends your usage.",
+      "examples": [
+        {
+          "scorers": [
+            "efficiency",
+            "redundant-tests"
+          ]
+        }
+      ]
+    }
+  }
+}
