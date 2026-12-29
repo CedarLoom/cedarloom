@@ -3,9 +3,8 @@
 // choices.jsonl, the guard's refusals of its action log and the decisions in the run journals, newest first.
 // Usage: node history.mts record <json>
 //        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|agent|watcher|owner] [--task <owner/repo#n>]
-import { type Dirent, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { type Dirent, mkdirSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readJournal, reduceRun, runsRoot, type JournalEvent } from '@cedarloom/flow/journal';
 import { refusedCalls } from '@cedarloom/guard/action-log';
@@ -127,8 +126,7 @@ function main(args: string[]) {
   for (const e of list) console.log(`${e.at.slice(0, 16).replace('T', ' ')}  ${e.actor.padEnd(7)}  ${e.command}  ${escaped(e.target)}${e.outcome ? `  ${e.outcome}` : ''}${e.agent ? `  by ${e.agent}` : ''}${e.note === undefined ? '' : `  ${escaped(e.note.replace(/\s+/g, ' '))}`}`);
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`history: ${(e as Error).message}`);
     process.exitCode = 1;

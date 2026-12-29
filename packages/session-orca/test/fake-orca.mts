@@ -14,7 +14,7 @@ const ORCA_TERMINAL = 'terminal';
 
 // It serves only when run as the program with arguments: node --test on the plugin's folder loads every file below test/, this one
 // too, alone or in the runner's own process. A call without FAKE_ORCA fails on reading it.
-if (process.argv[1] === import.meta.filename && process.argv.length > 2) serve(process.env['FAKE_ORCA'] ?? '');
+if (import.meta.main && process.argv.length > 2) serve(process.env['FAKE_ORCA'] ?? '');
 
 function serve(file: string) {
   const state = JSON.parse(readFileSync(file, 'utf8')) as FakeState;

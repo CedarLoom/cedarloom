@@ -22,9 +22,8 @@
 // or extension flow is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, Refused, resolveConfig } from '@cedarloom/config/config';
 import { configUses, type FlowUses, usedText } from './flow-uses.mts';
@@ -484,8 +483,7 @@ function main(argv: string[], out: (text: string) => void): number {
   }
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = main(process.argv.slice(2), (text) => console.log(text));
   } catch (e) {

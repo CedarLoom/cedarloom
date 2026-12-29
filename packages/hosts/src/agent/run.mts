@@ -2,14 +2,9 @@
 // model names an agent lists from its program file.
 // Usage: node run.mts models <codex | antigravity> <program file>   prints the model names the agent lists as one JSON array, and
 //        exits 1 when the list cannot be read or is empty.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { agent } from './contract.mts';
 
-const SELF = fileURLToPath(import.meta.url);
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-
-if (isMain()) {
+if (import.meta.main) {
   const [command, name, file, ...extra] = process.argv.slice(2);
   const list = command === 'models' && (name === 'codex' || name === 'antigravity') ? agent(name).models : undefined;
   if (extra.length || !file || !list) {

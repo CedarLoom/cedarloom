@@ -4,9 +4,8 @@
 // changes scores.jsonl or a task's 0 to 100 score.
 // Usage: node owner-scores.mts score --task <owner/repo#n> | --try <trial> --mine good|usable|bad [--reason <reason>]... [--note <text>]
 //        node owner-scores.mts wrong --job <job> --scorer <scorer>   (the judge's verdict of that check was wrong)
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -113,8 +112,7 @@ function main(args: string[]) {
   append({ at, job, scorer, passed: !judged['passed'] });
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 1;

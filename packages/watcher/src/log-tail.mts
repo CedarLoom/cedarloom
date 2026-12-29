@@ -7,9 +7,8 @@
 // line without its newline, and a message that comes in parts, wait until they end. An offset must be 0 or one a read gave: a start inside
 // a line or a message could show the end of a secret whose start was cut off. A worker of another session provider keeps no output: with
 // --json "streams" is false and the text empty, else it exits 1, as a run without a worker and a worker with no output yet do; bad input exits 2.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { readJobs } from './common.mts';
@@ -164,8 +163,7 @@ function runCli(argv: string[], out: (text: string) => void): number {
   return 0;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {

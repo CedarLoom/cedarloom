@@ -4,7 +4,7 @@
 // Usage: node detect.mts [<repository folder>]
 // Exit 0 with the report on stdout, 2 usage error.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { organizationRules, originRepo, resolveConfig } from '@cedarloom/config/config';
@@ -170,7 +170,7 @@ function gather(root: string): Facts {
   };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [root = '.', ...rest] = process.argv.slice(2);
   if (rest.length || root.startsWith('-')) {
     console.error('usage: node detect.mts [<repository folder>]');

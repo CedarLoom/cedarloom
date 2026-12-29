@@ -1,7 +1,6 @@
 // The command of a user config's session provider (docs/providers/session.md#choose-a-provider), for the watcher.
 // Usage: node run.mts <provider> <subcommand> [arguments]: runs the provider with its stdout, stderr and exit status.
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseExtensionProvider } from '@cedarloom/contracts/names';
 import { escaped } from '@cedarloom/shared/child';
@@ -23,8 +22,7 @@ export function command(provider: string): [string, string[]] {
 }
 
 // The watcher imports command; only the command line runs the provider.
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const [provider, ...args] = process.argv.slice(2);
   try {
     if (!provider || !args.length) throw new Error('usage: node run.mts <provider> <subcommand> [arguments]');

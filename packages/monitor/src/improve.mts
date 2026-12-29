@@ -10,7 +10,7 @@
 //        node improve.mts find --dry-run [--since <n>m|h|d | <date>]   (each project's failures and the tokens a find would take)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAgent } from '@cedarloom/hosts/registry';
@@ -552,8 +552,7 @@ function main(args: string[]) {
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | group <failures file> | rank <failures file> <causes file> | file <ranked file> <failures file> | find --repo <owner/repo> [--since <time>] | find --dry-run [--since <time>] | report [--since <time>]');
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`improve: ${(e as Error).message}`);
     process.exitCode = 1;

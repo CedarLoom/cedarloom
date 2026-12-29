@@ -518,8 +518,7 @@ async function up(given: string[]) {
   return pass(devcontainer, ['up', ...args, '--override-config', override]);
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SCRIPT); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   try {
     if (command !== 'up') throw new Error('usage: devcontainer.mts up <devcontainer up options>');

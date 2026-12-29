@@ -8,7 +8,7 @@
 // --away runs the away command, which OpenCode has no prompt-expansion hook for, through the question switch's own hook logic, and
 // prints its line.
 import { spawn } from 'node:child_process';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -158,9 +158,7 @@ export default {
   },
 };
 
-// Compared as real paths, so the away command also runs through a symlinked folder.
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const [flag, ...args] = process.argv.slice(2);
   try {
     if (flag !== '--away') throw new Error('usage: node hooks/opencode.mts --away [<span>|off]');

@@ -9,8 +9,7 @@
 // Prints a line per violation, `<rule> (<who meets it>): <where>: <what>`, and one per rule it could not check, `not checked: <what>`; the
 // second form first one per rule a commit or the push must meet, `in force: <rule>: <what>`.
 // Exit 0 every rule in force is met, 1 a violation, 2 a usage error or nothing could be read, 3 no violation but a rule was not checked.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { originRepo } from '@cedarloom/config/config';
@@ -325,8 +324,7 @@ function run(argv: string[]): number {
   else for (const line of [...(checked.refused === undefined ? [] : [`refused push: ${checked.refused}`]), ...(checked.asked ?? []).map((a) => `in force: ${a}`), ...checked.violations.map(lineOf), ...checked.unchecked.map((u) => `not checked: ${u}`)]) console.log(escaped(line));
   return checked.violations.length ? 1 : checked.unchecked.length ? 3 : 0;
 }
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   logAt('info', (line) => console.error(line));
   try { process.exitCode = run(process.argv.slice(2)); } catch (e) { console.error(message(e)); process.exitCode = 2; }
 }

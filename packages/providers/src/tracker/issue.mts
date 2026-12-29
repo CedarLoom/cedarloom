@@ -8,9 +8,8 @@
 // <ref>: <repo>#<n> (owner/repo#n, group/sub/project#n, org/project/repo#n) or <KEY>-<n> (Linear/Jira key).
 // <blocker>: <ref>, or a bare issue number in the same repository.
 // Exit 0 ok, 1 provider or runtime error, 2 bad input or guard refusal.
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
 import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
@@ -536,8 +535,7 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   }
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const argv = process.argv.slice(2);
   const wantsHelp = argv[0] === '--help' || argv[0] === '-h' || argv[1] === '--help' || argv[1] === '-h';
   if (!help(import.meta.url, wantsHelp ? ['--help'] : argv)) {

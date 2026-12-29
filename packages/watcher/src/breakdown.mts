@@ -2,8 +2,6 @@
 // the rework each step's output caused, what each reviewer's findings cost, and what followed the merges. bench report counts its runs'
 // steps with the same functions.
 // Usage: node breakdown.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--search <text>] [--<filter> <value>]...
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { builder } from '@cedarloom/config/grade';
 import { escaped, printableJson } from '@cedarloom/shared/child';
@@ -148,8 +146,7 @@ function breakdownLines(b: Breakdown): string[] {
   return [`${b.tasks} tasks counted, ${b.unread} left out as their tokens are unread`, ...tables.flatMap((t) => (t.length ? ['', ...t] : []))];
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try {
     const { values } = parseArgs({ options: PICKS });
     const spent = breakdown(picked(tasksNow(), values));

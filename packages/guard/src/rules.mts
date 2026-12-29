@@ -3,10 +3,8 @@
 // Usage: node rules.mts list [--repo <owner/repo> | --owner <login>] [--json]
 //        node rules.mts test (<command> | - | --path <path> | --tool mcp__<server>__<tool> (<input JSON> | -)) [--json]; - reads the command or
 //          the input from stdin
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Refused, resolveConfig } from '@cedarloom/config/config';
 import { everyHeld } from '@cedarloom/config/guard-names';
@@ -211,8 +209,7 @@ async function main([verb, ...rest]: string[]): Promise<void> {
   for (const [i, r] of found.rules.entries()) say(`${i === 0 && r.id === found.rule ? '*' : '-'} ${r.id}: ${r.action}${r.state !== 'off' && r.row ? ` (autonomy.actions.${r.row})` : ''}, ${r.state}, layer ${r.layer === 'lock' ? layerText(r.layer) : r.layer}: ${r.provider === 'own' ? `${whose(r)} rule: ${words(r, r.description)}` : r.description}`);
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { await main(process.argv.slice(2)); } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
     console.error(`guard: ${error.message.split('\n').map((l) => escaped(l)).join('\n')}`);

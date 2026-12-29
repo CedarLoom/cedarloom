@@ -18,7 +18,6 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveProviders } from '@cedarloom/config/config';
 import { hookFreeGit, program } from '@cedarloom/shared/git';
@@ -366,8 +365,7 @@ const write = (to: string, text: string) => {
   try { writeFileSync(fd, text); } finally { closeSync(fd); }
 };
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     const options = { issue: { type: 'string' }, 'red-first': { type: 'boolean' } } as const;
     const { values, positionals: args } = parseArgs({ args: dashValues(process.argv.slice(2), options), allowPositionals: true, options });

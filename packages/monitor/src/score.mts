@@ -7,7 +7,7 @@
 //        node score.mts --unscored [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--dry-run | --jsonl]   (each task of the last 7 days (default) that neither a judge nor the owner scored)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -514,7 +514,7 @@ function main() {
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (import.meta.main) {
   try {
     main();
   } catch (e) {

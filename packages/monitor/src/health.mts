@@ -2,9 +2,8 @@
 // an area, a status (ok, warn, fail or unknown), its value, its threshold and a command to look further.
 // Usage: node health.mts [--json]
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { parseArgs } from 'node:util';
 import { goneStyles } from '@cedarloom/hosts/short-answers';
@@ -293,7 +292,7 @@ const record = (h: Health): void => {
 
 const line = (c: Check) => `${c.status.padEnd(7)} ${c.id.padEnd(28)} ${String(c.value ?? '-').padEnd(24)} ${c.threshold ?? '-'}${c.fix === null || c.status === 'unknown' ? '' : `\n        ${c.fix}`}`;
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (import.meta.main) {
   const { values } = parseArgs({ options: { json: { type: 'boolean' } }, strict: true });
   // One run at a time reads the baseline and writes the next, so overlapping runs agree on each check's since; a report whose since no run stored is not printed.
   const state = join(stateFolder(), 'watcher');

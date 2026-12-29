@@ -4,8 +4,7 @@
 // Usage: node threads.mts reply <pr> <comment id> <file>: posts the file's text as a reply in that comment's thread, ending with the agent line.
 // Usage: node threads.mts resolve <thread id>...: resolves each thread.
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { resolveProviders } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { hosted, runner } from '@cedarloom/providers/registry';
@@ -31,8 +30,7 @@ const THREAD_ID = (id: string) => NODE_ID.test(id)
   || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'))
   || AZURE_THREAD_ID.test(id);
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
   const [pr = '', comment = '', file = ''] = rest;
   try {

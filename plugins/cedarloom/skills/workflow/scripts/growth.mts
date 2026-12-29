@@ -3,8 +3,6 @@
 // with the change now (<base>...HEAD), in added and removed lines, generated files and lockfiles left out and a moved file by the lines the move changed, and prints both. Exit 1 when the
 // round made it larger by more than both limits of the config, flow.growth.percent and flow.growth.lines: it then prints the question to
 // ask, keep, split or cut, and the files that grew most. Exit 2 on a usage error or a failed git call.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
 import { isLockfile } from '@cedarloom/config/verdict';
 import { escaped } from '@cedarloom/shared/child';
@@ -41,8 +39,7 @@ function main(args: string[]): number {
   return 1;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) {
     console.error(escaped(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()));
     process.exitCode = 2;

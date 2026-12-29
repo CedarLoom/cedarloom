@@ -8,9 +8,7 @@
 // error, a failed gh or git call, or when the checks gave neither for 4 minutes after the last check and workflow run of the head ended, or, with
 // none, after the start, naming what is missing.
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveProviders } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -124,8 +122,7 @@ async function main(): Promise<number> {
   return waited(pr, { checks: () => read(repository, pr, repo), required: () => requiredOf(repository, pr, repo), quietHead: () => quietHead(repository, pr, repo), running: () => running(repository, pr, repo) }, () => sleep(INTERVAL));
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   main().then((code) => { process.exitCode = code; }, (error: unknown) => {
     const code = (error as { code?: unknown }).code;
     if (!(error instanceof Failed) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;

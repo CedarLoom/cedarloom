@@ -6,8 +6,6 @@
 // Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] [--read <folder>]... | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> [--dry-run] | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <id> --accounts-provider <name>] --sandbox none|srt|podman|docker [--brief-file <path>] [--note-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account> <accounts provider>]: the job's own process, which start launches)
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import type { Capabilities } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { HOSTS } from '@cedarloom/hosts/registry';
@@ -50,5 +48,4 @@ function main() {
 }
 
 // Only the command line runs main, never an import.
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) main();
+if (import.meta.main) main();

@@ -5,10 +5,9 @@
 // wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--search <text>] [--<filter> <value>]...
 // (the filters of packages/shared/src/task-filters.mts: --created-by, --status, --model, ...)
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import type { CiRun, ComparedFile, ReviewComment } from '@cedarloom/contracts/tracker';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
 import { hookSettings } from '@cedarloom/config/config';
@@ -558,8 +557,7 @@ function main(args: string[]) {
   for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd());
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`tasks: ${(e as Error).message}`);
     process.exitCode = 1;

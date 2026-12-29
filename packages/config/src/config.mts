@@ -17,8 +17,6 @@
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 // This file is the entry: it exports the loader's public names. Each kind of setting is in its settings-<kind>.mts, the layers' checks in
 // layers.mts and their resolution in resolve.mts.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { runCommand } from './command-line.mts';
 
 export { configHome, userFolder } from '@cedarloom/shared/state';
@@ -31,8 +29,6 @@ export type { DecisionTarget, OwnerPaths, ReviewFindings } from './settings-merg
 export type { TrackerEntry } from './settings-providers.mts';
 export type { Grade, Grades, Reviewer } from './settings-roles.mts';
 
-// Compared as real paths, so the command line also runs through a symlinked folder.
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 export { runCommand };
 export { Refused } from './values.mts';
 export { plainFile, projectFolder } from './files.mts';
@@ -54,4 +50,4 @@ export { isNotifyCommand, isNotifyProviders, secretUrl } from './settings-alerts
 export { containerLine, programLine } from './settings-flow.mts';
 export { organizationRules } from './settings-rules.mts';
 export { LOGIN, MAX_WORKERS } from './settings-watch.mts';
-if (isMain()) runCommand();
+if (import.meta.main) runCommand();

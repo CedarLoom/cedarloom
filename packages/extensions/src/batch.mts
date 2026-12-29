@@ -4,10 +4,8 @@
 // schema (packages/providers/src/batch/extension.schema.json), refuses answers whose count is not the prompts', and prints { "answers" }. A failure
 // prints its reason on stderr and exits 1.
 // Usage: node batch.mts run <extension id>/<provider> (JSON on stdin)
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { parseExtensionProvider } from '@cedarloom/contracts/names';
@@ -32,9 +30,7 @@ export async function runBatch(name: string, input: string): Promise<{ answers: 
   return { answers };
 }
 
-const SELF = fileURLToPath(import.meta.url);
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [sub, name, ...rest] = process.argv.slice(2);
   if (sub !== 'run' || name === undefined || rest.length) {
     console.error(USAGE);

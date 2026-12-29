@@ -566,9 +566,11 @@ test('the card after an answer takes no press for half a second', async ({ page 
   await card.getByRole('button', { name: 'Approve' }).click();
   await page.clock.runFor(500);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
-  await expect(card.getByRole('heading')).toBeFocused();
   const options = card.getByRole('group', { name: 'Answer options for acme/docs#9' });
   const monday = options.getByRole('button', { name: 'B: Start on Monday' });
+  // The press focuses the old card's title at once, so wait for the next card: its half second starts as it shows.
+  await expect(monday).toBeDisabled();
+  await expect(card.getByRole('heading')).toBeFocused();
   await page.clock.runFor(400);
   await expect(monday).toBeDisabled();
   await page.clock.runFor(100);

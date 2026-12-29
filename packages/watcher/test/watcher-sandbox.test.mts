@@ -26,9 +26,8 @@ copyPlugin(checkout);
 const session = join(checkout, 'packages', 'providers', 'src', 'session');
 const calls = join(root, 'plain.log');
 writeFileSync(calls, '');
-writeFileSync(join(session, 'plain.mts'), `import { appendFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+writeFileSync(join(session, 'plain.mts'), `import { appendFileSync } from 'node:fs';
+if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true })); process.exit(0); }
   appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');

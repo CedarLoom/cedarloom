@@ -42,10 +42,9 @@
 // Both run steps the project config may set, as the gate does: they run as the repository's code.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '@cedarloom/shared/git';
 import { agent as providerOf } from '@cedarloom/hosts/agent/contract';
@@ -480,8 +479,7 @@ async function main(): Promise<number> {
   return ran.every((code) => code === 0) ? 0 : 1;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   main().then((code) => { process.exitCode = code; }, (error: unknown) => {
     const code = (error as { code?: unknown }).code;
     if (!(error instanceof Refused) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;

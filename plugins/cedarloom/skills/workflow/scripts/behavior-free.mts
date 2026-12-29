@@ -10,9 +10,8 @@
 // The verdict holds as far as the checkout and the base passed do: the watcher's flow runs pass the commit the run's worktree started
 // at, fetched from the watcher's own clone, after checking the checkout's objects give it the clone's tree. Without --changed, a branch behind origin's default branch, and any checkout with unmerged files, exit 1.
 // A low or medium change it passes skips the review (skills/workflow/SKILL.md, builtin/implement-review).
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '@cedarloom/config/config';
 import { branchDiffs, hookFreeGit } from '@cedarloom/shared/git';
@@ -139,8 +138,7 @@ function main(args: string[]): number {
   return 0;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) {
     for (const line of String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')) console.error(escaped(line));
     process.exitCode = 2;

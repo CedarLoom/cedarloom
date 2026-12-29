@@ -2,10 +2,9 @@
 // (docs/cli/export.md). It reads local records only, opens no connection and starts no program. The document is built field by field:
 // every text in it comes from a list of export-fields.mts or CedarLoom's config schema, or is a week or a version; never a text of a record.
 // Usage: node export.mts [--since <n>m|h|d | <date>]   (default: the last 30 days)
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { configSchema } from '@cedarloom/config/config';
 import { readJson } from '@cedarloom/config/files';
@@ -154,7 +153,7 @@ export function anonymousExport(from: string, now = new Date().toISOString()) {
   };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     const { values } = parseArgs({ options: { since: { type: 'string', default: '30d' } }, strict: true });
     const from = since(values.since);

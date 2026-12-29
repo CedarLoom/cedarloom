@@ -7,8 +7,6 @@
 // the default branch from origin and prints its commits since the merge base that touch a file the branch changed, committed,
 // uncommitted or untracked, one `git log --oneline` line each, and exits 0. Exit 3 for an issue that does not exist, 2 on a usage
 // error or a failed gh or git call.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '@cedarloom/config/config';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
@@ -61,8 +59,7 @@ function main(): number {
   return 0;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(); } catch (e) {
     console.error(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim());
     process.exitCode = 2;

@@ -6,8 +6,7 @@
 //        node triggers-cli.mts run <name> [--json]
 //        node triggers-cli.mts show <name> [--json]
 // Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '@cedarloom/config/config';
 import { loadChainById, loadFlowById } from '@cedarloom/flow/flows';
@@ -340,11 +339,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   emit(payload, [`${name}: ${started.started ? 'started' : 'already started'} run ${started.runId}`]);
 }
 
-const isMain = () => {
-  try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-};
-
-if (isMain()) {
+if (import.meta.main) {
   try {
     main();
   } catch (e) {

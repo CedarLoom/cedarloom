@@ -2,9 +2,8 @@
 // builtin/triage and by `cedarloom triage`. A script lists the tickets, so no model runs where none lacks a label. It suggests only: it asks
 // nothing, changes no text, starts no work and replaces no label. A ticket too thin to build from gets no label and is listed.
 // Usage: node triage-open.mts [<owner/repo>] [--dry-run | --last] [--json]
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo } from '@cedarloom/config/config';
 import { labelRisk } from '@cedarloom/config/flow';
@@ -104,8 +103,7 @@ async function main(argv: string[]) {
   print(tickets, { repo, dryRun, tickets });
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { await main(process.argv.slice(2)); } catch (e) {
     const wrongArguments = e instanceof BadInput || (e as { code?: string }).code?.startsWith('ERR_PARSE_ARGS') === true;
     report(e, wrongArguments);

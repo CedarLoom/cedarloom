@@ -4,7 +4,6 @@
 // a variable or an error. Usage: node app.mts mint|login|rights, with the input as JSON on stdin; prints the answer as JSON (appSync).
 import { execFile, execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
-import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { assertSafeUrl } from '../http.mts';
@@ -159,8 +158,6 @@ export const mintInChild = (input: MintInput, env: NodeJS.ProcessEnv, ms: number
   child.stdin?.end(JSON.stringify(input));
 });
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-
 // The child's stdin as exactly the fields its call needs, each checked: an extra field is dropped, a missing or malformed one throws, so
 // nothing else reaches the request. The api is a bare HTTPS (loopback HTTP) URL, with no credentials, query or fragment.
 export function appInput(raw: unknown, kind: 'mint' | 'login'): MintInput {
@@ -192,7 +189,7 @@ function repositoriesOf(raw: unknown): string[] {
   return repos;
 }
 
-if (isMain()) {
+if (import.meta.main) {
   const kind = process.argv[2];
   try {
     if (kind !== 'mint' && kind !== 'login' && kind !== 'rights') throw new Error('usage: app.mts mint|login|rights, with the input as JSON on stdin');

@@ -125,8 +125,9 @@ async function bundleHooks(built, maps, names) {
         b.onResolve({ filter: /^[^./]/ }, ({ kind, path }) => (kind === 'entry-point' || path.startsWith('@cedarloom/') ? null : { path, external: true }));
         b.onLoad({ filter: /\.mjs$/ }, ({ path }) => {
           const own = `import.meta.url.slice(0, import.meta.url.lastIndexOf('/hooks/') + 1) + ${JSON.stringify(relative(dir, path).split('\\').join('/'))}`;
-          const text = readFileSync(path, 'utf8');
-          return text.includes('import.meta.url') ? { contents: `const ownUrl = ${own}; ${text.replace(/^#!.*/, '').replaceAll('import.meta.url', 'ownUrl')}` } : null;
+          // A script esbuild puts into a hook's own file must not take the hook's start for its own.
+          const text = readFileSync(path, 'utf8').replaceAll('import.meta.main', 'false');
+          return { contents: text.includes('import.meta.url') ? `const ownUrl = ${own}; ${text.replace(/^#!.*/, '').replaceAll('import.meta.url', 'ownUrl')}` : text };
         });
       },
     }],

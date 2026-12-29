@@ -10,11 +10,10 @@
 // script for its hooks row.
 // Usage: node codex.mts: prints {"trusted": true|false|null, "fix": "..."} for CODEX_HOME, else ~/.codex.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { codex as host } from '../codex.mts';
 import { PLUGIN_ID as ID } from '../host.mts';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
@@ -412,5 +411,4 @@ export const codex = {
   },
 } satisfies WorkerProvider;
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) console.log(JSON.stringify(codexHooks(host.stateFolder(process.env))));
+if (import.meta.main) console.log(JSON.stringify(codexHooks(host.stateFolder(process.env))));

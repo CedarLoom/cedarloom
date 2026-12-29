@@ -2,9 +2,7 @@
 // now (packages/providers/src/accounts/run.mts), with each account's opaque id, state, windows, model windows and the usage lines in force, as one
 // JSON document, with --since also the readings the watcher kept since then (usage.jsonl, 24 hours) as past. Each agent's reader runs, as the watcher's capacity check runs it, so the report takes up to that read's limit.
 // Usage: node accounts-report.mts [--since <n>m|h|d | <date>]
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { PastUsage } from '@cedarloom/config/account-usage';
 import { accountsMap, resolveConfig } from '@cedarloom/config/config';
@@ -56,8 +54,7 @@ export function accountsReport(readings: AgentUsage[], { accounts, agents, usage
   }) };
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try {
     const { since } = parseArgs({ options: { since: { type: 'string' } } }).values;
     // The accounts providers and usage lines are the user config's alone, so no project or local layer is read.

@@ -8,8 +8,6 @@
 // commits the host takes; creation, why the rule on creating release tags would stop the next release, where it is missing; changed, the rules that differ from the last read kept, null where none was. --offers adds offers, for cedarloom setup: each missing rule by its names, with the
 // request that sets it (change), or why CedarLoom does not offer it (why); one for each check to choose from (check); and approval, on GitHub,
 // the same of the rule that asks for the owner's approval, where the branch lacks it. Exit 0; 2 a usage error.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { BranchRules, HostRule, Identity, RepositoryProvider, RepositorySetting, RepositorySettings, RuleOffer, Ruleset, RuleTarget } from '@cedarloom/contracts/tracker';
@@ -201,8 +199,7 @@ function print(repos: string[], withOffers: boolean) {
 }
 // The repositories read ahead at once: few, so an answer is still fresh in its turn.
 const GROUP = 10;
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [first] = process.argv.slice(2), withOffers = first === '--offers', repos = process.argv.slice(withOffers ? 3 : 2);
   if (!repos.length || !repos.every((repo) => REPO_NAME.test(repo))) {
     console.error('usage: node host-rules.mts [--offers] <owner/repo>...');

@@ -6,8 +6,7 @@
 // --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
 // artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run for show, a journal with no complete event or one it cannot read, 2 bad
 // input or an artifact refused (ArtifactRefused).
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { help } from '@cedarloom/shared/help';
@@ -242,8 +241,7 @@ function runCli(argv: string[], out: (line: string) => void): number {
   return 0;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = runCli(process.argv.slice(2), console.log);
   } catch (e) {

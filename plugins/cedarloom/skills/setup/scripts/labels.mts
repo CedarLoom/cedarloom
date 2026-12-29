@@ -4,8 +4,7 @@
 // Usage: node labels.mts missing <owner/repo> < names.json (the repository's label names as a JSON list, or null for a tracker that keeps none)
 //        node labels.mts create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { GRADES, resolveConfig, type LabelRole } from '@cedarloom/config/config';
 import { EFFORTS } from '@cedarloom/hosts/claude';
 import { hosted, hostProgram, runner } from '@cedarloom/providers/registry';
@@ -89,7 +88,7 @@ function run(argv: string[]) {
   return 2;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {

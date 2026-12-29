@@ -7,10 +7,9 @@
 // user config's agents names them or no other agent is proposed. Accounts are counted, never named.
 // A user config the loader refuses: the agents, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
 import { AGENTS, HOSTS, type Agent } from '@cedarloom/hosts/registry';
@@ -199,9 +198,7 @@ function main() {
   console.log(lines.join('\n'));
 }
 
-// Compared as real paths, so the script also runs through a symlinked folder.
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     main();
   } catch (error) {
