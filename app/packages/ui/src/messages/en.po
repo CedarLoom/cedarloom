@@ -2069,7 +2069,7 @@ msgstr "{level, select, none {None} low {Low} medium {Medium} high {High} full {
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.about"
-msgstr "{level, select, none {Asks you about everything.} low {Decides low risk, asks from medium up.} medium {Decides up to medium, asks about high and critical.} high {Decides up to high, asks about critical only.} full {Decides everything and tells you after. A few steps always stay yours.} other {Your own level. The table below shows what it decides and what it asks.}}"
+msgstr "{level, select, none {Asks you about everything.} low {Decides low risk, asks from medium up.} medium {Decides up to medium, asks about high and critical.} high {Decides up to high, asks about critical only.} full {Decides everything and tells you after. A few steps always stay yours.} other {Your own level. The rows below show what it decides and what it asks.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.level.hint"
@@ -2093,47 +2093,51 @@ msgstr "No Undo: this changed elsewhere since."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} An action with a risk under its name always counts as that risk. The others answer up to a risk and ask above it."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {An answer of your own holds at every level.} level {An action this level leaves out asks at every risk.} entry {What is not set here follows what applies without it.} other {cedarloom.json only ever asks more: where your own settings are stricter, they count.}} A change is saved at once. It asks first where it lets more happen without you."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
-msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}{upTo, select, none {} low { at low risk} medium { up to medium risk} high { up to high risk} other { at every risk}}"
+msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.answer.column"
-msgstr "Answer"
+msgid "ui.autonomy.answer.about"
+msgstr "{answer, select, ask {Asks you every time.} notify {Does it and tells you.} other {Does it and only logs it.}} Always counts as {risk}."
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.action"
-msgstr "Action"
+msgid "ui.autonomy.more"
+msgstr "{open, select, true {Less} other {More}}{action, select, none {} other {: {action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reach"
+msgstr "{reach, select, none {Never} low {Low risk} medium {Up to medium risk} high {Up to high risk} other {Every risk, critical too}}{tells, select, false {, without telling you} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.reach.about"
+msgstr "{reach, select, none {Asks you every time.} low {Alone at low risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} medium {Alone up to medium risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} high {Alone up to high risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} other {Alone at every risk, critical too{tells, select, false {, and only logs it} other {, and tells you}}.}}{stops, select, few { Only medium and critical happen here.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.refused"
+msgstr "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.stop"
+msgstr "{stop, select, none {Never} low {Low} medium {Medium} high {High} other {Critical}}"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.tells"
+msgstr "Tells you each time"
+
+#. js-lingui-explicit-id
+msgid "ui.autonomy.tells.about"
+msgstr "{reach, select, none {No effect now: it asks you every time.} other {Off: what it did alone is only written to the log.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.group"
-msgstr "{group, select, merges {Merges} work {Work on tickets} other {Tickets, releases and settings}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.answer.hint"
-msgstr "A pick saves that one answer. It asks first where it lets more happen without you."
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.answer.name"
-msgstr "{action}{own, select, true {, your own answer} here {, set here} other {}}"
+msgstr "{group, select, byRisk {Depends on the risk} oneRisk {Always counts as critical} other {Only when you allow it}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
 msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} answer {{action}: {answer}.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.back"
-msgstr "{action, select, none {Use level} other {Use level: {action}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.reset"
-msgstr "{action, select, none {Reset} other {Reset: {action}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.lists"
-msgstr "{action, select, none {Lists} other {Lists: {action}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.list"
@@ -2154,10 +2158,6 @@ msgstr "{taken, select, true {A level {name} is there already.} other {{name} ca
 #. js-lingui-explicit-id
 msgid "ui.autonomy.own.hint"
 msgstr "A change saves that one level. It asks first where it lets more happen without you."
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.read-at"
-msgstr "Always counts as {risk}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.scope"
@@ -6165,7 +6165,7 @@ msgstr "May differ per ticket"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.origin"
-msgstr "{origin, select, here {Set here} level {From the level} owner {From {owner}} user {From all projects} project {From cedarloom.json} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
+msgstr "{origin, select, here {Set here} level {From the level} inherited {Inherited} owner {From {owner}} user {From all projects} project {From cedarloom.json} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.off"

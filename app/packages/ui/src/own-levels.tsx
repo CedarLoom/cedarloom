@@ -10,9 +10,9 @@ import {
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
+import type { AskedRow } from './action-lines.tsx';
 import { type AskedChange, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
 import { actionsRate, ActionsForm, actionWords, askedRow, saidText } from './autonomy-actions.tsx';
-import type { AskedRow } from './autonomy-table.tsx';
 import { text } from './message.ts';
 import { RemoveRow } from './setting-cells-control.tsx';
 import { AddKey } from './setting-map-control.tsx';
@@ -60,7 +60,7 @@ const refusalOf = (held: Record<string, JsonValue>, name: string): string | null
   return isTaken || !isLevelName(name) ? text('ui.autonomy.own.refused', { name, taken: String(isTaken) }) : null;
 };
 
-// One own level: its name, the button that opens its table and the one that removes it.
+// One own level: its name, the button that opens its actions and the one that removes it.
 const OwnLevel = ({
   name,
   open,
@@ -74,7 +74,7 @@ const OwnLevel = ({
   disabled: boolean;
   toggle: () => void;
   remove: () => void;
-  children: (headedBy: string) => ReactNode;
+  children: ReactNode;
 }): ReactNode => {
   const id = useId();
   return (
@@ -98,44 +98,48 @@ const OwnLevel = ({
           onClick={remove}
         />
       </Group>
-      {open && children(id)}
+      {open && children}
     </Stack>
   );
 };
 
-// The table of the level `name`; a change is one of all the levels `held`.
-const LevelTable = ({
+const NO_NOTE = { action: null, line: null };
+
+// The actions of the level `name`; a change is one of all the levels `held`.
+const LevelActions = ({
   user,
   field,
   name,
   held,
   asked,
-  headedBy,
   disabled,
   start,
+  cancel,
 }: {
   user: SettingValues;
   field: SettingField;
   name: string;
   held: Record<string, JsonValue>;
   asked: AskedRow | null;
-  headedBy: string;
   disabled: boolean;
-  start: (levels: JsonValue) => void;
+  start: AskedChange['start'];
+  cancel: () => void;
 }): ReactNode => {
   const { additionalProperties: node } = field.node;
   if (typeof node !== 'object') return null;
   return (
     <ActionsForm
-      headedBy={headedBy}
       keyName={`autonomy.levels.${name}`}
       node={node}
       held={held[name]}
       table={actionTable(user, { kind: 'level', name }, held[name])}
       asked={asked}
+      // The levels say themselves what their last change came to, which stays as one is closed.
+      note={NO_NOTE}
       of="level"
       disabled={disabled}
-      start={(actions) => start({ ...held, [name]: actions })}
+      start={(actions, stays) => start({ ...held, [name]: actions }, stays)}
+      cancel={cancel}
     />
   );
 };
@@ -145,11 +149,11 @@ const without = (levels: Record<string, JsonValue>, name: string): Record<string
   return others;
 };
 
-// The question before a change of a level, for its table where that is `open`, else below the levels.
+// The question before a change of a level, for its actions where those are `open`, else below the levels.
 const askedLevel = (
   { client, user, field, change }: Pick<LevelsProps, 'client' | 'user' | 'field' | 'change'>,
   open: string | null,
-): { inTable: AskedRow | null; below: ReactNode } => {
+): { inRows: AskedRow | null; below: ReactNode } => {
   const name = change.asked === null ? undefined : levelChange(field.value, change.asked.value)?.name;
   const asked = askedRow(change, levelWords, {
     client,
@@ -157,8 +161,8 @@ const askedLevel = (
       name === undefined ? [] : actionTable(user, { kind: 'level', name }, levelsIn(levels)[name]).rows,
   });
   return asked !== null && open === name && asked.action !== null
-    ? { inTable: asked, below: null }
-    : { inTable: null, below: asked?.question };
+    ? { inRows: asked, below: null }
+    : { inRows: null, below: asked?.question(false) };
 };
 
 interface LevelsProps {
@@ -169,7 +173,7 @@ interface LevelsProps {
   disabled: boolean;
 }
 
-/** The user's own levels: a name with Add, then each level with the table of its actions. */
+/** The user's own levels: a name with Add, then each level with the rows of its actions. */
 export const OwnLevels = ({ client, user, field, change, disabled }: LevelsProps): ReactNode => {
   const [open, setOpen] = useState<string | null>(null);
   const held = levelsIn(field.value);
@@ -197,13 +201,12 @@ export const OwnLevels = ({ client, user, field, change, disabled }: LevelsProps
           toggle={() => setOpen((now) => (now === name ? null : name))}
           remove={() => change.start(without(held, name))}
         >
-          {(headedBy) => (
-            <LevelTable
-              {...{ user, field, name, held, headedBy, disabled }}
-              asked={asked.inTable}
-              start={change.start}
-            />
-          )}
+          <LevelActions
+            {...{ user, field, name, held, disabled }}
+            asked={asked.inRows}
+            start={change.start}
+            cancel={change.cancel}
+          />
         </OwnLevel>
       ))}
       <ChangeBar change={change} name="autonomy.levels" words={levelWords} hint={text('ui.autonomy.own.hint')} />

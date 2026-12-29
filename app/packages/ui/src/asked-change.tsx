@@ -7,7 +7,7 @@ import { cloneQuery } from './config-clone.ts';
 import { refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { RefusedLine, SavedLine } from './said.tsx';
-import { type Rate, useFocusBack, useSettingChange } from './setting-change.tsx';
+import { lineTakesFocus, type Rate, useFocusBack, useSettingChange } from './setting-change.tsx';
 import { SettingQuestion } from './setting-question.tsx';
 import { changedBy } from './settings-form.tsx';
 
@@ -56,7 +56,8 @@ export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn
     over,
     stale: asked !== null && !sameSaved(over, field.value),
     value: changedBy(field, change).value,
-    start: (value: JsonValue) => from(() => start(value)),
+    /** `stays`: the control it comes from is still there once it is made, so the focus stays on it. */
+    start: (value: JsonValue, stays = false) => from(() => start(value, !stays)),
     undo: undo === null ? null : () => from(undo),
   };
 };
@@ -110,12 +111,12 @@ export const AskedChangeQuestion = ({
 
 // What the change came to, in the line under the title.
 const ChangeSaid = ({ change, name, words }: Omit<BarProps, 'hint'>): ReactNode => {
-  const { saving, last, isLast, undo, moved, cancelled, undoCancelled } = change;
+  const { saving, last, isLast, undo, moved } = change;
   const { error } = saving;
   return (
     <>
       {last !== null && isLast && (
-        <SavedLine key={last.count} name={name} undo={undo} focus={error === null && (!cancelled || undoCancelled)}>
+        <SavedLine key={last.count} name={name} undo={undo} focus={error === null && lineTakesFocus(last, change)}>
           {moved === null
             ? `${words({ ...last, isAsked: false })} ${text('ui.settings.holds', { from: 'now' })}`
             : text('ui.autonomy.moved')}
@@ -126,15 +127,18 @@ const ChangeSaid = ({ change, name, words }: Omit<BarProps, 'hint'>): ReactNode 
   );
 };
 
-/** The hint under a control, and what its last change came to. */
-export const ChangeBar = ({ hint, ...said }: BarProps): ReactNode => {
+/** What the last change came to, nothing while one is asked about or sent. */
+export const ChangeNote = (said: Omit<BarProps, 'hint'>): ReactNode => {
   const { asked, saving } = said.change;
-  return (
-    <>
-      <Text size="sm" c="dimmed">
-        {hint}
-      </Text>
-      {asked === null && !saving.sending && <ChangeSaid {...said} />}
-    </>
-  );
+  return asked === null && !saving.sending && <ChangeSaid {...said} />;
 };
+
+/** The hint under a control, and what its last change came to. */
+export const ChangeBar = ({ hint, ...said }: BarProps): ReactNode => (
+  <>
+    <Text size="sm" c="dimmed">
+      {hint}
+    </Text>
+    <ChangeNote {...said} />
+  </>
+);

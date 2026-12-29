@@ -1,6 +1,6 @@
-import type { JsonValue } from '@cedarloom/core';
+import { actionRows, type JsonValue } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { isLooser, loosening, turnedOffBy } from './setting-rank.ts';
+import { isLooser, looserAnswers, loosening, turnedOffBy } from './setting-rank.ts';
 
 const asks = (key: string, before: JsonValue, after: JsonValue): boolean =>
   loosening({ path: key.split('.'), effects: ['security'] }, before, after) !== null;
@@ -147,4 +147,18 @@ describe('the order of a setting', () => {
     expect(turnedOffBy('flow.gates.fixRounds', () => 'never')).toBe('flow.gates.review');
     expect(turnedOffBy('flow.batch.enabled', () => false)).toBeNull();
   });
+});
+
+const answers = (actions: Record<string, JsonValue>) => actionRows({ autonomy: { level: 'high', actions } });
+const includesCritical = (from: Record<string, JsonValue>, to: Record<string, JsonValue>) =>
+  looserAnswers('answers', answers(from), answers(to))?.critical ?? null;
+
+it('an answer that takes in critical work never passes without a question that says so', () => {
+  expect(includesCritical({ merge: 'ask' }, {})).toBe(false);
+  for (const action of ['merge', 'questions', 'cappedStop', 'ready'])
+    expect([action, includesCritical({}, { [action]: { upTo: 'critical' } })]).toEqual([action, true]);
+  for (const action of ['closes', 'release'])
+    expect([action, includesCritical({}, { [action]: 'notify' })]).toEqual([action, true]);
+  expect(includesCritical({ closes: 'notify' }, { closes: 'allow' })).toBe(true);
+  expect(includesCritical({ closes: 'notify' }, {})).toBeNull();
 });
