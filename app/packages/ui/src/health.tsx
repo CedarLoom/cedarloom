@@ -113,6 +113,18 @@ const tileOf = <T,>(answered: Answered<T>, value: (data: T) => ReactNode): React
   return data === null ? unanswered(answered === null) : value(data);
 };
 
+// Without a poll, only the runs tell a stopped watcher from one that never ran, so it waits for them.
+const WatcherTile = ({
+  running,
+  pid,
+  polled,
+  history,
+}: Schemas['WatcherOverview']['health'] & { history: Answered<WatcherRuns> }): ReactNode => {
+  if (!running && polled === null && history === null) return unanswered(true);
+  const runs = dataOf(history)?.runs;
+  return <WatcherState running={running} pid={pid} never={!running && runs !== undefined && neverRan(polled, runs)} />;
+};
+
 // The watcher, its last poll, and how many checks pass with the failed and warning ones counted below.
 const HealthTiles = ({
   overview,
@@ -126,7 +138,6 @@ const HealthTiles = ({
   const kept = useKeptNote(overview);
   // The runs the top bar read, without a request of its own.
   const history = useAnswer<WatcherRuns>(['runs'], null).answered;
-  const runs = dataOf(history)?.runs;
   const provider = dataOf(overview)?.health.sessionProvider;
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
@@ -134,18 +145,7 @@ const HealthTiles = ({
       tiles={[
         {
           name: text('ui.overview.health', { item: 'watcher' }),
-          value: tileOf(overview, ({ health: { running, pid, polled } }) =>
-            // Without a poll, only the runs tell a stopped watcher from one that never ran.
-            !running && polled === null && history === null ? (
-              unanswered(true)
-            ) : (
-              <WatcherState
-                running={running}
-                pid={pid}
-                never={!running && runs !== undefined && neverRan(polled, runs)}
-              />
-            ),
-          ),
+          value: tileOf(overview, ({ health }) => <WatcherTile {...health} history={history} />),
           ...(provider !== undefined && { detail: text('ui.health.session', { provider }) }),
         },
         {
