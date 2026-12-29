@@ -16846,7 +16846,7 @@
       "x-effect": ["security"]
     },
     "workers": {
-      "title": "Sandboxed worker credentials",
+      "title": "Worker credentials",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
@@ -17222,6 +17222,367 @@
           },
           "description": "The token of each repository and issue provider, by provider name: a sandboxed worker gets those of its repository, and the watcher reads those its environment lacks."
         },
+        "models": {
+          "title": "Open model keys",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "openrouter": {
+              "title": "OpenRouter key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the openrouter route, for the watcher's route check and its OpenCode workers."
+            },
+            "deepseek": {
+              "title": "DeepSeek key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the deepseek route, for the watcher's route check and its OpenCode workers."
+            },
+            "moonshotai": {
+              "title": "Moonshot AI key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the moonshotai route, for the watcher's route check and its OpenCode workers."
+            },
+            "zai": {
+              "title": "Z.ai key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the zai route, for the watcher's route check and its OpenCode workers."
+            },
+            "minimax": {
+              "title": "MiniMax key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the minimax route, for the watcher's route check and its OpenCode workers."
+            },
+            "alibaba": {
+              "title": "Alibaba Cloud key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the alibaba route, for the watcher's route check and its OpenCode workers."
+            },
+            "mistral": {
+              "title": "Mistral key",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["file"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["command"],
+                  "properties": {
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The API key of the mistral route, for the watcher's route check and its OpenCode workers."
+            },
+            "openai-compatible": {
+              "title": "Your own model endpoint",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^https?:\\/\\/[A-Za-z0-9._:\\[\\]-]+(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address of a server that takes no key."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl", "file"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^(?:https:\\/\\/[A-Za-z0-9._:\\[\\]-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address, https:// outside this machine."
+                    },
+                    "file": {
+                      "type": "string",
+                      "pattern": "^\\/",
+                      "description": "The absolute path of a file only you can read."
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["baseUrl", "command"],
+                  "properties": {
+                    "baseUrl": {
+                      "type": "string",
+                      "pattern": "^(?:https:\\/\\/[A-Za-z0-9._:\\[\\]-]+|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$",
+                      "description": "The address, https:// outside this machine."
+                    },
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "prefixItems": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\/",
+                          "description": "The absolute path of the program."
+                        }
+                      ],
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "description": "A program and its arguments, run with no shell, that prints the secret."
+                    }
+                  }
+                }
+              ],
+              "description": "The address of your own OpenAI-compatible endpoint, as OpenCode workers and the watcher reach it, with its key where it takes one."
+            }
+          },
+          "description": "The key of each open-model route, by its OpenCode provider id: the watcher checks the route with it where its environment has none, and hands it to OpenCode workers and to no other agent."
+        },
         "signingKey": {
           "title": "Commit signing key",
           "anyOf": [
@@ -17387,7 +17748,7 @@
           "description": "A container-sandboxed Antigravity worker's Gemini API key, billed at API rates (experimental, untested live)."
         }
       },
-      "description": "The credentials of a sandboxed worker.",
+      "description": "The credentials of a sandboxed worker, and the keys of the open-model routes.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },

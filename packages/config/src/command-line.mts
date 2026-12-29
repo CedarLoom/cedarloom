@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { HOSTED, REPO_NAME } from '@cedarloom/contracts/names';
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
+import type { ModelSource } from '@cedarloom/contracts/model';
 import type { Secret } from '@cedarloom/contracts/session';
 import { agent } from '@cedarloom/hosts/agent/contract';
 import { type Agent, AGENTS, DEFAULT_AGENT, HOSTS } from '@cedarloom/hosts/registry';
@@ -91,7 +92,8 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { ...source.app, key: shownSecret(source.app.key) } } : shownSecret(source));
-  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
+  const shownModel = (source: ModelSource) => ('command' in source ? { ...source, command: source.command[0] ?? '' } : source);
+  const workers = { ...result.workers, models: Object.fromEntries(Object.entries(result.workers.models).map(([name, source]) => [name, shownModel(source)])), tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   const { gates, ...settings } = result;
@@ -258,6 +260,9 @@ function main() {
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
   for (const [name, source] of tokens) console.log(`workers.tokens.${name}: ${form(source)}`);
+  const routes = Object.entries(result.workers.models);
+  if (!routes.length) console.log('workers.models: none');
+  for (const [name, source] of routes) console.log(`workers.models.${name}: ${['baseUrl' in source ? `at ${shown(source.baseUrl)}` : [], 'file' in source || 'command' in source ? form(source) : []].flat().join(', ')}`);
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);

@@ -1,6 +1,7 @@
 // Session: where and how a worker's session runs, its sandbox and its credentials, and the agent whose plugin install the command runs.
 import { EXTENSION_PROVIDER, HOSTED, names, refusal } from '@cedarloom/contracts/names';
 import { HOST_NAME } from '@cedarloom/contracts/origins';
+import { MODEL_ENV, type ModelRoute, type ModelSource } from '@cedarloom/contracts/model';
 import { CONTAINER_SANDBOXES, NETWORK, RUNTIME, SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/session';
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
@@ -11,7 +12,8 @@ import { ABSOLUTE, bool, type Effect, entries, fields, type Layer, type Layers, 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];
 // The credentials a sandboxed worker gets (packages/providers/src/session/credentials.mts), each named by a file or a command, never given as the secret:
-// these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
+// these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS). workers.models names the key of
+// each open-model route the same way, for the watcher's route check and its OpenCode workers.
 export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type AppSource = { app: GithubApp };
@@ -20,12 +22,18 @@ const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
 const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command>, "approve": <true or false, optional> } }`;
 
+// An own endpoint's address: http or https with no user, query or fragment, any of which could hold a secret; with a key, http on this machine alone.
+const AT = "(?:\\/[A-Za-z0-9._~!$&'()*+,;=:@%\\/-]*)?$", HOST = '[A-Za-z0-9._:\\[\\]-]+';
+const ADDRESS = new RegExp(`^https?:\\/\\/${HOST}${AT}`);
+const KEYED_ADDRESS = new RegExp(`^(?:https:\\/\\/${HOST}|http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d{1,5})?)${AT}`);
+const ENDPOINT_RULE = 'must be { "baseUrl": "<http:// or https:// address>" }, where the server takes a key with { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] } beside it, which name the key and never hold it; the address has no user, query or fragment, and with a key it is https:// outside this machine';
+
 export type SessionSettings = {
   pluginAgent: string;
   workerPermissionMode: string;
   // The source of each credential of a sandboxed worker, null when unset:
-  // tokens holds the set ones by provider name.
-  workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
+  // tokens and models hold the set ones by provider name.
+  workers: { tokens: Record<string, TokenSource>; models: Partial<Record<ModelRoute, ModelSource>> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt, podman or docker; the only hosts an srt worker
   // reaches, none for its open network; the engine network a container sandbox joins, null for the engine's own; and the OCI runtime its container runs under, null for
@@ -84,7 +92,7 @@ export function resolveSession({ user, repo }: Layers, watch: Watch): { settings
     settings: {
       pluginAgent: (user['pluginAgent'] as string | undefined) ?? DEFAULT_AGENT,
       workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-      workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, TokenSource> } | undefined)?.tokens ?? {})) as Record<string, TokenSource>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
+      workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, TokenSource> } | undefined)?.tokens ?? {})) as Record<string, TokenSource>, models: Object.fromEntries(entries((user['workers'] as { models?: Record<string, ModelSource> } | undefined)?.models ?? {})), ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
       session,
       sandbox: (user['sandbox'] as string | undefined) ?? 'none',
       sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
@@ -110,22 +118,30 @@ const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Com
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
 // A credential's source: a file or a command that prints it.
-const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
-  exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),
-  exactly({ command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } }),
-], description });
+const FILE: Record<string, Schema> = { file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') };
+const COMMAND: Record<string, Schema> = { command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } };
+const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [exactly(FILE), exactly(COMMAND)], description });
+// An own endpoint's address, alone or with the source of its key.
+const endpointSchema = (description: string): Schema => {
+  const keyed = pattern(KEYED_ADDRESS, 'The address, https:// outside this machine.');
+  return ruled(ENDPOINT_RULE, { anyOf: [exactly({ baseUrl: pattern(ADDRESS, 'The address of a server that takes no key.') }), exactly({ baseUrl: keyed, ...FILE }), exactly({ baseUrl: keyed, ...COMMAND })], description });
+};
+const MODEL_TITLES: Record<ModelRoute, string> = { openrouter: 'OpenRouter key', deepseek: 'DeepSeek key', moonshotai: 'Moonshot AI key', zai: 'Z.ai key', minimax: 'MiniMax key', alibaba: 'Alibaba Cloud key', mistral: 'Mistral key', 'openai-compatible': 'Your own model endpoint' };
 // approve alone may be left out.
 const APP_FORM: Schema = { ...exactly({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.'), approve: bool('true lets the watcher open a flow run\'s pull request as the App and approve it under your login once it may merge it, where the branch asks for one approval.', false) }, 'A GitHub App that mints short-lived repository-scoped tokens.'), required: ['client', 'key'] };
 export const SESSION_FORM: Schema = ruled(refusal('session', undefined)!.replace(/^session: /, ''), { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' });
 export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   pluginAgent: named('Agent for plugin installs', { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' }),
   workerPermissionMode: named('Claude worker permissions', { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' }),
-  workers: named('Sandboxed worker credentials', fields({
+  workers: named('Worker credentials', fields({
     tokens: named('Code and issue tokens', fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, named(`${TOKEN_TITLES[name]} token`, name === 'github'
       ? ruled(GITHUB_TOKEN_RULE, { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), exactly({ app: APP_FORM }, 'A GitHub App credential.')], description: 'A sandboxed worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key, approve } }.' })
       : secretSchema(`The token for the ${name} provider, narrowed to the watched repositories: a sandboxed worker's, and the watcher's where its environment has none.`))])), 'The token of each repository and issue provider, by provider name: a sandboxed worker gets those of its repository, and the watcher reads those its environment lacks.')),
+    models: named('Open model keys', fields(Object.fromEntries(Object.entries(MODEL_ENV).map(([name, env]) => [name, named(MODEL_TITLES[name as ModelRoute], 'baseUrl' in env
+      ? endpointSchema('The address of your own OpenAI-compatible endpoint, as OpenCode workers and the watcher reach it, with its key where it takes one.')
+      : secretSchema(`The API key of the ${name} route, for the watcher's route check and its OpenCode workers.`))])), 'The key of each open-model route, by its OpenCode provider id: the watcher checks the route with it where its environment has none, and hands it to OpenCode workers and to no other agent.')),
     ...Object.fromEntries(SECRETS.map((key) => [key, named(SECRET_TITLES[key], secretSchema(SECRET_DESCRIPTIONS[key]))])),
-  }, 'The credentials of a sandboxed worker.')),
+  }, 'The credentials of a sandboxed worker, and the keys of the open-model routes.')),
   session: named('Where sessions run', { ...SESSION_FORM, default: d.session }),
   sandbox: named('Worker sandbox', { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or experimental Antigravity workers).' }),
   // An empty list would read as no hosts and open the network: only a missing key means open.
