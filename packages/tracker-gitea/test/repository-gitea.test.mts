@@ -345,6 +345,25 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
   assert.deepEqual(on.comparedFiles('acme/app', BASE_SHA, SHA), [CHANGED]);
 });
 
+test('gitea and forgejo: a search for merged pull requests reads no page past the one that fills its limit', () => {
+  const pr = JSON.parse(load('repo-pr').body);
+  // Three full pages of closed pull requests: each page's first is merged.
+  const page = (at: number) => Array.from({ length: 50 }, (_, i) => ({ ...pr, number: at * 100 + i, state: 'closed', merged: i === 0 }));
+  for (const flavor of ['gitea', 'forgejo']) {
+    const { calls, on } = makeProvider({ 'GET /repos/acme/app/pulls': (path) => {
+      const at = Number(/[?&]page=(\d+)/.exec(path)![1]);
+      return { status: 200, headers: {}, body: JSON.stringify(at <= 3 ? page(at) : []) };
+    } }, flavor);
+    const pages = () => calls.splice(0).map((c) => Number(/[?&]page=(\d+)/.exec(c.path)![1]));
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 1 }).map((p) => p.number), [100]);
+    assert.deepEqual(pages(), [1]);
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 2 }).map((p) => p.number), [100, 200]);
+    assert.deepEqual(pages(), [1, 2]);
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 9 }).map((p) => p.number), [100, 200, 300]);
+    assert.deepEqual(pages(), [1, 2, 3, 4]);
+  }
+});
+
 test('gitea pagination, comparedFiles fail-closed, review normalization, and injection guards', () => {
   const pr = JSON.parse(load('repo-pr').body);
   const { on } = makeProvider({

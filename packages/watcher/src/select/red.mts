@@ -7,10 +7,10 @@ import { checkKey, redChecks } from '@cedarloom/config/merge';
 import type { Check, CiRun } from '@cedarloom/contracts/tracker';
 import { readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { runs } from '@cedarloom/hosts/registry';
-import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, own, type Poll, repositoryOf, rerunRecorded, rerunRefused, rerunsOf, trackerOf } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { closeCompleted } from '../not-closed.mts';
 import { ownerIssue } from '../ends.mts';
 import { fenced } from '../merge/comments.mts';
@@ -54,7 +54,7 @@ export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, '
   for (const r of runs) {
     if (red !== undefined) rerunRecorded(repo, null, red, r.id);
     try { repositoryOf(repo).rerunFailed(repo, r.id); } catch (e) {
-      if (red !== undefined && (refusal(e) || limited(e) || budget.paused())) rerunRefused(repo, null, red);
+      if (red !== undefined && (refusal(e) || limited(e) || hostPause(repo))) rerunRefused(repo, null, red);
       note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
       return [];
     }
@@ -112,7 +112,7 @@ export function holdsRed(repo: string, oid: string, pr: Pr, poll: Poll): boolean
     if (mark?.oid === oid) (mark.contains ??= new Map()).set(pr.headRefOid, has);
     return has;
   } catch (e) {
-    if (budget.paused()) throw e;
+    if (hostPause(repo)) throw e;
     note(poll, `${repo}#${pr.number} compare`, `not compared with ${oid.slice(0, 7)}: ${message(e)}`);
     return null;
   }
@@ -164,7 +164,7 @@ export function fixRed(repo: string, base: string, oid: string, failed: string[]
     } catch (e) {
       note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn');
       // A read that a rate limit stopped does not count.
-      if (budget.paused() || (mark.unread = (mark.unread ?? 0) + 1) < RUN_READS) {
+      if (hostPause(repo) || (mark.unread = (mark.unread ?? 0) + 1) < RUN_READS) {
         noteHeld(poll, at, `${red}, the fix waits: the commit's runs were not read, tried again next poll`, 'merges', 'warn');
         return null;
       }

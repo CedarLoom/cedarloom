@@ -155,12 +155,10 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
         targetAuthor = self;
       }
       const apiState = state === 'merged' ? 'closed' : state;
-      const items = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=${apiState}&sort=recentupdate`, state === 'merged' || head || targetAuthor ? Infinity : limit);
-      return items.filter((pr) =>
-        (state !== 'merged' || Boolean(pr.merged))
+      const wanted = (pr: GtPr) => (state !== 'merged' || Boolean(pr.merged))
         && (head === undefined || pr.head?.ref === head)
-        && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase()),
-      ).slice(0, limit).map(refOf(repo));
+        && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase());
+      return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=${apiState}&sort=recentupdate`, limit, state === 'merged' || head || targetAuthor ? wanted : undefined).map(refOf(repo));
     },
     openPullRequestList: (repo, limit) => {
       const baseAt = baseDates(repo);

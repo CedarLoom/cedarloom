@@ -3169,7 +3169,7 @@
           "starts_after": ["Startet nach einem anderen Ticket"],
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
-          "rate_limit": ["GitHub-Ratenlimit"],
+          "rate_limit": ["Ratenlimit"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
