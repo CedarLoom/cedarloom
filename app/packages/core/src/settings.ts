@@ -166,7 +166,7 @@ export type SettingSet = z.infer<typeof SettingSet>;
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
 // The credentials of a sandboxed worker, each named by a file, a command or an app.
 const CREDENTIALS = 'workers';
-// The keys other views or scopes own: the Features tab writes features, owners holds the owner scope and repos the local scope.
+// The keys other views or scopes own: the feature switches write features, owners holds the owner scope and repos the local scope.
 const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'owners', 'repos']);
 // A $ref chain longer than this is refused rather than followed.
 const REF_HOPS = 32;

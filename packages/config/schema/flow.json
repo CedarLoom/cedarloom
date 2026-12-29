@@ -58,159 +58,77 @@
             "^//": {}
           },
           "properties": {
-            "low": {
+            "review": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical",
+                "never"
+              ],
+              "default": "low",
+              "description": "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it. Here only an earlier value in that order than the layers before it."
+            },
+            "recheck": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
                 "^//": {}
               },
               "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
+                "from": {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "critical",
+                    "never"
+                  ],
+                  "default": "critical",
+                  "description": "The risk class every fix round's diff is reviewed again from, and every higher one. Here only an earlier value in that order than the layers before it."
                 },
-                "recheck": {
+                "below": {
                   "enum": [
                     "never",
-                    "blocking",
-                    "always"
+                    "blocking"
                   ],
                   "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
+                  "description": "When a fix round below that class is reviewed again: never, or blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment). Here only blocking over a never before it."
                 }
               },
-              "description": "The gates of a low change."
+              "description": "When a fix round is reviewed again: always from one risk class up, and what holds below it."
             },
-            "medium": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
-                },
-                "recheck": {
-                  "enum": [
-                    "never",
-                    "blocking",
-                    "always"
-                  ],
-                  "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
-                }
-              },
-              "description": "The gates of a medium change."
+            "spec": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical",
+                "never"
+              ],
+              "default": "critical",
+              "description": "The risk class a spec with an acceptance table comes first from, and every higher one. Here only an earlier value in that order than the layers before it."
             },
-            "high": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
-                },
-                "recheck": {
-                  "enum": [
-                    "never",
-                    "blocking",
-                    "always"
-                  ],
-                  "default": "blocking",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
-                }
-              },
-              "description": "The gates of a high change."
+            "securityReview": {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical",
+                "never"
+              ],
+              "default": "critical",
+              "description": "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it."
             },
-            "critical": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^//": {}
-              },
-              "properties": {
-                "review": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 1,
-                  "default": 1,
-                  "description": "The reviews of a critical change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
-                },
-                "fixRounds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 5,
-                  "default": 2,
-                  "description": "The fix rounds after the review of a critical change. Here only more than the layers before it."
-                },
-                "recheck": {
-                  "enum": [
-                    "never",
-                    "blocking",
-                    "always"
-                  ],
-                  "default": "always",
-                  "description": "When a fix round's diff is reviewed again: never, blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment) or always. Here only a later value in that order than the layers before it."
-                },
-                "spec": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: a spec with an acceptance table comes first. Here only true over a false before it."
-                },
-                "securityReview": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "true: a Claude reviewer adds the security review command. Here only true over a false before it."
-                }
-              },
-              "description": "The gates of a critical change."
+            "criticalFixRounds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5,
+              "default": 2,
+              "description": "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request. Here only more than the layers before it."
             }
           },
-          "description": "The review gates per risk class, field by field over your user and local config."
+          "description": "The review gates, field by field over your user and local config."
         },
         "followUps": {
           "type": "integer",
@@ -933,7 +851,7 @@
           "description": "Checks at the flow's hook points: ready.before before a ready issue's worker starts, gate.before before the gate, followUp.redCi before a follow-up on failed checks, followUp.conflict for a conflict in generated files only, merge.before before the watcher's merge, review.before and review.findings around the reviews, pr.before before the pull request. Steps here add to those of your user and local config; this file sets no other point."
         }
       },
-      "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
+      "description": "The review gates, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
       "examples": [
         {
           "gates": {

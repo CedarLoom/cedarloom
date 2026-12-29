@@ -12,7 +12,7 @@ import { type Limits, sessionOf, type WeekLimit } from '@cedarloom/shared/order'
 import { RISKS } from '@cedarloom/shared/ranks';
 import { configSchema } from './config-schema.mts';
 import { readJson } from './files.mts';
-import { BATCH_RISKS, GATE_FIELDS, POINT_NAMES } from './flow.mts';
+import { BATCH_RISKS, GATE_KEYS, POINT_NAMES } from './flow.mts';
 import { capabilitiesOf, gatesLine, modelLine, modelOf, writeSessionEnv } from './hook-output.mts';
 import { cut, leftOut } from './hook-settings.mts';
 import { hostShown } from './host.mts';
@@ -20,7 +20,7 @@ import { DEFAULTS } from './layers.mts';
 import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
 import { commandLabel } from './role-picks.mts';
-import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, READ_AT, type Scoped } from './action-rows.mts';
+import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, READ_AT, type Scoped, upToOf } from './action-rows.mts';
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
@@ -94,7 +94,8 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Lists) {
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // instructionLimit: the bytes the instructions share in the session context. repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
+  const { gates, ...settings } = result;
+  return { ...settings, flow: { ...result.flow, gates }, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, instructionLimit: CONTEXT_CAP, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -220,7 +221,8 @@ function main() {
   for (const [name, t] of Object.entries(result.flow.triggers)) {
     console.log(`flow.triggers.${name} (${result.sources[`flow.triggers.${name}`]}): ${t.enabled ? 'on' : 'off'}, ${t.trigger}${t.at ? ` ${t.at}` : ''}${t.count === undefined ? '' : ` ${t.count}`}${t.filter?.labels ? ` ${t.filter.labels.map(shown).join(', ')}` : ''} -> ${t.flow}${t.models ? `, models ${t.models.map((c) => `${c.agent}/${c.model}${c.effort ? ` ${c.effort}` : ''}`).join(', ')}` : ''}`);
   }
-  for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
+  const { gates } = result;
+  console.log(`flow.gates: ${GATE_KEYS.flatMap((key): [string, unknown][] => (key === 'recheck' ? [['recheck.from', gates.recheck.from], ['recheck.below', gates.recheck.below]] : [[key, gates[key]]])).map(([key, value]) => `${key} ${String(value)} (${layerOf(`gates.${key}`)})`).join(', ')}`);
   const p = result.flow.points, { before } = p.gate, { conflict } = p.followUp;
   for (const name of POINT_NAMES) {
     const steps = name === 'gate.before' ? before.map((s) => `run ${s.run.map(shown).join(' ')}${s.files ? ` on ${s.files.map(shown).join(' ')}` : ''} (${s.layer})`)
@@ -275,15 +277,15 @@ function main() {
   console.log(`autonomy.level: ${shown(result.autonomy.level)}`);
   const matchText = (e: Match) => (Object.keys(e).length === 1 ? Object.values(e)[0]! : Object.entries(e).map(([k, v]) => `${k}=${v}`).join(' '));
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
-  const answerText = (a: Action) => { const at = READ_AT[a], row = result.answers[a]; return at ? row[at] : RISKS.map((r) => `${r} ${row[r]}`).join(', '); };
+  const answerText = (a: Action) => { const at = READ_AT[a], row = result.answers[a], form = at ? row[at] : upToOf(a, row); return typeof form === 'string' ? form : `upTo ${form.upTo}, answer ${form.answer ?? 'notify'}`; };
   for (const a of ACTIONS) console.log(`autonomy.actions.${a}: ${answerText(a)}${scoped(a)}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, retainTrials ${result.bench.retainTrials}, regression ${result.bench.regression}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then its mode, onlyMine, priority, autonomy, session, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & WeekLimit & { workMode?: string; onlyMine?: boolean; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.onlyMine === undefined ? '' : `onlyMine ${e.onlyMine}`, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.maxTokensPerWeek ? `maxTokensPerWeek ${e.maxTokensPerWeek}` : '', e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  // An entry as its name, then its mode, whoseWork, priority, autonomy, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & WeekLimit & { workMode?: string; whoseWork?: string; priority?: string; autonomy?: { level?: string }; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.workMode, e.whoseWork === undefined ? '' : `whoseWork ${e.whoseWork}`, e.priority, e.autonomy?.level === undefined ? '' : `autonomy ${e.autonomy.level}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.maxTokensPerWeek ? `maxTokensPerWeek ${e.maxTokensPerWeek}` : '', e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   // The model roles carry their own layer, so models counts once per layer that sets a role or a level.

@@ -22,6 +22,16 @@ export function startOrder(): StartRow[] {
   return rows as StartRow[];
 }
 
+// The owner's queue (the plugin's packages/watcher/src/queue.mts reads it): queue.json in the watcher's state folder, a list of issues as
+// owner/repo#number or KEY-number, the first to start first.
+export function queuedIssues(): string[] {
+  const file = join(stateFolder(), 'queue.json');
+  let list: unknown = [];
+  try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
+  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of issues, fix or remove it first`);
+  return list;
+}
+
 // What a row starts: its issue, else its repository and number.
 export const whatOf = (r: StartRow) => r.issue ?? `${r.repo}${r.number === null ? '' : `#${r.number}`}`;
 // The rows as a table, each start's hold on the line under it.

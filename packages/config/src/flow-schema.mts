@@ -3,7 +3,8 @@ import { TERMINAL_OUTCOMES, type TerminalOutcome } from '@cedarloom/contracts/tr
 import { workerOf } from '@cedarloom/hosts/registry';
 import { RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { effectiveGateFor, FINDING_ROLES, verifyExtensionTemplate, verifyTightenOnly, verifyUnprefixed, verifyWriteDominance } from './flow-checks.mts';
-import { FLOW, FLOW_RANGES, type Gate, LOOP_ROUNDS } from './flow-gates.mts';
+import { FLOW, FLOW_RANGES, LOOP_ROUNDS } from './flow-gates.mts';
+import type { Gate } from './gates.mts';
 import { assertAcyclic, canReach, canReachInclusive, isWorkspaceWriter, maxConcurrentWorkers, reachableIds, stepOutgoing, verifyLoop } from './flow-graph.mts';
 import { verifyPlaceholders } from './flow-placeholders.mts';
 import { TRANSITION_OUTCOMES, type TransitionOutcome } from './flow-outcomes.mts';

@@ -69,7 +69,7 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
         return settings();
       },
     },
-    `/settings?tab=guards&rule=${rule}`,
+    `/settings/guards?rule=${rule}`,
   );
   return sent;
 };
@@ -77,7 +77,9 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
 const rulesOf = (page: Page) => page.getByRole('region', { name: 'Rules', exact: true });
 
 test('Guards: a filter moves nothing but the rows, and a link with filters opens the same view', async ({ page }) => {
-  await viewWith(page, answers, '/settings?tab=guards');
+  // The topic's rows stand above the rules: a window this high shows their filters without a scroll.
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await viewWith(page, answers, '/settings/guards');
   const rules = rulesOf(page);
   await expect(rules.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   const field = rules.getByLabel('Search', { exact: true });
@@ -88,24 +90,24 @@ test('Guards: a filter moves nothing but the rows, and a link with filters opens
   await expect(rules).toContainText('No rule matches the search and the filters.');
   expect(await boxOf(field)).toEqual(before);
 
-  await page.goto(new URL('/settings?tab=guards&provider=github&search=merge&rule=github-merge', target.url).href);
+  await page.goto(new URL('/settings/guards?provider=github&search=merge&rule=github-merge', target.url).href);
   await expect(rules.getByLabel('Provider', { exact: true })).toHaveValue('github');
   await expect(rules.getByLabel('Search', { exact: true })).toHaveValue('merge');
   await expect(sidePane(page, 'github-merge')).toContainText('gh pr merge 5 --squash');
   await accessibleInBoth(page);
 
-  await page.goto(new URL('/settings?tab=guards&search=github-ready&rule=github-ready', target.url).href);
+  await page.goto(new URL('/settings/guards?search=github-ready&rule=github-ready', target.url).href);
   const setting = sidePane(page, 'github-ready').getByRole('link', { name: 'Settings', exact: true });
   await expect(setting).toHaveAttribute('href', /[?&]key=autonomy\.actions$/);
   await accessibleInBoth(page);
 });
 
 test('Guards: the list and an open rule fit every width in both languages', async ({ page }) => {
-  await viewWith(page, answers, '/settings?tab=guards');
+  await viewWith(page, answers, '/settings/guards');
   await expect(rulesOf(page).getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
-  await viewWith(page, answers, '/settings?tab=guards&rule=shell-unread');
+  await viewWith(page, answers, '/settings/guards?rule=shell-unread');
   const pane = sidePane(page, 'shell-unread');
   await expect(pane.getByRole('switch')).toBeEnabled();
   await paneFits(page, pane);
@@ -125,7 +127,7 @@ test('Guards: the list and an open rule fit every width in both languages', asyn
 });
 
 test('Guards: a rule opens, asks and closes by keyboard, and the focus returns to its row', async ({ page }) => {
-  await viewWith(page, answers, '/settings?tab=guards&search=shell-unread');
+  await viewWith(page, answers, '/settings/guards?search=shell-unread');
   const link = rulesOf(page).getByRole('link', { name: 'shell-unread', exact: true });
   await link.focus();
   await page.keyboard.press('Enter');
@@ -147,7 +149,7 @@ test('Guards: a rule opens, asks and closes by keyboard, and the focus returns t
 test('Guards: a rule shows how often it refused something and its newest examples, and a log without a count no zero', async ({
   page,
 }) => {
-  await viewWith(page, answers, '/settings?tab=guards&rule=github-merge');
+  await viewWith(page, answers, '/settings/guards?rule=github-merge');
   const count = rulesOf(page)
     .getByRole('row', { name: /github-merge/ })
     .getByRole('cell')
@@ -163,11 +165,7 @@ test('Guards: a rule shows how often it refused something and its newest example
     refusals: { ...list.refusals, problem },
     rules: list.rules.map((rule) => Object.assign({}, rule, { refusals: null })),
   };
-  await viewWith(
-    page,
-    { ...answers, 'GET /api/guard': () => [200, unknown] },
-    '/settings?tab=guards&rule=github-merge',
-  );
+  await viewWith(page, { ...answers, 'GET /api/guard': () => [200, unknown] }, '/settings/guards?rule=github-merge');
   await expect(rulesOf(page)).toContainText(problem);
   await expect(count).not.toHaveText(/\d/);
   await expect(open).not.toContainText('in the last seven days');
@@ -188,7 +186,7 @@ test('Guards: the test above the rules says that nothing runs, names the rule th
         return [200, recordedRead('guard-test.json')];
       },
     },
-    '/settings?tab=guards',
+    '/settings/guards',
   );
   const testBox = page.getByRole('region', { name: 'Test a command or a path' });
   const rules = rulesOf(page);
@@ -347,7 +345,7 @@ const withNewRule = async (page: Page): Promise<Sent[]> => {
         return settings();
       },
     },
-    '/settings?tab=guards',
+    '/settings/guards',
   );
   return sent;
 };
@@ -409,7 +407,7 @@ test('Guards: a switch off limits under a lock, or kept on by a project, says wh
   await viewWith(
     page,
     { ...answers, 'GET /api/guard': () => [200, { ...list, lock }] },
-    '/settings?tab=guards&rule=github-merge',
+    '/settings/guards?rule=github-merge',
   );
   const open = sidePane(page, 'github-merge');
   await expect(open).toContainText("An administrator's lock decides on this machine");
@@ -426,7 +424,7 @@ test('Guards: a switch off limits under a lock, or kept on by a project, says wh
       'GET /api/settings': () => [200, { ...settingsRead, values: { ...settingsRead.values, user, project } }],
       'GET /api/settings/overrides': () => [200, { overrides, findings: [] }],
     },
-    '/settings?tab=guards&rule=github-merge',
+    '/settings/guards?rule=github-merge',
   );
   const kept = sidePane(page, 'github-merge');
   await expect(kept.getByRole('switch', { name: 'Rule is on' })).not.toBeChecked();
@@ -476,7 +474,7 @@ test('Guards: a project and an organization show the rules that hold there witho
     );
     await expect(rules.getByRole('row', { name: /shell-unread/ })).toContainText('Organization');
     const own = open.getByRole('link', { name: 'Open it there' });
-    await expect(own).toHaveAttribute('href', '/settings?tab=guards&rule=shell-unread');
+    await expect(own).toHaveAttribute('href', '/settings/guards?rule=shell-unread');
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Test a command or a path' })).toHaveCount(tested);
     expect(new Set(asked)).toEqual(new Set([query]));
@@ -510,7 +508,7 @@ test('Guards: the rule texts show what a session gets, one over the limit its er
         return [200, { name: 'organization' }];
       },
     },
-    '/settings?tab=guards&part=texts',
+    '/settings/guards?part=texts',
   );
   const section = page.getByRole('region', { name: 'Rule texts' });
   await expect(section.getByRole('meter')).toHaveCount(3);

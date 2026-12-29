@@ -12,7 +12,7 @@ import {
   fitsEverywhere,
   fitsPhone,
 } from './fixtures.ts';
-import { extensionFixture, extensions, stats } from './view-fixtures.ts';
+import { extensionFixture, extensions, settingsRead, stats } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -265,7 +265,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await viewWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
-  await viewWith(page, slotAnswers, '/settings');
+  await viewWith(page, { ...slotAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/settings/connect');
   await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
 
   // escalate matches the risk of the open run for acme/site#7.
@@ -653,7 +653,7 @@ test('extension settings form: each setting by its schema, a change goes through
       'POST /api/extensions/cswap/settings/threshold': () => [200, extensionFixture('ext-list.json')],
       'POST /api/extensions/cswap/settings/account-thresholds': () => [200, extensionFixture('ext-list.json')],
     },
-    '/settings?tab=extensions',
+    '/settings/connect',
   );
   const cswap = page.getByRole('group', { name: 'cswap' });
   const threshold = cswap.getByRole('spinbutton', { name: 'threshold', exact: true });
@@ -682,6 +682,68 @@ test('extension settings form: each setting by its schema, a change goes through
   expect(sent).toEqual([
     ['/api/extensions/cswap/settings/threshold', { value: 85 }],
     ['/api/extensions/cswap/settings/account-thresholds', { value: { '2': 85, '4': 75 } }],
+  ]);
+});
+
+// An extension with two settings, one of which takes null, whose saves leave what `cedarloom ext set` would: null takes days out.
+const savedPulse = (): Answers => {
+  let held: Record<string, unknown> = { days: 7 };
+  const saves = [{}, { days: 7 }, {}, { days: 5 }, {}, { label: 'Team' }];
+  const list = (): [number, unknown] => {
+    const settings = [
+      { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 }, value: held['days'] },
+      { name: 'label', description: 'Its label.', schema: { enum: ['Team', null] }, value: held['label'] },
+    ];
+    return [200, [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }]];
+  };
+  const save = () => {
+    held = saves.shift() ?? {};
+    return list();
+  };
+  return {
+    ...extensions,
+    'GET /api/extensions': list,
+    'POST /api/extensions/pulse/settings/days': save,
+    'POST /api/extensions/pulse/settings/label': save,
+  };
+};
+
+test('extension settings: a value goes back to the default and Undo takes the first one out, unless the schema takes null', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  await viewWith(page, savedPulse(), '/settings/connect');
+  const days = page.getByRole('group', { name: 'days', exact: true });
+  const input = days.getByRole('spinbutton');
+  const back = days.getByRole('button', { name: 'Back to 30: days' });
+  const undo = page.getByRole('button', { name: 'Undo: days' });
+  await back.click();
+  await expect(page.getByRole('status')).toHaveText('Removed the value of days. It holds from now on.');
+  await expect(input).toHaveValue('30');
+  await expect(back).toHaveCount(0);
+  await undo.click();
+  await expect(input).toHaveValue('7');
+  await back.click();
+  await expect(input).toHaveValue('30');
+  await input.fill('5');
+  await input.press('Enter');
+  await expect(back).toBeVisible();
+  await undo.click();
+  await expect(input).toHaveValue('30');
+  await expect(back).toHaveCount(0);
+
+  const label = page.getByRole('group', { name: 'label', exact: true });
+  await label.getByRole('combobox').selectOption('Team');
+  await expect(label).toContainText('Set here');
+  await expect(label.getByRole('button', { name: /^Back to/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo: label' })).toHaveCount(0);
+  expect(sent).toEqual([
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/days', { value: 7 }],
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/days', { value: 5 }],
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/label', { value: 'Team' }],
   ]);
 });
 

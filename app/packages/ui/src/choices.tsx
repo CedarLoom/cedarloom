@@ -36,6 +36,7 @@ import { saveSetting } from './setting-change.tsx';
 import { ItemLink } from './starts.tsx';
 import type { ChoicesSearch } from './view-search.ts';
 import { When } from './when.tsx';
+import { settingAt } from './settings-topics.ts';
 
 const WINDOWS = ChoiceQuery.shape.since.options;
 const ALL = 'all';
@@ -72,7 +73,7 @@ const levelName = (name: string): string => text('ui.autonomy.level', { level: n
 const RowDecides = (): ReactNode => (
   <Text size="sm">
     {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}
-    <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}>
+    <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('autonomy.actions')} {...props} />}>
       {text('ui.view', { view: 'settings' })}
     </Anchor>
   </Text>

@@ -29,7 +29,7 @@
               "rebase"
             ]
           },
-          "description": "The merge methods allowed. The watcher merges by squash."
+          "description": "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
         },
         "requiredChecks": {
           "type": "array",

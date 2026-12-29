@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -9,7 +9,6 @@ import {
   overview,
   dashboards,
   endedTask,
-  stubOpen,
   boxOf,
   openPalette,
   fitsPhone,
@@ -19,6 +18,16 @@ import {
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 import { featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
+
+// Keeps the address window.open gets on the page's body, opening nothing.
+const stubOpen = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    window.open = (href) => {
+      document.body.dataset['opened'] = String(href);
+      return null;
+    };
+  });
+};
 
 const served = appServer();
 test.beforeAll(() => {
@@ -116,7 +125,7 @@ test('the command palette finds pull requests after # and opens the row of a set
   await search.fill('days to keep logs');
   await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^Days to keep logs \(watch\.logDays\)/);
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/settings\?key=watch\.logDays$/);
+  await expect(page).toHaveURL(/\/settings\/computer\?key=watch\.logDays$/);
   const row = page.getByRole('group', { name: 'watch.logDays' });
   await expect(row).toHaveAttribute('aria-current', 'true');
   await expect(row).toBeInViewport();
@@ -173,8 +182,7 @@ test('palette: opens a watched project and a guard rule by their names', async (
   await expect(palette.getByRole('option').first()).toHaveAccessibleName(/^github-merge: .*Guard rules$/);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(
-    ({ pathname, searchParams }) =>
-      pathname === '/settings' && searchParams.get('tab') === 'guards' && searchParams.get('rule') === 'github-merge',
+    ({ pathname, searchParams }) => pathname === '/settings/guards' && searchParams.get('rule') === 'github-merge',
   );
   await expect(sidePane(page, 'github-merge').getByRole('switch', { name: 'Rule is on' })).toBeVisible();
 });

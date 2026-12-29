@@ -25,7 +25,7 @@ import { text } from './message.ts';
 import {
   type Back,
   backFrom,
-  isGateOf,
+  isIdleGate,
   matches,
   type Place,
   SETTING_GROUPS,
@@ -52,6 +52,7 @@ import {
   TriggersLink,
   useSettingEdit,
 } from './settings-form.tsx';
+import { settingAt } from './settings-topics.ts';
 
 /** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
@@ -88,7 +89,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   ) : (
     <Text size="xs" c="dimmed">
       {text('ui.project.for-every')}{' '}
-      <Anchor size="xs" renderRoot={(props) => <Link to="/settings" search={{ key: row.id }} {...props} />}>
+      <Anchor size="xs" renderRoot={(props) => <Link {...settingAt(row.id)} {...props} />}>
         {text('ui.view', { view: 'settings' })}
       </Anchor>
     </Text>
@@ -438,7 +439,7 @@ export const ScopeSettings = ({ rows, others = [], field, ...rest }: SettingsPro
   const [query, setQuery] = useState(field ?? '');
   const idle = unreviewedRisks(rest.read, others);
   const found = rows.filter(({ id, title, description }) => matches(query, id, title, description));
-  const shown = found.filter(({ id }) => !isGateOf(idle, id));
+  const shown = found.filter(({ id }) => !isIdleGate(idle, id));
   return (
     <Stack gap="md">
       <SettingSearch query={query} search={setQuery} />

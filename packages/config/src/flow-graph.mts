@@ -189,7 +189,7 @@ export function verifyLoop(steps: readonly FlowStep[], prefix: string): void {
 
 export function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
   // 0 = unvisited, 1 = visiting (on stack), 2 = done.
-  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> workspace fix), bounded by flow.gates.<risk>.fixRounds,
+  // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> workspace fix), bounded by the class's fixRounds,
   // which executeFlow counts, the way back of a review loop (its fix --ok--> its first review), bounded by its rounds, and the re-review edges of a checks or merged gate (isReReviewEdge), which a run takes once per head it
   // did not judge yet. Every step is a start, so a cycle behind those edges is found too.
   const color = new Map<string, number>();

@@ -699,7 +699,7 @@ const Compared = ({ client, rows }: { client: Api; rows: CompareRow[] }): ReactN
 };
 
 /**
- * The Suggestions tab of Settings: agent sub-tabs from `cedarloom config compare` with differing counts, in-place inputs fitting
+ * The suggestions of Settings, under sessions and sandbox: agent sub-tabs from `cedarloom config compare` with differing counts, in-place inputs fitting
  * each setting's type, per-row Set recommended actions, and Set all recommended with batch confirmation, writing only
  * through `cedarloom config set`.
  */

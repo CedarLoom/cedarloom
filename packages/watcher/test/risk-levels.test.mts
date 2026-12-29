@@ -17,7 +17,7 @@ import { answersAt } from './answers.mts';
 const GATE = { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false };
 const GIVES = [
   {
-    classes: ['low', 'medium'], gate: GATE, build: 'standard medium-high', skips: true, server: true, reviewAfter: false, merge: 'low', batch: true, userFixRounds: true,
+    classes: ['low', 'medium'], gate: GATE, build: 'standard medium-high', skips: true, server: true, reviewAfter: true, merge: 'low', batch: true, userFixRounds: true,
   },
   {
     classes: ['high'], gate: GATE, build: 'standard medium-high', skips: false, server: false, reviewAfter: true, merge: 'medium', batch: true, userFixRounds: true,

@@ -1,4 +1,4 @@
-import { MODES, PRIORITY } from '@cedarloom/shared/order';
+import { MODES, PRIORITY, WHOSE_WORK } from '@cedarloom/shared/order';
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { ChoiceRisk } from './choices.ts';
@@ -96,7 +96,7 @@ export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode })
 /** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
-  'onlyMine',
+  'whoseWork',
   'priority',
   'autonomy.level',
   'autonomy.actions',
@@ -116,12 +116,35 @@ export type EntryChange = z.infer<typeof EntryChange>;
 const projectSetting = <T extends z.ZodType>(value: T) =>
   z.object({ value, layer: ConfigLayer, key: z.array(z.string()) });
 
+// Who does a step of a ticket: an agent's model, a command (agent null) or nobody (model null); key: the setting behind it.
+const actor = { agent: z.string().nullable(), model: z.string().nullable(), key: z.string() };
+// Whether a step happens without the owner; key: the setting behind it.
+const alone = z.object({ auto: z.boolean(), key: z.string() });
+
+// What CedarLoom does alone with a ready ticket per risk class, and what holds one back.
+const Acts = z.object({
+  holds: z.array(
+    z.object({ code: z.enum(['mode', 'off', 'hours', 'held']), value: z.string(), key: z.string().nullable() }),
+  ),
+  rows: z.array(
+    z.object({
+      risk: ChoiceRisk,
+      start: alone,
+      build: z.object(actor),
+      // varies: a rule by paths or labels, or a flow of one's own, may decide otherwise for a ticket.
+      review: z.object({ ...actor, varies: z.boolean() }),
+      merge: alone,
+    }),
+  ),
+});
+
 /** `cedarloom project <owner/repo> --json`. */
 export const ProjectSettings = z.object({
   repo: RepoName,
+  acts: Acts,
   settings: z.object({
     workMode: projectSetting(WorkMode),
-    onlyMine: projectSetting(z.boolean()),
+    whoseWork: projectSetting(z.enum(WHOSE_WORK)),
     priority: projectSetting(z.enum(PRIORITY)),
     'autonomy.level': projectSetting(z.string()),
     session: projectSetting(z.string()),

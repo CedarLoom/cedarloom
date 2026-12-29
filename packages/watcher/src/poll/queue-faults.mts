@@ -136,7 +136,7 @@ function repair(r: RepoPoll, f: QueueFault) {
     return asks(`flow run ${run.runId} of ${run.template} ended ${run.outcome ?? ''} and the check still fails, so no other starts for it${keptAt(run)}`);
   }
   // The watcher that fixes it may do so in a pull request this one does not adopt, so its owner ends the hold.
-  if (r.mine) {
+  if (!r.shared) {
     say(`no fix: ${NOT_MINE}`);
     return asks(`${NOT_MINE}, so queue yours again once it is fixed`);
   }

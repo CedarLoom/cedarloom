@@ -1,6 +1,7 @@
 // The public entry of the flow templates (docs/decisions/0010-flow-as-code.md, docs/decisions/0013-flow-templates-and-run-journal.md): the
 // gates of each risk class, a template's steps and hook points, its schema, the checks of its graph, its placeholders and its files.
-export { type Gate, labelRisk, BATCH_LABEL, BATCH_RISKS, type Batch, type Flow, FLOW, GATE_FIELDS, FLOW_RANGES, looser } from './flow-gates.mts';
+export { labelRisk, BATCH_LABEL, BATCH_RISKS, type Batch, type Flow, FLOW, FLOW_RANGES, looser } from './flow-gates.mts';
+export { BELOW, type Gate, GATE_FIELDS, GATE_KEYS, GATES, type Gates, gatesByRisk, STARTS } from './gates.mts';
 export { TRANSITION_OUTCOMES, type TransitionOutcome } from './flow-outcomes.mts';
 export {
   type WriteAccess,

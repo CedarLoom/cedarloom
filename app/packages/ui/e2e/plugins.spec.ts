@@ -11,7 +11,7 @@ import {
   paneFits,
   sidePane,
 } from './fixtures.ts';
-import { extensionFixture, extensions, featuresOf } from './view-fixtures.ts';
+import { extensionFixture, extensions, featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -53,7 +53,7 @@ test('plugins page installed: a built-in extension has a switch in place of appr
         return [200, { ...featuresOf(false, 'default'), findings: [] }];
       },
     },
-    '/plugins',
+    '/settings/connect',
   );
   const main = page.getByRole('main');
   await main.getByRole('button', { name: 'cswap' }).click();
@@ -89,7 +89,7 @@ test('plugins page installed: the list fits every width, marks unapproved extens
       'POST /api/extensions/standup/approve': () => [200, initialList],
       'POST /api/extensions/standup/remove': () => [200, Array.isArray(initialList) ? initialList.slice(0, 1) : []],
     },
-    '/plugins',
+    '/settings/connect',
   );
   const main = page.getByRole('main');
   await expect(main.getByRole('row', { name: /standup/ })).toContainText('Not approved');
@@ -144,7 +144,7 @@ test('plugins page installed: an approved extension with a fetched update shows 
       [`GET /api/extensions/notes/review/${next}`]: () => [200, { output: 'changed: bin/notes.mjs' }],
       'POST /api/extensions/notes/approve': () => [200, [{ ...notes, version: '2.0.0', commit: next }]],
     },
-    '/plugins',
+    '/settings/connect',
   );
   await expect(page.getByRole('main').getByText('Version 2.0.0 waits for approval')).toBeVisible();
   await page.getByRole('main').getByRole('button', { name: 'notes' }).click();
@@ -170,7 +170,7 @@ test('plugins page installed: lists each action the app runs without asking, and
       'GET /api/extensions': () => [200, cswapGranting(true)],
       'POST /api/extensions/cswap/actions/switch-next/revoke': () => [200, cswapGranting(false)],
     },
-    '/plugins',
+    '/settings/connect',
   );
   await page.getByRole('main').getByRole('button', { name: 'cswap' }).click();
   const cswap = sidePane(page, 'cswap');
@@ -210,7 +210,7 @@ test('plugins page add from url: installs under the typed id, then asks whether 
       'GET /api/extensions': () => [200, installed ? withNotes : initialList],
       [`GET /api/extensions/notes/review/${'c'.repeat(40)}`]: () => [200, { output: 'runs: bin/notes.mjs' }],
     },
-    '/plugins?tab=url',
+    '/settings/connect?tab=url',
   );
   const main = page.getByRole('main');
   await accessibleInBoth(page);
@@ -243,7 +243,11 @@ test('inventory: Plugins lists the skills, hooks, rules and approved extensions 
     ],
     extensions: [{ id: 'ponytail', version: '0.2.0' }],
   };
-  await viewWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
+  await viewWith(
+    page,
+    { ...machine, 'GET /api/settings': () => [200, settingsRead], 'GET /api/inventory': () => [200, inventory] },
+    '/settings/connect?tab=inventory',
+  );
   const main = page.getByRole('main');
   await expect(main.getByRole('row', { name: /kaizen/ })).toContainText('Skills');
   const codex = main.getByRole('row', { name: /codex/ });

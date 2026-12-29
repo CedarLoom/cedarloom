@@ -5,7 +5,7 @@ import { inScope } from '@cedarloom/config/config';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { ALERT_KINDS } from '@cedarloom/contracts/alerts';
 import { budget } from '@cedarloom/providers/registry';
-import { modeOf, onlyMine } from '@cedarloom/shared/order';
+import { modeOf, whoseWork } from '@cedarloom/shared/order';
 import { commitDate, labelsOf, message, namesOf, note, type Poll, repoConfig, repositoryOf, trackerOf } from '../common.mts';
 import { acceptedPlans, ownPlans } from '../plan.mts';
 import type { Pr } from '../records/pull-request.mts';
@@ -19,7 +19,7 @@ function readsOf(repo: string, poll: Poll) {
   const { alertsDue, issuesDue, configRead } = dueOf(repo, poll, read(() => openPulls(repo, poll))?.length ?? 0);
   const found = configRead ? read(() => repoConfig(repo)) : null;
   if (!found) return;
-  const { base, cfg } = found, names = labelsOf(repo), mode = modeOf(cfg.watch, repo), mine = onlyMine(cfg.watch, repo);
+  const { base, cfg } = found, names = labelsOf(repo), mode = modeOf(cfg.watch, repo), shared = whoseWork(cfg.watch, repo) !== 'mine';
   const on = (trigger: string) => triggerState(cfg, trigger).on && inActiveHours(cfg.flow.triggers[trigger]!, new Date());
   // Once per watcher run (createLabels).
   if (!poll.labelled.has(repo.toLowerCase())) read(() => trackerOf(repo).labelNames(repo));
@@ -27,13 +27,13 @@ function readsOf(repo: string, poll: Poll) {
     for (const role of LABEL_RUNS) if (on(role)) read(() => labelledIssues(repo, names[role]));
     if (on('implement')) read(() => labelledIssues(repo, names.ready));
     if (mode !== 'watch') read(() => labelledIssues(repo, names.session));
-    if (mode === 'build' && !mine) {
+    if (mode === 'build' && shared) {
       read(() => acceptedPlans(repo, budget));
       if (cfg.answers.plans.high !== 'ask') read(() => ownPlans(repo, budget, (kind) => inScope(cfg.scopes.plans, kind)));
     }
   }
-  if (alertsDue && !mine) read(() => workflowReads(repo, base));
-  if (alertsDue && !mine && cfg.alerts.enabled) for (const kind of ALERT_KINDS) read(() => repositoryOf(repo).alerts(repo, kind));
+  if (alertsDue && shared) read(() => workflowReads(repo, base));
+  if (alertsDue && shared && cfg.alerts.enabled) for (const kind of ALERT_KINDS) read(() => repositoryOf(repo).alerts(repo, kind));
 }
 // shortcut: repositories on GitHub alone; the others read in their turns until their providers' calls go through one gate too.
 const onGithub = (repo: string) => { try { return Object.values(namesOf(repo)).every((name) => name === 'github'); } catch { return false; } };

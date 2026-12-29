@@ -3,7 +3,6 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   accessibleInBoth,
-  accessibleWhole,
   type Answers,
   fitsEverywhere,
   recordedRead,
@@ -11,7 +10,7 @@ import {
   viewLink,
   viewWith,
 } from './fixtures.ts';
-import { question } from './setting-question.ts';
+import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 import {
   agentsRead,
@@ -227,6 +226,7 @@ const ENTRY = ['watch', 'owners', 'acme', 'repos', 'acme/app'];
 const site = ProjectSettings.parse(extensionFixture('project.json'));
 const projectOf = (reset: boolean) => ({
   repo: 'acme/app',
+  acts: site.acts,
   settings: {
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
@@ -290,6 +290,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await expect(main.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     'acme/app',
+    'Who acts',
     'Needs you',
     'In progress',
     'In the queue',
@@ -347,7 +348,7 @@ const openGroups = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Everything else/ }).click();
   await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
-  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
+  await expect(page.getByText('tickets of these risk levels: Low, Medium, High, Critical.')).toBeVisible();
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({

@@ -18,7 +18,8 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a's level merges up to high risk. One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
+// Reviews start at high, so a case on another gate at a lower class needs no verdict.
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, flow: { gates: { review: 'high' } }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -1125,7 +1126,7 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
 test('watcher merge: approved head merges once its threads are resolved', async () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { followUps: 0 } }, built: false };
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { gates: { review: 'high' }, followUps: 0 } }, built: false };
   const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
   writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
   const runId = prRun('flow-gate-10', head);
@@ -1743,7 +1744,7 @@ const unbuilt = async (risk: string, flow: object, options: Gate = {}, jobs: Par
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const job = { sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true };
   writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), ...jobs.map((j) => ({ ...job, followUp: true, ...j }))]));
-  try { await gate([10], { files: A_TXT, built: false, labels: risk === 'high' ? [{ name: 'cl:risk:high' }] : [], m, ...options, config: { autonomy: { actions: { merge: 'notify' } }, ...(options.config ?? { flow }) } }); } finally { writeFileSync(jobsFile, before); }
+  try { await gate([10], { files: A_TXT, built: false, labels: risk === 'high' ? [{ name: 'cl:risk:high' }] : [], m, ...options, config: { autonomy: { actions: { merge: { upTo: 'critical' } } }, ...(options.config ?? { flow }) } }); } finally { writeFileSync(jobsFile, before); }
   return m.seen.get('o/a#10');
 };
 const waitsForReview = (line: string | undefined) => assert.ok(line?.startsWith(`wait: no valid verdicts at ${tip('feat/7-x')}: a full review, review follow-up `), line);
@@ -2085,10 +2086,10 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
   });
 });
 
-test('watcher merge: merge queue fault: with onlyMine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
+test('watcher merge: merge queue fault: with whoseWork mine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
   await queuePolls(async (poll) => {
     const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), cfg = JSON.parse(readFileSync(user, 'utf8'));
-    cfg.watch.repos['o/a'].onlyMine = true;
+    cfg.watch.repos['o/a'].whoseWork = 'mine';
     writeFileSync(user, JSON.stringify(cfg));
     const { m, lines, enqueued } = await poll([TEN, ELEVEN]);
     assert.deepEqual([queueRuns(), enqueued], [[], []], lines.join('\n'));

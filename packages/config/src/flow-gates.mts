@@ -1,19 +1,19 @@
-// The gates of each risk class and the flow's defaults (docs/decisions/0010-flow-as-code.md).
+// The flow's defaults, and when a project config loosens a gate (docs/decisions/0010-flow-as-code.md).
 import { fold } from '@cedarloom/shared/fold';
 import { rankOf, RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { Points } from './flow-points.mts';
 import type { LayeredRule } from './flow-select.mts';
+import { type Gate, GATES, gatesByRisk } from './gates.mts';
 import { DEFAULT_FLOW } from './review-choice.mts';
 import type { TriggerSpec } from './triggers.mts';
 
-export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 // The class risk labels (<prefix>:<class>, names folded, prefixes as labels.risk gives them) give an issue or pull request: the highest
 // one's, null without one.
 export function labelRisk(labels: readonly string[], prefixes: readonly string[]): Risk | null {
   const named = (name: string) => labels.some((label) => prefixes.some((prefix) => fold(label) === fold(`${prefix}:${name}`)));
   return RISKS.findLast(named) ?? null;
 }
-// default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
+// gates: what the config's gates give each class (gatesByRisk). default: the flow template a run follows when no selection rule picks another (packages/flow/src/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (packages/config/src/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (packages/config/src/verdict.mts freshness).
 // reviewCommand: whether a step on CedarLoom's review skills uses its agent's own review command (packages/hosts/src/host.mts reviewCommands).
@@ -32,19 +32,13 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   reviewCommand: false,
   growth: { percent: 50, lines: 100 },
   conflictFollowUps: 3,
-  gates: {
-    low: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
-    medium: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
-    high: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
-    critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
-  },
+  gates: gatesByRisk(GATES),
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [], redCiFix: [], conflictFix: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   default: DEFAULT_FLOW,
   select: [],
   triggers: {},
   batch: { enabled: false, flow: { low: DEFAULT_FLOW, medium: DEFAULT_FLOW, high: DEFAULT_FLOW }, issues: 5, softFiles: 80, hardFiles: 100 },
 };
-export const GATE_FIELDS = Object.keys(FLOW.gates.medium) as (keyof Gate)[];
 
 export const FLOW_RANGES = {
   review: [0, 1] as const,

@@ -49,6 +49,23 @@
         }
       ]
     ],
+    "ui.acts.hold": [
+      [
+        "code",
+        "select",
+        {
+          "mode": ["Arbeitsmodus ", ["value"], ": Ein bereites Ticket startet nicht von selbst."],
+          "off": ["Der Auslöser implement ist aus, daher startet ein bereites Ticket nicht von selbst."],
+          "hours": ["Der Auslöser implement ist außerhalb seiner aktiven Zeiten, ", ["value"], "."],
+          "other": ["Bei der letzten Prüfung: ", ["value"]]
+        }
+      ]
+    ],
+    "ui.acts.merge": [["auto", "select", { "true": ["CedarLoom"], "other": ["Sie"] }]],
+    "ui.acts.nobody": ["Niemand"],
+    "ui.acts.start": [["auto", "select", { "true": ["Von selbst"], "other": ["Sie starten es"] }]],
+    "ui.acts.title": ["Wer handelt"],
+    "ui.acts.varies": ["Kann je Ticket abweichen"],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
@@ -74,9 +91,6 @@
     "ui.agents.grade": ["Stufe"],
     "ui.agents.grade-effort": [["grade"], ", Aufwand ", ["effort"]],
     "ui.agents.here": ["In der ", ["scope"], "-Konfiguration"],
-    "ui.agents.intro": [
-      "Welches Modell welche Arbeit macht, für jedes Projekt auf diesem Rechner. Eine Änderung fragt vorher nach. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
-    ],
     "ui.agents.kept": ["Ein Reviewer ohne Felder bleibt unverändert. Ändern mit:"],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
     "ui.agents.model": ["Modell"],
@@ -137,7 +151,6 @@
       ]
     ],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
-    "ui.agents.section": ["Modellrollen"],
     "ui.agents.waits": ["Wartet, bis das Kontingent wieder frei ist"],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
@@ -383,22 +396,6 @@
         }
       ]
     ],
-    "ui.autonomy.level.blocked": [
-      "Nicht mit Ihren eigenen Antworten: ",
-      ["action"],
-      " wäre bei ",
-      ["lower"],
-      " strenger als bei ",
-      ["higher"],
-      [
-        "at",
-        "select",
-        {
-          "entry": [" in ", ["of"], ". Ändern Sie zuerst diese Zeile oder die Antworten von ", ["of"], "."],
-          "other": [". Ändern Sie zuerst diese Zeile."]
-        }
-      ]
-    ],
     "ui.autonomy.level.hint": [
       "Eine Stufe, die mehr ohne Sie zulässt, fragt zuerst und zeigt, was mit ihr anders gelaufen wäre. Eine strengere gilt sofort."
     ],
@@ -473,11 +470,7 @@
           "other": ["Jedes Risiko, auch kritisches"]
         }
       ],
-      [
-        "tells",
-        "select",
-        { "none": [", ohne es Ihnen zu melden"], "some": [", einiges davon mit Meldung"], "other": [] }
-      ]
+      ["tells", "select", { "false": [", ohne es Ihnen zu melden"], "other": [] }]
     ],
     "ui.autonomy.reach.about": [
       [
@@ -487,54 +480,22 @@
           "none": ["Fragt Sie jedes Mal."],
           "low": [
             "Allein bei niedrigem Risiko",
-            [
-              "tells",
-              "select",
-              {
-                "none": [", nur mit Protokoll"],
-                "some": [", einiges davon mit Meldung"],
-                "other": [", mit Meldung an Sie"]
-              }
-            ],
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
             ". Fragt darüber."
           ],
           "medium": [
             "Allein bis zu mittlerem Risiko",
-            [
-              "tells",
-              "select",
-              {
-                "none": [", nur mit Protokoll"],
-                "some": [", einiges davon mit Meldung"],
-                "other": [", mit Meldung an Sie"]
-              }
-            ],
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
             ". Fragt darüber."
           ],
           "high": [
             "Allein bis zu hohem Risiko",
-            [
-              "tells",
-              "select",
-              {
-                "none": [", nur mit Protokoll"],
-                "some": [", einiges davon mit Meldung"],
-                "other": [", mit Meldung an Sie"]
-              }
-            ],
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
             ". Fragt darüber."
           ],
           "other": [
             "Allein bei jedem Risiko, auch kritischem",
-            [
-              "tells",
-              "select",
-              {
-                "none": [", nur mit Protokoll"],
-                "some": [", einiges davon mit Meldung"],
-                "other": [", mit Meldung an Sie"]
-              }
-            ],
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
             "."
           ]
         }
@@ -542,20 +503,7 @@
       ["stops", "select", { "few": [" Hier kommen nur mittleres und kritisches vor."], "other": [] }]
     ],
     "ui.autonomy.refused": [
-      [
-        "by",
-        "select",
-        {
-          "file": [
-            "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
-          ],
-          "other": [
-            "Was durchgestrichen ist, passt nicht zu den Antworten von ",
-            ["of"],
-            ", die dann bei höherem Risiko lockerer wären. Ändern Sie zuerst diese."
-          ]
-        }
-      ]
+      "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
     ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
@@ -623,13 +571,9 @@
         "to",
         "select",
         {
-          "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
-          "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
-          "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
-          "answer": [["action"], ": ", ["answer"], "."],
-          "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "list": [["action"], " hat geänderte Listen."],
           "lifted": [
             ["action"],
@@ -2297,7 +2241,13 @@
     "ui.extension.run": ["Ausführen"],
     "ui.extension.run-lines": ["Zeilen von ", ["action"]],
     "ui.extension.run-waiting": ["Sein Fortschritt erscheint hier, während es läuft."],
-    "ui.extension.saved": [["setting"], " gespeichert."],
+    "ui.extension.saved": [
+      [
+        "removed",
+        "select",
+        { "true": ["Wert von ", ["setting"], " entfernt."], "other": [["setting"], " gespeichert."] }
+      ]
+    ],
     "ui.extension.send": ["Senden"],
     "ui.extension.settings": [
       "Einstellungen, die zu einer Erweiterung gehören. Eine Änderung wird gegen die Angaben der Erweiterung geprüft und führt keinen Code von ihr aus."
@@ -5205,6 +5155,18 @@
       ["looser", "select", { "true": [" · lockerer"], "other": [] }]
     ],
     "ui.setting.show": [["key"], " zeigen"],
+    "ui.settings.accounts-link": ["Konten und ihre Nutzung ansehen"],
+    "ui.settings.advice": [
+      [
+        "advice",
+        "select",
+        {
+          "review": ["Keine Änderung wird vor ihrem Pull Request geprüft."],
+          "approvals": ["CedarLoom übergeht die Freigaben, die ein Host verlangt."],
+          "other": [["advice"]]
+        }
+      ]
+    ],
     "ui.settings.all": [
       "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
     ],
@@ -5379,6 +5341,14 @@
       ],
       "?"
     ],
+    "ui.settings.changed": ["Von dir geändert"],
+    "ui.settings.changed-count": [
+      [
+        "count",
+        "plural",
+        { "0": ["Nichts ist gesetzt."], "one": ["#", " Wert ist gesetzt."], "other": ["#", " Werte sind gesetzt."] }
+      ]
+    ],
     "ui.settings.changed-under": [
       [
         "removed",
@@ -5433,15 +5403,15 @@
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
     "ui.settings.gates.idle": [
-      "Die Review-Einstellungen einer Risikostufe (flow.gates) erscheinen nur, wo für ihre Tickets ein Flow mit Review laufen kann. Jetzt ausgeblendet: ",
+      "Für Tickets dieser Risikostufen kann jetzt kein Flow mit Review laufen: ",
       ["risks"],
-      ". Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
+      ". Die Review-Einstellungen (flow.gates) ändern für sie nichts, und eine, die für keine andere Stufe zählt, erscheint nicht. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
     ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
     ],
-    "ui.settings.guards-link": ["Guard-Regeln im Tab „Guards“ bearbeiten"],
+    "ui.settings.guards-link": ["Guard-Regeln bearbeiten"],
     "ui.settings.holds": [
       ["from", "select", { "tasks": ["Es gilt für Aufgaben, die ab jetzt starten."], "other": ["Es gilt ab jetzt."] }]
     ],
@@ -5451,11 +5421,6 @@
       ". Sie wird nicht überschrieben. Korrigieren Sie ",
       ["file"],
       " von Hand, dann erscheinen ihre Einstellungen wieder hier."
-    ],
-    "ui.settings.intro": [
-      "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in ",
-      ["file", "select", { "null": ["Ihrer Benutzerkonfiguration"], "other": [["file"]] }],
-      "."
     ],
     "ui.settings.list-add": ["Hinzufügen"],
     "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
@@ -5473,7 +5438,6 @@
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
-    "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
     "ui.settings.no-control": [
       "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
     ],
@@ -5485,7 +5449,9 @@
       ["kind", "select", { "integer": ["ganze Zahl"], "other": ["Zahl"] }],
       "."
     ],
+    "ui.settings.nothing-changed": ["Hier ist nichts gesetzt."],
     "ui.settings.overridden": ["Überschrieben in:"],
+    "ui.settings.overview": ["Alle Themen"],
     "ui.settings.part-description": [
       [
         "part",
@@ -5536,7 +5502,11 @@
         }
       ]
     ],
+    "ui.settings.rare": ["Selten gebraucht"],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.results": [
+      ["count", "plural", { "one": ["#", " Einstellung gefunden"], "other": ["#", " Einstellungen gefunden"] }]
+    ],
     "ui.settings.reviews": ["Review durch einen zweiten Agenten"],
     "ui.settings.reviews.about": [
       "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
@@ -5607,7 +5577,7 @@
       ]
     ],
     "ui.settings.search": ["Einstellungen suchen"],
-    "ui.settings.search-placeholder": ["Nach Name, Schlüssel oder Beschreibung filtern"],
+    "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
     "ui.settings.section-count": [
       [
         "set",
@@ -5618,7 +5588,6 @@
         }
       ]
     ],
-    "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
     "ui.settings.token": [
       [
         "part",
@@ -5636,6 +5605,25 @@
         }
       ]
     ],
+    "ui.settings.topic": [
+      [
+        "topic",
+        "select",
+        {
+          "auto": ["Was ohne Rückfrage läuft"],
+          "review": ["Review und Mergen"],
+          "models": ["Modelle"],
+          "limits": ["Limits und Konten"],
+          "guards": ["Guards"],
+          "sessions": ["Sitzungen und Sandbox"],
+          "connect": ["Verbindungen und Erweiterungen"],
+          "improve": ["Kaizen, Bewertung und Bench"],
+          "computer": ["Dieser Rechner und Browser"],
+          "other": [["topic"]]
+        }
+      ]
+    ],
+    "ui.settings.topics": ["Themen"],
     "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Projekt: Wählen Sie eines mit Klon."
@@ -5660,6 +5648,7 @@
       ["value"],
       "; dieser Wert gilt statt des Werts hier."
     ],
+    "ui.settings.worth": ["Einen Blick wert"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [

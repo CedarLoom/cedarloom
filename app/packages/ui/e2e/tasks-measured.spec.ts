@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { GuardList, PullView, StartQueueResult } from '@cedarloom/core';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { type Answers, recordedRead, target, viewLink, viewWith } from './fixtures.ts';
+import { type Answers, recordedRead, sidePane, target, viewLink, viewWith } from './fixtures.ts';
 import { heldStore } from './held-store.ts';
 import { ANSWERS } from './showcase-data.ts';
 import { manyAgents, STUCK } from './showcase-many.ts';
@@ -191,8 +191,7 @@ const TASKS: Task[] = [
     sends: '/api/settings',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Settings'));
-      await user.click(main(page).getByLabel('Search settings'));
-      await user.type(main(page).getByLabel('Search settings'), 'workers');
+      await user.click(main(page).getByRole('link', { name: 'Limits and accounts', exact: true }));
       const limit = main(page).getByRole('group', { name: 'maxWorkers', exact: true }).first().getByRole('spinbutton');
       await user.click(limit);
       await user.press('ControlOrMeta+A');
@@ -224,11 +223,12 @@ const TASKS: Task[] = [
     name: 'switch a guard rule off',
     sends: '/api/settings',
     run: async (user, page) => {
-      await user.click(viewLink(page, 'Settings'));
-      await user.click(tab(page, 'Guards'));
-      await user.click(main(page).getByLabel('Search', { exact: true }));
-      await user.type(main(page).getByLabel('Search', { exact: true }), 'github-merge');
-      await user.click(main(page).getByRole('switch', { name: 'github-merge', exact: true }));
+      await user.press('ControlOrMeta+K');
+      const palette = page.getByRole('dialog', { name: 'Command palette' });
+      await user.type(palette.getByRole('combobox'), 'github-merge');
+      await user.see(palette.getByRole('option', { name: /^github-merge: / }).and(palette.getByRole('option').first()));
+      await user.press('Enter');
+      await user.click(sidePane(page, 'github-merge').getByRole('switch', { name: 'Rule is on' }));
       await user.click(page.getByRole('button', { name: 'Switch the rule off' }));
     },
   },

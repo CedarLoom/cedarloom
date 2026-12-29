@@ -2,12 +2,14 @@ import {
   ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
+  countsFor,
   EntrySetting,
   isComment,
   type JsonValue,
   type ProjectSettings,
   reviewedRisks,
-  setCells,
+  rowObject,
+  setsAnswer,
   type SettingField,
   settingFields,
   type SettingOverrides,
@@ -24,7 +26,7 @@ export type SettingGroup = (typeof SETTING_GROUPS)[number];
 // The group of a setting by its first key; a key not named here, such as a new one, is in `other`.
 const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   workMode: 'work',
-  onlyMine: 'work',
+  whoseWork: 'work',
   priority: 'work',
   maxWorkers: 'work',
   maxOpenPullRequests: 'work',
@@ -103,7 +105,7 @@ const idOf = ({ path }: SettingField): string => path.join('.');
 const PICKS_FLOW = /^flow\.(?:default$|select|batch\.flow|triggers\..+\.flow$)/;
 
 /**
- * The risk levels no flow with a review can run for by the configs `read` holds, so their gates change no ticket; none once one of
+ * The risk levels no flow with a review can run for by the configs `read` holds, so the gates change no ticket of theirs; none once one of
  * `others`, whose values this page does not know, picks a flow itself.
  */
 export const unreviewedRisks = (
@@ -115,9 +117,11 @@ export const unreviewedRisks = (
   return ChoiceRisk.options.filter((risk) => !reviewed.includes(risk));
 };
 
-/** Whether the setting `key` is a gate of one of the risk levels `risks`. */
-export const isGateOf = (risks: readonly string[], key: string): boolean =>
-  risks.some((risk) => key.startsWith(`flow.gates.${risk}.`));
+/** Whether the setting `key` is a gate that only counts for risk levels of `idle`. */
+export const isIdleGate = (idle: readonly string[], key: string): boolean => {
+  const gate = /^flow\.gates\.(.+)$/.exec(key)?.[1];
+  return gate !== undefined && ChoiceRisk.options.every((risk) => idle.includes(risk) || !countsFor(gate, risk));
+};
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
 const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[]): JsonValue => {
@@ -259,17 +263,19 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-// An action's answers with those of a more specific layer over them.
-const answers = (action: string, under: JsonValue | undefined, over: JsonValue): JsonValue =>
-  under === undefined || !isObject(over) ? over : { ...setCells(action, under), ...over };
+// An action's row with one of a more specific layer over it, whose answer replaces the one below whole.
+const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
+  if (under === undefined || !isObject(over)) return over;
+  const { answer: _answer, upTo: _upTo, ...lists } = rowObject(under);
+  return { ...(setsAnswer(over) ? lists : rowObject(under)), ...over };
+};
 
-// The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
+// The actions the user config and then each of `held` set, the later ones over the earlier, action by action.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
   const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
-  for (const layer of set)
-    for (const [action, over] of Object.entries(layer)) all[action] = answers(action, all[action], over);
+  for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = rowOver(all[action], over);
   return all;
 };
 

@@ -5,10 +5,9 @@ import {
   type SettingScope,
   type SettingsRead,
   settingFields,
-  settingSection,
   sameSaved,
 } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Stack, Switch, Text, Title } from '@mantine/core';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Fragment, type ReactNode, use, useId, useState } from 'react';
@@ -17,33 +16,24 @@ import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
-import { FoldSection } from './fold-section.tsx';
-import { HostSection, UserWins } from './host-settings.tsx';
+import { UserWins } from './host-settings.tsx';
 import { isLevel } from './level-slider.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
-import { SettingSearch } from './setting-search.tsx';
 import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
-import { Overridden, OverridesContext } from './overridden.tsx';
+import { Overridden } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
-import {
-  filterSettingFields,
-  searchRank,
-  settingActions,
-  settingSections,
-  simpleDraft,
-  simpleValue,
-} from './setting-draft.ts';
+import { settingActions, simpleDraft, simpleValue } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, isGateOf, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
+import { appliesWithout, valueAt } from './setting-rows.ts';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
+import { settingAt } from './settings-topics.ts';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
-import { useIsLast } from './said.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
   Ask,
@@ -432,7 +422,7 @@ const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'cli
 };
 
 // A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; a looser change asks first.
-const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
+export const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
   const { changing, control, ...change } = useSetting(client, { read, field, scope });
   const { asked, saving, start, confirm, cancel } = change;
   const id = useId();
@@ -441,7 +431,11 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
-        name={<SettingName id={id} title={field.node.title} settingKey={key} />}
+        name={
+          <SettingName id={id} title={field.node.title} settingKey={key}>
+            <Effects effects={field.effects} />
+          </SettingName>
+        }
         about={description}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
@@ -474,44 +468,23 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
   );
 };
 
-interface SectionProps {
-  client: Api;
-  read: SettingsRead;
-  name: string;
-  fields: SettingField[];
-  forceOpen: boolean;
-  /** What edits the group in place of a control per setting. */
-  block?: ReactNode;
-  /** The row before the settings, a choice that sets several of them. */
-  choice?: ReactNode;
-  /** The risk levels whose gates change no ticket. */
-  idle: readonly string[];
-  actionsOf: (field: SettingField) => ReactNode;
-  isCurrent: (field: SettingField) => boolean;
-}
-
-// The Agents tab is the one editor of models.
-const ModelsLink = (): ReactNode => (
-  <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'agents' }} {...props} />}>
-    {text('ui.settings.models-link')}
-  </Anchor>
-);
-
-// The Guards tab edits the guard's rules, so their row only counts those the config sets.
-const GuardRules = ({ read }: { read: SettingsRead }): ReactNode => {
+/** The row of the guard's rules where their page is elsewhere: how many the config sets, and the way there. */
+export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
   const id = useId();
   const field = settingFields(read, 'user').find((one) => isOfGuardRules(one));
   if (field === undefined) return null;
   return (
-    <Stack gap={4} align="stretch" role="group" aria-label="guard.rules">
-      <SettingName id={id} title={field.node.title} settingKey="guard.rules" />
-      <Text size="sm" c="dimmed">
-        {guardRulesText(field.value)}
-      </Text>
-      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ tab: 'guards' }} {...props} />}>
-        {text('ui.settings.guards-link')}
-      </Anchor>
-    </Stack>
+    <SettingLine label="guard.rules">
+      <Stack gap={4} align="stretch">
+        <SettingName id={id} title={field.node.title} settingKey="guard.rules" />
+        <Text size="sm" c="dimmed">
+          {guardRulesText(field.value)}
+        </Text>
+        <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}>
+          {text('ui.settings.guards-link')}
+        </Anchor>
+      </Stack>
+    </SettingLine>
   );
 };
 
@@ -525,10 +498,10 @@ export const TriggersLink = (): ReactNode => {
   );
 };
 
-/** Whether the setting is the guard rules or of one of them, which the Guards tab edits. */
+/** Whether the setting is the guard rules or of one of them, which the Guards topic edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates of the risk levels `idle` do not show, as no flow with a review can run for them; nothing without one. */
+/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
 export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
   idle.length > 0 && (
     <Text size="sm" c="dimmed">
@@ -536,215 +509,32 @@ export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
     </Text>
   );
 
-// What leads from a section to the page or tab that edits the settings it leaves out.
-const OtherEditor = ({ name, read }: { name: string; read: SettingsRead }): ReactNode => {
-  if (name === 'flow') return <TriggersLink />;
-  return name === 'guard' && <GuardRules read={read} />;
-};
-
-// How many of a section's rows are set, blank for one that shows only its link.
-const countOf = (rows: readonly SettingField[]): string => {
-  const [section] = settingSections(rows);
-  return section === undefined ? '' : text('ui.settings.section-count', { set: section.setCount, total: rows.length });
-};
-
-const isSame = (one: SettingField, other: SettingField): boolean =>
-  one.scope === other.scope && one.path.join('.') === other.path.join('.');
-
-// The setting of the key `field`, of the user config first; null where no row of its own shows it, as with a group.
-const rowOf = (
-  read: SettingsRead,
-  field: string | undefined,
-  { blocks, idle }: Pick<SettingsFormProps, 'blocks'> & { idle: readonly string[] },
-): SettingField | null => {
-  const named = [...settingFields(read, 'user'), ...settingFields(read, 'host')].find(
-    ({ path }) => path.join('.') === field,
-  );
-  if (named === undefined || isActions(named) || isOfGuardRules(named) || onTriggersPage(named)) return null;
-  if (isGateOf(idle, named.path.join('.'))) return null;
-  const [top = ''] = named.path;
-  return top === 'models' || Object.hasOwn(blocks, top) ? null : named;
-};
-
-// The rows of a section, none where it has no setting to show.
-const Rows = ({
+/** The rows of the settings `fields` of the user config, in one box; nothing where there is none and no `choice`. */
+export const SettingRows = ({
   client,
   read,
-  rows,
+  fields,
   choice,
   actionsOf,
-  isCurrent,
-}: Pick<SectionProps, 'client' | 'read' | 'choice' | 'actionsOf' | 'isCurrent'> & {
-  rows: readonly SettingField[];
+  current,
+}: {
+  client: Api;
+  read: SettingsRead;
+  fields: readonly SettingField[];
+  /** The row before the settings, a choice that sets several of them. */
+  choice?: ReactNode;
+  /** What edits the actions of a `watch` entry. */
+  actionsOf: (field: SettingField) => ReactNode;
+  /** The key the address names. */
+  current: string | undefined;
 }): ReactNode =>
-  (rows.length > 0 || choice !== undefined) && (
+  (fields.length > 0 || choice !== undefined) && (
     <SettingLines>
       {choice}
-      {rows.map((field) => {
+      {fields.map((field) => {
         const key = field.path.join('.');
         if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
-        return <Setting key={key} client={client} read={read} field={field} scope="user" current={isCurrent(field)} />;
+        return <Setting key={key} client={client} read={read} field={field} scope="user" current={key === current} />;
       })}
     </SettingLines>
   );
-
-// Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({
-  client,
-  read,
-  name,
-  fields,
-  forceOpen,
-  block,
-  choice,
-  idle,
-  actionsOf,
-  isCurrent,
-}: SectionProps): ReactNode => {
-  const id = `settings-${name}`;
-  const top = settingSection(read.schema, name, 'user');
-  const rows = fields.filter(
-    (field) => !onTriggersPage(field) && !isOfGuardRules(field) && !isGateOf(idle, field.path.join('.')),
-  );
-  return (
-    <FoldSection
-      id={id}
-      title={
-        <>
-          <Title order={2} size="h4" id={id}>
-            <Code fz="inherit">{name}</Code>
-          </Title>
-          <Effects effects={fields[0]?.effects ?? []} />
-        </>
-      }
-      note={countOf(rows)}
-      forceOpen={forceOpen}
-    >
-      {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
-      {name === 'models' ? <ModelsLink /> : block}
-      {name !== 'models' && block === undefined && (
-        <Rows client={client} read={read} rows={rows} choice={choice} actionsOf={actionsOf} isCurrent={isCurrent} />
-      )}
-      {name === 'flow' && <IdleGates idle={idle} />}
-      <OtherEditor name={name} read={read} />
-    </FoldSection>
-  );
-};
-
-// The search, and the switch that leaves only what is set.
-const SettingFilter = ({
-  query,
-  search,
-  setOnly,
-  pick,
-}: {
-  query: string;
-  search: (query: string) => void;
-  setOnly: boolean;
-  pick: (setOnly: boolean) => void;
-}): ReactNode => (
-  <Group gap="md" align="flex-end" wrap="wrap">
-    <SettingSearch query={query} search={search} />
-    <Switch
-      label={text('ui.settings.set-only')}
-      checked={setOnly}
-      onChange={(event) => pick(event.currentTarget.checked)}
-      pb={4}
-    />
-  </Group>
-);
-
-// The limits of this computer, also where their file is refused, which says so.
-const HostLimits = ({
-  client,
-  read,
-  limits,
-  forceOpen,
-  isCurrent,
-}: Pick<SectionProps, 'client' | 'read' | 'forceOpen' | 'isCurrent'> & {
-  limits: readonly SettingField[];
-}): ReactNode =>
-  (limits.length > 0 || read.host.error !== null) && (
-    <HostSection read={read} fields={limits} forceOpen={forceOpen}>
-      {(limit) => (
-        <Setting
-          key={limit.path.join('.')}
-          client={client}
-          read={read}
-          field={limit}
-          scope="host"
-          current={isCurrent(limit)}
-        />
-      )}
-    </HostSection>
-  );
-
-// Whether the search fits the first of `some` better than the first of `others`, each list its best match first.
-const leads = ([some]: readonly SettingField[], [other]: readonly SettingField[], query: string): boolean =>
-  some !== undefined && other !== undefined && searchRank(some, query) < searchRank(other, query);
-
-interface SettingsFormProps {
-  client: Api;
-  read: SettingsRead;
-  /** The setting whose row opens, or what the search starts with where none has this key. */
-  field?: string | undefined;
-  /** What edits a whole group, by its top-level key. */
-  blocks: Partial<Record<string, ReactNode>>;
-  /** The choice before a group's settings that sets several of them, by its top-level key. */
-  choices: Partial<Record<string, ReactNode>>;
-  /** What edits the actions of a `watch` entry. */
-  actionsOf: (field: SettingField) => ReactNode;
-}
-
-/**
- * The All settings tab, every setting of the user config: schema-driven typed inputs (toggle, enum, number, text, list),
- * searchable and collapsible sections and a set-only filter, saving at once with Undo through `cedarloom config set`, after a
- * question where the change is looser. A setting some project or organization sets itself names them. The limits of this computer,
- * which host.json holds, come last.
- */
-export const SettingsForm = ({ client, read, field, blocks, choices, actionsOf }: SettingsFormProps): ReactNode => {
-  const idle = unreviewedRisks(read, use(OverridesContext));
-  const opened = rowOf(read, field, { blocks, idle });
-  const [query, setQuery] = useState(opened === null ? (field ?? '') : '');
-  const isCurrent = (one: SettingField): boolean => opened !== null && isSame(one, opened);
-  const [setOnly, setSetOnly] = useState(false);
-  const isLast = useIsLast();
-  const visible = (scope: SettingScope): SettingField[] => {
-    const all = settingFields(read, scope);
-    const shown = new Set(filterSettingFields(all, { query, setOnly }));
-    // The setting changed last stays with its Undo, also once it is no longer set.
-    return filterSettingFields(all, { query, setOnly: false }).filter((one) => shown.has(one) || isLast(one));
-  };
-  const user = visible('user');
-  const sections = settingSections(user);
-  const host = visible('host');
-  const forceOpen = query.trim() !== '';
-  const hostSection = (
-    <HostLimits client={client} read={read} limits={host} forceOpen={forceOpen} isCurrent={isCurrent} />
-  );
-  const hostFirst = leads(host, user, query);
-  return (
-    <Stack gap="md">
-      <Text>{text('ui.settings.all')}</Text>
-      <SettingFilter query={query} search={setQuery} setOnly={setOnly} pick={setSetOnly} />
-      {sections.length + host.length === 0 && <Text c="dimmed">{text('ui.settings.no-matches')}</Text>}
-      {hostFirst && hostSection}
-      {sections.map(({ name, fields }) => (
-        <Section
-          key={name}
-          client={client}
-          read={read}
-          name={name}
-          fields={fields}
-          forceOpen={forceOpen}
-          block={blocks[name]}
-          choice={choices[name]}
-          idle={idle}
-          actionsOf={actionsOf}
-          isCurrent={isCurrent}
-        />
-      ))}
-      {!hostFirst && hostSection}
-    </Stack>
-  );
-};

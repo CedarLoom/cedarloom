@@ -325,7 +325,7 @@ export function queueTask({ repo, base, name, pulls, pages }: { repo: string; ba
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
-// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. answers: what each action does without the owner in the repository; risk: the class of the pull request's task. review: reads the review gate of a high or critical pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. The watcher never resolves a
+// commits and a commit of the pull request has no verified signature. followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. answers: what each action does without the owner in the repository; risk: the class of the pull request's task. review: reads the review gate of a pull request of the watcher (merge/review-gate.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the watcher's own fix of a red default branch has its flow run's class, high until a sensitive file raises it. The watcher never resolves a
 // review thread itself. retry: the owner's `cedarloom retry` that no job took yet, with the time of the newest text it was asked after. Where nobody is asked a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -704,7 +704,7 @@ function decided(pr: Pr, c: Context): Decision {
   const gated = c.rules('gate', true).violations, theirs = gated.filter(owners);
   if (theirs.length) return toOwner(theirs);
   if (gated.length) return { action: 'wait', reason: `the rules of ${pr.baseRefName} are not met: ${listedRules(gated)}` };
-  // A high or critical pull request of the watcher needs valid verdicts for its head (review), read once nothing else holds its
+  // A pull request of the watcher whose class flow.gates.review reaches needs valid verdicts for its head (review), read once nothing else holds its
   // merge, a fix of a red default branch too. A review follow-up gives them, and its findings start a fix follow-up,
   // at most fixRounds of them. Only the watcher's own comments count: the findings it posted for its review worker at this head, and its count
   // comments, less those of workers that ended quickly (noTries).

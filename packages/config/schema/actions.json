@@ -41,6 +41,115 @@
             ]
           },
           "properties": {
+            "questions": {
+              "description": "The questions row: ask, or the highest risk class of a worker's question that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "ask"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "critical"
+                      ],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": [
+                        "allow",
+                        "notify",
+                        "ask"
+                      ],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ]
+            },
+            "merge": {
+              "description": "The merge row: ask, or the highest risk class of a merge that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "ask"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high",
+                        "critical"
+                      ],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": [
+                        "allow",
+                        "notify",
+                        "ask"
+                      ],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ]
+            },
+            "cappedStop": {
+              "description": "The cappedStop row: ask, or the highest risk class of work that goes on after a cap that needs no answer of yours.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "ask"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^//": {}
+                  },
+                  "properties": {
+                    "upTo": {
+                      "enum": [
+                        "medium",
+                        "critical"
+                      ],
+                      "description": "The highest risk class this is done at without you; a higher one asks."
+                    },
+                    "answer": {
+                      "enum": [
+                        "allow",
+                        "notify",
+                        "ask"
+                      ],
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+                    }
+                  },
+                  "description": "An answer up to a risk class, and ask above it."
+                }
+              ]
+            },
             "sensitivePaths": {
               "enum": [
                 "allow",
@@ -313,12 +422,10 @@
               ]
             },
             "ready": {
-              "description": "The ready row: an answer, or answers by risk class with a block list of repositories and labels.",
+              "description": "The ready row: ask, or the highest risk class it is done at, with a block list of repositories and labels.",
               "anyOf": [
                 {
                   "enum": [
-                    "allow",
-                    "notify",
                     "ask"
                   ]
                 },
@@ -326,37 +433,22 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "low": {
+                    "upTo": {
                       "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
+                        "low",
+                        "medium",
+                        "high",
+                        "critical"
                       ],
-                      "description": "The answer for low work."
+                      "description": "The highest risk class this is done at without you; a higher one asks."
                     },
-                    "medium": {
+                    "answer": {
                       "enum": [
                         "allow",
                         "notify",
                         "ask"
                       ],
-                      "description": "The answer for medium work."
-                    },
-                    "high": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for high work."
-                    },
-                    "critical": {
-                      "enum": [
-                        "allow",
-                        "notify",
-                        "ask"
-                      ],
-                      "description": "The answer for critical work."
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                     },
                     "block": {
                       "type": "array",
@@ -380,7 +472,7 @@
                       "description": "The repo and label of ready that are always asked. An entry names one or more of these fields and matches a thing that matches each. They add to the block lists of your user config; allow is set there only."
                     }
                   },
-                  "description": "Answers by risk class, and a block list of repo and label."
+                  "description": "An answer up to a risk class, and a block list of repo and label."
                 }
               ]
             },
@@ -431,60 +523,15 @@
               ]
             }
           },
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "enum": [
-                  "allow",
-                  "notify",
-                  "ask"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "low": {
-                    "enum": [
-                      "allow",
-                      "notify",
-                      "ask"
-                    ],
-                    "description": "The answer for low work."
-                  },
-                  "medium": {
-                    "enum": [
-                      "allow",
-                      "notify",
-                      "ask"
-                    ],
-                    "description": "The answer for medium work."
-                  },
-                  "high": {
-                    "enum": [
-                      "allow",
-                      "notify",
-                      "ask"
-                    ],
-                    "description": "The answer for high work."
-                  },
-                  "critical": {
-                    "enum": [
-                      "allow",
-                      "notify",
-                      "ask"
-                    ],
-                    "description": "The answer for critical work."
-                  }
-                },
-                "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-              }
-            ]
-          },
-          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
           "examples": [
             {
               "merge": "ask"
+            },
+            {
+              "merge": {
+                "upTo": "medium"
+              }
             },
             {
               "dependencies": {
@@ -495,7 +542,8 @@
                 ]
               }
             }
-          ]
+          ],
+          "additionalProperties": false
         }
       },
       "description": "What runs without you in this repository: a level, and answers per action. It may only ask more than your user config.",

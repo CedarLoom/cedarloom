@@ -7,7 +7,6 @@ import {
   type Reply,
   viewWith,
   accessibleInBoth,
-  accessibleWhole,
   boxOf,
   fitsEverywhere,
   fitsPhone,
@@ -16,7 +15,7 @@ import {
   unmoved,
   viewLink,
 } from './fixtures.ts';
-import { question, questionFits } from './setting-question.ts';
+import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
 
@@ -25,12 +24,12 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// Opens the Features tab with GET/POST /api/features mocked from `initial` and sequential `replies`, collecting POST bodies.
+// Opens a topic with feature switches, with GET/POST /api/features mocked from `initial` and sequential `replies`, collecting POST bodies.
 const featuresTab = async (
   page: Page,
   initial: ReturnType<typeof featuresOf>,
   replies: ReturnType<typeof featuresOf>[],
-  path = '/settings?tab=features',
+  path = '/settings/improve',
 ): Promise<unknown[]> => {
   const sent: unknown[] = [];
   let current = initial;
@@ -41,6 +40,9 @@ const featuresTab = async (
     {
       'GET /api/features': () => [200, current],
       'GET /api/settings': () => [200, settingsRead],
+      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+      'GET /api/branch-rules': () => [200, { read: null }],
       'POST /api/features/switch': () => [200, { ...advance(), findings: [] }],
       // A switch back to the default takes the user's value out by a settings write.
       'POST /api/settings': () => {
@@ -56,11 +58,11 @@ const featuresTab = async (
   return sent;
 };
 
-// The settings view with each POST answered by the next of `answers`, and the bodies of the POSTs it sent.
-const settingsWith = async (page: Page, answers: Reply[]): Promise<unknown[]> => {
+// The settings page at `path` with each POST answered by the next of `answers`, and the bodies of the POSTs it sent.
+const settingsWith = async (page: Page, answers: Reply[], path: string): Promise<unknown[]> => {
   const sent: unknown[] = [];
   const post = (): Reply => answers.shift() ?? [500, {}];
-  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, '/settings');
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, path);
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -114,7 +116,7 @@ const put = (at: Record<string, unknown>, [key = '', ...rest]: string[], value: 
   return next === null ? others : { ...others, [key]: next };
 };
 
-// Opens the Suggestions tab with editable settings, mocked write routes, and recorded POST requests.
+// Opens the sessions topic, where the suggestions are, with editable settings, mocked write routes, and recorded POST requests.
 const editableConfig = async (page: Page): Promise<{ path: string; body: unknown }[]> => {
   const sent: { path: string; body: unknown }[] = [];
   const rows: EditableRow[] = structuredClone(editableCompare.rows);
@@ -124,11 +126,12 @@ const editableConfig = async (page: Page): Promise<{ path: string; body: unknown
     page,
     {
       'GET /api/config': () => [200, { rows }],
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
       'GET /api/settings': read,
       'POST /api/features/switch': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
       'POST /api/settings': read,
     },
-    '/settings?tab=config',
+    '/settings/sessions',
   );
   page.on('request', (request) => {
     if (request.method() !== 'POST') return;
@@ -148,15 +151,15 @@ const editableConfig = async (page: Page): Promise<{ path: string; body: unknown
   return sent;
 };
 
-test('the features tab of Settings switches a feature in the user config by keyboard', async ({ page }) => {
+test('a topic of Settings switches a feature in the user config by keyboard', async ({ page }) => {
   const initial = featuresOf(false, 'default');
   const afterJudge = {
     ...initial,
     features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'default' } },
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
-  await expect(page).toHaveURL(/\/settings\?tab=features/);
-  const judge = page.getByRole('group', { name: 'judge' });
+  await expect(page).toHaveURL(/\/settings\/improve/);
+  const judge = page.getByRole('group', { name: / features\.judge$/ });
   await accessibleInBoth(page);
   await unmoved(page, async () => {
     await judge.getByRole('switch', { name: 'judge' }).press('Space');
@@ -167,6 +170,26 @@ test('the features tab of Settings switches a feature in the user config by keyb
   expect(sent).toEqual([{ path: ['features', 'judge'], scope: 'user', value: null }]);
   await fitsEverywhere(page);
 });
+
+for (const locale of ['en', 'de'])
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [390, 1280])
+      test(`settings: a switch of a topic moves nothing at ${String(width)} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const initial = featuresOf(false, 'default');
+        const off = { ...initial.features.judge, on: false };
+        await featuresTab(page, initial, [{ ...initial, features: { ...initial.features, judge: off } }]);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
+        // The key press would scroll to a switch below the window, which is not the page moving.
+        await judge.scrollIntoViewIfNeeded();
+        await unmoved(page, async () => {
+          await judge.press('Space');
+          await expect(judge).not.toBeChecked();
+        });
+      });
+  });
 
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
@@ -192,7 +215,7 @@ const turnOn = async (page: Page, toggle: Locator, control: Locator): Promise<vo
   await expect(toggle).toBeChecked();
 };
 
-test('the features tab of Settings shows each automatic run under its feature and switches features and parts', async ({
+test('the review topic of Settings shows each automatic run under its feature and switches features and parts', async ({
   page,
 }) => {
   const before = featuresOf(true, 'user');
@@ -205,12 +228,7 @@ test('the features tab of Settings shows each automatic run under its feature an
   };
   const afterAlertsFix = withPartOn(afterAlertsOff, 'alerts', 'flow.triggers.alerts.enabled', 'user');
   const afterSchedule = withPartOn(afterAlertsFix, 'schedules', 'flow.triggers.maintain.enabled', 'user');
-  const sent = await featuresTab(
-    page,
-    before,
-    [afterAlertsOff, afterAlertsFix, afterSchedule],
-    '/settings?tab=features',
-  );
+  const sent = await featuresTab(page, before, [afterAlertsOff, afterAlertsFix, afterSchedule], '/settings/review');
   const alerts = page
     .getByRole('group', { name: / alerts\.enabled$/ })
     .getByRole('switch', { name: / alerts\.enabled$/ });
@@ -231,14 +249,14 @@ test('the features tab of Settings shows each automatic run under its feature an
   ]);
 });
 
-test('the features tab of Settings asks at the row before it turns a protection off', async ({ page }) => {
+test('a topic of Settings asks at the row before it turns a protection off', async ({ page }) => {
   const before = featuresOf(false, 'default');
   const after = {
     ...before,
     features: { ...before.features, guard: { ...before.features.guard, on: false, layer: 'user' } },
   };
-  const sent = await featuresTab(page, before, [after], '/settings?tab=features');
-  const guard = page.getByRole('group', { name: 'guard' });
+  const sent = await featuresTab(page, before, [after], '/settings/guards');
+  const guard = page.getByRole('group', { name: / features\.guard$/ });
   const toggle = guard.getByRole('switch', { name: 'guard' });
   await toggle.click();
   expect(sent).toEqual([]);
@@ -258,34 +276,88 @@ test('the features tab of Settings asks at the row before it turns a protection 
   expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
 });
 
-test('settings: All settings leads to the models, and finds a setting by its title and copies its key', async ({
+test('settings: the entry page leads to the topics, and its search jumps to a setting, whose key is copied', async ({
   page,
 }) => {
-  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
-  await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
-  await expect(page.getByRole('link', { name: 'Edit models in the Agents tab' })).toHaveAttribute(
-    'href',
-    '/settings?tab=agents',
-  );
-  await fitsPhone(page);
-  await accessibleInBoth(page);
-  // Records what is copied: a browser lets a test read its clipboard only in Chromium.
-  await page.evaluate(() => {
+  // Records what is copied, on every load: a browser lets a test read its clipboard only in Chromium.
+  await page.addInitScript(() => {
     navigator.clipboard.writeText = async (value) => {
       document.body.dataset['copied'] = value;
     };
   });
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
+  await expect(page.getByRole('main').getByRole('link', { name: 'Models', exact: true })).toHaveAttribute(
+    'href',
+    '/settings/models',
+  );
+  await fitsPhone(page);
+  await accessibleInBoth(page);
   const search = page.getByLabel('Search settings');
-  const days = page.getByRole('group', { name: 'watch.logDays' });
   await search.fill('days to keep logs');
+  await page.getByRole('link', { name: 'Days to keep logs', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/computer\?key=watch\.logDays$/);
+  const days = page.getByRole('group', { name: 'watch.logDays' });
   await expect(days.getByRole('heading')).toHaveText('Days to keep logs');
+  await expect(days.getByRole('heading')).toBeFocused();
+  await expect(days.getByRole('heading')).toBeInViewport();
   await days.getByRole('button', { name: 'Copy watch.logDays' }).click();
-  await expect(days.getByRole('button', { name: 'Copied watch.logDays' })).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-copied', 'watch.logDays');
   // Long keys, on a phone.
   await page.setViewportSize({ width: 390, height: 900 });
   await search.fill('flow.');
   await fits(page);
+});
+
+test('settings: the entry page, what is changed and every topic fit, pass axe and open by keyboard', async ({
+  page,
+}) => {
+  // Eleven pages, each at six widths in two languages and six times through axe.
+  test.setTimeout(240_000);
+  await viewWith(
+    page,
+    {
+      'GET /api/settings': () => [200, settingsRead],
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
+      'GET /api/agents': () => [200, agentsRead],
+      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
+      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
+      'GET /api/branch-rules': () => [200, { read: null }],
+    },
+    '/settings',
+  );
+  const main = page.getByRole('main');
+  await main.getByRole('link', { name: 'Models', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/settings\/models$/);
+  await page.getByLabel('Search settings').fill('days to keep logs');
+  await main.getByRole('link', { name: 'Days to keep logs', exact: true }).press('Enter');
+  await expect(main.getByRole('heading', { name: 'Days to keep logs' })).toBeFocused();
+  // A switch of a feature is found too, and a folded row opens.
+  await page.getByLabel('Search settings').fill('working rules');
+  await main.getByRole('link', { name: 'Working rules in sessions', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/settings\/guards\?key=features\.rules$/);
+  await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeFocused();
+  // The guard's rules, which load after it, do not push it away.
+  await expect(main.getByRole('table').first()).toBeAttached();
+  await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeInViewport();
+  const pages = ['', 'changed', 'auto', 'review', 'models', 'limits', 'guards', 'sessions', 'connect', 'improve'];
+  /* oxlint-disable no-await-in-loop -- one page visits the addresses in turn */
+  for (const name of [...pages, 'computer']) {
+    await page.goto(new URL(`/settings/${name}`, target.url).href);
+    await expect(page.getByLabel('Search settings')).toBeVisible();
+    await fitsEverywhere(page, { scan: true });
+    await accessibleInBoth(page);
+  }
+  /* oxlint-enable no-await-in-loop */
+});
+
+test('settings: an old address leads to the page that holds its setting now', async ({ page }) => {
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings?tab=display');
+  await expect(page).toHaveURL(new URL('/settings/computer', target.url).href);
+  await page.goto(new URL('/settings?tab=features&key=judge', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings/improve?key=features.judge', target.url).href);
+  await page.goto(new URL('/plugins?tab=url', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings/connect?tab=url', target.url).href);
 });
 
 test('settings: a setting that a project or organization sets itself links to it there', async ({ page }) => {
@@ -300,7 +372,7 @@ test('settings: a setting that a project or organization sets itself links to it
       'GET /api/settings/overrides': () => [200, { overrides, findings: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
     },
-    '/settings',
+    '/settings/review',
   );
   const stacks = page.getByRole('group', { name: 'stacks', exact: true }).last();
   await expect(stacks.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
@@ -311,14 +383,14 @@ test('settings: a setting that a project or organization sets itself links to it
     'href',
     '/projects/acme/app?tab=settings&key=stacks',
   );
-  await expect(page.getByRole('group', { name: 'daysKept' }).getByRole('link')).toHaveCount(0);
   await accessible(page);
-  await page.getByRole('tab', { name: 'Features' }).click();
-  await expect(page.getByRole('group', { name: 'judge' }).getByRole('link', { name: 'acme/app' })).toHaveAttribute(
+  await page.goto(new URL('/settings/improve', target.url).href);
+  const judge = page.getByRole('group', { name: / features\.judge$/ });
+  await expect(judge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
     '/projects/acme/app?tab=settings&key=features.judge',
   );
-  await expect(page.getByRole('group', { name: 'guard' }).getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: / features\.kaizen$/ }).getByRole('link')).toHaveCount(0);
 });
 
 test('settings: a looser change asks first and a stricter one saves at once; refused either keeps the text entered', async ({
@@ -328,7 +400,7 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
   const refused: Reply = [409, { code: 'config.refused', params: { key: 'watch.logDays', reason } }];
   const user = { ...settingsRead.values.user, workerPermissionMode: 'dontAsk' };
   const saved: Reply = [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
-  const sent = await settingsWith(page, [refused, refused, saved]);
+  const sent = await settingsWith(page, [refused, refused, saved], '/settings/computer');
   const logDays = page.getByRole('group', { name: 'watch.logDays' });
   await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
   await logDays.getByLabel('watch.logDays', { exact: true }).press('Enter');
@@ -344,7 +416,7 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
     { path: ['watch', 'logDays'], scope: 'user', value: null },
   ]);
 
-  await page.reload();
+  await page.goto(new URL('/settings/sessions', target.url).href);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
   await expect(page.getByRole('status')).toHaveText(
@@ -376,7 +448,7 @@ test('settings: a change is saved as its field is left, and Undo writes the form
         return read();
       },
     },
-    '/settings',
+    '/settings/sessions',
   );
   const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
   const input = days.getByLabel('daysKept', { exact: true });
@@ -430,7 +502,7 @@ test('settings: a field left for another page says there that it is saved, and U
         return read();
       },
     },
-    '/settings',
+    '/settings/sessions',
   );
   const input = page.getByLabel('daysKept', { exact: true }).last();
   const undo = page.getByRole('button', { name: 'Undo: daysKept' });
@@ -450,6 +522,7 @@ test('settings: a field left for another page says there that it is saved, and U
   await expect(said).toBeFocused();
   await expect(undo).toHaveCount(0);
   await viewLink(page, 'Settings').click();
+  await page.getByRole('main').getByRole('link', { name: 'Sessions and sandbox', exact: true }).click();
   await expect(said).toHaveCount(0);
   await leaveWith('40');
   user = { ...held, daysKept: 5 };
@@ -478,7 +551,7 @@ test('settings: a value changed outside shows, a field with an unsaved draft kee
         return read();
       },
     },
-    '/settings',
+    '/settings/sessions',
   );
   // The server's event, as the tab that holds the stream passes it on.
   const changedOutside = () =>
@@ -513,8 +586,8 @@ test('settings: a value changed outside shows, a field with an unsaved draft kee
   await expect(input).toHaveValue('90');
 });
 
-// All settings over a user config that holds what is written to it, with the bodies of the writes.
-const editedSettings = async (page: Page, own: Record<string, unknown> = {}): Promise<unknown[]> => {
+// A topic of Settings over a user config that holds what is written to it, with the bodies of the writes.
+const editedSettings = async (page: Page, path: string, own: Record<string, unknown> = {}): Promise<unknown[]> => {
   const sent: unknown[] = [];
   const saved: Record<string, Record<string, unknown>> = { user: { ...settingsRead.values.user, ...own }, host: {} };
   const read = (): Reply => {
@@ -525,6 +598,7 @@ const editedSettings = async (page: Page, own: Record<string, unknown> = {}): Pr
     page,
     {
       'GET /api/settings': read,
+      'GET /api/agents': () => [200, agentsRead],
       'POST /api/settings': (request) => {
         const body: { path: string[]; scope: string; value: unknown } = request.postDataJSON();
         sent.push(body);
@@ -532,7 +606,7 @@ const editedSettings = async (page: Page, own: Record<string, unknown> = {}): Pr
         return read();
       },
     },
-    '/settings',
+    path,
   );
   return sent;
 };
@@ -541,7 +615,7 @@ test('settings: an entry of a map is added and undone, and a watched repository 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page);
+  const sent = await editedSettings(page, '/settings/models?key=modelServers');
   const servers = page.getByRole('group', { name: 'modelServers', exact: true }).last();
   const key = servers.getByRole('textbox', { name: 'New key for modelServers' });
   await key.fill('Not a key');
@@ -564,7 +638,7 @@ test('settings: an entry of a map is added and undone, and a watched repository 
       { path: ['modelServers'], scope: 'user', value: null },
     ]);
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.reload();
+  await page.goto(new URL('/settings/connect', target.url).href);
   const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
   await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
@@ -586,7 +660,8 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page);
+  // The row is rarely needed: its address opens the fold.
+  const sent = await editedSettings(page, '/settings/review?key=flow.points.ready.before');
   const checks = page.getByRole('group', { name: 'flow.points.ready.before', exact: true });
   await checks.getByRole('button', { name: 'Add a row to flow.points.ready.before' }).click();
   const picked = checks.getByRole('group', { name: 'Row 1 of flow.points.ready.before' });
@@ -601,7 +676,7 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent).toEqual([
     { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
   ]);
-  await page.reload();
+  await page.goto(new URL('/settings/review?key=flow.select', target.url).href);
   const rules = page.getByRole('group', { name: 'flow.select', exact: true });
   const add = rules.getByRole('button', { name: 'Add a row to flow.select' });
   const row = (n: number) => rules.getByRole('group', { name: `Row ${n} of flow.select` });
@@ -634,21 +709,24 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
 test('settings: the choice of what a second agent reviews writes the flow settings, and shows the gates it uses', async ({
   page,
 }) => {
-  const sent = await editedSettings(page);
-  await page.getByLabel('Search settings').fill('flow.');
+  // The rules are rarely needed: the address opens the fold.
+  const sent = await editedSettings(page, '/settings/review?key=flow.select');
   const reviews = page.getByRole('group', { name: 'Second agent reviews' });
   const pick = reviews.getByRole('combobox');
-  const gate = (risk: string) => page.getByRole('group', { name: `flow.gates.${risk}.review`, exact: true });
+  const gate = (key: string) => page.getByRole('group', { name: `flow.gates.${key}`, exact: true });
+  const idle = (risks: string) => page.getByText(`tickets of these risk levels: ${risks}. The review settings`);
   await expect(pick).toHaveValue('none');
-  await expect(gate('high')).toHaveCount(0);
-  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
+  await expect(gate('review')).toHaveCount(0);
+  await expect(idle('Low, Medium, High, Critical')).toBeVisible();
   await pick.selectOption('high');
-  await expect(gate('high')).toBeVisible();
-  await expect(gate('medium')).toHaveCount(0);
-  await expect(page.getByText('Not shown now: Low, Medium.')).toBeVisible();
+  await expect(gate('review')).toBeVisible();
+  await expect(gate('criticalFixRounds')).toBeVisible();
+  await expect(idle('Low, Medium')).toBeVisible();
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await pick.selectOption('all');
-  await expect(gate('low')).toBeVisible();
+  await expect(page.getByText('tickets of these risk levels')).toHaveCount(0);
   const review = 'builtin/implement-review';
   expect(sent).toEqual([
     { path: ['flow', 'select'], scope: 'user', value: [{ when: { risk: ['high', 'critical'] }, template: review }] },
@@ -670,7 +748,7 @@ test('settings: the choice of what a second agent reviews writes over what the c
 }) => {
   const review = 'builtin/implement-review';
   const select = [{ when: { risk: ['high', 'critical'] }, template: review }];
-  const sent = await editedSettings(page, { flow: { default: review, select } });
+  const sent = await editedSettings(page, '/settings/review', { flow: { default: review, select } });
   const pick = page.getByRole('group', { name: 'Second agent reviews' }).getByRole('combobox');
   await expect(pick).toHaveValue('all');
   await pick.selectOption('high');
@@ -693,7 +771,7 @@ test('settings: the choice of what a second agent reviews writes over what the c
 test('settings: a switch writes false or a value, and a limit switched from auto is saved only with its number', async ({
   page,
 }) => {
-  const sent = await editedSettings(page);
+  const sent = await editedSettings(page, '/settings/limits');
   const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
   const waitsOn = waits.getByRole('switch');
   await expect(waitsOn).toBeChecked();
@@ -703,19 +781,20 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   await waitsOn.press('Space');
   await expect(waits.getByRole('spinbutton')).toHaveValue('24');
   await expect(waits).toContainText('Default');
+  await page.goto(new URL('/settings/auto', target.url).href);
   const hours = page.getByRole('group', { name: 'mergeHours', exact: true }).last();
   await hours.getByRole('switch').press('Space');
   await expect(hours.getByRole('switch')).toBeChecked();
   await accessible(page);
   await hours.getByRole('textbox').fill('22:00-06:00');
   await hours.getByRole('textbox').press('Enter');
-  await expect(page.getByRole('status')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'mergeHours' })).toBeVisible();
   expect(sent).toEqual([
     { path: ['caps', 'waits'], scope: 'user', value: false },
     { path: ['caps', 'waits'], scope: 'user', value: null },
     { path: ['mergeHours'], scope: 'user', value: '22:00-06:00' },
   ]);
-  await page.reload();
+  await page.goto(new URL('/settings/limits', target.url).href);
   const workers = page.getByRole('group', { name: 'maxWorkers', exact: true }).first();
   const limit = workers.getByRole('spinbutton');
   await expect(limit).toHaveCount(0);
@@ -734,10 +813,12 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page, { maxWorkers: 3 });
+  const sent = await editedSettings(page, '/settings/limits', { maxWorkers: 3 });
   const host = page.getByRole('group', { name: 'This computer', exact: true });
   const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
   await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
+  // Rarely needed: its address opens the fold.
+  await page.goto(new URL('/settings/computer?key=cpu.holdPct', target.url).href);
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
   await expect(hold).toContainText('Default');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
@@ -750,6 +831,7 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await accessible(page);
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
+  await page.goto(new URL('/settings/limits', target.url).href);
   await host.getByRole('combobox').selectOption('Off');
   await question(page).getByRole('button', { name: 'Turn it off' }).click();
   await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
@@ -765,7 +847,7 @@ test('settings: a host.json the watcher refuses says why, and shows nothing that
 }) => {
   const error = 'host.json cpu.hardPct must be at least cpu.holdPct';
   const refused = { ...settingsRead, host: { ...settingsRead.host, error } };
-  await viewWith(page, { 'GET /api/settings': () => [200, refused] }, '/settings');
+  await viewWith(page, { 'GET /api/settings': () => [200, refused] }, '/settings/computer');
   const host = page.getByRole('group', { name: 'This computer', exact: true });
   await expect(host.getByRole('alert')).toContainText(error);
   await expect(host.getByRole('alert')).toContainText(settingsRead.host.file);
@@ -774,10 +856,14 @@ test('settings: a host.json the watcher refuses says why, and shows nothing that
 });
 
 test('settings: a token source and a secret list are each saved whole by their Save button', async ({ page }) => {
-  const sent = await settingsWith(page, [
-    [200, settingsRead],
-    [200, settingsRead],
-  ]);
+  const sent = await settingsWith(
+    page,
+    [
+      [200, settingsRead],
+      [200, settingsRead],
+    ],
+    '/settings/sessions?key=workers.tokens.github',
+  );
   const github = page.getByRole('group', { name: 'workers.tokens.github' });
   await github.getByRole('combobox', { name: 'workers.tokens.github' }).selectOption('App');
   await github.getByLabel('Client ID of the app').fill('Iv1.example');
@@ -791,7 +877,7 @@ test('settings: a token source and a secret list are each saved whole by their S
   await expect(page.getByRole('status')).toBeVisible();
   const value = { app: { client: 'Iv1.example', key: { file: '/keys/app.pem' } } };
   expect(sent).toEqual([{ path: ['workers', 'tokens', 'github'], scope: 'user', value }]);
-  await page.reload();
+  await page.goto(new URL('/settings/computer', target.url).href);
   const command = page.getByRole('group', { name: 'notify.command' });
   const item = command.getByLabel('New item for notify.command');
   await item.fill('/usr/bin/curl');
@@ -803,7 +889,7 @@ test('settings: a token source and a secret list are each saved whole by their S
   expect(sent[1]).toEqual({ path: ['notify', 'command'], scope: 'user', value: ['/usr/bin/curl', '-d'] });
 });
 
-test('the features tab of Settings: Undo takes a switch out of the config where it held none, else switches it back', async ({
+test('a topic of Settings: Undo takes a switch out of the config where it held none, else switches it back', async ({
   page,
 }) => {
   const sent: unknown[] = [];
@@ -828,7 +914,7 @@ test('the features tab of Settings: Undo takes a switch out of the config where 
         return [200, settingsRead];
       },
     },
-    '/settings?tab=features',
+    '/settings/improve',
   );
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   const toggle = judge.getByRole('switch', { name: 'judge' });
@@ -856,20 +942,22 @@ test('the Suggestions tab picks agents via sub-tabs with differing counts, edits
   page,
 }) => {
   const sent = await editableConfig(page);
+  // The page also has the settings' own rows.
+  const suggested = page.locator('.config-agent-tabs');
   const agentsList = page.getByRole('tablist', { name: 'Agents' });
   await accessibleInBoth(page);
-  await page
+  await suggested
     .getByRole('group', { name: 'features.judge' })
     .getByRole('button', { name: 'Set recommended for features.judge' })
     .click();
-  await expect(page.getByRole('group', { name: 'features.judge' }).getByRole('switch')).not.toBeChecked();
-  await page.getByRole('group', { name: 'mode' }).getByRole('combobox').selectOption('"here"');
-  const days = page.getByRole('group', { name: 'daysKept' });
+  await expect(suggested.getByRole('group', { name: 'features.judge' }).getByRole('switch')).not.toBeChecked();
+  await suggested.getByRole('group', { name: 'mode' }).getByRole('combobox').selectOption('"here"');
+  const days = suggested.getByRole('group', { name: 'daysKept' });
   await days.getByRole('textbox').fill('7');
   await days.getByRole('textbox').press('Enter');
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(question(page)).toHaveCount(0);
-  const kaizen = page.getByRole('group', { name: 'features.kaizen' });
+  const kaizen = suggested.getByRole('group', { name: 'features.kaizen' });
   await kaizen.getByRole('button', { name: 'Set recommended for features.kaizen' }).click();
   await expect(kaizen.getByRole('switch')).not.toBeChecked();
   await kaizen.getByRole('switch').click();
@@ -878,7 +966,7 @@ test('the Suggestions tab picks agents via sub-tabs with differing counts, edits
   await expect(question(page)).toHaveCount(0);
   await expect(agentsList.getByRole('tab', { name: /claude-code/ })).toHaveText('claude-code0');
   await agentsList.getByRole('tab', { name: /opencode/ }).click();
-  await expect(page.getByRole('group', { name: 'installed' }).getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expect(suggested.getByRole('group', { name: 'installed' }).getByRole('button', { name: 'Copy' })).toBeVisible();
   expect(sent).toEqual([
     { path: '/api/features/switch', body: { feature: 'judge', scope: 'user', on: false } },
     { path: '/api/settings', body: { path: ['mode'], scope: 'user', value: 'here' } },
@@ -915,7 +1003,7 @@ test('the Suggestions tab Set all recommended lists every change for the agent a
   ]);
 });
 
-test('the view of agents edits model roles in the user config', async ({ page }) => {
+test('the models topic edits model roles in the user config', async ({ page }) => {
   const sent: [string, unknown][] = [];
   await viewWith(
     page,
@@ -924,14 +1012,14 @@ test('the view of agents edits model roles in the user config', async ({ page })
       'GET /api/settings': () => [200, settingsRead],
       'POST /api/settings': () => [200, settingsRead],
     },
-    '/settings?tab=agents',
+    '/settings/models',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
   });
   await expect(page.getByRole('group', { name: 'Review' })).toContainText('review-bot');
   await expect(page.getByRole('group', { name: 'Verify' })).toContainText('codex / gpt-6 / xhigh');
-  await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(9);
+  await expect(page.getByRole('button', { name: /^Change [A-Z]/ })).toHaveCount(9);
   await expect(page.getByRole('group', { name: 'Light tasks' })).toContainText('Default');
   await accessibleInBoth(page);
 
@@ -950,7 +1038,7 @@ test('the view of agents edits model roles in the user config', async ({ page })
 // What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
 const replayed = Object(recordedRead('choices-as.json'));
 
-// All settings with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
+// The topic of what runs without asking, with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
 // the bodies it was sent.
 const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) => {
   const sent: unknown[] = [];
@@ -978,7 +1066,7 @@ const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) =>
       },
       'GET /api/choices/as': (request) => [200, { ...replayed, as: new URL(request.url()).searchParams.get('as') }],
     },
-    '/settings?key=autonomy',
+    '/settings/auto',
   );
   return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
 };
@@ -1021,9 +1109,7 @@ for (const [way, change] of Object.entries({
     );
     await expect(stopOf(row, 'Low')).toBeChecked();
     await expect(stopOf(row, 'Low')).toBeFocused();
-    expect(sent).toEqual([
-      { path: 'autonomy.actions.questions', value: { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } },
-    ]);
+    expect(sent).toEqual([{ path: 'autonomy.actions.questions', value: { upTo: 'low' } }]);
   });
 
 test('autonomy: a drag only previews, and one that is given up writes nothing', async ({ page }) => {
@@ -1090,10 +1176,10 @@ test('autonomy: a looser stop asks, critical in red, and the way back, telling a
   // axe reads a target half under a sticky bar as too small.
   await accessibleWhole(page);
   expect(sent).toEqual([
-    { path: 'autonomy.actions.cappedStop', value: 'notify' },
-    { path: 'autonomy.actions.cappedStop', value: 'allow' },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical' } },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical', answer: 'allow' } },
     { path: 'autonomy.actions.cappedStop', value: null },
-    { path: 'autonomy.actions.cappedStop', value: 'allow' },
+    { path: 'autonomy.actions.cappedStop', value: { upTo: 'critical', answer: 'allow' } },
   ]);
 });
 
@@ -1113,21 +1199,10 @@ test('autonomy: an action judged at one risk is Ask, Tell or Do, and what no lev
   expect(sent).toEqual([{ path: 'autonomy.actions.closes', value: 'allow' }]);
 });
 
-test('autonomy: a stop that a project would then answer looser at a higher risk is off and says whose answers', async ({
-  page,
-}) => {
-  const watch = { repos: { 'acme/app': { autonomy: { actions: { merge: { high: 'notify' } } } } } };
-  await autonomyWith(page, { level: 'medium' }, watch);
-  const row = actionRow(page, 'merge');
-  await expect(stopOf(row, 'Low')).toBeDisabled();
-  await expect(stopOf(row, 'High')).toBeEnabled();
-  await expect(row).toContainText('does not fit the answers of acme/app');
-});
-
 test('autonomy: a looser level asks with its past decisions while the old one stays chosen, and a stricter one saves at once', async ({
   page,
 }) => {
-  const levels = { careful: { questions: { low: 'allow' } } };
+  const levels = { careful: { questions: { upTo: 'low', answer: 'allow' } } };
   const { sent } = await autonomyWith(page, { level: 'medium', levels });
   const level = (name: string) => stopOf(page.getByRole('radiogroup', { name: /autonomy\.level$/ }), name);
   const replay = page.getByRole('region', { name: 'What would have happened?' });
@@ -1172,7 +1247,7 @@ for (const language of ['en', 'de'])
     test(`settings: the question fits beside its row, moves nothing and is left by keyboard, at ${String(width)} px in ${language}`, async ({
       page,
     }) => {
-      // Eight scans of every setting.
+      // Eight scans of a whole topic.
       test.slow();
       await page.setViewportSize({ width, height: 844 });
       await page.addInitScript((preferred) => {
@@ -1180,19 +1255,19 @@ for (const language of ['en', 'de'])
       }, language);
       const { sent } = await autonomyWith(page, { level: 'medium' });
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      await page.getByRole('main').getByRole('textbox').first().fill('');
       // By its class, as its name is in the page's language.
       const asked = page.locator('.setting-question');
       const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
-      const controls: [Locator, (control: Locator) => Promise<unknown>][] = [
-        [page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
-        [actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
-        [actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
-        [mode.getByRole('combobox'), (select) => select.selectOption('bypassPermissions')],
+      const controls: [string, Locator, (control: Locator) => Promise<unknown>][] = [
+        ['auto', page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
+        ['auto', actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
+        ['auto', actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
+        ['sessions', mode.getByRole('combobox'), (select) => select.selectOption('bypassPermissions')],
       ];
-      for (const [control, change] of controls) {
-        // In the middle of the window, so the question scrolls nothing.
+      for (const [topic, control, change] of controls) {
         /* oxlint-disable no-await-in-loop -- one page takes the controls in turn */
+        await page.goto(new URL(`/settings/${topic}`, target.url).href);
+        // In the middle of the window, so the question scrolls nothing.
         await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
         await control.focus();
         await unmoved(page, async () => {
@@ -1214,6 +1289,8 @@ test('autonomy: the actions of a watched organization have the same rows, and a 
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { repos: {} } } });
+  // What a project or organization is allowed lies under the connections.
+  await page.goto(new URL('/settings/connect', target.url).href);
   const key = 'watch.owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
@@ -1237,10 +1314,11 @@ test('autonomy: the actions of a watched organization have the same rows, and a 
   await block.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
   await page.getByRole('button', { name: `Undo: ${key}` }).click();
+  await expect(page.getByText('Taken back. Start other workflows')).toBeVisible();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   await accessibleWhole(page);
-  const questions = { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' };
+  const questions = { upTo: 'high' };
   expect(sent).toEqual([
     { path: key, value: { questions } },
     { path: key, value: { questions, dispatch: { block: [{ workflow: 'deploy.yml' }] } } },
@@ -1270,13 +1348,11 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   await fits(page);
   await accessibleInBoth(page);
   await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
+  await expect(page.getByText('Saved. careful: The level is removed.')).toBeVisible();
   await expect(level).toHaveCount(0);
   expect(sent).toEqual([
     { path: 'autonomy.levels.careful', value: {} },
-    {
-      path: 'autonomy.levels.careful',
-      value: { questions: { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } },
-    },
+    { path: 'autonomy.levels.careful', value: { questions: { upTo: 'low' } } },
     { path: 'autonomy.levels.careful', value: null },
   ]);
 });

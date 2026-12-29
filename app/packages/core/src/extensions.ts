@@ -83,7 +83,7 @@ const ExtensionAction = z.object({
 
 /**
  * A setting an extension declares, with the JSON Schema its value must pass, whole, as `cedarloom ext set` checks it, its
- * stored value, if any, and the built-in page slot it shows in instead of Settings' Extensions tab.
+ * stored value, if any, and the built-in page slot it shows in instead of Settings.
  */
 const ExtensionSetting = z.object({
   name: ExtensionName,

@@ -71,7 +71,7 @@ A model server serves one open model on a GPU machine while low or medium jobs u
 - A job planned for a server takes the first listed server that is free. It starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
 - A start that fails sends those jobs to their level's other models, another free server first, for 30 minutes.
 - One job uses a server at a time; another meanwhile takes the level's next model. A server stops on the first poll with no job running on it or waiting for it, and at `cedarloom stop`.
-- High and critical work, fixes of a red default branch, retries, judges and continued workers never run on a model server.
+- High and critical work, fixes of a red default branch, retries, judges and continued workers never run on a model server. The loader refuses a server's model in `models.build.high`, in `models.build.critical` and in a `models.build` list without risk classes, which holds for every class.
 
 ### Extension model servers
 

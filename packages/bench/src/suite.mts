@@ -113,7 +113,7 @@ function settingOf(given: string): Doc {
   const at = given.indexOf('='), path = given.slice(0, at).split('.');
   let value: unknown;
   try { value = JSON.parse(given.slice(at + 1)); } catch { value = undefined; }
-  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.high.fixRounds=1, not ${escaped(given)}`);
+  if (at < 1 || path.includes('') || value === undefined) throw new Error(`--set takes <key>=<JSON>, as flow.gates.fixRounds=1, not ${escaped(given)}`);
   return path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Doc;
 }
 

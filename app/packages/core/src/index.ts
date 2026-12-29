@@ -104,6 +104,7 @@ export {
   VIEW_DATA,
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
+export { countsFor, type Gates, gatesByRisk } from '@cedarloom/config/gates';
 export { TRANSITION_OUTCOMES } from '@cedarloom/config/flow-outcomes';
 export { REVIEW_CHOICES, reviewChoice, reviewedRisks, reviewWrites } from '@cedarloom/config/review-choice';
 export { AccountsReport, Resources, ResourcesPast, SignInPath, UsageResult } from './capacity.ts';
@@ -327,6 +328,7 @@ export { median, type Phase, PHASES, phaseTime, typicalTimes } from './task-time
 export { findTaskForRef, isRunOf } from './task-ref.ts';
 export {
   ACTION_GROUPS,
+  type ActionAnswer,
   actionChange,
   type ActionRow,
   actionRows,
@@ -337,16 +339,14 @@ export {
   autonomyLevels,
   isBuiltInLevel,
   isLevelName,
-  levelDisorder,
-  reachOf,
-  setCells,
-  stopsOf,
-  tellingOf,
+  answerUpTo,
+  isOver,
+  type Reach,
+  rowObject,
+  setsAnswer,
   withAnswer,
   withAutonomy,
-  withoutCells,
-  withReach,
-  withTelling,
+  withoutOwnAnswer,
 } from './autonomy.ts';
 export {
   ACTION_LISTS,
@@ -358,7 +358,6 @@ export {
   listOf,
   type Loosened,
   loosenedCells,
-  userTable,
   withList,
 } from './autonomy-tables.ts';
 export { ReplayQuery } from './replay-query.ts';
