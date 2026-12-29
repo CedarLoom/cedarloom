@@ -33,7 +33,6 @@ export const MESSAGE_IDS = [
   'ui.agents.grade',
   'ui.agents.grade-effort',
   'ui.agents.here',
-  'ui.agents.intro',
   'ui.agents.kept',
   'ui.agents.layer',
   'ui.agents.model',
@@ -48,7 +47,6 @@ export const MESSAGE_IDS = [
   'ui.agents.role-about',
   'ui.agents.role-name',
   'ui.agents.scopes',
-  'ui.agents.section',
   'ui.agents.waits',
   'ui.artifacts.download',
   'ui.artifacts.open',
@@ -1185,10 +1183,14 @@ export const MESSAGE_IDS = [
   'ui.setting.off',
   'ui.setting.origin',
   'ui.setting.show',
+  'ui.settings.accounts-link',
+  'ui.settings.advice',
   'ui.settings.all',
   'ui.settings.area',
   'ui.settings.ask',
   'ui.settings.ask.label',
+  'ui.settings.changed',
+  'ui.settings.changed-count',
   'ui.settings.changed-under',
   'ui.settings.clone',
   'ui.settings.clone-none',
@@ -1204,7 +1206,6 @@ export const MESSAGE_IDS = [
   'ui.settings.guards-link',
   'ui.settings.holds',
   'ui.settings.host-refused',
-  'ui.settings.intro',
   'ui.settings.list-add',
   'ui.settings.list-item',
   'ui.settings.map-key',
@@ -1212,15 +1213,18 @@ export const MESSAGE_IDS = [
   'ui.settings.map-remove',
   'ui.settings.map-value',
   'ui.settings.model',
-  'ui.settings.models-link',
   'ui.settings.no-control',
   'ui.settings.no-matches',
   'ui.settings.none',
   'ui.settings.not-number',
+  'ui.settings.nothing-changed',
   'ui.settings.overridden',
+  'ui.settings.overview',
   'ui.settings.part-description',
   'ui.settings.part-title',
+  'ui.settings.rare',
   'ui.settings.remove',
+  'ui.settings.results',
   'ui.settings.reviews',
   'ui.settings.reviews.about',
   'ui.settings.reviews.choice',
@@ -1238,14 +1242,16 @@ export const MESSAGE_IDS = [
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
-  'ui.settings.set-only',
   'ui.settings.token',
+  'ui.settings.topic',
+  'ui.settings.topics',
   'ui.settings.triggers-link',
   'ui.settings.unavailable',
   'ui.settings.undo',
   'ui.settings.undo-changed',
   'ui.settings.undone',
   'ui.settings.unfinished',
+  'ui.settings.worth',
   'ui.show-all',
   'ui.show-more',
   'ui.sidebar.link',
@@ -1577,7 +1583,6 @@ export interface MessagePlaceholders {
   'ui.agents.grade': never;
   'ui.agents.grade-effort': 'effort' | 'grade';
   'ui.agents.here': 'scope';
-  'ui.agents.intro': never;
   'ui.agents.kept': never;
   'ui.agents.layer': 'layer';
   'ui.agents.model': never;
@@ -1592,7 +1597,6 @@ export interface MessagePlaceholders {
   'ui.agents.role-about': 'role';
   'ui.agents.role-name': 'role';
   'ui.agents.scopes': never;
-  'ui.agents.section': never;
   'ui.agents.waits': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
@@ -2729,10 +2733,14 @@ export interface MessagePlaceholders {
   'ui.setting.off': 'key';
   'ui.setting.origin': 'looser' | 'origin' | 'owner';
   'ui.setting.show': 'key';
+  'ui.settings.accounts-link': never;
+  'ui.settings.advice': 'advice';
   'ui.settings.all': never;
   'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;
+  'ui.settings.changed': never;
+  'ui.settings.changed-count': 'count';
   'ui.settings.changed-under': 'removed' | 'value';
   'ui.settings.clone': never;
   'ui.settings.clone-none': never;
@@ -2748,7 +2756,6 @@ export interface MessagePlaceholders {
   'ui.settings.guards-link': never;
   'ui.settings.holds': 'from';
   'ui.settings.host-refused': 'file' | 'reason';
-  'ui.settings.intro': 'file';
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
   'ui.settings.map-key': 'key';
@@ -2756,15 +2763,18 @@ export interface MessagePlaceholders {
   'ui.settings.map-remove': 'entry' | 'key';
   'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
-  'ui.settings.models-link': never;
   'ui.settings.no-control': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;
   'ui.settings.not-number': 'key' | 'kind';
+  'ui.settings.nothing-changed': never;
   'ui.settings.overridden': never;
+  'ui.settings.overview': never;
   'ui.settings.part-description': 'part';
   'ui.settings.part-title': 'part';
+  'ui.settings.rare': never;
   'ui.settings.remove': never;
+  'ui.settings.results': 'count';
   'ui.settings.reviews': never;
   'ui.settings.reviews.about': never;
   'ui.settings.reviews.choice': 'choice';
@@ -2782,14 +2792,16 @@ export interface MessagePlaceholders {
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
-  'ui.settings.set-only': never;
   'ui.settings.token': 'part';
+  'ui.settings.topic': 'topic';
+  'ui.settings.topics': never;
   'ui.settings.triggers-link': never;
   'ui.settings.unavailable': never;
   'ui.settings.undo': 'key';
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
   'ui.settings.unfinished': never;
+  'ui.settings.worth': never;
   'ui.show-all': 'count';
   'ui.show-more': 'count' | 'step';
   'ui.sidebar.link': 'link';

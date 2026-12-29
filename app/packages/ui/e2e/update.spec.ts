@@ -11,6 +11,7 @@ import {
   openPalette,
   fitsPhone,
 } from './fixtures.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -237,8 +238,9 @@ test('cli compat kept failure: retained answer with a shape failure header shows
     {
       ...machine,
       'GET /api/config': () => [200, compared, { age: '30', 'cedarloom-failure': failure }],
+      'GET /api/settings': () => [200, settingsRead],
     },
-    '/settings?tab=config',
+    '/settings/sessions',
   );
   const status = page.getByRole('status');
   await expect(status.getByRole('link', { name: 'Report this problem' })).toBeVisible();

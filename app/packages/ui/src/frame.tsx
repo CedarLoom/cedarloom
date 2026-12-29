@@ -140,7 +140,7 @@ const KeyList = (): ReactNode => (
   </>
 );
 
-/** The switch of the keys of one character, on the Display tab. */
+/** The switch of the keys of one character, with the settings of this browser. */
 export const KeysSwitch = (): ReactNode => (
   <Switch
     label={text('ui.keys.switch')}

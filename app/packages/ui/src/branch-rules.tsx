@@ -11,6 +11,7 @@ import { dataOf, received, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 import { When } from './when.tsx';
+import { settingAt } from './settings-topics.ts';
 
 type Value = BranchRule['host'];
 type BranchRead = NonNullable<BranchRulesRead['read']>;
@@ -126,7 +127,7 @@ const OwnLink = ({ repo, cloned }: { repo: string; cloned: boolean }): ReactNode
           {...props}
         />
       ) : (
-        <Link to="/settings" search={{ key: 'branchRules' }} {...props} />
+        <Link {...settingAt('branchRules')} {...props} />
       )
     }
   >

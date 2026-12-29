@@ -5,6 +5,7 @@ import type { Api } from './api.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { TopChip } from './top-chip.tsx';
+import { settingAt } from './settings-topics.ts';
 
 // The config may change while the app is open; a minute keeps the chip current.
 const REFRESH_MS = 60_000;
@@ -20,7 +21,7 @@ export const FullBanner = ({ client }: { client: Api }): ReactNode =>
       mark={<TriangleAlert size={14} strokeWidth={2.25} aria-hidden />}
       label={text('ui.full')}
       tip={text('ui.full.detail')}
-      link={{ to: '/settings', search: { key: 'autonomy.level' } }}
+      link={settingAt('autonomy.level')}
     >
       <VisuallyHidden>{text('ui.full.detail')}</VisuallyHidden>
     </TopChip>

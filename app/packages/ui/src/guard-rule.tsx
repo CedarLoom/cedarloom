@@ -13,6 +13,7 @@ import { text } from './message.ts';
 import { KeyLabel } from './setting-name.tsx';
 import type { GuardsSearch } from './view-search.ts';
 import { When } from './when.tsx';
+import { settingAt } from './settings-topics.ts';
 
 type Example = Rule['examples']['refused'][number];
 /** The id of a rule, which opens it in the side column and keeps the filters. */
@@ -22,7 +23,7 @@ export const RuleLink = ({ rule, search }: { rule: Pick<Rule, 'id' | 'origin'>; 
     renderRoot={(props) => (
       <Link
         to="."
-        search={{ ...search, tab: 'guards', rule: rule.id, layer: layerOf(rule) }}
+        search={(previous) => ({ ...search, tab: previous.tab, rule: rule.id, layer: layerOf(rule) })}
         resetScroll={false}
         data-opens
         {...props}
@@ -87,7 +88,7 @@ const Row = ({ row }: { row: string }): ReactNode => (
   <Part title={text('ui.guards.part', { part: 'setting' })}>
     <Text size="sm">
       {text('ui.guards.row')}{' '}
-      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}>
+      <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('autonomy.actions')} {...props} />}>
         {text('ui.view', { view: 'settings' })}
       </Anchor>
     </Text>
@@ -140,7 +141,12 @@ const Elsewhere = ({ rule }: { rule: Rule }): ReactNode => (
     <Anchor
       size="sm"
       renderRoot={(props) => (
-        <Link to="/settings" search={{ tab: 'guards', rule: rule.id, layer: layerOf(rule) }} {...props} />
+        <Link
+          to="/settings/$topic"
+          params={{ topic: 'guards' }}
+          search={{ rule: rule.id, layer: layerOf(rule) }}
+          {...props}
+        />
       )}
     >
       {text('ui.guards.yours.open')}
@@ -192,6 +198,18 @@ const Opened = ({
 /** The rule a switch in the list last asked to turn off, how often one did, and whether that question is still open. */
 export type OffAsked = { rule: string | null; count: number; open: boolean };
 
+// Writes which rule is open into the address, keeping the tab of a project's page.
+const useShowRule = (search: GuardsSearch) => {
+  const navigate = useNavigate();
+  return (change: GuardsSearch, replace: boolean): void =>
+    void navigate({
+      to: '.',
+      search: (previous) => ({ ...search, tab: previous.tab, ...change }),
+      replace,
+      resetScroll: false,
+    });
+};
+
 /**
  * The rule the address names in the side column, with its controls, or the way to it where the list stands `elsewhere` than
  * in Settings; the form of a new one; nothing where none is picked.
@@ -202,7 +220,7 @@ export const OpenRule = ({
   ended,
   ...shown
 }: OpenedProps & { search: GuardsSearch; off: OffAsked; ended: () => void }): ReactNode => {
-  const navigate = useNavigate();
+  const show = useShowRule(search);
   const { rule: id, layer } = search;
   // A rule just added opens in a pane of its own, and a deleted one leaves none: neither pane made the change it tells of.
   const [done, setDone] = useState<{ id: string; change: 'added' | 'deleted' } | null>(null);
@@ -210,8 +228,6 @@ export const OpenRule = ({
   const said: CallResult =
     done !== null && done.id === id ? { tone: 'ok', message: text('ui.guards.saved', { change: done.change }) } : null;
   const rule = shown.guard.rules.find((one) => one.id === id && layerOf(one) === (layer ?? layerOf(one)));
-  const show = (change: GuardsSearch, replace: boolean): void =>
-    void navigate({ to: '.', search: { ...search, tab: 'guards', ...change }, replace, resetScroll: false });
   const close = (): void => {
     ended();
     show({ rule: undefined, layer: undefined }, false);

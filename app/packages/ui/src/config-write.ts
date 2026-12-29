@@ -43,7 +43,7 @@ export interface ConfigWriter {
   takeBack: (replaced: readonly Replaced[]) => Promise<Posted>;
 }
 
-/** Reads cedarloom's config schema when available so the Suggestions tab knows enums and security effects. */
+/** Reads cedarloom's config schema when available so the suggestions know enums and security effects. */
 export const useConfigSchema = (client: Api): { schema: SchemaNode | undefined; pending: boolean } => {
   const { data, isPending } = useQuery<SchemaNode | null>({
     queryKey: ['config-schema'],
@@ -165,7 +165,7 @@ export const writeBatch = async (
 };
 
 /**
- * Writes the changes of the Suggestions tab through `cedarloom config set` (via `/api/features/switch` or `/api/settings`) and
+ * Writes the changes of the suggestions through `cedarloom config set` (via `/api/features/switch` or `/api/settings`) and
  * serializes all writes across agent tabs so at most one write runs at a time and refreshing `/api/config` after
  * every attempt.
  */

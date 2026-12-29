@@ -167,7 +167,7 @@ export type SettingSet = z.infer<typeof SettingSet>;
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
 // The credentials of a sandboxed worker, each named by a file, a command or an app.
 const CREDENTIALS = 'workers';
-// The keys other views own: the Features tab writes features.
+// The keys other views own: the feature switches write features.
 const NOT_SETTINGS: ReadonlySet<string> = new Set(['features']);
 // Whether a path runs through an owners or repos entry of the user config to a key the owner or local scope holds as its own setting: only
 // what the watcher reads of an entry is a setting of the user config.
