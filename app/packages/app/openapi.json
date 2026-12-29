@@ -8104,7 +8104,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -8125,26 +8124,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -8402,7 +8389,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -8423,26 +8409,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -20611,7 +20585,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -20632,26 +20605,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -20929,7 +20890,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -20950,26 +20910,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },

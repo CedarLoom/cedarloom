@@ -1656,8 +1656,8 @@ const detailPart = (
   key: string,
   scopes: string[],
   project: string | null,
-  state: { value?: boolean; layer?: string; offWins?: boolean } = {},
-) => ({ value: false, layer: 'default', offWins: false, ...state, key, default: false, model: true, scopes, project });
+  state: { value?: boolean; layer?: string } = {},
+) => ({ value: false, layer: 'default', ...state, key, default: false, model: true, scopes, project });
 const STATIC_FEATURE_DETAILS = {
   guard: {
     key: 'features.guard',
@@ -1667,7 +1667,6 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: ALL_SCOPES,
     project: 'on-only',
-    offWins: false,
     parts: [],
   },
   scores: {
@@ -1678,7 +1677,6 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: ALL_SCOPES,
     project: 'on-only',
-    offWins: false,
     parts: [],
   },
   monitor: {
@@ -1689,7 +1687,6 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: USER_SCOPE,
     project: null,
-    offWins: false,
     parts: [],
   },
   schedules: {
@@ -1700,7 +1697,6 @@ const STATIC_FEATURE_DETAILS = {
     model: false,
     scopes: [],
     project: null,
-    offWins: false,
     parts: [detailPart('flow.triggers.maintain.enabled', ALL_SCOPES, 'off-only')],
   },
   nightly: {
@@ -1711,7 +1707,6 @@ const STATIC_FEATURE_DETAILS = {
     model: true,
     scopes: OWNER_SCOPES,
     project: null,
-    offWins: false,
     parts: [],
   },
 };
@@ -1726,7 +1721,6 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     model: true,
     scopes: OWNER_SCOPES,
     project: null,
-    offWins: false,
     parts: [],
   },
   alerts: {
@@ -1737,7 +1731,6 @@ const featureDetailsOf = (bench: boolean, layer: string, alertsFix: boolean) => 
     model: false,
     scopes: ALL_SCOPES,
     project: 'off-only',
-    offWins: true,
     parts: [
       detailPart('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', {
         value: alertsFix,
@@ -2030,7 +2023,7 @@ const shownFiles = (files: object) =>
   JSON.stringify({
     files,
     repo: 'acme/app',
-    sources: { stacks: 'user', workers: 'user', maxWorkers: 'default', notify: 'user' },
+    sources: { stacks: 'project', workers: 'user', maxWorkers: 'default', notify: 'user' },
     answers: { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } },
     stacks: false,
     workers: { githubToken: { file: '/home/sam/token' } },
@@ -2055,7 +2048,7 @@ const configs = {
     owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
     repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
   }),
-  [PROJECT]: JSON.stringify({ stacks: true }),
+  [PROJECT]: JSON.stringify({ stacks: false }),
 };
 const settingsAnswers = (files: object = { user: USER, project: PROJECT }) => ({
   [SCHEMA]: SETTINGS_SCHEMA,
@@ -2132,10 +2125,10 @@ describe('settings apply', () => {
         user: { stacks: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
         owner: { daysKept: 21 },
         local: { daysKept: 14 },
-        project: { stacks: true },
+        project: { stacks: false },
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
-      sources: { stacks: 'user' },
+      sources: { stacks: 'project' },
       resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
@@ -2180,7 +2173,7 @@ describe('the overrides of the user config', () => {
     const clone = join(APP_CLONE, 'cedarloom.json');
     const { send } = await served(
       { ...settingsAnswers(), ...IN_APP },
-      { ...configs, [clone]: JSON.stringify({ $schema: 'x', stacks: true, labels: { ready: 'go' } }) },
+      { ...configs, [clone]: JSON.stringify({ $schema: 'x', stacks: false, labels: { ready: 'go' } }) },
     );
     expect(await send('GET', '/api/settings/overrides')).toEqual([
       200,
