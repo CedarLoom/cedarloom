@@ -692,7 +692,7 @@ const savedPulse = (): Answers => {
   const list = (): [number, unknown] => {
     const settings = [
       { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 }, value: held['days'] },
-      { name: 'label', description: 'Its label.', schema: { type: ['string', 'null'] }, value: held['label'] },
+      { name: 'label', description: 'Its label.', schema: { enum: ['Team', null] }, value: held['label'] },
     ];
     return [200, [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }]];
   };
@@ -733,8 +733,7 @@ test('extension settings: a value goes back to the default and Undo takes the fi
   await expect(back).toHaveCount(0);
 
   const label = page.getByRole('group', { name: 'label', exact: true });
-  await label.getByRole('textbox').fill('Team');
-  await label.getByRole('textbox').press('Enter');
+  await label.getByRole('combobox').selectOption('Team');
   await expect(label).toContainText('Set here');
   await expect(label.getByRole('button', { name: /^Back to/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo: label' })).toHaveCount(0);
