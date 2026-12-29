@@ -17,7 +17,7 @@ import type { SettingValues } from './settings.ts';
 
 export { isLevelName };
 
-export type { Action, Answer, Risk };
+export type { Action };
 
 /** The groups the table of actions shows, in order. */
 export const ACTION_GROUPS = ['merges', 'work', 'other'] as const;

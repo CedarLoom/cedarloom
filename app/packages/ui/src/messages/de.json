@@ -534,9 +534,9 @@
         "to",
         "select",
         {
-          "answer": [["action"], ": ", ["answer"], "."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "list": [["action"], " hat geänderte Listen."],
           "lifted": [
             ["action"],

@@ -7,7 +7,7 @@ export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECK
 export const GATE_FIELDS = ['review', 'fixRounds', 'recheck', 'spec', 'securityReview'] as const satisfies (keyof Gate)[];
 // Where a gate starts: at a class, which every higher one has too, or never; the strictest first.
 export const STARTS = [...RISKS, 'never'] as const;
-export type Start = (typeof STARTS)[number];
+type Start = (typeof STARTS)[number];
 // What a class below recheck.from takes: a recheck always is from's to give.
 export const BELOW = RECHECKS.filter((r) => r !== 'always');
 // flow.gates as the config writes it: the class each of review, spec and securityReview starts from; recheck: always from the class from,

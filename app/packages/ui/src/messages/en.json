@@ -516,9 +516,9 @@
         "to",
         "select",
         {
-          "answer": [["action"], ": ", ["answer"], "."],
           "rowLevel": [["action"], " follows the level."],
           "rowUnder": [["action"], " is no longer set here."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "list": [["action"], " has its lists changed."],
           "lifted": [
             ["action"],

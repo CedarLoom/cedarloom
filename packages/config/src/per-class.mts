@@ -60,7 +60,7 @@ function gatesOver(rows: Rows, gates: unknown): Rows {
   if (!isObject(gates)) return rows;
   const from = RISKS.find((r) => rows[r].recheck === 'always') ?? 'never', { recheck } = rows.low, own = isObject(gates['recheck']) ? gates['recheck'] : {};
   const starts = (key: 'review' | 'spec' | 'securityReview') => { const set = gates[key]; return (STARTS as readonly unknown[]).includes(set) ? { [key]: set } : {}; };
-  const next = gatesByRisk({ ...GATES, ...starts('review'), ...starts('spec'), ...starts('securityReview'), ...(typeof gates['fixRounds'] === 'number' ? { fixRounds: gates['fixRounds'] } : {}), ...(typeof gates['criticalFixRounds'] === 'number' ? { criticalFixRounds: gates['criticalFixRounds'] } : {}), recheck: { from, below: recheck === 'always' ? 'blocking' : recheck, ...own } } as Gates);
+  const next = gatesByRisk({ ...GATES, ...starts('review'), ...starts('spec'), ...starts('securityReview'), ...(typeof gates['fixRounds'] === 'number' ? { fixRounds: gates['fixRounds'] } : {}), ...(typeof gates['criticalFixRounds'] === 'number' ? { criticalFixRounds: gates['criticalFixRounds'] } : {}), recheck: { from, below: recheck === 'always' ? 'blocking' : recheck, ...own } });
   return Object.fromEntries(RISKS.map((risk) => {
     const cells = isObject(gates[risk]) ? gates[risk] : {};
     return [risk, Object.fromEntries(GATE_FIELDS.map((field) => {
