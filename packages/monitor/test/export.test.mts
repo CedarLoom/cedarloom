@@ -56,7 +56,7 @@ function sources() {
   lines('watcher/resources.jsonl', [{ at: ago(1), machine: { totalBytes: 2 ** 36, usedBytes: 2 ** 34, pressure: NAME }, components: { workers: { rssBytes: 2 ** 31, name: NAME }, [NAME]: { rssBytes: 1 } }, note: said }]);
   writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({
     autonomy: { level: 'full' }, mode: NAME, scoring: { sample: NUMBER, scorers: [NAME] }, kaizen: { auto: { tokensPerWeek: NUMBER, repos: [REPO] } }, features: { judge: true, [NAME]: true }, rules: { extra: said }, labels: { ready: NAME }, trustedAuthors: [NAME], sensitivePaths: [PATH],
-    repos: { [REPO]: { merge: true } }, owners: { [NAME]: { merge: true } }, watch: { repos: { [REPO]: { maxWorkers: 2 } } }, models: { build: `${NAME}-model` }, accounts: { claude: `${NAME}/acc` },
+    owners: { [NAME]: { merge: true } }, repos: { [REPO]: { merge: true, maxWorkers: 2 } }, models: { build: `${NAME}-model` }, accounts: { claude: `${NAME}/acc` },
     flow: { default: 'builtin/shape', triggers: { [NAME]: { enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: `${NAME}/flow` } } }, bench: { suites: [NAME] }, [NAME]: said, '//': said,
   }));
   return { ...process.env, XDG_STATE_HOME: join(home, 'state'), XDG_CONFIG_HOME: join(home, 'config') };
@@ -97,7 +97,7 @@ test('export: no name, path, address, token or number of any source is in the fi
   assert.deepEqual((doc['cleanups'] as Doc[]).map((c) => [c['freed_gib'], c['least_free_gib']]), [['1-4', '32-64']]);
   assert.deepEqual((doc['settings'] as Doc[]).filter((s) => s['value'] !== null), [{ name: 'autonomy.level', value: 'full' }, { name: 'features.judge', value: true }, { name: 'flow.default', value: 'builtin/shape' }]);
   const names = (doc['settings'] as Doc[]).map((s) => s['name']);
-  for (const name of ['mode', 'rules.extra', 'repos', 'watch.repos', 'flow.triggers', 'scoring.sample']) assert.ok(names.includes(name), `${name} is not in ${names.join(' ')}`);
+  for (const name of ['mode', 'rules.extra', 'repos', 'flow.triggers', 'scoring.sample']) assert.ok(names.includes(name), `${name} is not in ${names.join(' ')}`);
 });
 
 test('export: the file and its schema hold the same fields, and no text field takes any text', () => {

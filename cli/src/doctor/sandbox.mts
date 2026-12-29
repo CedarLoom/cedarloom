@@ -18,7 +18,7 @@ function secretFiles(value: unknown, key: string): [string, string][] {
 function sandboxChecks(r: Resolved): Check[] {
   const name = r.sandbox ?? 'none';
   if (name === 'none') return [];
-  const box = sandbox(name), checked = box.check(writableFolders([], r.watch), r.sandboxRuntime);
+  const box = sandbox(name), checked = box.check(writableFolders([], r), r.sandboxRuntime);
   const refused = r.agents.filter((a) => !runsAgent(box, HOSTS[a as Agent]));
   return [
     line('sandbox:program', !('refused' in checked), `sandbox: ${'refused' in checked ? checked.refused : `${name} passes the start check`}`),

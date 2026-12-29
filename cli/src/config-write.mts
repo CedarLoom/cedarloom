@@ -2,16 +2,19 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { settingOf } from '@cedarloom/config/action-rows';
 import { hostFile, parseHost } from '@cedarloom/config/host';
 import { originRepo } from '@cedarloom/config/origin';
 import { COLLECTOR, collectorVersion } from '@cedarloom/monitor/otel';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { withLock } from '@cedarloom/shared/lock';
 import { changeOf, type ConfigChange } from './actions.mts';
-import { type Edit, edit, keyOf, type SetScope } from './config-edit.mts';
+import { type Edit, edit, type SetScope } from './config-edit.mts';
+import { isEarlier, keyOf, type Migration } from './config-migrate.mts';
 import { agentIn, loaderPath, pluginFolder, userFile } from './plugin.mts';
 import { run } from './process.mts';
-import { type Doc, isObject } from './values.mts';
+import { userDoc } from './user-config.mts';
+import { type Doc, isObject, readJson } from './values.mts';
 import { wake } from './wake.mts';
 
 // Whether two paths lead to one file or folder, through any link.
@@ -21,7 +24,7 @@ const identical = (a: string, b: string) => {
 };
 
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
-// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import, merge keep and setup
+// watcher's own loader, for host.json its reader, accepted the result, through a temporary file and a rename, config set, config import, config migrate and setup
 // keeping the file it replaces as <file>.bak, and wakes a running watcher so it reads it.
 // planned: for setup and config import, the user config's bytes the plan was made from, null for none.
 // One write at a time, from its read of the file to the rename, so of two at once the second edits what the first wrote.
@@ -86,7 +89,7 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
   // the clone holds there is replaced, not followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
-  // config set, config import, merge keep and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  // config set, config import, config migrate and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
   // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
   // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || 'scope' in one) && old ? `${target}.bak` : undefined;
@@ -99,6 +102,23 @@ function replace(file: string, c: Edit | Edit[], planned: Buffer | null | undefi
     if (backup) console.log(`backup: ${backup}`);
   }
 }
+
+// Rewrites a config file of an earlier form in today's (config-migrate.mts), as config migrate and update do: the user config, which takes
+// host.json's maxWorkers where that one held, then host.json without it, or the project config here.
+export function migrateConfig(scope: Migration['scope'], byRow?: boolean) {
+  if (scope === 'project') return write({ name: 'config migrate', scope });
+  if (!migrates(byRow)) throw new Error(`${userFile()} and ${hostFile()} hold no setting of an earlier form, so nothing is written`);
+  const host = hostWorkers(), before = userDoc();
+  // host.json's number held only where the user config sets none.
+  const taken = typeof host === 'number' && typeof before['maxWorkers'] !== 'number' ? { maxWorkers: host } : {};
+  if (taken.maxWorkers !== undefined || isEarlier(before, byRow)) write({ name: 'config migrate', scope, byRow, ...taken });
+  if (host !== undefined) write({ name: 'config set', scope: 'host', key: ['maxWorkers'], value: null });
+  const rowOf = (doc: Doc) => settingOf(doc).actions?.merge;
+  if (rowOf(before) === undefined && rowOf(userDoc()) === 'ask') console.log('autonomy.actions.merge is ask, as nothing merged by itself without a setting for its repository or owner; to let the level of autonomy decide: cedarloom config set autonomy.actions.merge null');
+}
+const hostWorkers = (): unknown => { const host = readJson(hostFile()); return isObject(host) ? host['maxWorkers'] : undefined; };
+// Whether migrateConfig has anything to rewrite for this machine.
+export const migrates = (byRow?: boolean): boolean => hostWorkers() !== undefined || isEarlier(userDoc(), byRow);
 
 // Throws where the watcher would refuse next as host.json, by its own reader. pluginFolder refuses a plugin of another version, whose
 // reader may differ.

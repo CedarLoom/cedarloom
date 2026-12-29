@@ -34,7 +34,7 @@ after(() => { server.kill(); });
 for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
 const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
 const config = (workers: object, more: object = {}) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, watch: { repos: { 'acme/app': { workMode: 'watch' } } }, workers, ...more }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'watch' } }, workers, ...more }));
 };
 const folders = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') };
 
@@ -91,8 +91,8 @@ test('watcher: the route check reads a model key by its reference, and an OpenCo
   writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
   linkGit(clis);
   symlinkSync(process.execPath, join(clis, 'node'));
-  // Each CLI writes its environment, then a result.
-  for (const name of ['opencode', 'codex']) writeFileSync(join(clis, name), `#!/bin/sh\nenv > '${join(root, name)}.new' && mv '${join(root, name)}.new' '${join(root, name)}-env'\nmkdir -p .cedarloom && echo '{"pr":null,"summary":"s","followUps":[]}' > .cedarloom/result.json\n`, { mode: 0o755 });
+  // Each CLI writes its environment, then a result; OpenCode first answers the start's version check.
+  for (const name of ['opencode', 'codex']) writeFileSync(join(clis, name), `#!/bin/sh\n${name === 'opencode' ? '[ "$1" = --version ] && { echo 2.3.0; exit 0; }\n' : ''}env > '${join(root, name)}.new' && mv '${join(root, name)}.new' '${join(root, name)}-env'\nmkdir -p .cedarloom && echo '{"pr":null,"summary":"s","followUps":[]}' > .cedarloom/result.json\n`, { mode: 0o755 });
   initRepo(origin);
   spawnSync('git', ['clone', '-q', origin, repo]);
   Object.assign(process.env, folders, { PATH: `${clis}:/usr/bin:/bin`, OPENCODE_CONFIG_DIR: openDir, CODEX_HOME: codexHome() });

@@ -66,7 +66,8 @@ export const opencode = {
   stateVar: 'OPENCODE_CONFIG_DIR',
   workerSettings: false,
   ownSandbox: false,
-  minimum: null,
+  // opencode-ai, the npm package of version 1, has no version 2.
+  minimum: { key: 'openCode', update: 'run opencode upgrade, or from version 1 install @opencode/cli in place of opencode-ai' },
   container: null,
   process: null,
   switches: {
@@ -79,7 +80,7 @@ export const opencode = {
     lists: () => [],
     vars: ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_DIR'],
     bare: [],
-    packages: ['opencode-ai'],
+    packages: ['opencode-ai', '@opencode/cli'],
   },
   lock: null,
   // OpenCode itself asks the GPT models it knows to take textVerbosity for low where the user's config sets none, and no start option

@@ -14,7 +14,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a follow-up that is due logs that it is held.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, repos: { 'o/a': { path: join(root, 'a') } } }));
 
 const HEAD = 'c'.repeat(40);
 const green = [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
@@ -77,7 +77,7 @@ test('watcher resume: a default taken is posted on the pull request without cl:n
   const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
   const end = async (level: string | null) => {
-    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(level ? { autonomy: { level } } : {}) } } } }));
+    writeFileSync(user, JSON.stringify({ maxWorkers: 1, repos: { 'o/a': { path: join(root, 'a'), ...(level ? { autonomy: { level } } : {}) } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
     return (await run([pr(30)])).gh;
   };
@@ -104,7 +104,7 @@ test('watcher resume: a worker that waits for an answer ends as stopped once a r
   mkdirSync(join(root, 'a'));
   initRepo(join(root, 'a'));
   try {
-    writeFileSync(user, JSON.stringify({ maxWorkers: 3, session: providerScript, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+    writeFileSync(user, JSON.stringify({ maxWorkers: 3, session: providerScript, repos: { 'o/a': { path: join(root, 'a') } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'asks', sessionProvider: providerScript, repo: 'o/a', pr: 31, followUp: true, asked: true, branch: 'feat/31-x', started: ago(120), waited: [{ cause: 'owner', from: ago(59) }] }]));
     const open = [pr(31, { labels: [{ name: 'cl:needs-human' }] })];
     const { lines } = await run(open);

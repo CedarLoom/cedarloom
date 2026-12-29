@@ -1,17 +1,15 @@
-import { modeOf, type Watch } from '@cedarloom/shared/order';
-import { objectOf } from './autonomy.ts';
+import { entriesIn, entryOf, modeOf, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { isComment } from './same-saved.ts';
 import type { SettingValues } from './settings.ts';
 
 /**
- * The repositories with a `watch` entry of the user config, under their owner or alone, whose work mode is off, by name: the
- * watcher does not poll them, so the list of the watched ones lacks them.
+ * The repositories with an entry of the user config whose work mode, their own or their owner's, is off, by name: the watcher does
+ * not poll them, so the list of the watched ones lacks them.
  */
 export const offProjects = (user: SettingValues): string[] => {
-  const watch: Watch = { owners: {}, repos: {}, ...objectOf(user['watch']) };
-  const names = [watch, ...Object.values(watch.owners)].flatMap(({ repos }) => Object.keys(repos ?? {}));
-  // GitHub names repositories without case, so two entries can name one.
-  return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()]
-    .filter((name) => !isComment(name) && modeOf(watch, name) === 'off')
+  const set = entriesIn(user);
+  return Object.keys(set.repos)
+    .filter((name) => !isComment(name) && (watchesRepo(entryOf(set, name)) || watchesOwner(ownerOf(set, name))))
+    .filter((name) => modeOf(set, name) === 'off')
     .toSorted((a, b) => a.localeCompare(b));
 };

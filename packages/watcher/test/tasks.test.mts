@@ -263,6 +263,11 @@ test('tasks: modelMismatch: main-session rows on another model than the pin set 
   assert.equal(modelMismatch('gpt-x', [row('gpt-y')]), true);
   // An Antigravity subagent runs as a session of its own, on its own model.
   assert.equal(modelMismatch('gemini-a', [{ ...row('gemini-a'), agent: 'antigravity' }, { ...row('gemini-b'), agent: 'antigravity' }]), false);
+  // An OpenCode pin starts with its provider, which the rows leave out.
+  const open = (model: string) => [{ ...row(model), agent: 'opencode' as const }];
+  assert.equal(modelMismatch('openrouter/z-ai/glm-5.3', open('z-ai/glm-5.3')), false);
+  assert.equal(modelMismatch('zai/glm-5.3', open('glm-5.3')), false);
+  assert.equal(modelMismatch('openrouter/z-ai/glm-5.3', open('z-ai/glm-5.3-flash')), true);
   // No pin, or no rows read: nothing to compare.
   assert.equal(modelMismatch(undefined, [row('claude-sonnet-5-5')]), false);
   assert.equal(modelMismatch('opus', 'unreadable'), false);

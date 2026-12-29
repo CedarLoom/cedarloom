@@ -98,28 +98,43 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
 });
 
-test('cli: update changes no plugin where the level of autonomy would start to merge what nothing merges now, until merge keep has set the row', () => {
-  const { home, file, cli } = setup('{"autonomy":{"level":"high"}}\n');
-  // The installed version: one whose loader still reads the key merge, off by default.
-  const old = join(home, 'old-version'), list = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  mkdirSync(join(old, 'hooks'), { recursive: true });
-  writeFileSync(join(old, 'hooks', 'config.mts'), `import { spawnSync } from 'node:child_process';
-const { stdout } = spawnSync(process.execPath, [${JSON.stringify(join(PLUGINS, 'cedarloom', 'hooks', 'config.mts'))}, ...process.argv.slice(2)], { encoding: 'utf8' });
-console.log(JSON.stringify({ ...JSON.parse(stdout), merge: false }));
-`);
+test('cli: update rewrites a config of an earlier form after a yes in a terminal, and ends with a running watcher; without one it changes nothing', (t) => {
+  const { home, file, env, cli } = setup('{"autonomy":{"level":"high"}}\n');
+  stopAfter(t, home);
+  const old = copyPlugin(join(home, 'old-version')), list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   const { bin, calls } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
-  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: '0.0.0' }] } }));
-  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
-  const stopped = run('update');
-  assert.equal(stopped.status, 1, stopped.stdout);
-  assert.match(stopped.stderr, /cedarloom merge keep/);
-  const updates = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter((c) => c.includes('update')) : []);
-  assert.deepEqual(updates(), []);
-  const kept = run('merge', 'keep');
-  assert.equal(kept.status, 0, kept.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { autonomy: { level: 'high', actions: { merge: 'ask' } } });
-  run('update');
+  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: VERSION }] } }));
+  const PATH = `${bin}:/usr/bin:/bin`;
+  const pid = () => JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'watcher.json'), 'utf8')).supervisor.pid;
+  const started = cli.env({ PATH })('start');
+  assert.equal(started.status, 0, started.stderr);
+  const before = pid();
+  // The installed version reads the old places, and the key merge, off by default.
+  const earlier = '{"autonomy":{"level":"high"},"repos":{"o/r":{"stacks":false}},"watch":{"repos":{"o/r":{"workMode":"off","path":"/srv/r"}}}}';
+  writeFileSync(file, earlier);
+  const layers = join(old, '..', '..', 'packages', 'config', 'src', 'layers.mts'), refusal = 'const placedError = (watch: unknown): string | null => {';
+  assert.ok(readFileSync(layers, 'utf8').includes(refusal));
+  writeFileSync(layers, readFileSync(layers, 'utf8').replace(refusal, `${refusal} return null;`));
+  writeFileSync(join(old, 'hooks', 'config.mts'), `console.log(${JSON.stringify(JSON.stringify({ merge: false, watch: { owners: {}, repos: {} } }))});\n`);
+  const terminal = join(home, 'terminal.mjs');
+  writeFileSync(terminal, 'process.stdin.isTTY = true;\n');
+  const person = { ...env, ...Object.fromEntries(SESSION_MARKS.map((name) => [name, ''])), PATH };
+  const update = (answer: string | null) => spawnSync(process.execPath, [...(answer === null ? [] : ['--import', terminal]), CLI, 'update'], { env: person, input: `${answer ?? 'y'}\n`, encoding: 'utf8' });
+  const updates = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter((c) => c.includes('plugin update')) : []);
+  for (const answer of [null, 'n']) {
+    const stopped = update(answer);
+    assert.equal(stopped.status, 1, stopped.stdout);
+    assert.match(stopped.stderr, /nothing was changed/);
+    assert.deepEqual([updates(), readFileSync(file, 'utf8'), pid()], [[], earlier, before]);
+  }
+  const updated = update('y');
+  assert.equal(updated.status, 0, updated.stdout + updated.stderr);
+  // Nothing merged by itself without the key merge, so nothing does now.
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { autonomy: { level: 'high', actions: { merge: 'ask' } }, repos: { 'o/r': { stacks: false, workMode: 'off', path: '/srv/r' } } });
+  assert.equal(readFileSync(`${file}.bak`, 'utf8'), earlier);
   assert.notDeepEqual(updates(), []);
+  assert.notEqual(pid(), before);
+  assert.doesNotThrow(() => process.kill(pid(), 0), 'the watcher runs');
 });
 
 // A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given

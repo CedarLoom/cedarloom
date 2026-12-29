@@ -12,7 +12,7 @@ process.env['XDG_STATE_HOME'] = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { path: join(root, 'clone') } } }));
 
 // gh: the repository's config query fails as a refused config does. Of o/r's branches run/open has an open pull request, run/fork one of a fork; o/gone is no repository to the login, and o/down cannot be read.
 const bin = join(root, 'bin');
@@ -123,7 +123,7 @@ test('watcher: the take of a merged pull request ends by itself, its worktree go
 });
 
 test('watcher: a taken job whose pull request merged counts no more toward the worker cap in the same poll', () => {
-  const poll = pollOf({ watch: { logDays: 30, repos: {} } } as never, { jobs: [takenJob('merged', 7)], running: new Set(['o/r#7']) });
+  const poll = pollOf({ repos: {}, watch: { logDays: 30 } } as never, { jobs: [takenJob('merged', 7)], running: new Set(['o/r#7']) });
   poll.takes = readActiveTakes();
   retireClosed('o/r', [], poll);
   assert.deepEqual([[...poll.running], scopesNow(poll).filter((s) => s.workers > 0)], [[], []]);

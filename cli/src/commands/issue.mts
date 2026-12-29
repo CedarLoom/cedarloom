@@ -42,7 +42,7 @@ async function issueIdea(repo: string, text: string, plan: boolean) {
   const title = line.length > TITLE ? `${line.slice(0, TITLE - 3).join('').trimEnd()}...` : line.join('');
   const start = plan ? await startIn(repo, 'refine') : undefined;
   if (start) {
-    const mode = modeOf(start.cfg.watch, start.name);
+    const mode = modeOf(start.cfg, start.name);
     const { flow } = start.cfg.flow.triggers['refine']!, refusals = [...start.refusals];
     // As the watcher holds it (heldByMode in the plugin's packages/config/src/triggers.mts).
     if (mode !== 'build' && flow !== REFINE_FLOW) refusals.push(`${start.name} is in work mode ${mode}, which does not start ${flow}, the flow of the trigger refine: cedarloom mode ${start.name} build`);
@@ -60,7 +60,7 @@ async function issueIdea(repo: string, text: string, plan: boolean) {
     throw new Error(`${link}: filed but unplanned, the label ${label} was not added: ${(e as Error).message}\nto plan it, add the label; the same command again would file a second issue`, { cause: e });
   }
   console.log(`${name}#${n}: labelled ${label}`);
-  if (whoseWork(cfg.watch, name) === 'mine') console.log(`whoseWork is mine for ${name}: your watcher plans the issue once it is assigned to its login`);
+  if (whoseWork(cfg, name) === 'mine') console.log(`whoseWork is mine for ${name}: your watcher plans the issue once it is assigned to its login`);
   wake();
 }
 

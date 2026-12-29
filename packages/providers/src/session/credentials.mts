@@ -109,10 +109,10 @@ export function credentialsOf(box: SandboxProvider, own: AgentToken, repo: strin
 }
 
 // The folders a sandboxed worker reads (readable) and those it or another worker writes (writable), real paths: a secret's file in either,
-// or its command's program in one it writes, would be the worker's to read or swap. watch: the resolved config's, for the watched
+// or its command's program in one it writes, would be the worker's to read or swap. config: the resolved one, for the watched
 // clones, and repo's, where there is one.
-function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
-  const writable = writableFolders(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')], watch);
+function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], config: Pick<ReturnType<typeof resolveConfig>, 'repos'>) {
+  const writable = writableFolders(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')], config);
   const readable = [...(box.reach?.(process.env, programs, configHome(process.env)) ?? []), PLUGIN, ...folders, process.execPath].map(realOr);
   return { readable, writable };
 }
@@ -158,7 +158,7 @@ function withKey<T>(app: ConfiguredApp, call: (key: { client: string; privateKey
   const resolved = resolveConfig({ project: null, skipProject: true, env: process.env });
   const gh = executable('gh');
   const deadline = Date.now() + COMMANDS_MS;
-  const privateKeyPem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
+  const privateKeyPem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved), deadline, (why) => new Error(why)).toString('utf8');
   return call({ client: app.client, privateKeyPem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
 }
 // The token the user config's workers.tokens names for provider, for the watcher's own calls where its environment lacks it; null for none
@@ -172,7 +172,7 @@ export function providerToken(provider: string): string | null {
 // it (readSecret), so no worker can swap it. An error names no secret.
 function ownToken(key: string, source: Source, resolved: ReturnType<typeof resolveConfig>, deadline: number): string {
   const refuse = (why: string) => new Error(why);
-  const value = readSecret(key, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved.watch), deadline, refuse).toString('utf8').trim();
+  const value = readSecret(key, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved), deadline, refuse).toString('utf8').trim();
   if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
   return value;
 }
@@ -218,7 +218,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
   const gh = executable('gh');
   if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker runs it');
-  const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
+  const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved);
   const deadline = Date.now() + COMMANDS_MS;
   const secret = (key: string, source: Source) => readSecret(key, source, { readable, writable }, deadline, refuse);
   const token = (key: string, source: Source) => {

@@ -66,8 +66,8 @@ void test('autonomy: an action judged at one risk takes one answer in every scop
   const actions = { removals: 'notify', dispatch: { answer: 'allow', block } };
   assert.deepEqual(at({ autonomy: { actions } }), ['notify', 'allow', block]);
   assert.deepEqual(at({ autonomy: { level: 'mine', levels: { mine: actions } } }), ['notify', 'allow', block]);
-  assert.deepEqual(at({ watch: { owners: { owner: { autonomy: { actions } } } } }), ['notify', 'allow', block]);
-  assert.deepEqual(at({ watch: { repos: { 'owner/repo': { autonomy: { actions } } } } }), ['notify', 'allow', block]);
+  assert.deepEqual(at({ owners: { owner: { workMode: 'fix', autonomy: { actions } } } }), ['notify', 'allow', block]);
+  assert.deepEqual(at({ repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions } } } }), ['notify', 'allow', block]);
   assert.deepEqual(at({ autonomy: { level: 'full' } }, { autonomy: { actions: { removals: 'ask', dispatch: { answer: 'ask', block } } } }), ['ask', 'ask', block]);
   // The lists alone leave the answer to the layer below.
   assert.deepEqual(at({ autonomy: { level: 'full', actions: { dispatch: { block } } } }), ['notify', 'notify', block]);
@@ -89,8 +89,8 @@ void test('autonomy: an answer per risk of an action judged at one risk is refus
   assert.equal(top({ dispatch: { high: 'allow', block: [{ workflow: 'deploy.yml' }] } }), 'critical; write "dispatch": {"block":[{"workflow":"deploy.yml"}]}');
   const row = { closes: { critical: 'ask' } };
   assert.equal(refused('autonomy.levels.mine.closes', { autonomy: { levels: { mine: row } } }), 'critical; write "closes": "ask"');
-  assert.equal(refused('watch.owners["owner"].autonomy.actions.closes', { watch: { owners: { owner: { autonomy: { actions: row } } } } }), 'critical; write "closes": "ask"');
-  assert.equal(refused('watch.repos["owner/repo"].autonomy.actions.closes', { watch: { repos: { 'owner/repo': { autonomy: { actions: row } } } } }), 'critical; write "closes": "ask"');
+  assert.equal(refused('owners["owner"].autonomy.actions.closes', { owners: { owner: { workMode: 'fix', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
+  assert.equal(refused('repos["owner/repo"].autonomy.actions.closes', { repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: row } } } }), 'critical; write "closes": "ask"');
   // In a project config an answer for a lower class held for the higher ones too.
   assert.equal(refused('autonomy.actions.closes', {}, { autonomy: { actions: { closes: { medium: 'ask' } } } }), 'critical; write "closes": "ask"');
   // An action without lists takes no object, and one read at several classes no answer without its class.
@@ -106,7 +106,7 @@ void test('autonomy: a row up to a risk answers there and below and asks above, 
   const actions = { merge, questions, cappedStop: { upTo: 'medium' }, ready: { upTo: 'medium', answer: 'allow', block } };
   for (const user of [
     { autonomy: { actions } }, { autonomy: { level: 'full', actions } }, { autonomy: { level: 'mine', levels: { mine: actions } } },
-    { watch: { owners: { owner: { autonomy: { actions } } } } }, { watch: { repos: { 'owner/repo': { autonomy: { actions } } } } },
+    { owners: { owner: { autonomy: { actions } } } }, { repos: { 'owner/repo': { autonomy: { actions } } } },
   ]) {
     const { answers, scopes } = resolved(user);
     assert.deepEqual([four(answers.merge), four(answers.questions), answers.cappedStop.medium, answers.cappedStop.critical, four(answers.ready), scopes.ready.block],
@@ -120,7 +120,7 @@ void test('autonomy: a row up to a risk answers there and below and asks above, 
     assert.equal(commented({}, { autonomy: { actions: { [action]: { '//': 'mine' } } } }), 'notify', action);
   }
   // The nearest row stands alone, and the lists of ready leave its answer to the layer below.
-  const nearest = resolved({ autonomy: { actions: { merge: 'ask', ready: { upTo: 'high' } } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: { upTo: 'low' }, ready: { block } } } } } } }).answers;
+  const nearest = resolved({ autonomy: { actions: { merge: 'ask', ready: { upTo: 'high' } } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { upTo: 'low' }, ready: { block } } } } } }).answers;
   assert.deepEqual([four(nearest.merge), four(nearest.ready)], ['notify ask ask ask', 'notify notify notify ask']);
   // A project config only tightens: the lower class and the stricter answer hold.
   const tightened = (user: object | string, own: object | string) => four(resolved({ autonomy: { actions: { merge: user } } }, { autonomy: { actions: { merge: own } } }).answers.merge);
@@ -156,15 +156,15 @@ void test('autonomy: an answer per risk of an action judged at several is refuse
   assert.match(top('none', { merge: { critical: 'notify' } })[0]![1]!, /^critical has no match: it answers notify where high answers ask/);
   // Every place at once, each over the rows below it.
   const levels = { mine: { merge: { low: 'notify' } } }, entry = { autonomy: { actions: { merge: { high: 'ask' } } } };
-  assert.deepEqual(refused({ autonomy: { level: 'full', levels, actions: { merge: { critical: 'ask' } } }, watch: { repos: { 'owner/repo': entry } } }), [
+  assert.deepEqual(refused({ autonomy: { level: 'full', levels, actions: { merge: { critical: 'ask' } } }, repos: { 'owner/repo': entry } }), [
     ['autonomy.levels.mine.merge', 'write "merge": {"upTo":"low"}'], ['autonomy.actions.merge', 'write "merge": {"upTo":"high"}'],
-    ['watch.repos["owner/repo"].autonomy.actions.merge', 'write "merge": {"upTo":"medium"}'],
+    ['repos["owner/repo"].autonomy.actions.merge', 'write "merge": {"upTo":"medium"}'],
   ]);
   // A row that left a class to levels that differ meant two things.
-  assert.match(refused({ autonomy: { level: 'medium', actions: { merge: { high: 'ask' } } }, watch: { repos: { 'owner/repo': { autonomy: { level: 'low' } } } } })[0]![1]!, /^medium has no match: it is left to the level/);
+  assert.match(refused({ autonomy: { level: 'medium', actions: { merge: { high: 'ask' } } }, repos: { 'owner/repo': { autonomy: { level: 'low' } } } })[0]![1]!, /^medium has no match: it is left to the level/);
   // A repository's own answer stands in place of the row, whatever its level left there.
   const own = { level: 'full', actions: { merge: 'ask' } };
-  assert.deepEqual(refused({ autonomy: { level: 'none', actions: { merge: { low: 'notify' } } }, watch: { repos: { 'o/a': { autonomy: own } } } }), [['autonomy.actions.merge', 'write "merge": {"upTo":"low"}']]);
+  assert.deepEqual(refused({ autonomy: { level: 'none', actions: { merge: { low: 'notify' } } }, repos: { 'o/a': { autonomy: own } } }), [['autonomy.actions.merge', 'write "merge": {"upTo":"low"}']]);
   // In a project config a class held for the higher ones too, and one it left out changed nothing.
   assert.deepEqual(refused({}, { autonomy: { actions: { merge: { medium: 'ask' } } } }), [['autonomy.actions.merge', 'write "merge": {"upTo":"low","answer":"allow"}']]);
 });

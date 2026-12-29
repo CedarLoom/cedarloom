@@ -31,52 +31,52 @@
     "workMode": {
       "value": "build",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "workMode"]
+      "key": ["repos", "acme/site", "workMode"]
     },
     "whoseWork": {
       "value": "all",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "whoseWork"]
+      "key": ["repos", "acme/site", "whoseWork"]
     },
     "priority": {
       "value": "normal",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "priority"]
+      "key": ["repos", "acme/site", "priority"]
     },
     "autonomy.level": {
       "value": "high",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "autonomy", "level"]
+      "key": ["repos", "acme/site", "autonomy", "level"]
     },
     "autonomy.actions.merge": {
       "value": "high",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "autonomy", "actions", "merge"]
+      "key": ["repos", "acme/site", "autonomy", "actions", "merge"]
     },
     "session": {
       "value": "claude",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "session"]
+      "key": ["repos", "acme/site", "session"]
     },
     "maxWorkers": {
       "value": 2,
-      "layer": "user",
-      "key": ["watch", "repos", "acme/site", "maxWorkers"]
+      "layer": "local",
+      "key": ["repos", "acme/site", "maxWorkers"]
     },
     "maxOpenPullRequests": {
       "value": 5,
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "maxOpenPullRequests"]
+      "key": ["repos", "acme/site", "maxOpenPullRequests"]
     },
     "maxTokensPerWeek": {
       "value": false,
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "maxTokensPerWeek"]
+      "key": ["repos", "acme/site", "maxTokensPerWeek"]
     },
     "areas": {
       "value": {},
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "areas"]
+      "key": ["repos", "acme/site", "areas"]
     },
     "flow.default": {
       "value": "builtin/implement",

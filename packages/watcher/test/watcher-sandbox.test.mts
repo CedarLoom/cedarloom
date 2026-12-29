@@ -79,7 +79,7 @@ writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*" origin "
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 buildFirst(process.env['XDG_CONFIG_HOME']!);
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: SANDBOX, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: 'plain', sandbox: SANDBOX, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/a': { path: clone } } }));
 
 const { cycle }: typeof import('../src/poll/cycle.mts') = await import(join(checkout, 'packages', 'watcher', 'src', 'poll', 'cycle.mts'));
 const { listRuns }: typeof import('../../flow/src/journal.mts') = await import(join(checkout, 'packages', 'flow', 'src', 'journal.mts'));

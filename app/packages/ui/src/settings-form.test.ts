@@ -127,7 +127,7 @@ const full: SettingsRead = {
 };
 
 it('what the search finds leads to a page that shows its row, also a folded one and a gate no flow uses now', async () => {
-  const links = schemaSettings(full).map(({ key, of }) => ({ key, link: settingAt(key, of) }));
+  const links = schemaSettings(full).map(({ key }) => ({ key, link: settingAt(key) }));
   const lost: string[] = [];
   for (const { key, link } of links) {
     if (link.to !== '/settings/$topic') continue;
@@ -139,9 +139,11 @@ it('what the search finds leads to a page that shows its row, also a folded one 
   expect(lost).toEqual(['guard.rules']);
   expect(links.filter(({ link }) => link.to === '/triggers').map(({ key }) => key)).toEqual(['flow.triggers']);
   expect(links.filter(({ link }) => link.to === '/projects').map(({ key }) => key)).toEqual([
-    'owners',
-    'repos',
+    'path',
+    'workMode',
+    'whoseWork',
     'priority',
+    'areas',
     'extensions',
     'limits',
   ]);
@@ -151,11 +153,7 @@ it('an address that names a feature or a group opens its first row, and one of h
   const current = /aria-current="true"/g;
   expect(await render(full, { key: 'features.monitor' }, 'improve')).toContain('>monitor.scripts</code>');
   expect((await render(full, { key: 'branchRules' }, 'review')).match(current)).toHaveLength(1);
-  const user = await render(full, { key: 'maxWorkers' }, 'limits');
-  const host = await render(full, { key: 'maxWorkers', of: 'host' }, 'limits');
-  expect(user.match(current)).toHaveLength(1);
-  expect(host.match(current)).toHaveLength(1);
-  expect(host.indexOf('aria-current="true"')).toBeGreaterThan(user.indexOf('aria-current="true"'));
+  expect((await render(full, { key: 'cpu.holdPct' }, 'computer')).match(current)).toHaveLength(1);
 });
 
 const withTriggers = (triggers: Record<string, Record<string, boolean | string>>): SettingsRead => ({
