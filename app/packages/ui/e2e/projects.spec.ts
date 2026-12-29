@@ -227,6 +227,7 @@ const projectOf = (reset: boolean) => ({
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
+    workMode: { value: 'fix', layer: 'owner', key: [...ENTRY, 'workMode'] },
     session: { value: 'terminal', layer: 'owner', key: [...ENTRY, 'session'] },
     maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'local', key: [...ENTRY, 'maxWorkers'] },
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
@@ -348,7 +349,7 @@ test('project: the settings offer every setting the project may hold, each with 
   const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
   await expect(workers).toContainText('Set here, on this machine');
   await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
-  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
+  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('From acme');
   await openGroups(page);
   const here = new Set(await offered(page));
   expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);

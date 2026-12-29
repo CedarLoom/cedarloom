@@ -53,10 +53,10 @@ const featuresTab = async (
 };
 
 // The settings view with each POST answered by the next of `answers`, and the bodies of the POSTs it sent.
-const settingsWith = async (page: Page, answers: Reply[]): Promise<unknown[]> => {
+const settingsWith = async (page: Page, answers: Reply[], held = settingsRead): Promise<unknown[]> => {
   const sent: unknown[] = [];
   const post = (): Reply => answers.shift() ?? [500, {}];
-  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, '/settings');
+  await viewWith(page, { 'GET /api/settings': () => [200, held], 'POST /api/settings': post }, '/settings');
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -317,27 +317,29 @@ test('settings: a setting that a project or organization sets itself links to it
 test('settings: a change that affects security asks first; refused it keeps the text entered, else it is saved', async ({
   page,
 }) => {
-  const reason = 'watch.logDays: must be at least 1';
-  const refused: Reply = [409, { code: 'config.refused', params: { key: 'watch.logDays', reason } }];
-  const user = { ...settingsRead.values.user, workerPermissionMode: 'dontAsk' };
-  const saved: Reply = [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
-  const sent = await settingsWith(page, [refused, refused, saved]);
-  const logDays = page.getByRole('group', { name: 'watch.logDays' });
-  await logDays.getByLabel('watch.logDays', { exact: true }).fill('0');
-  await logDays.getByLabel('watch.logDays', { exact: true }).press('Enter');
+  const reason = 'flow.followUps: must be at most 10';
+  const refused: Reply = [409, { code: 'config.refused', params: { key: 'flow.followUps', reason } }];
+  const own = { ...settingsRead.values.user, flow: { followUps: 3 } };
+  const held = { ...settingsRead, values: { ...settingsRead.values, user: own } };
+  const user = { ...own, workerPermissionMode: 'dontAsk' };
+  const saved: Reply = [200, { ...held, values: { ...held.values, user } }];
+  const sent = await settingsWith(page, [refused, refused, saved], held);
+  const followUps = page.getByRole('group', { name: 'flow.followUps', exact: true });
+  await followUps.getByLabel('flow.followUps', { exact: true }).fill('11');
+  await followUps.getByLabel('flow.followUps', { exact: true }).press('Enter');
   await expect(question(page)).toContainText('It affects security and merging.');
-  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toBeDisabled();
+  await expect(followUps.getByLabel('flow.followUps', { exact: true })).toBeDisabled();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
-  await logDays.getByRole('button', { name: 'Use the default: watch.logDays' }).click();
-  await expect(question(page)).toContainText('This removes watch.logDays');
+  await expect(followUps.getByLabel('flow.followUps', { exact: true })).toHaveValue('11');
+  await followUps.getByRole('button', { name: 'Use the default: flow.followUps' }).click();
+  await expect(question(page)).toContainText('This removes flow.followUps');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
-  await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
+  await expect(followUps.getByLabel('flow.followUps', { exact: true })).toHaveValue('11');
   expect(sent).toEqual([
-    { path: ['watch', 'logDays'], scope: 'user', value: 0 },
-    { path: ['watch', 'logDays'], scope: 'user', value: null },
+    { path: ['flow', 'followUps'], scope: 'user', value: 11 },
+    { path: ['flow', 'followUps'], scope: 'user', value: null },
   ]);
 
   await page.reload();
@@ -1098,6 +1100,14 @@ test('autonomy: a picked level shows its answers and past decisions before it is
   expect(sent).toEqual([{ path: 'autonomy.level', value: 'careful' }]);
 });
 
+// Makes the window as high as the page: the table is in its middle, where the top bar or the status line covers part of a control
+// however the page is scrolled, which axe counts against its size.
+const wholePage = async (page: Page, width: number): Promise<void> => {
+  await page.setViewportSize({ width, height: 900 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width, height });
+};
+
 test('autonomy: the actions of a watched organization have the same table, and a pick, a list and Undo write them whole', async ({
   page,
 }) => {
@@ -1123,8 +1133,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
-  // The sticky status line can cover part of a row's button at the window's end, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await wholePage(page, 390);
   await accessibleInBoth(page);
   await block.getByRole('button', { name: 'Save' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -1132,9 +1141,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await page.getByRole('button', { name: `Undo: ${key}` }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  // Where the page is scrolled, the sticky top bar can cover part of a select, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await wholePage(page, 1280);
   await accessibleInBoth(page);
   const questions = { high: 'notify' };
   expect(sent).toEqual([
