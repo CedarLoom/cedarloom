@@ -29,7 +29,7 @@ test('chat answers: a tap posts one answer on the ticket, and the history names 
   const first = await notified(), second = await notified();
   assert.match(first.text, /acme\/app#7[\s\S]*Which name\?/);
   assert.deepEqual(first.reply_markup?.inline_keyboard.flat().map((b) => b.text), ['A: Use foo', 'B: Use bar (Recommended)']);
-  const [, b] = first.reply_markup!.inline_keyboard.flat(), [other] = second.reply_markup!.inline_keyboard.flat();
+  const [, b] = first.reply_markup.inline_keyboard.flat(), [other] = second.reply_markup!.inline_keyboard.flat();
   bot.tap(b!.callback_data);
   bot.tap(b!.callback_data);
   assert.deepEqual(await read(), ['Answered B (Use bar) https://github.com/acme/app/issues/7#issuecomment-2']);

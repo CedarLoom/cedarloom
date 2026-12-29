@@ -2,7 +2,7 @@
 // answer` makes, and file an idea as a ticket. Neither merges, releases, removes or sets anything. `cedarloom history` lists both.
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { CHAT_SERVICES } from '@cedarloom/providers/chat/registry';
-import { dispatchedWorker } from '@cedarloom/providers/session/dispatched';
+import { dispatchedWorker } from '@cedarloom/providers/session/registry';
 import { checkAnswer } from '@cedarloom/shared/question';
 import { redactShapes } from '@cedarloom/shared/redact';
 import { sameRepo } from '@cedarloom/shared/repository';

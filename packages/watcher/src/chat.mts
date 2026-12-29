@@ -11,7 +11,7 @@ import { chatOf } from '@cedarloom/config/config';
 import type { ChatButton, ChatEvent, ChatService } from '@cedarloom/contracts/chat';
 import type { Notice, NotifyProvider, Sent } from '@cedarloom/contracts/notify';
 import { CHAT_SERVICES } from '@cedarloom/providers/chat/registry';
-import { userDoc } from '@cedarloom/providers/notify/url';
+import { userDoc } from '@cedarloom/providers/notify/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { openQuestion } from '@cedarloom/shared/question';
 import { redactShapes } from '@cedarloom/shared/redact';
