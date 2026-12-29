@@ -1192,6 +1192,7 @@ export const MESSAGE_IDS = [
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
+  'ui.settings.gates.idle',
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
   'ui.settings.held',
@@ -1214,6 +1215,11 @@ export const MESSAGE_IDS = [
   'ui.settings.part-description',
   'ui.settings.part-title',
   'ui.settings.remove',
+  'ui.settings.reviews',
+  'ui.settings.reviews.about',
+  'ui.settings.reviews.choice',
+  'ui.settings.reviews.hint',
+  'ui.settings.reviews.said',
   'ui.settings.row',
   'ui.settings.row-add',
   'ui.settings.row-down',
@@ -2726,6 +2732,7 @@ export interface MessagePlaceholders {
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
+  'ui.settings.gates.idle': 'risks';
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
   'ui.settings.held': 'held' | 'value';
@@ -2748,6 +2755,11 @@ export interface MessagePlaceholders {
   'ui.settings.part-description': 'part';
   'ui.settings.part-title': 'part';
   'ui.settings.remove': never;
+  'ui.settings.reviews': never;
+  'ui.settings.reviews.about': never;
+  'ui.settings.reviews.choice': 'choice';
+  'ui.settings.reviews.hint': 'custom';
+  'ui.settings.reviews.said': 'choice' | 'said' | 'undo';
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
   'ui.settings.row-down': 'key' | 'n';
