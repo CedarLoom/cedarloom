@@ -12,7 +12,7 @@ At the end, you know what goes wrong most often in your work with agents, and yo
 
 You need:
 
-- Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- an agent with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
 - the `cedarloom` command (`npm install --global @cedarloom/cli`)
 
 The log gets useful after a week or two of work. You can try the steps right away with an entry of your own.
@@ -32,13 +32,13 @@ The notes stay on this computer, one small file per cause. When a cause comes ba
 
 ## Step 2: Add one yourself
 
-In a Claude Code session, say what went wrong:
+In a session of your agent, say what went wrong:
 
 ```text
 Record a mishap: you pushed the branch before the tests ran, and the check on GitHub failed.
 ```
 
-Claude writes the entry and tells you its name, for example `push-before-tests`.
+The agent writes the entry and tells you its name, for example `push-before-tests`.
 
 ## Step 3: Read the log
 
@@ -76,17 +76,17 @@ The branch was pushed before the tests ran. The check on GitHub failed.
 
 ## Step 4: Decide with `/kaizen`
 
-Kaizen is a Japanese word for steady improvement. In a Claude Code session, type:
+Kaizen is a Japanese word for steady improvement. In a session, type:
 
 ```text
 /kaizen
 ```
 
-Claude first shows numbers about the watcher's work, this week next to the week before. A week in which the watcher built nothing shows as no runs.
+The agent first shows numbers about the watcher's work, this week next to the week before. A week in which the watcher built nothing shows as no runs.
 
 Then it takes the five most frequent causes that you have not decided yet. For each one it proposes one change and says where the change belongs. A check that catches the mistake comes before one more rule that an agent has to remember.
 
-Answer each proposal with accept, decline or later. Claude notes your answer in the log and changes nothing else.
+Answer each proposal with accept, decline or later. The agent notes your answer in the log and changes nothing else.
 
 The setting `features.kaizen`, off by default, adds [one more step](../../../docs/monitor.md#improvements). It files proposals for CedarLoom itself as an issue in CedarLoom's public repository, and is meant for CedarLoom's maintainers.
 
@@ -113,7 +113,7 @@ What each number means: [Kaizen measures](../../../docs/monitor.md#kaizen-measur
 ## If it does not work
 
 - **`cedarloom mishaps` shows only the folder.** Nothing is noted yet. Add an entry as in step 2.
-- **The command says that a plugin is missing.** The log belongs to the plugin `cedarloom-skills`. Run `claude plugin list` and check that it is enabled.
+- **The command says that a plugin is missing.** The log belongs to the plugin `cedarloom-skills`. Run `cedarloom setup`: under `your steps`, it names the command that installs it.
 - **`/kaizen` is unknown.** Type `/cedarloom-skills:kaizen`.
 
 ## Next

@@ -9,7 +9,7 @@ const RIGHTS = { contents: 'write', metadata: 'read', pull_requests: 'write' };
 // offerApproval with the answers given in turn: the config edits and rule changes it made, in order, and what it said.
 async function run(step: Partial<Parameters<typeof offerApproval>[0]>, answers: string[], repos: AppRights['repos'] = { 'o/r': { permissions: RIGHTS, all: false } }) {
   const made: unknown[] = [], said: string[] = [];
-  await offerApproval({ repo: 'o/r', app: undefined, token: false, sandboxed: true, rule, ...step }, {
+  await offerApproval({ repo: 'o/r', app: undefined, token: false, rule, ...step }, {
     say: (text) => { said.push(text); },
     ask: async (question) => { said.push(question); const answer = answers.shift(); if (answer === undefined) throw new Error('asked once too often'); return answer; },
     send: async (change) => { made.push(change.path); },

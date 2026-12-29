@@ -12,23 +12,22 @@ At the end, your sessions worked while you were gone, and you answered all their
 
 You need:
 
-- Claude Code with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
+- an agent with CedarLoom, as in [Your first change with CedarLoom](/guides/your-first-change)
 - a project on GitHub, such as `trail-notes`
 - for step 6, the `cedarloom` command (`npm install --global @cedarloom/cli`)
 
-The commands below are for Claude Code. In other agents they look different: [Use another agent](/guides/use-another-agent).
+The commands below are written for Claude Code. How your agent spells them, and what away mode cannot stop there: [Use another agent](/guides/use-another-agent#step-2-learn-how-to-call-a-skill).
 
-## Step 1: Give Claude something to do
+## Step 1: Give your agent something to do
 
 In the project folder, start from the newest main branch:
 
 ```sh
 git switch main
 git pull
-claude
 ```
 
-Then hand over a task:
+Then start your agent there, such as `claude` or `codex`, and hand over a task:
 
 ```text
 /workflow Add an option --json that prints the trails as JSON. Open a pull request.
@@ -36,11 +35,11 @@ Then hand over a task:
 
 Some choices are open here. Should the total be part of the JSON, for example?
 
-Away mode stops Claude's questions, not its requests for permission to run a command. A session that waits for a permission waits until you return. So choose a [permission mode](https://code.claude.com/docs/en/permission-modes) that allows the commands you trust, before you leave.
+Away mode stops the agent's questions, not its requests for permission to run a command. A session that waits for a permission waits until you return. So choose a [permission mode](https://code.claude.com/docs/en/permission-modes) that allows the commands you trust, before you leave.
 
 ## Step 2: Go away
 
-Open a second terminal in the project folder, start `claude` there and type how long you are gone:
+Open a second terminal in the project folder, start the agent there too and type how long you are gone:
 
 ```text
 /away 2h
@@ -68,7 +67,7 @@ Type this in the session where you went away:
 /away off
 ```
 
-Claude reads all open questions and shows them in one message. First it says what ran while you were gone. Then come the questions. One of them could look like this:
+The agent reads all open questions and shows them in one message. First it says what ran while you were gone. Then come the questions. One of them could look like this:
 
 ```text
 1. you/trail-notes#6: Should --json include the total?
@@ -94,7 +93,7 @@ Reply with the number of each question and your choice. For a message with four 
 
 `all recommended` takes every recommendation. A question you leave out stays open.
 
-Claude writes each answer on GitHub and ends with a count: answered, set aside, still open. For a worker's question, the watcher then continues the work.
+The agent writes each answer on GitHub and ends with a count: answered, set aside, still open. For a worker's question, the watcher then continues the work.
 
 ## Step 6: See what was decided without you
 

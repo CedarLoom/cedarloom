@@ -8,16 +8,7 @@ Copilot support is experimental: it is built from GitHub's documentation and has
 
 You need Copilot CLI 1.0.119 or later, which runs a plugin's hooks in a folder you have not trusted too ([changelog](https://github.com/github/copilot-cli/blob/main/changelog.md#10119---2026-12-02)), and the Node.js version of the [README](../../README.md#requirements). Linux and macOS; Windows is untested.
 
-Run the commands in your home folder, as Copilot also reads the settings of the repository it runs in:
-
-```sh
-cd ~
-copilot plugin marketplace add CedarLoom/cedarloom#stable
-copilot plugin install cedarloom@cedarloom
-copilot plugin install cedarloom-skills@cedarloom
-```
-
-The second plugin holds skills such as `/refine`.
+[`cedarloom setup`](../cli/setup.md) installs both plugins where Copilot CLI is among your agents. By hand: [Install without the command](../install.md#copilot-cli). The second plugin holds skills such as `/refine`.
 
 Copilot reads `.github/plugin/marketplace.json` of the generated branch, which names the Copilot build in `plugins/copilot` and the skills in `plugins/cedarloom-skills` ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)). The `cedarloom` command moves the install to each new release ([cedarloom update](../cli/update.md)).
 

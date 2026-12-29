@@ -1,25 +1,35 @@
 ---
 slug: /guides/your-first-change
 title: Your first change with CedarLoom
-description: Install CedarLoom, have Claude Code fix a small bug with it, and read the risk line and the pull request.
+description: Install CedarLoom, have your agent fix a small bug with it, and read the risk line and the pull request.
 ---
 
 # Your first change with CedarLoom
 
 At the end, CedarLoom is installed and you have one pull request that you can read and merge yourself.
 
+CedarLoom starts with two lines in the folder of a project whose remote `origin` is on GitHub:
+
+```sh
+npm install --global @cedarloom/cli
+cedarloom setup
+```
+
+This guide first makes such a project, then runs them in step 2. To use a project of your own, run them there and go on with step 3.
+
+Only for a chat, without the `cedarloom` command: [Install without the command](/reference/install).
+
 ## Before you start
 
 You need:
 
 - a GitHub account
-- Claude Code, signed in
+- one agent, signed in: Claude Code, Codex, Antigravity or Copilot CLI. OpenCode has [its own steps](/guides/use-another-agent#opencode) in place of step 2
 - Node.js, Git and the GitHub CLI (`gh`), signed in with `gh auth login`
 
 [Requirements](/reference#requirements) lists the versions. Check yours in a terminal:
 
 ```sh
-claude --version
 node --version
 git --version
 gh auth status
@@ -27,26 +37,7 @@ gh auth status
 
 This guide creates a private repository named `trail-notes` in your GitHub account. You can delete it afterwards.
 
-## Step 1: Install CedarLoom
-
-Run these two lines in a terminal:
-
-```sh
-claude plugin marketplace add CedarLoom/cedarloom#stable
-claude plugin install cedarloom@cedarloom
-```
-
-The first adds the place the plugin comes from. The second installs it, with the skills it uses, for every project on this computer.
-
-Then check the install:
-
-```sh
-claude plugin list
-```
-
-You should see `cedarloom-skills@cedarloom` and `cedarloom@cedarloom`, both with the status `enabled`.
-
-## Step 2: Create the example project
+## Step 1: Create the example project
 
 `trail-notes` prints a list of hiking trails and their total length. It has a small bug for you to fix.
 
@@ -151,13 +142,28 @@ gh repo create trail-notes --private --source=. --remote=origin --push
 
 You should see the address of your new repository.
 
-## Step 3: Ask for the change
+## Step 2: Install CedarLoom
 
-Start Claude Code in the `trail-notes` folder:
+In the `trail-notes` folder, run the two lines from the top of this page:
 
 ```sh
-claude
+npm install --global @cedarloom/cli
+cedarloom setup
 ```
+
+The setup asks up to three questions:
+
+1. `Install it?` comes first where no agent has CedarLoom yet, and names the agents it found. Type `y`.
+2. `May CedarLoom build tickets marked ready here` is for the [next guide](/guides/let-cedarloom-build-your-tickets). Press Enter for no.
+3. `Apply this plan?` comes after the list of what it will write: a few lines in your own config, and labels in the repository on GitHub. Type `y`.
+
+The last line should be `next: cedarloom start`. This guide does not need that command: it starts the watcher, which works without you.
+
+Before it come warnings and a line on rules that GitHub lacks. They do not stop you here. Under `your steps`, one matters now: with Codex, type `/hooks` in it and trust the hooks of CedarLoom.
+
+## Step 3: Ask for the change
+
+Start your agent in the `trail-notes` folder, with `claude`, `codex`, `agy`, `copilot` or `opencode`. If it was open during the install, start it again.
 
 Type this at its prompt:
 
@@ -165,11 +171,13 @@ Type this at its prompt:
 /workflow Show the total with one decimal place. It prints 14.099999999999998 km now. Add a test. Open a pull request.
 ```
 
-`/workflow` matters: with it, CedarLoom picks a flow, which is the list of steps and checks this change goes through. A request without it gets no flow. Claude Code may ask before it edits files or runs commands. Read each request and allow the ones you agree with.
+In Codex, type `$cedarloom:workflow` in place of `/workflow`, and in OpenCode `@cedarloom-workflow`.
+
+`/workflow` matters: with it, CedarLoom picks a flow, which is the list of steps and checks this change goes through. A request without it gets no flow. Your agent may ask before it edits files or runs commands. Read each request and allow the ones you agree with.
 
 ## Step 4: Read the risk line
 
-Before the first edit, Claude writes one line. The words in brackets differ each time:
+Before the first edit, the agent writes one line. The words in brackets differ each time:
 
 ```text
 Risk: medium (one line of output, easy to undo)
@@ -186,11 +194,11 @@ The line answers one question: how bad could a mistake be? The answer sets how m
 
 One exception: a low or medium change to plain text that nothing runs or reads, such as a note, gets no review.
 
-If the class looks too low to you, say so, for example `Treat this as critical.` Claude may raise a class by itself, but it is told never to lower one you gave.
+If the class looks too low to you, say so, for example `Treat this as critical.` The agent may raise a class by itself, but it is told never to lower one you gave.
 
 ## Step 5: Let it build and review
 
-You do nothing here except answer requests. In this order, Claude:
+You do nothing here except answer requests. In this order, the agent:
 
 1. changes the code and adds a test
 2. starts a reviewer, a second agent that has not seen the conversation and judges only the change
@@ -245,7 +253,7 @@ Then look at two more places on the page: **Files changed**, and the check named
 
 Merge the pull request with the button on GitHub. This step is yours: CedarLoom's guard, which looks at each command before an agent runs it, refuses the merge commands it recognizes.
 
-Leave Claude Code with `/exit`. Then get the change and run the program again:
+Leave the agent. Then get the change and run the program again:
 
 ```sh
 git switch main
@@ -257,8 +265,9 @@ The last line should now be `Total: 14.1 km`.
 
 ## If it does not work
 
-- **`/workflow` is unknown.** Type `/reload-plugins`, or close Claude Code and start it again. If another plugin has a command of that name, type `/cedarloom:workflow`.
-- **`claude plugin list` shows `failed to load` and names `cedarloom-skills@cedarloom`.** The skills are missing or turned off. Run `claude plugin install cedarloom-skills@cedarloom`.
+- **`/workflow` is unknown.** Close the agent and start it again. In Claude Code, if another plugin has a command of that name, type `/cedarloom:workflow`.
+- **The agent names a missing package `cedarloom-skills`.** Run `cedarloom setup` again. Under `your steps`, it names the command that installs it.
+- **The setup finds no agent.** The command of your agent, such as `claude` or `codex`, must work in the same terminal.
 - **`git commit` says `Please tell me who you are`.** Git does not know your name yet. Run `git config --global user.name "Your Name"` and `git config --global user.email you@example.com` with your own, then the commit again.
 - **GitHub refuses the push and names the `workflow` scope.** Your `gh` login may not add files under `.github/workflows`. Run `gh auth refresh --scopes workflow`, then `git push -u origin main`.
 
