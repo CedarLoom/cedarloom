@@ -1,5 +1,5 @@
 // Slim mishap-only SessionStart hook: injects one line telling the session when and how to record a mishap.
-// Usage: node mishap-hook.mts [--agent claude|codex|antigravity] | --help
+// Usage: node mishap-hook.mts [--agent claude|codex|antigravity|opencode|copilot] | --help
 // Never writes sessions.jsonl or creates state folders; exits silently when disabled.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -7,9 +7,9 @@ import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMain } from '../lib/main.mts';
+import { MISHAP_HOSTS } from '../lib/mishap-hosts.mts';
 
-const AGENTS = ['claude', 'codex', 'antigravity'] as const;
-type HookAgent = (typeof AGENTS)[number];
+const AGENTS = Object.keys(MISHAP_HOSTS);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -45,56 +45,30 @@ function mishapGuidance(scriptPath: string = fileURLToPath(new URL('../skills/ka
   return `Mishap log: record a failure, a correction from the user, a rule or guard that blocked legitimate work, or waste over about 10 extra tool calls, 15 minutes or 50k tokens, with \`${command} add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text>\`. Run \`${command} list\` to reuse a known slug, or \`--help\` for the rules.`;
 }
 
-function formatHookOutput(
-  agent: HookAgent,
-  stdinText: string,
-  line: string = mishapGuidance(),
-): string {
-  let payload: Record<string, unknown> = {};
-  if (stdinText.trim()) {
-    try {
-      const parsed: unknown = JSON.parse(stdinText);
-      if (isRecord(parsed)) payload = parsed;
-    } catch {
-      payload = {};
-    }
+// What started the session, as the agent's hook input names it.
+function sourceOf(stdinText: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(stdinText);
+    return isRecord(parsed) ? parsed['source'] : undefined;
+  } catch {
+    return undefined;
   }
-  if (agent === 'antigravity') {
-    return JSON.stringify({
-      injectSteps: [{ systemMessage: { systemMessage: line } }],
-    });
-  }
-  const eventName = typeof payload['hook_event_name'] === 'string' && payload['hook_event_name']
-    ? payload['hook_event_name']
-    : 'SessionStart';
-  return JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: eventName,
-      additionalContext: line,
-    },
-  });
 }
 
 if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv[0] === '--help') {
-    process.stdout.write(
-      'Slim mishap-only SessionStart hook.\nUsage: node mishap-hook.mts [--agent claude|codex|antigravity] | --help\n',
-    );
+    process.stdout.write(`Slim mishap-only SessionStart hook.\nUsage: node mishap-hook.mts [--agent ${AGENTS.join('|')}] | --help\n`);
     process.exit(0);
   }
   const { values } = parseArgs({
     args: argv,
     options: { agent: { type: 'string', default: 'claude' } },
   });
-  const agent = values.agent;
-  if (!(AGENTS as readonly string[]).includes(agent)) {
-    process.stderr.write(`mishap-hook: --agent takes ${AGENTS.join(', ')}, not ${agent}\n`);
+  const host = Object.hasOwn(MISHAP_HOSTS, values.agent) ? MISHAP_HOSTS[values.agent] : undefined;
+  if (!host) {
+    process.stderr.write(`mishap-hook: --agent takes ${AGENTS.join(', ')}, not ${values.agent}\n`);
     process.exit(1);
-  }
-  if (mishapsDisabled()) {
-    if (agent === 'antigravity') process.stdout.write('{}');
-    process.exit(0);
   }
   let stdinText = '';
   try {
@@ -102,5 +76,6 @@ if (isMain(import.meta.url)) {
   } catch {
     stdinText = '';
   }
-  process.stdout.write(formatHookOutput(agent as HookAgent, stdinText));
+  const answer = mishapsDisabled() ? host.off : host.answer(mishapGuidance(), sourceOf(stdinText));
+  if (answer) process.stdout.write(JSON.stringify(answer));
 }

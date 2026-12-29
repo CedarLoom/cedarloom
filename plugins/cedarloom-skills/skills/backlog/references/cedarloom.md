@@ -27,7 +27,7 @@ Before planning a ready-label change on a watched repository:
 
 1. Run `cedarloom ready-check <body-file>` (or `cedarloom ready-check <body-file> --red-first` when the `Check:` commands in the draft are trusted, to confirm at least one check fails on `origin/HEAD`).
 2. Run the spec check with a read-only subagent on CedarLoom's `standard` grade and validate its JSON reply with `bl spec <reply file>`.
-3. After approved edits pass both checks and the user approves marking the issue ready, add the configured ready label (`labels.ready`, `cl:ready-for-agent` by default) with `cedarloom ready <owner/repo#n>` (or an approved `labels` action after the body edit completes).
+3. After approved edits pass both checks and the user approves marking the issue ready, add the configured ready label (`labels.ready`, `cl:ready-for-agent` by default) with `cedarloom ready <owner/repo#n>` (or an approved `labels` action after the body edit completes). The guard refuses both where `autonomy.actions.ready` asks for the issue's risk class: then leave the ready label out of the plan and give the user `cedarloom ready <owner/repo#n>` to run in a terminal.
 
 ## CedarLoom Conventions, Risk Floors and Away Mode
 
