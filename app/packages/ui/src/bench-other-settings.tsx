@@ -1,4 +1,4 @@
-import { type BenchConfiguration, type BenchToday, ChoiceRisk } from '@cedarloom/core';
+import type { BenchConfiguration, BenchToday } from '@cedarloom/core';
 import { Button, Checkbox, Group, NumberInput, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
@@ -66,7 +66,7 @@ const withSetting = (
     : { ...others, [key]: next };
 };
 
-const ROUNDS = ChoiceRisk.options.map((risk) => ['flow', 'gates', risk, 'fixRounds']);
+const ROUNDS = ['fixRounds', 'criticalFixRounds'].map((key) => ['flow', 'gates', key]);
 const CHECKER = ['models', 'verify'];
 const RULES = ['rules', 'extra'];
 
@@ -134,7 +134,7 @@ const othersOf = ({ review, tokenCap, settings }: BenchConfiguration): Others =>
   };
 };
 
-// The setup with the others in place; its settings this form does not show stay, also rounds that differ by risk class.
+// The setup with the others in place; its settings this form does not show stay, also other rounds for critical work.
 const withOthers = (configuration: BenchConfiguration, { review, checker, rounds, rules, cap }: Others) => {
   const given: (readonly [readonly string[], JsonObject[string] | undefined])[] = [
     [CHECKER, checker && [jsonOf(checker)]],

@@ -13,6 +13,7 @@
     "./flow": "./src/flow.mts",
     "./flow-outcomes": "./src/flow-outcomes.mts",
     "./flow-select": "./src/flow-select.mts",
+    "./gates": "./src/gates.mts",
     "./grade": "./src/grade.mts",
     "./guard-calls": "./src/guard-calls.mts",
     "./guard-lock": "./src/guard-lock.mts",

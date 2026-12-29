@@ -2092,10 +2092,6 @@ msgid "ui.autonomy.level.said"
 msgstr "{said, select, asked {{undo, select, true {Zurück zu {level}?} other {Die Tabelle zeigt {level}, noch nicht gespeichert.}} Es ändert, was ohne Sie läuft und gemergt wird.} other {{undo, select, true {Die Stufe ist wieder {level}.} other {Gespeichert. Die Stufe ist {level}.}}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.level.blocked"
-msgstr "Nicht mit Ihren eigenen Antworten: {action} wäre bei {lower} strenger als bei {higher}{at, select, entry { in {of}. Ändern Sie zuerst diese Zeile oder die Antworten von {of}.} other {. Ändern Sie zuerst diese Zeile.}}"
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.yours"
 msgstr "Was immer Ihre Sache bleibt"
 
@@ -2109,15 +2105,15 @@ msgstr "Kein Rückgängig: Das wurde seitdem anderswo geändert."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko und hat eine Antwort."
+msgstr "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. {of, select, user {● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt.} level {● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko.} entry {● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt.} other {● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese.}} Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
-msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}"
+msgstr "{answer, select, ask {Fragen} notify {Melden} other {Tun}}{upTo, select, none {} low { bei niedrigem Risiko} medium { bis mittleres Risiko} high { bis hohes Risiko} other { bei jedem Risiko}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.first"
-msgstr "{answer} (zuerst {risk} ändern{at, select, entry { in {of}} other {}})"
+msgid "ui.autonomy.answer.column"
+msgstr "Antwort"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.action"
@@ -2128,16 +2124,8 @@ msgid "ui.autonomy.group"
 msgstr "{group, select, merges {Merges} work {Arbeit an Tickets} other {Tickets, Releases und Einstellungen}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.cell"
-msgstr "{action}, {risk}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt} other {}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.cell.hint"
-msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur dieses Feld.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.merges"
-msgstr "{choice, select, none {Nichts} low {Niedriges Risiko} medium {Bis mittleres Risiko} high {Bis hohes Risiko} other {Alles}}"
+msgid "ui.autonomy.answer.hint"
+msgstr "{preview, select, true {Speichern oder verwerfen Sie zuerst die Stufe oben.} other {Eine Wahl fragt zuerst und speichert dann nur diese Antwort.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer.name"
@@ -2145,7 +2133,7 @@ msgstr "{action}{own, select, true {, Ihre eigene Antwort} here {, hier gesetzt}
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} bei {risk}: {answer}.} cellLevel {{action} bei {risk} folgt der Stufe.} cellUnder {{action} bei {risk} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} row {{action} hat eigene Antworten.} rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
+msgstr "{said, select, asked {{undo, select, true {Zurücknehmen: } other {}}} other {{undo, select, true {Zurückgenommen. } other {Gespeichert. }}}}{level, select, none {} other {{level}: }}{to, select, rowLevel {{action} folgt der Stufe.} rowUnder {{action} ist hier nicht mehr gesetzt.} answer {{action}: {answer}.} list {{action} hat geänderte Listen.} lifted {{action} hat hier keine eigene Liste mehr, was es höchstens darf. Es gilt eine allgemeinere Liste, oder alles ist erlaubt.} several {{count, plural, one {# Aktion} other {# Aktionen}} geändert.} added {Die Stufe kommt hinzu.} other {Die Stufe wird entfernt.}}{to, select, added {} removed {} other {{said, select, asked { Es ändert, was ohne Sie läuft und gemergt wird.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"
@@ -4745,7 +4733,7 @@ msgstr "{undo, select, true {{said, select, asked {Zurücknehmen: } other {Zurü
 
 #. js-lingui-explicit-id
 msgid "ui.settings.gates.idle"
-msgstr "Die Review-Einstellungen einer Risikostufe (flow.gates) erscheinen nur, wo für ihre Tickets ein Flow mit Review laufen kann. Jetzt ausgeblendet: {risks}. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
+msgstr "Für Tickets dieser Risikostufen kann jetzt kein Flow mit Review laufen: {risks}. Die Review-Einstellungen (flow.gates) ändern für sie nichts, und eine, die für keine andere Stufe zählt, erscheint nicht. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"

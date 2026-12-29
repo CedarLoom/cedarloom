@@ -27,7 +27,7 @@ const LEVELS: readonly string[] = ['none', ...ChoiceLevel.options];
 // Whether the merge row, the level's answers with those of the autonomy table over them, asks at `risk`.
 const mergeAsks = (user: SettingValues, risk: ChoiceRisk): boolean =>
   actionRows(user).some(
-    ({ action, cells }) => action === 'merge' && cells.some((cell) => cell.risk === risk && cell.answer === 'ask'),
+    ({ action, upTo, risks }) => action === 'merge' && (upTo === null || risks.indexOf(risk) > risks.indexOf(upTo)),
   );
 
 /**

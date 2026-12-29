@@ -1,30 +1,21 @@
 import {
   type Action,
+  type AnswerRow,
   contextsOf,
-  disorders,
   isGuarded,
   isNarrowed,
   isScoped,
-  levelOf,
   MATCH_FIELDS,
   mergedRow,
   presetRow,
+  rowOver,
   scopeOf,
   settingOf,
   stricter,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import {
-  type ActionRow,
-  answersAt,
-  type CellAnswer,
-  type MergeChoice,
-  objectOf,
-  rowsOf,
-  setCells,
-  withCell,
-} from './autonomy.ts';
+import { AUTONOMY } from '@cedarloom/shared/ranks';
+import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
@@ -38,12 +29,9 @@ export type ActionsOf =
   | { kind: 'level'; name: string }
   | { kind: 'project'; path: readonly string[]; level: JsonValue | undefined };
 
-/** What each action answers with a table's actions in place, and the answers each cell may take. */
+/** What each action answers with a table's actions in place. */
 export interface ActionTable {
   rows: ActionRow[];
-  answers: (action: Action, risk: Risk) => CellAnswer[];
-  /** The most the merge choice may let merge, where what applies without the table's actions bounds it. */
-  mergesUpTo?: MergeChoice;
 }
 
 const withAt = (
@@ -69,7 +57,7 @@ const contextAt = (user: SettingValues, path: readonly string[]) => {
   return { level, layers: layers.map(([, actions]) => actions) };
 };
 
-type Resolved = Pick<ActionRow, 'scope'> & { row: Record<Risk, Answer> };
+type Resolved = Pick<ActionRow, 'scope'> & { row: AnswerRow };
 
 // What applies with whether the guard, which decides some actions for every repository at once, asks all the same.
 const guardedAt = (user: SettingValues, action: Action, resolved: Resolved) => ({
@@ -89,57 +77,26 @@ const resolvedAt = (user: SettingValues, path: readonly string[]): ((action: Act
 };
 
 const entryTable = (user: SettingValues, path: readonly string[], actions: JsonValue | undefined): ActionTable => {
-  const holding = (held: JsonValue | undefined) => withAt(user, [...path, 'autonomy', 'actions'], held ?? {});
-  const name = path.at(-1);
-  const shown = holding(actions);
+  const shown = withAt(user, [...path, 'autonomy', 'actions'], actions ?? {});
   const applies = resolvedAt(shown, path);
-  return {
-    rows: rowsOf(actions, (action) => guardedAt(shown, action, applies(action))),
-    answers: (action, risk) =>
-      answersAt(risk, (answer) =>
-        disorders(holding(withCell(actions, { action, risk, answer })), action).map(({ lower, higher, of }) => ({
-          lower,
-          higher,
-          of: of === name ? null : of,
-        })),
-      ),
-  };
+  return { rows: rowsOf(actions, (action) => guardedAt(shown, action, applies(action))) };
 };
 
 const levelTable = (user: SettingValues, name: string, actions: JsonValue | undefined): ActionTable => {
-  const holding = (held: JsonValue | undefined) => withAt(user, ['autonomy', 'levels', name], held ?? {});
-  const alone = (held: JsonValue | undefined): SettingValues => {
-    const { levels = {} } = objectOf(holding(held)['autonomy']);
-    return { autonomy: { level: name, levels } };
-  };
-  return {
-    rows: rowsOf(actions, (action) => userRow(alone(actions), action)),
-    // The level is checked alone, then in each place that takes it, whose own answers go over the level's.
-    answers: (action, risk) =>
-      answersAt(risk, (answer) => {
-        const next = withCell(actions, { action, risk, answer });
-        const own = disorders(alone(next), action).filter(({ lower, higher }) => lower === risk || higher === risk);
-        return own.length > 0
-          ? own
-          : disorders(holding(next), action).map(({ lower, higher, of }) => ({
-              lower,
-              higher,
-              of: of ?? 'autonomy.actions',
-            }));
-      }),
-  };
+  const { levels = {} } = objectOf(withAt(user, ['autonomy', 'levels', name], actions ?? {})['autonomy']);
+  return { rows: rowsOf(actions, (action) => userRow({ autonomy: { level: name, levels } }, action)) };
 };
 
-// The risks a row of cedarloom.json sets of which the higher one answers looser.
-const disorderedIn = (row: Record<string, JsonValue>) => {
-  const rank = (risk: Risk): number => ANSWERS.findIndex((answer) => answer === row[risk]);
-  const set = RISKS.filter((risk) => rank(risk) !== -1);
-  return set.flatMap((lower, at) =>
-    set.slice(at + 1).flatMap((higher) => (rank(higher) < rank(lower) ? [{ lower, higher, of: null }] : [])),
-  );
-};
+// The stricter answer of two rows at each risk.
+const strictest = (one: AnswerRow, other: AnswerRow): AnswerRow => ({
+  low: stricter(one.low, other.low),
+  medium: stricter(one.medium, other.medium),
+  high: stricter(one.high, other.high),
+  critical: stricter(one.critical, other.critical),
+});
+const ANYTHING: AnswerRow = { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow' };
 
-// cedarloom.json only asks more than what applies without it, so a cell it leaves out shows that, under its own level.
+// cedarloom.json only asks more than what applies without it, so an action it leaves out shows that, under its own level.
 const projectTable = (
   user: SettingValues,
   { path, level }: Extract<ActionsOf, { kind: 'project' }>,
@@ -149,34 +106,25 @@ const projectTable = (
   const watched = withAt(user, path, entry);
   const applies = resolvedAt(watched, path);
   const named = AUTONOMY.find((one) => one === level);
+  const floor = named === undefined ? ANYTHING : presetRow(named);
   const own = settingOf({ autonomy: { actions: objectOf(actions) } }).actions;
-  const floorAt = (risk: Risk): Answer => (named === undefined ? 'allow' : presetRow(named)[risk]);
-  const merge = applies('merge').row;
-  const bound = Object.fromEntries(RISKS.map((risk) => [risk, stricter(merge[risk], floorAt(risk))]));
   return {
-    mergesUpTo: levelOf({ ...merge, ...bound }),
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
-      const set = setCells(action, objectOf(actions)[action]);
-      // As the loader does, a risk answers at least as strict as the one below it.
-      let below: Answer = 'allow';
-      const cells = RISKS.map((risk): [Risk, Answer] => {
-        const held = ANSWERS.find((answer) => answer === (set[risk] ?? set['answer']));
-        below = [row[risk], floorAt(risk), held ?? 'allow'].reduce(stricter, below);
-        // The merge choice shows what merges, also where cedarloom.json holds a looser answer that does not count.
-        return [risk, action === 'merge' ? below : (held ?? below)];
-      });
+      const most = strictest(row, floor);
+      const held = rowOver(ANYTHING, own?.[action]);
+      // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
+      const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
       const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
       const added = lists.block.filter(
-        (one) => !scope.block.some((held) => JSON.stringify(held) === JSON.stringify(one)),
+        (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
       );
-      return guardedAt(watched, action, {
-        row: { ...row, ...Object.fromEntries(cells) },
+      const shown = {
+        row: isHeld ? held : strictest(most, held),
         scope: { allow: scope.allow, block: [...scope.block, ...added] },
-      });
+      };
+      return { ...guardedAt(watched, action, shown), most };
     }),
-    answers: (action, risk) =>
-      answersAt(risk, (answer) => disorderedIn(objectOf(withCell(actions, { action, risk, answer })[action]))),
   };
 };
 
@@ -192,7 +140,7 @@ export type ActionList = (typeof ACTION_LISTS)[number];
 
 /** What a list of an action holds in `actions`, undefined for none. */
 export const listOf = (actions: JsonValue | undefined, action: Action, list: ActionList): JsonValue | undefined =>
-  setCells(action, objectOf(actions)[action])[list];
+  rowObject(objectOf(actions)[action])[list];
 
 /** The actions with a list of one of them set, or without it where it is empty. */
 export const withList = (
@@ -200,7 +148,7 @@ export const withList = (
   { action, list, items }: { action: Action; list: ActionList; items: JsonValue[] },
 ): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
-  const { [list]: _held, ...kept } = setCells(action, row);
+  const { [list]: _held, ...kept } = rowObject(row);
   const next = items.length === 0 ? kept : { ...kept, [list]: items };
   return Object.keys(next).length === 0 ? others : { ...others, [action]: next };
 };

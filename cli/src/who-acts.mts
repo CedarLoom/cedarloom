@@ -1,6 +1,7 @@
 // What CedarLoom does alone with a ready ticket of one repository, per risk class, from the settings in force: cedarloom project prints it, and
 // the app reads it from its JSON. Each cell names the setting behind it.
 import { levelOf } from '@cedarloom/config/action-rows';
+import { gatesByRisk } from '@cedarloom/config/gates';
 import { mayReview } from '@cedarloom/config/review-choice';
 import { inActiveHours, triggerState } from '@cedarloom/config/triggers';
 import { runs } from '@cedarloom/hosts/registry';
@@ -50,6 +51,7 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
   }
   // watch and off write nothing, so nothing merges by itself.
   const writes = mode === 'fix' || mode === 'build';
+  const gates = gatesByRisk(cfg.flow.gates);
   const rows = RISKS.map((risk) => {
     const role = cfg.models.levels.build[risk];
     const builder = role.candidates.find((c) => runs(c.agent, cfg.workerPermissionMode));
@@ -58,7 +60,7 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
     const flow = flowOf(repo, cfg, implement.setFlow, risk);
     const skipped = flow.step !== undefined && flow.id.startsWith('builtin/') && !UP_TO_BUILD.has(flow.step);
     const build = skipped ? { agent: null, model: null, key: flow.key } : { agent, model: builder?.model ?? (role.candidates.length ? null : role.grade ?? null), key: 'models.build' };
-    const gated = cfg.flow.gates[risk].review > 0;
+    const gated = gates[risk].review > 0;
     const reviews = gated && mayReview(flow.id);
     // The first that runs from the builder's session (pickReviewer of the config's role-picks.mts).
     const reviewer = reviews ? cfg.models.levels.review[risk].flatMap((r): { agent: string | null; model: string }[] => {
@@ -70,7 +72,7 @@ export function whoActs(repo: string, cfg: Resolved): Acts {
     })[0] : undefined;
     const review = {
       agent: reviewer?.agent ?? null, model: reviewer?.model ?? null,
-      key: reviews ? 'models.review' : gated || !mayReview(flow.id) ? flow.key : `flow.gates.${risk}.review`,
+      key: reviews ? 'models.review' : gated || !mayReview(flow.id) ? flow.key : 'flow.gates.review',
       varies: gated && (flow.varies || (mayReview(flow.id) && !flow.id.startsWith('builtin/'))),
     };
     const merge = { auto: writes && cfg.answers.merge[risk] !== 'ask', key: !writes ? 'workMode' : levelOf(cfg.answers.merge) === cfg.autonomy.level ? 'autonomy.level' : 'autonomy.actions' };

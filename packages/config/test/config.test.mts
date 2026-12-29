@@ -845,7 +845,7 @@ void test('config: --json names the files by the layer names default, user, loca
 
 void test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3, autonomy: { actions: { merge: 'notify' } } } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3, autonomy: { actions: { merge: { upTo: 'critical' } } } } } } },
     project: { features: { rules: true }, trustedAuthors: [], flow: { triggers: { alerts: { enabled: false } } }, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -1000,7 +1000,7 @@ void test('config: replay answers each recorded decision by the picked level, ow
     line(5, 'ciPaths', 'critical', 'ask'), line(6, 'dependencies', 'critical', 'ask'), line(7, 'ready', 'low', 'notify'),
     line(8, 'merge', 'high', 'ask', null), line(9, 'renamed', 'high', 'ask'), { n: 10, repo: 'o/a' },
   ];
-  const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, questions: 'notify' } };
+  const levels = { careful: { merge: { upTo: 'medium', answer: 'allow' }, questions: { upTo: 'critical' } } };
   const user = { autonomy: { level: 'medium', levels, actions: { closes: 'allow', dependencies: { block: [{ package: 'evil' }] } } } };
   const as = (level: string, doc: object = user, at?: string) => {
     const { changed, same, notReplayable } = replay(lines, doc as Record<string, unknown>, level, at, () => null);
@@ -1014,25 +1014,23 @@ void test('config: replay answers each recorded decision by the picked level, ow
   const own = { ...user, watch: { owners: { o: { repos: { 'O/A': { autonomy: { level: 'medium' } } } } } } };
   assert.deepEqual(as('full', own), [[], 7, 3]);
   assert.deepEqual(as('full', own, 'o/a'), [[[2, 'ask', 'notify'], [3, 'ask', 'notify']], 4, 4]);
-  assert.throws(() => as('full', { autonomy: { actions: { merge: { low: 'ask' } } } }), /autonomy\.actions\.merge: resolves to low ask, medium notify/);
 });
 
 void test('config: answers: levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
   const row = (medium: string, high: string, critical: string, low = medium) => ({ low, medium, high, critical });
-  // A level of levels: its cells, the missing ones ask; a watch entry names it as well as the top level.
-  const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, removals: 'notify' } };
+  // A level of levels: its rows, the missing ones ask; a watch entry names it as well as the top level.
+  const levels = { careful: { merge: { upTo: 'medium', answer: 'allow' }, removals: 'notify' } };
   const named = answers({ autonomy: { levels }, watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } });
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
   assert.equal(resolveConfig({ ...setup({ user: { autonomy: { level: 'careful', levels } } }), repo: 'owner/repo' }).autonomy.level, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: 'ask' } }, watch: { owners: { owner: { autonomy: { actions: { merge: 'allow' } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } } } } });
+  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: 'ask' } }, watch: { owners: { owner: { autonomy: { actions: { merge: { upTo: 'critical', answer: 'allow' } } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { upTo: 'high', answer: 'allow' } } } } } } } } });
   assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('ask', 'ask', 'ask'), row('notify', 'notify', 'notify')]);
-  // The project config's level and actions only move cells toward ask, whichever layer sets the user config's.
-  const tightened = answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high', actions: { merge: 'allow' } } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
+  // The project config's level and actions only move a class toward ask, whichever layer sets the user config's.
+  const tightened = answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high', actions: { merge: { upTo: 'critical', answer: 'allow' } } } } } } }, { autonomy: { level: 'medium', actions: { merge: { upTo: 'high' }, closes: 'allow' } } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
   assert.deepEqual(answers({ autonomy: { level: 'full' } }, { autonomy: { level: 'none' } }).merge, row('ask', 'ask', 'ask'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'allow' } } } } } }, { autonomy: { actions: { merge: { medium: 'notify' } } } }).merge, row('notify', 'notify', 'notify', 'allow'));
   // Each kind of the built-in owner-only list asks until actions sets its row; the project config only tightens it.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
@@ -1094,18 +1092,14 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { ready: { allow: [{}] } } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
   // The guard's answer for the ready label is the strictest of every context at the issue's class.
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
-  assert.deepEqual(readyAt({ autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
+  assert.deepEqual(readyAt({ autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { upTo: 'medium' } } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }, 'medium').split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
   assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
   assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {}, 'o/x': { autonomy: { actions: { removals: 'ask' } } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
   for (const [files, message] of [
-    [{ user: { autonomy: { actions: { merge: 'maybe' } } } }, /actions\.merge: must be one of allow, notify, ask/],
+    [{ user: { autonomy: { actions: { merge: 'maybe' } } } }, /actions\.merge: must be "ask" or an object with upTo, one of low, medium, high, critical/],
     [{ user: { autonomy: { actions: { deploy: 'ask' } } } }, /actions\.deploy: unknown key/],
-    [{ user: { autonomy: { actions: { merge: { medium: 'ask', critical: 'allow' } } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
-    [{ user: { autonomy: { actions: { merge: { critical: 'notify' } } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { autonomy: { level: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: { medium: 'ask' } } } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.actions\.merge: resolves to low notify, medium ask, high notify, critical notify/],
     [{ user: { autonomy: { levels: { full: { merge: 'ask' } } } } }, /levels\["full"\]: must be a name/],
     [{ user: { autonomy: { level: 'careful' } } }, /autonomy\.level: must be one of none, low, medium, high, full/],
     [{ user: { watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
@@ -1392,15 +1386,16 @@ void test('config: project session refused, and watch entry session resolves mos
 });
 
 void test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
-  const at = setup({ user: { flow: { gates: { medium: { fixRounds: 3 } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { medium: { recheck: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
-  const { flow, sources } = resolveConfig(at);
-  assert.deepEqual(flow.gates.medium, { review: 1, fixRounds: 3, recheck: 'never', spec: false, securityReview: false });
-  assert.deepEqual(flow.gates.critical, { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
+  const at = setup({ user: { flow: { gates: { fixRounds: 3, recheck: { from: 'high' } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { recheck: { below: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
+  const { flow, gates, sources } = resolveConfig(at);
+  assert.deepEqual(gates, { review: 'low', recheck: { from: 'high', below: 'never' }, spec: 'critical', securityReview: 'critical', fixRounds: 3, criticalFixRounds: 2 });
   assert.equal(flow.followUps, 4);
-  assert.deepEqual([sources['flow.gates.medium.fixRounds'], sources['flow.gates.medium.recheck'], sources['flow.followUps'], sources['flow.gates.medium.review']], ['user', 'local', 'user', 'default']);
+  assert.deepEqual(['fixRounds', 'recheck.from', 'recheck.below', 'review'].map((key) => sources[`flow.gates.${key}`]), ['user', 'user', 'local', 'default']);
+  assert.equal(sources['flow.followUps'], 'user');
   assert.equal(sources['flow'], undefined);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { medium: { fixRounds: 6 } } } } })), /flow\.gates\.medium\.fixRounds: must be a whole number from 0 to 5/);
-  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { medium: { recheck: 'often' } } } } })), /flow\.gates\.medium\.recheck: must be one of never, blocking, always/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { fixRounds: 6 } } } })), /flow\.gates\.fixRounds: must be a whole number from 0 to 5/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { recheck: { below: 'always' } } } } })), /flow\.gates\.recheck\.below: must be one of never, blocking/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { review: 0 } } } })), /flow\.gates\.review: must be one of low, medium, high, critical, never/);
 });
 
 void test('config: flow.default is builtin/implement unless the user or local config names another shipped template; a project config cannot', () => {
@@ -1485,22 +1480,23 @@ void test('config: recheckShare tighten only: a project config may lower flow.re
 });
 
 void test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
-  const tighter = resolveConfig(setup({ project: { flow: { gates: { medium: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
-  assert.deepEqual([tighter.flow.gates.medium, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);
+  const tighter = resolveConfig(setup({ project: { flow: { gates: { recheck: { from: 'medium' }, spec: 'medium', criticalFixRounds: 3 }, followUps: 1 } } }));
+  assert.deepEqual([tighter.gates, tighter.flow.followUps], [{ review: 'low', recheck: { from: 'medium', below: 'blocking' }, spec: 'medium', securityReview: 'critical', fixRounds: 1, criticalFixRounds: 3 }, 1]);
   assert.equal(tighter.sources['flow.followUps'], 'project');
   // An equal value is no loosening.
   assert.equal(resolveConfig(setup({ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 1 } } })).flow.followUps, 1);
   for (const [files, message] of [
     [{ project: { flow: { followUps: 3 } } }, /cedarloom\.json: flow\.followUps: 3 is looser than 2 from the layers before it; a project config may only lower it/],
-    [{ project: { flow: { gates: { critical: { recheck: 'blocking' } } } } }, /flow\.gates\.critical\.recheck: blocking is looser than always/],
-    [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
-    [{ project: { flow: { gates: { medium: { review: 0 } } } } }, /flow\.gates\.medium\.review: 0 is looser than 1/],
-    [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
+    [{ project: { flow: { gates: { recheck: { from: 'never' } } } } }, /flow\.gates\.recheck\.from: never is looser than critical/],
+    [{ project: { flow: { gates: { recheck: { below: 'never' } } } } }, /flow\.gates\.recheck\.below: never is looser than blocking/],
+    [{ project: { flow: { gates: { spec: 'never' } } } }, /flow\.gates\.spec: never is looser than critical/],
+    [{ project: { flow: { gates: { review: 'high' } } } }, /flow\.gates\.review: high is looser than low/],
+    [{ project: { flow: { gates: { criticalFixRounds: 1 } } } }, /flow\.gates\.criticalFixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
     // The value in force is refused too.
-    [{ project: { flow: { gates: { low: { fixRounds: 1 }, medium: { fixRounds: 1 }, high: { fixRounds: 1 } } } } }, /flow\.gates\.low\.fixRounds: set it in the user or local config\n.*flow\.gates\.medium\.fixRounds: set it in the user or local config\n.*flow\.gates\.high\.fixRounds: set it in the user or local config/],
+    [{ project: { flow: { gates: { fixRounds: 1 } } } }, /flow\.gates\.fixRounds: set it in the user or local config/],
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
-    [{ user: { flow: { gates: { medium: { recheck: 'always' } } } }, project: { flow: { gates: { medium: { recheck: 'blocking' } } } } }, /flow\.gates\.medium\.recheck: blocking is looser than always/],
+    [{ user: { flow: { gates: { recheck: { from: 'medium' } } } }, project: { flow: { gates: { recheck: { from: 'high' } } } } }, /flow\.gates\.recheck\.from: high is looser than medium/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), (e) => refusal(e).file === 'project' && message.test(refusal(e).message), JSON.stringify(files));
 });
 

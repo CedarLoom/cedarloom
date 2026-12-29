@@ -19,7 +19,7 @@ export default function flowsPlugin(context: LoadContext): Plugin<FlowFacts> {
       actions.setGlobalData(content);
     },
     getPathsToWatch() {
-      return [script, join(root, 'plugins/cedarloom/skills/workflow/assets/flows/*.json'), join(root, 'packages/config/src/flow-gates.mts'), join(root, 'packages/shared/src/ranks.mts')];
+      return [script, join(root, 'plugins/cedarloom/skills/workflow/assets/flows/*.json'), join(root, 'packages/config/src/flow-gates.mts'), join(root, 'packages/config/src/gates.mts'), join(root, 'packages/shared/src/ranks.mts')];
     },
   };
 }
