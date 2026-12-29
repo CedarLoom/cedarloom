@@ -135,6 +135,21 @@
       ". Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
     ],
     "bench.use-changed": ["Die Einstellungen aus diesem Lauf sind nicht mehr die bestätigten. Prüfen Sie sie erneut."],
+    "bench.use-partial": [
+      "In Ihrer Benutzerkonfiguration schon gesetzt: ",
+      ["set"],
+      ". Danach hat cedarloom config set ",
+      ["key"],
+      " nicht geändert",
+      [
+        "reason",
+        "select",
+        {
+          "null": [". Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."],
+          "other": [": ", ["reason"]]
+        }
+      ]
+    ],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [
