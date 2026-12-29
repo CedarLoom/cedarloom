@@ -17,7 +17,7 @@ import { RoomLine } from './room-line.tsx';
 import { useRecentTasks } from './task-reads.ts';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
-import { useWorkModes, WorkModeControl } from './work-mode.tsx';
+import { type ModeChange, useWorkModes, WorkModeControl } from './work-mode.tsx';
 
 type Schemas = components['schemas'];
 
@@ -68,6 +68,26 @@ const buildsIn = (watched: WatchedRepos, repo: string): boolean => {
   return mode === null || mode === 'build';
 };
 
+// The work mode of a project of the watched ones, nothing while their list is not read.
+const ModeCell = ({
+  client,
+  watched,
+  repo,
+  done,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  repo: string;
+  done: (change: ModeChange) => void;
+}): ReactNode => {
+  const mode = modeIn(watched, repo);
+  return mode === null || mode === undefined ? (
+    <None />
+  ) : (
+    <WorkModeControl client={client} repo={repo} mode={mode} done={done} />
+  );
+};
+
 /** One row per watched project: its tasks by state, listed in the side column, and its work mode. */
 export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { overviewRead, queueRead, journal, stuckMinutes, links } = useBoardReads(client);
@@ -75,14 +95,6 @@ export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos 
   const tasks = dataOf(tasksRead.answered)?.tasks ?? null;
   const now = useNow();
   const { done, said } = useWorkModes(client, watched);
-  const modeCell = (repo: string): ReactNode => {
-    const mode = modeIn(watched, repo);
-    return mode === null || mode === undefined ? (
-      <None />
-    ) : (
-      <WorkModeControl client={client} repo={repo} mode={mode} done={done} />
-    );
-  };
   const projects = (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo);
   const builds = (repo: string): boolean => buildsIn(watched, repo);
   const options = { tasks, journal, stuckMinutes, now, links, projects, builds };
@@ -113,7 +125,11 @@ export const Board = ({ client, watched }: { client: Api; watched: WatchedRepos 
                   <InNote>
                     <FailedAnswer answered={watched.answered} again={watched.again} />
                   </InNote>
-                  <BoardMatrix data={data} client={client} modeCell={modeCell} />
+                  <BoardMatrix
+                    data={data}
+                    client={client}
+                    modeCell={(repo) => <ModeCell client={client} watched={watched} repo={repo} done={done} />}
+                  />
                   <Slots data={data} room={hostRoom(overview)} />
                 </WithFindings>
               );

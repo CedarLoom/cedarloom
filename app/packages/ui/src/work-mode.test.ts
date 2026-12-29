@@ -8,8 +8,9 @@ import { withMode } from './work-mode.tsx';
 
 const listed = (repo: string, workMode: WorkMode) => ({ repo, workMode, clone: null });
 
+const again = (): void => undefined;
+
 const shownProjects = (repos: ReturnType<typeof listed>[], watch: object): Promise<string> => {
-  const again = (): void => undefined;
   const watched = { answered: okAnswer({ repos, pages: {}, findings: [] }), again, refresh: again };
   return renderView('/projects', () => createElement(Projects, { client: api(), watched }), [
     [['overview'], okAnswer({ pulls: [], ready: [], running: [], merged: [], findings: [] })],

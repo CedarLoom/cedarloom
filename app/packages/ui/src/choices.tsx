@@ -68,6 +68,16 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
 
 const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
 
+// That the user's own answer in the autonomy table lets a merge through, so no level would ask, with the way there.
+const RowDecides = (): ReactNode => (
+  <Text size="sm">
+    {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}
+    <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}>
+      {text('ui.view', { view: 'settings' })}
+    </Anchor>
+  </Text>
+);
+
 // Takes a choice as it is, or asks to be asked next time and then sets the stricter level.
 const ChoiceFoot = ({
   client,
@@ -98,17 +108,7 @@ const ChoiceFoot = ({
   return (
     <Stack gap="xs">
       {next === 'asks' && <Text size="sm">{text('ui.choices.asks-already')}</Text>}
-      {next === 'row' && (
-        <Text size="sm">
-          {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}
-          <Anchor
-            size="sm"
-            renderRoot={(props) => <Link to="/settings" search={{ key: 'autonomy.actions' }} {...props} />}
-          >
-            {text('ui.view', { view: 'settings' })}
-          </Anchor>
-        </Text>
-      )}
+      {next === 'row' && <RowDecides />}
       <Group gap="xs">
         <Button
           size="xs"

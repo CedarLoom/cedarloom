@@ -233,11 +233,12 @@ it('editing a trigger keeps a timezone the form does not show', () => {
   });
 });
 
+const again = (): void => undefined;
+
 it('a trigger the work mode holds shows and saves its own state, with the mode that holds it beside it', async () => {
   const [first] = LIST.triggers;
   if (first === undefined) throw new Error('no trigger');
   const held = { ...first, enabled: false, workMode: 'watch' as const };
-  const again = (): void => undefined;
   const watched = { answered: okAnswer({ repos: [], pages: {}, findings: [] }), again, refresh: again };
   const shown = (row: typeof first): Promise<string> =>
     renderView('/triggers', () => createElement(TriggersView, { client: api(), watched, search: {} }), [

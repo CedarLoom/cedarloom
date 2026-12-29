@@ -54,7 +54,7 @@ export const withMode = (repos: Repos, repo: string, mode: WorkMode): Repos =>
     : [...repos, { repo, workMode: mode, clone: null }];
 
 /** Sets the work mode of a repository: the list of the watched ones holds it at once. */
-export const useModeChange = (client: Api) => {
+const useModeChange = (client: Api) => {
   const queries = useQueryClient();
   const change = useRequest(async ({ repo, mode }: { repo: string; mode: WorkMode }) => {
     accepted(await inTurn('settings', () => client.POST('/api/watcher/mode', { body: { repo, workMode: mode } })));
