@@ -8,6 +8,7 @@ import {
   viewWith,
   accessibleInBoth,
   accessibleWhole,
+  boxOf,
   fitsEverywhere,
   fitsPhone,
   recordedRead,
@@ -982,89 +983,145 @@ const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) =>
   return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
 };
 
-// Where a control lies on the page, however far it is scrolled, and its size.
-const placeOf = (locator: Locator) =>
-  locator.evaluate((element) => {
-    const { top, height, width } = element.getBoundingClientRect();
-    return [top + window.scrollY, height, width].map(Math.round);
+// The row of the action `name`, whose stops or answers are radio buttons.
+const actionRow = (page: Page, name: string, key = 'autonomy.actions'): Locator =>
+  page.getByRole('group', { name: `${key}.${name}`, exact: true });
+const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
+
+// Presses on the stop `from` of a slider and moves to `to`, a little past its middle, without letting go.
+const dragTo = async (page: Page, from: Locator, to: Locator): Promise<void> => {
+  await from.scrollIntoViewIfNeeded();
+  const [start, end] = [await boxOf(from), await boxOf(to)];
+  const y = start.y + start.height / 3;
+  await page.mouse.move(start.x + start.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move((start.x + end.x + end.width) / 2, y);
+  await page.mouse.move(end.x + end.width / 2 + 4, y);
+};
+
+for (const [way, change] of Object.entries({
+  drag: async (page: Page, from: Locator, to: Locator) => {
+    await dragTo(page, from, to);
+    await page.mouse.up();
+  },
+  tap: (_page: Page, _from: Locator, to: Locator) => to.click(),
+  'arrow key': (_page: Page, from: Locator) => from.press('ArrowLeft'),
+}))
+  test(`autonomy: a ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
+    const { sent } = await autonomyWith(page, { level: 'medium' });
+    const row = actionRow(page, 'questions');
+    await unmoved(
+      page,
+      async () => {
+        await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
+        await change(page, stopOf(row, 'Medium'), stopOf(row, 'Low'));
+        await expect(row).toContainText('Saved. Decide worker questions: Low risk.');
+      },
+      '.setting-line-state, .setting-line-said',
+    );
+    await expect(stopOf(row, 'Low')).toBeChecked();
+    await expect(stopOf(row, 'Low')).toBeFocused();
+    expect(sent).toEqual([
+      { path: 'autonomy.actions.questions', value: { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } },
+    ]);
   });
 
-test('autonomy: a looser cell asks, is written alone and comes back with Undo; a row of one answer is written whole', async ({
+test('autonomy: a drag only previews, and one that is given up writes nothing', async ({ page }) => {
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const row = actionRow(page, 'merge');
+  const [medium, low] = [stopOf(row, 'Medium'), stopOf(row, 'Low')];
+  const previewed = row.locator('.stop[data-shown]');
+  await dragTo(page, medium, low);
+  await expect(previewed).toHaveText('Low');
+  await expect(medium).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(previewed).toHaveCount(0);
+  await page.mouse.up();
+  await expect(medium).toBeChecked();
+
+  // Back to where it began.
+  await dragTo(page, medium, low);
+  const { x, y, width, height } = await boxOf(medium);
+  await page.mouse.move(x + width / 2, y + height / 3);
+  await page.mouse.up();
+
+  // A scroll takes the pointer from a touch.
+  await dragTo(page, medium, low);
+  await row.locator('.stop-track').dispatchEvent('pointercancel');
+  await page.mouse.up();
+  await expect(medium).toBeChecked();
+  await expect(question(page)).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
+
+test('autonomy: a looser stop asks, critical in red, and the way back, telling and Undo write what they say', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium', actions: { closes: 'ask' } });
-  const cell = page.getByRole('combobox', { name: 'Decide worker questions, High' });
-  const table = page.getByRole('table', { name: 'What runs without asking' });
-  await expect(cell).toHaveValue('ask');
-  await expect(cell.getByRole('option', { name: 'Do (change Low first)' })).toBeDisabled();
-  await fits(page);
-  const before = await placeOf(table);
-
-  await cell.selectOption('notify');
+  const { sent } = await autonomyWith(page, { level: 'medium' });
+  const row = actionRow(page, 'cappedStop');
   const ask = question(page);
-  await expect(ask).toContainText('Decide worker questions at High: Tell.');
-  await expect(cell).toHaveValue('ask');
+  await expect(row.getByRole('radio')).toHaveCount(3);
+  await expect(row).toContainText('From the level');
+  await stopOf(row, 'Critical').click();
+  await expect(ask).toContainText('Continue after a cap: Every risk, critical too.');
+  await expect(ask).toContainText('Critical work is included.');
+  await expect(stopOf(row, 'Medium')).toBeChecked();
+  await expect(stopOf(row, 'Critical')).toBeFocused();
   expect(sent).toEqual([]);
   await ask.getByRole('button', { name: 'Keep as it is' }).click();
-  await expect(cell).toHaveValue('ask');
-  await expect(cell).toBeFocused();
-  await cell.selectOption('notify');
+  await expect(stopOf(row, 'Critical')).toBeFocused();
+  await stopOf(row, 'Critical').click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText('Saved. Decide worker questions at High: Tell.')).toBeFocused();
-  await expect(cell).toHaveAccessibleName('Decide worker questions, High, your own answer');
-  expect(await placeOf(table)).toEqual(before);
-  await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
-  await expect(cell).toHaveValue('ask');
+  await expect(row.getByText('Saved. Continue after a cap: Every risk, critical too.')).toBeFocused();
+  await expect(row).toContainText('Set here');
 
-  // An action read at one risk has one choice.
-  await page.getByRole('combobox', { name: 'Close finished issues, your own answer' }).selectOption('allow');
-  await expect(ask).toContainText('Close finished issues: Do.');
+  await row.getByRole('button', { name: 'More: Continue after a cap' }).click();
+  await row.getByRole('switch', { name: 'Tells you each time' }).click();
+  await expect(ask).toContainText('Continue after a cap: Every risk, critical too, without telling you.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
-  await expect(page.getByText('Saved. Close finished issues follows the level.')).toBeVisible();
+  await expect(row).toContainText('Alone at every risk, critical too, and only logs it.');
+  await fits(page);
+  await row.getByRole('button', { name: 'Back to the inherited value: autonomy.actions.cappedStop' }).click();
+  await expect(row.getByText('Saved. Continue after a cap follows the level.')).toBeFocused();
+  await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
+  await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(stopOf(row, 'Critical')).toBeChecked();
   // axe reads a target half under a sticky bar as too small.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   expect(sent).toEqual([
-    { path: 'autonomy.actions.questions.high', value: 'notify' },
-    { path: 'autonomy.actions.questions', value: null },
-    { path: 'autonomy.actions.closes', value: 'allow' },
-    { path: 'autonomy.actions.closes', value: null },
+    { path: 'autonomy.actions.cappedStop', value: 'notify' },
+    { path: 'autonomy.actions.cappedStop', value: 'allow' },
+    { path: 'autonomy.actions.cappedStop', value: null },
+    { path: 'autonomy.actions.cappedStop', value: 'allow' },
   ]);
 });
 
-// Picks what merges by itself, and saves it, after a question where it `asks`.
-const pickMerges = async (page: Page, choice: string, said: string, asks: boolean): Promise<void> => {
-  await page.getByRole('combobox', { name: 'Merges by itself' }).selectOption(choice);
-  if (asks) await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByText(`Saved. Merges by itself: ${said}.`)).toBeFocused();
-};
-
-test('autonomy: what merges by itself is one choice, which writes the whole merge row and goes back to the level', async ({
+test('autonomy: an action judged at one risk is Ask, Tell or Do, and what no level reaches is folded', async ({
   page,
 }) => {
-  const { sent } = await autonomyWith(page, { level: 'medium' });
-  const merges = page.getByRole('combobox', { name: 'Merges by itself' });
-  await expect(merges).toHaveValue('medium');
-  await expect(merges.getByRole('option')).toHaveText([
-    'Nothing',
-    'Low risk',
-    'Up to medium risk',
-    'Up to high risk',
-    'Everything',
-  ]);
-  await pickMerges(page, 'high', 'Up to high risk', true);
-  await pickMerges(page, 'none', 'Nothing', false);
-  await expect(merges).toHaveAccessibleName('Merges by itself, your own answer');
-  await page.getByRole('button', { name: 'Use level: Merges by itself' }).click();
+  const { sent } = await autonomyWith(page, { level: 'full', actions: { closes: 'ask' } });
+  const closes = actionRow(page, 'closes');
+  await expect(closes.getByRole('radio')).toHaveCount(3);
+  await stopOf(closes, 'Do').click();
+  await expect(question(page)).toContainText('Close finished issues: Do.');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(merges).toHaveValue('medium');
-  expect(sent).toEqual([
-    { path: 'autonomy.actions.merge', value: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' } },
-    { path: 'autonomy.actions.merge', value: { low: 'ask', medium: 'ask', high: 'ask', critical: 'ask' } },
-    { path: 'autonomy.actions.merge', value: null },
-  ]);
+  await expect(stopOf(closes, 'Do')).toBeChecked();
+  await expect(actionRow(page, 'release')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Only when you allow it/ }).click();
+  await expect(stopOf(actionRow(page, 'release'), 'Ask')).toBeChecked();
+  expect(sent).toEqual([{ path: 'autonomy.actions.closes', value: 'allow' }]);
+});
+
+test('autonomy: a stop that a project would then answer looser at a higher risk is off and says whose answers', async ({
+  page,
+}) => {
+  const watch = { repos: { 'acme/app': { autonomy: { actions: { merge: { high: 'notify' } } } } } };
+  await autonomyWith(page, { level: 'medium' }, watch);
+  const row = actionRow(page, 'merge');
+  await expect(stopOf(row, 'Low')).toBeDisabled();
+  await expect(stopOf(row, 'High')).toBeEnabled();
+  await expect(row).toContainText('does not fit the answers of acme/app');
 });
 
 test('autonomy: a looser level asks with its past decisions while the old one stays chosen, and a stricter one saves at once', async ({
@@ -1072,8 +1129,7 @@ test('autonomy: a looser level asks with its past decisions while the old one st
 }) => {
   const levels = { careful: { questions: { low: 'allow' } } };
   const { sent } = await autonomyWith(page, { level: 'medium', levels });
-  const level = (name: string) => page.getByRole('radio', { name, exact: true });
-  const low = page.getByRole('combobox', { name: 'Decide worker questions, Low' });
+  const level = (name: string) => stopOf(page.getByRole('radiogroup', { name: /autonomy\.level$/ }), name);
   const replay = page.getByRole('region', { name: 'What would have happened?' });
   const ask = question(page);
   await expect(replay).toContainText('Pick another level');
@@ -1099,11 +1155,12 @@ test('autonomy: a looser level asks with its past decisions while the old one st
   expect(sent).toEqual([]);
 
   await level('None').click();
-  await expect(page.getByText('Saved. The level is None.')).toBeFocused();
+  await expect(page.getByText('Saved. The level is None.')).toBeVisible();
+  await expect(level('None')).toBeFocused();
   await level('careful').click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('Saved. The level is careful.')).toBeFocused();
-  await expect(low).toHaveValue('allow');
+  await expect(actionRow(page, 'questions')).toContainText('Alone at low risk, and only logs it.');
   expect(sent).toEqual([
     { path: 'autonomy.level', value: 'none' },
     { path: 'autonomy.level', value: 'careful' },
@@ -1115,7 +1172,7 @@ for (const language of ['en', 'de'])
     test(`settings: the question fits beside its row, moves nothing and is left by keyboard, at ${String(width)} px in ${language}`, async ({
       page,
     }) => {
-      // Six scans of every setting.
+      // Eight scans of every setting.
       test.slow();
       await page.setViewportSize({ width, height: 844 });
       await page.addInitScript((preferred) => {
@@ -1128,8 +1185,9 @@ for (const language of ['en', 'de'])
       const asked = page.locator('.setting-question');
       const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
       const controls: [Locator, (control: Locator) => Promise<unknown>][] = [
-        [page.locator('input[type="radio"][value="full"]'), (level) => level.press('Space')],
-        [page.locator('tr:has(td[data-label]) select').nth(2), (cell) => cell.selectOption('notify')],
+        [page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
+        [actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
+        [actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
         [mode.getByRole('combobox'), (select) => select.selectOption('bypassPermissions')],
       ];
       for (const [control, change] of controls) {
@@ -1151,7 +1209,7 @@ for (const language of ['en', 'de'])
       expect(sent).toEqual([]);
     });
 
-test('autonomy: the actions of a watched organization have the same table, and a pick, a list and Undo write them whole', async ({
+test('autonomy: the actions of a watched organization have the same rows, and a pick, a list and Undo write them whole', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -1159,18 +1217,17 @@ test('autonomy: the actions of a watched organization have the same table, and a
   const key = 'watch.owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
-  const cell = actions.getByRole('combobox', { name: 'Decide worker questions, High' });
-  await expect(cell).toHaveValue('ask');
-  await cell.selectOption('notify');
+  const row = actionRow(page, 'questions', key);
+  await expect(stopOf(row, 'Medium')).toBeChecked();
+  await stopOf(row, 'High').click();
   const ask = question(page);
-  await expect(ask).toContainText('Decide worker questions at High: Tell.');
+  await expect(ask).toContainText('Decide worker questions: Up to high risk.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  // The cell reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
-  await expect(page.getByText('Saved. Decide worker questions at High: Tell.')).toBeFocused();
-  await expect(cell).toHaveAccessibleName('Decide worker questions, High, set here');
+  // The row reads so before the save ends, whose line then takes the focus and with it a key pressed meanwhile.
+  await expect(page.getByText('Saved. Decide worker questions: Up to high risk.')).toBeFocused();
+  await expect(row).toContainText('Set here');
 
-  const lists = actions.getByRole('button', { name: 'Lists: Start other workflows' });
-  await lists.press('Enter');
+  await actions.getByRole('button', { name: 'More: Start other workflows' }).press('Enter');
   const block = actions.getByRole('group', { name: 'Start other workflows: always ask about these' });
   await block.getByRole('button', { name: `Add a row to ${key}.dispatch.block` }).click();
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
@@ -1183,7 +1240,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   await accessibleWhole(page);
-  const questions = { high: 'notify' };
+  const questions = { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' };
   expect(sent).toEqual([
     { path: key, value: { questions } },
     { path: key, value: { questions, dispatch: { block: [{ workflow: 'deploy.yml' }] } } },
@@ -1191,7 +1248,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   ]);
 });
 
-test('autonomy: an own level is added by its name, gets its answers in the same table and is removed', async ({
+test('autonomy: an own level is added by its name, gets its answers in the same rows and is removed', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -1204,26 +1261,29 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   await name.press('Enter');
   const ask = question(page);
   const level = page.getByRole('group', { name: 'careful', exact: true });
-  const cell = level.getByRole('combobox', { name: 'Decide worker questions, Low' });
-  await expect(cell).toHaveValue('ask');
-  await cell.selectOption('allow');
-  await expect(ask).toContainText('careful: Decide worker questions at Low: Do.');
+  const row = actionRow(page, 'questions', 'autonomy.levels.careful');
+  await expect(stopOf(row, 'Never')).toBeChecked();
+  await stopOf(row, 'Low').click();
+  await expect(ask).toContainText('careful: Decide worker questions: Low risk.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
-  await expect(cell).toHaveAccessibleName('Decide worker questions, Low, set here');
+  await expect(row).toContainText('Set here');
   await fits(page);
   await accessibleInBoth(page);
   await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
   await expect(level).toHaveCount(0);
   expect(sent).toEqual([
     { path: 'autonomy.levels.careful', value: {} },
-    { path: 'autonomy.levels.careful', value: { questions: { low: 'allow' } } },
+    {
+      path: 'autonomy.levels.careful',
+      value: { questions: { low: 'notify', medium: 'ask', high: 'ask', critical: 'ask' } },
+    },
     { path: 'autonomy.levels.careful', value: null },
   ]);
 });
 
-test('autonomy: a cell asked about is not written once the actions changed elsewhere', async ({ page }) => {
+test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {
   const { sent, set } = await autonomyWith(page, { level: 'medium' });
-  await page.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption('notify');
+  await stopOf(actionRow(page, 'questions'), 'High').click();
   set({ level: 'medium', actions: { closes: 'ask' } });
   await page.evaluate(() => {
     const channel = new BroadcastChannel('cedarloom-events');
@@ -1237,7 +1297,7 @@ test('autonomy: a cell asked about is not written once the actions changed elsew
 
   // Also a change the page has not read yet.
   await page.getByRole('button', { name: 'Keep as it is' }).click();
-  await page.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption('notify');
+  await stopOf(actionRow(page, 'questions'), 'High').click();
   set({ level: 'medium', actions: { closes: 'allow' } });
   await page.getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByText('This changed elsewhere meanwhile, so nothing was saved. Pick again.')).toBeVisible();

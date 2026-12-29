@@ -68,7 +68,7 @@ const useAskNext = (client: Api, made: ChoiceMade) => {
 
 const levelName = (name: string): string => text('ui.autonomy.level', { level: name });
 
-// That the user's own answer in the autonomy table lets a merge through, so no level would ask, with the way there.
+// That the user's own answer for merges lets a merge through, so no level would ask, with the way there.
 const RowDecides = (): ReactNode => (
   <Text size="sm">
     {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}

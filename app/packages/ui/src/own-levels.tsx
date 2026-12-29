@@ -60,7 +60,7 @@ const refusalOf = (held: Record<string, JsonValue>, name: string): string | null
   return isTaken || !isLevelName(name) ? text('ui.autonomy.own.refused', { name, taken: String(isTaken) }) : null;
 };
 
-// One own level: its name, the button that opens its table and the one that removes it.
+// One own level: its name, the button that opens its actions and the one that removes it.
 const OwnLevel = ({
   name,
   open,
@@ -106,7 +106,7 @@ const OwnLevel = ({
 const NO_NOTE = { action: null, line: null };
 
 // The actions of the level `name`; a change is one of all the levels `held`.
-const LevelTable = ({
+const LevelActions = ({
   user,
   field,
   name,
@@ -149,11 +149,11 @@ const without = (levels: Record<string, JsonValue>, name: string): Record<string
   return others;
 };
 
-// The question before a change of a level, for its table where that is `open`, else below the levels.
+// The question before a change of a level, for its actions where those are `open`, else below the levels.
 const askedLevel = (
   { client, user, field, change }: Pick<LevelsProps, 'client' | 'user' | 'field' | 'change'>,
   open: string | null,
-): { inTable: AskedRow | null; below: ReactNode } => {
+): { inRows: AskedRow | null; below: ReactNode } => {
   const name = change.asked === null ? undefined : levelChange(field.value, change.asked.value)?.name;
   const asked = askedRow(change, levelWords, {
     client,
@@ -161,8 +161,8 @@ const askedLevel = (
       name === undefined ? [] : actionTable(user, { kind: 'level', name }, levelsIn(levels)[name]).rows,
   });
   return asked !== null && open === name && asked.action !== null
-    ? { inTable: asked, below: null }
-    : { inTable: null, below: asked?.question(false) };
+    ? { inRows: asked, below: null }
+    : { inRows: null, below: asked?.question(false) };
 };
 
 interface LevelsProps {
@@ -201,9 +201,9 @@ export const OwnLevels = ({ client, user, field, change, disabled }: LevelsProps
           toggle={() => setOpen((now) => (now === name ? null : name))}
           remove={() => change.start(without(held, name))}
         >
-          <LevelTable
+          <LevelActions
             {...{ user, field, name, held, disabled }}
-            asked={asked.inTable}
+            asked={asked.inRows}
             start={change.start}
             cancel={change.cancel}
           />
