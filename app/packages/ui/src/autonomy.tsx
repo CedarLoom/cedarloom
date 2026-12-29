@@ -4,10 +4,8 @@ import {
   actionRows,
   autonomyLevel,
   autonomyLevels,
-  cellAnswers,
   isBuiltInLevel,
   type JsonValue,
-  levelDisorder,
   type SettingField,
   settingFields,
   type SettingsRead,
@@ -68,20 +66,6 @@ const Levels = ({
   </Radio.Group>
 );
 
-// Why the user config cannot take the level it holds, null where it can.
-const levelProblem = (user: SettingValues): string | null => {
-  const found = levelDisorder(user);
-  return found === null
-    ? null
-    : text('ui.autonomy.level.blocked', {
-        action: found.title,
-        lower: text('ui.agents.risk', { risk: found.lower }),
-        higher: text('ui.agents.risk', { risk: found.higher }),
-        at: found.of === null ? 'all' : 'entry',
-        of: found.of ?? '',
-      });
-};
-
 const levelWords = ({ value, undo, isAsked }: Said): string =>
   text('ui.autonomy.level.said', {
     said: isAsked ? 'asked' : 'saved',
@@ -105,8 +89,7 @@ const LevelForm = ({
   change: AskedChange;
   disabled: boolean;
 }): ReactNode => {
-  const blocked = levelProblem(shown);
-  const replayed = change.asked === null || blocked !== null ? null : autonomyLevel(shown);
+  const replayed = change.asked === null ? null : autonomyLevel(shown);
   return (
     <div className="autonomy-level">
       <Stack gap="xs">
@@ -125,7 +108,6 @@ const LevelForm = ({
             change={change}
             name="autonomy.level"
             words={levelWords}
-            blocked={blocked}
             hint={text('ui.autonomy.level.hint')}
             isQuiet
           />
@@ -189,7 +171,7 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
           keyName="autonomy.actions"
           node={actions.node}
           held={actions.value}
-          table={{ rows: actionRows(shown), answers: (action, risk) => cellAnswers(shown, { action, risk }) }}
+          table={{ rows: actionRows(shown) }}
           notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
           of="user"
           disabled={change.level.busy || change.table.busy || change.levels.busy}
@@ -200,8 +182,7 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
               change={alone(change.table, change.level, change.levels)}
               name="autonomy.actions"
               words={(said) => actionWords(true, said)}
-              blocked={levelProblem(shown)}
-              hint={text('ui.autonomy.cell.hint', { preview: String(change.level.busy) })}
+              hint={text('ui.autonomy.answer.hint', { preview: String(change.level.busy) })}
             />
           </div>
         </ActionsForm>
@@ -218,8 +199,8 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
 };
 
 /**
- * The autonomy group of the user config: the level, with what each decides alone and asks, what each action does at each risk, of the
- * picked level before it is saved, and the user's own levels. A cell saves alone; each change asks first, as every setting of security
+ * The autonomy group of the user config: the level, with what each decides alone and asks, what each action answers, of the
+ * picked level before it is saved, and the user's own levels. An answer saves alone; each change asks first, as every setting of security
  * and merging does.
  */
 export const AutonomyBlock = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {

@@ -433,12 +433,7 @@ const PICKED = {
         models: { verify: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
         rules: { extra: '/home/me/rules.md' },
         flow: {
-          gates: {
-            low: { fixRounds: 2 },
-            medium: { fixRounds: 2 },
-            high: { fixRounds: 2 },
-            critical: { fixRounds: 2 },
-          },
+          gates: { fixRounds: 2, criticalFixRounds: 2 },
         },
       },
     },

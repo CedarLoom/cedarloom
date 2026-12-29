@@ -2112,10 +2112,6 @@ msgid "ui.autonomy.level.said"
 msgstr "{said, select, asked {{undo, select, true {Go back to {level}?} other {The table shows {level}, which is not saved yet.}} It changes what runs and merges without you.} other {{undo, select, true {The level is {level} again.} other {Saved. The level is {level}.}}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.level.blocked"
-msgstr "Not with your own answers: {action} would be stricter at {lower} than at {higher}{at, select, entry { in {of}. Change that row or the answers of {of} first.} other {. Change that row first.}}"
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.yours"
 msgstr "What always stays yours"
 
@@ -2129,15 +2125,15 @@ msgstr "No Undo: this changed elsewhere since."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} An action with a risk under its name always counts as that risk and has one answer."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {● marks your own answer, which holds at every level.} level {● marks an answer this level sets. An action it leaves out asks at every risk.} entry {● marks an answer set here. The others follow what applies without it.} other {● marks an answer cedarloom.json sets. It only ever asks more: where your own settings are stricter, they count.}} An action with a risk under its name always counts as that risk. The others answer up to a risk and ask above it."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
-msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}"
+msgstr "{answer, select, ask {Ask} notify {Tell} other {Do}}{upTo, select, none {} low { at low risk} medium { up to medium risk} high { up to high risk} other { at every risk}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.first"
-msgstr "{answer} (change {risk} first{at, select, entry { in {of}} other {}})"
+msgid "ui.autonomy.answer.column"
+msgstr "Answer"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.action"
@@ -2148,16 +2144,8 @@ msgid "ui.autonomy.group"
 msgstr "{group, select, merges {Merges} work {Work on tickets} other {Tickets, releases and settings}}"
 
 #. js-lingui-explicit-id
-msgid "ui.autonomy.cell"
-msgstr "{action}, {risk}{own, select, true {, your own answer} here {, set here} other {}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.cell.hint"
-msgstr "{preview, select, true {Save or cancel the level above to change a cell.} other {A pick asks first, then saves that one cell.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.merges"
-msgstr "{choice, select, none {Nothing} low {Low risk} medium {Up to medium risk} high {Up to high risk} other {Everything}}"
+msgid "ui.autonomy.answer.hint"
+msgstr "{preview, select, true {Save or cancel the level above to change an answer.} other {A pick asks first, then saves that one answer.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer.name"
@@ -2165,7 +2153,7 @@ msgstr "{action}{own, select, true {, your own answer} here {, set here} other {
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.said"
-msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, cell {{action} at {risk}: {answer}.} cellLevel {{action} at {risk} follows the level.} cellUnder {{action} at {risk} is no longer set here.} answer {{action}: {answer}.} row {{action} has its own answers.} rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}{to, select, added {} removed {} other {{said, select, asked { It changes what runs and merges without you.} other {}}}}"
+msgstr "{said, select, asked {{undo, select, true {Take back: } other {}}} other {{undo, select, true {Taken back. } other {Saved. }}}}{level, select, none {} other {{level}: }}{to, select, rowLevel {{action} follows the level.} rowUnder {{action} is no longer set here.} answer {{action}: {answer}.} list {{action} has its lists changed.} lifted {{action} no longer has its own list here of the only things it may take. A more general list applies, or it may take anything.} several {{count, plural, one {# action} other {# actions}} changed.} added {The level is added.} other {The level is removed.}}{to, select, added {} removed {} other {{said, select, asked { It changes what runs and merges without you.} other {}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.back"
@@ -4805,7 +4793,7 @@ msgstr "{undo, select, true {{said, select, asked {Take back: } other {Taken bac
 
 #. js-lingui-explicit-id
 msgid "ui.settings.gates.idle"
-msgstr "The review settings of a risk level (flow.gates) show only where a flow with a review can run for its tickets. Not shown now: {risks}. The workflow skill in your own session follows them all the same."
+msgstr "No flow with a review can run now for tickets of these risk levels: {risks}. The review settings (flow.gates) change nothing for them, and one that counts for no other level does not show. The workflow skill in your own session still follows them."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"

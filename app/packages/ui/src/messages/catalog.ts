@@ -76,21 +76,18 @@ export const MESSAGE_IDS = [
   'ui.attention.show-resolved',
   'ui.autonomy.action',
   'ui.autonomy.answer',
+  'ui.autonomy.answer.column',
+  'ui.autonomy.answer.hint',
   'ui.autonomy.answer.name',
   'ui.autonomy.answers.about',
   'ui.autonomy.back',
-  'ui.autonomy.cell',
-  'ui.autonomy.cell.hint',
-  'ui.autonomy.first',
   'ui.autonomy.group',
   'ui.autonomy.level',
   'ui.autonomy.level.about',
-  'ui.autonomy.level.blocked',
   'ui.autonomy.level.hint',
   'ui.autonomy.level.said',
   'ui.autonomy.list',
   'ui.autonomy.lists',
-  'ui.autonomy.merges',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
@@ -1641,22 +1638,19 @@ export interface MessagePlaceholders {
   'ui.attention.restore-picked': 'count';
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
-  'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answer': 'answer' | 'upTo';
+  'ui.autonomy.answer.column': never;
+  'ui.autonomy.answer.hint': 'preview';
   'ui.autonomy.answer.name': 'action' | 'own';
   'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
-  'ui.autonomy.cell': 'action' | 'own' | 'risk';
-  'ui.autonomy.cell.hint': 'preview';
-  'ui.autonomy.first': 'answer' | 'at' | 'of' | 'risk';
   'ui.autonomy.group': 'group';
   'ui.autonomy.level': 'level';
   'ui.autonomy.level.about': 'level';
-  'ui.autonomy.level.blocked': 'action' | 'at' | 'higher' | 'lower' | 'of';
   'ui.autonomy.level.hint': never;
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
   'ui.autonomy.list': 'action' | 'list';
   'ui.autonomy.lists': 'action';
-  'ui.autonomy.merges': 'choice';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;
@@ -1671,7 +1665,7 @@ export interface MessagePlaceholders {
   'ui.autonomy.replay.result': 'allow' | 'ask' | 'changed' | 'found' | 'level' | 'notify' | 'replayed';
   'ui.autonomy.replay.unknown': 'count';
   'ui.autonomy.reset': 'action';
-  'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'risk' | 'said' | 'to' | 'undo';
+  'ui.autonomy.said': 'action' | 'answer' | 'count' | 'level' | 'said' | 'to' | 'undo';
   'ui.autonomy.scope': 'allow' | 'block' | 'never' | 'only';
   'ui.autonomy.stale': never;
   'ui.autonomy.yours': never;

@@ -6,7 +6,8 @@ import { TERMINAL_OUTCOMES } from '@cedarloom/contracts/trigger-events';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import type { Risk } from '@cedarloom/shared/ranks';
-import type { Flow, Gate } from './flow-gates.mts';
+import type { Flow } from './flow-gates.mts';
+import type { Gate } from './gates.mts';
 import type { TransitionOutcome } from './flow-outcomes.mts';
 
 export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;

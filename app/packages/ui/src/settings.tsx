@@ -34,7 +34,7 @@ import { ReviewSetting } from './review-setting.tsx';
 import { OneUndo, useIsLast } from './said.tsx';
 import { JumpContext } from './setting-jump.ts';
 import { SettingLines } from './setting-line.tsx';
-import { covers, isGateOf, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
+import { covers, isIdleGate, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
 import { GuardCount, IdleGates, isOfGuardRules, Setting, SettingRows, TriggersLink } from './settings-form.tsx';
 import {
   type Found,
@@ -80,7 +80,7 @@ const rowFields = ({ read, states, idle }: Omit<Reads, 'client'>): SettingField[
       !isAutonomy(field) &&
       !isOfGuardRules(field) &&
       !onTriggersPage(field) &&
-      !isGateOf(idle, keyOf(field)),
+      !isIdleGate(idle, keyOf(field)),
   );
 };
 
@@ -228,7 +228,7 @@ const rowsOf = (props: TopicProps) => {
   const { read, states, idle, topic, search } = props;
   const fields = rowFields({ ...props, idle: [] })
     .filter(inTopic(topic))
-    .filter((field) => !isGateOf(idle, keyOf(field)) || keyOf(field) === search.key)
+    .filter((field) => !isIdleGate(idle, keyOf(field)) || keyOf(field) === search.key)
     // The usage lines first.
     .toSorted((a, b) => Number(usageLineOf(b) !== null) - Number(usageLineOf(a) !== null));
   const host = settingFields(read, 'host').filter(inTopic(topic));

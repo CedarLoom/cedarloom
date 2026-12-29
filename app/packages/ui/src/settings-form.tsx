@@ -506,7 +506,7 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards topic edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates of the risk levels `idle` do not show, as no flow with a review can run for them; nothing without one. */
+/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
 export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
   idle.length > 0 && (
     <Text size="sm" c="dimmed">
