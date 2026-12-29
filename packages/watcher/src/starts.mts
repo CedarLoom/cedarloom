@@ -623,10 +623,9 @@ export async function startAll(poll: Poll): Promise<void> {
       note(poll, s.at, message(e), 'error');
     };
     const pause = hostPause(s.home ?? s.repo, s.home !== undefined);
-    if (pause) {
-      if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      hold(`held: ${pause}, it waits for the next poll`);
-    } else try {
+    if (pause && s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
+    if (pause) hold(`held: ${pause}, it waits for the next poll`);
+    else try {
       const going = s.run((why, notHeld) => { if (notHeld === null) hold(why, null); else hold(why); }, () => idle.add(s));
       if (going) {
         const settled = going.catch(fail).finally(() => starting.delete(settled));
