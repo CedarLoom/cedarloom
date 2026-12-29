@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, hostAnswer, setup } from './fixtures.mts';
+import { fakeApp, fakeHost, hostAnswer, openPr, setup, teamConfig } from './fixtures.mts';
 import { taskState } from './task-fixtures.mts';
 
 test('cli: pr lists the open pull requests with those that need the owner first, each with its workers', () => {
@@ -51,4 +51,18 @@ test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago
   ]);
   for (const command of ['pr', 'overview', 'todo']) assert.match(cli.env({ PATH: '/usr/bin:/bin' })(command, '--local').stderr, /^warning: o\/r: only the newest 3 open pull requests are read$/m);
   assert.deepEqual(host.calls(), []);
+});
+
+test('cli: pr and overview list the pull requests of the login and its GitHub App, and those of a teammate that need a person only with whoseWork all', () => {
+  const by = (n: number, login: string) => openPr('o/r', n, 'BLOCKED', { author: { login } });
+  for (const [whoseWork, needsHuman] of [['all', [1, 2, 3]], ['mine', [1, 3]], ['mine-and-shared', [1, 3]]] as const) {
+    const { home, cli } = setup(teamConfig(whoseWork));
+    fakeHost(home, hostAnswer, { open: { 'o/r': [by(1, 'me'), by(2, 'kim'), by(3, 'app/loom')] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r' } });
+    fakeApp(home, 'loom[bot]');
+    const read = (command: string) => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })(command, '--json').stdout);
+    const numbers = (list: { number: number }[]) => list.map((p) => p.number).sort((a, b) => a - b);
+    const pr = read('pr');
+    assert.deepEqual([numbers(pr.pullRequests), numbers(pr.needsHuman)], [[1, 3], needsHuman], whoseWork);
+    assert.deepEqual(numbers(read('overview').pullRequests), [1, 3], whoseWork);
+  }
 });

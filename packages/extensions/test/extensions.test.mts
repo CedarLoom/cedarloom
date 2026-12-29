@@ -1358,6 +1358,7 @@ test('ext set checks the schema', async (t) => {
     settings: [
       { name: 'interval', description: 'Poll interval.', schema: { type: 'integer', minimum: 5, maximum: 60 } },
       { name: 'offset', description: 'Signed offset.', schema: { type: 'integer', minimum: -10, maximum: 10 } },
+      { name: 'label', description: 'Label.', schema: { type: ['string', 'null'] } },
     ],
   })));
   commitAll(repo, 'init');
@@ -1369,7 +1370,7 @@ test('ext set checks the schema', async (t) => {
   const [beforeRow] = outside(beforeList.stdout);
   assert.deepEqual(beforeRow.views, [{ name: 'overview', kind: 'table', command: 'status' }]);
   assert.deepEqual(beforeRow.actions, [{ name: 'refresh', description: 'Refresh view.', view: 'overview', granted: false }]);
-  assert.equal(beforeRow.settings.length, 2);
+  assert.equal(beforeRow.settings.length, 3);
   assert.equal(Object.hasOwn(beforeRow.settings[0], 'value'), false);
 
   // 3. Values failing schema, invalid JSON, or undeclared keys are refused and write nothing.
@@ -1412,6 +1413,13 @@ test('ext set checks the schema', async (t) => {
   const badLater = await invokeExt(['set', 'cfg-ext', 'interval', '999'], { env });
   assert.equal(badLater.status, 1);
   assert.equal(readSettings()['cfg-ext'].interval, 30);
+
+  // null removes a stored value and changes nothing where none is stored; where the schema takes it, it is stored.
+  for (const key of ['offset', 'offset', 'label']) {
+    const res = await invokeExt(['set', 'cfg-ext', key, 'null'], { env });
+    assert.equal(res.status, 0, res.stderr);
+  }
+  assert.deepEqual(readSettings()['cfg-ext'], { interval: 30, label: null });
 
   // 6. Defense-in-depth: even if extensions.json holds a secret setting schema, ext set refuses it.
   const recFile = join(store, 'extensions.json');

@@ -941,7 +941,7 @@ msgstr "No installed extension has settings."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.saved"
-msgstr "Saved {setting}."
+msgstr "{removed, select, true {Removed the value of {setting}.} other {Saved {setting}.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"

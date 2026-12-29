@@ -158,7 +158,7 @@ export const whileHeld = async (
 /** What the lines call a setting, its key without one, and what says that a value is saved, in place of the config it is saved in. */
 export interface Wording {
   name?: string;
-  words?: string;
+  words?: (value: JsonValue) => string;
 }
 
 // That the setting is saved with `value`, or removed, and from when that holds.
@@ -168,7 +168,8 @@ const savedText = (
   { name, words }: Wording,
 ): string => {
   const key = name ?? path.join('.');
-  const saved = words ?? text('ui.settings.saved', { key, scope: scope ?? 'user', removed: `${value === null}` });
+  const saved =
+    words?.(value) ?? text('ui.settings.saved', { key, scope: scope ?? 'user', removed: `${value === null}` });
   return `${saved} ${holdsFrom(path)}`;
 };
 

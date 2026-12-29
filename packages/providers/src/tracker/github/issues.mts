@@ -24,7 +24,7 @@ const EDITS_QUERY = `query($owner: String!, $name: String!, $n: Int!) { reposito
 const EVENT = '{event, label: (.label.name // null), actor: (.actor.login // null), at: .created_at}';
 const BLOCKER = '{repo: (.repository_url | sub("^.*/repos/"; "")), number, state: (.state | ascii_upcase)}';
 // The gh issue list and gh issue view fields of ListedIssue and Issue.
-const LISTED = 'number,title,state,body,url,labels,assignees,createdAt,updatedAt,closedAt';
+const LISTED = 'number,title,state,body,url,labels,assignees,author,createdAt,updatedAt,closedAt';
 const VIEWED = 'state,stateReason,title,body,labels,milestone,createdAt,updatedAt';
 // gh prints a time not yet set as null or as the zero time.
 const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
@@ -251,8 +251,8 @@ export const githubIssues = (run: Run): IssueProvider => {
     }
     return repository;
   };
-  const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as (Omit<ListedIssue, 'assignees'> & { assignees?: { login: string }[] })[])
-    .map(({ assignees, ...i }) => ({ ...i, ...(assignees ? { assignees: assignees.map((a) => a.login) } : {}), closedAt: time(i.closedAt) }));
+  const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as (Omit<ListedIssue, 'assignees' | 'author'> & { assignees?: { login: string }[]; author?: { login: string } | null })[])
+    .map(({ assignees, author, ...i }) => ({ ...i, ...(assignees ? { assignees: assignees.map((a) => a.login) } : {}), ...(author === undefined ? {} : { author: author?.login || null }), closedAt: time(i.closedAt) }));
   return {
     list,
     inventory: (repo, state): IssueInventory => {

@@ -2,9 +2,9 @@
 
 ## `cedarloom pr [--json] [--local]`
 
-Your open pull requests in the watched repositories, as [`overview`](overview.md) reads them, those that need you first: checks, review state, the worker on it, age, and why it waits or what the watcher last said.
+Your open pull requests in the watched repositories, those your [GitHub App](../providers/sandbox.md#a-github-app) opened too, as [`overview`](overview.md) reads them, those that need you first: checks, review state, the worker on it, age, and why it waits or what the watcher last said.
 
-- `--json` prints `{"pullRequests": [...], "needsHuman": [...], "reads": [...]}`: each pull request as in `overview --json` with `workers`, as in [`task --json`](task.md), the `repo`, `number`, `title` and `url` of each one labelled `cl:needs-human`, whoever opened it, and when each repository's data was read.
+- `--json` prints `{"pullRequests": [...], "needsHuman": [...], "reads": [...]}`: each pull request as in `overview --json` with `workers`, as in [`task --json`](task.md), the `repo`, `number`, `title` and `url` of each one labelled `cl:needs-human` (whoever opened it, or only yours where [`whoseWork`](../watcher/config.md#several-watchers-on-one-repository) is `mine` or `mine-and-shared`), and when each repository's data was read.
 - `--local` never asks the host: it takes the watcher's [stored answers](../watcher/index.md#stored-answers) up to an hour old; `checks` counts a review bot's commit status too.
 
 ## `cedarloom pr <owner/repo#n> [--json]`

@@ -13,7 +13,7 @@ import { isObject, warn } from './values.mts';
 // by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
 export type PrCheck = Check;
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all, null where it gives none.
-export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number | null; createdAt?: string | null };
+export type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number | null; createdAt?: string | null; author?: { login: string } | null };
 
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).

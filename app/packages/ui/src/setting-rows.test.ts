@@ -64,7 +64,7 @@ const project: ProjectSettings = {
   acts: { holds: [], rows: [] },
   settings: {
     workMode: { value: 'build', ...by('default', 'workMode') },
-    onlyMine: { value: false, ...by('default', 'onlyMine') },
+    whoseWork: { value: 'all', ...by('default', 'whoseWork') },
     priority: { value: 'normal', ...by('default', 'priority') },
     'autonomy.level': { value: 'none', ...by('default', 'autonomy') },
     session: { value: 'plain', ...by('default', 'session') },

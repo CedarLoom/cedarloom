@@ -2241,7 +2241,13 @@
     "ui.extension.run": ["Ausführen"],
     "ui.extension.run-lines": ["Zeilen von ", ["action"]],
     "ui.extension.run-waiting": ["Sein Fortschritt erscheint hier, während es läuft."],
-    "ui.extension.saved": [["setting"], " gespeichert."],
+    "ui.extension.saved": [
+      [
+        "removed",
+        "select",
+        { "true": ["Wert von ", ["setting"], " entfernt."], "other": [["setting"], " gespeichert."] }
+      ]
+    ],
     "ui.extension.send": ["Senden"],
     "ui.extension.settings": [
       "Einstellungen, die zu einer Erweiterung gehören. Eine Änderung wird gegen die Angaben der Erweiterung geprüft und führt keinen Code von ihr aus."

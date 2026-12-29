@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { refusal, REPO_NAME } from '@cedarloom/contracts/names';
 import { LEVELS, type LogLevel } from '@cedarloom/shared/log';
 import { CAPS, type Metric, METRICS, WAIT_HOURS } from '@cedarloom/shared/metrics';
-import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched } from '@cedarloom/shared/order';
+import { entryOf, entryValue, HOST_OPEN, type Limits, limitsOf, type Mode, modeOf, MODES, type Priority, PRIORITY, SHARED, type Watch as Watched, WHOSE_WORK } from '@cedarloom/shared/order';
 import { formErrors } from './check.mts';
 import { HOURS } from './grade.mts';
 import { ownLevels } from './action-rows.mts';
@@ -89,10 +89,14 @@ function areaErrors(areas: unknown, path: string): string[] {
   });
 }
 
-// What the form of a watch entry at path (WATCH_OWNER, WATCH_REPO) cannot state: the levels it may name (own, the user config's), its
+// The errors of a watch entry at path, key as config set takes it: its form's (WATCH_OWNER, WATCH_REPO), and what that cannot state: the levels it may name (own, the user config's), its
 // actions, the sandbox its session goes with, its clone's path and its areas.
-function watchEntryErrors(entry: unknown, path: string, form: 'watch.owners' | 'watch.repos', own: string[], sandbox?: string): string[] {
-  const found = formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, entry, path);
+function watchEntryErrors(entry: unknown, path: string, key: string, form: 'watch.owners' | 'watch.repos', own: string[], sandbox?: string): string[] {
+  const { onlyMine, ...rest } = isObject(entry) ? entry : {};
+  const found = [
+    ...(onlyMine === undefined ? [] : [`${path}.onlyMine: no setting: whoseWork decides whose work the watcher takes; to set it and take onlyMine out: cedarloom config set ${key}.whoseWork ${onlyMine === false ? 'all' : 'mine'} (mine-and-shared also does the work for the whole repository)`]),
+    ...formErrors(form, form === 'watch.owners' ? WATCH_OWNER : WATCH_REPO, isObject(entry) ? rest : entry, path),
+  ];
   if (!isObject(entry)) return found;
   const { session } = entry;
   const why = sandbox !== undefined && session !== undefined && refusal('session', session) === null ? sandboxSessionWhy(sandbox, String(session)) : null;
@@ -119,7 +123,7 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
   const activeBox = typeof box === 'string' && refusal('sandbox', box) === null ? box : undefined;
   // The owners with an entry, in lower case.
   const owners = new Set<string>();
-  const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, 'watch.repos', own, activeBox))
+  const repoEntries = (repos: unknown, at: string, key: string, owner?: string) => repoKeyErrors(repos, at, (entry, where, name) => watchEntryErrors(entry, where, `${key}.${name}`, 'watch.repos', own, activeBox))
     .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
   const ownerMap = watch['owners'];
   if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -128,11 +132,11 @@ export function watchErrors(doc: Record<string, unknown>): string[] {
     if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
     if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
     owners.add(login.toLowerCase());
-    found.push(...watchEntryErrors(entry, at, 'watch.owners', own, activeBox));
-    if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
+    found.push(...watchEntryErrors(entry, at, `watch.owners.${login}`, 'watch.owners', own, activeBox));
+    if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, `watch.owners.${login}.repos`, login));
   }
   if (watch['repos'] !== undefined) {
-    found.push(...repoEntries(watch['repos'], 'watch.repos'));
+    found.push(...repoEntries(watch['repos'], 'watch.repos', 'watch.repos'));
     // One place per repository: a watched owner's repository goes under its owner.
     for (const [name] of isObject(watch['repos']) ? entries(watch['repos']) : []) {
       const owner = name.split('/')[0] ?? '';
@@ -197,7 +201,7 @@ const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 const LIMITS = fields({ ...LIMIT_FORMS, maxWorkers: named('Most workers at once', whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.')) }, 'The watcher\'s limits of a repository.');
 const ENTRY: Record<string, Schema> = {
   workMode: named('What the watcher does', { enum: [...MODES], description: 'What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository\'s own beats its owner\'s; fix where neither sets one.' }),
-  onlyMine: named('Only my own work', bool('true limits the watcher there to tickets assigned to its login and to pull requests of its login or its GitHub App; work for the whole repository, such as a red default branch, stays with a watcher without it. A repository\'s own beats its owner\'s; false where neither sets one.')),
+  whoseWork: named('Whose work it takes', { enum: [...WHOSE_WORK], description: 'Whose work the watcher takes there, and your lists show: all, everyone\'s; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository\'s own beats its owner\'s; all where neither sets one.' }),
   priority: named('Start priority', { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }),
   autonomy: watchAutonomy(),
   session: named('Where sessions run', SESSION_FORM), ...LIMIT_FORMS, maxTokensPerWeek: weekForm('there'),
