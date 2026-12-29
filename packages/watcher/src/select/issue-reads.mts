@@ -21,8 +21,8 @@ import { read as readTasks } from '../tasks.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
-// which Config types what the watcher reads.
-export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
+// which Config types what the watcher reads. risk: the class of the worker's task.
+export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }, risk: Risk) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage, risk) : '');
 // The label roles beside ready whose label starts a flow run of an issue, each by its default trigger of the same name.
 export const LABEL_RUNS = ['refine', 'shape'] as const;
 export type LabelRun = (typeof LABEL_RUNS)[number];

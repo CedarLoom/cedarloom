@@ -5,11 +5,14 @@ import test, { type TestContext } from 'node:test';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { hosted } from '@cedarloom/providers/registry';
 import { runIssue } from '@cedarloom/providers/tracker/issue';
-import type { Job } from '../src/common.mts';
+import { type Job, remember } from '../src/common.mts';
 import { localSteps, runDraft } from '../src/flow-runner.mts';
+import { recordJson } from '../src/runs/facts.mts';
+import { withGitlab } from './fake-gitlab.mts';
 import {
   advanceFlowRun,
   appendEvent,
+  configWith,
   drop,
   end,
   flowWorktree,
@@ -404,4 +407,49 @@ test('flow draft: a draft that a step which writes the worktree leaves unreadabl
   assert.equal(runDraft(stateOf(runId)), null);
   assert.equal(existsSync(join(tree, DRAFT_FILE)), false);
   drop(runId);
+});
+
+test('flow draft builtin/refine parts: a repeated write files no part twice, and a changed ticket or a run the refine label did not start files none', async (t) => {
+  installShapeSkills(t);
+  gh({});
+  const config = configWith(), idea = { title: 'Reports', body: 'Export reports, and mail them.' };
+  // The issues on another host than the repository, where the watcher's own account is in no trustedAuthors.
+  remember('o/r', { ...config, providers: { ...config.providers, issues: 'gitlab' } });
+  t.after(() => { remember('o/r', config); });
+  // A run whose refine step split the idea in three, up to its write step.
+  const split = async (branch: string) => {
+    const runId = startFlowRun(start('builtin/refine', { branch, body: idea.body, labels: ['cl:refine'] }));
+    await advanceFlowRun(runId);
+    const step = localSteps(runId, config, {})[0]!;
+    recordJson(runId, 'ticket-read-refine.json', 'ticket-read', 'refine', idea);
+    writeDraft(flowWorktree(runId), {
+      ticket: { title: 'Export reports', body: 'The export.', risk: 'low' },
+      parts: [{ id: 'mail', title: 'Mail reports', body: 'The mail.', blockedBy: ['ticket', 'format'] }, { id: 'format', title: 'Format reports', body: 'The format.' }],
+    } as Partial<Draft>);
+    step.end({ status: 'done', result: { summary: 'split in three', question: null, reason: null } });
+    return runId;
+  };
+  const issue = { title: idea.title, description: idea.body, labels: ['cl:refine'] };
+
+  // Both parts are filed, then a link is refused: the step waits, and the next poll runs it again.
+  await withGitlab({ issues: { 1: issue }, refuse: '/issues/2/links' }, async (writes) => {
+    const runId = await split('refine/1');
+    assert.equal((await advanceFlowRun(runId)).status, 'open');
+    assert.equal((await advanceFlowRun(runId)).outcome, 'done');
+    const sent = await writes(), to = (path: string) => sent.filter((w) => w.method === 'POST' && w.path === path).map((w) => w.body);
+    assert.deepEqual(to('/issues').map((b) => [b['title'], b['labels']]), [['Mail reports', 'cl:plan'], ['Format reports', 'cl:plan']]);
+    assert.deepEqual(to('/issues/2/links').map((b) => Number(b['target_issue_iid'])), [1, 3]);
+    assert.equal(to('/issues/1/notes').length, 1);
+    assert.match(to('/issues/1/notes')[0]!['body']!, /- o\/r#2, blocked by o\/r#1, o\/r#3\n- o\/r#3\n/);
+  });
+
+  await withGitlab({ issues: { 1: { ...issue, description: 'Only the export.' } } }, async (writes) => {
+    assert.equal((await advanceFlowRun(await split('refine/1'))).outcome, 'escalated');
+    assert.deepEqual((await writes()).filter((w) => w.method === 'POST' || w.body['description'] !== undefined), []);
+  });
+
+  await withGitlab({ issues: { 1: issue } }, async (writes) => {
+    assert.equal((await advanceFlowRun(await split('cedarloom/1-x'))).outcome, 'failed');
+    assert.deepEqual(await writes(), []);
+  });
 });

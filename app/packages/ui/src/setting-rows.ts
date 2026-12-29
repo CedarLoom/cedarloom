@@ -1,11 +1,11 @@
 import {
-  ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
   EntrySetting,
   isComment,
   type JsonValue,
   type ProjectSettings,
+  setCells,
   type SettingField,
   settingFields,
   type SettingsRead,
@@ -224,18 +224,17 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-// An action's answers with those of a more specific layer over them; one answer stands for every risk.
-const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
-  under === undefined || !isObject(over)
-    ? over
-    : { ...(isObject(under) ? under : Object.fromEntries(ChoiceRisk.options.map((risk) => [risk, under]))), ...over };
+// An action's answers with those of a more specific layer over them.
+const answers = (action: string, under: JsonValue | undefined, over: JsonValue): JsonValue =>
+  under === undefined || !isObject(over) ? over : { ...setCells(action, under), ...over };
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
   const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
-  for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = answers(all[action], over);
+  for (const layer of set)
+    for (const [action, over] of Object.entries(layer)) all[action] = answers(action, all[action], over);
   return all;
 };
 

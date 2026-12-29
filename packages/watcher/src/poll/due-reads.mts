@@ -52,7 +52,7 @@ export function pollDue(r: RepoPoll) {
   if (issuesDue && shared) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
   // Issue claims no worker, run or heartbeat holds, with the ready issues' read.
   if (issuesDue && !watchOnly) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
-  // Accepted plans, with the ready issues' read; the mode's line stands for the chains, refine and shape issues and triggers above too.
+  // Accepted plans, with the ready issues' read; the mode's line stands for the chains, shape issues and triggers above too.
   if (issuesDue && !builds) note(poll, `${repo} plans, chains and triggers`, held);
   else if (issuesDue && shared) try { pollPlans({ repo, gh: budget, ready: readyIsOn, trustedAuthors: cfg.trustedAuthors, appBot: poll.appBot, own: answerAt(cfg.answers, 'plans', 'high') !== 'ask', inScope: (kind) => inScope(cfg.scopes.plans, kind), log, chose: (n, kind) => chose({ repo, n, issue: true, kind: 'plan accepted', reason: `a ${kind} plan` }, null, cfg.answers), group: (issues) => { batchCommand(['start', ...issues.map((n) => refOf(repo, n, false))]); } }); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.

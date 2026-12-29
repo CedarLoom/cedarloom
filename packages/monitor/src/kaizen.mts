@@ -12,8 +12,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookSettings, resolveConfig } from '@cedarloom/config/config';
-import { POINT_NAMES } from '@cedarloom/config/flow';
-import { listRuns } from '@cedarloom/flow/journal';
+import { FENCED, type PointRun, pointRuns } from '@cedarloom/watcher/point-runs';
 import { recordProposals, type ProposalInput } from '@cedarloom/watcher/proposals';
 import { holds, readLog } from '@cedarloom/shared/log';
 import { builder } from '@cedarloom/config/grade';
@@ -36,18 +35,6 @@ const median = (n: number[]) => {
 const hours = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / HOUR;
 type Held = ReturnType<typeof holds>;
 
-// A flow point step's verdict in a run journal: its repository, point and step, by its name without its place in the list, when, whether
-// it held and its run time (0 where its run did not record one). merge.before journals each run's verdict; pr.before only each job's last
-// gate run (packages/watcher/src/run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict.
-type PointRun = { repo: string; point: string; step: string; at: string; held: boolean; ms: number };
-function pointRuns(): { points: PointRun[]; unreadable: string[] } {
-  const { runs, unreadable } = listRuns();
-  const points = runs.flatMap((run) => (run.repo === null ? [] : run.verdicts
-    .filter((v) => (POINT_NAMES as string[]).includes(v.step))
-    .map((v) => ({ repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 }))));
-  return { points, unreadable: unreadable.map((u) => u.runId) };
-}
-
 // Per point and step, its runs, holds and run time in milliseconds in [from, until). Built as maps: a step named as an Object member, as
 // __proto__, stays a step of its own.
 function flowPoints(points: PointRun[], from: string, until: string) {
@@ -61,9 +48,6 @@ function flowPoints(points: PointRun[], from: string, until: string) {
   }
   return Object.fromEntries([...out].map(([point, steps]) => [point, Object.fromEntries(steps)]));
 }
-
-// The point whose steps --propose judges: the only one that journals every run's verdict (PointRun).
-const FENCED = 'merge.before';
 
 // A fence-prune proposal per repository in scope for each merge.before step that ran in the last days days without a hold and has a run
 // before them: a check that never catches a failure adds run time and nothing else. A user config step runs in every repository, so a

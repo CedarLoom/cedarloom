@@ -180,8 +180,9 @@ export function hostAnswer(_capability: string, operation: string, repo: string,
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
     case 'ownerRepositories': return data.owned?.[String(args[0])] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
-    // Issue 13 of filing() keeps a label it is given, and the host refuses it the ready label.
+    // Issue 13 of filing() keeps a label it is given, and the host refuses it the ready label; it refuses 14 any.
     case 'addLabel':
+      if (args[1] === 14) return new Error('gh: HTTP 502');
       if (args[1] !== 13) return null;
       if (args[2] === 'cl:ready-for-agent') return new Error('gh: HTTP 502');
       (at(13) as { labels: { name: string }[] }).labels.push({ name: String(args[2]) });
@@ -215,15 +216,16 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 
 // A user config with the default trigger implement on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human, as ACME-5 and ACME-6 of the Jira project whose issues build there; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
-// lists the labels added and the issues filed.
-export function filing(entry: object = {}) {
-  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
+// lists the labels added and the issues filed. entry: more of acme/site's watch entry; refine: the switch of the default trigger; filed: the
+// number of a new issue.
+export function filing({ entry = {}, refine = true, filed = 41 }: { entry?: object; refine?: boolean; filed?: number } = {}) {
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true }, refine: { enabled: refine } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
   const issue = (labels: string[], assignees: string[] = []) => ({ assignees, state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/site#14': issue([], ['kim']), 'acme/site#15': issue([], ['kim', 'Me']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/site#16': issue([], ['kim']), 'acme/site#15': issue([], ['kim', 'Me']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
-    created: 'https://github.com/acme/site/issues/41',
+    created: `https://github.com/acme/site/issues/${filed}`,
   });
   const writes = () => host.calls().filter(([, operation]) => ['addLabel', 'removeLabel', 'create'].includes(operation)).map(([, operation, , args]) => [operation, args]);
   return { home, cli: cli.env({ PATH: '/usr/bin:/bin' }), writes };
