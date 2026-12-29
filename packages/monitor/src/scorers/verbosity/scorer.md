@@ -1,4 +1,5 @@
 ---
+schemaVersion: 1
 name: verbosity
 description: "Whether the run's messages and pull request text are as short as their content allows."
 scopeMode: task

@@ -70,7 +70,7 @@ test('cli: bench add writes a merged issue\'s task to the user suite folder, or 
   const { home, repo, at, task5 } = benched();
   const user = at(repo)('bench', 'add', 'Acme/Widget#5');
   assert.equal(user.status, 0, user.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { name: 'default', configurations: [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [task5] });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { schemaVersion: 1, name: 'default', configurations: [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [task5] });
   const project = at(repo)('bench', 'add', 'acme/widget#5', '--suite', 'core', '--scope', 'project');
   assert.equal(project.status, 0, project.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, '.cedarloom', 'bench', 'core.json'), 'utf8')).tasks, [task5]);

@@ -12,13 +12,13 @@ import { program } from '@cedarloom/shared/git';
 import { killGroup } from '@cedarloom/shared/process-group';
 import { stateFolder } from '@cedarloom/shared/state';
 import { escaped, printableJson } from '@cedarloom/shared/child';
-import { FULL_SHA, inFolder, manifestErrors, PROVIDER_CAPABILITIES, type ProviderCapability } from '@cedarloom/contracts/manifest';
+import { FULL_SHA, inFolder, PROVIDER_CAPABILITIES, type ProviderCapability } from '@cedarloom/contracts/manifest';
 import { ID, NAME, parseExtensionProvider, parseUrl } from '@cedarloom/contracts/names';
 import { isObject } from '@cedarloom/contracts/schema';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from '@cedarloom/contracts/schema';
 import { isBuiltIn } from '@cedarloom/contracts/built-in';
 import { verifyBuiltIn } from './built-in.mts';
-import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
+import { gitStderr, readRegularJsonFile, storedManifest, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
 export const EXT_ENV_ALLOWLIST = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'] as const;
@@ -100,7 +100,6 @@ function verifyApprovedExtension(store: string, id: string, git: string, env: No
   const commit = own(record, 'commit');
   const approved = own(record, 'approved');
   const approvedCommit = own(record, 'approvedCommit');
-  const manifest = own(record, 'manifest');
 
   if (typeof source !== 'string' || parseUrl(source) === null || typeof commit !== 'string' || !FULL_SHA.test(commit)) {
     throw new Error(`extensions.json: invalid record for ${id}`);
@@ -108,9 +107,7 @@ function verifyApprovedExtension(store: string, id: string, git: string, env: No
   if (approved !== true || typeof approvedCommit !== 'string' || !FULL_SHA.test(approvedCommit) || approvedCommit !== commit) {
     throw new Error(`${id} is not approved at commit ${commit}; run cedarloom ext approve ${id} first`);
   }
-  if (!isObject(manifest) || manifestErrors(manifest).length > 0 || own(manifest, 'id') !== id) {
-    throw new Error(`extensions.json: invalid manifest for ${id}`);
-  }
+  const manifest = storedManifest(id, own(record, 'manifest'));
 
   const storeEntries = readdirSync(realStore);
   const verified = verifyApprovedFolder(realStore, realStore, storeEntries, id, approvedCommit, manifest, git);

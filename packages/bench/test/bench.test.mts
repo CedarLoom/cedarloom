@@ -111,7 +111,7 @@ test('bench: a run stops at its configuration\'s token cap unsolved, without its
 test('bench: a Codex configuration runs codex exec, reads its tokens from its session file and stops at the token cap', async () => {
   const { repo, suite, lines } = machine('pass');
   const user = fakeCodex();
-  const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
+  const codex = suiteOf({ schemaVersion: 1, name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
   try {
     await runSuite(codex, { repo, k: 1, log: () => {} });
     // Without monitor.otel no option comes before exec.
@@ -131,7 +131,7 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
 test('bench otel: a Codex run sends its events to this machine and no content with monitor.otel', async () => {
   const { repo, suite } = machine('pass');
   const user = fakeCodex();
-  const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
+  const codex = suiteOf({ schemaVersion: 1, name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
   try {
     writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions', monitor: { otel: true } }));
     await runSuite(codex, { repo, k: 1, log: () => {} });
@@ -148,7 +148,7 @@ test('bench: run takes the bench key: k and the first suite of the user config, 
   const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
   mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
   const task = suite.tasks[0]!;
-  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: [task, { ...task, title: 'add done again' }] }));
+  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ schemaVersion: 1, name: 'core', configurations: [CLAUDE], tasks: [task, { ...task, title: 'add done again' }] }));
   // Each run spends 200 tokens: the third reaches 600, past the budget of 500, so the fourth does not start.
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core', 'other'], k: 2, maxTokens: 500 } }));
   const out = spawnSync(process.execPath, [BENCH, 'run'], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
@@ -221,13 +221,31 @@ test('bench: init writes the default suite of the picked tasks in the build conf
   assert.equal(out.status, 0, out.stderr);
   const file = join(suites, 'default.json');
   const suite = JSON.parse(readFileSync(file, 'utf8')) as Suite;
-  assert.deepEqual([suite.name, suite.configurations, suite.tasks.map((t) => t.title)], ['default', [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], ['acme/widget#2', 'acme/widget#4', 'acme/widget#3', 'acme/widget#1', 'acme/widget#6', 'acme/widget#5']]);
+  assert.deepEqual([(suite as { schemaVersion?: number }).schemaVersion, suite.name, suite.configurations, suite.tasks.map((t) => t.title)], [1, 'default', [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], ['acme/widget#2', 'acme/widget#4', 'acme/widget#3', 'acme/widget#1', 'acme/widget#6', 'acme/widget#5']]);
   assert.match(out.stdout, /default: 6 tasks in 1 configurations, 3 runs each: 18 runs/);
   assert.match(out.stdout, /cedarloom config set features\.bench true/);
   const again = bench('init');
   assert.equal(again.status, 1);
   assert.match(again.stderr, /exists already/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), suite);
+});
+
+test('bench: add writes a suite of version 1, and a suite without a version or with an unknown key is refused by the key\'s name', () => {
+  const { bench, suites } = widgetHome(SIX);
+  const added = bench('add', 'acme/widget#1');
+  assert.equal(added.status, 0, added.stderr);
+  const file = join(suites, 'default.json');
+  const suite = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(suite.schemaVersion, 1);
+  assert.equal(bench('list').status, 0);
+  const [configuration] = suite.configurations, [task] = suite.tasks;
+  for (const [broken, why] of [
+    [{ ...suite, schemaVersion: undefined }, 'schemaVersion: must be 1'],
+    [{ ...suite, tokencap: 5 }, 'tokencap: not a key here'],
+    [{ ...suite, configurations: [{ ...configuration, tokencap: 5 }] }, 'configurations[0].tokencap: not a key here'],
+    [{ ...suite, configurations: [{ ...configuration, review: { agent: 'claude', model: 'opus', effort: 'high', efort: 'low' } }] }, 'configurations[0].review.efort: not a key here'],
+    [{ ...suite, tasks: [{ ...task, tag: [] }] }, 'tasks[0].tag: not a key here'],
+  ]) assert.throws(() => suiteOf(broken, 'suite.json'), { message: `suite.json: ${why}` });
 });
 
 test('bench install prepares fresh clones and refuses a failed command', async () => {
@@ -247,7 +265,7 @@ test('bench screen graded tests and bench screen literals only refuse missing ex
   const { bench, suites, base, merge } = widgetHome({ ...SIX, source });
   mkdirSync(suites, { recursive: true });
   const task = { title: 'acme/widget#1', prompt: 'Use --flag.', successCriteria: ["node --test --test-name-pattern '^graded$' test/w.test.mjs"], startingRepoRefs: [base], mergeRef: merge, referencePaths: ['test/w.test.mjs'] };
-  writeFileSync(join(suites, 'screened.json'), JSON.stringify({ name: 'screened', configurations: [CLAUDE], tasks: [task] }));
+  writeFileSync(join(suites, 'screened.json'), JSON.stringify({ schemaVersion: 1, name: 'screened', configurations: [CLAUDE], tasks: [task] }));
   const out = bench('screen', 'screened');
   assert.equal(out.status, 1, out.stderr);
   assert.deepEqual([...out.stdout.matchAll(/w\.test\.mjs: ([^;\n]+)/g)].map((m) => m[1]), ['17', 'missing', 'dir/file', '--keep']);
