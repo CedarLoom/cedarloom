@@ -128,3 +128,5 @@ export const posting = (names: Record<Hosted, string>, run?: Run | Partial<Recor
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; aheadRunner, one of gh whose reads can go out several at once; standalone, the runner of a script run on its own.
 export { aheadRunner, budget, calls, onRateLimit, runner, standalone } from './tracker/github/repository.mts';
+// Where the lines on issue histories not read to their end go.
+export { onHistoryCut } from './tracker/text-history.mts';

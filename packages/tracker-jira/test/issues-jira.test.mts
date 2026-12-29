@@ -375,8 +375,33 @@ test('jira outside edit: a title or description edit by another account or an un
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'summary')] }).editors, [{ author: 'mallory@example.com', association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit(null, 'summary')] }).editors, [{ author: null, association: 'NONE' }]);
   assert.deepEqual(read({ total: 1, histories: [edit('mallory@example.com', 'labels')] }).editors, []);
-  assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]);
+  // Data Center gives no pages of a changelog cut short.
+  withEnv({ JIRA_URL: 'https://jira.example.com' }, () => assert.deepEqual(read({ total: 200, histories: [edit('jane@example.com')] }).editors, [{ author: null, association: 'NONE' }]));
 });
+
+test('jira outside edit: every page of 250 changes is read for its editors on Cloud, and a missing, failed or 21st page lists an unknown one', () => withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+  // Mallory changed the title in entry 1 and Jane the description in entry 250; the issue's own answer holds the newest 100.
+  const entry = (i: number) => (i === 1 ? edit('mallory@example.com', 'summary') : i === 250 ? edit('jane@example.com') : edit('ada@example.com', 'labels'));
+  const entries = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => entry(from + i + 1));
+  const read = (total: number, broken?: string) => {
+    let pages = 0;
+    const run = (args: string[]) => {
+      const url = new URL(args[1]!);
+      if (!url.pathname.endsWith('/changelog')) return issueOf({ total, histories: entries(total - 100, total).toReversed() });
+      pages++;
+      const from = Number(url.searchParams.get('startAt'));
+      if (from === 100 && broken !== undefined) return broken;
+      return jiraReply({ total, isLast: from + 100 >= total, values: entries(from, Math.min(total, from + 100)) });
+    };
+    return { editors: jiraIssues(run).read('PROJ', 2).editors.map((e) => e.author), pages };
+  };
+  assert.deepEqual(read(250), { editors: ['mallory@example.com', 'jane@example.com'], pages: 3 });
+  assert.deepEqual(read(250, jiraReply({ total: 250, isLast: false, values: [] })).editors, [null]);
+  assert.deepEqual(read(250, jiraReply({ total: 250, isLast: true, values: [] })).editors, [null]);
+  assert.deepEqual(read(250, JSON.stringify({ status: 500, headers: {}, body: '' })).editors, [null]);
+  assert.deepEqual(read(2000).editors, ['mallory@example.com', 'jane@example.com']);
+  assert.deepEqual(read(2001), { editors: [null], pages: 20 });
+}));
 
 test('jira outside edit: an edited comment lists an unknown editor, as Jira names its last one only', () => {
   const comment = (extra: object) => jiraReply({ startAt: 0, maxResults: 100, total: 1, comments: [{ id: '1', author: user('jane@example.com'), body: 'C', created: '2026-03-21T10:00:00.000+0000', ...extra }] });

@@ -6,6 +6,7 @@ import { createdWith, issueMatch, trackerEvents } from '@cedarloom/providers/tra
 import { named, questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch } from '@cedarloom/providers/tracker/http';
+import { type HistoryPage, textHistory } from '@cedarloom/providers/tracker/text-history';
 import { adfToMarkdown, markdownToAdf } from './adf.mts';
 import { changelogEvents, closingFromLinks, escapeJql, issueKey, type JiraComment, type JiraHistory, type JiraIssue, type JiraRemoteLink, type JiraStatus, type JiraTransition, type JiraUser, jqlDate, mayHaveLinks, parseKey, reasonOf, solvedFromLinks, stateOf, textEditors, userLogin } from './model.mts';
 
@@ -81,6 +82,14 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     return out.slice(0, limit);
   };
 
+  // The page of the changelog of key, URL-encoded, after its first read entries. Cloud cuts the changelog in the issue's own answer at 100
+  // entries and gives all of it by page; Data Center has no such pages.
+  const changelogPage = (key: string, read: number): HistoryPage<JiraHistory> => {
+    const { values = [], total, isLast } = getJson<{ values?: JiraHistory[]; total?: number; isLast?: boolean }>(`/issue/${key}/changelog?startAt=${read}&maxResults=100`);
+    const last = Boolean(isLast) || (total !== undefined && read + values.length >= total);
+    return values.length || last ? { entries: values, last } : null;
+  };
+
   let doneStatuses: Set<string> | undefined;
   // The labels of an issue and its events, one read where the issue's own answer holds the whole changelog.
   const readHistory = (repo: string, n: number, cached: boolean): { labels: string[]; events: IssueEvent[] } => {
@@ -89,14 +98,11 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     const { fields, changelog } = getJson<JiraIssue>(`/issue/${key}?expand=changelog&fields=labels,created,creator`, cached);
     let histories = changelog?.histories ?? [];
     let full = changelog?.total !== undefined && changelog.total <= histories.length;
-    // Cloud cuts the changelog there at 100 entries and gives all of it by page.
     if (!full && config().cloud) {
       histories = [];
-      for (;;) {
-        const page = getJson<{ values?: JiraHistory[]; total?: number; isLast?: boolean }>(`/issue/${key}/changelog?startAt=${histories.length}&maxResults=100`);
-        histories.push(...(page.values ?? []));
-        full = Boolean(page.isLast) || (page.total !== undefined && histories.length >= page.total);
-        if (full || !page.values?.length) break;
+      for (let page: HistoryPage<JiraHistory>; !full && (page = changelogPage(key, histories.length));) {
+        histories.push(...page.entries);
+        full = page.last;
       }
     }
     const labels = fields.labels ?? [], events = changelogEvents(histories, isDone);
@@ -289,13 +295,17 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     read: (repo, n) => {
       const base = site();
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?expand=changelog`);
+      let { changelog } = i;
+      if (config().cloud && changelog?.total !== undefined && changelog.total > changelog.histories.length) {
+        changelog = { ...changelog, histories: textHistory(i.key, (read) => changelogPage(encodeURIComponent(i.key), read)) ?? [] };
+      }
       // The creator never changes; the reporter is a field anyone who edits the issue sets, so a missing creator leaves no author.
       const author = userLogin(i.fields.creator);
       const parsed = parseKey(i.key);
       return {
         author,
         association: 'NONE',
-        editors: textEditors(i.changelog),
+        editors: textEditors(changelog),
         body: adfToMarkdown(i.fields.description),
         at: i.fields.created ?? '',
         url: `${base}/browse/${i.key}`,
