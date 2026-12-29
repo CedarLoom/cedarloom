@@ -99,7 +99,7 @@ export async function startIn(repo: string, trigger: 'implement' | 'refine' | nu
   const listing = Object.keys(cfg.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
   const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
   const refusals = [
-    trigger && !cfg.flow.triggers[trigger].enabled && `the default trigger ${trigger} is off for ${r.nameWithOwner}: cedarloom triggers enable ${trigger}`,
+    trigger && !cfg.flow.triggers[trigger]!.enabled && `the default trigger ${trigger} is off for ${r.nameWithOwner}: cedarloom triggers enable ${trigger}`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     trigger && !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');

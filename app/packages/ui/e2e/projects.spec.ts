@@ -223,6 +223,7 @@ const ENTRY = ['repos', 'acme/app'];
 const site = ProjectSettings.parse(extensionFixture('project.json'));
 const projectOf = (reset: boolean) => ({
   repo: 'acme/app',
+  acts: site.acts,
   settings: {
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
@@ -282,6 +283,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await expect(main.getByRole('button', { name: 'Build: work mode of acme/app' })).toBeVisible();
   await expect(main.getByRole('heading', { level: 2 })).toHaveText([
     'acme/app',
+    'Who acts',
     'Needs you',
     'In progress',
     'In the queue',

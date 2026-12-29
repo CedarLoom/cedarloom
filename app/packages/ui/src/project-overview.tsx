@@ -14,6 +14,7 @@ import { useProjectReads } from './project-reads.ts';
 import { type ProjectWork, workOf } from './project-work.ts';
 import { Section } from './section.tsx';
 import { START_COLUMNS, startCells } from './starts.tsx';
+import { WhoActs } from './who-acts.tsx';
 
 type Schemas = components['schemas'];
 
@@ -56,7 +57,7 @@ const costOf = (answered: Answered<Schemas['MergeCosts']>): number | null | unde
     ? undefined
     : (dataOf(answered)?.weeks.findLast(({ sizes }) => sizes.all.usd.median !== null)?.sizes.all.usd.median ?? null);
 
-/** What happens in the watched repository `repo`: its main branch, release, cost and local copy at `path`, its History and Cost, then its open work. */
+/** What CedarLoom does alone in the watched repository `repo`, then what happens in it: its main branch, release, cost and local copy at `path`, its History and Cost, then its open work. */
 export const ProjectOverview = ({
   client,
   repo,
@@ -68,9 +69,13 @@ export const ProjectOverview = ({
 }): ReactNode => {
   const { overview, states, steps, queue } = useProjectReads(client);
   const costs = useAnswer(['cost', { repo }], () => client.GET('/api/cost', { params: { query: { repo } } }));
-  const read: Renewed<unknown>[] = [overview, states, steps, queue];
+  const settings = useAnswer(['project', repo], () =>
+    client.GET('/api/projects/settings', { params: { query: { repo } } }),
+  );
+  const read: Renewed<unknown>[] = [settings, overview, states, steps, queue];
   // One loader until every read answered, so nothing moves as they arrive.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
+  const own = dataOf(settings.answered);
   const shown = dataOf(overview.answered);
   const listed = dataOf(states.answered);
   const work = workOf(repo, { overview: shown, steps: dataOf(steps.answered), queue: dataOf(queue.answered) });
@@ -78,6 +83,7 @@ export const ProjectOverview = ({
   return (
     <WithFindings findings={[...(shown?.findings ?? []), ...(listed?.findings ?? [])]}>
       <Stack gap="lg">
+        {own !== null && <WhoActs repo={repo} cloned={path !== null} acts={own.acts} />}
         {read.map(({ answered, again }, index) => (
           <FailedAnswer key={String(index)} answered={answered} again={again} />
         ))}

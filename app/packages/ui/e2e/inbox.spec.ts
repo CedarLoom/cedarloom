@@ -644,6 +644,8 @@ test('the inbox fits every width in English and German, its card in a sheet on a
   await rows.first().getByRole('button').focus();
   await page.keyboard.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Critical approval' });
+  // The sheet takes the focus a moment after it opens, which would move it off Approve before Enter.
+  await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
   await sheet.getByRole('button', { name: 'Approve' }).focus();
   await page.keyboard.press('Enter');
   await expect(sheet).toContainText(HEAD);

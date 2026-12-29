@@ -43,7 +43,7 @@ async function issueIdea(repo: string, text: string, plan: boolean) {
   const start = plan ? await startIn(repo, 'refine') : undefined;
   if (start) {
     const mode = modeOf(start.cfg, start.name);
-    const { flow } = start.cfg.flow.triggers.refine, refusals = [...start.refusals];
+    const { flow } = start.cfg.flow.triggers['refine']!, refusals = [...start.refusals];
     // As the watcher holds it (heldByMode in the plugin's packages/config/src/triggers.mts).
     if (mode !== 'build' && flow !== REFINE_FLOW) refusals.push(`${start.name} is in work mode ${mode}, which does not start ${flow}, the flow of the trigger refine: cedarloom mode ${start.name} build`);
     else if (mode === 'off' || mode === 'watch') refusals.push(`${start.name} is in work mode ${mode}: cedarloom mode ${start.name} fix`);

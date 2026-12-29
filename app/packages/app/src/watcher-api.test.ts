@@ -541,12 +541,12 @@ describe("a setting of a repository's own entry", () => {
   const REPO = 'acme/site.github.io';
   // What cedarloom project prints for REPO of the watched owner acme.
   const recorded = () => {
-    const { settings } = JSON.parse(
+    const { acts, settings } = JSON.parse(
       readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
     );
     const entry = ['repos', REPO];
     settings.workMode.key = [...entry, 'workMode'];
-    return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, settings }) };
+    return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, acts, settings }) };
   };
 
   it('writes the setting beside the key cedarloom project names, in the user config', async () => {

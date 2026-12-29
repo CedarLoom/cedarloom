@@ -6128,6 +6128,30 @@ msgid "ui.task.events.late"
 msgstr "{count, plural, one {# frühere Zeile anzeigen} other {# frühere Zeilen anzeigen}}"
 
 #. js-lingui-explicit-id
+msgid "ui.acts.title"
+msgstr "Wer handelt"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.hold"
+msgstr "{code, select, mode {Arbeitsmodus {value}: Ein bereites Ticket startet nicht von selbst.} off {Der Auslöser implement ist aus, daher startet ein bereites Ticket nicht von selbst.} hours {Der Auslöser implement ist außerhalb seiner aktiven Zeiten, {value}.} other {Bei der letzten Prüfung: {value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.start"
+msgstr "{auto, select, true {Von selbst} other {Sie starten es}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.merge"
+msgstr "{auto, select, true {CedarLoom} other {Sie}}"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.nobody"
+msgstr "Niemand"
+
+#. js-lingui-explicit-id
+msgid "ui.acts.varies"
+msgstr "Kann je Ticket abweichen"
+
+#. js-lingui-explicit-id
 msgid "ui.setting.origin"
 msgstr "{origin, select, here {Hier gesetzt} level {Von der Stufe} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
 
