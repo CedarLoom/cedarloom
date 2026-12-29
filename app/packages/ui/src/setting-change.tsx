@@ -15,7 +15,7 @@ import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from '.
 import { valueAt } from './setting-rows.ts';
 
 /** A switch as the messages choose its word, any other value as a reader reads it. */
-export const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
+const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
 
 /** The question before a change that affects security or merging, in the side column: what it sets where, what it affects, and `children` below. */
 export const Ask = ({
