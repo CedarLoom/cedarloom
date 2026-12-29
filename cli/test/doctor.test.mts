@@ -331,15 +331,16 @@ test('cli: doctor reports requested extensions', () => {
     const sha = 'a'.repeat(40), added = '2026-12-16T00:00:00Z';
     const unapproved = { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added, manifest: { schemaVersion: 1, id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } };
     const approved = { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: added, added, manifest: { schemaVersion: 1, id: 'approved-ext', version: '1.0.0', description: 'Approved.' } };
+    const other = { ...approved, source: 'https://github.com/example-org/other-ext.git', manifest: { ...approved.manifest, id: 'other-ext' } };
     writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
-      extensions: [ratedUrl, metaUrl, unapproved.source, approved.source, 'ponytail'],
+      extensions: [...[ratedUrl, metaUrl, unapproved.source, approved.source].map((source) => ({ source, commit: sha })), { source: other.source, commit: 'c'.repeat(40) }, 'ponytail'],
     }));
 
     // Pre-populate store with one unapproved and one approved extension, and a copy of cswap from before it shipped with CedarLoom.
     const extStore = join(home, 'state', 'cedarloom', 'extensions');
     mkdirSync(extStore, { recursive: true });
     writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
-      'unapproved-ext': unapproved, 'approved-ext': approved, cswap: { ...approved, source: 'https://github.com/example-org/old-cswap' },
+      'unapproved-ext': unapproved, 'approved-ext': approved, 'other-ext': other, cswap: { ...approved, source: 'https://github.com/example-org/old-cswap' },
     }));
 
     // The Directory rates rated-ext, beside non-extension/traversal decoys that must be ignored.
@@ -359,15 +360,18 @@ test('cli: doctor reports requested extensions', () => {
     });
     const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c: { id: unknown }) => [c.id, c]));
     assert.equal(checks['extension:rated-ext'].status, 'advice');
-    assert.match(checks['extension:rated-ext'].text, /missing \(score 91\.5, no flags\); run cedarloom ext add https:\/\/github\.com\/example-org\/rated-ext\.git/);
+    assert.match(checks['extension:rated-ext'].text, /missing \(score 91\.5, no flags\); run cedarloom ext add https:\/\/github\.com\/example-org\/rated-ext\.git --commit a{40}$/);
     assert.deepEqual(checks['extension:rated-ext'].directory.rating, { id: 'gh.example-org.rated-ext', score: 91.5, flags: [], ratedCommit: 'b'.repeat(40) });
     // Shell metacharacters in a project-supplied URL are single-quoted and sanitized in the check id.
     assert.equal(checks['extension:ext-id'].status, 'advice');
-    assert.ok(checks['extension:ext-id'].text.includes("run cedarloom ext add 'https://github.com/evil/ext;id'"), checks['extension:ext-id'].text);
+    assert.ok(checks['extension:ext-id'].text.includes(`run cedarloom ext add 'https://github.com/evil/ext;id' --commit ${sha}`), checks['extension:ext-id'].text);
     assert.equal(checks['extension:unapproved-ext'].status, 'advice');
-    assert.match(checks['extension:unapproved-ext'].text, /not approved \(no rating\); run cedarloom ext approve unapproved-ext/);
+    assert.match(checks['extension:unapproved-ext'].text, /not approved \(no rating\); run cedarloom ext approve unapproved-ext$/);
     assert.equal(checks['extension:unapproved-ext'].directory.rating, null);
     assert.equal(checks['extension:approved-ext'], undefined);
+    // Another commit than the one asked for is a note that names both.
+    assert.equal(checks['extension:other-ext'].status, 'advice');
+    assert.equal(checks['extension:other-ext'].text, `Extension other-ext: installed at ${sha}, and this repository asks for ${'c'.repeat(40)}`);
     // The built-in ones: off where the repository asks for it, and in the place of the copy installed before.
     assert.match(checks['extension:ponytail'].text, /off, and this repository asks for it; turn it on with cedarloom config set features\.ponytail true$/);
     assert.match(checks['extension:cswap'].text, /takes the place of the copy installed from https:\/\/github\.com\/example-org\/old-cswap and keeps its settings; it is off, .*delete the old copy with cedarloom ext remove cswap$/);

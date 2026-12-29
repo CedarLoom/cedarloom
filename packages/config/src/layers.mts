@@ -128,7 +128,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[], before: 
   for (const [k] of entries(doc)) if (k !== 'merge' && !PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], 'cedarloom merge keep --scope project');
-  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions'], ignored), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
   return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 

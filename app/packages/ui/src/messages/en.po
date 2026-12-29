@@ -2337,7 +2337,7 @@ msgstr "Kind"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.row-kinds"
-msgstr "{kind, select, run {Command} ext {Extension} other {{kind}}}"
+msgstr "{kind, select, run {Command} ext {Extension} id {Ships with CedarLoom} source {Git repository} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
