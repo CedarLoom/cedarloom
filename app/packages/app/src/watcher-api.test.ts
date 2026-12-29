@@ -2242,7 +2242,7 @@ describe('settings apply refusals', () => {
 const triggerFixture = (name: string) =>
   readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
 
-const triggerAnswers = (extra: Record<string, string | Executed> = {}) => ({
+const triggerAnswers = (extra: Parameters<typeof served>[0] = {}) => ({
   'cedarloom triggers list --json': triggerFixture('triggers-list.json'),
   'cedarloom triggers enable nightly --scope user --json': triggerFixture('triggers-enable.json'),
   'cedarloom triggers disable nightly --scope local --json': JSON.stringify({
@@ -2302,6 +2302,31 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
     'triggers remove',
     'watch list',
     'triggers remove',
+  ]);
+});
+
+it('triggers api: a disable sent during a save waits for it, so the trigger stays off', async () => {
+  const show = Promise.withResolvers<string>();
+  const spec = { enabled: true, trigger: 'schedule', flow: 'builtin/implement-review', at: 'Tue 05:00' };
+  const putLine = `cedarloom config set --scope user flow.triggers.nightly ${JSON.stringify(spec)}`;
+  const offLine = 'cedarloom triggers disable nightly --scope user --json';
+  const { send, ran } = await served(
+    triggerAnswers({
+      [SHOW]: show.promise,
+      [putLine]: 'written\n',
+      [offLine]: triggerFixture('triggers-disable.json'),
+    }),
+  );
+  const save = send('PUT', '/api/triggers/nightly', { scope: 'user', ...spec });
+  await vi.waitFor(() => expect(commands(ran)).toContain('config show'));
+  const off = send('POST', '/api/triggers/nightly/disable', { scope: 'user' });
+  // A whole request after it gives the disable time to run, were it not waiting.
+  await send('POST', '/api/triggers/preview?clone=acme/app', { ...spec, trigger: 'issue.labeled' });
+  show.resolve(triggerFixture('config-show.json'));
+  expect([(await save)[0], (await off)[0]]).toEqual([200, 200]);
+  expect(commands(ran).filter((c) => c === 'config set' || c === 'triggers disable')).toEqual([
+    'config set',
+    'triggers disable',
   ]);
 });
 
