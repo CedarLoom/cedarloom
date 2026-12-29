@@ -2,11 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { codexTables } from '@cedarloom/hosts/agent/codex';
 import { isObject } from '@cedarloom/contracts/schema';
 import { DIRECTORY_ID, directoryItems, githubRepo, type IndexItem, type Rating, ratingOf, SHA } from '@cedarloom/extensions/directory';
 import { PLUGIN_ID } from '@cedarloom/hosts/host';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { codexFolder, codexTables, installedList } from './installed.mts';
+import { codexFolder, installedList } from './installed.mts';
 
 // A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
 const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);

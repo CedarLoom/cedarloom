@@ -153,7 +153,11 @@ async function setupCommand(command: Setup) {
     return install?.version === VERSION && (h !== 'codex' || codexAgentsCurrent(install.folder));
   };
   const hosts = named.filter((h) => agents.includes(h) && !current(h));
-  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) if (agents.includes(host) && !hosts.includes(host) && !skills.installed()) steps.push(`skills plugin (${PLUGIN_AGENTS[host].name}): ${skills.install()}`);
+  for (const [host, skills] of Object.entries(SKILLS) as [PluginAgent, (typeof SKILLS)[PluginAgent]][]) {
+    if (!agents.includes(host) || hosts.includes(host)) continue;
+    const label = `skills plugin (${PLUGIN_AGENTS[host].name})`;
+    try { if (!skills.installed()) steps.push(`${label}: ${skills.install()}`); } catch (e) { steps.push(`${label}: not checked, fix this first: ${(e as Error).message}`); }
+  }
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (hosts.includes('codex')) console.log(`review agents to put in ${codexAgentsFolder()}: cedarloom-*.toml`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));

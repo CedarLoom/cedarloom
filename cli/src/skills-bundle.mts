@@ -1,16 +1,12 @@
 // Whether each agent has the skills plugin, which the cedarloom plugin depends on, and the command that installs it there.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { tomlTables } from '@cedarloom/hosts/agent/codex';
+import { codexTables } from '@cedarloom/hosts/agent/codex';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
 import { agyInstall, agyPlugins, claudeInstall, codexHome, copilotHome, installOf, MARKETPLACE, PLUGIN, type PluginAgent, SKILLS_PLUGIN, SOURCE } from './plugin.mts';
 
 const ID = `${SKILLS_PLUGIN}@${MARKETPLACE}`;
 
-/** The tables of Codex's config.toml, none without one; a string value keeps double quotes around it. */
-export function codexTables(): Map<string, Record<string, string>> {
-  try { return tomlTables(readFileSync(join(codexHome(), 'config.toml'), 'utf8')); } catch { return new Map(); }
-}
 function codexSkillsInstalled(): boolean {
   const enabled = codexTables().get(`plugins."${ID}"`)?.['enabled'];
   return enabled !== 'false' && (enabled === 'true' || codexVersions(join(codexHome(), 'plugins', 'cache', MARKETPLACE, SKILLS_PLUGIN)).length > 0);

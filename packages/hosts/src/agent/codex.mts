@@ -31,10 +31,19 @@ type Trust = { trusted: boolean | null; fix: string };
 // A line without its comment; a # inside a quoted string stays.
 const uncommented = (line: string) => line.replace(/("[^"]*"|'[^']*')|#.*/g, (_, quoted?: string) => quoted ?? '');
 
+// The tables of Codex's config.toml, none while it has no such file; a string value keeps double quotes around it.
+export function codexTables(): Map<string, Record<string, string>> {
+  const file = join(host.stateFolder(process.env), 'config.toml');
+  try { return tomlTables(readFileSync(file, 'utf8')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new Map();
+    throw new Error(`${file}: not read: ${(e as Error).message}`);
+  }
+}
+
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
 // trust written in another TOML form fails closed, and hooksOn refuses a CedarLoom hook's state in another form.
-export function tomlTables(text: string): Map<string, Record<string, string>> {
+function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
   // The quotes that close a multi-line string an earlier line opened: its lines are no keys or headers.
