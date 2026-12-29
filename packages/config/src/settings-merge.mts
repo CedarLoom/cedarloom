@@ -1,4 +1,4 @@
-// Merging and review: whether the watcher merges, whose review counts, which paths stay the owner's and how long finished work is kept.
+// Merging and review: whose review counts, which paths stay the owner's and how long finished work is kept.
 import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '@cedarloom/contracts/owner-paths';
 import { addedUp, bool, type Effect, entries, fields, GLOB, isObject, lastOf, type Layer, type Layers, PATH, named, pattern, ruled, type Schema, strings, valuesIn, whole } from './values.mts';
 
@@ -13,7 +13,6 @@ const REVIEW_BOTS = ['coderabbitai[bot]'];
 const RANGE = { daysKept: [0, 365] } as const;
 export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>;
 export type MergeSettings = {
-  merge: boolean;
   reviewSpecs: string;
   // null where no layer sets it: summary on a public repository, full on a private one.
   reviewFindings: ReviewFindings | null;
@@ -34,7 +33,7 @@ export type MergeSettings = {
 export const DECISION_SOURCES = ['decisions.target'];
 export const REVIEW_BOT_SOURCES = ['reviewBots.logins'];
 export const MERGE_EFFECTS: Record<string, Effect[]> = {
-  merge: ['merging'], reviewSpecs: ['merging'], reviewFindings: ['security'], sensitivePaths: ['merging'], ownerPaths: ['security', 'merging'], generated: ['merging'],
+  reviewSpecs: ['merging'], reviewFindings: ['security'], sensitivePaths: ['merging'], ownerPaths: ['security', 'merging'], generated: ['merging'],
   trustedAuthors: ['security', 'merging'], reviewBots: ['merging'], resumeOnReply: ['merging'], stacks: ['merging'],
 };
 
@@ -46,10 +45,8 @@ export function ownerPathErrors(section: Record<string, unknown>, layer: Layer):
 }
 
 export function resolveMerge({ found }: Layers): MergeSettings {
-  const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const never = (key: string) => found.some(({ settings }) => settings[key] === false);
   return {
-    merge: merges.some(({ layer, on }) => on && layer !== 'project') && merges.every(({ on }) => on),
     reviewSpecs: lastOf(found, ['reviewSpecs'], ''),
     reviewFindings: lastOf<ReviewFindings | null>(found, ['reviewFindings'], null),
     decisions: { target: lastOf<DecisionTarget>(found, ['decisions', 'target'], 'off') },
@@ -72,7 +69,6 @@ const KIND_TITLES: Record<OwnerKind, string> = {
   providerPaths: 'Files that decide who is trusted', supplyChainPaths: 'Update and release files',
 };
 export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
-  merge: named('Merge pull requests', bool('true lets the watcher merge where no layer turns it off.', d.merge)),
   reviewSpecs: named('Behavior specs folder', ruled('expected a repository-relative folder', pattern(PATH, 'Folder of intended behavior specs for review.'))),
   reviewFindings: named('Detail in posted findings', { enum: [...REVIEW_FINDINGS], description: 'How the watcher posts the findings of its review follow-ups: "full", or "summary", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one.' }),
   decisions: named('Decision records', fields({

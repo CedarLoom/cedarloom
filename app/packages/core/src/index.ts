@@ -337,8 +337,12 @@ export {
   isBuiltInLevel,
   isLevelName,
   levelDisorder,
+  MERGE_CHOICES,
+  type MergeChoice,
+  mergeChoice,
   withAutonomy,
   withCell,
+  withMergeChoice,
   withoutCells,
 } from './autonomy.ts';
 export {

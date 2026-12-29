@@ -89,7 +89,6 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('remote', 'set-url', 'origin', 'gh-test:o/r.git');
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    merge: true,
     autonomy: { actions: { merge: 'notify' } },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
@@ -235,7 +234,6 @@ esac
 
   // 2) At autonomy full: >=200 open PRs queries --author @me and --app cedar-app.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    merge: true,
     autonomy: { level: 'full' },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
@@ -258,7 +256,7 @@ esac
   // 4) GET /app still fails, the App's bot trusted by name: its green pull request is not graded, as it would read as another author's
   //    and go to the owner.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    merge: true,
+    autonomy: { actions: { merge: 'notify' } },
     trustedAuthors: ['cedar-app[bot]'],
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },
@@ -274,7 +272,6 @@ esac
   // 5) A worker's done report on the App's issue at autonomy full while the App's bot login is unread: the issue stays open, with no label
   //    change, and nothing is decided; once it is read, the issue closes.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    merge: true,
     autonomy: { level: 'full' },
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone, workMode: 'build' } } },

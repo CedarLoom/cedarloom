@@ -45,6 +45,12 @@ const OPT_IN: readonly Action[] = ['release', 'plans', ...OWNER_KIND_NAMES];
 const asksAt = (level: Autonomy, risk: Risk) => { const from = ASKS_FROM[level]; return from !== null && rankOf(risk, RISKS) >= rankOf(from, RISKS); };
 // A built-in level's row: notify up to the class it names, ask above; full notifies at every class.
 export const presetRow = (level: Autonomy): AnswerRow => Object.fromEntries(RISKS.map((r) => [r, asksAt(level, r) ? 'ask' : 'notify'])) as AnswerRow;
+// The built-in level row reaches, for a text, a log line or a record that names it: the highest class it decides without the owner.
+export const levelOf = (row: AnswerRow): Autonomy => AUTONOMY.find((l) => ASKS_FROM[l] === (RISKS.find((r) => row[r] === 'ask') ?? null))!;
+// Whether the merge row lets the watcher merge anything by itself: the row asks at every class where it asks at low.
+export const mergesItself = (answers: { merge: Pick<AnswerRow, 'low'> }): boolean => answers.merge.low !== 'ask';
+// What merges by itself where the merge row reaches level (levelOf), in words.
+export const MERGES: Readonly<Record<Autonomy, string>> = { none: 'nothing', low: 'low risk', medium: 'up to medium risk', high: 'up to high risk', full: 'everything' };
 export const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
 export const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
 export type Overrides = Partial<Record<Action, RowSet>>;
@@ -134,7 +140,7 @@ export const isLevelName = (name: string): boolean => !BUILT_IN.includes(name) &
 export const ownLevels = (doc: Record<string, unknown>): string[] => { const levels = isObject(doc['autonomy']) ? doc['autonomy']['levels'] : undefined; return isObject(levels) ? Object.keys(levels).filter((name) => !name.startsWith('//')) : []; };
 // Each action's name for a reader, the title of its setting.
 export const ACTION_TITLES: Record<Action, string> = {
-  questions: 'Decide worker questions', merge: 'Merge risky changes', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
+  questions: 'Decide worker questions', merge: 'Merges by itself', sensitivePaths: 'Merge sensitive paths', ciPaths: 'Merge CI changes',
   hookPaths: 'Merge hook changes', gatePaths: 'Merge gate changes', trustPaths: 'Merge access changes', providerPaths: 'Merge provider changes',
   supplyChainPaths: 'Merge update bot changes', closes: 'Close finished issues', removals: 'Close, delete or trim issues', cappedStop: 'Continue after a cap',
   release: 'Publish releases and tags', dispatch: 'Start other workflows', dependencies: 'Add new dependencies', configEdits: 'Change CedarLoom settings',

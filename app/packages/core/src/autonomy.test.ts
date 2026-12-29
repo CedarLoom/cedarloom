@@ -4,8 +4,10 @@ import {
   actionRows,
   cellAnswers,
   levelDisorder,
+  mergeChoice,
   withAutonomy,
   withCell,
+  withMergeChoice,
   withoutCells,
 } from './autonomy.ts';
 import type { SettingValues } from './settings.ts';
@@ -17,6 +19,7 @@ const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
 const ready = (answer: string) => ({ actions: { ready: answer } });
 const rowOf = (config: SettingValues, action: string) => actionRows(config).find((row) => row.action === action);
 const answersOf = (config: SettingValues, action: string) => rowOf(config, action)?.cells.map(({ answer }) => answer);
+const choiceOf = (autonomy: SettingValues) => mergeChoice(rowOf(user(autonomy), 'merge')?.cells ?? []);
 const pick = (actions: SettingValues | undefined, risk: 'low' | 'high') =>
   actionChange(actions, withCell(actions, { action: 'merge', risk, answer: 'notify' }));
 const first = (config: SettingValues, risk: 'low' | 'high' | 'critical') =>
@@ -105,4 +108,19 @@ it('an answer that would leave a higher risk looser names the risk to change fir
   const own = withAutonomy(user({ actions: { merge: { high: 'ask' } } }), { level: 'full' });
   expect(levelDisorder(own)).toMatchObject({ action: 'merge', lower: 'high', higher: 'critical', of: null });
   expect(levelDisorder(withAutonomy(own, { level: 'high' }))).toBeNull();
+});
+
+it('the merge choice reads and writes the whole merge row', () => {
+  expect(choiceOf({})).toBe('none');
+  expect(choiceOf({ level: 'medium', actions: { merge: { high: 'allow' } } })).toBe('high');
+  expect(choiceOf({ level: 'high', actions: { merge: 'allow' } })).toBe('full');
+  const row = { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' };
+  expect(withMergeChoice({ closes: 'ask', merge: 'notify' }, 'medium')).toEqual({ closes: 'ask', merge: row });
+  expect(withMergeChoice(undefined, 'none')).toEqual({ merge: 'ask' });
+  const held = { merge: { '//': 'mine', low: 'notify' } };
+  expect(actionChange(held, withMergeChoice(held, 'medium'))).toMatchObject({
+    path: ['autonomy', 'actions', 'merge'],
+    value: { '//': 'mine', ...row },
+    merges: 'medium',
+  });
 });

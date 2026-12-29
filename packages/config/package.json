@@ -26,6 +26,7 @@
     "./model-override": "./src/model-override.mts",
     "./models.json": "./src/models.json",
     "./model-pick": "./src/model-pick.mts",
+    "./origin": "./src/origin.mts",
     "./policy": "./src/policy.mts",
     "./provider-reads": "./src/provider-reads.mts",
     "./ready-label": "./src/ready-label.mts",

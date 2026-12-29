@@ -54,12 +54,23 @@ export function settingErrors(section: Record<string, unknown>, prefix: string, 
   ];
 }
 
+// The error of a config that holds the key merge at places, null for none: left out as an unknown key, one that was off would let the merge
+// row start to merge. keep: the command that takes it out and leaves what merges as it was.
+const mergeKeyError = (places: string[], keep: string): string | null =>
+  (places.length ? `${places.join(', ')}: no setting: the row autonomy.actions.merge alone decides what merges by itself; to keep what merges now: ${keep}` : null);
+// The places of the user config doc that hold it.
+const mergeKeys = (doc: Record<string, unknown>): string[] => [
+  ...(doc['merge'] === undefined ? [] : ['merge']),
+  ...['owners', 'repos'].flatMap((key) => (isObject(doc[key]) ? entries(doc[key]) : []).flatMap(([name, entry]) => (isObject(entry) && entry['merge'] !== undefined ? [`${key}[${JSON.stringify(shown(name))}].merge`] : []))),
+];
+
 // The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
 // and watch.repos keyed by owner/repo.
 export function userErrors(doc: unknown, rulesIn?: string): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const errors = [
-    ...entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
+    ...[mergeKeyError(mergeKeys(doc), 'cedarloom merge keep')].filter((e) => e !== null),
+    ...entries(doc).filter(([k]) => k !== 'merge' && !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`),
     ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models')),
     ...(doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades')),
     ...(doc['agents'] === undefined ? [] : agentsErrors(doc['agents'], 'agents')),
@@ -83,7 +94,8 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
 const ownerSection = (owners: unknown, repo: string | undefined) => (isObject(owners) ? entries(owners).find(([login]) => login.toLowerCase() === repo?.split('/')[0]!.toLowerCase()) : undefined);
 // The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
 function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local', rulesIn?: string, own?: string[]): string[] {
-  const bad = unknownKeys(entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
+  // merge has its own error (mergeKeyError).
+  const bad = unknownKeys(isObject(entry) ? Object.fromEntries(entries(entry).filter(([k]) => k !== 'merge')) : entry, at, layer === 'owner' ? OWNER_KEYS : REPO_KEYS);
   if (bad.length || !isObject(entry)) return bad;
   return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules'], rulesIn).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer, undefined, own)];
 }
@@ -105,9 +117,10 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A user config key the project config may not hold is known and refused.
 function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
-  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
+  for (const [k] of entries(doc)) if (k !== 'merge' && !PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
-  const errors = [...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], 'cedarloom merge keep --scope project');
+  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
   return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 

@@ -47,3 +47,15 @@ void test('autonomy: each action answers at each level and each risk as the tabl
     assert.deepEqual(resolved({ autonomy: { level } }).answers, expected, level);
   }
 });
+
+void test('autonomy: the merge row alone decides what merges, and a project config only makes it stricter', () => {
+  const merge = (user: object, project?: object) => { const { low, medium, high, critical } = resolved(user, project).answers.merge; return [low, medium, high, critical].map((a) => a[0]).join(''); };
+  assert.equal(merge({}), 'aaaa');
+  assert.equal(merge({ autonomy: { actions: { merge: 'notify' } } }), 'nnnn');
+  assert.equal(merge({ autonomy: { level: 'full', actions: { merge: 'ask' } } }), 'aaaa');
+  // A project cannot start or widen it, by its row or by its level.
+  assert.equal(merge({}, { autonomy: { actions: { merge: 'notify' } } }), 'aaaa');
+  assert.equal(merge({ autonomy: { level: 'low' } }, { autonomy: { level: 'high', actions: { merge: 'notify' } } }), 'naaa');
+  assert.equal(merge({ autonomy: { level: 'full' } }, { autonomy: { actions: { merge: 'ask' } } }), 'aaaa');
+  assert.equal(merge({ autonomy: { level: 'full' } }, { autonomy: { level: 'medium' } }), 'nnaa');
+});

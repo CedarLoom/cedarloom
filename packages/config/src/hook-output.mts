@@ -13,7 +13,7 @@ import { openRoutes, readAccounts } from './provider-reads.mts';
 import type { Resolved } from './resolve.mts';
 import { commandLabel, pickReviewer, type Routes, rowsOn, SANDBOXED_REVIEW } from './role-picks.mts';
 import { accountsMap } from './settings-accounts.mts';
-import { levelOf } from './settings-actions.mts';
+import { levelOf } from './action-rows.mts';
 import type { Features } from './settings-guard.mts';
 import { defaultModel } from './settings-models.mts';
 import { type Candidate, described, GRADES, type Reviewer, type Role, rowsOf, withEffort } from './settings-roles.mts';

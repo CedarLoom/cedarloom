@@ -82,6 +82,8 @@ export const MESSAGE_IDS = [
   'ui.autonomy.level.said',
   'ui.autonomy.list',
   'ui.autonomy.lists',
+  'ui.autonomy.merges',
+  'ui.autonomy.merges.name',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
@@ -1614,6 +1616,8 @@ export interface MessagePlaceholders {
   'ui.autonomy.level.said': 'level' | 'said' | 'undo';
   'ui.autonomy.list': 'action' | 'list';
   'ui.autonomy.lists': 'action';
+  'ui.autonomy.merges': 'choice';
+  'ui.autonomy.merges.name': 'action' | 'own';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;

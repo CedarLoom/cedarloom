@@ -736,13 +736,6 @@
       ],
       "title": "Guard rules"
     },
-    "merge": {
-      "type": "boolean",
-      "default": false,
-      "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
-      "examples": [false],
-      "title": "Merge pull requests"
-    },
     "reviewSpecs": {
       "type": "string",
       "minLength": 1,

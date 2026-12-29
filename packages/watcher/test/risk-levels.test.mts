@@ -11,6 +11,7 @@ import { sensitiveFiles } from '../src/merge/hold.mts';
 import { emptyPool, planServer } from '../src/model-servers.mts';
 import type { Pr } from '../src/records/pull-request.mts';
 import { reviewAfterOf } from '../src/starts/brief.mts';
+import { answersAt } from './answers.mts';
 
 // What each class gives, every value written out, so no change of a list or a comparison loosens a class unseen.
 const GATE = { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false };
@@ -38,7 +39,7 @@ test('risk levels: each class keeps its gates, models and batch rules', () => {
       build: `${build.grade} ${build.effort?.low}-${build.effort?.high}`,
       skips: skipsReview(risk, flow.gates[risk]),
       server: planServer({ risk, candidates: [{ agent: 'opencode', model: 'lab/m' }], servers: { lab: 'lab-ext/vllm' }, pools, busy: new Set() }).eligible,
-      reviewAfter: reviewAfterOf(risk, { merge: true, flow }) !== null,
+      reviewAfter: reviewAfterOf(risk, { answers: answersAt({ merge: 'low' }), flow }) !== null,
       merge: grade({ body: LINES, issues: [{ ref: 'o/r#1', risk }], critical: false, revert: null }).grade,
       batch: Object.hasOwn(flow.batch.flow, risk),
       userFixRounds: looser(risk, 'fixRounds', 3, 2) !== null,

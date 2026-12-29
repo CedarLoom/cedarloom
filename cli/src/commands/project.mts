@@ -2,6 +2,7 @@
 // with --branch-rules, also the host's rules on its default branch beside CedarLoom's own. Without a repository, what each watched one
 // holds on the host.
 import { isDeepStrictEqual } from 'node:util';
+import { levelOf } from '@cedarloom/config/action-rows';
 import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
@@ -37,9 +38,10 @@ function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
   return {
     workMode: at(cfg.workMode, sources['workMode'], [...entry, 'workMode']),
     onlyMine: at(onlyMine(watch, repo), entryValue(watch, repo, 'onlyMine') === undefined ? 'default' : 'user', [...entry, 'onlyMine']),
-    merge: at(cfg.merge, sources['merge'], [...section, 'merge']),
     priority: at(priority, priority !== (set ?? 'normal') ? 'project' : set === undefined ? 'default' : 'user', [...entry, 'priority']),
     'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], [...entry, 'autonomy', 'level']),
+    // The highest risk that merges by itself.
+    'autonomy.actions.merge': at(levelOf(cfg.answers.merge), sources['autonomy.actions.merge'], [...entry, 'autonomy', 'actions', 'merge']),
     session: at(cfg.session, session, [...entry, 'session']),
     maxWorkers: at(limits?.maxWorkers, sources['limits.maxWorkers'], [...entry, 'maxWorkers']),
     maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], [...entry, 'maxOpenPullRequests']),

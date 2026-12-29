@@ -1,5 +1,6 @@
 // The faults of a repository's merge queue (merge/queue-fault.mts): found where a check fails alike for two pull requests tested apart, each
 // with its one fix, which goes to the front of the queue, and the pull requests it holds until that fix takes effect.
+import { mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { budget } from '@cedarloom/providers/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -66,7 +67,7 @@ function hold({ repo, poll, names }: RepoPoll, f: QueueFault, pr: Pr, left: Away
 function goesFirst(r: RepoPoll, pr: Pr) {
   const { repo, poll, cfg, names, watchOnly } = r, at = `${repo}#${pr.number}`, head = pr.headRefOid;
   r.queueFixes.add(pr.number);
-  if (watchOnly || r.theirs(pr) || !cfg.merge || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
+  if (watchOnly || r.theirs(pr) || !mergesItself(cfg.answers) || poll.fronted?.get(at) === head || !mayQueue(r, pr) || hasLabel(pr, names.needsHuman) || prTaken(poll, repo, pr.number, pr.headRefName)) return;
   const { queued, first } = queueOnce(r, pr);
   if (!queued || first !== false) return;
   (poll.fronted ??= new Map()).set(at, head);

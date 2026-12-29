@@ -230,7 +230,7 @@ export type FlowStep = (
 // Who acts in a step: the agent that does the work, a reviewer that did not write it, the watcher, or the human an owner or spec gate waits for.
 export type Actor = 'agent' | 'reviewer' | 'watcher' | 'human';
 const REVIEWS: ReadonlySet<StepRole | undefined> = new Set<StepRole>(['review', 'securityReview', 'recheck']);
-// merges: whether the watcher merges the run's pull request itself (merge on, and no ask at its risk); else its merged gate waits for the
+// merges: whether the watcher merges the run's pull request itself (the merge row does not ask at its risk); else its merged gate waits for the
 // human. null for a step in which nobody acts: an end, and a parallel step, whose branches' steps act.
 export function actorOf(step: FlowStep, merges: boolean): Actor | null {
   if (step.kind === 'end' || step.kind === 'parallel') return null;

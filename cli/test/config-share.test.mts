@@ -110,8 +110,8 @@ test('cli: config import refuses and names what loosens CedarLoom or runs a comm
     assert.deepEqual(out.stderr.trim().split('\n').slice(1).map((line) => line.split(': ')[0]), keys, out.stderr);
     assert.equal(readFileSync(file, 'utf8'), before);
   };
-  refused({ labels: { ready: 'go' }, autonomy: { level: 'full', actions: { merge: 'allow' } }, merge: true, mergeHours: {}, branchRules: {}, trustedAuthors: ['x'] },
-    'autonomy.level', 'autonomy.actions', 'merge', 'mergeHours', 'branchRules', 'trustedAuthors');
+  refused({ labels: { ready: 'go' }, autonomy: { level: 'full', actions: { merge: 'allow' } }, mergeHours: {}, branchRules: {}, trustedAuthors: ['x'] },
+    'autonomy.level', 'autonomy.actions', 'mergeHours', 'branchRules', 'trustedAuthors');
   refused({ flow: { triggers: { a1: { ...nightly, precheck: ['sh'] } }, reviewCommand: 'x', points: {} }, terminalCommand: 'x', models: { review: { low: ['fast', { command: 'x' }] } } },
     'flow.triggers.a1.precheck', 'flow.reviewCommand', 'flow.points', 'terminalCommand', 'models.review.low[1].command');
   refused({ features: { guard: false }, guard: { rules: { 'github-merge': { enabled: false }, 'github-admin': { action: 'allow' }, 'comment-unmarked': { enabled: true, action: 'allow' }, 'custom-x': { ...rule, enabled: false } }, tools: {} } },

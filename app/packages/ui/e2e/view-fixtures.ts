@@ -95,14 +95,14 @@ const settingsSchema = JSON.parse(
 export const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
-  sources: { merge: 'user' },
-  inEffect: { merge: false },
+  sources: { stacks: 'user' },
+  inEffect: { stacks: false },
   resolved: { 'autonomy.actions': { removals: { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' } } },
   values: {
-    user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
+    user: { stacks: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},
     local: { mode: 'away' },
-    project: { merge: true },
+    project: { stacks: true },
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   host: { file: '/state/host.json', values: {}, error: null },

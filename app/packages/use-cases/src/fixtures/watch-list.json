@@ -1,7 +1,7 @@
 {
   "repos": [
-    { "repo": "acme/docs", "workMode": "build", "merge": true, "clone": "/home/sam/src/docs", "cloned": true },
-    { "repo": "acme/site", "workMode": "watch", "merge": false, "clone": "/home/sam/src/site", "cloned": false }
+    { "repo": "acme/docs", "workMode": "build", "merges": "high", "clone": "/home/sam/src/docs", "cloned": true },
+    { "repo": "acme/site", "workMode": "watch", "merges": "none", "clone": "/home/sam/src/site", "cloned": false }
   ],
   "pages": {}
 }

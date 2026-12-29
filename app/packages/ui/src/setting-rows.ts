@@ -31,7 +31,6 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   limits: 'work',
   mode: 'work',
   autonomy: 'merging',
-  merge: 'merging',
   branchRules: 'merging',
   sensitivePaths: 'merging',
   generated: 'merging',

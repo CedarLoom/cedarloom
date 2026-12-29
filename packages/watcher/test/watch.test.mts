@@ -60,7 +60,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], level, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; level?: Autonomy } = {}): Context => ({ answers: answersAt({ questions: level }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], level, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; level?: Autonomy } = {}): Context => ({ answers: answersAt({ merge: 'full', questions: level }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to autonomy.actions.release: of provider, the owner's or passed.
@@ -114,10 +114,10 @@ test('watch: a failed push-only run alone leaves merges going, and a failed pull
   assert.equal(headState([release], new Set(), 'o/r', githubLinks).state, 'FAILURE');
 });
 
-test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
+test('watch: the merge gate merges a green, clean pull request where the merge row does not ask at low risk, and nothing else', () => {
   assert.equal(decide(pr(), ctx()).action, 'merge');
   const gated: [Partial<Pr>, Parameters<typeof ctx>[0], Decision['action']][] = [
-    [{}, { merge: false }, 'wait'],
+    [{}, { answers: answersAt({}) }, 'wait'],
     [red, {}, 'follow-up'],
     [{ checks: [run('checks', 'SUCCESS'), { ...run('slow', null), startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
     [{ checks: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
@@ -923,11 +923,11 @@ test('follow-up brief no recheck: on a high or critical pull request of the watc
   assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'high' }).includes(RECHECK));
 });
 
-test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
+test('review after no merge: where nothing merges by itself no review follow-up runs, so no worker skips its review', () => {
   const gates = { low: { review: 1 }, medium: { review: 1 }, high: { review: 1 }, critical: { review: 1 } };
-  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, null, 'high', 'critical']);
-  assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
-  assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
+  assert.deepEqual((['low', 'medium', 'high', 'critical'] as const).map((r) => reviewAfterOf(r, { answers: answersAt({ merge: 'low' }), flow: { gates } })), [null, null, 'high', 'critical']);
+  assert.equal(reviewAfterOf('critical', { answers: answersAt({}), flow: { gates } }), null);
+  assert.equal(reviewAfterOf('critical', { answers: answersAt({ merge: 'low' }), flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {
@@ -1593,7 +1593,7 @@ appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
 `, { id: 'taken-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
@@ -1802,7 +1802,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, autonomy: { actions: { merge: 'notify' } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: 'notify' } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};

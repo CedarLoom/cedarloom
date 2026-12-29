@@ -335,7 +335,7 @@
           ]
         }
       ],
-      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen. CedarLoom merged nur, wo merge eingeschaltet ist."
+      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -447,6 +447,23 @@
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
     "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
+    "ui.autonomy.merges": [
+      [
+        "choice",
+        "select",
+        {
+          "none": ["Nichts"],
+          "low": ["Niedriges Risiko"],
+          "medium": ["Bis mittleres Risiko"],
+          "high": ["Bis hohes Risiko"],
+          "other": ["Alles"]
+        }
+      ]
+    ],
+    "ui.autonomy.merges.name": [
+      ["action"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -549,6 +566,7 @@
           "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
           "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
+          "merges": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
@@ -6644,7 +6662,7 @@
           "off": ["Tut dort nichts; Projekte führt es unter Aus"],
           "watch": ["Zeigt es, startet und mergt nichts"],
           "fix": [
-            "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo merge an ist, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
+            "Repariert offene Pull Requests und einen roten Standardbranch, mergt, wo die Autonomiestufe es erlaubt, und behebt Sicherheitswarnungen nur mit dem Trigger alerts"
           ],
           "other": ["Baut auch neue Tickets"]
         }

@@ -5,16 +5,22 @@ import {
   disorders,
   type Disorder,
   isLevelName,
+  levelOf,
   ownLevels,
+  presetRow,
   READ_AT,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/shared/ranks';
+import { type Answer, ANSWERS, AUTONOMY, type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SettingValues } from './settings.ts';
 
 export { isLevelName };
+
+/** What may merge by itself, as the level of autonomy whose merge row lets it: from nothing to everything. */
+export const MERGE_CHOICES = AUTONOMY;
+export type MergeChoice = Autonomy;
 export type { Action, Answer, Disorder, Risk };
 
 /** The groups the table of actions shows, in order. */
@@ -143,6 +149,18 @@ export const withCell = (
   return { ...all, [action]: { ...setCells(all[action]), [risk]: answer } };
 };
 
+/** What merges by itself where the merge row holds `cells`. */
+export const mergeChoice = (cells: readonly Pick<ActionCell, 'risk' | 'answer'>[]): MergeChoice =>
+  levelOf({ ...presetRow('none'), ...Object.fromEntries(cells.map(({ risk, answer }) => [risk, answer])) });
+
+/** The actions with the merge row that lets `choice` merge by itself. */
+export const withMergeChoice = (actions: JsonValue | undefined, choice: MergeChoice): Record<string, JsonValue> => {
+  const all = objectOf(actions);
+  const [row, held] = [presetRow(choice), all['merge']];
+  if (row.low === row.critical && typeof held !== 'object') return { ...all, merge: row.low };
+  return { ...all, merge: { ...setCells(held), ...row } };
+};
+
 /** The actions without the answers of `action`, whose level's then apply; its lists stay. */
 export const withoutCells = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
@@ -156,6 +174,8 @@ export interface ActionChange {
   risk: Risk | null;
   /** The answer the cell gets, null where its level's applies again and for a row. */
   answer: Answer | null;
+  /** What merges by itself then, null for another action and where the row leaves a risk out. */
+  merges: MergeChoice | null;
   /** Whether a list of the action changes, and no answer. */
   isList: boolean;
   /** Whether the list of the only things the action may take goes. */
@@ -199,6 +219,14 @@ export const actionTitles = (actions: JsonValue | undefined): string[] =>
     .filter((action) => !isComment(action))
     .map(actionTitle);
 
+// What a merge row lets merge, null where it leaves a risk out.
+const choiceIn = (row: Record<string, JsonValue>): MergeChoice | null => {
+  const cells = RISKS.flatMap((risk) =>
+    ANSWERS.filter((answer) => answer === row[risk]).map((answer) => ({ risk, answer })),
+  );
+  return cells.length === RISKS.length ? mergeChoice(cells) : null;
+};
+
 /**
  * The change of the one action that differs between `before` and `after`, null for none. `cedarloom config set` takes a single cell only
  * of a row that holds its answers by risk, so a row of one answer for every risk is written whole. Comments are no change and stay.
@@ -217,6 +245,7 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
     title: ACTION_TITLES[action],
     risk,
     answer,
+    merges: action === 'merge' ? choiceIn(now) : null,
     isList: changed.every((key) => !RISKS.some((one) => one === key)),
     isLifted: changed.includes('allow') && now['allow'] === undefined,
     followsLevel: changed.every((key) => now[key] === undefined),

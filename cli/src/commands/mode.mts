@@ -11,8 +11,8 @@ const isMode = (value: string | undefined): value is Mode => (MODES as readonly 
 export default command({
   help: { order: 220, text: `  mode <owner | owner/repo> <${MODES.join('|')}>
                                    what the watcher does there: nothing, only show it, only fix open pull requests and a red default
-                                   branch (merging where merge is on, security alerts only with the trigger alerts), or build new issues too;
-                                   a repository's own beats its owner's` },
+                                   branch (merging where the level of autonomy allows it, security alerts only with the trigger
+                                   alerts), or build new issues too; a repository's own beats its owner's` },
   parse(args) {
     exactly(args, 2, 'mode');
     const [target, mode] = args;

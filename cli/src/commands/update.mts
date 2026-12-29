@@ -7,6 +7,7 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { exactly } from '../arguments.mts';
 import { codexAgentsCurrent } from '../codex-agents.mts';
 import { command } from '../command.mts';
+import { mergesSomewhere } from '../config-edit.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
@@ -15,6 +16,7 @@ import { allowMismatch, below, configsOf, configuredHosts, installOf, loaderPath
 import { onPath, run } from '../process.mts';
 import { releasedTag } from '../release.mts';
 import { complain, trace, traced } from '../update-log.mts';
+import { userDoc } from '../user-config.mts';
 import { isObject, printable, real, same } from '../values.mts';
 import { endAfterPoll, start } from './start.mts';
 
@@ -108,6 +110,8 @@ async function updateSteps(step: Step) {
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
+  Object.assign(step, { at: 'before changing a plugin', next: 'cedarloom merge keep, then cedarloom update' });
+  if (startsMerging()) throw new Error(`nothing merges by itself now, but from ${VERSION} on the level of autonomy alone would let the watcher merge: the row autonomy.actions.merge takes the place of the key merge. cedarloom merge keep sets that row so that nothing merges`);
   // An experimental host stops no other, unless the command runs its install.
   const warnsOnly = (host: PluginAgent) => PLUGIN_AGENTS[host].experimental === true && host !== active;
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
@@ -136,7 +140,7 @@ async function updateSteps(step: Step) {
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const built = watched ? builtWithoutMode() : [];
-  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests and red default branch, merges where merge is on and fixes security alerts only with the trigger alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
+  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests and red default branch, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (running && PLUGIN_AGENTS[active].inPlace === true) {
     if (endAfterPoll('update')) step.ended = true;
@@ -205,6 +209,11 @@ async function updateSteps(step: Step) {
   if (running) await restart();
   // A refused section stops its repositories only, not the watcher.
   if (refused) report(updated, '');
+}
+// Whether the update would let the watcher merge where it merges nothing now: only a plugin from before the merge row decided alone prints
+// merge. A user config that holds the key is refused after the update, which holds its merges until cedarloom merge keep.
+function startsMerging(): boolean {
+  try { return (resolved() as { merge?: boolean }).merge === false && mergesSomewhere(userDoc()); } catch { return false; /* no install, or a config its own loader refuses */ }
 }
 // The watched owners and repositories the installed plugin builds in though none names a work mode: only a plugin from before the work
 // modes, whose loader prints the list paused. Whatever its triggers, it builds queued issues in each. Read before the update replaces it,

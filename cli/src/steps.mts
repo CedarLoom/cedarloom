@@ -8,7 +8,7 @@ import { below, configuredHosts, host, hostEach, installRead, itemAt, type Label
 import { takenByMerge } from './open-pulls.mts';
 import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
-import { backText, blocked, comesBack, labelled, mergeable, mergeOn, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
+import { backText, blocked, comesBack, labelled, mergeable, mergesHere, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
 import { watchedRepos } from './repositories.mts';
 import { storedAnswer, storedEach, storedLogin } from './stored.mts';
@@ -83,7 +83,7 @@ export const TODO_KINDS: Kind[] = [
       const [repo, , pr] = await prOf(t);
       const l = await labelsFor(repo);
       const bots = await mergeable(repo, pr, l);
-      const why = !bots ? null : ownersMerge(pr, l) ?? ((await mergeOn(repo)) ? null : 'merge is off');
+      const why = !bots ? null : ownersMerge(pr, l) ?? ((await mergesHere(repo)) ? null : 'nothing merges by itself there');
       return why && printable(`${bots?.length ? `green but for the review bot check(s) ${bots.join(', ')}` : pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },

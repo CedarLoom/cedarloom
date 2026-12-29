@@ -75,7 +75,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'hooks'), { recursive: true });
-  writeFileSync(join(folder, 'hooks', 'config.mts'), 'console.error("cedarloom.json: merge: must be true or false");\nprocess.exit(1);\n');
+  writeFileSync(join(folder, 'hooks', 'config.mts'), 'console.error("cedarloom.json: stacks: must be true or false");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -85,17 +85,41 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const installed = readFileSync(list);
   const idle = run('update');
   assert.equal(idle.status, 1);
-  assert.ok(idle.stderr.includes('cedarloom.json: merge: must be true or false'), idle.stderr);
+  assert.ok(idle.stderr.includes('cedarloom.json: stacks: must be true or false'), idle.stderr);
   writeFileSync(list, installed);
   const started = run('start');
   assert.equal(started.status, 0, started.stderr);
   const before = pid();
   const updated = run('update');
   assert.equal(updated.status, 1);
-  assert.ok(updated.stderr.includes('cedarloom.json: merge: must be true or false'), updated.stderr);
+  assert.ok(updated.stderr.includes('cedarloom.json: stacks: must be true or false'), updated.stderr);
   assert.match(updated.stderr, /the watcher of the version before still runs: [^]*then run cedarloom start, which replaces it/);
   assert.equal(pid(), before);
   assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
+});
+
+test('cli: update changes no plugin where the level of autonomy would start to merge what nothing merges now, until merge keep has set the row', () => {
+  const { home, file, cli } = setup('{"autonomy":{"level":"high"}}\n');
+  // The installed version: one whose loader still reads the key merge, off by default.
+  const old = join(home, 'old-version'), list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  mkdirSync(join(old, 'hooks'), { recursive: true });
+  writeFileSync(join(old, 'hooks', 'config.mts'), `import { spawnSync } from 'node:child_process';
+const { stdout } = spawnSync(process.execPath, [${JSON.stringify(join(PLUGINS, 'cedarloom', 'hooks', 'config.mts'))}, ...process.argv.slice(2)], { encoding: 'utf8' });
+console.log(JSON.stringify({ ...JSON.parse(stdout), merge: false }));
+`);
+  const { bin, calls } = updatingClaude(home, join(PLUGINS, 'cedarloom'));
+  writeFileSync(list, JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: old, version: '0.0.0' }] } }));
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const stopped = run('update');
+  assert.equal(stopped.status, 1, stopped.stdout);
+  assert.match(stopped.stderr, /cedarloom merge keep/);
+  const updates = () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter((c) => c.includes('update')) : []);
+  assert.deepEqual(updates(), []);
+  const kept = run('merge', 'keep');
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { autonomy: { level: 'high', actions: { merge: 'ask' } } });
+  run('update');
+  assert.notDeepEqual(updates(), []);
 });
 
 // A built plugin install at folder, as its files.json lists it: a loader of an empty config and a watcher script of the given
