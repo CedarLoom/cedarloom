@@ -1,6 +1,6 @@
 {
   "name": "@cedarloom/app",
-  "version": "0.71.0",
+  "version": "0.72.0",
   "description": "The CedarLoom app: shows your projects and CedarLoom's watcher in the browser.",
   "type": "module",
   "license": "MIT AND OFL-1.1",
