@@ -18,7 +18,8 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a's level merges up to high risk. One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
+// Reviews start at high, so a case on another gate at a lower class needs no verdict.
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, flow: { gates: { review: 'high' } }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -1125,7 +1126,7 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
 test('watcher merge: approved head merges once its threads are resolved', async () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { followUps: 0 } }, built: false };
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { gates: { review: 'high' }, followUps: 0 } }, built: false };
   const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
   writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
   const runId = prRun('flow-gate-10', head);
