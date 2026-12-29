@@ -13,6 +13,7 @@ import type { components } from './openapi.d.ts';
 import { reread } from './project-reads.ts';
 import { accepted, useRequest } from './request.ts';
 import { type Said, SaidLine } from './said.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
 
 const ICONS: Record<WorkMode, LucideIcon> = { off: Ban, watch: Eye, fix: Wrench, build: Hammer };
 
@@ -44,7 +45,15 @@ const Modes = ({ mode, pick }: { mode: WorkMode; pick: (next: WorkMode) => void 
   </Menu.RadioGroup>
 );
 
-/** Sets the work mode of a watched repository: the list of the watched ones holds it at once. */
+type Repos = components['schemas']['WatchedRepos']['repos'];
+
+/** `repos` with `repo` in `mode`; one that was off, so not among them, joins them. */
+export const withMode = (repos: Repos, repo: string, mode: WorkMode): Repos =>
+  repos.some((one) => one.repo === repo)
+    ? repos.map((one) => (one.repo === repo ? { ...one, workMode: mode } : one))
+    : [...repos, { repo, workMode: mode, clone: null }];
+
+/** Sets the work mode of a repository: the list of the watched ones holds it at once. */
 export const useModeChange = (client: Api) => {
   const queries = useQueryClient();
   const change = useRequest(async ({ repo, mode }: { repo: string; mode: WorkMode }) => {
@@ -59,10 +68,7 @@ export const useModeChange = (client: Api) => {
             ...last,
             answer: {
               response: last.answer.response,
-              data: {
-                ...last.answer.data,
-                repos: last.answer.data.repos.map((one) => (one.repo === repo ? { ...one, workMode: mode } : one)),
-              },
+              data: { ...last.answer.data, repos: withMode(last.answer.data.repos, repo, mode) },
             },
           },
     );
@@ -78,30 +84,37 @@ export interface ModeChange {
 }
 
 /**
- * The line that says the last change of a work mode, with its Undo: `name` is what Undo calls the control of a
- * repository, `words` says the change, `undone` runs once Undo set the mode back.
+ * What a page does with the changes of work modes made on it: `done` reads the watched repositories anew, `said` is the line
+ * that says the last change, with its Undo. A page shows it outside its list, which a repository set to Off leaves.
  */
-export const useModeSaid = (
+export const useWorkModes = (
   client: Api,
-  { name, words }: { name: (repo: string) => string; words: (change: ModeChange) => string },
-  undone?: () => void,
-): { changed: (change: ModeChange | null) => void; said: ReactNode } => {
+  { refresh }: Pick<WatchedRepos, 'refresh'>,
+): { done: (change: ModeChange) => void; said: ReactNode } => {
   const [said, setSaid] = useState<Said | null>(null);
   const back = useModeChange(client);
   const say = (next: Omit<Said, 'id'>): void => setSaid((last) => ({ ...next, id: (last?.id ?? 0) + 1 }));
   const undo = ({ repo, from }: ModeChange): void =>
     void back.send({ repo, mode: from }).then((answered) => {
       if (!answered) return;
-      const key = name(shortRepoOf(repo));
+      const key = text('ui.work-mode.name', { repo: shortRepoOf(repo) });
       say({ name: key, words: text('ui.settings.undone', { key }), undo: null });
-      undone?.();
+      refresh();
     });
-  const changed = (change: ModeChange | null): void => {
+  const done = (change: ModeChange): void => {
+    const { repo, from, to } = change;
+    refresh();
+    if (from === to) return;
     back.reset();
-    if (change === null) setSaid(null);
-    else say({ name: name(change.repo), words: words(change), undo: () => undo(change) });
+    say({
+      name: text('ui.work-mode.name', { repo }),
+      words: text('ui.work-mode.said', { repo: shortRepoOf(repo), mode: to }),
+      undo: () => undo(change),
+      // The row moves to or from the ones that are off, so the menu that had the focus is gone.
+      focus: from === 'off' || to === 'off',
+    });
   };
-  return { changed, said: <SaidLine said={said} failed={back.error} /> };
+  return { done, said: <SaidLine said={said} failed={back.error} /> };
 };
 
 /** The work mode of a watched repository as an icon and its name, a button that opens the menu of the four modes, each with what it does; calls `done` with a change once made. */

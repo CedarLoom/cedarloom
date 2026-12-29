@@ -1,4 +1,5 @@
 import { type Answers, dashboards, overview } from './fixtures.ts';
+import { settingsRead } from './view-fixtures.ts';
 
 // What gh says where nobody logged in, and what the app makes of it.
 const loggedOut = 'repository login: To get started with GitHub CLI, please run:  gh auth login';
@@ -28,6 +29,7 @@ export const nothingSetUp: Answers = {
   'GET /api/pulls/rows': () => [200, { pullRequests: [], findings: [] }],
   'GET /api/queue': () => [200, { queue: [], starts: [], unreached: [], findings: [] }],
   'GET /api/report': () => [200, { sessions: [], tokens: [], calls: [], tasks: [], held: [], mishaps: [] }],
+  'GET /api/settings': () => [200, { ...settingsRead, values: { ...settingsRead.values, user: {} } }],
   'GET /api/setup': () => [200, { checks: [{ id: 'login', status: 'fail', text: loggedOut }] }],
   'GET /api/todo': () => [
     200,

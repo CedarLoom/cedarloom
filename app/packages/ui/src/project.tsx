@@ -14,7 +14,7 @@ import { ProjectSettingsTab } from './project-settings.tsx';
 import type { GuardsSearch, ProjectTab } from './view-search.ts';
 import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
-import { WorkModeControl } from './work-mode.tsx';
+import { type ModeChange, useWorkModes, WorkModeControl } from './work-mode.tsx';
 
 /** The way back to the list of projects, which takes the focus as the page opens. */
 export const BackToProjects = (): ReactNode => (
@@ -49,12 +49,16 @@ const Project = ({
   tab,
   field,
   guards,
+  done,
   project: { repo, clone, workMode },
-}: PageProps & { project: components['schemas']['WatchedRepos']['repos'][number] }): ReactNode => (
+}: PageProps & {
+  done: (change: ModeChange) => void;
+  project: components['schemas']['WatchedRepos']['repos'][number];
+}): ReactNode => (
   <Stack>
     <Group gap="md">
       <Title order={2}>{repo}</Title>
-      <WorkModeControl client={client} repo={repo} mode={workMode} done={() => watched.refresh()} />
+      <WorkModeControl client={client} repo={repo} mode={workMode} done={done} />
       <HostLink repo={repo} />
     </Group>
     <ViewTabs
@@ -90,19 +94,23 @@ const Project = ({
 );
 
 /** The page of the watched repository `repo`, as owner/repo: its work mode, then what happens in it and everything set for it. */
-export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): ReactNode => (
-  <Stack>
-    <BackToProjects />
-    <Shown {...page.watched} reads="repos">
-      {({ repos }) => {
-        // GitHub names repositories without case, so an address in another case finds its project.
-        const project = repos.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
-        return project === undefined ? (
-          <Empty>{text('ui.project.unwatched', { repo })}</Empty>
-        ) : (
-          <Project {...page} project={project} />
-        );
-      }}
-    </Shown>
-  </Stack>
-);
+export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): ReactNode => {
+  const { done, said } = useWorkModes(page.client, page.watched);
+  return (
+    <Stack>
+      <BackToProjects />
+      {said}
+      <Shown {...page.watched} reads="repos">
+        {({ repos }) => {
+          // GitHub names repositories without case, so an address in another case finds its project.
+          const project = repos.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
+          return project === undefined ? (
+            <Empty>{text('ui.project.unwatched', { repo })}</Empty>
+          ) : (
+            <Project {...page} done={done} project={project} />
+          );
+        }}
+      </Shown>
+    </Stack>
+  );
+};

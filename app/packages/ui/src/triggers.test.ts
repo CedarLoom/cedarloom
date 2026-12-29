@@ -1,9 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 import createClient from 'openapi-fetch';
+import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
-import { type Api } from './api.ts';
+import { type Api, api } from './api.ts';
 import type { paths } from './openapi.d.ts';
-import { okAnswer } from './render-view.ts';
+import { okAnswer, renderView } from './render-view.ts';
 import {
   buildPutBody,
   draftFromRow,
@@ -17,7 +18,7 @@ import {
   type TriggerList,
   triggersQueryKey,
 } from './trigger-draft.ts';
-import { hasCachedTrigger } from './triggers.tsx';
+import { hasCachedTrigger, TriggersView } from './triggers.tsx';
 
 const LIST: TriggerList = {
   repo: 'acme/app',
@@ -230,4 +231,21 @@ it('editing a trigger keeps a timezone the form does not show', () => {
     ok: true,
     body: { timezone: 'Europe/Berlin' },
   });
+});
+
+it('a trigger the work mode holds shows and saves its own state, with the mode that holds it beside it', async () => {
+  const [first] = LIST.triggers;
+  if (first === undefined) throw new Error('no trigger');
+  const held = { ...first, enabled: false, workMode: 'watch' as const };
+  const again = (): void => undefined;
+  const watched = { answered: okAnswer({ repos: [], pages: {}, findings: [] }), again, refresh: again };
+  const shown = (row: typeof first): Promise<string> =>
+    renderView('/triggers', () => createElement(TriggersView, { client: api(), watched, search: {} }), [
+      [triggersQueryKey(undefined), okAnswer({ repo: null, triggers: [row] })],
+    ]);
+  const html = await shown(held);
+  expect(html).toMatch(/<input[^>]*role="switch"[^>]* checked=""/);
+  expect(html).toContain('Held by the project&#x27;s work mode Watch');
+  expect(await shown({ ...first, enabled: false })).not.toMatch(/<input[^>]*role="switch"[^>]* checked=""/);
+  expect(buildPutBody(draftFromRow(held, 'user'))).toMatchObject({ ok: true, body: { enabled: true } });
 });
