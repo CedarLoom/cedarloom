@@ -713,7 +713,7 @@ msgstr "none"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.watcher"
-msgstr "{running, select, pid {Running, process {pid}} yes {Running} other {Stopped}}"
+msgstr "{running, select, pid {Running, process {pid}} yes {Running} never {Not started yet} other {Stopped}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.never"
@@ -2945,7 +2945,7 @@ msgstr "Status"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{state, select, working {Working} waiting {Waiting} paused {Paused} look {Needs a look} other {Stopped}}"
+msgstr "{state, select, working {Working} waiting {Waiting} paused {Paused} look {Needs a look} unstarted {Not started yet} other {Stopped}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.start"
@@ -3394,6 +3394,14 @@ msgstr "Settings for all {owner} projects"
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
 msgstr "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.none"
+msgstr "The watcher watches no project yet."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.first-steps"
+msgstr "Show the first steps"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chains-label"
@@ -5497,7 +5505,7 @@ msgstr "Looking for work is overdue"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom only watches your projects, so no new task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
+msgstr "{light, select, watching {CedarLoom only watches your projects, so no new task starts} unstarted {CedarLoom has not started yet, so no task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -5925,7 +5933,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, build {Set the project to Build} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} build {Set the project to Build} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"

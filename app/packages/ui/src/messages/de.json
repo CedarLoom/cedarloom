@@ -3350,7 +3350,13 @@
       [
         "step",
         "select",
-        { "build": ["Stellen Sie das Projekt auf Build"], "other": ["Markieren Sie ein Ticket als bereit"] }
+        {
+          "login": ["Melden Sie sich beim Repository-Host an"],
+          "add": ["Fügen Sie ein Projekt hinzu"],
+          "start": ["Starten Sie den Watcher"],
+          "build": ["Stellen Sie das Projekt auf Build"],
+          "other": ["Markieren Sie ein Ticket als bereit"]
+        }
       ]
     ],
     "ui.home.task": ["Aufgabe"],
@@ -4219,7 +4225,11 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
+      [
+        "running",
+        "select",
+        { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "never": ["Nie gestartet"], "other": ["Gestoppt"] }
+      ]
     ],
     "ui.owner-score.kept": ["Gespeichert"],
     "ui.owner-score.note": ["Notiz (optional)"],
@@ -4581,6 +4591,8 @@
       "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
+    "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
+    "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
     "ui.projects.sync": [
       [
         "sync",
@@ -6147,6 +6159,7 @@
           "waiting": ["Wartet"],
           "paused": ["Pausiert"],
           "look": ["Bitte ansehen"],
+          "unstarted": ["Nie gestartet"],
           "other": ["Gestoppt"]
         }
       ]
@@ -6157,6 +6170,7 @@
         "select",
         {
           "watching": ["CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe"],
+          "unstarted": ["CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe"],
           "stopped": ["CedarLoom ist gestoppt, daher startet keine Aufgabe"],
           "crashed": ["CedarLoom wurde unerwartet beendet"],
           "missing": ["CedarLoom ist auf diesem Computer nicht installiert"],

@@ -1040,6 +1040,8 @@ export const MESSAGE_IDS = [
   'ui.projects.clone-branch',
   'ui.projects.empty',
   'ui.projects.fetched',
+  'ui.projects.first-steps',
+  'ui.projects.none',
   'ui.projects.sync',
   'ui.projects.tree',
   'ui.projects.unreleased',
@@ -2590,6 +2592,8 @@ export interface MessagePlaceholders {
   'ui.projects.clone-branch': never;
   'ui.projects.empty': never;
   'ui.projects.fetched': never;
+  'ui.projects.first-steps': never;
+  'ui.projects.none': never;
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.tree': 'tree';
   'ui.projects.unreleased': 'count';
