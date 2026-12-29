@@ -61,6 +61,7 @@ const by = (layer: 'default' | 'user', name: string) => ({
 });
 const project: ProjectSettings = {
   repo: 'acme/site',
+  acts: { holds: [], rows: [] },
   settings: {
     workMode: { value: 'build', ...by('default', 'workMode') },
     whoseWork: { value: 'all', ...by('default', 'whoseWork') },

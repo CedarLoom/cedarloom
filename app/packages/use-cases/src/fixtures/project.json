@@ -1,5 +1,32 @@
 {
   "repo": "acme/site",
+  "acts": {
+    "holds": [],
+    "rows": [
+      {
+        "risk": "low",
+        "start": {
+          "auto": true,
+          "key": "workMode"
+        },
+        "build": {
+          "agent": "claude",
+          "model": "claude-opus-5",
+          "key": "models.build"
+        },
+        "review": {
+          "agent": null,
+          "model": null,
+          "key": "flow.default",
+          "varies": false
+        },
+        "merge": {
+          "auto": true,
+          "key": "autonomy.level"
+        }
+      }
+    ]
+  },
   "settings": {
     "workMode": {
       "value": "build",
