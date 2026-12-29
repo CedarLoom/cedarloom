@@ -16,7 +16,7 @@
 
 .setting-line-parts {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 11.875rem 12.25rem;
+  grid-template-columns: minmax(0, 1fr) 21rem;
   gap: var(--cl-space-xs) var(--cl-space-md);
   align-items: start;
 }
@@ -28,30 +28,45 @@
   overflow-wrap: anywhere;
 }
 
-.setting-line-default {
-  display: block;
-}
-
-/* As high with the link back as without it, so a change moves nothing below. */
-.setting-line-back {
+/* The origin and the way back, as high without the latter, so a change moves nothing below. */
+.setting-line-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--cl-space-sm-md);
   min-height: 1.5rem;
 }
 
+/* Reserved for what a change came to and its Undo. */
+.setting-line-said {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+
+.setting-line-said > .page-said {
+  flex: 1;
+  min-width: 0;
+}
+
 @media (max-width: 56.25em), (pointer: coarse) {
-  .setting-line-back {
+  .setting-line-state {
     min-height: var(--cl-size-target-coarse);
+  }
+
+  .setting-line-said {
+    min-height: 4rem;
   }
 }
 
 /* A control of several inputs takes the row's width, below its name. */
 @container (width > 44rem) {
+  .setting-line-parts[data-wide] > .setting-line-name,
   .setting-line-parts[data-wide] > .setting-line-control {
     grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .setting-line-parts[data-wide] > .setting-line-name {
-    grid-column: 1 / 3;
   }
 }
 

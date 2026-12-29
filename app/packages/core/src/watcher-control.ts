@@ -401,15 +401,18 @@ export const JobStop = z.strictObject({ task: IssueRef, job: JobId });
 export type JobStop = z.infer<typeof JobStop>;
 /** The most characters of a note, as `cedarloom tell` and `cedarloom retry` take it. */
 export const MAX_NOTE = 2000;
-/** A user's note to a worker; of the control characters it takes newline and tab. */
-const Note = z
+/** The most characters of an idea the app files as a ticket. */
+export const MAX_IDEA = 10_000;
+/** A text the user writes, never blank; of the control characters it takes newline and tab. */
+const Written = z
   .string()
-  .max(MAX_NOTE)
   // The controls as a range, which JSON Schema tools read, around one character at least that is no white space.
   .regex(
     // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
     /^[^\u0000-\u0008\u000b-\u001f\u007f-\u009f]*[^\s\u0000-\u001f\u007f-\u009f][^\u0000-\u0008\u000b-\u001f\u007f-\u009f]*$/,
   );
+/** A user's note to a worker. */
+const Note = Written.max(MAX_NOTE);
 /** Stops one job of a task and continues it with the user's note (`cedarloom tell --job`). */
 export const JobTell = JobStop.extend({ note: Note });
 export type JobTell = z.infer<typeof JobTell>;
@@ -423,6 +426,10 @@ export type HoldChange = z.infer<typeof HoldChange>;
 /** Whether the call changed the hold, false where the issue stood so already, and the line that says it. */
 export const HoldDone = z.object({ changed: z.boolean(), output: z.string() });
 export type HoldDone = z.infer<typeof HoldDone>;
+
+/** Files a rough idea as a ticket (`cedarloom issue new --idea`), with `plan` for an agent to draft its spec. */
+export const TicketIdea = z.strictObject({ repo: RepoName, text: Written.max(MAX_IDEA), plan: z.boolean() });
+export type TicketIdea = z.infer<typeof TicketIdea>;
 
 /** Adds the ready label to an issue (`cedarloom ready`), with `refine` the refine label too, so it is refined first. */
 export const TicketReady = z.strictObject({ issue: IssueRef, refine: z.boolean() });

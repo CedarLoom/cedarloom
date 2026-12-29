@@ -8161,7 +8161,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -8182,26 +8181,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -8459,7 +8446,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -8480,26 +8466,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -8827,6 +8801,23 @@
           }
         },
         "required": ["body", "blockers"]
+      },
+      "TicketIdeaInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          },
+          "plan": { "type": "boolean" }
+        },
+        "required": ["repo", "text", "plan"],
+        "additionalProperties": false
       },
       "TicketReadyInput": {
         "type": "object",
@@ -20715,7 +20706,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -20736,26 +20726,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           }
@@ -21033,7 +21011,6 @@
                   "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
                 },
                 "project": { "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }] },
-                "offWins": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
                   "type": "array",
@@ -21054,26 +21031,14 @@
                       },
                       "project": {
                         "anyOf": [{ "type": "string", "enum": ["on-only", "off-only"] }, { "type": "null" }]
-                      },
-                      "offWins": { "type": "boolean" }
+                      }
                     },
-                    "required": ["key", "on", "default", "layer", "model", "scopes", "project", "offWins"],
+                    "required": ["key", "on", "default", "layer", "model", "scopes", "project"],
                     "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "key",
-                "on",
-                "default",
-                "layer",
-                "model",
-                "scopes",
-                "project",
-                "offWins",
-                "effects",
-                "parts"
-              ],
+              "required": ["key", "on", "default", "layer", "model", "scopes", "project", "effects", "parts"],
               "additionalProperties": false
             }
           },
@@ -21405,6 +21370,23 @@
           }
         },
         "required": ["body", "blockers"],
+        "additionalProperties": false
+      },
+      "TicketIdea": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          },
+          "plan": { "type": "boolean" }
+        },
+        "required": ["repo", "text", "plan"],
         "additionalProperties": false
       },
       "TicketReady": {
@@ -26331,6 +26313,28 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IssueView" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/tickets/idea": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketIdeaInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

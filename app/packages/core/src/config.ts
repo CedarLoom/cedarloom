@@ -74,15 +74,14 @@ const SwitchFields = {
   model: z.boolean(),
   scopes: z.array(ConfigScope),
   project: ProjectRule,
-  offWins: z.boolean(),
 };
 
 // A feature's part: whether it is on, its default, the config layer that set it, whether it calls a model, the scopes it
-// accepts, any project-layer direction rule and whether false in any layer overrides true.
+// accepts and any project-layer direction rule.
 const FeaturePart = z.strictObject({ key: PartKey, on: z.boolean(), ...SwitchFields });
 
 // A feature: its config key (null when only its parts switch), whether it is on, its default, the config layer that set it,
-// whether it calls a model, spending usage, the scopes it accepts, any project-layer rule, whether false in any layer wins,
+// whether it calls a model, spending usage, the scopes it accepts, any project-layer rule,
 // what a change of it affects, and its parts.
 const FeatureStateSchema = z.strictObject({
   key: PartKey.nullable(),
@@ -102,7 +101,7 @@ export const FeatureStates = z.strictObject({
   features: z.record(FeatureName, FeatureStateSchema),
 });
 export type FeatureStates = z.infer<typeof FeatureStates>;
-type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'on' | 'layer' | 'model' | 'scopes' | 'project' | 'offWins'>;
+type SwitchMeta = Pick<z.infer<typeof FeaturePart>, 'on' | 'layer' | 'model' | 'scopes' | 'project'>;
 
 /** A feature a view shows a notice for while it is off. */
 export const ShownFeature = z.enum(['bench', 'kaizen']);
@@ -166,21 +165,14 @@ const scopeAllowedReason = (
   return scope === 'project' ? projectDirectionReason(project, on) : null;
 };
 
-// Whether another layer overrides writing `on` in `scope`: for an off-wins switch, false in any other layer blocks turning it
-// on (while turning it off always wins); otherwise a more specific layer setting it overrides a less specific scope.
-const overriddenReason = (
-  { on: current, layer, offWins }: Pick<SwitchMeta, 'on' | 'layer' | 'offWins'>,
-  scope: ConfigScope,
-  on: boolean,
-): string | null => {
-  if (offWins) return on && !current && layer !== 'default' && layer !== scope ? 'overridden' : null;
-  return ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null;
-};
+// Whether a more specific layer that sets the switch overrides writing it in `scope`.
+const overriddenReason = ({ layer }: Pick<SwitchMeta, 'layer'>, scope: ConfigScope): string | null =>
+  ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null;
 
 // The reason the loader refuses changing a switch to `on` in `scope`, else null.
 const switchScopeReason = (meta: SwitchMeta, repo: string | null, scope: ConfigScope, on: boolean): string | null =>
   scopeAllowedReason(meta, scope, on) ??
-  overriddenReason(meta, scope, on) ??
+  overriddenReason(meta, scope) ??
   (scope !== 'user' && repo === null ? 'no_repo' : null);
 
 /**

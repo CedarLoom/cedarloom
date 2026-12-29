@@ -34,14 +34,17 @@ const featuresTab = async (
   const sent: unknown[] = [];
   let current = initial;
   const next = [...replies];
+  const advance = () => (current = next.shift() ?? current);
   await viewWith(
     page,
     {
       'GET /api/features': () => [200, current],
       'GET /api/settings': () => [200, settingsRead],
-      'POST /api/features/switch': () => {
-        current = next.shift() ?? current;
-        return [200, { ...current, findings: [] }];
+      'POST /api/features/switch': () => [200, { ...advance(), findings: [] }],
+      // A switch back to the default takes the user's value out by a settings write.
+      'POST /api/settings': () => {
+        advance();
+        return [200, settingsRead];
       },
     },
     path,
@@ -148,7 +151,7 @@ test('the features tab of Settings switches a feature in the user config by keyb
   const initial = featuresOf(false, 'default');
   const afterJudge = {
     ...initial,
-    features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'user' } },
+    features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'default' } },
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\?tab=features/);
@@ -159,7 +162,8 @@ test('the features tab of Settings switches a feature in the user config by keyb
     await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
     await expect(page.getByRole('button', { name: 'Undo: judge' })).toBeVisible();
   });
-  expect(sent).toEqual([{ feature: 'judge', scope: 'user', on: false }]);
+  // Off is the default, so switching to it takes the user's value out.
+  expect(sent).toEqual([{ path: ['features', 'judge'], scope: 'user', value: null }]);
   await fitsEverywhere(page);
 });
 
@@ -330,7 +334,7 @@ test('settings: a change that affects security asks first; refused it keeps the 
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
   await expect(logDays.getByLabel('watch.logDays', { exact: true })).toHaveValue('0');
-  await logDays.getByRole('button', { name: 'Use the default: watch.logDays' }).click();
+  await logDays.getByRole('button', { name: 'Back to 90: watch.logDays' }).click();
   await expect(question(page)).toContainText('This removes watch.logDays');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('alert')).toContainText(reason);
@@ -383,17 +387,20 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await undo.click();
   await expect(page.getByRole('status')).toHaveText('daysKept is as it was before.');
   await expect(undo).toHaveCount(0);
-  await expect(input).toHaveValue('');
+  // The default shows as the value in force, and typing it takes the own value out instead of storing it.
+  await expect(input).toHaveValue('7');
+  await expect(days).toContainText('Default');
   await input.fill('30');
   await input.press('Enter');
   await expect(undo).toBeVisible();
+  await expect(days).toContainText('Set here');
   await input.fill('7');
   await input.press('Tab');
-  await expect(days).toContainText('7 here.');
+  await expect(days).toContainText('Default');
   await undo.click();
   await expect(input).toHaveValue('30');
   await accessible(page);
-  expect(sent).toEqual([30, null, 30, 7, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+  expect(sent).toEqual([30, null, 30, null, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
 test('settings: a field left for another page says there that it is saved, and Undo works there unless the value changed since', async ({
@@ -689,11 +696,11 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   const waitsOn = waits.getByRole('switch');
   await expect(waitsOn).toBeChecked();
   await waitsOn.press('Space');
-  await expect(waits).toContainText('Off here.');
+  await expect(waits).toContainText('Set here');
   await expect(waits.getByRole('spinbutton')).toHaveCount(0);
   await waitsOn.press('Space');
   await expect(waits.getByRole('spinbutton')).toHaveValue('24');
-  await expect(waits).toContainText('24 here.');
+  await expect(waits).toContainText('Default');
   const hours = page.getByRole('group', { name: 'mergeHours', exact: true }).last();
   await hours.getByRole('switch').press('Space');
   await expect(hours.getByRole('switch')).toBeChecked();
@@ -704,7 +711,7 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([
     { path: ['caps', 'waits'], scope: 'user', value: false },
-    { path: ['caps', 'waits'], scope: 'user', value: 24 },
+    { path: ['caps', 'waits'], scope: 'user', value: null },
     { path: ['mergeHours'], scope: 'user', value: '22:00-06:00' },
   ]);
   await page.reload();
@@ -718,7 +725,7 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   expect(sent).toHaveLength(3);
   await limit.fill('4');
   await limit.press('Enter');
-  await expect(workers).toContainText('4 here.');
+  await expect(workers).toContainText('Set here');
   expect(sent.slice(3)).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
 });
 
@@ -731,18 +738,19 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
   await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
-  await expect(hold).toContainText('Not set here. Default: 85.');
+  await expect(hold).toContainText('Default');
+  await expect(hold.getByRole('spinbutton')).toHaveValue('85');
   await hold.getByRole('spinbutton').fill('90');
   await hold.getByRole('spinbutton').press('Enter');
-  await expect(hold).toContainText('90 here.');
+  await expect(hold).toContainText('Set here');
   await fits(page);
   // The sticky status line can cover part of a row's button at the window's end, which axe counts against its size.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await accessible(page);
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
-  await expect(hold).toContainText('Not set here.');
+  await expect(hold.getByRole('spinbutton')).toHaveValue('85');
   await host.getByRole('combobox').selectOption('Off');
-  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Off here.');
+  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
   expect(sent).toEqual([
     { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
     { path: ['cpu', 'holdPct'], scope: 'host', value: null },
@@ -840,7 +848,8 @@ test('the features tab of Settings: Undo takes a switch out of the config where 
     { ...change, on: true },
     { path: ['features', 'judge'], scope: 'user', value: null },
     { ...change, on: true },
-    { ...change, on: false },
+    // Off is the default, so switching back to it takes the switch out.
+    { path: ['features', 'judge'], scope: 'user', value: null },
     { ...change, on: true },
   ]);
 });
@@ -924,7 +933,7 @@ test('the view of agents edits model roles in the user config', async ({ page })
   await expect(page.getByRole('group', { name: 'Review' })).toContainText('review-bot');
   await expect(page.getByRole('group', { name: 'Verify' })).toContainText('codex / gpt-6 / xhigh');
   await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(9);
-  await expect(page.getByRole('group', { name: 'Light tasks' })).toContainText('Default: standard');
+  await expect(page.getByRole('group', { name: 'Light tasks' })).toContainText('Default');
   await accessibleInBoth(page);
 
   await page.getByRole('button', { name: 'Change Light tasks' }).click();
@@ -1127,8 +1136,10 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
-  // The sticky status line can cover part of a row's button at the window's end, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  // A sticky bar can cover part of a control at a window's edge, which axe counts against its size: show the whole page.
+  const showAll = async (width: number): Promise<void> =>
+    page.setViewportSize({ width, height: await page.evaluate(() => document.body.scrollHeight) });
+  await showAll(390);
   await accessibleInBoth(page);
   await block.getByRole('button', { name: 'Save' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -1137,8 +1148,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  // Where the page is scrolled, the sticky top bar can cover part of a select, which axe counts against its size.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await showAll(1280);
   await accessibleInBoth(page);
   const questions = { high: 'notify' };
   expect(sent).toEqual([

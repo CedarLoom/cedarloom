@@ -86,7 +86,6 @@ const partOf = (
   model: true,
   scopes: [...scopes],
   project,
-  offWins: false,
   ...extra,
 });
 
@@ -97,7 +96,6 @@ const featOf = (entry: Partial<FeatureEntry> & { key: string | null }): FeatureE
   model: false,
   scopes: [...ALL_SCOPES],
   project: 'on-only',
-  offWins: false,
   effects: [],
   parts: [],
   ...entry,
@@ -127,7 +125,6 @@ const featuresIn = (layer: Layer, repo: string | null): FeatureStates => ({
       on: true,
       default: true,
       project: 'off-only',
-      offWins: true,
       parts: [partOf('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', { layer })],
     }),
     monitor: featOf({
@@ -231,7 +228,6 @@ describe('the scopes a feature part may use', () => {
           on: true,
           default: true,
           project: 'off-only',
-          offWins: true,
           parts: [partOf('flow.triggers.alerts.enabled', ALL_SCOPES, 'off-only', { on: true, layer: 'owner' })],
         }),
       },
