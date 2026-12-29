@@ -16,6 +16,7 @@ Each refusal of the [guard](github.md#guard) ends with the id of its rule in bra
 | `api-path-unread` | general | A write to a tracker's API whose method or path the shell fills in | none | `gh api -X POST "repos/o/r/$ROUTE"` |
 | `graphql-unread` | general | A GraphQL query from a file or stdin, or one the shell fills in | none | `gh api graphql -F query=@query.graphql` |
 | `comment-unmarked` | general | A comment, a note or a review text on a watched repository without the agent line | none | `gh issue comment 5 -R o/r --body "Done."` |
+| `outside-line` | general | An edit of a GitHub issue's text that holds the line `<!-- cedarloom: outside -->`, where the new text lacks the line or cannot be read, and such a `cedarloom issue edit` on any tracker | none | `gh issue edit 7 -R o/r --body "New text"` |
 | `guard-error` | general | A call whose check failed or that names neither a command nor a file, or any call while the guard cannot run | none, locked | none |
 | `guard-files` | general | A write of the user config, of the hooks' compiled code or of the lock's files, and a command that writes and names one, also through a link or a folder above it | none, locked | `rm ~/.config/cedarloom/cedarloom.json` |
 | `guard-switch` | general | A change of a host's hook or plugin switch, cedarloom uninstall, a write of the installed plugin, and an agent started with other settings | none, locked | `claude plugin disable cedarloom` |

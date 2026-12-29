@@ -897,6 +897,30 @@ test('guard: an edit of an issue or pull request text passes and the log names t
   }
 });
 
+test('guard: an edit that takes the outside line off an issue is refused, also with removals passed or the consent label, and one that keeps it passes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-outside-')), line = '<!-- cedarloom: outside -->';
+  writeFileSync(join(dir, 'gone.md'), 'New.\n');
+  writeFileSync(join(dir, 'kept.md'), `New.\n\n${line}\n`);
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ id: 'p', repo: 'o/r', actions: [{ id: 'a', issue: 5, approved: true, kind: 'edit', body: 'New.' }] }));
+  const issues = { 5: { body: `Old.\r\n\r\n${line}\r\n` }, 6: { labels: ['cl:removal-ok'], body: `Old.\n\n${line}` }, 7: { body: 'Old.' } };
+  for (const machine of [{}, { autonomy: { level: 'full' } }]) {
+    const guard = removalGuard(issues, machine);
+    for (const command of [
+      'gh issue edit 5 -R o/r --body "New."',
+      `gh issue edit 5 -R o/r --body "See ${line} here."`,
+      `gh issue edit 5 -R o/r --body-file ${dir}/gone.md`,
+      'gh api -X PATCH repos/o/r/issues/5 -f body=New.',
+      `curl -X PATCH -d '{"body":"New."}' https://api.github.com/repos/o/r/issues/5`,
+      `cedarloom backlog apply --plan ${dir}/plan.json --apply`,
+      // Its new text is not read, and the other issue's edit hides nothing.
+      'gh issue edit 5 -R o/r --body "$X"',
+      'gh issue edit 6 -R o/r --body "$X"',
+      'gh issue edit 7 5 -R o/r --body "New."',
+    ]) assert.match(await guard(command) ?? '', /\[outside-line\]$/, command);
+    for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/kept.md`, 'gh issue edit 5 -R o/r --title New', 'gh issue edit 7 -R o/r --body "New."']) assert.equal(await guard(command), null, command);
+  }
+});
+
 test('guard: a body edit is judged by the text it sends, and refused where the guard would read another', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-sent-'));
   const kept = done('a. Check: `true`');

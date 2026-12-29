@@ -9,11 +9,12 @@ import { whoseWork } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fromOutside } from '@cedarloom/shared/thread';
 import { issueLoginAt } from '../branch-rules.mts';
 import { keysOf } from '../caps.mts';
 import { type Config, dropLabel, key, labelsOf, message, namesOf, note, type Poll, TASKS, trackerOf } from '../common.mts';
 import { toOwner } from '../ends.mts';
-import { startAnyway } from '../issue-trust.mts';
+import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
@@ -145,8 +146,9 @@ export function createLabels(repo: string, labels: readonly (readonly [string, s
     poll.readyLabelled.add(labelKey(name));
   }
 }
-// Not picked again: an issue whose text does not count (issue-trust.mts) goes to the owner, without its text. Gives why, for the log.
+// Not picked again: an issue whose text does not count (issue-trust.mts) goes to the owner, without its text; one with the outside line keeps its labels, as it starts once the owner removed the line. Gives why, for the log.
 export function textToOwner(repo: string, n: number, item: Post, ready: string, queued: boolean) {
+  if (fromOutside(item.body)) return OUTSIDE;
   const why = `its body is by ${item.author ?? 'a deleted account'}, whose text does not count, or its title or body was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
   toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null, undefined, startAnyway(repo, item, queued ? 'leave it queued' : `add \`${ready}\` again`));

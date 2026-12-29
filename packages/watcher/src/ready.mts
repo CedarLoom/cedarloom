@@ -2,12 +2,12 @@
 // the thread its steps read, with only the issue text that counts (issue-trust.mts).
 import type { Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
-import { byAgent } from '@cedarloom/shared/thread';
+import { byAgent, fromOutside } from '@cedarloom/shared/thread';
 import { ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
 import { BRANCH_CHECK } from './alerts.mts';
-import { NO_LABELER } from './issue-trust.mts';
+import { NO_LABELER, OUTSIDE } from './issue-trust.mts';
 import { fnmatch } from './merge/code-owners.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
@@ -82,7 +82,9 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mineAreas = inAreas(issue.files, areas).flatMap((a) => left.get(a) ?? []);
     const full = mineAreas.find((a) => a.room < 1);
-    const untrusted = issue.queued !== undefined ? null
+    // Here too, not at its start alone, where it would take a slot of room on each read.
+    const untrusted = fromOutside(issue.body) ? OUTSIDE
+      : issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, ${NO_LABELER}` : null;
     const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase()), parked = labels.includes(names.deferred.toLowerCase());

@@ -137,8 +137,9 @@ async function textRefusal(command: string, allow: (action: Guarded, thing?: str
   const edited = new Map<string, Edited>();
   const shell = { command, calls, reads, cwd, olds, until };
   for (const { words, sent } of edits) {
-    const read = readEdits(sent, shell);
-    if (read) for (const e of read) edited.set(JSON.stringify(e), e);
+    const { edited: read, unread, releases } = readEdits(sent, shell);
+    if (releases && held('outside-line')) return stop('outside-line', words);
+    if (!unread) for (const e of read) edited.set(JSON.stringify(e), e);
     else if (allow('removals')) removals.add(logged(words));
     else if (held('github-body')) return stop('github-body', words);
   }

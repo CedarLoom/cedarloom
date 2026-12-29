@@ -10,7 +10,7 @@ import { isOwn, type RuleExample, type RuleId, RULES } from '@cedarloom/config/g
 import { ruleRows } from '../src/rules.mts';
 import { decideHook } from './guard-helper.mts';
 
-// A home where what the examples need holds: a repository, the extension acme, o/r watched and a gh that shows no issue.
+// A home where what the examples need holds: a repository, the extension acme, o/r watched and a gh that shows issue 7 alone, which holds the outside line.
 function machine() {
   const home = mkdtempSync(join(tmpdir(), 'guard-examples-')), cwd = join(home, 'work'), bin = join(home, 'bin');
   const acme = join(home, '.local', 'state', 'cedarloom', 'extensions', 'acme', 'bin'), config = join(home, '.config', 'cedarloom');
@@ -20,7 +20,7 @@ function machine() {
   git('remote', 'add', 'origin', join(home, 'none.git'));
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init');
   writeFileSync(join(acme, 'sync.mjs'), '');
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2 $3" = 'issue view 7' ] || exit 1\nprintf '%s' '{"labels":[],"body":"Old\\n\\n<!-- cedarloom: outside -->"}'\n`, { mode: 0o755 });
   const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_STATE_DIR: undefined, CEDARLOOM_WORKER: undefined, PATH: `${bin}${delimiter}${process.env['PATH']}` };
   // off: the rules the user config switches off.
   return (example: RuleExample, off: RuleId[] = []) => {
