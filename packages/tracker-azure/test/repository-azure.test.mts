@@ -840,6 +840,16 @@ test('azure reviews: a change request is dated by its reviewer\'s newest vote ag
   });
 });
 
+test('azure repository: a Microsoft Entra token goes out as a bearer, a personal access token as a password', () => {
+  const sent = (token: string) => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: token }, () => {
+    const { run, calls } = makeFakeRun(() => respond(fixture('repo-pr.json')));
+    azureRepository(run).pullRequest('acme/web/app', 22);
+    return calls[0]!.headers.Authorization;
+  });
+  assert.equal(sent('eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln'), 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln');
+  assert.equal(sent('secret-pat'), 'Basic OnNlY3JldC1wYXQ=');
+});
+
 test('azure repository: the author filter finds a pull request beyond the first page', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
   const other = { pullRequestId: 1, createdBy: { uniqueName: 'other@example.com' } };
   const { run } = makeFakeRun((req) => {

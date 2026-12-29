@@ -6,7 +6,7 @@ import { githubIssues } from './tracker/github/issues.mts';
 import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
 import { command } from './session/run.mts';
 import { executable } from '@cedarloom/shared/git';
-export { lackedRights, rightsText } from './tracker/rights.mts';
+export { lackedRights, refusedTokens, rightsText } from './tracker/rights.mts';
 export type { Picture } from './tracker/pictures.mts';
 import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
 
