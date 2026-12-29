@@ -19,30 +19,35 @@ export { isLevelName };
 
 export type { Action };
 
-/** The groups the table of actions shows, in order. */
-export const ACTION_GROUPS = ['merges', 'work', 'other'] as const;
+/** Where a slider stops: the highest risk that needs no question, or none. */
+export type Reach = Risk | 'none';
+
+/** The groups the actions show in, in order: up to a risk, always counted as one risk, and what no built-in level reaches. */
+export const ACTION_GROUPS = ['byRisk', 'oneRisk', 'optIn'] as const;
 type ActionGroup = (typeof ACTION_GROUPS)[number];
 
+// In the order they show.
 const GROUP_OF: Record<Action, ActionGroup> = {
-  merge: 'merges',
-  sensitivePaths: 'merges',
-  dependencies: 'merges',
-  ciPaths: 'merges',
-  hookPaths: 'merges',
-  gatePaths: 'merges',
-  trustPaths: 'merges',
-  providerPaths: 'merges',
-  supplyChainPaths: 'merges',
-  questions: 'work',
-  cappedStop: 'work',
-  ready: 'work',
-  plans: 'work',
-  closes: 'other',
-  removals: 'other',
-  release: 'other',
-  dispatch: 'other',
-  configEdits: 'other',
+  merge: 'byRisk',
+  questions: 'byRisk',
+  cappedStop: 'byRisk',
+  ready: 'byRisk',
+  sensitivePaths: 'oneRisk',
+  dependencies: 'oneRisk',
+  closes: 'oneRisk',
+  removals: 'oneRisk',
+  dispatch: 'oneRisk',
+  configEdits: 'oneRisk',
+  ciPaths: 'optIn',
+  hookPaths: 'optIn',
+  gatePaths: 'optIn',
+  trustPaths: 'optIn',
+  providerPaths: 'optIn',
+  supplyChainPaths: 'optIn',
+  release: 'optIn',
+  plans: 'optIn',
 };
+const SHOWN_AT = Object.keys(GROUP_OF);
 
 const isObject = (value: unknown): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -148,7 +153,7 @@ export const rowsOf = (
       narrowable,
       ...(most !== undefined && { most: answerOf(action, most) }),
     };
-  }).toSorted((a, b) => ACTION_GROUPS.indexOf(a.group) - ACTION_GROUPS.indexOf(b.group));
+  }).toSorted((a, b) => SHOWN_AT.indexOf(a.action) - SHOWN_AT.indexOf(b.action));
 
 /** Each action as the user config answers it, by the rules cedarloom's loader resolves it with. */
 export const actionRows = (user: SettingValues): ActionRow[] =>
@@ -171,6 +176,19 @@ export const withAnswer = (
   return { ...all, [action]: Object.keys(kept).length === 0 ? answer : { ...kept, answer } };
 };
 
+/** The answer of `row` moved to a stop of its slider: it tells the user as before, and always where what bounds it tells. */
+export const answerUpTo = ({ answer, most }: Pick<ActionRow, 'answer' | 'most'>, reach: Reach): ActionAnswer =>
+  reach === 'none'
+    ? { answer: 'ask', upTo: null }
+    : { answer: answer === 'allow' && (most?.answer ?? 'allow') === 'allow' ? 'allow' : 'notify', upTo: reach };
+
+/** Whether an answer is looser than any that takes effect. */
+export const isOver = ({ most, risks }: Pick<ActionRow, 'most' | 'risks'>, { answer, upTo }: ActionAnswer): boolean => {
+  if (most === undefined || answer === 'ask') return false;
+  if (ANSWERS.indexOf(answer) < ANSWERS.indexOf(most.answer)) return true;
+  return upTo !== null && most.upTo !== null && risks.indexOf(upTo) > risks.indexOf(most.upTo);
+};
+
 /** The actions without the answer of `action`, whose level's then applies; its lists stay. */
 export const withoutOwnAnswer = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
@@ -180,7 +198,10 @@ export const withoutOwnAnswer = (actions: JsonValue | undefined, action: Action)
 
 /** What a change of the actions does to the one action it changes, and its one write. */
 export interface ActionChange {
+  action: Action;
   title: string;
+  /** Whether it answers up to a risk, so it has a slider. */
+  isSlid: boolean;
   /** The answer the action has then, null where what applies without the row counts again. */
   answer: ActionAnswer | null;
   /** Whether a list of the action changes, and no answer. */
@@ -243,16 +264,15 @@ export const actionChange = (before: JsonValue | undefined, after: JsonValue | u
   const changed = keysThatDiffer(rowObject(from[action]), now);
   const row = ['autonomy', 'actions', action];
   const words = {
+    action,
+    isSlid: READ_AT[action] === undefined,
     title: ACTION_TITLES[action],
     answer: answerIn(now),
     isList: changed.every((name) => !ANSWER_KEYS.some((one) => one === name)),
     isLifted: changed.includes('allow') && now['allow'] === undefined,
   };
   const isAlone =
-    READ_AT[action] !== undefined &&
-    changed.join(' ') === 'answer' &&
-    typeof from[action] !== 'string' &&
-    isObject(to[action]);
+    !words.isSlid && changed.join(' ') === 'answer' && typeof from[action] !== 'string' && isObject(to[action]);
   return isAlone
     ? { ...words, path: [...row, 'answer'], value: now['answer'] ?? null }
     : { ...words, path: row, value: rowOver(from[action], to[action]) };

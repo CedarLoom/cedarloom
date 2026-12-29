@@ -211,6 +211,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
   callOp('uploadPullRequestImages', 'o/r', 133, fileURLToPath(import.meta.url), []);
   assert.equal(callOp('mergeStack', 'o/r', 133, SHA), 'merged');
+  assert.deepEqual(callOp('stackBelow', 'o/r', 133), []);
   assert.throws(() => callOp('stackPullRequest', 'o/r', 133, 134), /not on the branch of an open !133/);
   assert.throws(() => callOp('approvePullRequest', 'o/r', 133, SHA, ''), /approves no merge request/);
   assert.throws(() => callOp('dismissApprovals', 'o/r', 133, 'me', null), /approves no merge request/);
@@ -522,6 +523,20 @@ test('gitlab stack merge: only the bottom part merges, pinned to its head, by th
   assert.deepEqual(upper.written(), []);
   assert.throws(merge({ train: true, entry: failed(404) }).land, /gave no entry/);
   assert.throws(merge({ train: true, mr: { sha: SHA } }).land, /its head was 6104942/);
+});
+
+test('gitlab stack: a merge request is in one with an open one on its branch or below it, never by a fork\'s branch of the same name or one of the default branch', () => {
+  const mr = { ...API[MR], iid: 133, source_branch: 'a', target_branch: 'main' }, fork = { source_project_id: 1 };
+  const below = (own: object, open: { iid: number; source_branch: string; target_branch: string; source_project_id?: number }[]) => provider({
+    ...changed('projects/:id', { default_branch: 'main' }), [MR]: { ...mr, ...own },
+    'projects/:id/merge_requests': (e: string) => { const [, side, name] = /&(source_branch|target_branch)=([^&]+)/.exec(e)!; return open.map((o) => ({ ...API[MR], ...o })).filter((o) => o[side as 'source_branch'] === name); },
+  }).on.stackBelow('o/r', 133);
+  const upper = { iid: 5, source_branch: 'b', target_branch: 'a' }, release = { iid: 6, source_branch: 'main', target_branch: 'release' };
+  assert.deepEqual(below({}, [upper]), []);
+  assert.deepEqual(below({ target_branch: 'low' }, [{ iid: 4, source_branch: 'low', target_branch: 'main' }]), [4]);
+  assert.equal(below({}, [release]), null);
+  assert.equal(below({ ...fork, source_branch: 'main' }, [{ iid: 133, source_branch: 'main', target_branch: 'main' }]), null);
+  assert.equal(below({ target_branch: 'low' }, [{ iid: 4, source_branch: 'low', target_branch: 'main', ...fork }]), null);
 });
 
 test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods ask for one, the merge commit method does not', () => {

@@ -276,6 +276,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    assert.equal(call('stackBelow', repo, 22), null);
     assert.throws(() => call('approvePullRequest', repo, 22, HEAD_SHA, ''), /approves no pull request/);
     assert.throws(() => call('dismissApprovals', repo, 22, 'me', null), /approves no pull request/);
     for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => call(op, []), /reads no p/, op);
@@ -839,6 +840,16 @@ test('azure reviews: a change request is dated by its reviewer\'s newest vote ag
     assert.deepEqual(on.reviews('acme/web/app', 22, false).map((r) => [r.author, r.state, r.at]), [['bob@example.com', 'CHANGES_REQUESTED', '2026-12-10T11:00:00Z']]);
     assert.equal(on.pullRequestDraftedAt('acme/web/app', 22), '2026-12-10T12:00:00Z');
   });
+});
+
+test('azure repository: a Microsoft Entra token goes out as a bearer, a personal access token as a password', () => {
+  const sent = (token: string) => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: token }, () => {
+    const { run, calls } = makeFakeRun(() => respond(fixture('repo-pr.json')));
+    azureRepository(run).pullRequest('acme/web/app', 22);
+    return calls[0]!.headers.Authorization;
+  });
+  assert.equal(sent('eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln'), 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln');
+  assert.equal(sent('secret-pat'), 'Basic OnNlY3JldC1wYXQ=');
 });
 
 test('azure repository: the author filter finds a pull request beyond the first page', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {

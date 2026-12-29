@@ -1,5 +1,6 @@
 import type { AttentionReads, Finding } from '@cedarloom/core';
 import { healthText } from './attention-health.ts';
+import { text } from './message.ts';
 
 type WarningGroupKind =
   | 'merge'
@@ -174,13 +175,15 @@ const stepRow = (item: Finding, pullTitles: ReadonlyMap<string, string>): Classi
   if (kind === 'owner-issue') return ownerIssueRow(item, target, reason);
   if (kind === 'merge') return mergeStepRow(item, target, reason, prTitle);
   if (kind === 'needs-human') return pullNeedsOwnerRow(item, target, reason, prTitle);
+  // The login says what to do, as Home's first step does; its reason is gh's own words.
+  const title = kind === 'login' ? text('ui.home.step', { step: 'login' }) : target || reason;
   return {
     kind: 'owner-step',
     row: {
       item,
-      title: target !== '' ? target : reason,
+      title,
       ref: null,
-      detail: target !== '' && reason !== '' ? reason : null,
+      detail: detailOf(reason, title),
       pill: 'owner-step',
     },
   };

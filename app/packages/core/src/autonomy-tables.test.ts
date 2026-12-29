@@ -37,10 +37,11 @@ it('cedarloom.json shows its own answers over what applies without it, stricter 
   expect(merge(at())).toEqual(['notify', 'high', false]);
   expect(merge(at('low'))).toEqual(['notify', 'low', false]);
   expect(merge(at(), { merge: { upTo: 'low', answer: 'allow' } })).toEqual(['notify', 'low', true]);
+  // A looser answer that it holds does not count, so what does is shown.
   const questions = table(at(), { questions: { upTo: 'critical', answer: 'allow' } }).rows.find(
     ({ action }) => action === 'questions',
   );
-  expect(questions).toMatchObject({ answer: 'allow', upTo: 'critical', isOwn: true });
+  expect(questions).toMatchObject({ answer: 'notify', upTo: 'medium', isOwn: true });
 });
 
 it('cedarloom.json answers no looser than what applies without it, whatever it holds', () => {

@@ -12,6 +12,7 @@
     "./manifest": "./src/manifest.mts",
     "./model": "./src/model.mts",
     "./names": "./src/names.mts",
+    "./no-closing-step": "./src/no-closing-step.mts",
     "./notify": "./src/notify.mts",
     "./origins": "./src/origins.mts",
     "./owner-paths": "./src/owner-paths.mts",
