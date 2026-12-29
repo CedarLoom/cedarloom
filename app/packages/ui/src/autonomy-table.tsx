@@ -102,7 +102,7 @@ const MergePick = ({
     <span className="autonomy-cell">
       <NativeSelect
         size="xs"
-        aria-label={text('ui.autonomy.merges.name', { action: title, own: ownText(ofLevel, isOwn) })}
+        aria-label={text('ui.autonomy.answer.name', { action: title, own: ownText(ofLevel, isOwn) })}
         disabled={disabled}
         value={mergeChoice(cells)}
         data={MERGE_CHOICES.map((choice, at) => ({
@@ -124,12 +124,13 @@ const MergePick = ({
 const AnswerPick = ({
   answers: answersOf,
   ofLevel,
-  row: { action, title },
+  row: { action, title, readAt },
   cell,
   disabled,
   pick,
 }: Pick<RowProps, 'answers' | 'ofLevel' | 'row' | 'disabled' | 'pick'> & { cell: Cell }): ReactNode => {
   const { risk, answer: held, isOwn } = cell;
+  const own = ownText(ofLevel, isOwn);
   // The held answer is always one to show, also while its change is only asked about.
   const answers = answersOf(action, risk).map(({ answer, first }) => ({
     answer,
@@ -139,7 +140,11 @@ const AnswerPick = ({
     <span className="autonomy-cell">
       <NativeSelect
         size="xs"
-        aria-label={text('ui.autonomy.cell', { action: title, risk: riskText(risk), own: ownText(ofLevel, isOwn) })}
+        aria-label={
+          readAt === null
+            ? text('ui.autonomy.cell', { action: title, risk: riskText(risk), own })
+            : text('ui.autonomy.answer.name', { action: title, own })
+        }
         disabled={disabled}
         value={held}
         data={answers.map(({ answer, first }) => ({
@@ -189,34 +194,33 @@ const RowName = ({
 const backText = (ofLevel: boolean, action: string): string =>
   text(ofLevel ? 'ui.autonomy.back' : 'ui.autonomy.reset', { action });
 
-// What an action answers: a choice per risk, and for merges one over all of them.
+// What an action answers: a choice per risk, and one over all of them for merges and an action read at one risk.
 const RowPicks = ({
   row,
   mergesUpTo,
   pickMerges,
   ...pick
-}: Omit<RowProps, 'keyName' | 'atLevels' | 'lists' | 'reset'>): ReactNode =>
-  row.action === 'merge' ? (
-    <td colSpan={row.cells.length}>
-      <MergePick
-        row={row}
-        ofLevel={pick.ofLevel}
-        mergesUpTo={mergesUpTo}
-        disabled={pick.disabled}
-        pickMerges={pickMerges}
-      />
-    </td>
-  ) : (
-    row.cells.map((cell) => (
-      <td
-        key={cell.risk}
-        data-label={riskText(cell.risk)}
-        data-unread={(row.readAt ?? cell.risk) !== cell.risk || undefined}
-      >
-        <AnswerPick row={row} cell={cell} {...pick} />
+}: Omit<RowProps, 'keyName' | 'atLevels' | 'lists' | 'reset'>): ReactNode => {
+  if (row.action === 'merge') {
+    return (
+      <td colSpan={4}>
+        <MergePick
+          row={row}
+          ofLevel={pick.ofLevel}
+          mergesUpTo={mergesUpTo}
+          disabled={pick.disabled}
+          pickMerges={pickMerges}
+        />
       </td>
-    ))
-  );
+    );
+  }
+  const place = (risk: string) => (row.readAt === null ? { 'data-label': riskText(risk) } : { colSpan: 4 });
+  return row.cells.map((cell) => (
+    <td key={cell.risk} {...place(cell.risk)}>
+      <AnswerPick row={row} cell={cell} {...pick} />
+    </td>
+  ));
+};
 
 const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowProps): ReactNode => {
   const [open, setOpen] = useState(false);
@@ -262,7 +266,7 @@ const Row = ({ row, keyName, atLevels, lists, ofLevel, reset, ...picks }: RowPro
 };
 
 /**
- * What each action does at each risk, and for merges one choice of what merges by itself: a choice per cell, marked where the table's own actions give its answer, the way back to what
+ * What each action does at each risk, or at the one it is always read at, and for merges one choice of what merges by itself: a choice per cell, marked where the table's own actions give its answer, the way back to what
  * applies without them, and the lists of an action. `notes` holds the rows at each level that can be picked, so a pick changes no height.
  */
 export const ActionsTable = ({

@@ -110,7 +110,7 @@ it('a list is written beside the answers of its action, and an emptied one goes 
   const block = { action: 'dispatch', list: 'block', items } as const;
   expect(withList({ dispatch: 'notify', merge: 'ask' }, block)).toEqual({
     merge: 'ask',
-    dispatch: { low: 'notify', medium: 'notify', high: 'notify', critical: 'notify', block: items },
+    dispatch: { answer: 'notify', block: items },
   });
   expect(withList({ dispatch: { block: items }, merge: 'ask' }, { ...block, items: [] })).toEqual({ merge: 'ask' });
 });

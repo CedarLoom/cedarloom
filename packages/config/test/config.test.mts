@@ -1005,8 +1005,8 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
   assert.equal(resolveConfig({ ...setup({ user: { autonomy: { level: 'careful', levels } } }), repo: 'owner/repo' }).autonomy.level, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: { critical: 'ask' } } }, watch: { owners: { owner: { autonomy: { actions: { merge: 'allow' } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } } } } });
-  assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('notify', 'notify', 'ask'), row('notify', 'notify', 'notify')]);
+  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: 'ask' } }, watch: { owners: { owner: { autonomy: { actions: { merge: 'allow' } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } } } } });
+  assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('ask', 'ask', 'ask'), row('notify', 'notify', 'notify')]);
   // The project config's level and actions only move cells toward ask, whichever layer sets the user config's.
   const tightened = answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high', actions: { merge: 'allow' } } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
@@ -1016,12 +1016,12 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, watch: { owners: { owner: { autonomy: { actions: { gatePaths: 'allow' } } } } } }).gatePaths, row('allow', 'allow', 'allow'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: { critical: 'notify' } } } }).providerPaths, row('allow', 'allow', 'notify'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { trustPaths: 'ask' } } } } } }).trustPaths, row('ask', 'ask', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: 'notify' } } }).providerPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { supplyChainPaths: 'allow' } } }, { autonomy: { actions: { supplyChainPaths: 'ask' } } }).supplyChainPaths, row('ask', 'ask', 'ask'));
   // plans asks until actions sets its row; its block list names the kinds the owner keeps.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: 'notify' } } }).plans, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { answer: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
   const kinds = resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ kind: 'maintain' }] } } } }, project: { autonomy: { actions: { plans: { block: [{ kind: 'backlog' }] } } } } }), repo: 'owner/repo' }).scopes.plans;
   assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
   assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ package: 'x' }] } } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
@@ -1084,7 +1084,7 @@ void test('config: answers: levels name tables, actions override rows by layer, 
     [{ user: { autonomy: { actions: { merge: { medium: 'ask', critical: 'allow' } } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
     [{ user: { autonomy: { actions: { merge: { critical: 'notify' } } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
     [{ user: { autonomy: { level: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': { autonomy: { actions: { removals: { medium: 'ask' } } } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
+    [{ user: { autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: { medium: 'ask' } } } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.actions\.merge: resolves to low notify, medium ask, high notify, critical notify/],
     [{ user: { autonomy: { levels: { full: { merge: 'ask' } } } } }, /levels\["full"\]: must be a name/],
     [{ user: { autonomy: { level: 'careful' } } }, /autonomy\.level: must be one of none, low, medium, high, full/],
     [{ user: { watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
