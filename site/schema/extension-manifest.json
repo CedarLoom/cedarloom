@@ -1,0 +1,755 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/extension-manifest.json",
+  "title": "CedarLoom extension manifest",
+  "description": "cedarloom-extension.json: what an extension adds to CedarLoom. The loader also checks what this schema cannot state: names are unique, a name of a command or view exists, and each JSON Schema in the file holds only the keywords CedarLoom takes and marks no secret but a reply.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The version of the manifest's form: 1."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$",
+      "not": {
+        "const": "builtin"
+      },
+      "description": "The name of the extension in every command: 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and neither a device name such as con nor builtin."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[\\x21-\\x7e]{1,64}$",
+      "description": "Your own version text, shown beside the commit: 1 to 64 non-whitespace printable ASCII characters."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+      "description": "What the extension does, shown before approval and in the app: one non-blank line of 1 to 300 characters with no control or format characters."
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+            "description": "What it does, for the person who approves or uses it: one non-blank line of 1 to 300 characters with no control or format characters."
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+              }
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\0]*$"
+            },
+            "description": "The program and its fixed arguments, started without a shell: a program in the extension folder (a relative path with no . or .. segment) and its arguments."
+          },
+          "output": {
+            "type": "object",
+            "description": "The JSON Schema its printed JSON must pass: a JSON Schema object."
+          },
+          "repos": {
+            "const": true,
+            "description": "Hands the program the repositories the watcher watches, as one JSON argument: true, or left out."
+          }
+        },
+        "required": ["name", "description", "argv", "output"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "kind": {
+            "enum": ["table", "list", "stat", "chart", "cards"],
+            "description": "How the app draws the data: one of table, list, stat, chart, cards."
+          },
+          "command": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "The command whose output the view shows: name one of the extension's commands."
+          },
+          "slot": {
+            "enum": [
+              "accounts.header",
+              "accounts.section",
+              "home.widgets",
+              "board.toolbar",
+              "task.detail",
+              "settings.section"
+            ],
+            "description": "The place on a page of the app; without it, the view gets a page of its own under Extensions: one of accounts.header, accounts.section, home.widgets, board.toolbar, task.detail, settings.section."
+          },
+          "refresh": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 1440,
+            "description": "Lets the watcher run the command on this interval, so the view opens at once: a whole number of minutes from 5 to 1440."
+          }
+        },
+        "required": ["name", "kind", "command"],
+        "patternProperties": {
+          "^//": {}
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["accounts.header"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": ["stat"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["board.toolbar"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "enum": ["stat"]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list and not the name of a command: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+            "description": "What it does, for the person who approves or uses it: one non-blank line of 1 to 300 characters with no control or format characters."
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+              }
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\0]*$"
+            },
+            "description": "The program and its fixed arguments, started without a shell: a program in the extension folder (a relative path with no . or .. segment) and its arguments."
+          },
+          "output": {
+            "type": "object",
+            "description": "The JSON Schema its printed JSON must pass: a JSON Schema object."
+          },
+          "view": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "The view the button belongs to; an action has either `view` or `slot`: name one of the extension's views."
+          },
+          "slot": {
+            "enum": [
+              "accounts.header",
+              "accounts.section",
+              "accounts.row",
+              "home.widgets",
+              "board.toolbar",
+              "task.detail",
+              "settings.section"
+            ],
+            "description": "The place on a page of the app; an action has either `view` or `slot`: one of accounts.header, accounts.section, accounts.row, home.widgets, board.toolbar, task.detail, settings.section."
+          },
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^//": {}
+            },
+            "minProperties": 1,
+            "properties": {
+              "provider": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "anyOf": [
+                      {
+                        "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                      },
+                      {
+                        "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "anyOf": [
+                        {
+                          "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                        },
+                        {
+                          "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                        }
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "agent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "vendor": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "repo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                    "not": {
+                      "pattern": "\\.\\."
+                    }
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                      "not": {
+                        "pattern": "\\.\\."
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "risk": {
+                "anyOf": [
+                  {
+                    "enum": ["low", "medium", "high", "critical"]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "enum": ["low", "medium", "high", "critical"]
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                ]
+              }
+            },
+            "description": "Shows the action only where each field matches; needs a `slot` that has `when` keys: ."
+          },
+          "input": {
+            "type": "object",
+            "description": "The JSON Schema of the value the app asks for before the run: a JSON Schema object."
+          },
+          "row": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+            "description": "Puts the button on each row: the key column of the table view, or `id` in the slot `accounts.row`, where it is required: name a column of a table view: the action's view must be of kind table, and the column 1 to 300 characters with no control or format characters."
+          },
+          "role": {
+            "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"],
+            "description": "Where the button sits in an account row; only in `accounts.row`, each role once: ."
+          },
+          "timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "description": "Makes it a long-running action, which may run this long and reports while it runs: a whole number of seconds from 1 to 3600."
+          },
+          "reply": {
+            "type": "object",
+            "description": "The JSON Schema of each answer the action asks for while it runs; needs `timeout`: a JSON Schema object."
+          }
+        },
+        "required": ["name", "description", "argv", "output"],
+        "patternProperties": {
+          "^//": {}
+        },
+        "oneOf": [
+          {
+            "required": ["view"]
+          },
+          {
+            "required": ["slot"]
+          }
+        ],
+        "dependentRequired": {
+          "when": ["slot"],
+          "role": ["slot"],
+          "reply": ["timeout"]
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["accounts.header"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["provider", "agent", "vendor"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": false,
+                "role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["accounts.section"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["provider", "agent", "vendor"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": false,
+                "role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["accounts.row"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["provider", "agent", "vendor"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": {
+                  "const": "id"
+                },
+                "role": {
+                  "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"]
+                }
+              },
+              "required": ["row"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["home.widgets"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": false,
+                "row": false,
+                "role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["board.toolbar"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["repo"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": false,
+                "role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["task.detail"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["repo", "risk", "status"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": false,
+                "role": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "slot": {
+                  "enum": ["settings.section"]
+                }
+              },
+              "required": ["slot"]
+            },
+            "then": {
+              "properties": {
+                "when": {
+                  "propertyNames": {
+                    "anyOf": [
+                      {
+                        "enum": ["repo"]
+                      },
+                      {
+                        "pattern": "^//"
+                      }
+                    ]
+                  }
+                },
+                "row": false,
+                "role": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^(?=.*\\S)[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+            "description": "What the setting does, shown beside its field: one non-blank line of 1 to 300 characters with no control or format characters."
+          },
+          "schema": {
+            "type": "object",
+            "description": "The JSON Schema a value must pass before it is stored; it may not mark a secret: a JSON Schema object."
+          },
+          "slot": {
+            "enum": ["accounts.header", "accounts.section", "settings.section"],
+            "description": "The place on a page of the app; without it, the setting is in Settings, Extensions: one of accounts.header, accounts.section, settings.section."
+          }
+        },
+        "required": ["name", "description", "schema"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "capability": {
+            "enum": ["session", "notify", "accounts", "batch", "model"],
+            "description": "What it provides: one of session, notify, accounts, batch, model."
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+              }
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\0]*$"
+            },
+            "description": "The program and its fixed arguments, started without a shell; the subcommand comes after them: a program in the extension folder (a relative path with no . or .. segment) and its arguments."
+          }
+        },
+        "required": ["name", "capability", "argv"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    },
+    "agentPlugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$",
+            "description": "The folder of the agent plugin: a folder in the extension folder (a relative path with no . or .. segment)."
+          }
+        },
+        "required": ["name", "path"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "Its name, unique in its list: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "ready.before",
+                "gate.before",
+                "review.before",
+                "review.findings",
+                "pr.before",
+                "followUp.redCi",
+                "followUp.conflict",
+                "merge.before"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "The flow points it may run at: a non-empty list of unique flow point names (ready.before, gate.before, review.before, review.findings, pr.before, followUp.redCi, followUp.conflict, merge.before)."
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "prefixItems": [
+              {
+                "type": "string",
+                "pattern": "^(?![A-Za-z]:|/)(?!(?:.*/)?(?:\\.\\.?|\\.[Gg][Ii][Tt])?(?:/|$))[^\\\\\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+              }
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[^\\0]*$"
+            },
+            "description": "The program and its fixed arguments, started without a shell; the path of the input file comes last: a program in the extension folder (a relative path with no . or .. segment) and its arguments."
+          },
+          "output": {
+            "type": "object",
+            "description": "The JSON Schema its printed JSON must pass: a verdict, `{\"pass\", \"text\"}`: a JSON Schema object."
+          }
+        },
+        "required": ["name", "points", "argv", "output"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
+            "description": "The flow template `flows/<name>.flow.json`, whose id is `<extension id>/<name>`: 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+          }
+        },
+        "required": ["name"],
+        "patternProperties": {
+          "^//": {}
+        }
+      }
+    }
+  },
+  "required": ["schemaVersion", "id", "version", "description"],
+  "patternProperties": {
+    "^//": {}
+  }
+}

@@ -31,7 +31,7 @@ function onOneLine(value) {
   return items.includes(null) ? null : `[${items.join(', ')}]`;
 }
 /** value as JSON, two spaces a level, a list of plain values on one line where it fits. used: what stands on its line before and after it. */
-function pretty(value, indent = '', used = 0) {
+export function pretty(value, indent = '', used = 0) {
   const inner = `${indent}  `;
   if (Array.isArray(value) && value.length) {
     const flat = onOneLine(value);

@@ -4,7 +4,7 @@ This page of [the plugin](index.md) defines the bench suite file: the tasks [the
 
 ## File
 
-A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2. A key that the tables below do not name is refused, in the suite, a configuration, its `review` and a task.
+A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2. Its [JSON Schema](../../site/docs/file-formats.mdx) lets an editor check it. A key that the tables below do not name is refused, in the suite, a configuration, its `review` and a task.
 
 ```json
 {

@@ -4,14 +4,16 @@
 // parallel never meet on the version. A covered schema removed, taken off the list, or changed beyond new fields and annotations,
 // raises the major; any other change of one the minor. A provider schema (providers/<capability>.schema.json, provider-contract.mjs)
 // binds core and an extension both ways, so any change of it beyond annotations raises the major.
+// The schemas of the file formats a person writes (FORMATS, site/docs/file-formats.mdx) have no part in that version: within the version of a
+// format only optional fields are added, and anything else, a new allowed value too, needs a schema at a new address or the breaking mark.
 // Usage: node .github/scripts/contract-bump.mjs <base> [--title=<title>]
 //          fails where contract.json differs from the merge base with <base> other than as the release derives it and, with the pull
-//          request's title, where a schema breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
+//          request's title, where a schema of the contract or of a file format breaks without the title marked breaking (`feat!:`: the squash commit is the title alone), or
 //          where the release pull request holds another version than the derived one. The working tree counts, uncommitted files included.
 //        node .github/scripts/contract-bump.mjs --derive [--write]
 //          prints (with --write, writes) the version the schemas at HEAD take from the last v<x.y.z> tag before it.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -20,6 +22,8 @@ import { isMain } from './main.mjs';
 const FOLDER = 'cli/contract';
 const VERSION = 'contract.json';
 const DOCUMENTS = 'documents.json';
+// The published schemas of the file formats: two beside their loaders, and the folder format-schemas.mjs writes.
+const FORMATS = ['packages/config/src/cedarloom.schema.json', 'packages/config/src/flow-template.schema.json', 'site/schema/'];
 // Keywords that only annotate a schema: a change to them changes no document. A default, too, says what a reader may assume, not what
 // a document holds.
 const ANNOTATIONS = new Set(['$comment', 'default', 'description']);
@@ -27,6 +31,35 @@ const ANNOTATIONS = new Set(['$comment', 'default', 'description']);
 const ADDITIONS = new Set(['properties', 'required']);
 // Keywords whose value maps names to schemas, compared name by name.
 const MAPS = new Set(['$defs', 'patternProperties']);
+
+// Keywords that only annotate the schema of a file format, beside those.
+const FORMAT_ANNOTATIONS = new Set(['title', 'examples']);
+
+/**
+ * Whether the schema after only adds optional fields to the one before, of a file a person writes: a field that was there takes the same
+ * values as before.
+ * @param {unknown} before
+ * @param {unknown} after
+ * @returns {boolean}
+ */
+function onlyAddsOptional(before, after) {
+  if (Array.isArray(before) || Array.isArray(after)) {
+    return Array.isArray(before) && Array.isArray(after) && before.length === after.length && before.every((b, i) => onlyAddsOptional(b, after[i]));
+  }
+  if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) return before === after;
+  const keys = (o) => Object.keys(o).filter((k) => !ANNOTATIONS.has(k) && !FORMAT_ANNOTATIONS.has(k));
+  if (keys(after).some((k) => !(k in before) && k !== 'properties')) return false;
+  // A new field whose name a file could already use, for any value or a comment, narrows it.
+  const free = (name) => before.additionalProperties !== false || Object.keys(before.patternProperties ?? {}).some((pattern) => new RegExp(pattern, 'u').test(name));
+  if (Object.keys(after.properties ?? {}).some((name) => !(name in (before.properties ?? {})) && free(name))) return false;
+  return keys(before).every((k) => {
+    if (!(k in after)) return false;
+    if (k === 'required') return before.required.length === after.required.length && before.required.every((name) => after.required.includes(name));
+    if (k === 'patternProperties' && Object.keys(after[k]).length !== Object.keys(before[k]).length) return false;
+    if (k === 'properties' || MAPS.has(k)) return Object.entries(before[k]).every(([name, field]) => name in after[k] && onlyAddsOptional(field, after[k][name]));
+    return onlyAddsOptional(before[k], after[k]);
+  });
+}
 
 /**
  * Whether the schema after only adds to the one before: new properties and new required names, with annotations free to change.
@@ -67,11 +100,11 @@ export const covered = (schemas, documents) => (documents === null ? schemas : n
  * beyond new fields and annotations), the schemas it changes or adds, and the step it takes, major, minor or none.
  * @param {Map<string, string>} before
  * @param {Map<string, string>} after
+ * @param {(name: string, before: unknown, after: unknown) => boolean} [kept] whether a changed schema breaks nothing
  */
-function changeOf(before, after) {
+function changeOf(before, after, kept = (n, a, b) => onlyAdds(a, b) && (!n.startsWith('providers/') || onlyAdds(b, a))) {
   const names = [...new Set([...before.keys(), ...after.keys()])].sort();
   const changed = names.filter((n) => before.get(n) !== after.get(n));
-  const kept = (n, a, b) => onlyAdds(a, b) && (!n.startsWith('providers/') || onlyAdds(b, a));
   const broken = changed.filter((n) => !after.has(n) || (before.has(n) && !kept(n, JSON.parse(before.get(n)), JSON.parse(after.get(n)))));
   return { changed, broken, step: broken.length ? 'major' : changed.length ? 'minor' : 'none' };
 }
@@ -89,6 +122,25 @@ export function derive(version, before, after) {
 
 // A title marked breaking, as Conventional Commits and release-please read it: `!` before its colon.
 const markedBreaking = (title) => /^\w+(\([^)]*\))?!:/.test(title);
+// The schemas head changes against base so that they break: against those the last release holds, null where no release tag precedes it.
+function brokenOf(base, head, shipped, kept) {
+  const { changed, broken } = changeOf(base, head, kept);
+  return shipped === null ? broken : changeOf(shipped, head, kept).broken.filter((name) => changed.includes(name));
+}
+
+/**
+ * The errors of a pull request that changes the schemas of the file formats from base to head, each file's text by its path, under title,
+ * null where unknown. shipped: those the last release holds, as contractErrors takes them.
+ * @param {Map<string, string>} base
+ * @param {Map<string, string>} head
+ * @param {string | null} title
+ * @param {Map<string, string> | null} [shipped]
+ */
+export function formatErrors(base, head, title, shipped = null) {
+  const broken = title === null || markedBreaking(title) ? [] : brokenOf(base, head, shipped, (_, a, b) => onlyAddsOptional(a, b));
+  return broken.length ? [`${broken.join(', ')} removed, or changed beyond new optional fields and annotations: within a version of a file format only optional fields are added, so publish a new version at a new address or mark the title breaking, as in feat!:`] : [];
+}
+
 // The release pull request's title (release-please-config.json pull-request-title-pattern).
 const RELEASE_TITLE = /^chore\(main\): release cedarloom v/;
 
@@ -114,8 +166,7 @@ export function contractErrors(base, head, release, title, shipped = null) {
   if (title !== null && RELEASE_TITLE.test(title) && release && !same(head.version, release)) {
     errors.push(`${FOLDER}/${VERSION}: the release pull request takes ${shown(release)}, the version its schemas derive from the last release (now ${shown(head.version)})`);
   }
-  const changed = changeOf(base.schemas, head.schemas).changed;
-  const broken = shipped === null ? changeOf(base.schemas, head.schemas).broken : changeOf(shipped, head.schemas).broken.filter((name) => changed.includes(name));
+  const broken = brokenOf(base.schemas, head.schemas, shipped);
   if (broken.length && title !== null && !markedBreaking(title)) {
     errors.push(`${FOLDER}: ${broken.join(', ')} removed, no longer promised, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:`);
   }
@@ -146,6 +197,9 @@ if (isMain(import.meta.url)) {
     (name) => git(root, 'show', `${commit}:${FOLDER}/${name}`),
   );
   const here = contractOf(readdirSync(join(root, FOLDER), { recursive: true }), (name) => readFileSync(join(root, FOLDER, name), 'utf8'));
+  // The schemas of the file formats by path, at a commit and in the working tree.
+  const formatsAt = (commit) => new Map(git(root, 'ls-tree', '-r', '-z', '--name-only', commit, '--', ...FORMATS).split('\0').filter(Boolean).map((p) => [p, git(root, 'show', `${commit}:${p}`)]));
+  const formatsHere = () => new Map(FORMATS.flatMap((p) => (p.endsWith('/') ? readdirSync(join(root, p)).map((name) => p + name) : [p])).filter((p) => existsSync(join(root, p))).map((p) => [p, readFileSync(join(root, p), 'utf8')]));
   // The last release before HEAD with a contract, null without one.
   const tag = spawnSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   const released = tag ? at(tag) : null;
@@ -155,10 +209,13 @@ if (isMain(import.meta.url)) {
     if (values.write) writeFileSync(join(root, FOLDER, VERSION), `${JSON.stringify(version, null, 2)}\n`);
     console.log(`${version.major}.${version.minor}`);
   } else {
-    const was = at(git(root, 'merge-base', base, 'HEAD').trim());
-    const errors = was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, values.title ?? null, released ? released.schemas : null);
+    const from = git(root, 'merge-base', base, 'HEAD').trim(), was = at(from), title = values.title ?? null;
+    const errors = [
+      ...(was.version === null ? [] : contractErrors({ version: was.version, schemas: was.schemas }, here, release, title, released ? released.schemas : null)),
+      ...formatErrors(formatsAt(from), formatsHere(), title, tag ? formatsAt(tag) : null),
+    ];
     for (const e of errors) console.log(`::error::${e}`);
     if (errors.length) process.exit(1);
-    console.log(`contract: ${FOLDER} and ${VERSION} agree with ${base}${values.title === undefined ? '' : ' and the pull request title'}`);
+    console.log(`contract: ${FOLDER}, ${VERSION} and the schemas of the file formats agree with ${base}${values.title === undefined ? '' : ' and the pull request title'}`);
   }
 }

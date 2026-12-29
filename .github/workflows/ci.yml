@@ -147,7 +147,8 @@ jobs:
           BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
         run: node .github/scripts/check.mjs --only contract --changed "$BASE"
       # A schema of the CLI's JSON contract removed, or changed beyond new fields and annotations, needs the title marked breaking,
-      # since the release raises the major from it and the squash commit is the title alone. The title is read from the API, so
+      # since the release raises the major from it and the squash commit is the title alone. So does the schema of a file format changed
+      # beyond new optional fields (site/docs/file-formats.mdx). The title is read from the API, so
       # "Re-run failed jobs" after a title fix checks the new one.
       - if: ${{ github.event_name == 'pull_request' }}
         name: Contract breaking mark
