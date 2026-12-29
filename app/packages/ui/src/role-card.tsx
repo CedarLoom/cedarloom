@@ -28,7 +28,8 @@ import { text } from './message.ts';
 import { type ChoiceContext, ChoiceEditor } from './model-choice.tsx';
 import { Overridden } from './overridden.tsx';
 import { InEffect, valueText } from './role-effect.tsx';
-import { type Back, backFrom } from './setting-rows.ts';
+import { RoleSelect } from './role-select.tsx';
+import { type Back, backFrom, valueAt } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
@@ -64,6 +65,12 @@ const backOf = (settings: SettingsRead, scope: ConfigScope, role: ModelRole): Ba
 const fallbackLayer = (settings: SettingsRead): ConfigLayer =>
   (['local', 'owner', 'user'] as const).find((scope) => heldIn(settings, scope, 'fableFallback') !== undefined) ??
   'default';
+
+// The agents whose models a role's pick offers: those the user config lists, Claude alone where it lists none.
+const agentsOf = ({ values: { user } }: SettingsRead, setup: AgentSetup, scope: ConfigScope): string[] => {
+  const listed = Array.isArray(user['agents']) ? user['agents'].map(String) : ['claude'];
+  return offeredIn(setup, scope).agents.filter((agent) => listed.includes(agent));
+};
 
 // What the picked layer's controls offer: a project config names Claude only.
 const offeredIn = (setup: AgentSetup, scope: ConfigScope): AgentSetup =>
@@ -267,11 +274,12 @@ const RoleState = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'ro
   </>
 );
 
-// What runs now and from which layer, with Change and the link back.
+// The pick of the role's model, what runs now and from which layer, with Change for a value of several models, and the link back.
 const RoleParts = ({
   open,
   busy,
   issue,
+  control,
   edit,
   reset,
   ...props
@@ -280,6 +288,8 @@ const RoleParts = ({
   busy: boolean;
   /** Why the layer cannot set the role. */
   issue: ReturnType<typeof agentScopeRefusal>;
+  /** The pick of its model. */
+  control: ReactNode;
   edit: () => void;
   reset: () => void;
 }): ReactNode => {
@@ -297,7 +307,8 @@ const RoleParts = ({
       state={<RoleState settings={settings} role={role} scope={scope} />}
       back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     >
-      <Group justify="space-between" gap="xs">
+      {control}
+      <Group justify="space-between" gap="xs" mt="xs" className="role-effect">
         <InEffect role={role} setup={setup} fallbackLayer={fallbackLayer(settings)} />
         <Button
           size="compact-sm"
@@ -313,19 +324,34 @@ const RoleParts = ({
   );
 };
 
-/** One model role in a row: what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
+/** One model role in a row: its model or one per risk, what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
 export const RoleCard = (props: EditorProps): ReactNode => {
-  const { setup, role, scope } = props;
+  const { setup, settings, role, scope } = props;
   const [open, setOpen] = useState(false);
   const change = useLayerDraft(props, () => setOpen(false));
   const { field, saving, asked, start, confirm, cancel } = change;
   const issue = agentScopeRefusal(setup.repo, scope, `models.${role}`, roleAllowedInProject(role));
   const busy = saving.sending || asked !== null || issue !== null;
   const keepFocus = useFocusBack(busy);
-  const reset = (): void => {
+  const send = (value: JsonValue): void => {
     keepFocus(document.activeElement);
-    start(null);
+    start(value);
   };
+  const pending = asked ?? (saving.sending ? saving.variables : undefined);
+  const control = (
+    <RoleSelect
+      role={role}
+      setup={setup}
+      agents={agentsOf(settings, setup, scope)}
+      servers={Object.keys(valueAt(settings.values.user, ['modelServers']) ?? {})}
+      held={pending === undefined ? field.value : (pending.value ?? undefined)}
+      // A layer over the user config adds its reviewers, so it starts with none.
+      inherited={role === 'review' && scope !== 'user' ? undefined : field.inherited}
+      headedBy={`agent-role-${role}-title`}
+      disabled={busy || open}
+      start={send}
+    />
+  );
   const close = (): void => {
     change.setDraft(null);
     change.reset();
@@ -335,7 +361,7 @@ export const RoleCard = (props: EditorProps): ReactNode => {
   const isSaidThere = open && saving.error !== null;
   return (
     <SettingLine headedBy={`agent-role-${role}-title`}>
-      <RoleParts {...props} open={open} busy={busy} issue={issue} edit={() => setOpen(true)} reset={reset} />
+      <RoleParts {...props} open={open} busy={busy} issue={issue} control={control} edit={() => setOpen(true)} reset={() => send(null)} />
       {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
       {asked !== null && <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />}
       {asked === null && !isSaidThere && <Outcome change={change} field={field} scope={scope} />}

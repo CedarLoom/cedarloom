@@ -8,11 +8,16 @@
       ["end"],
       ". Hover over or focus a bar for its line."
     ],
+    "ui.accounts.limit-from": [
+      ["from", "select", { "account": ["Set for this account"], "other": ["As the lines above say"] }]
+    ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
       ": new work stops at ",
       ["line"]
     ],
+    "ui.accounts.limits": ["Limits of single accounts"],
+    "ui.accounts.limits-link": ["Change the limits in Settings"],
     "ui.accounts.lines": [
       [
         "from",
@@ -69,6 +74,7 @@
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
+    "ui.agents.as-review": ["Same as Review"],
     "ui.agents.effort": ["Effort"],
     "ui.agents.effort-up-to": ["(effort up to ", ["effort"], ")"],
     "ui.agents.form": [
@@ -97,6 +103,7 @@
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
     "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.per-risk": ["Different per risk"],
     "ui.agents.read-only": ["The editor cannot show all of this value, so it stays as it is. Change it with:"],
     "ui.agents.remove-agent": ["Remove"],
     "ui.agents.reset": ["Reset"],
@@ -5048,6 +5055,17 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Nothing is set here."],
+    "ui.settings.number": [
+      [
+        "on",
+        "select",
+        {
+          "true": [["kind", "select", { "check": ["At least"], "other": ["At most"] }]],
+          "other": [["kind", "select", { "auto": ["Automatic"], "check": ["Not checked"], "other": ["No limit"] }]]
+        }
+      ]
+    ],
+    "ui.settings.opened": ["Not saved yet: it needs a value."],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.overview": ["All topics"],
     "ui.settings.part-description": [
@@ -6193,6 +6211,8 @@
     ],
     "ui.usage.none": ["No agent of your user config has an account to read."],
     "ui.usage.not-started": ["not started"],
+    "ui.usage.now-own": ["this account has its own line"],
+    "ui.usage.now-reading": ["Reading the use now…"],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
     "ui.usage.section": [
       [

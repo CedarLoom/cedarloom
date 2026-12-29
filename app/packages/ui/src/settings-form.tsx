@@ -1,4 +1,5 @@
 import {
+  AGENT_NAMES,
   isSecretSetting,
   type JsonValue,
   type SettingField,
@@ -15,6 +16,7 @@ import type { Api } from './api.ts';
 import { BackLink, guardRulesText } from './back-link.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
+import { InNote } from './frame.tsx';
 import { UserWins } from './host-settings.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
@@ -30,6 +32,7 @@ import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { settingAt } from './settings-topics.ts';
+import { UsageNow, usageLineOf } from './usage-now.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
@@ -277,12 +280,13 @@ export const changedBy = (
 
 // What is typed and not saved: whether it was left as no value of its kind, is rows of which one is not complete, or waits for Save.
 const typedState = (field: SettingField, typed: Typed | null, value: JsonValue | undefined) => {
-  if (typed === null) return { invalid: false, unfinished: false, waits: false };
+  if (typed === null) return { invalid: false, unfinished: false, opened: false, waits: false };
   const { kind } = typedIn(typed.draft);
   const rows = kind === 'map' || kind === 'table';
   return {
     invalid: typed.tried && value === undefined,
     unfinished: rows && value === undefined,
+    opened: isOpened(field, typed.draft),
     waits: savesAs(field, typed.draft) === 'button' && !isNoChange(field, typed.draft, value),
   };
 };
@@ -342,6 +346,7 @@ export const useSettingEdit = (
 export const SavingControl = ({
   invalid,
   unfinished,
+  opened,
   save,
   under,
   ...control
@@ -362,6 +367,13 @@ export const SavingControl = ({
       <Text size="sm" c="dimmed" role="status">
         {text('ui.settings.unfinished')}
       </Text>
+    )}
+    {opened && (
+      <InNote>
+        <Text size="sm" role="status">
+          {text('ui.settings.opened')}
+        </Text>
+      </InNote>
     )}
     {under !== null && <ChangedUnder value={under.value} />}
     {save !== null && (
@@ -398,6 +410,13 @@ const saveOf =
       ),
     );
 
+// A setting's name; a usage line's with its agent, as each agent has a line of the same name.
+const titleOf = (field: SettingField): string | undefined => {
+  const { title } = field.node;
+  const agent = Object.entries(AGENT_NAMES).find(([key]) => key === usageLineOf(field)?.agent)?.[1];
+  return agent === undefined || title === undefined ? title : `${agent}: ${title}`;
+};
+
 // A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
 export const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
   const queries = useQueryClient();
@@ -409,11 +428,12 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
   const id = useId();
   const key = field.path.join('.');
   const { description, ...node } = control.field.node;
+  const line = usageLineOf(field);
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
         name={
-          <SettingName id={id} title={field.node.title} settingKey={key}>
+          <SettingName id={id} title={titleOf(field)} settingKey={key}>
             <Effects effects={field.effects} />
           </SettingName>
         }
@@ -432,6 +452,13 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
           )
         }
       >
+        {line !== null && (
+          <UsageNow
+            client={client}
+            {...line}
+            line={currentDraftValue(control.field, control.draft) ?? defaultOf(field)}
+          />
+        )}
         <SavingControl
           {...control}
           field={{ ...control.field, node, headedBy: namedBy(id), command: setCommand(scope, key) }}

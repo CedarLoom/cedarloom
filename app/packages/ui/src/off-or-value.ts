@@ -20,17 +20,18 @@ export const offOrOf = ({ anyOf = [] }: SchemaNode): OffOr | null => {
   return anyOf.length !== 2 || off === undefined || value === undefined ? null : { off, value };
 };
 
-/** Whether the setting is on by what its scope holds, else by what applies, and the value its control starts from: that one, or while off the first of the schema or the default; undefined where they name none. */
+/** Whether the value of a form is a number, which one control enters beside the word for none. */
+export const isNumber = ({ value: { type } }: OffOr): boolean => type === 'integer' || type === 'number';
+
+/** Whether the setting is on by what its scope holds, else by what applies, null where nothing does, and the value its control starts from: that one, or while off the default; undefined where none is named, as another number would hold back what ran until then. */
 export const startOfValue = (
   { value, resolved, node }: SettingField,
   form: OffOr,
-): { on: boolean; value: JsonValue | undefined } => {
+): { on: boolean | null; value: JsonValue | undefined } => {
   const applies = [value, resolved, node.default].find((one) => one !== undefined);
   if (applies !== undefined && applies !== form.off) return { on: true, value: applies };
-  // The smallest value in place of auto would hold back what ran until then.
-  const smallest = form.off === 'auto' ? undefined : form.value.minimum;
-  const first = [resolved, node.default, form.value.default, smallest];
-  return { on: false, value: first.find((one) => one !== undefined && one !== form.off) };
+  const first = [resolved, node.default, form.value.default];
+  return { on: applies === undefined ? null : false, value: first.find((one) => one !== undefined && one !== form.off) };
 };
 
 /** The setting as the control of its value takes it. */

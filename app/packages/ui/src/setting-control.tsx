@@ -1,7 +1,7 @@
 import type { SettingField } from '@cedarloom/core';
 import type { ReactNode } from 'react';
-import { type OffOr, valueField } from './off-or-value.ts';
-import { OffOrValue } from './off-or-value.tsx';
+import { isNumber, type OffOr, valueField } from './off-or-value.ts';
+import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
 import type { SimpleDraft } from './setting-draft.ts';
 import type { MapDraft } from './setting-map.ts';
 import { MapControl } from './setting-map-control.tsx';
@@ -21,7 +21,8 @@ import { TokenControl } from './token-source.tsx';
 export interface OffOrDraft {
   kind: 'offOr';
   form: OffOr;
-  on: boolean;
+  /** Null where neither the scope nor a default says so. */
+  on: boolean | null;
   inner: FieldDraft;
   by: 'switch' | 'value' | null;
 }
@@ -52,22 +53,31 @@ export const SettingControl = ({ draft, ...control }: SettingControlProps): Reac
   if (draft.kind === 'risk') return <RiskControl draft={draft} {...control} />;
   if (draft.kind === 'fields') return <FieldsControl draft={draft} {...control} />;
   const { field, disabled, onChange } = control;
-  if (draft.kind === 'offOr')
+  if (draft.kind === 'offOr') {
+    const { form, on, inner } = draft;
+    const shared = { field, on, disabled, flip: (next: boolean) => onChange({ ...draft, on: next, by: 'switch' }) };
+    const edit = (next: FieldDraft): void => onChange({ ...draft, inner: next, by: 'value' });
+    const value = valueField(field, form);
+    if (!isNumber(form))
+      return (
+        <OffOrValue {...shared}>
+          <SettingControl {...control} field={value} draft={inner} onChange={edit} />
+        </OffOrValue>
+      );
+    // The unit stands beside the input, not above it.
+    const { description: _, ...node } = value.node;
     return (
-      <OffOrValue
-        field={field}
-        on={draft.on}
-        disabled={disabled}
-        flip={(on) => onChange({ ...draft, on, by: 'switch' })}
-      >
+      <OffOrNumber {...shared} form={form}>
         <SettingControl
           {...control}
-          field={valueField(field, draft.form)}
-          draft={draft.inner}
-          onChange={(inner) => onChange({ ...draft, inner, by: 'value' })}
+          field={{ ...value, node }}
+          draft={inner}
+          disabled={disabled || on !== true}
+          onChange={edit}
         />
-      </OffOrValue>
+      </OffOrNumber>
     );
+  }
   if (draft.kind === 'token')
     return (
       <TokenControl

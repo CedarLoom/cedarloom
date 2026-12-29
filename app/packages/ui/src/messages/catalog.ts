@@ -9,7 +9,10 @@ export const MESSAGE_IDS = [
   'ui.accounts.group',
   'ui.accounts.held',
   'ui.accounts.legend',
+  'ui.accounts.limit-from',
   'ui.accounts.limit-line',
+  'ui.accounts.limits',
+  'ui.accounts.limits-link',
   'ui.accounts.lines',
   'ui.accounts.none',
   'ui.accounts.source',
@@ -26,6 +29,7 @@ export const MESSAGE_IDS = [
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
+  'ui.agents.as-review',
   'ui.agents.effort',
   'ui.agents.effort-up-to',
   'ui.agents.form',
@@ -39,6 +43,7 @@ export const MESSAGE_IDS = [
   'ui.agents.move-down',
   'ui.agents.move-up',
   'ui.agents.order-hint',
+  'ui.agents.per-risk',
   'ui.agents.read-only',
   'ui.agents.remove-agent',
   'ui.agents.reset',
@@ -1221,6 +1226,8 @@ export const MESSAGE_IDS = [
   'ui.settings.none',
   'ui.settings.not-number',
   'ui.settings.nothing-changed',
+  'ui.settings.number',
+  'ui.settings.opened',
   'ui.settings.overridden',
   'ui.settings.overview',
   'ui.settings.part-description',
@@ -1521,6 +1528,8 @@ export const MESSAGE_IDS = [
   'ui.usage.no-windows',
   'ui.usage.none',
   'ui.usage.not-started',
+  'ui.usage.now-own',
+  'ui.usage.now-reading',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -1563,7 +1572,10 @@ export interface MessagePlaceholders {
   'ui.accounts.group': 'count' | 'name';
   'ui.accounts.held': 'until';
   'ui.accounts.legend': 'end';
+  'ui.accounts.limit-from': 'from';
   'ui.accounts.limit-line': 'line' | 'window';
+  'ui.accounts.limits': never;
+  'ui.accounts.limits-link': never;
   'ui.accounts.lines': 'from';
   'ui.accounts.none': never;
   'ui.accounts.source': 'reader';
@@ -1580,6 +1592,7 @@ export interface MessagePlaceholders {
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
+  'ui.agents.as-review': never;
   'ui.agents.effort': never;
   'ui.agents.effort-up-to': 'effort';
   'ui.agents.form': 'form';
@@ -1593,6 +1606,7 @@ export interface MessagePlaceholders {
   'ui.agents.move-down': never;
   'ui.agents.move-up': never;
   'ui.agents.order-hint': never;
+  'ui.agents.per-risk': never;
   'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
   'ui.agents.reset': never;
@@ -2775,6 +2789,8 @@ export interface MessagePlaceholders {
   'ui.settings.none': never;
   'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.nothing-changed': never;
+  'ui.settings.number': 'kind' | 'on';
+  'ui.settings.opened': never;
   'ui.settings.overridden': never;
   'ui.settings.overview': never;
   'ui.settings.part-description': 'part';
@@ -3075,6 +3091,8 @@ export interface MessagePlaceholders {
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
   'ui.usage.not-started': never;
+  'ui.usage.now-own': never;
+  'ui.usage.now-reading': never;
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

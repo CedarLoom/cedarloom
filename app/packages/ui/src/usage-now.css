@@ -1,0 +1,12 @@
+/* What is used now above the line's number: as high while it reads as with its answer, so nothing moves. */
+.usage-now {
+  margin-bottom: var(--cl-space-xs);
+}
+
+.usage-now .usage-bar {
+  flex: 1;
+}
+
+.usage-now-said {
+  min-height: 2lh;
+}

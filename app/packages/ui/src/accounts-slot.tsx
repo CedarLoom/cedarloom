@@ -1,8 +1,8 @@
-import { type SlotContext, type Slotted, slotted } from '@cedarloom/core';
-import type { ReactNode } from 'react';
+import { type JsonValue, type SlotContext, type Slotted, slotted } from '@cedarloom/core';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { actionLabel } from './extension-actions.tsx';
-import { ToolbarParts } from './extension-slot.tsx';
+import { ActionColumn, actionLabel, useColumn } from './extension-actions.tsx';
+import { ON_SCREEN, ToolbarParts } from './extension-slot.tsx';
 import { dataOf, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import { useAccounts } from './use-accounts.ts';
@@ -20,6 +20,28 @@ export const contextOf = ({ agent, provider, vendor }: Agent): SlotContext =>
 // One context per account row, which the header and section slots match when any row does; none while the list reads.
 export const rowContexts = (report: Report | null): SlotContext[] =>
   report?.agents.flatMap((agent) => agent.accounts.map(() => contextOf(agent))) ?? [];
+
+/** An action of the extension `id` on the account `row`, as a question asks for it, its input `initial` at first. */
+export interface RowQuestion {
+  id: string;
+  action: Action;
+  row: string;
+  initial?: JsonValue | undefined;
+}
+
+/** The page's one question, an action on an account to confirm in the side column. */
+export const useRowQuestion = (client: Api) => {
+  const [asked, setAsked] = useState<RowQuestion | null>(null);
+  const column = useColumn();
+  const ask = (question: RowQuestion): void => {
+    if (column.ask()) setAsked(question);
+  };
+  return {
+    ask,
+    leave: column.leave,
+    question: asked && <ActionColumn client={client} refresh={ON_SCREEN} column={column} {...asked} />,
+  };
+};
 
 // An `accounts.header` action that names a provider shows in that provider's agent section, not beside the page title.
 const ofProvider = ({ when }: Action): boolean => when?.['provider'] !== undefined;
