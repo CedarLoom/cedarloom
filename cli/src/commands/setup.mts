@@ -19,6 +19,7 @@ import { extensionFindings } from '../extensions.mts';
 import { answered, asked, offerRules } from '../host-offers.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
 import { configuredHosts, host, installOf, loaderPath, PLUGIN, PLUGIN_AGENTS, type PluginAgent, pluginFolder, pluginScript, type Resolved, SKILLS_PLUGIN, useAgent, useListedInstall, userFile, VERSION } from '../plugin.mts';
+import { untrustedHooks } from '../plugin-update.mts';
 import { onPath, run } from '../process.mts';
 import { ownerRepositories } from '../repositories.mts';
 import { SKILLS } from '../skills-bundle.mts';
@@ -43,6 +44,9 @@ function install(hosts: PluginAgent[]) {
   if (installed.status !== 0) process.exitCode = 1;
 }
 
+// The command that plans this setup again.
+const again = (c: Setup) => `cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`;
+
 // The plan is made by the plugin's scripts: where no agent has the plugin, installs it in the agents found after one yes. false: not installed.
 async function firstInstall(c: Setup): Promise<boolean> {
   const all = Object.keys(PLUGIN_AGENTS) as PluginAgent[];
@@ -52,11 +56,11 @@ async function firstInstall(c: Setup): Promise<boolean> {
   if (!found.length) return true;
   console.log(`cedarloom setup: no agent has the plugin yet; to install ${PLUGIN} and ${SKILLS_PLUGIN} ${VERSION} in: ${found.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (!c.yes && !process.stdin.isTTY) {
-    console.log(`nothing applied: no terminal to ask; ${inSession(process.env) ? 'the user runs in their own terminal' : 'run in a terminal'}: cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}`);
+    console.log(`nothing applied: no terminal to ask; ${inSession(process.env) ? 'the user runs in their own terminal' : 'run in a terminal'}: ${again(c)}`);
     return false;
   }
   if (!c.yes && !(await asked('Install it? [y/N] '))) {
-    console.log('nothing applied');
+    console.log(`nothing applied\nnext: ${again(c)}`);
     return false;
   }
   install(found);
@@ -108,9 +112,11 @@ async function setupCommand(command: Setup) {
   const own: Doc = isObject(user) ? user : {};
   const models = isObject(own['models']) ? own['models'] : undefined;
   // A written agents key would move where the file's grade roles run, and a new grade role without it would run on Claude Code alone.
-  if (proposed.agents && models && !Object.hasOwn(own, 'agents')) steps.push(`agents: your models run on Claude Code alone; to run them on ${proposed.agents.join(', ')}, set agents and models with cedarloom config set`);
+  // Without Claude Code on this machine nothing runs there to keep.
+  const keeps = models !== undefined && onPath(HOSTS.claude.program);
+  if (proposed.agents && keeps && !Object.hasOwn(own, 'agents')) steps.push(`agents: your models run on Claude Code alone; to run them on ${proposed.agents.join(', ')}, set agents and models with cedarloom config set`);
   else {
-    if (proposed.agents && !models && !Object.hasOwn(own, 'agents')) items.push({ name: 'config set', scope: 'user', key: ['agents'], value: proposed.agents });
+    if (proposed.agents && !keeps && !Object.hasOwn(own, 'agents')) items.push({ name: 'config set', scope: 'user', key: ['agents'], value: proposed.agents });
     for (const [role, value] of Object.entries(proposed.models ?? {})) if (!models || !Object.hasOwn(models, role)) items.push({ name: 'config set', scope: 'user', key: ['models', role], value });
   }
 
@@ -121,7 +127,11 @@ async function setupCommand(command: Setup) {
   // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
   if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
     if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
-    else items.push({ name: 'mode', target: repo, mode: (await asked(`May CedarLoom build tickets marked ready here (${repo})? [y/N] `)) ? 'build' : 'fix' });
+    else {
+      const build = await asked(`May CedarLoom build tickets marked ready here (${repo})? No sets mode fix, which repairs open pull requests. [y/N] `);
+      items.push({ name: 'mode', target: repo, mode: build ? 'build' : 'fix' });
+      if (!build) steps.push(`work mode fix: CedarLoom repairs open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+    }
   }
   if (agents.includes('claude')) {
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
@@ -158,6 +168,11 @@ async function setupCommand(command: Setup) {
     const label = `skills plugin (${PLUGIN_AGENTS[host].name})`;
     try { if (!skills.installed()) steps.push(`${label}: ${skills.install()}`); } catch (e) { steps.push(`${label}: not checked, fix this first: ${(e as Error).message}`); }
   }
+  // Codex runs no hook of the plugin until its user trusts the files as they are, which an install changes.
+  if (agents.includes('codex')) {
+    const fix = hosts.includes('codex') && installOf('codex')?.version !== VERSION ? 'after this install, trust the CedarLoom hooks in Codex: /hooks' : untrustedHooks();
+    if (fix !== undefined) steps.push(`Codex hooks: ${fix}`);
+  }
   if (hosts.length) console.log(`plugin to install at ${VERSION} in: ${hosts.map((h) => PLUGIN_AGENTS[h].name).join(', ')}`);
   if (hosts.includes('codex')) console.log(`review agents to put in ${codexAgentsFolder()}: cedarloom-*.toml`);
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
@@ -168,13 +183,16 @@ async function setupCommand(command: Setup) {
   }
   // The approved plan applies as it is, without a question, and only while a plan made now is the same: what changed since is the user's to approve.
   const unchanged = approved && JSON.stringify([items, labels, hosts]) === JSON.stringify([approved.items, approved.labels, approved.hosts]);
+  let next = 'cedarloom start';
   if (!items.length && !labels.length && !hosts.length) console.log('nothing to change');
   else if (approved && !unchanged) {
     console.error(`nothing applied: this plan differs from the plan in ${c.apply ?? ''}; approve this one and apply it`);
     process.exitCode = 1;
+    next = `${again(c)} --plan ${quoted(c.apply ?? '')}`;
   } else if (!approved && !c.yes && !process.stdin.isTTY) {
     // The guard refuses --yes and --apply to a session, so its user runs the command.
-    const own = c.plan === undefined ? `cedarloom setup ${quoted(c.path)}${c.agents ? ` --agents ${c.agents.join(',')}` : ''}` : `cedarloom setup --apply ${quoted(c.plan)}`;
+    const own = c.plan === undefined ? again(c) : `cedarloom setup --apply ${quoted(c.plan)}`;
+    next = inSession(process.env) || c.plan !== undefined ? own : `${own} --yes`;
     console.log(`nothing applied: no terminal to ask; ${inSession(process.env) ? `to apply this plan, the user runs in their own terminal: ${own}` : 'run it again with --yes to apply this plan'}`);
   } else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
@@ -189,7 +207,13 @@ async function setupCommand(command: Setup) {
         process.exitCode = 1;
       }
     }
-  } else console.log('nothing applied');
+    // What failed to apply is planned again.
+    if (process.exitCode) next = again(c);
+  } else {
+    // No ends setup: no warnings, no offer of the host's rules or of the App.
+    console.log(`nothing applied\nnext: ${again(c)}`);
+    return;
+  }
 
   const warned = run(process.execPath, [script('warnings.mts'), repo]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
@@ -217,6 +241,7 @@ async function setupCommand(command: Setup) {
       console.log('why' in now ? `the host's rules were not read again: ${escaped(now.why.split('\n')[0] ?? '')}` : now.missing.length ? ['still missing at the host:', ...now.missing.map((m) => `  ${escaped(m)}`)].join('\n') : 'the host has every rule CedarLoom relies on');
     }
   }
+  console.log(`next: ${next}`);
 }
 
 // The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.

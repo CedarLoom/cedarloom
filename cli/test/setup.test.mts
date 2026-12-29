@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { CLI, inRepository, PLUGINS, setup, VERSION } from './fixtures.mts';
+
+// The answer comes from a pipe that counts as a terminal.
+function terminal(home: string) {
+  const file = join(home, 'terminal.mjs');
+  writeFileSync(file, 'process.stdin.isTTY = true;\n');
+  return file;
+}
 
 test('cli: setup basic path writes the missing user-config keys, the watch entry and the labels after one yes, and a second run changes nothing', () => {
   const { home, file, env } = setup('{}\n');
@@ -42,14 +49,16 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.match(plan.stdout, /cl:needs-decision/);
   assert.match(plan.stdout, /^plugin to install at [\d.]+ in: Antigravity$/m);
   assert.match(plan.stdout, /nothing applied/);
+  assert.match(plan.stdout, /\nnext: cedarloom setup .*\n$/);
   assert.equal(readFileSync(file, 'utf8'), '{}\n');
   assert.deepEqual(creates(), []);
 
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().toSorted((a, b) => a.localeCompare(b)), ['cl:deferred', 'cl:effort:high', 'cl:effort:max', 'cl:effort:medium', 'cl:effort:xhigh', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:model:fast', 'cl:model:frontier', 'cl:model:standard', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:refine', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:high', 'cl:risk:low', 'cl:risk:medium', 'cl:uncapped']);
+  assert.deepEqual(creates().toSorted((a, b) => a.localeCompare(b)), ['cl:deferred', 'cl:effort:high', 'cl:effort:max', 'cl:effort:medium', 'cl:effort:xhigh', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:model:fast', 'cl:model:frontier', 'cl:model:standard', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:ready-for-agent', 'cl:refine', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:high', 'cl:risk:low', 'cl:risk:medium', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
+  assert.match(applied.stdout, /\nnext: cedarloom start\n$/);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
@@ -66,7 +75,7 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.354\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:refine', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan', 'cl:risk:low', 'cl:risk:medium', 'cl:risk:high', 'cl:risk:critical', 'cl:model:fast', 'cl:model:standard', 'cl:model:frontier', 'cl:effort:medium', 'cl:effort:high', 'cl:effort:xhigh', 'cl:effort:max'];
+  const all = ['cl:ready-for-agent', 'cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:refine', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan', 'cl:risk:low', 'cl:risk:medium', 'cl:risk:high', 'cl:risk:critical', 'cl:model:fast', 'cl:model:standard', 'cl:model:frontier', 'cl:effort:medium', 'cl:effort:high', 'cl:effort:xhigh', 'cl:effort:max'];
   writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
@@ -88,6 +97,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const changed = run('--apply', plan);
   assert.equal(changed.status, 1, changed.stdout);
   assert.match(changed.stderr, /differs from the plan in/);
+  assert.match(changed.stdout, /\nnext: cedarloom setup .* --plan .*plan\.json'?\n$/);
   assert.ok(!readFileSync(existing, 'utf8').includes('cl:needs-triage'));
   // The approved plan again: it applies without a question.
   writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
@@ -153,12 +163,18 @@ test('cli: setup where no agent has the plugin installs it in the one agent foun
   // Antigravity alone: its plugin list names this checkout's plugin once installed.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; elif [ "$1 $2" = "plugin install" ]; then : > "$HOME/agy-installed"; elif [ "$1 $2" = "plugin list" ]; then if [ -f "$HOME/agy-installed" ]; then printf '[{"name":"cedarloom","path":"%s","version":"%s"}]' '${join(PLUGINS, 'cedarloom')}' ${VERSION}; else echo []; fi; else echo 1.0.0; fi\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1 $2" = "label list" ]; then echo "[]"; elif [ "$1 $2" != "label create" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi\n', { mode: 0o755 });
-  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
+  // declined: in a terminal, with the answer to the first question.
+  const run = Object.assign((...args: string[]) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' }), {
+    declined: (answer: string) => spawnSync(process.execPath, ['--import', terminal(home), CLI, 'setup', folder], { env: { ...env, PATH: bin }, input: `${answer}\n`, encoding: 'utf8' }),
+  });
 
   const asked = run();
   assert.equal(asked.status, 0, asked.stderr);
   assert.match(asked.stdout, /nothing applied: no terminal to ask/);
   assert.ok(asked.stdout.includes('cedarloom setup '), asked.stdout);
+  assert.ok(!existsSync(join(home, 'agy-installed')));
+  const declined = run.declined('n');
+  assert.match(declined.stdout, /nothing applied\nnext: cedarloom setup .*\n$/);
   assert.ok(!existsSync(join(home, 'agy-installed')));
   assert.equal(readFileSync(file, 'utf8'), '{}\n');
 
@@ -166,4 +182,41 @@ test('cli: setup where no agent has the plugin installs it in the one agent foun
   assert.equal(applied.status, 0, applied.stderr);
   assert.ok(existsSync(join(home, 'agy-installed')));
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).agents, ['antigravity']);
+});
+
+test('cli: setup in a terminal ends on each No, names mode fix and the next command, and lists Codex\'s hook trust as a step', async () => {
+  const { home, file, env } = setup('{}\n');
+  const { folder } = inRepository(env);
+  rmSync(join(home, 'claude', 'plugins'), { recursive: true });
+  const bin = join(home, 'bin'), log = join(home, 'gh.log');
+  mkdirSync(bin);
+  symlinkSync((process.env['PATH'] ?? '').split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)) ?? '', join(bin, 'git'));
+  // Codex alone, without a readable model list; the install is found by the plugin in its cache.
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nif [ "$1" = app-server ]; then exit 1; fi\necho 0.180.0\n', { mode: 0o755 });
+  const codex = join(home, 'codex'), plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', VERSION);
+  // A folder of links: Codex's cache lists no linked version folder.
+  mkdirSync(plugin, { recursive: true });
+  for (const entry of readdirSync(join(PLUGINS, 'cedarloom'))) symlinkSync(join(PLUGINS, 'cedarloom', entry), join(plugin, entry));
+  // A source tree's scripts import from two folders up.
+  symlinkSync(join(PLUGINS, '..', 'packages'), join(plugin, '..', '..', 'packages'));
+  writeFileSync(join(codex, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1 $2" = "label list" ]; then echo "[]"; else echo "HTTP 404: Not Found" >&2; exit 1; fi\n`, { mode: 0o755 });
+  // Each question is answered No as it comes.
+  const child = spawn(process.execPath, ['--import', terminal(home), CLI, 'setup', folder], { env: { ...env, PATH: bin, CODEX_HOME: codex } });
+  let out = '', answered = 0;
+  child.stdout.on('data', (chunk) => {
+    out += String(chunk);
+    const questions = out.split('[y/N] ').length - 1;
+    while (answered < questions) { answered++; child.stdin.write('n\n'); }
+  });
+  child.stderr.on('data', (chunk) => { out += String(chunk); });
+  const status = await new Promise((done) => child.on('close', done));
+  assert.equal(status, 0, out);
+  assert.equal(answered, 2, out);
+  assert.match(out, /set agents \["codex"\]/);
+  assert.match(out, /work mode fix: .*cedarloom mode Acme\/Site build/);
+  assert.match(out, /your steps:\n(?: {2}.*\n)*? {2}Codex hooks: .*\/hooks/);
+  assert.match(out, /nothing applied\nnext: cedarloom setup .*\n$/);
+  assert.doesNotMatch(out, /claude|warnings:|missing at the host/i);
+  assert.equal(readFileSync(file, 'utf8'), '{}\n');
 });
