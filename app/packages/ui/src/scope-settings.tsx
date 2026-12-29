@@ -25,7 +25,7 @@ import { text } from './message.ts';
 import {
   type Back,
   backFrom,
-  isGateOf,
+  isIdleGate,
   matches,
   type Place,
   SETTING_GROUPS,
@@ -439,7 +439,7 @@ export const ScopeSettings = ({ rows, others = [], field, ...rest }: SettingsPro
   const [query, setQuery] = useState(field ?? '');
   const idle = unreviewedRisks(rest.read, others);
   const found = rows.filter(({ id, title, description }) => matches(query, id, title, description));
-  const shown = found.filter(({ id }) => !isGateOf(idle, id));
+  const shown = found.filter(({ id }) => !isIdleGate(idle, id));
   return (
     <Stack gap="md">
       <SettingSearch query={query} search={setQuery} />

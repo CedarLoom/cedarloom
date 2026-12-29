@@ -12,55 +12,33 @@ import {
   listOf,
   type SettingField,
   type SettingsRead,
-  withCell,
+  withAnswer,
   withList,
-  withMergeChoice,
-  withoutCells,
+  withoutOwnAnswer,
 } from '@cedarloom/core';
 import { Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { ActionListEditor } from './action-lists.tsx';
 import { type AskedChange, ChangeBar, type Said } from './asked-change.tsx';
-import { ActionsTable, type RowLists } from './autonomy-table.tsx';
+import { ActionsTable, answerText, type RowLists } from './autonomy-table.tsx';
 import { text } from './message.ts';
 
-const NOTHING = { level: 'none', action: '', risk: '', answer: '', count: 0 };
+const NOTHING = { level: 'none', action: '', answer: '', count: 0 };
 
 /** A change of autonomy in words, asked about, saved or taken back. */
 export const saidText = ({ undo, isAsked }: Said, change: Partial<typeof NOTHING> & { to: string }): string =>
   text('ui.autonomy.said', { said: isAsked ? 'asked' : 'saved', undo: String(undo), ...NOTHING, ...change });
 
-// What a change does, as `ui.autonomy.said` names it.
-const whatChanges = (
-  ofLevel: boolean,
-  { risk, isList, isLifted, followsLevel }: NonNullable<ReturnType<typeof actionChange>>,
-): string => {
-  if (isList) return isLifted ? 'lifted' : 'list';
-  const under = ofLevel ? 'Level' : 'Under';
-  return `${risk === null ? 'row' : 'cell'}${followsLevel ? under : ''}`;
-};
-
-/** A change of actions, of the own level `level` where one is named: the action or its cell with the answer, a list, or that the action follows again what applies without them. */
+/** A change of actions, of the own level `level` where one is named: the action with its answer, a list, or that the action follows again what applies without them. */
 export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): string => {
   const count = actionsChanged(said.before, said.value);
   if (count > 1) return saidText(said, { to: 'several', level, count });
   const change = actionChange(said.before, said.value);
   if (change === null) return '';
-  const { title, risk, answer, merges } = change;
-  if (merges !== null) {
-    const choice = text('ui.autonomy.merges', { choice: merges });
-    return saidText(said, { to: 'answer', level, action: title, answer: choice });
-  }
-  if (risk === null && answer !== null) {
-    return saidText(said, { to: 'answer', level, action: title, answer: text('ui.autonomy.answer', { answer }) });
-  }
-  return saidText(said, {
-    to: whatChanges(ofLevel, change),
-    level,
-    action: title,
-    risk: text('ui.agents.risk', { risk: risk ?? '' }),
-    answer: text('ui.autonomy.answer', { answer: answer ?? '' }),
-  });
+  const { title, answer, isList, isLifted } = change;
+  if (isList) return saidText(said, { to: isLifted ? 'lifted' : 'list', level, action: title });
+  if (answer === null) return saidText(said, { to: ofLevel ? 'rowLevel' : 'rowUnder', level, action: title });
+  return saidText(said, { to: 'answer', level, action: title, answer: answerText(answer) });
 };
 
 interface FormProps {
@@ -129,15 +107,13 @@ export const ActionsForm = ({
       headedBy={headedBy}
       keyName={keyName}
       rows={table.rows}
-      answers={table.answers}
       mergesUpTo={table.mergesUpTo}
       notes={notes}
       lists={rowLists({ keyName, node, held, disabled, start })}
       ofLevel={of === 'user'}
       disabled={disabled}
-      pick={(cell) => start(withCell(held, cell))}
-      pickMerges={(choice) => start(withMergeChoice(held, choice))}
-      reset={(action) => start(withoutCells(held, action))}
+      pick={(picked) => start(withAnswer(held, picked))}
+      reset={(action) => start(withoutOwnAnswer(held, action))}
     />
     {children}
   </Stack>
@@ -175,7 +151,7 @@ export const PlaceActions = ({
         change={change}
         name={keyName}
         words={(said) => actionWords(false, said)}
-        hint={text('ui.autonomy.cell.hint', { preview: 'false' })}
+        hint={text('ui.autonomy.answer.hint', { preview: 'false' })}
       />
     </div>
   </ActionsForm>

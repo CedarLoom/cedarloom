@@ -7,93 +7,51 @@ const site = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
 const user: SettingValues = {
   autonomy: {
     level: 'medium',
-    actions: { merge: { high: 'notify' } },
-    levels: { careful: { merge: { low: 'allow' } } },
+    actions: { merge: { upTo: 'high' } },
+    levels: { careful: { merge: { upTo: 'low', answer: 'allow' } } },
   },
   watch: {
     owners: {
       acme: {
-        autonomy: { actions: { merge: { low: 'ask', medium: 'ask', high: 'ask' } } },
+        autonomy: { actions: { merge: 'ask' } },
         repos: { 'acme/site': {} },
       },
     },
   },
 };
 const table = (of: ActionsOf, actions?: JsonValue) => actionTable(user, of, actions);
-const merge = (of: ActionsOf, actions?: JsonValue) =>
-  table(of, actions)
-    .rows.find(({ action }) => action === 'merge')
-    ?.cells.map(({ answer, isOwn }) => (isOwn ? `${answer}*` : answer));
+const merge = (of: ActionsOf, actions?: JsonValue) => {
+  const { answer, upTo, isOwn } = table(of, actions).rows.find(({ action }) => action === 'merge') ?? {};
+  return [answer, upTo, isOwn];
+};
 const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['watch', 'repos', 'other/app'], level });
-const first = (of: ActionsOf, actions: JsonValue) =>
-  table(of, actions)
-    .answers('merge', 'low')
-    .map(({ answer, first: before }) => [answer, before?.risk ?? null]);
 
 it('the actions of a watch entry stand over those of its organization and of the user config', () => {
-  expect(merge({ kind: 'entry', path: ['watch', 'owners', 'acme'] }, undefined)).toEqual([
-    'notify',
-    'notify',
-    'notify',
-    'ask',
-  ]);
-  expect(merge({ kind: 'entry', path: site }, undefined)).toEqual(['ask', 'ask', 'ask', 'ask']);
-  expect(merge({ kind: 'entry', path: site }, { merge: { low: 'notify' } })).toEqual(['notify*', 'ask', 'ask', 'ask']);
+  expect(merge({ kind: 'entry', path: ['watch', 'owners', 'acme'] })).toEqual(['notify', 'high', false]);
+  expect(merge({ kind: 'entry', path: site })).toEqual(['ask', null, false]);
+  expect(merge({ kind: 'entry', path: site }, { merge: { upTo: 'low' } })).toEqual(['notify', 'low', true]);
 });
 
-it('an own level asks where it leaves an action or a risk out', () => {
-  expect(merge({ kind: 'level', name: 'careful' }, { merge: { low: 'allow' } })).toEqual([
-    'allow*',
-    'ask',
-    'ask',
-    'ask',
-  ]);
-  expect(merge({ kind: 'level', name: 'careful' }, {})).toEqual(['ask', 'ask', 'ask', 'ask']);
+it('an own level asks where it leaves an action out, and above the risk an answer goes up to', () => {
+  const level = { kind: 'level', name: 'careful' } as const;
+  expect(merge(level, { merge: { upTo: 'low', answer: 'allow' } })).toEqual(['allow', 'low', true]);
+  expect(merge(level, {})).toEqual(['ask', null, false]);
 });
 
 it('cedarloom.json shows its own answers over what applies without it, stricter by its level', () => {
-  expect(merge(at(), undefined)).toEqual(['notify', 'notify', 'notify', 'ask']);
-  expect(merge(at('low'), undefined)).toEqual(['notify', 'ask', 'ask', 'ask']);
-  expect(merge(at(), { merge: { medium: 'ask' } })).toEqual(['notify', 'ask*', 'ask', 'ask']);
+  expect(merge(at())).toEqual(['notify', 'high', false]);
+  expect(merge(at('low'))).toEqual(['notify', 'low', false]);
+  expect(merge(at(), { merge: { upTo: 'low', answer: 'allow' } })).toEqual(['notify', 'low', true]);
+  const questions = table(at(), { questions: { upTo: 'critical', answer: 'allow' } }).rows.find(
+    ({ action }) => action === 'questions',
+  );
+  expect(questions).toMatchObject({ answer: 'allow', upTo: 'critical', isOwn: true });
 });
 
 it('cedarloom.json lets no more merge than what applies without it, whatever it holds', () => {
-  expect([at(), at('low'), at('none')].map((of) => table(of).mergesUpTo)).toEqual(['high', 'low', 'none']);
-  expect(merge({ kind: 'project', path: site, level: undefined }, { merge: 'notify' })).toEqual([
-    'ask*',
-    'ask*',
-    'ask*',
-    'ask*',
-  ]);
-});
-
-it('an answer that would leave a higher risk looser names the risk to change first, in each kind of table', () => {
-  const held = { merge: { low: 'notify', medium: 'notify' } };
-  const refused = [
-    ['ask', 'medium'],
-    ['notify', null],
-    ['allow', null],
-  ];
-  expect(first({ kind: 'entry', path: site }, held)).toEqual(refused);
-  expect(first({ kind: 'level', name: 'careful' }, held)).toEqual(refused);
-  expect(first({ kind: 'project', path: site, level: undefined }, held)).toEqual(refused);
-});
-
-it('a level names the answers over it that would be out of order, where they are set', () => {
-  const autonomy = { level: 'careful', actions: { merge: { high: 'notify' } }, levels: { careful: {} } };
-  const { answers } = actionTable(
-    { autonomy },
-    { kind: 'level', name: 'careful' },
-    { merge: { low: 'notify', medium: 'notify', high: 'notify' } },
-  );
-  expect(answers('merge', 'medium')[0]).toEqual({ answer: 'ask', first: { risk: 'high', of: null } });
-  expect(
-    actionTable(
-      { autonomy },
-      { kind: 'level', name: 'careful' },
-      { merge: { low: 'notify', medium: 'notify' } },
-    ).answers('merge', 'medium')[0],
-  ).toEqual({ answer: 'ask', first: { risk: 'high', of: 'autonomy.actions' } });
+  expect([at(), at('low'), at('none')].map((of) => table(of).mergesUpTo)).toEqual(['high', 'low', null]);
+  const held = { merge: { upTo: 'critical' } };
+  expect(merge({ kind: 'project', path: site, level: undefined }, held)).toEqual(['ask', null, true]);
 });
 
 it('an entry that lets the guard pass an action says that it asks where another place asks', () => {
@@ -102,7 +60,7 @@ it('an entry that lets the guard pass an action says that it asks where another 
     table(entry, actions).rows.find((row) => row.action === action)?.narrowed;
   expect(narrowed('dispatch', { dispatch: 'notify' })).toBe(true);
   expect(narrowed('dispatch', {})).toBe(false);
-  expect(narrowed('merge', { merge: 'notify' })).toBe(false);
+  expect(narrowed('merge', { merge: { upTo: 'critical' } })).toBe(false);
 });
 
 it('a list is written beside the answers of its action, and an emptied one goes with an action that holds nothing else', () => {

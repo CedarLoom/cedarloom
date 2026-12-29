@@ -1,7 +1,8 @@
 // The refusals of a setting that answers per risk class, each with the form that means the same, or the class no form fits.
 import { type Answer, ANSWERS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { type Action, ACTIONS, type AnswerRow, BUILT_IN, contextsOf, isScoped, type Overrides, presetRow, READ_AT, risksOf, rowOver, settingOf, stricter, upToOf } from './action-rows.mts';
-import { FLOW, type Gate, GATE_FIELDS, GATE_KEYS, GATES, type Gates, gatesByRisk, STARTS } from './flow-gates.mts';
+import { FLOW } from './flow-gates.mts';
+import { type Gate, GATE_FIELDS, GATE_KEYS, GATES, type Gates, gatesByRisk, STARTS } from './gates.mts';
 import { isObject, shown, valueAt } from './values.mts';
 
 const holdsClasses = (value: unknown): value is Record<string, unknown> => isObject(value) && RISKS.some((r) => value[r] !== undefined);

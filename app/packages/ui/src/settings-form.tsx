@@ -36,7 +36,7 @@ import {
 } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { isGateOf, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
+import { isIdleGate, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { useIsLast } from './said.tsx';
@@ -463,7 +463,7 @@ interface SectionProps {
   block?: ReactNode;
   /** The row before the settings, a choice that sets several of them. */
   choice?: ReactNode;
-  /** The risk levels whose gates change no ticket. */
+  /** The risk levels the gates change no ticket of. */
   idle: readonly string[];
   actionsOf: (field: SettingField) => ReactNode;
   isCurrent: (field: SettingField) => boolean;
@@ -507,7 +507,7 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards tab edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates of the risk levels `idle` do not show, as no flow with a review can run for them; nothing without one. */
+/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
 export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
   idle.length > 0 && (
     <Text size="sm" c="dimmed">
@@ -540,7 +540,7 @@ const rowOf = (
     ({ path }) => path.join('.') === field,
   );
   if (named === undefined || isActions(named) || isOfGuardRules(named) || onTriggersPage(named)) return null;
-  if (isGateOf(idle, named.path.join('.'))) return null;
+  if (isIdleGate(idle, named.path.join('.'))) return null;
   const [top = ''] = named.path;
   return top === 'models' || Object.hasOwn(blocks, top) ? null : named;
 };
@@ -583,7 +583,7 @@ const Section = ({
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
   const rows = fields.filter(
-    (field) => !onTriggersPage(field) && !isOfGuardRules(field) && !isGateOf(idle, field.path.join('.')),
+    (field) => !onTriggersPage(field) && !isOfGuardRules(field) && !isIdleGate(idle, field.path.join('.')),
   );
   return (
     <FoldSection
