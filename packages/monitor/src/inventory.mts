@@ -6,10 +6,9 @@
 //        node inventory.mts diff <hash> <hash> [--json]
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, utimesSync } from 'node:fs';
+import { mkdirSync, readFileSync, utimesSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
@@ -198,8 +197,7 @@ function main([command, ...rest]: string[]) {
   } else throw new Refused('usage: inventory.mts show | diff, see --help');
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (error) {
     if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
     console.error(`inventory: ${error.message}`);

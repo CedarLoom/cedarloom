@@ -9,7 +9,6 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { createRequire } from 'node:module';
 import { userInfo } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { lockedSettings } from '@cedarloom/config/guard-lock';
 import { type Host, LOCK_FOLDER } from '@cedarloom/hosts/host';
@@ -242,8 +241,7 @@ ${LOCKED.map(({ agent, lock }) => `- ${lock.file(process.platform)}: ${lock.brok
 `;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     const { values, positionals: [verb] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { probe: { type: 'boolean' } } });
     if (verb === 'print') process.stdout.write(lockText());

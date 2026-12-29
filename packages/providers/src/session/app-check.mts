@@ -5,8 +5,7 @@
 // workers.tokens.github.app, which counts without it.
 // Prints { "login", "permissions", "repos": { "<owner/repo>": { "permissions", "all" } | null } }: all, whether the installation covers every
 // repository of the account; null, not installed there. Exit 0; 1 with the reason on stderr; 2 a usage error.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import type { GithubApp } from '@cedarloom/contracts/session';
 import { help } from '@cedarloom/shared/help';
 import { appRights, configuredApp } from './credentials.mts';
@@ -28,4 +27,4 @@ function main() {
     return 1;
   }
 }
-if (realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) process.exitCode = main();
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) process.exitCode = main();

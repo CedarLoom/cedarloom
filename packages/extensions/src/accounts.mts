@@ -4,9 +4,7 @@
 // (packages/providers/src/accounts/extension.schema.json), then checks it against the input and prints it with core's reader or provider added.
 // A failure prints its reason on stderr and exits 1.
 // Usage: node accounts.mts <read | check | pick | wrap> <extension id>/<provider> <JSON>
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { parseExtensionProvider } from '@cedarloom/contracts/names';
@@ -47,9 +45,7 @@ export async function runAccounts(sub: string, name: string, input: string): Pro
   return out;
 }
 
-const SELF = fileURLToPath(import.meta.url);
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [sub, name, input, ...rest] = process.argv.slice(2);
   if (!SUBCOMMANDS.includes(sub ?? '') || name === undefined || input === undefined || rest.length) {
     console.error(USAGE);

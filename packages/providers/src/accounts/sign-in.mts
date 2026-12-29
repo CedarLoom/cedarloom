@@ -4,11 +4,9 @@
 // command's standard input alone. What the command prints may hold a code or a token, so nothing of it is shown but the link, no error either.
 // Usage: node sign-in.mts <agent> --confirm [--json]
 import { execFile } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { setTimeout as after } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { SignIn } from '@cedarloom/contracts/accounts';
 import { type AgentUsage } from '@cedarloom/hosts/agent/contract';
@@ -123,8 +121,7 @@ async function signIn(agent: Agent, say: (line: Line) => void, replies: AsyncIte
   } finally { kill(); }
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   // A stop of this script ends the command's process group too: exit runs kill.
   for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.on(signal, () => process.exit(code));
   let agent: string | undefined, confirmed = false;

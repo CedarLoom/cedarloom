@@ -5,7 +5,6 @@
 // Usage: node advice.mts
 // Exit 0 with one line per finding, `note <text>`, or `skip <text>` for what it could not read (no line: nothing found), 2 usage error.
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isObject } from '@cedarloom/contracts/schema';
 import { escaped } from '@cedarloom/shared/child';
@@ -23,7 +22,7 @@ function usageRows(): Record<string, unknown>[] | string {
   return rows.filter(isObject);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   if (process.argv.length > 2) {
     console.error('usage: node advice.mts');
     process.exitCode = 2;

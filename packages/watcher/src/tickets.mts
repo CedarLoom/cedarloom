@@ -1,8 +1,6 @@
 // The open tickets of repositories, each with where it stands and why (docs/watcher/start-order.md#where-each-ticket-stands): `cedarloom tickets`
 // names the watched ones. It reads the issue provider, the open flow runs and the last triage, calls no model and writes nothing.
 // Usage: node tickets.mts [<owner/repo>...] [--state <state>]... [--json]
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import type { ListedIssue } from '@cedarloom/contracts/tracker';
@@ -90,8 +88,7 @@ function main(argv: string[]) {
   else for (const line of tickets.length ? tickets.flatMap(linesOf) : [`No open ticket${values.state ? ` is ${states.join(' or ')}` : ''}.`]) console.log(escaped(line));
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (e) {
     const wrongArguments = e instanceof BadInput || (e as { code?: string }).code?.startsWith('ERR_PARSE_ARGS') === true;
     report(e, wrongArguments);

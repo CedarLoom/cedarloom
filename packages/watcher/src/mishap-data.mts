@@ -2,7 +2,7 @@
 // to file the drafts (runs.mts filedAnalysis), and as a script, the step collect of builtin/analyze, the whole data as its output.
 // Usage: node mishap-data.mts <owner/repo>
 // Exit 0 printed, 2 usage error, 3 no cause left to analyze, 1 a failed read.
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -33,8 +33,7 @@ function dataOf(repo: string): string | null {
   return analysisData({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [KAIZEN]).trim(), rows: exec(process.execPath, [KAIZEN, '--rows']).trim(), health: exec(process.execPath, [HEALTH, '--json']).trim() });
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   // Its stdout is its answer alone.
   logAt('info', (line) => console.error(line));
   const [repo = '', ...rest] = process.argv.slice(2);

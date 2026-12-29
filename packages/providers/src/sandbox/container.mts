@@ -302,8 +302,7 @@ async function run(spec: Spec) {
   return r.status ?? 1;
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SCRIPT); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const [command, spec] = process.argv.slice(2);
   try {
     if (command !== 'run' || spec === undefined) throw new Error('usage: container.mts run <spec JSON>');

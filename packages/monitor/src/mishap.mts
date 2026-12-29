@@ -2,9 +2,8 @@
 // package's kaizen script, which is the log's one writer (docs/plugins/rules.md#mishap-log).
 // Usage: node mishap.mts detect | --help
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Refused } from '@cedarloom/config/config';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -174,7 +173,7 @@ function detect(args: string[]) {
   writeFileAtomic(markFile, `${now}\n`);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   try {
     if (command === 'detect') detect(rest);

@@ -2,8 +2,7 @@
 // kind (skills/workflow/scripts/text-kinds.mts): 2 to 4 options keyed A to D, each with a 1-to-5-word label without IDs, a recommended
 // option key, and why.
 // Usage: node question.mts answer|open (reads JSON from stdin, prints result JSON on stdout; exit 1 on answer refusal)
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, words } from './prose.mts';
 import { byAgent } from './thread.mts';
 
@@ -338,10 +337,7 @@ function checkAnswer(input: AnswerInput): AnswerResult {
   };
 }
 
-const isMain = () => {
-  try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-};
-if (isMain()) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   if ((command !== 'answer' && command !== 'open') || rest.length > 0) {
     console.error('usage: question.mts answer|open');

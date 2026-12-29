@@ -7,8 +7,7 @@
 // calls.json: a list of calls, each { "repo": "<repository>" | null, "args": [<the operation's arguments>] }.
 // Exit 0 with a JSON list on stdout, one answer per call in order: { "value": <its result> } or { "error": "<its first error line>" };
 // 2 usage error.
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { help } from '@cedarloom/shared/help';
 import type { Hosted } from '@cedarloom/contracts/names';
 
@@ -74,4 +73,4 @@ async function main(argv: string[]) {
   return 0;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) process.exitCode = await main(process.argv.slice(2));
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) process.exitCode = await main(process.argv.slice(2));

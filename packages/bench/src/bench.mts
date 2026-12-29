@@ -30,9 +30,8 @@
 //        node bench.mts compare <file or run>... [--json]   (- : a JSON list of files on stdin)
 //        node bench.mts stop [<run>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { git } from '@cedarloom/providers/session/worker';
 import { REPO_NAME } from '@cedarloom/contracts/names';
@@ -280,7 +279,7 @@ async function main() {
   if (!runs.some(counts)) throw new Error('the bench measured nothing: none of its runs counts');
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (import.meta.main) {
   try {
     await main();
   } catch (e) {

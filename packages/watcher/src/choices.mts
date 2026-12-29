@@ -1,9 +1,7 @@
 // The decisions an answer of actions made (docs/monitor.md#choices): the watcher appends one line per default taken and per stop for the
 // owner to choices.jsonl in its state folder, as it writes tasks.jsonl, and this script lists the defaults the owner is told of, newest first.
 // Usage: node choices.mts [--json] [--since <n>m|h|d | <date>]
-import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type Action, type Taking } from '@cedarloom/config/config';
 import { type Answer, AUTONOMY, loosestAsking, PROJECT_LEVELS, type ProjectLevel, rankOf, RISKS, type Risk } from '@cedarloom/shared/ranks';
@@ -119,8 +117,7 @@ export const cut = (text: string) => {
   return line.length > 60 ? `${line.slice(0, 57)}...` : line;
 };
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`choices: ${(e as Error).message}`);
     process.exitCode = 1;

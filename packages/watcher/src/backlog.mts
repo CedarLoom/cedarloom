@@ -9,7 +9,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveConfig } from '@cedarloom/config/config';
 import { gitProgram } from '@cedarloom/shared/git';
@@ -479,8 +478,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   throw new BadInput(usage);
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {

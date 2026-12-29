@@ -3,9 +3,7 @@
 // <extension id>/<provider> through runExtensionProvider, which checks the input and the answer against core's schema
 // (packages/providers/src/model/extension.schema.json), and prints the answer. A failure prints its reason on stderr and exits 1.
 // Usage: node model.mts up <extension id>/<provider> <model> | status <extension id>/<provider> | down <extension id>/<provider>
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { help } from '@cedarloom/shared/help';
 import { stateFolder } from '@cedarloom/shared/state';
 import { parseExtensionProvider } from '@cedarloom/contracts/names';
@@ -15,9 +13,7 @@ const USAGE = 'usage: node model.mts up <extension id>/<provider> <model> | stat
 // up and status answer within the extension default; a down that stops a GPU machine may take longer.
 export const DOWN_MS = 90_000;
 
-const SELF = fileURLToPath(import.meta.url);
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [sub, name = '', ...rest] = process.argv.slice(2);
   const ref = parseExtensionProvider(name);
   if (!ref || !(sub === 'up' ? rest.length === 1 : (sub === 'status' || sub === 'down') && rest.length === 0)) {

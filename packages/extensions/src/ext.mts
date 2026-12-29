@@ -6,11 +6,10 @@
 // without asking (grants.json), runs an approved extension command or action with a scrubbed
 // environment, timeout, output cap and schema check, or a check at a flow point (packages/flow/src/point-step.mts), prints a view's data (views.mts),
 // or removes one. Only ext run and ext view execute extension code.
-import { mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
-import { fileURLToPath } from 'node:url';
 import { gitProgram } from '@cedarloom/shared/git';
 import { POINTS, type PointName } from '@cedarloom/config/flow';
 import { help } from '@cedarloom/shared/help';
@@ -516,8 +515,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
   }
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   // A caller that stops ext run stops the extension's process group too: exit runs run.mts's kill of each live group.
   for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const) process.on(signal, () => process.exit(code));
   process.exitCode = await runExt(process.argv.slice(2));

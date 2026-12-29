@@ -3,8 +3,7 @@
 // answer and sets the labels, so no model writes to the tracker.
 // Usage: node triage.mts <owner/repo>   (the tickets as JSON on stdin; prints each one's triage, or why it has none, as JSON)
 import { randomBytes } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { resolveConfig } from '@cedarloom/config/config';
 import { type Risk, RISK_MEANS, RISKS } from '@cedarloom/shared/ranks';
 import { loadRiskClasses } from '@cedarloom/shared/skills';
@@ -117,8 +116,7 @@ function main([repo = '']: string[]) {
   console.log(JSON.stringify([...triage(JSON.parse(readFileSync(0, 'utf8')) as Ticket[], (prompt, tickets) => runChild(candidates[i++ % candidates.length]!, prompt, callMs(tickets)).text)]));
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`triage: ${(e as Error).message}`);
     process.exitCode = 1;

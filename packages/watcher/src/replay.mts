@@ -1,8 +1,6 @@
 // What another level of autonomy would have done (docs/cli/choices.md): replays the decisions of choices.jsonl under --as and lists those that
 // would have gone differently, newest first. It reads the state folder and the user config, calls no host and no model and writes nothing.
 // Usage: node replay.mts --as <level> [--repo <owner/repo>] [--json] [--since <n>m|h|d | <date>]
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { replayAs } from '@cedarloom/config/config';
 import { scope } from '@cedarloom/config/scope';
@@ -48,8 +46,7 @@ function main(args: string[]) {
   console.log('Each decision is replayed alone, without what would have followed, and the guard\'s own decisions in a session are not recorded, but for the ready label.');
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`choices: ${(e as Error).message}`);
     process.exitCode = 1;

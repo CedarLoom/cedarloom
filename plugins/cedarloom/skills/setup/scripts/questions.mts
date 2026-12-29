@@ -8,8 +8,7 @@
 // gave it; an answer to a settled decision must repeat it. Writes the payload file, and prints each question's number in the
 // rendered round and its id, one per line, or "no question left".
 // Exit 0, 2 usage error or an answer the round does not take.
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { configSchema } from '@cedarloom/config/config';
 import { AGENTS, HOSTS } from '@cedarloom/hosts/registry';
 import { help } from '@cedarloom/shared/help';
@@ -137,7 +136,7 @@ function round(data: Data, facts: Record<string, unknown>, given: Answers) {
 }
 
 const [detection, answersFile, payloadFile] = process.argv.slice(2);
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   try {
     if (!payloadFile || process.argv.length > 5) throw new Usage('usage: node questions.mts <detection file> <answers file> <payload file>');
     const data = JSON.parse(readFileSync(new URL('../assets/areas.json', import.meta.url), 'utf8')) as Data;

@@ -4,8 +4,6 @@
 // Usage: node warnings.mts <owner/repo>
 // Exit 0 with one warning per line (no line: nothing found), 2 usage error.
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { program } from '@cedarloom/shared/git';
 import type { RepositoryProvider, Ruleset } from '@cedarloom/contracts/tracker';
 import { refWarnings } from '@cedarloom/contracts/tracker-rules';
@@ -60,7 +58,7 @@ export function gather(repo: string, repository: RepositoryProvider): { facts?: 
   return { facts: { repo, ...meta, rulesets, stable, tag }, failed };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const [repo, ...rest] = process.argv.slice(2);
   if (!repo || !REPO_NAME.test(repo) || rest.length) {
     console.error('usage: node warnings.mts <owner/repo>');

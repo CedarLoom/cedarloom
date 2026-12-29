@@ -4,9 +4,8 @@
 // in the last 7 days leave room for it. kaizen-auto.jsonl in the CedarLoom state folder keeps what each cost. It never files an issue.
 // Usage: node kaizen-auto.mts run [--model <agent>:<model>]...   (--model: the models with room for a call, all by default)
 //        node kaizen-auto.mts state   (as JSON: its rules, the tokens spent, whether it stopped at the limit and, while it is off, what waits)
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { stateFolder } from '@cedarloom/shared/state';
@@ -112,7 +111,7 @@ function state() {
   return { auto, spent, limited: auto !== null && needed !== null && spent + needed > auto.tokensPerWeek, waits: auto ? null : waits() };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (import.meta.main) {
   try {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: 'string', multiple: true } } });
     if (positionals.length === 1 && positionals[0] === 'run') run(values.model);

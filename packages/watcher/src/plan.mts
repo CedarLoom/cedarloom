@@ -2,8 +2,6 @@
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
 // Usage: node plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { agentPost, byAgent } from '@cedarloom/shared/thread';
 import { ownImages } from '@cedarloom/shared/images';
@@ -414,8 +412,7 @@ export function pollPlans({ repo, gh, ready: readyOn, trustedAuthors, appBot, ow
   }
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (import.meta.main) {
   const usage = 'usage: node plan.mts accept <owner/repo> <number> [--ready]';
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });

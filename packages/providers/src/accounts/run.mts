@@ -2,8 +2,6 @@
 // configured accounts provider (signed-in or an extension's).
 // Usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>...
 //        node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { help } from '@cedarloom/shared/help';
 import { AGENTS, type Agent } from '@cedarloom/hosts/registry';
@@ -13,7 +11,6 @@ import { settleProfiles } from './profiles.mts';
 import { accountsProvider } from './registry.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
-const SELF = fileURLToPath(import.meta.url);
 
 // The reading of one agent through its accounts provider, its session profile folders kept (settleProfiles). Never throws.
 export async function readAccount(name: Agent, configured?: AccountsConfig, now = Date.now()): Promise<AgentUsage> {
@@ -51,8 +48,7 @@ function parseCli(argv: string[]): { command: 'read' | 'check'; configured: Acco
   return { command, configured, agents };
 }
 
-const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
-if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+if (import.meta.main && !help(import.meta.url, process.argv.slice(2))) {
   const parsed = parseCli(process.argv.slice(2));
   if (!parsed) {
     console.error(USAGE);
