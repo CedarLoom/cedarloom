@@ -171,6 +171,24 @@ test('a topic of Settings switches a feature in the user config by keyboard', as
   await fitsEverywhere(page);
 });
 
+for (const locale of ['en', 'de'])
+  test.describe(`in ${locale}`, () => {
+    test.use({ locale });
+    for (const width of [390, 1280])
+      test(`settings: a switch of a topic moves nothing at ${String(width)} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        const initial = featuresOf(false, 'default');
+        const off = { ...initial.features.judge, on: false };
+        await featuresTab(page, initial, [{ ...initial, features: { ...initial.features, judge: off } }]);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale);
+        const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
+        await unmoved(page, async () => {
+          await judge.press('Space');
+          await expect(judge).not.toBeChecked();
+        });
+      });
+  });
+
 const withPartOn = (
   states: ReturnType<typeof featuresOf>,
   name: 'alerts' | 'schedules',
