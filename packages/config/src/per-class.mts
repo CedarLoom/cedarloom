@@ -13,6 +13,9 @@ export const isPerClassRow = (value: unknown): boolean => value === 'allow' || v
 // row with the answers value sets over it, per class or as a row takes them now.
 const over = (row: AnswerRow, value: unknown): AnswerRow => (holdsClasses(value) ? Object.fromEntries(RISKS.map((r) => [r, isAnswer(value[r]) ? value[r] : row[r]])) as AnswerRow : rowOver(row, value as Overrides[Action]));
 
+// Whether value, a row of a later place, sets an answer: a row as they are taken now replaces every class of the ones before it.
+const answers = (value: unknown): boolean => typeof value === 'string' || (isObject(value) && ['upTo', 'answer', ...RISKS].some((key) => value[key] !== undefined));
+
 // The refusal of value, the per-class row of action a at path, which gives the rows merged, one in each place it holds in.
 function rowRefusal(path: string, a: Action, value: unknown, merged: AnswerRow[], project: boolean): string {
   const risks = risksOf(a), row = merged[0]!, takes = `${path}: takes "ask" or the highest risk class it answers at, not an answer per class`;
@@ -31,7 +34,7 @@ export function projectRowRefusal(path: string, a: Action, value: unknown): stri
   return rowRefusal(path, a, value, [Object.fromEntries(RISKS.map((r) => [r, below = stricter(row[r], below)])) as AnswerRow], true);
 }
 // The refusals of the per-class rows of the user config doc, else valid in shape: each row's by what it gives, over the rows below it, in
-// every place it holds in.
+// every place it holds in and no later row answers instead.
 export function rowRefusals(doc: Record<string, unknown>): string[] {
   const { levels = {} } = settingOf(doc);
   const found = new Map<string, { a: Action; value: unknown; merged: AnswerRow[] }>();
@@ -39,10 +42,11 @@ export function rowRefusals(doc: Record<string, unknown>): string[] {
     for (const [level, layers] of [...Object.keys(levels).filter((name) => !name.startsWith('//')).map((name): [string, [string, Overrides | undefined][]] => [name, []]), ...contextsOf(doc)]) {
       const isBuiltIn = BUILT_IN.includes(level);
       let row = presetRow(isBuiltIn ? level as Parameters<typeof presetRow>[0] : 'none');
-      for (const [path, set] of [...(isBuiltIn ? [] : [[`autonomy.levels.${level}`, levels[level]] as const]), ...layers]) {
+      const places = [...(isBuiltIn ? [] : [[`autonomy.levels.${level}`, levels[level]] as const]), ...layers];
+      for (const [i, [path, set]] of places.entries()) {
         const value: unknown = set?.[a];
         row = over(row, value);
-        if (!isPerClassRow(value)) continue;
+        if (!isPerClassRow(value) || places.slice(i + 1).some(([, later]) => answers(later?.[a]))) continue;
         const at = `${path}.${a}`, held = found.get(at) ?? { a, value, merged: [] };
         held.merged.push(row);
         found.set(at, held);
@@ -69,8 +73,8 @@ function gatesOver(rows: Rows, gates: unknown): Rows {
     }))];
   })) as Rows;
 }
-// The refusal of value, the per-class flow.gates at path. before: the sections of the user config before it, whose gates it goes over; none for
-// the project config (project), which goes over the defaults here and leaves the fix rounds below critical to the user.
+// The refusal of value, the per-class flow.gates at path. before: the sections of the user config before it, whose gates it goes over. The
+// project config (project) leaves the fix rounds below critical to the user.
 export function gatesRefusal(value: Record<string, unknown>, path: string, before: unknown[], project: boolean): string {
   const rows = [...before.map((section) => (isObject(section) ? valueAt(section, ['flow', 'gates']) : undefined)), value].reduce<Rows>(gatesOver, FLOW.gates);
   const sets = (field: keyof Gate, risks: readonly Risk[] = RISKS) => risks.some((r) => valueAt(value, [r, field]) !== undefined);

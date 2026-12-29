@@ -61,6 +61,10 @@ it('an answer up to a risk is written as its whole row, notify left out, beside 
   expect(withAnswer({ merge: { upTo: 'low' } }, { action: 'merge', answer: 'ask', upTo: null })).toEqual({
     merge: 'ask',
   });
+  const commented = { merge: { '//': 'mine', upTo: 'low' } };
+  expect(withAnswer(commented, { action: 'merge', answer: 'ask', upTo: null })).toEqual({
+    merge: { '//': 'mine', answer: 'ask' },
+  });
 });
 
 it('an action read at one risk has one answer, written alone or beside its lists', () => {

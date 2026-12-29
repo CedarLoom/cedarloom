@@ -34,13 +34,13 @@ const formsErrors = (section: Record<string, unknown>, prefix: string, keys: str
 });
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
-// ignored takes its unknown keys (unknownKeys). before: the user config's sections before it.
+// ignored takes its unknown keys (unknownKeys). before: the user config's sections before it, whose own guard rules a project config is not checked against.
 export function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[], before: Record<string, unknown>[] = []): string[] {
   const refused = layer === 'project' ? NOT_PROJECT.filter((key) => section[key] !== undefined) : [];
   const unfit = formsErrors(ignored ? { ...section, guard: knownRules(section['guard']) } : section, prefix, layer === 'project' ? PROJECT_KEYS : REPO_SETTINGS, ignored);
   return [
     ...featureErrors(section, prefix, layer, ignored),
-    ...guardRuleErrors(section['guard'], prefix, layer, ignored, before.flatMap(({ guard }) => ownIds(guard))),
+    ...guardRuleErrors(section['guard'], prefix, layer, ignored, layer === 'project' ? [] : before.flatMap(({ guard }) => ownIds(guard))),
     ...guardToolErrors(section['guard'], prefix, layer),
     ...ownerPathErrors(section, layer),
     ...branchRuleErrors(section['branchRules'], prefix, layer),
@@ -118,23 +118,23 @@ function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => 
 
 // The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
-// named instead of refusing the file. A user config key the project config may not hold is known and refused.
-function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
+// named instead of refusing the file. A user config key the project config may not hold is known and refused. before: settingErrors.
+function projectErrors(doc: Record<string, unknown>, ignored: string[], before: Record<string, unknown>[]): string[] {
   for (const [k] of entries(doc)) if (k !== 'merge' && !PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const held = mergeKeyError(doc['merge'] === undefined ? [] : ['merge'], 'cedarloom merge keep --scope project');
-  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  const errors = [...(held === null ? [] : [held]), ...userOnly, ...autonomyErrors(doc['autonomy'], 'autonomy', 'project', [], ignored), ...extensionsErrors(doc['extensions']), ...settingErrors(doc, '', 'project', ignored, before), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
   return errors.length ? errors : ownExampleErrors([['', doc]]);
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
-function readProject(path: string, text: string | undefined): { doc: Record<string, unknown>; ignored: string[] } | undefined {
+function readProject(path: string, text: string | undefined, before: Record<string, unknown>[]): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
     const doc = readJson(path, text);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
     const ignored: string[] = [];
-    const errors = projectErrors(doc, ignored);
+    const errors = projectErrors(doc, ignored, before);
     if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
     return { doc, ignored };
   } catch (error) {
@@ -175,7 +175,7 @@ export function layers({ project, repository: given, text, repo, env, userAt, sk
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
   const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const read = projectPath ? readProject(projectPath, text) : undefined;
+  const read = projectPath ? readProject(projectPath, text, found.map(({ settings }) => settings)) : undefined;
   if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
   // readProject has checked the project models already.
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));

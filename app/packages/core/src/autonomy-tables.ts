@@ -12,10 +12,9 @@ import {
   scopeOf,
   settingOf,
   stricter,
-  upToOf,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { AUTONOMY, type Risk } from '@cedarloom/shared/ranks';
+import { AUTONOMY } from '@cedarloom/shared/ranks';
 import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
@@ -33,8 +32,6 @@ export type ActionsOf =
 /** What each action answers with a table's actions in place. */
 export interface ActionTable {
   rows: ActionRow[];
-  /** The highest risk that may merge by itself, null for none, where what applies without the table's actions bounds it. */
-  mergesUpTo?: Risk | null;
 }
 
 const withAt = (
@@ -111,11 +108,10 @@ const projectTable = (
   const named = AUTONOMY.find((one) => one === level);
   const floor = named === undefined ? ANYTHING : presetRow(named);
   const own = settingOf({ autonomy: { actions: objectOf(actions) } }).actions;
-  const most = upToOf('merge', strictest(applies('merge').row, floor));
   return {
-    mergesUpTo: most === 'ask' ? null : most.upTo,
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
+      const most = strictest(row, floor);
       const held = rowOver(ANYTHING, own?.[action]);
       // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
       const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
@@ -123,10 +119,11 @@ const projectTable = (
       const added = lists.block.filter(
         (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
       );
-      return guardedAt(watched, action, {
-        row: isHeld ? held : strictest(strictest(row, floor), held),
+      const shown = {
+        row: isHeld ? held : strictest(most, held),
         scope: { allow: scope.allow, block: [...scope.block, ...added] },
-      });
+      };
+      return { ...guardedAt(watched, action, shown), most };
     }),
   };
 };

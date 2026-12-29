@@ -92,8 +92,8 @@ function rowErrors(value: unknown, path: string, a: string, project = false): st
   const bad = unknownKeys(value, path, [...keys, ...(scoped ? ['allow', 'block'] : [])]);
   if (bad.length || !isObject(value)) return bad;
   const { upTo, answer } = value;
-  // Lists alone, or beside ask, name no class.
-  const isUpTo = !at && !(upTo === undefined && scoped && (answer === undefined || answer === 'ask'));
+  // Lists or comments alone, or beside ask, name no class.
+  const isUpTo = !at && !(upTo === undefined && (answer === undefined || answer === 'ask'));
   const answers = [...(isUpTo ? oneOf(upTo ?? null, risksOf(a as Action), `${path}.upTo`) : []), ...oneOf(answer, isUpTo ? ANSWERS.filter((one) => one !== 'ask') : ANSWERS, `${path}.answer`)];
   const lists = scoped ? (['allow', 'block'] as const).flatMap((l) => (value[l] === undefined ? [] : listErrors(value[l], `${path}.${l}`, scoped))) : [];
   return [...answers, ...lists, ...(project && value['allow'] !== undefined ? [`${path}.allow: a project config may only add to the block list; set allow in the user config`] : [])];
@@ -231,15 +231,15 @@ function actionsForm(description: string): Schema {
   const answer: Schema = { enum: [...ANSWERS] };
   const upTo = (risks: readonly Risk[]) => ({
     upTo: { enum: [...risks], description: 'The highest risk class this is done at without you; a higher one asks.' },
-    answer: { enum: ANSWERS.filter((a) => a !== 'ask'), default: 'notify', description: 'What is done up to that class: notify lists it for you, allow does not.' },
+    answer: { ...answer, description: 'What is done up to that class, notify where it is left out; ask, without upTo, at none.' },
   });
   const ROW = 'An answer up to a risk class, and ask above it.';
   const match = (names: readonly string[]): Schema => ({ type: 'array', items: { type: 'object', additionalProperties: false, minProperties: 1, properties: Object.fromEntries(names.map((field) => [field, { type: 'string', minLength: 1, ...(field === 'workflow' ? { pattern: '^[^A-Z]*$' } : {}), description: `A glob of the ${field}.` }])) } });
-  const scopedRow = (a: Scoped): Schema => ({ anyOf: [READ_AT[a] ? answer : { enum: ['ask'] }, fields({ ...(READ_AT[a] ? { answer: { ...answer, description: `What ${a} does in scope of its lists.` } } : { ...upTo(risksOf(a)), answer: { ...answer, description: 'What is done up to that class, notify where it is left out; ask, without upTo, at none.' } }),
+  const scopedRow = (a: Scoped): Schema => ({ anyOf: [READ_AT[a] ? answer : { enum: ['ask'] }, fields({ ...(READ_AT[a] ? { answer: { ...answer, description: `What ${a} does in scope of its lists.` } } : upTo(risksOf(a))),
     allow: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} ${a} may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it.` },
     block: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} of ${a} that are always asked; block wins over allow. The lists add up over the layers, a project config's too.` },
   }, `${READ_AT[a] ? 'One answer.' : ROW} allow and block scope it by ${MATCH_FIELDS[a].join(' and ')}.`)] });
-  const row = (risks: readonly Risk[]): Schema => ({ anyOf: [{ enum: ['ask'] }, { ...fields(upTo(risks), ROW), required: ['upTo'] }] });
+  const row = (risks: readonly Risk[]): Schema => ({ anyOf: [{ enum: ['ask'] }, fields(upTo(risks), ROW)] });
   const rowOf = (a: Action): Schema => (a in MATCH_FIELDS ? scopedRow(a as Scoped) : READ_AT[a] ? answer : row(risksOf(a)));
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.

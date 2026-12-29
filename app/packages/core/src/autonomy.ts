@@ -70,6 +70,8 @@ export interface ActionRow extends ActionAnswer {
   narrowed: boolean;
   /** Whether one may, as it sets its own autonomy. */
   narrowable: boolean;
+  /** The loosest answer that takes effect, where what applies without the table's actions bounds it. */
+  most?: ActionAnswer;
 }
 
 /** An action's name for a reader; one this app does not know as cedarloom names it. */
@@ -129,10 +131,10 @@ export const rowsOf = (
   actions: JsonValue | undefined,
   resolve: (
     action: Action,
-  ) => Pick<ActionRow, 'scope'> & Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow },
+  ) => Pick<ActionRow, 'scope'> & Partial<Pick<ActionRow, 'narrowed' | 'narrowable'>> & { row: AnswerRow; most?: AnswerRow },
 ): ActionRow[] =>
   ACTIONS.map((action) => {
-    const { row, scope, narrowed = false, narrowable = false } = resolve(action);
+    const { row, scope, most, narrowed = false, narrowable = false } = resolve(action);
     return {
       action,
       title: ACTION_TITLES[action],
@@ -143,6 +145,7 @@ export const rowsOf = (
       scope,
       narrowed,
       narrowable,
+      ...(most !== undefined && { most: answerOf(action, most) }),
     };
   }).toSorted((a, b) => ACTION_GROUPS.indexOf(a.group) - ACTION_GROUPS.indexOf(b.group));
 

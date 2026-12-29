@@ -24,6 +24,7 @@ const merge = (of: ActionsOf, actions?: JsonValue) => {
   const { answer, upTo, isOwn } = table(of, actions).rows.find(({ action }) => action === 'merge') ?? {};
   return [answer, upTo, isOwn];
 };
+const most = (of: ActionsOf, action: string) => table(of).rows.find((row) => row.action === action)?.most;
 const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['watch', 'repos', 'other/app'], level });
 
 it('the actions of a watch entry stand over those of its organization and of the user config', () => {
@@ -48,8 +49,11 @@ it('cedarloom.json shows its own answers over what applies without it, stricter 
   expect(questions).toMatchObject({ answer: 'allow', upTo: 'critical', isOwn: true });
 });
 
-it('cedarloom.json lets no more merge than what applies without it, whatever it holds', () => {
-  expect([at(), at('low'), at('none')].map((of) => table(of).mergesUpTo)).toEqual(['high', 'low', null]);
+it('cedarloom.json answers no looser than what applies without it, whatever it holds', () => {
+  expect(most(at(), 'merge')).toEqual({ answer: 'notify', upTo: 'high' });
+  expect(most(at(), 'questions')).toEqual({ answer: 'notify', upTo: 'medium' });
+  expect(most(at('low'), 'questions')).toEqual({ answer: 'notify', upTo: 'low' });
+  expect(most(at('none'), 'merge')).toEqual({ answer: 'ask', upTo: null });
   const held = { merge: { upTo: 'critical' } };
   expect(merge({ kind: 'project', path: site, level: undefined }, held)).toEqual(['ask', null, true]);
 });

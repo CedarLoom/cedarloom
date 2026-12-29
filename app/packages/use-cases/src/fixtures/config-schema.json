@@ -2232,16 +2232,14 @@
                       "patternProperties": {
                         "^//": {}
                       },
-                      "required": ["upTo"],
                       "properties": {
                         "upTo": {
                           "enum": ["low", "medium", "high", "critical"],
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
                       "description": "An answer up to a risk class, and ask above it."
@@ -2261,16 +2259,14 @@
                       "patternProperties": {
                         "^//": {}
                       },
-                      "required": ["upTo"],
                       "properties": {
                         "upTo": {
                           "enum": ["low", "medium", "high", "critical"],
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
                       "description": "An answer up to a risk class, and ask above it."
@@ -2290,16 +2286,14 @@
                       "patternProperties": {
                         "^//": {}
                       },
-                      "required": ["upTo"],
                       "properties": {
                         "upTo": {
                           "enum": ["medium", "critical"],
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
                       "description": "An answer up to a risk class, and ask above it."
@@ -11920,13 +11914,11 @@
                         "description": "The highest risk class this is done at without you; a higher one asks."
                       },
                       "answer": {
-                        "enum": ["allow", "notify"],
-                        "default": "notify",
-                        "description": "What is done up to that class: notify lists it for you, allow does not."
+                        "enum": ["allow", "notify", "ask"],
+                        "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                       }
                     },
-                    "description": "An answer up to a risk class, and ask above it.",
-                    "required": ["upTo"]
+                    "description": "An answer up to a risk class, and ask above it."
                   }
                 ]
               },
@@ -12328,13 +12320,11 @@
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
-                      "description": "An answer up to a risk class, and ask above it.",
-                      "required": ["upTo"]
+                      "description": "An answer up to a risk class, and ask above it."
                     }
                   ]
                 },
@@ -12356,13 +12346,11 @@
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
-                      "description": "An answer up to a risk class, and ask above it.",
-                      "required": ["upTo"]
+                      "description": "An answer up to a risk class, and ask above it."
                     }
                   ]
                 },
@@ -12420,13 +12408,11 @@
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
-                      "description": "An answer up to a risk class, and ask above it.",
-                      "required": ["upTo"]
+                      "description": "An answer up to a risk class, and ask above it."
                     }
                   ]
                 },
@@ -12864,13 +12850,11 @@
                           "description": "The highest risk class this is done at without you; a higher one asks."
                         },
                         "answer": {
-                          "enum": ["allow", "notify"],
-                          "default": "notify",
-                          "description": "What is done up to that class: notify lists it for you, allow does not."
+                          "enum": ["allow", "notify", "ask"],
+                          "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                         }
                       },
-                      "description": "An answer up to a risk class, and ask above it.",
-                      "required": ["upTo"]
+                      "description": "An answer up to a risk class, and ask above it."
                     }
                   ]
                 },
@@ -13272,13 +13256,11 @@
                             "description": "The highest risk class this is done at without you; a higher one asks."
                           },
                           "answer": {
-                            "enum": ["allow", "notify"],
-                            "default": "notify",
-                            "description": "What is done up to that class: notify lists it for you, allow does not."
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                           }
                         },
-                        "description": "An answer up to a risk class, and ask above it.",
-                        "required": ["upTo"]
+                        "description": "An answer up to a risk class, and ask above it."
                       }
                     ]
                   },
@@ -13300,13 +13282,11 @@
                             "description": "The highest risk class this is done at without you; a higher one asks."
                           },
                           "answer": {
-                            "enum": ["allow", "notify"],
-                            "default": "notify",
-                            "description": "What is done up to that class: notify lists it for you, allow does not."
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                           }
                         },
-                        "description": "An answer up to a risk class, and ask above it.",
-                        "required": ["upTo"]
+                        "description": "An answer up to a risk class, and ask above it."
                       }
                     ]
                   },
@@ -13364,13 +13344,11 @@
                             "description": "The highest risk class this is done at without you; a higher one asks."
                           },
                           "answer": {
-                            "enum": ["allow", "notify"],
-                            "default": "notify",
-                            "description": "What is done up to that class: notify lists it for you, allow does not."
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                           }
                         },
-                        "description": "An answer up to a risk class, and ask above it.",
-                        "required": ["upTo"]
+                        "description": "An answer up to a risk class, and ask above it."
                       }
                     ]
                   },
@@ -17599,13 +17577,11 @@
                                     "description": "The highest risk class this is done at without you; a higher one asks."
                                   },
                                   "answer": {
-                                    "enum": ["allow", "notify"],
-                                    "default": "notify",
-                                    "description": "What is done up to that class: notify lists it for you, allow does not."
+                                    "enum": ["allow", "notify", "ask"],
+                                    "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                   }
                                 },
-                                "description": "An answer up to a risk class, and ask above it.",
-                                "required": ["upTo"]
+                                "description": "An answer up to a risk class, and ask above it."
                               }
                             ]
                           },
@@ -18007,13 +17983,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },
@@ -18035,13 +18009,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },
@@ -18099,13 +18071,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },
@@ -18652,13 +18622,11 @@
                                             "description": "The highest risk class this is done at without you; a higher one asks."
                                           },
                                           "answer": {
-                                            "enum": ["allow", "notify"],
-                                            "default": "notify",
-                                            "description": "What is done up to that class: notify lists it for you, allow does not."
+                                            "enum": ["allow", "notify", "ask"],
+                                            "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                           }
                                         },
-                                        "description": "An answer up to a risk class, and ask above it.",
-                                        "required": ["upTo"]
+                                        "description": "An answer up to a risk class, and ask above it."
                                       }
                                     ]
                                   },
@@ -19060,13 +19028,11 @@
                                               "description": "The highest risk class this is done at without you; a higher one asks."
                                             },
                                             "answer": {
-                                              "enum": ["allow", "notify"],
-                                              "default": "notify",
-                                              "description": "What is done up to that class: notify lists it for you, allow does not."
+                                              "enum": ["allow", "notify", "ask"],
+                                              "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                             }
                                           },
-                                          "description": "An answer up to a risk class, and ask above it.",
-                                          "required": ["upTo"]
+                                          "description": "An answer up to a risk class, and ask above it."
                                         }
                                       ]
                                     },
@@ -19088,13 +19054,11 @@
                                               "description": "The highest risk class this is done at without you; a higher one asks."
                                             },
                                             "answer": {
-                                              "enum": ["allow", "notify"],
-                                              "default": "notify",
-                                              "description": "What is done up to that class: notify lists it for you, allow does not."
+                                              "enum": ["allow", "notify", "ask"],
+                                              "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                             }
                                           },
-                                          "description": "An answer up to a risk class, and ask above it.",
-                                          "required": ["upTo"]
+                                          "description": "An answer up to a risk class, and ask above it."
                                         }
                                       ]
                                     },
@@ -19152,13 +19116,11 @@
                                               "description": "The highest risk class this is done at without you; a higher one asks."
                                             },
                                             "answer": {
-                                              "enum": ["allow", "notify"],
-                                              "default": "notify",
-                                              "description": "What is done up to that class: notify lists it for you, allow does not."
+                                              "enum": ["allow", "notify", "ask"],
+                                              "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                             }
                                           },
-                                          "description": "An answer up to a risk class, and ask above it.",
-                                          "required": ["upTo"]
+                                          "description": "An answer up to a risk class, and ask above it."
                                         }
                                       ]
                                     },
@@ -19783,13 +19745,11 @@
                                     "description": "The highest risk class this is done at without you; a higher one asks."
                                   },
                                   "answer": {
-                                    "enum": ["allow", "notify"],
-                                    "default": "notify",
-                                    "description": "What is done up to that class: notify lists it for you, allow does not."
+                                    "enum": ["allow", "notify", "ask"],
+                                    "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                   }
                                 },
-                                "description": "An answer up to a risk class, and ask above it.",
-                                "required": ["upTo"]
+                                "description": "An answer up to a risk class, and ask above it."
                               }
                             ]
                           },
@@ -20191,13 +20151,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },
@@ -20219,13 +20177,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },
@@ -20283,13 +20239,11 @@
                                       "description": "The highest risk class this is done at without you; a higher one asks."
                                     },
                                     "answer": {
-                                      "enum": ["allow", "notify"],
-                                      "default": "notify",
-                                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                                      "enum": ["allow", "notify", "ask"],
+                                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                                     }
                                   },
-                                  "description": "An answer up to a risk class, and ask above it.",
-                                  "required": ["upTo"]
+                                  "description": "An answer up to a risk class, and ask above it."
                                 }
                               ]
                             },

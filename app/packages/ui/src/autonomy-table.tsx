@@ -1,4 +1,4 @@
-import { ACTION_GROUPS, type ActionAnswer, type ActionRow, type ActionTable, type withAnswer } from '@cedarloom/core';
+import { ACTION_GROUPS, type ActionAnswer, type ActionRow, type withAnswer } from '@cedarloom/core';
 import { Button, NativeSelect, Text, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
@@ -52,7 +52,6 @@ export interface RowLists {
 interface RowProps {
   /** The dotted key of the table's actions. */
   keyName: string;
-  mergesUpTo?: ActionTable['mergesUpTo'];
   lists: RowLists;
   /** Whether what a row leaves out follows a level, else what applies without the table's actions. */
   ofLevel: boolean;
@@ -82,20 +81,21 @@ const answersOf = ({ risks }: ActionRow): ActionAnswer[] => [
 
 const valueOf = ({ answer, upTo }: ActionAnswer): string => (upTo === null ? answer : `${answer} ${upTo}`);
 
+// Whether an answer is looser than any that takes effect.
+const isOver = ({ most, risks }: ActionRow, { answer, upTo }: ActionAnswer): boolean => {
+  if (most === undefined || answer === 'ask') return false;
+  if (most.answer === 'ask' || (most.answer === 'notify' && answer === 'allow')) return true;
+  return upTo !== null && most.upTo !== null && risks.indexOf(upTo) > risks.indexOf(most.upTo);
+};
+
 const AnswerPick = ({
   row,
   ofLevel,
-  mergesUpTo,
   disabled,
   pick,
-}: Pick<RowProps, 'row' | 'ofLevel' | 'mergesUpTo' | 'disabled' | 'pick'>): ReactNode => {
-  const { action, title, isOwn, risks } = row;
+}: Pick<RowProps, 'row' | 'ofLevel' | 'disabled' | 'pick'>): ReactNode => {
+  const { action, title, isOwn } = row;
   const answers = answersOf(row);
-  const isOver = ({ upTo }: ActionAnswer): boolean =>
-    action === 'merge' &&
-    mergesUpTo !== undefined &&
-    upTo !== null &&
-    (mergesUpTo === null || risks.indexOf(upTo) > risks.indexOf(mergesUpTo));
   return (
     <span className="autonomy-cell">
       <NativeSelect
@@ -103,7 +103,7 @@ const AnswerPick = ({
         aria-label={text('ui.autonomy.answer.name', { action: title, own: ownText(ofLevel, isOwn) })}
         disabled={disabled}
         value={valueOf(row)}
-        data={answers.map((one) => ({ value: valueOf(one), disabled: isOver(one), label: answerText(one) }))}
+        data={answers.map((one) => ({ value: valueOf(one), disabled: isOver(row, one), label: answerText(one) }))}
         onChange={(event) => {
           // Not every browser focuses a control that is clicked, and the focus comes back to where the question began.
           event.currentTarget.focus();

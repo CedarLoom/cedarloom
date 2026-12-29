@@ -107,7 +107,6 @@ export const ActionsForm = ({
       headedBy={headedBy}
       keyName={keyName}
       rows={table.rows}
-      mergesUpTo={table.mergesUpTo}
       notes={notes}
       lists={rowLists({ keyName, node, held, disabled, start })}
       ofLevel={of === 'user'}

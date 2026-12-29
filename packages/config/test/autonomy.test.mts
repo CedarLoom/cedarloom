@@ -112,6 +112,13 @@ void test('autonomy: a row up to a risk answers there and below and asks above, 
     assert.deepEqual([four(answers.merge), four(answers.questions), answers.cappedStop.medium, answers.cappedStop.critical, four(answers.ready), scopes.ready.block],
       ['notify notify notify ask', 'allow ask ask ask', 'notify', 'ask', 'allow allow ask ask', block], JSON.stringify(user));
   }
+  // A row the app writes beside a comment: ask, or no answer of its own.
+  for (const action of ['merge', 'questions', 'cappedStop'] as const) {
+    const commented = (row: object, project?: object) => resolved({ autonomy: { level: 'medium', actions: { [action]: { '//': 'mine', ...row } } } }, project).answers[action].medium;
+    assert.deepEqual([commented({ answer: 'ask' }), commented({})], ['ask', 'notify'], action);
+    assert.equal(commented({}, { autonomy: { actions: { [action]: { '//': 'mine', answer: 'ask' } } } }), 'ask', action);
+    assert.equal(commented({}, { autonomy: { actions: { [action]: { '//': 'mine' } } } }), 'notify', action);
+  }
   // The nearest row stands alone, and the lists of ready leave its answer to the layer below.
   const nearest = resolved({ autonomy: { actions: { merge: 'ask', ready: { upTo: 'high' } } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: { upTo: 'low' }, ready: { block } } } } } } }).answers;
   assert.deepEqual([four(nearest.merge), four(nearest.ready)], ['notify ask ask ask', 'notify notify notify ask']);
@@ -155,6 +162,9 @@ void test('autonomy: an answer per risk of an action judged at several is refuse
   ]);
   // A row that left a class to levels that differ meant two things.
   assert.match(refused({ autonomy: { level: 'medium', actions: { merge: { high: 'ask' } } }, watch: { repos: { 'owner/repo': { autonomy: { level: 'low' } } } } })[0]![1]!, /^medium has no match: it is left to the level/);
+  // A repository's own answer stands in place of the row, whatever its level left there.
+  const own = { level: 'full', actions: { merge: 'ask' } };
+  assert.deepEqual(refused({ autonomy: { level: 'none', actions: { merge: { low: 'notify' } } }, watch: { repos: { 'o/a': { autonomy: own } } } }), [['autonomy.actions.merge', 'write "merge": {"upTo":"low"}']]);
   // In a project config a class held for the higher ones too, and one it left out changed nothing.
   assert.deepEqual(refused({}, { autonomy: { actions: { merge: { medium: 'ask' } } } }), [['autonomy.actions.merge', 'write "merge": {"upTo":"low","answer":"allow"}']]);
 });
@@ -189,5 +199,7 @@ void test('flow gates: an object per risk is refused with the gates that mean th
     [['flow.gates', 'write "gates": {"spec":"high"}'], ['repos["owner/repo"].flow.gates', 'write "gates": {"spec":"medium"}']]);
   // A project config is refused too, never read as one without gates.
   assert.deepEqual(refused({}, { flow: { gates: { high: { securityReview: true } } } }), [['flow.gates', 'write "gates": {"securityReview":"high"}']]);
+  // It is read over the user config's sections, so the gates it names are no looser than theirs.
+  assert.deepEqual(refused({ flow: { gates: { spec: 'medium' } }, repos: { 'owner/repo': { flow: { gates: { spec: 'low' } } } } }, { flow: { gates: { high: { spec: true } } } }), [['flow.gates', 'write "gates": {"spec":"low"}']]);
   assert.match(refused({}, { flow: { gates: { low: { fixRounds: 1 } } } })[0]![1]!, /^no match for fixRounds of low, medium and high, which only the user or local config sets$/);
 });

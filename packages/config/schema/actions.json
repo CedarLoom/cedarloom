@@ -55,9 +55,6 @@
                   "patternProperties": {
                     "^//": {}
                   },
-                  "required": [
-                    "upTo"
-                  ],
                   "properties": {
                     "upTo": {
                       "enum": [
@@ -71,10 +68,10 @@
                     "answer": {
                       "enum": [
                         "allow",
-                        "notify"
+                        "notify",
+                        "ask"
                       ],
-                      "default": "notify",
-                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                     }
                   },
                   "description": "An answer up to a risk class, and ask above it."
@@ -95,9 +92,6 @@
                   "patternProperties": {
                     "^//": {}
                   },
-                  "required": [
-                    "upTo"
-                  ],
                   "properties": {
                     "upTo": {
                       "enum": [
@@ -111,10 +105,10 @@
                     "answer": {
                       "enum": [
                         "allow",
-                        "notify"
+                        "notify",
+                        "ask"
                       ],
-                      "default": "notify",
-                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                     }
                   },
                   "description": "An answer up to a risk class, and ask above it."
@@ -135,9 +129,6 @@
                   "patternProperties": {
                     "^//": {}
                   },
-                  "required": [
-                    "upTo"
-                  ],
                   "properties": {
                     "upTo": {
                       "enum": [
@@ -149,10 +140,10 @@
                     "answer": {
                       "enum": [
                         "allow",
-                        "notify"
+                        "notify",
+                        "ask"
                       ],
-                      "default": "notify",
-                      "description": "What is done up to that class: notify lists it for you, allow does not."
+                      "description": "What is done up to that class, notify where it is left out; ask, without upTo, at none."
                     }
                   },
                   "description": "An answer up to a risk class, and ask above it."
