@@ -247,11 +247,12 @@ export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => posting(namesOf(repo)).issues;
 export const ownRepository = () => hosted(userNames()).repository;
 // Why the calls to the host repo lives on wait, or with both those to its tracker's host, as `GitHub calls paused after a rate limit`; null
-// while they go out. A repository whose config cannot be read names no host.
+// while they go out. A repository whose config or host cannot be read names no host.
 export function hostPause(repo: string, both = true): string | null {
-  let names: Record<Hosted, string>;
-  try { names = namesOf(repo); } catch { return null; }
-  return pausedAt(names.repository) ?? (both ? pausedAt(names.issues) : null);
+  try {
+    const names = namesOf(repo);
+    return pausedAt(names.repository) ?? (both ? pausedAt(names.issues) : null);
+  } catch { return null; }
 }
 // holdHost for the host whose limits ownRepository gives.
 export const holdOwn = (at: number) => holdHost(userNames().repository, at);
