@@ -1,4 +1,12 @@
-import { type AttentionReads, CliFix, type Finding, loginCommand, type OwnerSteps, RepoName } from '@cedarloom/core';
+import {
+  type AttentionReads,
+  CliFix,
+  type Finding,
+  loginCommand,
+  type OwnerSteps,
+  QuestionLetter,
+  RepoName,
+} from '@cedarloom/core';
 import type { CompareRow } from './config-rows.ts';
 import type { Links } from './github-page.ts';
 import type { components } from './openapi.d.ts';
@@ -8,7 +16,7 @@ type Pull = Pick<
   'repo' | 'number' | 'url' | 'checks' | 'mergeState' | 'needsOwner' | 'capped'
 >;
 type FixLabel = 'start' | 'poll' | 'apply' | 'cap';
-type OwnerLabel = 'merge' | 'rulesets' | 'open';
+type OwnerLabel = 'merge' | 'rulesets' | 'open' | 'answer';
 
 /** The action control a warning or table row offers: a CLI fix, the CLI update, which restarts the app at the new version,
  *  an owner-only link to the host, a command to run in a terminal, manual guidance, or none. */
@@ -81,11 +89,15 @@ const stepTargetUrl = (step: OwnerSteps['steps'][number], links: Links): string 
 export const ownerStepFix = (step: OwnerSteps['steps'][number], links: Links): RowFix => {
   const login = loginFix(step.reason);
   if (login !== null) return login;
-  if ('command' in step) {
+  // A question without lettered options has no button here: the owner answers it in words on its host page.
+  const { question } = step;
+  const inWords = question !== undefined && !question.options.some((o) => QuestionLetter.safeParse(o.letter).success);
+  if (!inWords && 'command' in step) {
     const cli = parseCliCommand(step.command);
     if (cli !== null) return cli;
   }
-  const label: OwnerLabel = step.kind === 'merge' ? 'merge' : 'open';
+  const byKind: OwnerLabel = step.kind === 'merge' ? 'merge' : 'open';
+  const label: OwnerLabel = inWords ? 'answer' : byKind;
   const url = stepTargetUrl(step, links);
   return url === null ? null : { kind: 'owner', url, label };
 };

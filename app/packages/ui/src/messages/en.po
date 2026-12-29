@@ -2925,7 +2925,7 @@ msgstr "{label, select, start {Start watcher} poll {Poll now} apply {Apply fix} 
 
 #. js-lingui-explicit-id
 msgid "ui.fix.owner"
-msgstr "{label, select, merge {Open to merge} rulesets {Open rulesets} open {Open on GitHub} other {{label}}}"
+msgstr "{label, select, merge {Open to merge} rulesets {Open rulesets} open {Open on GitHub} answer {Answer on GitHub} other {{label}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.fix.guide"
