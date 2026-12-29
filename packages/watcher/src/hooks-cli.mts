@@ -16,7 +16,7 @@ import { alertOf, LOCALHOST, verifierOf } from './intake.mts';
 class BadInput extends Error {}
 const say = (line: string) => console.log(escaped(line));
 const addressOf = (port: number, name: string) => `http://${LOCALHOST}:${port}/hooks/${name}`;
-const checkOf = ({ check }: HookSource) => (check === 'standard' ? 'Standard Webhooks' : 'hmac' in check ? `HMAC-SHA256 in ${check.hmac}` : `token in ${check.token}`);
+const checkOf = (source: HookSource) => ('standard' in source ? 'Standard Webhooks' : 'hmac' in source ? `HMAC-SHA256 in ${source.hmac}` : `token in ${source.token}`);
 const secretOf = ({ secret }: HookSource) => ('file' in secret ? `file ${secret.file}` : `command ${basename(secret.command[0] ?? '')}`);
 
 async function main([sub, name, payload, ...more]: string[]) {

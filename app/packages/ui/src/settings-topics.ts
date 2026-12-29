@@ -39,7 +39,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
   },
-  connect: { main: 'providers watch.owners watch.repos owners repos extensions', rare: 'labels' },
+  connect: { main: 'providers watch.owners watch.repos owners repos extensions', rare: 'labels hooks' },
   improve: {
     main: 'features.scores features.judge scoring features.kaizen kaizen features.bench bench',
     rare: 'monitor features.monitor features.ponytail',
@@ -105,6 +105,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/theme/i, 'dark light appearance dunkel hell aussehen'],
   [/^models|^grades/, 'claude opus sonnet haiku fable codex modelle'],
   [/^notify/, 'alert message benachrichtigung'],
+  [/^hooks/, 'webhook sentry pagerduty alert'],
 ];
 
 /** A setting as the search finds it. */

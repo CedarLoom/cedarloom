@@ -77,6 +77,8 @@ describe('settings a scope may set', () => {
     const { values, hidden: held } = withoutSecrets({ workers });
     expect(values).toEqual({ workers: { tokens: {}, signingKey: { file: '/keys/signing' } } });
     expect(held).toEqual(['workers.tokens.github', 'workers.tokens.gitlab']);
+    const hooks = { sources: { sentry: { title: 'data.event.title', secret: { command } } } };
+    expect(withoutSecrets({ hooks }).values).toEqual({ hooks: { sources: { sentry: { title: 'data.event.title' } } } });
   });
 
   it('lets every field it lists through', () => {

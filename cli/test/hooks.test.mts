@@ -40,7 +40,7 @@ test('hooks cli: add, list, test and remove manage a sender and never print its 
   const { home, secret, cli, printed, sources } = makeEnv({ port });
   const added = await cli('add', 'ci', ...FIELDS, '--link', 'event.url', '--hmac-header', 'X-Signature', '--secret-file', secret);
   assert.equal(added.status, 0, added.text);
-  assert.deepEqual(sources(), { ci: { repo: 'acme/app', check: { hmac: 'X-Signature' }, secret: { file: secret }, title: 'event.title', link: 'event.url' } });
+  assert.deepEqual(sources(), { ci: { repo: 'acme/app', hmac: 'X-Signature', secret: { file: secret }, title: 'event.title', link: 'event.url' } });
   assert.notEqual((await cli('add', 'ci', ...FIELDS, '--standard', '--secret-file', secret)).status, 0);
   assert.match((await cli('list')).text, new RegExp(`^ci: http://127\\.0\\.0\\.1:${port}/hooks/ci -> acme/app; `));
   const payload = join(home, 'payload.json');
@@ -56,7 +56,7 @@ test('hooks cli: add, list, test and remove manage a sender and never print its 
 
 test('hooks cli: a secret typed in place of a file, header or field, held in a command or refused by its check is never printed', async () => {
   const command = { file: process.execPath, args: ['-e', `console.log(${JSON.stringify(SECRET)})`] };
-  const { secret, cli, printed, sources } = makeEnv({ port: 1024, sources: { ci: { repo: 'acme/app', check: 'standard', secret: { command: [command.file, ...command.args] }, title: 'title' } } });
+  const { secret, cli, printed, sources } = makeEnv({ port: 1024, sources: { ci: { repo: 'acme/app', standard: true, secret: { command: [command.file, ...command.args] }, title: 'title' } } });
   const wrong = [
     ['--standard', '--secret-file', SECRET],
     ['--standard', '--secret-file', secret, '--link', `${SECRET}!`],

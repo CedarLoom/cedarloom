@@ -276,11 +276,12 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^sandboxNetwork$/, { why: 'network', looser: (before, after) => before === 'none' && after !== 'none' }],
   [/^sandboxRuntime$/, { why: 'container', looser: leaves }],
   [/^workers\./, { why: 'token', looser: gives }],
+  [/^hooks\.sources/, { why: 'other', looser: changes }],
 ];
 
 // The settings no value of which is looser than another: what they change is seen and taken back.
 const NEUTRAL =
-  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
+  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|hooks\.port|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
 
 // The key of a setting without the `watch` entry it stands in, as an owner or a repository may have dots in its name.
 const plainKey = (path: readonly string[]): string => {

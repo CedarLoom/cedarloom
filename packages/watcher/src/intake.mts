@@ -6,7 +6,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { join } from 'node:path';
-import type { HookSource } from '@cedarloom/config/config';
+import type { HookCheck, HookSource } from '@cedarloom/config/config';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import type { LogLevel } from '@cedarloom/shared/log';
 import { redactShapes } from '@cedarloom/shared/redact';
@@ -50,9 +50,9 @@ export class Refusal extends Error {
 }
 export type Verify = (headers: IncomingHttpHeaders, body: Buffer) => string;
 // The check of a sender with its secret: gives what tells a delivery from another, or throws a Refusal.
-export function verifier({ check }: Pick<HookSource, 'check'>, secret: string): Verify {
+export function verifier(check: HookCheck, secret: string): Verify {
   if (secret.length < MIN_SECRET) throw new Error(`it has fewer than ${MIN_SECRET} characters`);
-  if (check === 'standard') {
+  if ('standard' in check) {
     let webhook: Webhook;
     // Not the error's text, which may quote the secret.
     try { webhook = new Webhook(secret); } catch { throw new Error('it is no Standard Webhooks secret, which is whsec_ and Base64'); }
@@ -109,7 +109,7 @@ export function intakeServer({ sources, verify, dir, wake, warn, now = Date.now 
     recent.push(time);
     const file = join(waitingIn(dir), `${sender}.${id}.json`), done = join(doneIn(dir), `${sender}.${id}`);
     const doneAt = statSync(done, { throwIfNoEntry: false })?.mtimeMs;
-    const kept = typeof source.check === 'object' && 'token' in source.check ? TOKEN_REPEAT : REPEAT;
+    const kept = 'token' in source ? TOKEN_REPEAT : REPEAT;
     if (existsSync(file) || (doneAt !== undefined && time - doneAt < kept)) throw new Refusal(409, 'this delivery came before');
     if (waiting(dir).filter((w) => w.sender === sender).length >= MAX_WAITING) throw new Refusal(429, `${MAX_WAITING} deliveries wait for their tickets`);
     const delivery: Delivery = { at: new Date(time).toISOString(), ...alertOf(sender, source, body) };

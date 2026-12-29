@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import type { HookSource } from '@cedarloom/config/config';
+import type { HookCheck, HookSource } from '@cedarloom/config/config';
 import { intakeServer, LOCALHOST, verifier, waiting } from '../src/intake.mts';
 
 // PagerDuty's own test vector of its Go client (webhookv3_test.go in PagerDuty/go-pagerduty), whole, as the signature covers each byte.
@@ -29,11 +29,11 @@ const STANDARD = {
 };
 const TOKEN = 'example-token-of-a-script';
 const secrets: Record<string, string> = { pagerduty: PAGERDUTY.secret, sentry: SENTRY.secret, standard: STANDARD.secret, script: TOKEN };
-const source = (check: HookSource['check'], fields: Pick<HookSource, 'title' | 'link' | 'alert'>): HookSource => ({ repo: 'acme/app', check, secret: { file: '/unread' }, ...fields });
+const source = (check: HookCheck, fields: Pick<HookSource, 'title' | 'link' | 'alert'>): HookSource => ({ repo: 'acme/app', ...check, secret: { file: '/unread' }, ...fields });
 const sources = {
   pagerduty: source({ hmac: 'X-PagerDuty-Signature' }, { title: 'event.data.title', link: 'event.data.html_url' }),
   sentry: source({ hmac: 'Sentry-Hook-Signature' }, { title: 'data.event.title', link: 'data.event.web_url', alert: 'data.event.issue_id' }),
-  standard: source('standard', { title: 'test' }),
+  standard: source({ standard: true }, { title: 'test' }),
   script: source({ token: 'Authorization' }, { title: 'title', link: 'link' }),
   unread: source({ token: 'Authorization' }, { title: 'title' }),
 };

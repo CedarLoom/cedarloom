@@ -5487,7 +5487,20 @@
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
     "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],
     "ui.settings.row-kind": ["Art"],
-    "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
+    "ui.settings.row-kinds": [
+      [
+        "kind",
+        "select",
+        {
+          "run": ["Befehl"],
+          "ext": ["Erweiterung"],
+          "hmac": ["Signatur (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
     "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
     "ui.settings.row-up": ["Zeile ", ["n"], " von ", ["key"], " nach oben"],
     "ui.settings.save": ["Speichern"],

@@ -36,9 +36,9 @@ function hooksArgs([sub = '', ...rest]: string[]): Hooks {
     return value;
   };
   const hmac = header('hmac-header'), token = header('token-header'), file = s.one('secret-file'), title = field('title'), link = field('link'), alert = field('alert');
-  const checks = [...(s.has('standard') ? ['standard'] : []), ...(hmac === undefined ? [] : [{ hmac }]), ...(token === undefined ? [] : [{ token }])];
+  const checks = [...(s.has('standard') ? [{ standard: true }] : []), ...(hmac === undefined ? [] : [{ hmac }]), ...(token === undefined ? [] : [{ token }])];
   if (checks.length !== 1 || file === undefined || title === undefined) throw new Usage(USAGE);
-  return { name: 'hooks add', sender, file, source: { repo: repoArg(s.one('repo')), check: checks[0], secret: { file }, title, ...(link === undefined ? {} : { link }), ...(alert === undefined ? {} : { alert }) } };
+  return { name: 'hooks add', sender, file, source: { repo: repoArg(s.one('repo')), ...checks[0], secret: { file }, title, ...(link === undefined ? {} : { link }), ...(alert === undefined ? {} : { alert }) } };
 }
 
 const hasSender = (sender: string) => {

@@ -33,7 +33,7 @@ type Issue = { number: number; title: string; state: string; body: string; autho
 const all = (): Issue[] => JSON.parse(readFileSync(issues, 'utf8'));
 const save = (list: Issue[]) => writeFileSync(issues, JSON.stringify(list));
 const failing = (when: 'before' | 'after' | null) => writeFileSync(fails, JSON.stringify(when));
-const source = { repo: 'acme/app', check: 'standard', secret: { file: '/unread' }, title: 'title' } as const;
+const source = { repo: 'acme/app', standard: true, secret: { file: '/unread' }, title: 'title' } as const;
 const hex = (digit: string) => digit.repeat(64);
 const DISK = hex('a'), MEMORY = hex('b');
 
