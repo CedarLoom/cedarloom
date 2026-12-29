@@ -1165,13 +1165,13 @@
                   "enum": ["low", "medium", "high", "critical", "never"],
                   "default": "critical",
                   "description": "The risk class every fix round's diff is reviewed again from, and every higher one. Here only an earlier value in that order than the layers before it.",
-                  "title": "Always from risk"
+                  "title": "Recheck every fix from risk"
                 },
                 "below": {
                   "enum": ["never", "blocking"],
                   "default": "blocking",
                   "description": "When a fix round below that class is reviewed again: never, or blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment). Here only blocking over a never before it.",
-                  "title": "Below that risk"
+                  "title": "Recheck fixes below that risk"
                 }
               },
               "description": "When a fix round is reviewed again: always from one risk class up, and what holds below it.",

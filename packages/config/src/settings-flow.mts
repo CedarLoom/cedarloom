@@ -256,8 +256,8 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     gates: named('Review gates', inCode('it names the form that means the same as an object per risk class', fields({
       review: start('Review from risk', 'The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds.', d.gates.review),
       recheck: named('Review again after fixes', fields({
-        from: start('Always from risk', 'The risk class every fix round is reviewed again from, and every higher one.', d.gates.recheck.from),
-        below: named('Below that risk', { enum: [...BELOW], default: d.gates.recheck.below, description: 'When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment).' }),
+        from: start('Recheck every fix from risk', 'The risk class every fix round is reviewed again from, and every higher one.', d.gates.recheck.from),
+        below: named('Recheck fixes below that risk', { enum: [...BELOW], default: d.gates.recheck.below, description: 'When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment).' }),
       }, 'When a fix round is reviewed again: always from one risk class up, and what holds below it.')),
       spec: start('Write a spec first from risk', 'The risk class a spec with an acceptance table comes first from, and every higher one.', d.gates.spec),
       securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one.', d.gates.securityReview),
