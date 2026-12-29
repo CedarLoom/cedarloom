@@ -39,6 +39,13 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
   assert.deepEqual(readdirSync(join(out, '.github'), { recursive: true }).sort(), ['plugin', 'plugin/marketplace.json']);
 });
 
+test('the Copilot bundle runs the guard on each tool the host file names', () => {
+  const { hooks } = JSON.parse(readFileSync(join(out, 'plugins/copilot/copilot/hooks.json'), 'utf8'));
+  assert.deepEqual(hooks.preToolUse.filter((h) => h.bash.includes('hooks/guard/guard.')).map((h) => h.matcher).sort(), [
+    '^.+-.+$', '^apply_patch$', '^bash$', '^create$', '^edit$', '^powershell$', '^stop_bash$', '^stop_powershell$', '^str_replace_editor$', '^task$', '^write_agent$', '^write_bash$', '^write_powershell$',
+  ]);
+});
+
 test('the skills bundle runs each script on its own, without a node_modules folder', () => {
   const dir = join(out, 'plugins/cedarloom-skills');
   const files = readdirSync(dir, { recursive: true });
