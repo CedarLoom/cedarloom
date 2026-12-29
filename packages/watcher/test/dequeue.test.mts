@@ -51,7 +51,7 @@ esac
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'o/a': { path: clone }, 'o/gone': {}, 'o/down': {} } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', repos: { 'o/a': { path: clone }, 'o/gone': { workMode: 'fix' }, 'o/down': { workMode: 'fix' } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
 const { endUnpolled, pollDequeued } = await import('../src/dequeue.mts');
 const { cycle } = await import('../src/poll/cycle.mts');
@@ -114,7 +114,7 @@ test('queued tasks: those of a repository that is not watched or that its host n
   write(['p/a', 'q/a', 'r/a'].map(of));
   const job = { job: 'j', sessionProvider: 'claude', repo: 'r/a', issue: 1, branch: 'b', started: '2026-12-01T08:00:00.000Z' };
   const { cfg } = pollOf();
-  const poll = pollOf({ jobs: [job], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { ...cfg, watch: { ...cfg.watch, owners: { p: {}, q: {} } } } });
+  const poll = pollOf({ jobs: [job], discovered: new Map([['q', { at: 0, listed: [] }]]), cfg: { ...cfg, owners: { p: { workMode: 'fix' }, q: { workMode: 'fix' } }, watch: { ...cfg.watch } } });
   await quiet(() => endUnpolled([], [], poll));
   assert.deepEqual(stopped(), [['q/a', 'stopped']]);
 });

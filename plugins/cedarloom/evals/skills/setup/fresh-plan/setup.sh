@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js CLI with no agent setup at all, its origin on GitHub, and the
-# recorded output of cedarloom setup without a terminal (the watch entry, the labels the
+# recorded output of cedarloom setup without a terminal (the repository's entry, the labels the
 # repository lacks besides cl:plan, the warnings) and the owner's issue template lookup (404).
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid

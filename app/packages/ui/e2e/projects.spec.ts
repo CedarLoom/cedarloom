@@ -174,7 +174,7 @@ test('projects: one set to Off stays in the list, folded under Off, and its menu
   const { held, answers } = oneProject('build');
   const settings = () => ({
     ...settingsRead,
-    values: { ...settingsRead.values, user: { watch: { repos: { 'acme/app': { path: '/work/app', ...held } } } } },
+    values: { ...settingsRead.values, user: { repos: { 'acme/app': { path: '/work/app', ...held } } } },
   });
   await viewWith(page, { ...projectAnswers, ...answers, 'GET /api/settings': () => [200, settings()] }, '/projects');
   await page.getByRole('button', { name: 'Build: work mode of acme/app' }).click();
@@ -214,15 +214,12 @@ const configOf = (reset: boolean) => ({
     ...settingsRead.values,
     user: {
       stacks: false,
-      watch: {
-        owners: {
-          acme: { session: 'terminal', maxOpenPullRequests: 8, repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } } },
-        },
-      },
+      owners: { acme: { workMode: 'fix', session: 'terminal', maxOpenPullRequests: 8 } },
+      repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } },
     },
   },
 });
-const ENTRY = ['watch', 'owners', 'acme', 'repos', 'acme/app'];
+const ENTRY = ['repos', 'acme/app'];
 const site = ProjectSettings.parse(extensionFixture('project.json'));
 const projectOf = (reset: boolean) => ({
   repo: 'acme/app',
@@ -231,8 +228,9 @@ const projectOf = (reset: boolean) => ({
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
-    session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
-    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    workMode: { value: 'fix', layer: 'owner', key: [...ENTRY, 'workMode'] },
+    session: { value: 'terminal', layer: 'owner', key: [...ENTRY, 'session'] },
+    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'local', key: [...ENTRY, 'maxWorkers'] },
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
@@ -325,14 +323,14 @@ const offered = async (page: Page): Promise<string[]> => {
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
     .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
-    // The project's page names a limit by the setting of the watch entry it narrows.
+    // The project's page names a limit by the setting of the entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
-// The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
+// The keys of the entry at `path` in the user config, but the local copy's folder.
 const entryKeys = (path: readonly string[]): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
     field.path.length === path.length + 1 &&
     path.every((key, at) => field.path[at] === key) &&
-    !['path', 'repos'].includes(field.path.at(-1) ?? '')
+    field.path.at(-1) !== 'path'
       ? [field.path.at(-1) ?? '']
       : [],
   );
@@ -355,7 +353,7 @@ test('project: the settings offer every setting the project may hold, each with 
   const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
   await expect(workers).toContainText('Set here');
   await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
-  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
+  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('From acme');
   await openGroups(page);
   const here = new Set(await offered(page));
   expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
@@ -437,7 +435,7 @@ test('project: the actions of autonomy have their table, for this machine and in
     ]);
 });
 
-test('organization: the settings and the actions of autonomy hold for all its projects, in its watch entry', async ({
+test('organization: the settings and the actions of autonomy hold for all its projects, in its entry', async ({
   page,
 }) => {
   const { answers, sent } = pageAnswers();
@@ -448,17 +446,17 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   await expect(pulls).toContainText('Set here');
   await openGroups(page);
   const here = new Set(await offered(page));
-  expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
+  expect([...allowed('owner'), ...entryKeys(['owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
   await pulls.getByRole('button', { name: /^Back to .*: maxOpenPullRequests$/ }).click();
   await expect(page.getByRole('status')).toBeVisible();
-  expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
+  expect(sent).toEqual([{ path: ['owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
   await askQuestions(page);
   await expect
     .poll(() => sent.slice(1))
     .toEqual([
       {
-        path: ['watch', 'owners', 'acme', 'autonomy', 'actions'],
+        path: ['owners', 'acme', 'autonomy', 'actions'],
         scope: 'user',
         value: { questions: 'ask' },
       },

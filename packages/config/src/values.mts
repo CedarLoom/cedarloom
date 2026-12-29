@@ -21,6 +21,8 @@ export class Refused extends Error {
     this.file = file;
   }
 }
+// The one command that rewrites a config of an earlier form (cli/src/config-migrate.mts).
+export const MIGRATE = 'cedarloom config migrate';
 export const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : undefined);
 
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);

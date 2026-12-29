@@ -26,16 +26,16 @@ import { weekHold } from './week.mts';
 
 // The names an issue filed in repo must not name: the watched repositories and the other repositories of the watched owners (watched() lists
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the analysis's rows name, each as owner/repo,
-// by its name and by its owner, the owners watch.owners lists, the watcher's logins and the App bot's (appBot); all but repo, its name and
+// by its name and by its owner, the watched owners, the watcher's logins and the App bot's (appBot); all but repo, its name and
 // its owner. An owner whose repositories were not listed throws: its names are unknown.
 function privateNames(repo: string, cfg: Config, memory: Listing, appBot: string | null | undefined): string[] {
   const listed = watched(cfg, memory).map(([r]) => r);
   for (const r of [repo, ...listed]) loginAt(r, memory);
-  const unlisted = Object.keys(cfg.watch.owners).find((o) => cfg.watch.owners[o]?.workMode !== 'off' && !memory.discovered.has(o.toLowerCase()));
+  const unlisted = Object.keys(cfg.owners).find((o) => cfg.owners[o]?.workMode !== 'off' && !memory.discovered.has(o.toLowerCase()));
   if (unlisted !== undefined) throw new Error(`the repositories of ${unlisted} were not listed, so no text is checked for their names`);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
-  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), ...memory.logins!.values(), ...(appBot ? [appBot, appBot.slice(0, -5)] : [])];
+  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.owners), ...memory.logins!.values(), ...(appBot ? [appBot, appBot.slice(0, -5)] : [])];
   const own = [repo, ...repo.split('/')].map((n) => n.toLowerCase());
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
@@ -117,7 +117,7 @@ export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   const at = 'kaizen run', { cfg } = poll, { auto } = cfg.kaizen;
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
   // watched repository in work mode build counts: no other reads its ready issues again, which would clear its entry.
-  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(cfg.watch, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
+  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(cfg, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
   const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
   const { at: last, run } = kaizenRun(), now = new Date();
   if (run && workerRuns(run)) return note(poll, at, (!auto ? stopKaizen('kaizen.auto is off') : waits ? stopKaizen(`a start waits (${waits})`) : null) ?? `the kaizen run ${run.pid} goes`);

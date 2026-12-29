@@ -5,8 +5,8 @@ import { CONTAINER_SANDBOXES, NETWORK, RUNTIME, SANDBOXES } from '@cedarloom/con
 import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/session';
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
-import { sessionOf, type Watch } from '@cedarloom/shared/order';
-import { ABSOLUTE, bool, type Effect, entries, fields, type Layer, type Layers, named, pattern, ruled, type Schema, shown, type Sources, strings } from './values.mts';
+import { entriesIn, sessionOf } from '@cedarloom/shared/order';
+import { ABSOLUTE, bool, type Effect, entries, fields, type Layers, named, pattern, ruled, type Schema, shown, strings } from './values.mts';
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];
@@ -75,11 +75,10 @@ export function sandboxErrors(doc: Record<string, unknown>): string[] {
   return found;
 }
 
-// defaultSession: the top-level session, which a watch entry without its own takes.
-export function resolveSession({ user, repo }: Layers, watch: Watch): { settings: SessionSettings; sources: Sources; defaultSession: string } {
+// defaultSession: the top-level session, which holds where neither a repository's entry nor its owner's sets one.
+export function resolveSession({ user, repo }: Layers): { settings: SessionSettings; defaultSession: string } {
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
-  const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
-  const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
+  const session = repo ? sessionOf(entriesIn(user), repo, defaultSession) : defaultSession;
   return {
     settings: {
       pluginAgent: (user['pluginAgent'] as string | undefined) ?? DEFAULT_AGENT,
@@ -94,7 +93,6 @@ export function resolveSession({ user, repo }: Layers, watch: Watch): { settings
       containerEngine: (user['containerEngine'] as string | undefined) ?? null,
       worktreesBesideClone: user['worktreesBesideClone'] === true,
     },
-    sources: sessionSource,
     defaultSession,
   };
 }

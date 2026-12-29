@@ -82,7 +82,7 @@ if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringi
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, caps: { minutes: false }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, caps: { minutes: false }, repos: { 'o/a': { path: clone } } }));
 
 // A message of tokens input tokens and 1 output token in the transcript of job id's worktree.
 const spend = (id: string, tokens: number) => {

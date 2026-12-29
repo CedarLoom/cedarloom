@@ -16,7 +16,7 @@ import { valueText } from './back-link.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import type { Loosening } from './setting-rank.ts';
-import { isObject } from './setting-rows.ts';
+import { isInEntry, isObject } from './setting-rows.ts';
 
 // What the bars at the window's top and bottom leave of it.
 const roomIn = (window: Window): { top: number; bottom: number } => {
@@ -187,9 +187,8 @@ const placeOf = (
   { path }: Pick<SettingField, 'path'>,
   scope: SettingScope,
 ): { place: SettingScope | 'entry'; of: string } => {
-  const isEntry = path[0] === 'watch' && (path[1] === 'owners' || path[1] === 'repos') && path.length > 3;
-  if (!isEntry) return { place: scope, of: '' };
-  return { place: 'entry', of: (path[3] === 'repos' ? path[4] : path[2]) ?? '' };
+  if (!isInEntry(path)) return { place: scope, of: '' };
+  return { place: 'entry', of: path[1] ?? '' };
 };
 
 // The longest value a button names.

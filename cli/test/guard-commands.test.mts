@@ -16,7 +16,7 @@ const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts'
 const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   merge: ['merge', /refused cedarloom merge/],
   'merge on': ['merge on o/r', /refused a change of the owner's settings/],
-  'merge keep': ['merge keep', /refused a change of the owner's settings/],
+  'config migrate': ['config migrate', /refused a change of the owner's settings/],
   'gate approve': ['gate approve o/r#1', /refused cedarloom merge or a cedarloom gate decision/],
   'gate reject': ['gate reject o/r#1 --reason no', /refused cedarloom merge or a cedarloom gate decision/],
   ready: ['ready o/r#1', /refused an addition of the ready label/],

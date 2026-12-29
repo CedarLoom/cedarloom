@@ -10,7 +10,7 @@ import { installSessionProvider } from '../../packages/shared/test/ext-provider.
 // A taken task o/r#5 whose job, of the plain provider with its job folder gone, works in worktree wt on branch feat/5-x. wt's origin
 // git@github.com:o/r.git reaches by ssh (core.sshCommand in GIT_CONFIG_GLOBAL) the bare repository o/r.git in home, whose feat/5-x is
 // wt's first commit (first). released() reads the claim.released events of the take. linked: wt is instead a worktree, detached and with
-// a relative gitdir, of the clone in whose subfolder the user config's watch entry is.
+// a relative gitdir, of the clone in whose subfolder the user config's entry is.
 function handedBack(linked = false) {
   const { home, file, cli: plain } = setup('{}\n');
   const git = (dir: string, ...args: string[]) => {
@@ -33,7 +33,7 @@ function handedBack(linked = false) {
   const wt = join(home, 'wt');
   if (linked) {
     git(repo, '-c', 'worktree.useRelativePaths=true', 'worktree', 'add', '-q', '--detach', wt, 'feat/5-x');
-    writeFileSync(file, JSON.stringify({ watch: { repos: { 'o/r': { path: join(repo, 'sub') } } } }));
+    writeFileSync(file, JSON.stringify({ repos: { 'o/r': { path: join(repo, 'sub') } } }));
   }
   const ssh = join(home, 'ssh');
   writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${home}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
@@ -180,7 +180,7 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify([args[0], args[1], at < 0 
 if (args[0] === 'stop') writeFileSync(stopped, '');
 console.log(JSON.stringify(args[0] === 'continue' ? { job: args[1] + '-next', worktree: '/w' } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], status: existsSync(stopped) ? 'stopped' : 'running', result: null }));
 `, { env });
-  writeFileSync(file, JSON.stringify({ maxWorkers: 2, session, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: {} } }));
+  writeFileSync(file, JSON.stringify({ maxWorkers: 2, session, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: {} }));
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
   // A busy test machine holds no continue.
