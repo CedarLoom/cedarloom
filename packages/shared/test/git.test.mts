@@ -39,6 +39,12 @@ test('hookFreeGit refuses a program that Git LFS would run from the repository\'
   }
 });
 
+test('hookFreeGit refuses gc.recentObjectsHook in the repository\'s own config', () => {
+  const s = setup();
+  s.inProject('config', 'gc.recentObjectsHook', 'true');
+  assert.throws(() => hookFreeGit(s.project)('rev-parse', 'HEAD'), /sets gc\.recentobjectshook, which can make git run a command/);
+});
+
 test('hookFreeGit refuses git status in a checkout whose index holds a submodule with its own repository, and runs no command of its config', () => {
   const s = setup();
   const mark = join(s.dir, 'MARK'), sub = join(s.project, 'sub');
