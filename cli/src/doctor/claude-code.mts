@@ -24,7 +24,7 @@ export default {
     if (agent !== 'claude') {
       const config = await resolved();
       if (config && !config.agents.includes('claude')) return [];
-      if (config && !onPath('claude') && !(Object.keys(config.watch.owners).length + Object.keys(config.watch.repos).length)) return [];
+      if (config && !onPath('claude') && !(Object.keys(config.owners).length + Object.keys(config.repos).length)) return [];
     }
     return [await check(own)];
   },

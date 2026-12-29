@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { waitsForMerge } from '@cedarloom/config/grade';
 import { checkStates } from '@cedarloom/config/merge';
 import { authorLogin } from '@cedarloom/shared/precheck';
-import { hostEach, type Labels, type Resolved, stateFolder } from './plugin.mts';
+import { type Watch } from '@cedarloom/shared/order';
+import { hostEach, type Labels, stateFolder } from './plugin.mts';
 import { newestOnly, type PolledPulls, type PrCheck, unchanged } from './polled-pulls.mts';
 import { allGreen, labelled } from './pulls.mts';
 import { readAt, storedEach } from './stored.mts';
@@ -44,7 +45,7 @@ export const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c
 export const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => checkStates([c])[0]?.state === 'red') ? 'failure' : 'pending');
 
 type OpenPr = { number: number; title: string; url: string; headRefName: string; author: { login: string } | null; mergeStateStatus: string; reviewDecision: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string | null };
-type Sources = { cfg: Pick<Resolved, 'watch'>; login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
+type Sources = { cfg: Watch; login: string; names: Map<string, Labels | Error>; polled: PolledPulls | null; owned: Map<string, Owned>; watcher: (key: string) => string | null; local: boolean };
 type OpenLists = ({ count?: number | null; prs: OpenPr[] | null } | null)[];
 // Whether who wrote pr's checks can change its row, where the list read left out who wrote a check outside a workflow: a green one, beside
 // another check that is no bot's, leaves the check state and the bot checks the same, whoever wrote it.

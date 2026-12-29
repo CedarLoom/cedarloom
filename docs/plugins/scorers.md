@@ -10,6 +10,7 @@ The file is front matter between two `---` lines, then the rubric.
 
 ```markdown
 ---
+schemaVersion: 1
 name: verbosity
 description: "Whether the run's messages and pull request text are as short as their content allows."
 scopeMode: task
@@ -28,21 +29,20 @@ Grade the agent's text to people: its messages, and the pull request, issue and 
 
 ## Front matter
 
-The front matter is YAML 1.2 (the `yaml` package reads it): a map of keys with no alias, no tag beyond the core schema and no key twice. A number is a YAML number from 0 up, such as `1` or `0.25`: no sign. A key CedarLoom does not read (`workers`, `stages`, `output`, `model`, `runner`, `secrets`, `mcpServers` and `x-` keys) may hold any YAML value.
+The front matter is YAML 1.2 (the `yaml` package reads it): a map of keys with no alias, no tag beyond the core schema and no key twice. A number is a YAML number from 0 up, such as `1` or `0.25`: no sign. An `x-` key may hold any YAML value.
 
 | Key | Required | Value |
 | --- | --- | --- |
+| `schemaVersion` | yes | `1`: the version of this form. |
 | `name` | yes | The scorer's name, a text that is not empty. A scorer replaces one of the same name in a folder read before it. Rows of `scores.jsonl` and `scoring.scorers` name it. |
 | `description` | no | One line the judge reads beside the name. |
-| `scopeMode` | one of three | `task`: the scorer grades a whole finished job. |
-| `workers`, `stages` | one of three | Taken in place of `scopeMode`, with any YAML value. CedarLoom does not read it: the scorer grades each job, as with `scopeMode: task`. |
+| `scopeMode` | yes | `task`: the scorer grades a whole finished job. |
 | `labels` | yes | The grades the judge picks from: a list of at least two maps (below). |
 | `passingScore` | yes | A number from 0 to 1. A grade passes when its label's `score` is at or above it. |
 | `samplingRate` | no | A number from 0 to 100, 100 by default: the percent of the jobs `scoring.sample` picks that this scorer grades. |
-| `output`, `model`, `runner`, `secrets`, `mcpServers` | no | Taken with any value of the form above, and not read: the [judge role](index.md#model-map) picks the judge's model. |
 | `x-<name>` | no | Any value of the form above, not read: a key of your own. |
 
-Exactly one of `scopeMode`, `workers` and `stages` is given. Any other key is an error.
+Any other key is an error. A scorer names no model: the [judge role](index.md#model-map) picks the judge's.
 
 ## Labels
 

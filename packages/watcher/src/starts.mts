@@ -362,12 +362,10 @@ export function atWork({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
   const { cfg } = poll;
-  // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
-  const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: slotsTaken(poll), active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const decision = capacity({ folder: DIR, maxWorkers: cfg.maxWorkers, working: slotsTaken(poll), active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, measured);
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
@@ -485,7 +483,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let sessionProvider = sessionOf(poll.cfg.watch, job.repo, poll.cfg.session);
+    let sessionProvider = sessionOf(poll.cfg, job.repo, poll.cfg.session);
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
@@ -583,7 +581,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
 // A start in a repository whose providers the guard does not cover (unguarded), or whose host has not answered (late), is held with that reason.
 export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'> & { tier?: number; age?: string }, run: Queuing['run']) => {
   const open = poll.unguarded.get(s.repo.toLowerCase()) ?? (poll.late?.has(s.repo.toLowerCase()) ? 'held: its repository host has not answered yet' : null);
-  poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
+  poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
 // start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
@@ -664,8 +662,8 @@ const scopeCaps = ({ maxWorkers, maxOpenPullRequests }: Limits) => ({ ...(maxWor
 // repo's areas that set a limit, each a scope that counts the workers and the workers' open pull requests whose files fall in it: a
 // pull request's changed files, a flow run's without a pull request the files its issue names. named: only the areas of a ready issue's files.
 export function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area: string })[] {
-  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests).repo;
-  const areas = areasOf(poll.cfg.watch, repo);
+  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg, repo, poll.cfg.maxOpenPullRequests).repo;
+  const areas = areasOf(poll.cfg, repo);
   const mine = named && inAreas(named, areas);
   const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.runFiles.get(k) ?? [];
   return areas.filter((a) => Object.keys(a.limits).length && (!mine || mine.includes(a.name))).map((a) => {
@@ -685,7 +683,7 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[])
     for (const [k, s] of poll.scoped) if (match(k)) u.open += s.mine.filter((pr) => !hasLabel(pr, labelsOf(k).needsHuman)).length;
     return u;
   };
-  const limits = limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests), weeks = weeksOf(poll, repo);
+  const limits = limitsOf(poll.cfg, repo, poll.cfg.maxOpenPullRequests), weeks = weeksOf(poll, repo);
   return [
     { name: 'host', ...weeks.host, maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
     { name: `owner ${owner}`, ...weeks.owner, ...scopeCaps(limits.owner), ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },

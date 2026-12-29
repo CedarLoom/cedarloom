@@ -145,7 +145,7 @@
       "value": true
     },
     {
-      "name": "watch.repos",
+      "name": "repos",
       "value": null
     }
   ]

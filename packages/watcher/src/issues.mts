@@ -117,7 +117,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, writes: (login: st
   const counts = claimAuthors(cfg.providers, writes);
   if (!counts) { note(poll, `${repo} issue claims`, `left-over ones stay until you remove ${labelsOf(repo).session}: ${cfg.providers.issues} does not tell whether the author of a claim may write to the repository`); return; }
   const flows = listRuns({ only: isFlowRun });
-  const whose = whoseWork(cfg.watch, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
+  const whose = whoseWork(cfg, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
   if (!releases && !renews) return;
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);

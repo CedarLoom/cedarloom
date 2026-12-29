@@ -101,10 +101,13 @@
     width: auto;
   }
 
-  .board-list .listing td {
+  .board-list .listing tbody td {
+    display: grid;
+    justify-items: start;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 2px;
+    padding-inline: var(--cl-space-xs);
   }
 
   .board-list .listing td:is(:first-child, :last-child) {

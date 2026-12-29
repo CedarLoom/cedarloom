@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 123 | 104 | 89 | 84 | 90 |
+| native | 124 | 105 | 89 | 84 | 90 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
-| host lacks | 0 | 4 | 17 | 23 | 18 |
+| host lacks | 0 | 4 | 18 | 24 | 19 |
 | not built | 0 | 5 | 7 | 4 | 5 |
 | n/a | 0 | 4 | 4 | 4 | 4 |
 
@@ -107,6 +107,7 @@ Each cell says how the provider supports the row:
 | `runHeadRepository` | native | native | native | native | native |
 | `runJobs` | native | native | native | host lacks | native |
 | `setPullRequestDraft` | native | emulated | emulated | emulated | native |
+| `stackBelow` | native | native | host lacks | host lacks | host lacks |
 | `stackPullRequest` | native | native | host lacks | host lacks | host lacks |
 | `stoppedJobs` | native | emulated | host lacks | host lacks | emulated |
 | `teamMembers` | native | native | native | native | native |
@@ -167,6 +168,7 @@ Each cell says how the provider supports the row:
 - `runJobs` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, Forgejo 15 has no API that lists a run's jobs; 16 lists them without steps, so a failed one is one failed step, and 17 gives each failed job's steps.
 - `setPullRequestDraft` on GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/drafts/)): emulated, the title prefix `Draft:`.
 - `setPullRequestDraft` on Gitea, Forgejo: emulated, the title prefix `WIP:`; a server whose own prefixes lack it refuses.
+- `stackBelow` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `stackPullRequest` on Gitea ([docs](https://github.com/go-gitea/gitea/blob/main/services/pull/pull.go)): host lacks, no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show.
 - `stackPullRequest` on Forgejo ([docs](https://forgejo.org/docs/latest/admin/config-cheat-sheet/)): host lacks, no stack feature: a merge that deletes its branch retargets the pull requests on it only where the server sets `RETARGET_CHILDREN_ON_MERGE`, which the API does not show.
 - `stackPullRequest` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops)): host lacks, no stack feature: the target branch of a pull request changes by hand or by the API.

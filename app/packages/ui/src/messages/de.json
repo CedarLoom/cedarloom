@@ -328,35 +328,20 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
-    "ui.autonomy.action": ["Aktion"],
-    "ui.autonomy.answer": [
-      ["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer.about": [
       [
-        "upTo",
+        "answer",
         "select",
         {
-          "none": [],
-          "low": [" bei niedrigem Risiko"],
-          "medium": [" bis mittleres Risiko"],
-          "high": [" bis hohes Risiko"],
-          "other": [" bei jedem Risiko"]
+          "ask": ["Fragt Sie jedes Mal."],
+          "notify": ["Erledigt es und meldet es Ihnen."],
+          "other": ["Erledigt es und protokolliert es nur."]
         }
-      ]
-    ],
-    "ui.autonomy.answer.column": ["Antwort"],
-    "ui.autonomy.answer.hint": [
-      [
-        "preview",
-        "select",
-        {
-          "true": ["Speichern oder verwerfen Sie zuerst die Stufe oben."],
-          "other": ["Eine Wahl fragt zuerst und speichert dann nur diese Antwort."]
-        }
-      ]
-    ],
-    "ui.autonomy.answer.name": [
-      ["action"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+      ],
+      " Zählt immer als ",
+      ["risk"],
+      "."
     ],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
@@ -364,24 +349,23 @@
         "of",
         "select",
         {
-          "user": ["● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt."],
-          "level": [
-            "● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko."
-          ],
-          "entry": ["● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt."],
-          "other": [
-            "● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."
-          ]
+          "user": ["Ihre eigene Antwort gilt auf jeder Stufe."],
+          "level": ["Eine Aktion, die diese Stufe nicht nennt, fragt bei jedem Risiko."],
+          "entry": ["Was hier nicht gesetzt ist, folgt dem, was ohne es gilt."],
+          "other": ["cedarloom.json fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."]
         }
       ],
-      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
+      " Eine Änderung wird sofort gespeichert. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
     ],
-    "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.group": [
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Arbeit an Tickets"], "other": ["Tickets, Releases und Einstellungen"] }
+        {
+          "byRisk": ["Hängt vom Risiko ab"],
+          "oneRisk": ["Zählt immer als kritisch"],
+          "other": ["Nur wenn Sie es erlauben"]
+        }
       ]
     ],
     "ui.autonomy.level": [
@@ -408,26 +392,20 @@
           "medium": ["Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem."],
           "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
           "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
-          "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
+          "other": ["Ihre eigene Stufe. Die Zeilen unten zeigen, was sie entscheidet und was sie fragt."]
         }
       ]
     ],
-    "ui.autonomy.level.hint": ["Wählen Sie eine Stufe, um ihre Antworten unten zu sehen, bevor Sie sie speichern."],
+    "ui.autonomy.level.hint": [
+      "Eine Stufe, die mehr ohne Sie zulässt, fragt zuerst und zeigt, was mit ihr anders gelaufen wäre. Eine strengere gilt sofort."
+    ],
     "ui.autonomy.level.said": [
       [
         "said",
         "select",
         {
           "asked": [
-            [
-              "undo",
-              "select",
-              {
-                "true": ["Zurück zu ", ["level"], "?"],
-                "other": ["Die Tabelle zeigt ", ["level"], ", noch nicht gespeichert."]
-              }
-            ],
-            " Es ändert, was ohne Sie läuft und gemergt wird."
+            ["undo", "select", { "true": ["Zurück zu ", ["level"], "?"], "other": ["Auf ", ["level"], " ändern?"] }]
           ],
           "other": [
             [
@@ -445,7 +423,10 @@
     "ui.autonomy.list": [
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
-    "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
+    "ui.autonomy.more": [
+      ["open", "select", { "true": ["Weniger"], "other": ["Mehr"] }],
+      ["action", "select", { "none": [], "other": [": ", ["action"]] }]
+    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -462,7 +443,7 @@
     "ui.autonomy.own.about": [
       "Eine eigene Stufe antwortet für jede Aktion. Fügen Sie eine hinzu, setzen Sie ihre Antworten und wählen Sie sie dann oben."
     ],
-    "ui.autonomy.own.hint": ["Eine Änderung fragt zuerst und speichert dann nur diese Stufe."],
+    "ui.autonomy.own.hint": ["Eine Änderung speichert nur diese Stufe. Lässt sie mehr ohne Sie zu, fragt sie zuerst."],
     "ui.autonomy.own.name": ["Name der neuen Stufe"],
     "ui.autonomy.own.refused": [
       [
@@ -477,7 +458,53 @@
         }
       ]
     ],
-    "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
+    "ui.autonomy.reach": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Nie"],
+          "low": ["Niedriges Risiko"],
+          "medium": ["Bis mittleres Risiko"],
+          "high": ["Bis hohes Risiko"],
+          "other": ["Jedes Risiko, auch kritisches"]
+        }
+      ],
+      ["tells", "select", { "false": [", ohne es Ihnen zu melden"], "other": [] }]
+    ],
+    "ui.autonomy.reach.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Fragt Sie jedes Mal."],
+          "low": [
+            "Allein bei niedrigem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "medium": [
+            "Allein bis zu mittlerem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "high": [
+            "Allein bis zu hohem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "other": [
+            "Allein bei jedem Risiko, auch kritischem",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            "."
+          ]
+        }
+      ],
+      ["stops", "select", { "few": [" Hier kommen nur mittleres und kritisches vor."], "other": [] }]
+    ],
+    "ui.autonomy.refused": [
+      "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
+    ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
       "Verglichen mit Ihren heutigen Einstellungen, also zählt auch eine Einstellung, die Sie seitdem geändert haben. ",
@@ -530,7 +557,6 @@
       ["count", "plural", { "one": ["#", " Entscheidung lässt"], "other": ["#", " Entscheidungen lassen"] }],
       " sich nicht vergleichen: Eine ältere Version hat zu wenig aufgezeichnet, was nach 30 Tagen herausfällt, eine Ihrer Listen oder eine cedarloom.json, die CedarLoom nicht aufbewahrt hat, könnte entschieden haben, oder die Aufzeichnung nennt kein Repository."
     ],
-    "ui.autonomy.reset": [["action", "select", { "none": ["Zurücksetzen"], "other": ["Zurücksetzen: ", ["action"]] }]],
     "ui.autonomy.said": [
       [
         "said",
@@ -557,15 +583,6 @@
           "added": ["Die Stufe kommt hinzu."],
           "other": ["Die Stufe wird entfernt."]
         }
-      ],
-      [
-        "to",
-        "select",
-        {
-          "added": [],
-          "removed": [],
-          "other": [["said", "select", { "asked": [" Es ändert, was ohne Sie läuft und gemergt wird."], "other": [] }]]
-        }
       ]
     ],
     "ui.autonomy.scope": [
@@ -573,6 +590,24 @@
       ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
     ],
     "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
+    "ui.autonomy.stop": [
+      [
+        "stop",
+        "select",
+        { "none": ["Nie"], "low": ["Niedrig"], "medium": ["Mittel"], "high": ["Hoch"], "other": ["Kritisch"] }
+      ]
+    ],
+    "ui.autonomy.tells": ["Meldet es Ihnen jedes Mal"],
+    "ui.autonomy.tells.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Ohne Wirkung: Es fragt Sie jedes Mal."],
+          "other": ["Aus: Was es allein getan hat, steht nur im Protokoll."]
+        }
+      ]
+    ],
     "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.about": [
       "Die Bench probiert Setups an denselben Aufgaben. Öffnen Sie einen Lauf, um ihn mit dem vorigen zu vergleichen."
@@ -1815,12 +1850,6 @@
     "ui.config.agents": ["Agenten"],
     "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
     "ui.config.compare": ["Aktuell: ", ["actual"], ", Vorschlag: ", ["suggested"]],
-    "ui.config.confirm-one": [
-      ["key"],
-      " in Ihrer Benutzerkonfiguration auf ",
-      ["value"],
-      " setzen? Es betrifft die Sicherheit."
-    ],
     "ui.config.intro": [
       "Wo die Einstellungen Ihrer Agenten von den Empfehlungen von CedarLoom abweichen. Eine Änderung gilt sofort in Ihrer Benutzerkonfiguration; was nur ein Terminal ändern kann, hat seinen Befehl zum Kopieren."
     ],
@@ -1860,7 +1889,11 @@
         }
       ]
     ],
-    "ui.config.undo-ask": ["Den Stand von ", ["key"], " von vorher zurückholen? Das betrifft die Sicherheit."],
+    "ui.config.undo-ask": [
+      "Den Stand von ",
+      ["key"],
+      " von vorher zurückholen? Das lässt mehr ohne Sie zu oder schwächt einen Schutz."
+    ],
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
     "ui.copy-key": [["copied", "select", { "true": [["key"], " kopiert"], "other": [["key"], " kopieren"] }]],
     "ui.cost-groups.basis": [
@@ -2242,30 +2275,6 @@
     "ui.factory.show": ["Anzeigen"],
     "ui.factory.stuck": ["Hängt, ", ["minutes"], " Min. still"],
     "ui.feature.cancel": ["Abbrechen"],
-    "ui.feature.change": [
-      "Dies setzt ",
-      ["key"],
-      " ",
-      [
-        "scope",
-        "select",
-        {
-          "user": ["in Ihrer Benutzerkonfiguration", ["file", "select", { "null": [], "other": [" ", ["file"]] }]],
-          "owner": [
-            "im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration",
-            ["file", "select", { "null": [], "other": [" ", ["file"]] }]
-          ],
-          "local": [
-            "im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration",
-            ["file", "select", { "null": [], "other": [" ", ["file"]] }]
-          ],
-          "other": ["in der cedarloom.json des Repositorys"]
-        }
-      ],
-      " auf ",
-      ["value"],
-      " und weckt den Watcher, damit er die Änderung liest."
-    ],
     "ui.feature.does": [
       [
         "feature",
@@ -5135,6 +5144,7 @@
         {
           "here": ["Hier gesetzt"],
           "level": ["Von der Stufe"],
+          "inherited": ["Geerbt"],
           "owner": ["Von ", ["owner"]],
           "user": ["Von allen Projekten"],
           "project": ["Aus cedarloom.json"],
@@ -5158,7 +5168,7 @@
       ]
     ],
     "ui.settings.all": [
-      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
+      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
     ],
     "ui.settings.area": [
       [
@@ -5173,35 +5183,164 @@
         }
       ]
     ],
-    "ui.settings.ask": [
+    "ui.settings.ask.about": [
       [
-        "removed",
-        "select",
-        { "true": ["Dies entfernt ", ["key"], " aus"], "other": ["Dies setzt ", ["key"], " auf ", ["value"], " in"] }
-      ],
-      " ",
-      [
-        "scope",
+        "why",
         "select",
         {
-          "user": ["Ihrer Benutzerkonfiguration."],
-          "owner": ["dem Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration."],
-          "local": ["dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration."],
-          "other": ["der cedarloom.json des Repositorys."]
+          "level": ["Dann läuft und merget mehr ohne Sie."],
+          "answers": ["CedarLoom macht das dann, ohne auf Sie zu warten."],
+          "work": ["CedarLoom startet hier dann von selbst mehr Arbeit, und die nutzt Ihre Konten."],
+          "others": ["CedarLoom arbeitet hier dann auch an Tickets und Pull Requests anderer."],
+          "watched": ["CedarLoom arbeitet dort dann von selbst, oder eine dort gesetzte Grenze fällt weg."],
+          "trusted": ["CedarLoom folgt dann den Review-Texten dieser Konten und darf ihre Pull Requests mergen."],
+          "bots": ["CedarLoom behebt dann von selbst, was diese Konten in einem Review schreiben."],
+          "sensitive": [
+            "Änderungen an diesen Pfaden werden dann wie jede andere Datei eingestuft, nicht als kritisch."
+          ],
+          "held": ["Änderungen an diesen Pfaden warten dann nicht mehr auf Sie."],
+          "unheld": ["Änderungen an diesen Pfaden werden dann wie jede andere Datei gemergt."],
+          "workflows": [
+            "Sitzungen können diese Workflows dann starten, mit allem, was sie ausrollen oder veröffentlichen."
+          ],
+          "branch": [
+            "CedarLoom merget dann, wo diese Regel es gestoppt hätte. Der Code-Host selbst kann trotzdem ablehnen."
+          ],
+          "resume": ["Ihre Antwort startet einen wartenden Worker dann von selbst wieder."],
+          "stacks": ["CedarLoom baut dann auf Pull Requests auf, die noch nicht gemergt sind."],
+          "alerts": ["CedarLoom liest dann die Sicherheitswarnungen und darf ihre Behebung von selbst starten."],
+          "away": ["Sitzungen starten dann, ohne auf Ihre Antworten zu warten."],
+          "findings": [
+            "Die Details von Sicherheitsbefunden stehen dann im Pull Request, für alle, die ihn lesen können."
+          ],
+          "issues": ["CedarLoom legt dann von selbst Issues an."],
+          "review": ["Mehr Änderungen kommen dann ohne Review durch einen zweiten Agenten in ihren Pull Request."],
+          "fixes": ["Weniger Befunde eines Reviews werden dann vor dem Pull Request behoben."],
+          "recheck": ["Mehr Änderungen nach einem Review werden dann ohne weiteres volles Review gemergt."],
+          "spec": ["Diese Änderungen werden dann direkt nach dem Issue-Text gebaut, ohne Spezifikation."],
+          "security": ["Diese Änderungen werden dann ohne Blick auf ihre Sicherheit gemergt."],
+          "followUps": ["CedarLoom arbeitet dann länger an einem Pull Request, bevor es ihn Ihnen übergibt."],
+          "growth": ["Eine Änderung kann dann stärker wachsen, bevor CedarLoom Sie danach fragt."],
+          "checks": ["Diese Prüfung läuft dann nicht mehr, also stoppt nichts, was sie gefunden hätte."],
+          "commands": ["Diese Befehle laufen dann von selbst."],
+          "container": ["Was dort läuft, ist dann anders abgetrennt oder gar nicht mehr."],
+          "guard": [
+            "Agenten könnten dann ungeprüft mergen, Releases veröffentlichen, Admin-Einstellungen ändern und Tokens lesen."
+          ],
+          "rule": [
+            "Agenten können dann die Aufrufe machen, die diese Regel stoppt oder nachfragt, außer eine andere Regel stoppt sie."
+          ],
+          "tools": ["Der Guard lässt dann Aufrufe dieser Tools durch, die er jetzt prüft."],
+          "rules": ["Sitzungen starten dann ohne die Arbeitsregeln, etwa nie von selbst zu mergen."],
+          "cap": ["Ein Job läuft dann über diese Grenze hinaus und verbraucht weiter."],
+          "usage": ["Keine Nutzungslinie stoppt dann noch neue Arbeit."],
+          "limit": ["Neue Arbeit startet dann, egal was die letzten 7 Tage gekostet haben."],
+          "hours": ["CedarLoom macht das dann von selbst zu mehr Stunden des Tages."],
+          "spends": ["Das ruft von selbst Modelle auf, und das nutzt Ihre Konten."],
+          "starts": ["CedarLoom startet diese Arbeit dann von selbst, und das nutzt Ihre Konten."],
+          "deletes": [
+            "Was älter oder mehr ist, wird beim nächsten Aufräumen gelöscht. Rückgängig bringt es nicht zurück."
+          ],
+          "permissions": ["Ein Worker führt dann mehr Befehle ohne Rechteprüfung aus."],
+          "sandbox": [
+            "Worker sind dann weniger von diesem Computer getrennt: Ohne Sandbox lesen und ändern sie alles, was Sie können."
+          ],
+          "network": ["Worker in der Sandbox können dann Daten an mehr Orte senden."],
+          "token": ["Worker bekommen dann diese Zugangsdaten und können damit handeln."],
+          "other": ["Das betrifft Sicherheit oder Merges."]
         }
       ],
-      " ",
+      ["critical", "select", { "true": [" Kritische Arbeit gehört dazu."], "other": [] }]
+    ],
+    "ui.settings.ask.confirm": [
       [
-        "effects",
+        "does",
         "select",
         {
-          "security": ["Es betrifft die Sicherheit."],
-          "merging": ["Es betrifft das Mergen."],
-          "other": ["Es betrifft die Sicherheit und das Mergen."]
+          "on": ["Einschalten"],
+          "off": ["Ausschalten"],
+          "add": ["Hinzufügen"],
+          "remove": ["Entfernen"],
+          "back": ["Herausnehmen"],
+          "set": ["Auf ", ["value"], " ändern"],
+          "other": ["Änderung machen"]
+        }
+      ]
+    ],
+    "ui.settings.ask.count": [
+      [
+        "state",
+        "select",
+        {
+          "reading": ["Die Entscheidungen der letzten 30 Tage werden gezählt …"],
+          "failed": ["Die Entscheidungen der letzten 30 Tage ließen sich nicht zählen."],
+          "own": [
+            "Die Entscheidungen der letzten 30 Tage lassen sich nicht zählen, weil Ihre eigene Antwort sie zurückhielt."
+          ],
+          "other": [
+            [
+              "count",
+              "plural",
+              {
+                "0": ["In den letzten 30 Tagen wäre damit keine Entscheidung ohne Sie gefallen."],
+                "one": ["In den letzten 30 Tagen wäre ", "#", " Entscheidung mehr ohne Sie gefallen."],
+                "other": ["In den letzten 30 Tagen wären ", "#", " Entscheidungen mehr ohne Sie gefallen."]
+              }
+            ],
+            [
+              "unknown",
+              "plural",
+              {
+                "0": [],
+                "one": [" ", "#", " ließ sich nicht vergleichen."],
+                "other": [" ", "#", " ließen sich nicht vergleichen."]
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "ui.settings.ask.keep": [
+      [
+        "does",
+        "select",
+        {
+          "on": ["Aus lassen"],
+          "off": ["An lassen"],
+          "add": ["Liste behalten"],
+          "remove": ["Liste behalten"],
+          "set": [["value"], " behalten"],
+          "other": ["So lassen"]
         }
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.ask.title": [
+      [
+        "does",
+        "select",
+        {
+          "on": ["„", ["name"], "“ einschalten"],
+          "off": ["„", ["name"], "“ ausschalten"],
+          "add": ["Zu „", ["name"], "“ hinzufügen"],
+          "remove": ["Aus „", ["name"], "“ entfernen"],
+          "back": ["„", ["name"], "“ herausnehmen"],
+          "other": ["„", ["name"], "“ ändern"]
+        }
+      ],
+      [
+        "place",
+        "select",
+        {
+          "owner": [" für diese Organisation"],
+          "local": [" für dieses Projekt"],
+          "project": [" in cedarloom.json"],
+          "entry": [" für ", ["of"]],
+          "other": []
+        }
+      ],
+      "?"
+    ],
     "ui.settings.changed": ["Von dir geändert"],
     "ui.settings.changed-count": [
       [
@@ -5224,22 +5363,6 @@
     "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
     "ui.settings.close": ["Schließen"],
     "ui.settings.confirm": ["Änderung ausführen"],
-    "ui.settings.confirm-off": [
-      ["feature"],
-      " in ",
-      [
-        "scope",
-        "select",
-        {
-          "user": ["Ihrer Benutzerkonfiguration"],
-          "owner": ["Ihrer Organisationskonfiguration"],
-          "local": ["Ihrer lokalen Konfiguration"],
-          "other": ["der Projektkonfiguration"]
-        }
-      ],
-      " ausschalten? Es betrifft die Sicherheit."
-    ],
-    "ui.settings.confirm-off-action": [["feature"], " ausschalten"],
     "ui.settings.description": [
       [
         "feature",
@@ -5403,7 +5526,7 @@
           "true": [
             "Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
           ],
-          "other": ["Eine Wahl fragt zuerst und setzt dann flow.default und flow.select."]
+          "other": ["Eine Wahl setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst."]
         }
       ]
     ],
@@ -5418,8 +5541,7 @@
       ],
       "Review durch einen zweiten Agenten: ",
       ["choice"],
-      ".",
-      ["said", "select", { "asked": [" Es ändert, welche Tickets vor dem Mergen ein Review bekommen."], "other": [] }]
+      "."
     ],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
@@ -5519,13 +5641,6 @@
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
-    "ui.settings.user-wins": [
-      "Ihre Benutzerkonfiguration setzt ",
-      ["key"],
-      " auf ",
-      ["value"],
-      "; dieser Wert gilt statt des Werts hier."
-    ],
     "ui.settings.worth": ["Einen Blick wert"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],

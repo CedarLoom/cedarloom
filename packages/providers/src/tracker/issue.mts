@@ -28,6 +28,7 @@ import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
 import { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed; claims: whose claim comments count, null where the tracker does not tell who wrote one.
@@ -206,11 +207,12 @@ export function checkSentText(name: string, repo: string, number: number | null,
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   if (name === 'gitlab') checkGitLabBody(body, policy);
-  const allowed = policy.passes('removals');
-  if (KEEPS_TEXT.has(name)) {
-    policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
-  } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else if (held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require autonomy.actions.removals to pass them in the user config [${name}-body]`);
+  const allowed = policy.passes('removals'), keeps = KEEPS_TEXT.has(name);
+  if (!keeps && !allowed && held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require autonomy.actions.removals to pass them in the user config [${name}-body]`);
+  const was = issues.view(target.repo, target.number).body;
+  if (held('outside-line') && fromOutside(was) && !fromOutside(body)) throw new Refused(`refused by guard: the new text leaves out the line ${OUTSIDE_LINE}, which marks another service's text: only the owner removes it, on the page of the issue [outside-line]`);
+  if (keeps) policy.edited?.(target.repo, target.number, bodyChange(was, body));
+  else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {

@@ -550,6 +550,16 @@ export const github = (run: Run): RepositoryProvider => {
       if (result.status === 'failed') throw new Error(`merge of #${n} failed: ${result.details?.message ?? 'no reason given'}`);
       return result.status === 'merged' ? 'merged' : result.status === 'enqueued' ? 'queued' : 'pending';
     },
+    // A pull request names its stack, null for none, and its position there from the bottom, which counts merged parts too.
+    stackBelow: (repo, n) => {
+      const position = Number(gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.stack.position // 0'));
+      if (!position) return null;
+      if (position === 1) return [];
+      const stacks = JSON.parse(gh('api', `repos/${repo}/stacks?pull_request=${n}`, '-H', STACKS_API)) as { open: boolean; pull_requests: { number: number; state: string }[] }[];
+      const parts = stacks.find((s) => s.open)?.pull_requests;
+      if (!parts) throw new Error(`the open stack of #${n} is not listed`);
+      return parts.slice(0, parts.findIndex((p) => p.number === n)).filter((p) => p.state === 'open').map((p) => p.number);
+    },
     // A pull request is an issue to the labels API, which creates a label repo lacks.
     addPullRequestLabel: (repo, n, name) => { gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`); },
     removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },

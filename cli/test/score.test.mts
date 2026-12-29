@@ -19,7 +19,7 @@ function scoring(config: object = { features: { judge: true }, scoring: { scorer
   mkdirSync(projects, { recursive: true });
   for (const id of ['s1', 's2', 's3', 's4']) writeFileSync(join(projects, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: `Rename the greeting, ${id}.` } })}\n`);
   mkdirSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny'), { recursive: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny', 'scorer.md'), '---\nname: tiny\ndescription: "Judges tiny."\nscopeMode: task\nlabels:\n  - value: good\n    score: 1\n  - value: bad\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n');
+  writeFileSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny', 'scorer.md'), '---\nschemaVersion: 1\nname: tiny\ndescription: "Judges tiny."\nscopeMode: task\nlabels:\n  - value: good\n    score: 1\n  - value: bad\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}

@@ -75,8 +75,7 @@ mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true 
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({
   maxWorkers: 1, session: provider, sandbox: 'none', flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } },
   trustedAuthors: ['colleague'],
-  repos: { 'o/tea': { providers: { repository: 'gitea', issues: 'gitea' } } },
-  watch: { repos: { 'o/tea': clone('tea', `${forge.host}/o/tea.git`), 'o/hub': clone('hub', 'https://github.com/o/hub.git') } },
+  repos: { 'o/tea': { ...clone('tea', `${forge.host}/o/tea.git`), providers: { repository: 'gitea', issues: 'gitea' } }, 'o/hub': clone('hub', 'https://github.com/o/hub.git') },
 }));
 
 const { cycle } = await import('../src/poll/cycle.mts');

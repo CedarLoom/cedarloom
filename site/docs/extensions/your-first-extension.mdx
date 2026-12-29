@@ -64,6 +64,7 @@ The manifest, `cedarloom-extension.json`, tells CedarLoom what the extension add
 
 From top to bottom:
 
+- `schemaVersion` is the version of the manifest's form, always `1`.
 - `id` is the name of the extension in every command.
 - `commands` holds one command, `days-left`. `argv` is the program to run. `output` describes the JSON it prints, as a [JSON Schema](https://json-schema.org/learn/getting-started-step-by-step). CedarLoom refuses any other answer.
 - `views` holds one view. It draws the answer of `days-left` as a `stat`, a big number with a label. Its `slot` puts it on Home.

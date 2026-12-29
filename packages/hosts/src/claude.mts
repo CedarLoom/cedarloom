@@ -71,7 +71,7 @@ export const claude = {
   stateVar: 'CLAUDE_CONFIG_DIR',
   workerSettings: true,
   ownSandbox: false,
-  minimum: 'claudeCode',
+  minimum: { key: 'claudeCode', update: 'run claude update' },
   container: { plugin: null, config: null, env: (home) => ({ CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }), args: [] },
   process: { id: 'CLAUDE_PID', entrypoint: 'CLAUDE_CODE_ENTRYPOINT', data: 'CLAUDE_PLUGIN_DATA' },
   switches: {

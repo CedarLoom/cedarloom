@@ -9,9 +9,9 @@ import { readJournal, reduceRun, type RunState } from '@cedarloom/flow/journal';
 import { runs } from '@cedarloom/hosts/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { agentPost } from '@cedarloom/shared/thread';
 import { branchKey, COMMIT, type Config, log, type Memory, message, namesOf, note, noteHeld, notes, own, type Poll, repositoryOf, rerunRecorded, rerunRefused, rerunsOf, trackerOf } from '../common.mts';
 import { hostPause } from '../host-pause.mts';
+import { closeCompleted } from '../not-closed.mts';
 import { ownerIssue } from '../ends.mts';
 import { fenced } from '../merge/comments.mts';
 import { hostedCandidates } from '../model-servers.mts';
@@ -348,8 +348,8 @@ export function pollWorkflows(repo: string, base: string, poll: Poll) {
     const at = `${repo} ${run.path}`;
     const found = listed.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
     if (run.conclusion === 'success' && found?.state === 'OPEN') {
-      trackerOf(repo).close(repo, found.number, { comment: agentPost(`The newest ${run.event} run passed: ${run.url}`) });
-      note(poll, at, `passed, owner issue #${found.number} closed`);
+      const closed = closeCompleted(repo, found.number, `The newest ${run.event} run passed: ${run.url}`);
+      note(poll, at, `passed, owner issue #${found.number} ${closed ? 'closed' : 'left to the owner to close'}`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.url)) {
       // GitLab can keep job logs from people who read its issues (public_jobs, CI_DEBUG_TRACE), so the issue there quotes none.
       const runs = namesOf(repo).repository === 'gitlab' ? null : withLogs(repo, failedRuns(repo, [run]));

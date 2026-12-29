@@ -8,7 +8,7 @@ import { stopAfter } from '../../packages/shared/test/leftovers.mts';
 import { PLUGINS, setup, updatingClaude } from './fixtures.mts';
 
 test('cli: status with a stopped watcher prints the last counts with their age, the jobs and the watcher step as they are now, and --refresh asks the host', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -29,7 +29,7 @@ test('cli: status with a stopped watcher prints the last counts with their age, 
 });
 
 test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints the error document on an error', () => {
-  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, file, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -49,8 +49,8 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.deepEqual(JSON.parse(broken.stdout), { error: { code: 'failed', params: {} } });
 });
 
-test('cli: status names autonomy full while the user config sets it, and config set writes autonomy at the top level and in a watch entry', () => {
-  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+test('cli: status names autonomy full while the user config sets it, and config set writes autonomy at the top level and in an entry', () => {
+  const { home, file, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -63,12 +63,12 @@ test('cli: status names autonomy full while the user config sets it, and config 
   assert.equal(set.status, 0, set.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).autonomy, { level: 'full' });
   assert.ok(status().includes('autonomy: full'));
-  // A watch entry's autonomy is one of its keys, not part of the repository's name, and so is each key below it.
+  // An entry's autonomy is one of its keys, not part of the repository's name, and so is each key below it.
   for (const [key, value] of [['level', 'low'], ['actions.removals', 'ask']] as const) {
-    const own = cli('config', 'set', `watch.repos.o/r.autonomy.${key}`, value);
+    const own = cli('config', 'set', `repos.o/r.autonomy.${key}`, value);
     assert.equal(own.status, 0, own.stderr);
   }
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.repos, { 'o/r': { path: '/tmp/o-r', autonomy: { level: 'low', actions: { removals: 'ask' } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).repos, { 'o/r': { path: '/tmp/o-r', autonomy: { level: 'low', actions: { removals: 'ask' } } } });
 });
 
 test('cli: a watcher an update ended and did not start again shows in status and as a todo step, until it is started', (t) => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Editor } from '@cedarloom/contracts/tracker';
 import { issueTrust } from '../src/issue-trust.mts';
+import { pick, threadText } from '../src/ready.mts';
 
 const by = (author: string | null, association = 'NONE'): Editor => ({ author, association });
 const item = (author: Editor, editors: Editor[] = []) => ({ ...author, editors, body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' });
@@ -64,4 +65,37 @@ test('issue trust: a bot\'s edit waits while the App bot login is unread, then c
   assert.equal(rule({ issues: 'github', trustedAuthors: ['app[bot]'] }).waits(item(by('app[bot]'))), false);
   const read = rule({ issues: 'github', appBot: 'app[bot]' });
   assert.deepEqual([read.waits(edited('app[bot]')), read.counts(edited('app[bot]')), read.counts(edited('other[bot]'))], [false, true, false]);
+});
+
+const OUTSIDE = 'Text of a customer.\n\n<!-- cedarloom: outside -->';
+
+test('issue trust: a post with the outside line counts for nothing, whoever wrote or edited it, on each host', () => {
+  const marked = (author: string, editors: Editor[] = [], body = OUTSIDE) => ({ ...item(by(author, 'OWNER'), editors), body });
+  for (const issues of ['github', 'gitlab', 'azure', 'gitea', 'forgejo']) {
+    const { author, edits, counts, answers, waits } = rule({ issues, appBot: undefined });
+    for (const post of [marked('writer'), marked('listed', [by('writer')]), marked('writer', [], `<!-- cedarloom: outside -->\r\nx\r\n<!-- cedarloom: agent -->`)]) {
+      assert.deepEqual([author, edits, counts, answers].map((of) => of(post)), [false, false, false, false], issues);
+    }
+    // It is no text of the App's either, which the next poll could tell.
+    assert.equal(waits(marked('app[bot]')), false, issues);
+    // A mention of the line marks nothing.
+    assert.equal(counts(marked('writer', [], 'Add `<!-- cedarloom: outside -->` to it.\n> <!-- cedarloom: outside -->')), true, issues);
+  }
+});
+
+test('issue trust: a ready issue with the outside line is not picked and takes no room, and one without it is', () => {
+  const body = '**Goal:** Fix it.\n\n**Done when:**\n\n- [ ] It works. Check: `true`\n\n**Size:** S\n';
+  const names = { session: 'cl:session', needsHuman: 'cl:needs-human', deferred: 'cl:deferred' } as Parameters<typeof pick>[1]['labels'];
+  const ready = (number: number, text: string, queued?: number) => ({ number, labels: [{ name: 'cl:ready-for-agent' }], labeler: 'writer', blockers: [], files: [], body: text, ...(queued === undefined ? {} : { queued }) });
+  const { picked, skipped } = pick([ready(1, `${body}\n<!-- cedarloom: outside -->\n`), ready(2, body), ready(3, `${body}\n<!-- cedarloom: outside -->\n`, 1)], { trusted: () => true, room: 1, labels: names, waits: 'room', now: 0, pull: () => 'merged' });
+  assert.deepEqual(picked, [2]);
+  assert.deepEqual(skipped.map((s) => [s.number, s.problems, s.reason.includes('remove the line yourself')]), [[3, undefined, true], [1, undefined, true]]);
+});
+
+test('issue trust: a comment with the outside line stays out of the thread a brief quotes', () => {
+  const { counts } = rule();
+  const comments = [{ ...item(by('listed')), body: OUTSIDE }, { ...item(by('listed')), body: 'My own words.' }];
+  const text = threadText(item(by('listed')), comments, counts);
+  assert.doesNotMatch(text, /customer/);
+  assert.match(text, /> My own words\.[^]*Comments left out: 1$/);
 });

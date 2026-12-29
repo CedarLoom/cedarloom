@@ -63,7 +63,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } }, repos: Object.fromEntries(['gitea', 'forgejo', 'gitlab', 'jira'].map((issues) => [`o/${issues}`, { providers: { repository: issues === 'jira' ? 'gitea' : issues, issues } }])) }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone }, ...Object.fromEntries(['gitea', 'forgejo', 'gitlab', 'jira'].map((issues) => [`o/${issues}`, { workMode: 'off', providers: { repository: issues === 'jira' ? 'gitea' : issues, issues } }])) }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { loader } = await import('../src/common.mts');

@@ -98,7 +98,7 @@ function readCounted(): Map<string, number | null> {
 // Counts the footprints of the merge commits of tasks in the watcher's clone of each one's repository into counted; a commit without a clone,
 // or that its clone lacks, stays out.
 function count(tasks: { repo: string; commit: string }[], counted: Map<string, number | null>) {
-  const entries = watchEntries(loader().watch);
+  const entries = watchEntries(loader());
   for (const [key, open] of Map.groupBy(tasks, (t) => t.repo.toLowerCase())) {
     let clone: string | undefined;
     try { clone = cloneOf(open[0]!.repo, entries.get(key)?.[1], false); } catch { /* no clone of it: its tasks are left out */ }

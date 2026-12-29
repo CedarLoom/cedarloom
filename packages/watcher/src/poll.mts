@@ -76,7 +76,7 @@ export async function pollRepo(repo: string, path: string | undefined, poll: Pol
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
-  const mode = modeOf(cfg.watch, repo), watchOnly = mode === 'watch', whose = whoseWork(cfg.watch, repo), shared = whose !== 'mine';
+  const mode = modeOf(cfg, repo), watchOnly = mode === 'watch', whose = whoseWork(cfg, repo), shared = whose !== 'mine';
   const wholeHeld = watchOnly ? inMode(mode) : shared ? null : NOT_MINE;
   const theirs = (pr: Pr) => whose !== 'all' && !isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
   const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, wholeHeld }, pushOnly);

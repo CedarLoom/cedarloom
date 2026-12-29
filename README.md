@@ -24,7 +24,7 @@ It is free and has four parts: a plugin for your agent with its skills, the `ced
 
 ## Requirements
 
-- One supported agent, installed and signed in: [Claude Code](https://code.claude.com/docs/en/setup) 2.1.354 or later, Codex, Antigravity, OpenCode 2 or later, or Copilot CLI 1.0.119 or later (experimental). The `cedarloom` command needs the plugin in Claude Code, Codex, Antigravity or Copilot CLI, which `cedarloom setup` installs. What differs per agent: [Agents](docs/plugins/index.md#agents).
+- One supported agent, installed and signed in: [Claude Code](https://code.claude.com/docs/en/setup) 2.1.354 or later, Codex, Antigravity, OpenCode 2.3 or later, or Copilot CLI 1.0.119 or later (experimental). The `cedarloom` command needs the plugin in Claude Code, Codex, Antigravity or Copilot CLI, which `cedarloom setup` installs. What differs per agent: [Agents](docs/plugins/index.md#agents).
 - [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later. Node.js 26 is recommended, as the app needs it. Check with `node --version` in the shell your agent starts from.
 - [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
 

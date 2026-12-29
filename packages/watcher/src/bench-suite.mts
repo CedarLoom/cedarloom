@@ -5,6 +5,7 @@ import { flowRefusal, isCap, isObject, labelOf, leavesOf, reviewerOf, text, VARI
 import { plainFile, userErrors, userFolder } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { AGENTS, HOSTS, isAgent, workerOf, type Agent } from '@cedarloom/hosts/registry';
+import { escaped } from '@cedarloom/shared/child';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { CHILDREN, judgeOf, type Candidate } from './judges.mts';
 import { ENTRY } from './queue.mts';
@@ -54,15 +55,30 @@ function settingsRefusal(settings: unknown): string | undefined {
   return errors.length ? errors.join('; ') : undefined;
 }
 
+// The keys a suite file takes, at each level.
+const SUITE_KEYS = ['schemaVersion', 'name', 'configurations', 'tasks', 'risk', 'tokenCap'];
+const CONFIGURATION_KEYS = ['agent', 'model', 'effort', 'variant', 'review', 'version', 'flow', 'settings', 'tokenCap'];
+const REVIEW_KEYS = ['agent', 'model', 'effort'];
+const TASK_KEYS = ['title', 'heading', 'repo', 'prompt', 'install', 'successCriteria', 'startingRepoRefs', 'mergeRef', 'referencePaths', 'tags'];
+// The refusal of the keys of value that are none of keys, undefined without one.
+function strangeKeys(value: unknown, keys: string[]): string | undefined {
+  const strange = isObject(value) ? Object.keys(value).filter((key) => !keys.includes(key)) : [];
+  return strange.length ? `${strange.map((key) => escaped(key)).join(', ')}: not a key here` : undefined;
+}
+
 // A configuration of a suite file, checked; throws why it is none, the message after its place in the file.
 export function configurationOf(c: unknown): Configuration {
   const refuse = (why: string) => new Error(why);
+  const strange = strangeKeys(c, CONFIGURATION_KEYS);
+  if (strange !== undefined) throw refuse(`.${strange}`);
   if (!isObject(c) || !isAgent(c['agent']) || !text(c['model'])) throw refuse(`: must hold agent (${AGENTS.join(', ')}) and model`);
   const variant = c['variant'] ?? 'full';
   if (!VARIANTS.includes(variant as Variant)) throw refuse(`.variant: must be one of ${VARIANTS.join(', ')}`);
   if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) throw refuse(`.version: ${VERSION_RULE}`);
   if (!HOSTS[c['agent']].workerSettings && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) throw refuse(`: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`);
   try { workerOf({ agent: c['agent'], model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { throw refuse(`: ${(e as Error).message.replace(/^usage: /, '')}`); }
+  const strangeReview = strangeKeys(c['review'], REVIEW_KEYS);
+  if (strangeReview !== undefined) throw refuse(`.review.${strangeReview}`);
   const review = reviewerOf(c['review']);
   if (c['review'] !== undefined && review === undefined) throw refuse(`.review: must hold agent (${AGENTS.join(', ')}), model and effort as a configuration does`);
   if (review !== undefined && variant === 'no-review') throw refuse(': no-review runs no reviewer for review to name');
@@ -80,7 +96,10 @@ export function configurationOf(c: unknown): Configuration {
 // The suite of doc, checked; throws naming each wrong field.
 export function suiteOf(doc: unknown, file: string): Suite {
   const found: string[] = [];
-  if (!isObject(doc)) throw new Error(`${file}: a suite is a JSON object with name, configurations and tasks`);
+  if (!isObject(doc)) throw new Error(`${file}: a suite is a JSON object with schemaVersion, name, configurations and tasks`);
+  if (doc['schemaVersion'] !== 1) found.push('schemaVersion: must be 1');
+  const strange = strangeKeys(doc, SUITE_KEYS);
+  if (strange !== undefined) found.push(strange);
   if (!text(doc['name'])) found.push('name: must be a non-empty text');
   const configurations: Configuration[] = [];
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
@@ -96,6 +115,8 @@ export function suiteOf(doc: unknown, file: string): Suite {
   else for (const [i, t] of doc['tasks'].entries()) {
     const at = `tasks[${i}]`;
     const texts = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every(text);
+    const strangeTask = strangeKeys(t, TASK_KEYS);
+    if (strangeTask !== undefined) { found.push(`${at}.${strangeTask}`); continue; }
     if (!isObject(t) || !text(t['title']) || !text(t['prompt'])) { found.push(`${at}: must hold title and prompt`); continue; }
     if (!texts(t['successCriteria'])) found.push(`${at}.successCriteria: must be a non-empty list of check commands`);
     else if (t['install'] !== undefined && !(Array.isArray(t['install']) && t['install'].every(text))) found.push(`${at}.install: must be a list of shell commands`);

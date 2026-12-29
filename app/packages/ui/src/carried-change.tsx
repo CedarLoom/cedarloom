@@ -1,5 +1,7 @@
+import { Text } from '@mantine/core';
 import { useLocation } from '@tanstack/react-router';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { InNote } from './frame.tsx';
 import { text } from './message.ts';
 import { Refused, useRequest } from './request.ts';
 import { type Carried, CarryContext, RefusedLine, SavedLine } from './said.tsx';
@@ -31,7 +33,17 @@ const useUndo = (undo: Carried['undo']) => {
 const Line = ({ change: { name, words, findings = [], undo } }: { change: Carried }): ReactNode => {
   const { undoing, asks, undone, start, question } = useUndo(undo);
   if (undoing.sending) return null;
-  if (question !== null) return question;
+  if (question !== null)
+    return (
+      <InNote>
+        <div className="page-said asked-at">
+          <Text size="sm" c="dimmed">
+            {words}
+          </Text>
+          {question}
+        </div>
+      </InNote>
+    );
   return (
     <>
       <SavedLine

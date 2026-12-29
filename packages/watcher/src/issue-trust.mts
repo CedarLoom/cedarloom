@@ -2,9 +2,11 @@
 import { type Editor, type Post, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { type Config, labelsOf, message } from './common.mts';
 
+// A post with the outside line (packages/shared/src/thread.mts) passes none of the questions about a post, whoever wrote or edited it.
 export type IssueTrust = {
   // Whether the author of a post, an issue or a comment, counts, whoever edited it.
   author: (post: Post) => boolean;
@@ -39,19 +41,19 @@ export function issueTrust({ repo, home, cfg: { trustedAuthors, providers }, app
   const person = inside ? ruleOf([]) : (p: Editor) => listed({ ...p, association: 'NONE' });
   // No tracker says how an editor or a label's adder is tied to the repository, so its host is asked for their access.
   const named = (e: Editor): Editor => ({ author: e.author, association: inside ? 'COLLABORATOR' : 'NONE' });
-  const author = (post: Editor) => rule(inside ? post : { ...post, association: 'NONE' });
+  const author = (post: Post) => !fromOutside(post.body) && rule(inside ? post : { ...post, association: 'NONE' });
   const account = (e: Editor) => listed(named(e));
   const unnamedWriter = (e: Editor) => inside && e.author === null && e.association === UNNAMED_WRITER.association;
-  const edits = (post: Post) => post.editors.every((e) => (unnamedWriter(e) ? author(post) : rule(named(e))));
+  const edits = (post: Post) => !fromOutside(post.body) && post.editors.every((e) => (unnamedWriter(e) ? author(post) : rule(named(e))));
   const counts = (post: Post) => author(post) && edits(post);
   return {
     author,
     edits,
     counts,
-    answers: (post) => person(post) && post.editors.every(account),
+    answers: (post) => !fromOutside(post.body) && person(post) && post.editors.every(account),
     labels: (login) => person(named({ author: login, association: 'NONE' })),
     account: (login) => account({ author: login, association: 'NONE' }),
-    waits: (item) => github && appBot === undefined && !counts(item) && [item, ...item.editors].some((a) => authorLogin(a.author).endsWith('[bot]')),
+    waits: (item) => github && appBot === undefined && !fromOutside(item.body) && !counts(item) && [item, ...item.editors].some((a) => authorLogin(a.author).endsWith('[bot]')),
   };
 }
 
@@ -70,6 +72,9 @@ export function appBotOf({ providers }: Pick<Config, 'providers'>): string | nul
 
 // Why an issue whose text does not count goes no further, and what its owner can do.
 export const UNTRUSTED = 'its title and body are not by trusted accounts alone; work on it in a session of your own, or list the accounts you trust in `trustedAuthors`';
+// The same for an issue with the outside line.
+export const OUTSIDE = `it holds the line \`${OUTSIDE_LINE}\`, so its text is another service's and does not count, whoever wrote or edited it, until you read it and remove the line yourself, which no agent may do for you`;
+export const uncounted = (item: Pick<Post, 'body'>) => (fromOutside(item.body) ? OUTSIDE : UNTRUSTED);
 // Why a label does not count (labels, account), after its adder's login.
 export const NO_LABELER = 'whose labels do not count: it has no write access to the repository or, where its tracker is on another host, is not in `trustedAuthors`';
 // How the owner starts an issue whose text does not count, for the comment that hands it over: again adds it once more.
