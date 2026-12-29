@@ -1,10 +1,11 @@
 // Which tickets a second agent reviews, as one choice over the settings that pick a ticket's flow, and the risk classes a flow with a review
 // can run for at all. The app bundles this module, so it and what it imports hold no Node import.
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { FLOW } from './flow-gates.mts';
 
 export const REVIEW_CHOICES = ['none', 'high', 'all'] as const;
 export type ReviewChoice = (typeof REVIEW_CHOICES)[number];
+// The template flow.default names until a layer sets it, which reviews nothing, and the one with reviews.
+export const DEFAULT_FLOW = 'builtin/implement';
 const REVIEW_FLOW = 'builtin/implement-review';
 const REVIEWED: readonly string[] = ['high', 'critical'] satisfies Risk[];
 
@@ -20,16 +21,16 @@ function isChoiceRule(rule: unknown): boolean {
 
 // What flow, a config's section flow as its file holds it, chooses: custom where settings of the owner's own pick the flow of a ticket.
 export function reviewChoice(flow: unknown): ReviewChoice | 'custom' {
-  const { default: picked = FLOW.default, select, triggers, batch } = objectOf(flow), rules = listOf(select);
+  const { default: picked = DEFAULT_FLOW, select, triggers, batch } = objectOf(flow), rules = listOf(select);
   if (!rules.every(isChoiceRule) || objectOf(objectOf(triggers)['implement'])['flow'] !== undefined || objectOf(batch)['flow'] !== undefined) return 'custom';
   if (picked === REVIEW_FLOW) return 'all';
-  if (picked !== FLOW.default) return 'custom';
+  if (picked !== DEFAULT_FLOW) return 'custom';
   return rules.length ? 'high' : 'none';
 }
 
 // The settings below flow to write in turn, null to remove one, so that flow gives choice: none over settings of the owner's own. What adds
 // a review comes first, so a second write that fails takes the review of no ticket.
-export function reviewWrites(flow: unknown, choice: ReviewChoice): { key: 'default' | 'select'; value: unknown }[] {
+export function reviewWrites(flow: unknown, choice: ReviewChoice): { key: 'default' | 'select'; value: string | { when: { risk: string[] }; template: string }[] | null }[] {
   const held = reviewChoice(flow);
   if (held === 'custom' || held === choice) return [];
   const { default: picked, select } = objectOf(flow);

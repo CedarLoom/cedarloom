@@ -3,6 +3,7 @@ import {
   type EntryChange,
   type JsonValue,
   type ProjectSettings,
+  type SettingOverrides,
   type SettingsRead,
 } from '@cedarloom/core';
 import { Alert, Radio, Stack, Text } from '@mantine/core';
@@ -181,6 +182,15 @@ export const ProjectSettingsTab = ({
   );
 };
 
+// What the repositories of `owner` set themselves, as in their cedarloom.json; nothing until it is read.
+const useOthers = (client: Api, owner: string): SettingOverrides['overrides'] => {
+  const { answered } = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
+  const prefix = `${owner.toLowerCase()}/`;
+  return (dataOf(answered)?.overrides ?? []).filter(({ by }) =>
+    by.some((name) => name.toLowerCase().startsWith(prefix)),
+  );
+};
+
 /** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its `watch` entry. */
 export const OwnerSettings = ({
   client,
@@ -198,6 +208,7 @@ export const OwnerSettings = ({
   const reads = useConfigReads(client, clone);
   const queries = useQueryClient();
   const read = dataOf(reads.settings.answered);
+  const others = useOthers(client, owner);
   const save: SaveRow = async ({ entry }, { path, value }) => {
     const at = entry === null || read === null ? null : ownerEntry(read, owner);
     if (entry === null || at === null) return saveSetting(client, queries, { path, scope: 'owner', value }, clone);
@@ -217,6 +228,7 @@ export const OwnerSettings = ({
               read={read}
               entry={ownerEntry(read, owner)}
               rows={ownerRows(read, owner)}
+              others={others}
               clone={reads.clone}
               owner={owner}
               place="owner"

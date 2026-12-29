@@ -455,3 +455,21 @@ test('cli: doctor names a missing engine, a stopped one and a readable secret fi
   assert.deepEqual([...new Set(readFileSync(asked, 'utf8').trim().split('\n'))], ['info']);
   assert.equal(existsSync(ran), false);
 });
+
+test('cli: doctor names the gate settings that change no ticket, as no flow with a review runs for their risk class in any config it reads', () => {
+  const gates = { low: { recheck: 'always' }, high: { fixRounds: 3 } };
+  const rule = [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }];
+  const line = (user: object, files: Record<string, object> = {}) => {
+    const { home, cli } = setup(JSON.stringify(user));
+    fakeHost(home, (_capability, operation, repo, _args, data) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: [data[repo] ? JSON.stringify(data[repo]) : null] } : operation === 'alerts' ? [] : undefined), files);
+    const found = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((c: { id: string }) => c.id === 'gates');
+    return found && [found.status, /change no ticket: (.*?)\. Choose/.exec(found.text)?.[1]];
+  };
+  assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
+  assert.deepEqual(line({ flow: { gates, select: rule } }), ['warn', 'flow.gates.low.recheck']);
+  assert.equal(line({ flow: { gates, default: 'builtin/implement-review' } }), undefined);
+  // A repository's own rule uses the user config's gates, and its own gates count there alone.
+  const watch = { repos: { 'o/a': {}, 'o/b': {} } };
+  assert.deepEqual(line({ watch, flow: { gates }, repos: { 'o/b': { flow: { gates: { critical: { fixRounds: 4 } } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { medium: { spec: true } } } } }),
+    ['warn', 'flow.gates.low.recheck, flow.gates.medium.spec (cedarloom.json of o/b), flow.gates.critical.fixRounds (repos.o/b)']);
+});
