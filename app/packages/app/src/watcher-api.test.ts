@@ -1516,6 +1516,35 @@ describe('the use of a bench run', () => {
     ]);
     expect(folders[0]).toBe(APP_CLONE);
   });
+
+  it('names the settings already set where a later one is refused, and only the refusal where the first one is', async () => {
+    const at = `/api/bench/runs/${BENCH_RUN}/use`;
+    const set = ['models.build.low', 'models.build.medium', 'flow.select'].map((key) => ({ key, value: [] }));
+    const setLine = (key: string) => `cedarloom config set --scope user ${key} []`;
+    const answers = {
+      [`cedarloom bench use ${BENCH_RUN} --json`]: JSON.stringify({ run: BENCH_RUN, classes: [], set }),
+      [setLine('models.build.low')]: 'set\n',
+      [setLine('models.build.medium')]: 'set\n',
+      [setLine('flow.select')]: { exitCode: 1, stdout: '', stderr: 'no such flow\n' },
+      ...IN_APP,
+    };
+    const later = await served(answers);
+    expect(await later.send('POST', at, { repo: 'acme/app', set })).toEqual([
+      409,
+      {
+        code: 'bench.use-partial',
+        params: { set: ['models.build.low', 'models.build.medium'], key: 'flow.select', reason: 'no such flow' },
+      },
+    ]);
+    const first = await served({
+      ...answers,
+      [setLine('models.build.low')]: { exitCode: 1, stdout: '', stderr: 'locked\n' },
+    });
+    expect(await first.send('POST', at, { repo: 'acme/app', set })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'models.build.low', reason: 'locked' } },
+    ]);
+  });
 });
 
 describe('the bench add routes', () => {
