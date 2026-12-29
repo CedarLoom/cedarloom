@@ -8,7 +8,7 @@ import {Architecture, ImproveLoop, RiskMap, ReviewLoop} from '@site/src/componen
 
 # Concepts
 
-CedarLoom makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, test and review their own work. This page explains how it works once installed. To install it, see [Get started](/reference#quick-start). The [app](/app), which shows your projects in a browser, is optional.
+CedarLoom makes Claude Code, Codex, Antigravity, OpenCode and Copilot CLI plan, build and test a change. With `/workflow` in a chat a second agent also reviews it; a ticket the watcher builds gets no review by default ([Implement flow](#the-implement-flow)). This page explains how it works once installed. To install it, see [Get started](/reference#quick-start). The [app](/app), which shows your projects in a browser, is optional.
 
 ## Kind and risk class
 
@@ -205,7 +205,7 @@ Not by default. With `features.guard` on (the default), the guard of the `cedarl
 
 ### Does it spend tokens while nothing happens?
 
-Only when work runs. The workflow adds review subagents to the tasks you give your agent. The watcher runs no model until it starts a worker: a pull request follow-up, a security alert fix, a ready issue, or a scheduled run.
+Only when work runs. The workflow adds review subagents to the tasks you give your agent. The watcher runs no model until it starts a worker: a pull request follow-up, a ready issue or, where you switch its trigger on, a security alert fix or a scheduled run.
 
 ### Does it work with Codex?
 

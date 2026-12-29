@@ -30,7 +30,7 @@ codex plugin add cedarloom@cedarloom
 codex plugin add cedarloom-skills@cedarloom
 ```
 
-**Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, Codex 0.173.0 or later refuses every command and file edit, with `PreToolUse hook failed`. An older Codex can run them without the guard.
+**Codex needs one more step.** Type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Hooks are small checks that run beside the agent, and the guard is one of them. Until you trust them, do not count on the guard: Codex can run commands and file edits without it. Or it refuses each one with `PreToolUse hook failed`, as Codex 0.173.0 or later does after an update of the plugin.
 
 Codex does not take the review agents from a plugin. The `cedarloom` command (`npm install --global @cedarloom/cli`) puts them in Codex's own folder with `cedarloom setup` and each `cedarloom update`.
 
