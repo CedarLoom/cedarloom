@@ -18,6 +18,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { record } from '../disk-use.mts';
 import { cleaned, type Cleaned, cloneDir, cloneOf, COMMIT, cwds, DIR, exec, HOUR, loader, log, message, MISHAP, missingJob, readJobs, removals, repoConfig, repositoryOf, SALVAGE, VERSION, writeJobs } from '../common.mts';
 import { missing } from '../dequeue.mts';
+import { dropPointRuns } from '../point-runs.mts';
 import { serves } from '../service.mts';
 import { provider } from '../starts.mts';
 import { retireUnused, takenBy, unusedFolders, unusedHeld } from '../unused-folders.mts';
@@ -196,6 +197,7 @@ export async function cleanup(watched: [string, string | undefined][], daysKept:
     if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
     for (const k of kept) stays(`run ${k.run}`, k.why, `cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
   } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }
+  try { dropPointRuns(loader().kaizen.unusedFenceDays, Date.now()); } catch (e) { log(`cleanup: old merge.before verdicts not deleted: ${message(e)}`, 'warn'); }
   between();
   // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
   // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and

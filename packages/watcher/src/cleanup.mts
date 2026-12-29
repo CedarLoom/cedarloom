@@ -17,6 +17,7 @@ import { requireProgram } from '@cedarloom/shared/lock';
 import { dropParts } from '@cedarloom/shared/log';
 import { claudeProfiles } from '@cedarloom/shared/state';
 import { edited, exec } from './common.mts';
+import { keepPointRuns } from './point-runs.mts';
 import { claimRun } from './run-journal.mts';
 import { flowWorktree, isFlowRun } from './runs/facts.mts';
 import { grouped, read, rows } from './tasks.mts';
@@ -762,12 +763,12 @@ export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number
   };
 }
 
-// Removes the folders of runs, each folded first, so tasks.jsonl, scores.jsonl and proposals.jsonl keep its history. Returns the runs
-// removed and why each other one stayed.
+// Removes the folders of runs, each folded first, so tasks.jsonl, scores.jsonl and proposals.jsonl keep its history, and
+// point-runs.jsonl its merge.before verdicts. Returns the runs removed and why each other one stayed.
 export function sweepRuns(runs: string[]): { removed: string[]; kept: { run: string; why: string }[] } {
   const removed: string[] = [], kept: { run: string; why: string }[] = [];
   for (const run of runs) {
-    try { foldRunToIndexes(run); rmSync(runDir(run), { recursive: true, force: true }); removed.push(run); } catch (e) { kept.push({ run, why: (e as Error).message }); }
+    try { foldRunToIndexes(run); keepPointRuns(run); rmSync(runDir(run), { recursive: true, force: true }); removed.push(run); } catch (e) { kept.push({ run, why: (e as Error).message }); }
   }
   return { removed, kept };
 }

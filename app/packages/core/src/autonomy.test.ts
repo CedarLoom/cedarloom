@@ -22,6 +22,8 @@ const answersOf = (config: SettingValues, action: string) => rowOf(config, actio
 const choiceOf = (autonomy: SettingValues) => mergeChoice(rowOf(user(autonomy), 'merge')?.cells ?? []);
 const pick = (actions: SettingValues | undefined, risk: 'low' | 'high') =>
   actionChange(actions, withCell(actions, { action: 'merge', risk, answer: 'notify' }));
+const set = (actions: SettingValues, action: 'closes' | 'dispatch') =>
+  actionChange(actions, withCell(actions, { action, risk: 'critical', answer: 'notify' }));
 const first = (config: SettingValues, risk: 'low' | 'high' | 'critical') =>
   cellAnswers(config, { action: 'merge', risk }).map(({ answer, first: before }) => [answer, before]);
 
@@ -30,10 +32,10 @@ it('a row answers as its level does, an own cell over it, and the steps no level
   expect(answersOf(config, 'merge')).toEqual(['notify', 'notify', 'notify', 'ask']);
   expect(rowOf(config, 'merge')?.cells.map(({ isOwn }) => isOwn)).toEqual([false, false, true, false]);
   expect(answersOf(config, 'questions')).toEqual(['notify', 'notify', 'ask', 'ask']);
-  expect(answersOf(user({ level: 'full' }), 'release')).toEqual(['ask', 'ask', 'ask', 'ask']);
+  expect(answersOf(user({ level: 'full' }), 'release')).toEqual(['ask']);
   const careful = { level: 'careful', levels: { careful: { merge: { low: 'allow' }, removals: 'notify' } } };
   expect(answersOf(user(careful), 'merge')).toEqual(['allow', 'ask', 'ask', 'ask']);
-  expect(answersOf(user(careful), 'removals')).toEqual(['notify', 'notify', 'notify', 'notify']);
+  expect(answersOf(user(careful), 'removals')).toEqual(['notify']);
 });
 
 it('a stricter repository narrows what the guard decides everywhere, and no other action', () => {
@@ -59,25 +61,44 @@ it('a picked cell is written alone, and a row of one answer whole', () => {
   });
 });
 
+it('an action read at one risk has one answer, written alone or beside its lists', () => {
+  expect(answersOf(user({ level: 'high' }), 'closes')).toEqual(['ask']);
+  expect(rowOf(user({ actions: { closes: 'allow' } }), 'closes')?.cells).toEqual([
+    { risk: 'critical', answer: 'allow', isOwn: true },
+  ]);
+  const block = [{ workflow: 'deploy.yml' }];
+  expect(rowOf(user({ actions: { dispatch: { block } } }), 'dispatch')?.cells[0]?.isOwn).toBe(false);
+  const closes = { risk: null, answer: 'notify', path: ['autonomy', 'actions', 'closes'], value: 'notify' };
+  expect(set({}, 'closes')).toMatchObject(closes);
+  expect(set({ closes: 'ask' }, 'closes')).toMatchObject(closes);
+  const dispatch = ['autonomy', 'actions', 'dispatch', 'answer'];
+  expect(set({ dispatch: { block } }, 'dispatch')).toMatchObject({ path: dispatch, value: 'notify' });
+  expect(set({ dispatch: { answer: 'ask', block } }, 'dispatch')).toMatchObject({ path: dispatch, value: 'notify' });
+});
+
 it('the way back takes the answers out and keeps the lists, and Undo brings the row back', () => {
   const block = [{ workflow: 'deploy.yml' }];
-  const actions = { merge: { low: 'notify' }, dispatch: { low: 'notify', medium: 'notify', block } };
+  const actions = { merge: { low: 'notify' }, dispatch: { answer: 'notify', block } };
   const change = actionChange(actions, withoutCells(actions, 'dispatch'));
-  expect(change).toMatchObject({ path: ['autonomy', 'actions', 'dispatch'], value: { block }, followsLevel: true });
+  expect(change).toMatchObject({
+    path: ['autonomy', 'actions', 'dispatch', 'answer'],
+    value: null,
+    followsLevel: true,
+  });
   expect(actionChange(actions, withoutCells(actions, 'merge'))).toMatchObject({
     path: ['autonomy', 'actions', 'merge'],
     value: null,
   });
   expect(actionChange({ ...actions, dispatch: { block } }, actions)).toMatchObject({
-    path: ['autonomy', 'actions', 'dispatch'],
-    value: actions.dispatch,
+    path: ['autonomy', 'actions', 'dispatch', 'answer'],
+    value: 'notify',
     followsLevel: false,
   });
 });
 
 it('a comment added since is no change and stays', () => {
   const before = { closes: 'ask', merge: { low: 'notify' } };
-  const commented = { closes: { low: 'allow', medium: 'ask' }, merge: { '//': 'mine', low: 'notify' } };
+  const commented = { closes: 'allow', merge: { '//': 'mine', low: 'notify' } };
   expect(actionChange(commented, before)).toMatchObject({ path: ['autonomy', 'actions', 'closes'], value: 'ask' });
   const picked = { merge: { '//': 'mine', low: 'notify', high: 'notify' } };
   expect(actionChange(picked, { merge: { low: 'notify' } })).toMatchObject({

@@ -35,7 +35,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
       match: [{ path: 'infra/**' }, { path: '/home/jane/keys/*' }, { command: 'terraform destroy', option: `--token=${token}` }, { command: 'gh repo delete other/repo' }],
       examples: { refused: [{ path: 'infra/main.tf' }, 'terraform -chdir=/srv/site destroy'], passes: ['terraform plan', 'mail jane@example.com'] },
     } } },
-    autonomy: { level: 'mine', levels: { mine: { merge: { low: 'allow' }, ready: { low: 'allow', block: [{ repo: 'other/secret' }] }, dependencies: { critical: 'ask', block: [{ package: '@types/*' }] } } } },
+    autonomy: { level: 'mine', levels: { mine: { merge: { low: 'allow' }, ready: { low: 'allow', block: [{ repo: 'other/secret' }] }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } },
     models: { review: ['frontier', { command: 'review-tool --all' }], light: 'fast' },
     labels: { ready: 'go' },
   }));
@@ -50,7 +50,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
   shared('guard.rules.custom-infra', { guard: { rules: { 'custom-infra': { description: 'a change of infra', action: 'ask', match: [{ path: 'infra/**' }], examples: { refused: [{ path: 'infra/main.tf' }], passes: ['terraform plan'] } } } } },
     ['.reason', '.match[1].path', '.match[2].option', '.match[3].command', '.examples.refused[1]', '.examples.passes[1]']);
   // Without an entry of its block list an action would pass more, so it goes whole.
-  shared('autonomy.levels.mine', { autonomy: { levels: { mine: { merge: { low: 'allow' }, dependencies: { critical: 'ask', block: [{ package: '@types/*' }] } } } } }, ['.ready.block[0].repo']);
+  shared('autonomy.levels.mine', { autonomy: { levels: { mine: { merge: { low: 'allow' }, dependencies: { answer: 'ask', block: [{ package: '@types/*' }] } } } } }, ['.ready.block[0].repo']);
   shared('models.review', { models: { review: ['frontier'] } }, ['[1].command']);
   shared('labels.ready', { labels: { ready: 'go' } }, []);
   assert.match(cli('config', 'export', 'labels.shape').stderr, /labels\.shape: not set in /);

@@ -24,6 +24,41 @@ test('cli: issue new files a ready body with the first line as its title and pri
   assert.deepEqual(writes(), created);
 });
 
+test('cli: issue new --idea files the whole text under its shortened first line, and --plan labels it for planning in work mode fix', () => {
+  const { cli, writes } = filing();
+  const idea = `Let people sort the widgets list by name, by date and by owner, and remember the choice\r\n\r\nMaybe per user?\n`;
+  const body = 'Let people sort the widgets list by name, by date and by owner, and remember the choice\n\nMaybe per user?';
+  const created = ['create', ['acme/site', 'Let people sort the widgets list by name, by date and by owner, and remember...', [], body]];
+  const rough = cli('issue', 'new', 'acme/site', '--idea', idea);
+  assert.equal(rough.status, 0, rough.stderr);
+  assert.equal(rough.stdout, 'https://github.com/acme/site/issues/41\n');
+  assert.deepEqual(writes(), [created]);
+  const planned = cli('issue', 'new', 'acme/site', '--idea', idea, '--plan');
+  assert.equal(planned.status, 0, planned.stderr);
+  assert.match(planned.stdout, /^https:\/\/github\.com\/acme\/site\/issues\/41\nacme\/site#41: labelled cl:refine\nwatcher: /);
+  assert.deepEqual(writes(), [created, created, ['addLabel', ['acme/site', 41, 'cl:refine']]]);
+});
+
+test('cli: issue new --idea --plan files nothing where planning cannot start, and names a filed issue whose label failed as unplanned', () => {
+  for (const [options, repo, reason] of [
+    [{}, 'acme/other', /acme\/other is not watched/],
+    [{ refine: false }, 'acme/site', /the default trigger refine is off for acme\/site/],
+    [{ entry: { workMode: 'watch' } }, 'acme/site', /acme\/site is in work mode watch/],
+    [{ entry: { workMode: 'off' } }, 'acme/site', /acme\/site is in work mode off/],
+  ] as [Parameters<typeof filing>[0], string, RegExp][]) {
+    const { cli, writes } = filing(options);
+    const refused = cli('issue', 'new', repo, '--idea', 'Sort the widgets', '--plan');
+    assert.equal(refused.status, 1, String(reason));
+    assert.match(refused.stderr, reason);
+    assert.deepEqual(writes(), [], String(reason));
+  }
+  const { cli } = filing({ filed: 14 });
+  const unplanned = cli('issue', 'new', 'acme/site', '--idea', 'Sort the widgets', '--plan');
+  assert.equal(unplanned.status, 1);
+  assert.equal(unplanned.stdout, 'https://github.com/acme/site/issues/14\n');
+  assert.match(unplanned.stderr, /https:\/\/github\.com\/acme\/site\/issues\/14: filed but unplanned/);
+});
+
 test('cli: issue new on GitLab refuses a ready body with a quick action the guard keeps from a session, before any request', () => {
   const { home, cli } = setup(JSON.stringify({ providers: { issues: 'gitlab' } }));
   const file = join(home, 'issue.md');

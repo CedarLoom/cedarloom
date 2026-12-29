@@ -341,6 +341,7 @@ export {
   MERGE_CHOICES,
   type MergeChoice,
   mergeChoice,
+  setCells,
   withAutonomy,
   withCell,
   withMergeChoice,

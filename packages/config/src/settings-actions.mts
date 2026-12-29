@@ -2,7 +2,7 @@
 import { globMatcher } from '@cedarloom/shared/glob';
 import { actionsOf, autonomyOf, entryOf, type Watch as Watched } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, AUTONOMY, type Autonomy, PROJECT_LEVELS, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
+import { type Action, ACTION_TITLES, ACTIONS, type ActionScope, type Answers, BUILT_IN, type Context, contextsOf, everywhere, GUARDED, type Guarded, isLevelName, levelOf, type Match, MATCH_FIELDS, mergedRow, type Overrides, ownLevels, presetRow, READ_AT, rowOrderErrors, rowOver, SCOPED, type Scoped, scopeOf, type Setting, settingOf, stricter } from './action-rows.mts';
 import { type Effect, entries, fields, inCode, isObject, type Layer, type Layers, named, oneOf, Refused, type Schema, shown, type Sources, unknownKeys } from './values.mts';
 
 // A thing of a multi-field action by field: a value or several (an issue's labels), null where the call names the field and the guard
@@ -67,18 +67,32 @@ const shapeOf = (a: Scoped) => `{ ${MATCH_FIELDS[a].map((f) => `"${f}": "<glob>"
 // tag has no pull request field, so such an entry would match nothing.
 const listErrors = (value: unknown, path: string, a: Scoped): string[] => (Array.isArray(value) && value.every((e) => isObject(e) && Object.keys(e).length > 0 && Object.entries(e).every(([field, glob]) => (MATCH_FIELDS[a] as readonly string[]).includes(field) && typeof glob === 'string' && glob !== '' && ((a !== 'dispatch' && a !== 'plans') || glob === glob.toLowerCase())) && (a !== 'release' || !('tag' in e) || Object.keys(e).length === 1))
   ? [] : [`${path}: must be a list of objects ${shapeOf(a)}${a === 'dispatch' || a === 'plans' ? ', each glob in lower case' : ''}${a === 'release' ? ', an entry of tag naming no other field' : ''}`]);
-// The errors of action a's row at path: one answer, or an object of risk classes to answers in which no class answers looser than one
-// below it, with the allow and block lists of a scoped action (MATCH_FIELDS); a project config (project) sets block lists only.
+// The error of the row of action a at path that answers per class though its checks read the class at alone, with the line that keeps what it
+// decided: the answer at that class and the lists. A project config only tightens, each class at least as far as the one below it (answersOf),
+// so there the highest class it sets up to that one counts.
+function perClassError(row: Record<string, unknown>, path: string, a: string, at: Risk, project: boolean): string {
+  const read = project ? RISKS.slice(0, RISKS.indexOf(at) + 1) : [at];
+  const answer = ['answer', ...read.toReversed()].map((k) => row[k]).find((v) => ANSWERS.some((one) => one === v));
+  const lists = Object.fromEntries((project ? ['block'] : ['allow', 'block']).filter((l) => row[l] !== undefined).map((l) => [l, row[l]]));
+  const line = Object.keys(lists).length ? { ...(answer === undefined ? {} : { answer }), ...lists } : answer;
+  const instead = line === undefined ? `leave "${a}" out, as the answers here were never read, or write "${a}": "<${ANSWERS.join(' | ')}>"` : `write "${a}": ${shown(JSON.stringify(line))}`;
+  return `${path}: takes one answer, not one per risk class, as it is always judged at ${at}; ${instead}`;
+}
+// The errors of action a's row at path: one answer, alone or as answer beside the allow and block lists of a scoped action (MATCH_FIELDS). An
+// action read at several classes takes risk classes to answers in place of answer, in which no class answers looser than one below it. A
+// project config (project) sets block lists only.
 function rowErrors(value: unknown, path: string, a: string, project = false): string[] {
-  if (typeof value === 'string') return oneOf(value, ANSWERS, path);
-  const scoped = (SCOPED as string[]).includes(a) ? a as Scoped : null;
-  const bad = unknownKeys(value, path, [...RISKS, ...(scoped ? ['allow', 'block'] : [])]);
-  if (bad.length || !isObject(value)) return bad.length ? bad : [`${path}: must be ${ANSWERS.join(', ')} or an object of ${RISKS.join(', ')}`];
-  const set = RISKS.filter((r) => value[r] !== undefined);
+  const scoped = (SCOPED as string[]).includes(a) ? a as Scoped : null, at = READ_AT[a as Action];
+  if (at && isObject(value) && RISKS.some((r) => value[r] !== undefined)) return [perClassError(value, path, a, at, project)];
+  if (typeof value === 'string' || (at && !scoped)) return oneOf(value, ANSWERS, path);
+  const keys = at ? ['answer'] : RISKS;
+  const bad = unknownKeys(value, path, [...keys, ...(scoped ? ['allow', 'block'] : [])]);
+  if (bad.length || !isObject(value)) return bad;
+  const set = keys.filter((k) => value[k] !== undefined);
   const lists = scoped ? (['allow', 'block'] as const).flatMap((l) => (value[l] === undefined ? [] : listErrors(value[l], `${path}.${l}`, scoped))) : [];
-  const wrong = [...set.flatMap((r) => oneOf(value[r], ANSWERS, `${path}.${r}`)), ...lists, ...(project && value['allow'] !== undefined ? [`${path}.allow: a project config may only add to the block list; set allow in the user config`] : [])];
+  const wrong = [...set.flatMap((k) => oneOf(value[k], ANSWERS, `${path}.${k}`)), ...lists, ...(project && value['allow'] !== undefined ? [`${path}.allow: a project config may only add to the block list; set allow in the user config`] : [])];
   if (wrong.length) return wrong;
-  return set.some((r, i) => i > 0 && ANSWERS.indexOf(value[r] as Answer) < ANSWERS.indexOf(value[set[i - 1] as Risk] as Answer)) ? [`${path}: a higher risk class may not answer looser than a lower one`] : [];
+  return set.some((k, i) => i > 0 && ANSWERS.indexOf(value[k] as Answer) < ANSWERS.indexOf(value[set[i - 1]!] as Answer)) ? [`${path}: a higher risk class may not answer looser than a lower one`] : [];
 }
 // The errors of an actions object at path: its keys ACTIONS, each a row; project: the project config's.
 const actionsErrors = (value: unknown, path: string, project = false): string[] => {
@@ -215,14 +229,14 @@ function actionsForm(description: string): Schema {
   const risks = Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }]));
   const ROW = 'Answers by risk class; a higher class may not answer looser than a lower one.';
   const match = (names: readonly string[]): Schema => ({ type: 'array', items: { type: 'object', additionalProperties: false, minProperties: 1, properties: Object.fromEntries(names.map((field) => [field, { type: 'string', minLength: 1, ...(field === 'workflow' ? { pattern: '^[^A-Z]*$' } : {}), description: `A glob of the ${field}.` }])) } });
-  const scopedRow = (a: Scoped): Schema => ({ anyOf: [answer, fields({ ...risks,
+  const scopedRow = (a: Scoped): Schema => ({ anyOf: [answer, fields({ ...(READ_AT[a] ? { answer: { ...answer, description: `What ${a} does in scope of its lists.` } } : risks),
     allow: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} ${a} may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it.` },
     block: { ...match(MATCH_FIELDS[a]), description: `The ${MATCH_FIELDS[a].join(' and ')} of ${a} that are always asked; block wins over allow. The lists add up over the layers, a project config's too.` },
-  }, `${ROW} allow and block scope it by ${MATCH_FIELDS[a].join(' and ')}.`)] });
+  }, `${READ_AT[a] ? 'One answer.' : ROW} allow and block scope it by ${MATCH_FIELDS[a].join(' and ')}.`)] });
   const row: Schema = { anyOf: [answer, fields(risks, ROW)] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots. allOf gives each
   // action its own row, which a validator reads and the Settings view does not.
-  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : row)])) }], description };
+  return { type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: { anyOf: [row, ...SCOPED.map(scopedRow)] }, allOf: [{ type: 'object', properties: Object.fromEntries(ACTIONS.map((a) => [a, named(ACTION_TITLES[a], a in MATCH_FIELDS ? scopedRow(a as Scoped) : READ_AT[a] ? answer : row)])) }], description };
 }
 const LEVEL_FORM = named('How much runs without you', { anyOf: [{ enum: [...AUTONOMY] }, { type: 'string', description: 'A name of levels.' }], description: 'The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels.' });
 // The form of a watch entry's autonomy.
@@ -233,7 +247,7 @@ export const watchAutonomy = (): Schema => named('What runs without you', inCode
 export const actionForms = (): Record<string, Schema> => ({
   autonomy: named('What runs without you', inCode('it may name a level of its own levels, and a row\'s things and its order over the classes differ per action', fields({
     level: LEVEL_FORM,
-    actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
-    levels: named('Your own levels', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own levels by name: tables of what CedarLoom does without you per action and risk class.' }),
+    actions: named('What runs without asking', actionsForm('What CedarLoom does without you, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.')),
+    levels: named('Your own levels', { type: 'object', additionalProperties: actionsForm('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own levels by name: tables of what CedarLoom does without you per action.' }),
   }, 'How much CedarLoom does without you, in every repository; a watch entry\'s goes over it, and a project config only asks more.'))),
 });

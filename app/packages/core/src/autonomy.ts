@@ -65,8 +65,9 @@ export interface ActionRow {
   action: Action;
   title: string;
   group: ActionGroup;
+  /** Its answer at each risk, or the one at `readAt`. */
   cells: ActionCell[];
-  /** The one risk the action is always read at, null for one read at several. */
+  /** The one risk the action is always read at, so it takes one answer; null for one read at several. */
   readAt: Risk | null;
   /** The things it may take, of each list one, and those it always asks about, each by its fields. */
   scope: { allow: Record<string, string>[][]; block: Record<string, string>[] };
@@ -107,9 +108,14 @@ export const withAutonomy = (
   },
 });
 
-/** An action's answers and lists as its row sets them, one answer standing for every risk. */
-export const setCells = (row: JsonValue | undefined): Record<string, JsonValue> =>
-  typeof row === 'string' ? Object.fromEntries(RISKS.map((risk) => [risk, row])) : objectOf(row);
+// The keys of a row that hold an answer: one per risk, or the one of an action read at one risk.
+const ANSWER_KEYS = [...RISKS, 'answer'] as const;
+
+/** An action's answers and lists as its row sets them: an answer alone is its `answer`, or stands for every risk where it is read at several. */
+export const setCells = (action: string, row: JsonValue | undefined): Record<string, JsonValue> => {
+  if (typeof row !== 'string') return objectOf(row);
+  return action in READ_AT ? { answer: row } : Object.fromEntries(RISKS.map((risk) => [risk, row]));
+};
 
 const actionsIn = (user: SettingValues): Record<string, JsonValue> => objectOf(objectOf(user['autonomy'])['actions']);
 
@@ -122,14 +128,19 @@ export const rowsOf = (
 ): ActionRow[] =>
   ACTIONS.map((action) => {
     const { row, scope, narrowed = false, narrowable = false } = resolve(action);
-    const own = setCells(objectOf(actions)[action]);
-    const cells = RISKS.map((risk) => ({ risk, answer: row[risk], isOwn: own[risk] !== undefined }));
+    const own = setCells(action, objectOf(actions)[action]);
+    const readAt = READ_AT[action] ?? null;
+    const cells = RISKS.filter((risk) => readAt === null || risk === readAt).map((risk) => ({
+      risk,
+      answer: row[risk],
+      isOwn: own[readAt === null ? risk : 'answer'] !== undefined,
+    }));
     return {
       action,
       title: ACTION_TITLES[action],
       group: GROUP_OF[action],
       cells,
-      readAt: READ_AT[action] ?? null,
+      readAt,
       scope,
       narrowed,
       narrowable,
@@ -140,13 +151,19 @@ export const rowsOf = (
 export const actionRows = (user: SettingValues): ActionRow[] =>
   rowsOf(actionsIn(user), (action) => userRow(user, action));
 
-/** The actions with one cell set: a row of one answer for every risk is spelled out, any other keeps its other cells. */
+/**
+ * The actions with one cell set: a row of one answer for every risk is spelled out, any other keeps its other cells. An action read at one
+ * risk gets its one answer, beside its lists where it has some.
+ */
 export const withCell = (
   actions: JsonValue | undefined,
   { action, risk, answer }: { action: Action; risk: Risk; answer: Answer },
 ): Record<string, JsonValue> => {
   const all = objectOf(actions);
-  return { ...all, [action]: { ...setCells(all[action]), [risk]: answer } };
+  const held = setCells(action, all[action]);
+  if (READ_AT[action] === undefined) return { ...all, [action]: { ...held, [risk]: answer } };
+  const isAlone = Object.keys(held).every((key) => key === 'answer');
+  return { ...all, [action]: isAlone ? answer : { ...held, answer } };
 };
 
 /** What merges by itself where the merge row holds `cells`. */
@@ -158,21 +175,22 @@ export const withMergeChoice = (actions: JsonValue | undefined, choice: MergeCho
   const all = objectOf(actions);
   const [row, held] = [presetRow(choice), all['merge']];
   if (row.low === row.critical && typeof held !== 'object') return { ...all, merge: row.low };
-  return { ...all, merge: { ...setCells(held), ...row } };
+  return { ...all, merge: { ...setCells('merge', held), ...row } };
 };
 
 /** The actions without the answers of `action`, whose level's then apply; its lists stay. */
 export const withoutCells = (actions: JsonValue | undefined, action: Action): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
-  const kept = Object.entries(objectOf(row)).filter(([key]) => !RISKS.some((risk) => risk === key));
+  const kept = Object.entries(objectOf(row)).filter(([key]) => !ANSWER_KEYS.some((one) => one === key));
   return kept.length === 0 ? others : { ...others, [action]: Object.fromEntries(kept) };
 };
 
-/** What a change of the actions does: the cell it sets, or the whole row (risk null) it changes or takes out, and its one write. */
+/** What a change of the actions does: the one answer it sets, or the whole row (answer and risk null) it changes or takes out, and its one write. */
 export interface ActionChange {
   title: string;
+  /** The risk of the answer, null for a row and for the one answer of an action read at one risk. */
   risk: Risk | null;
-  /** The answer the cell gets, null where its level's applies again and for a row. */
+  /** The answer set, null where the level's applies again and for a row. */
   answer: Answer | null;
   /** What merges by itself then, null for another action and where the row leaves a risk out. */
   merges: MergeChoice | null;
@@ -193,11 +211,11 @@ const keysThatDiffer = (one: Record<string, JsonValue>, other: Record<string, Js
   );
 
 // The row `to` as it is written over `from`, whose comments and unchanged lists stay as they are; null for none.
-const rowOver = (from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
+const rowOver = (action: Action, from: JsonValue | undefined, to: JsonValue | undefined): JsonValue => {
   const held = objectOf(from);
   const comments = Object.entries(held).filter(([key]) => isComment(key));
   if (typeof to === 'string' && comments.length === 0) return to;
-  const set = Object.entries(setCells(to)).filter(([key]) => !isComment(key));
+  const set = Object.entries(setCells(action, to)).filter(([key]) => !isComment(key));
   const kept = [
     ...comments,
     ...set.map(([key, value]) => [key, sameSaved(held[key], value) ? (held[key] ?? value) : value]),
@@ -207,7 +225,7 @@ const rowOver = (from: JsonValue | undefined, to: JsonValue | undefined): JsonVa
 
 // The actions that differ between `before` and `after`, their comments aside.
 const changedActions = (from: Record<string, JsonValue>, to: Record<string, JsonValue>): Action[] =>
-  ACTIONS.filter((one) => keysThatDiffer(setCells(from[one]), setCells(to[one])).length > 0);
+  ACTIONS.filter((one) => keysThatDiffer(setCells(one, from[one]), setCells(one, to[one])).length > 0);
 
 /** How many actions differ between `before` and `after`. */
 export const actionsChanged = (before: JsonValue | undefined, after: JsonValue | undefined): number =>
@@ -227,32 +245,38 @@ const choiceIn = (row: Record<string, JsonValue>): MergeChoice | null => {
   return cells.length === RISKS.length ? mergeChoice(cells) : null;
 };
 
+// The one answer among the `changed` keys of a row: its key, its risk and what it is `now`, each null for a list and for several.
+const answerIn = (changed: readonly string[], now: Record<string, JsonValue>) => {
+  const key = changed.length === 1 ? (ANSWER_KEYS.find((one) => one === changed[0]) ?? null) : null;
+  const answer = ANSWERS.find((one) => key !== null && one === now[key]) ?? null;
+  return { key, risk: key === 'answer' ? null : key, answer };
+};
+
 /**
- * The change of the one action that differs between `before` and `after`, null for none. `cedarloom config set` takes a single cell only
- * of a row that holds its answers by risk, so a row of one answer for every risk is written whole. Comments are no change and stay.
+ * The change of the one action that differs between `before` and `after`, null for none. `cedarloom config set` takes a single answer only
+ * of a row that is an object, so a row that is an answer alone is written whole. Comments are no change and stay.
  */
 export const actionChange = (before: JsonValue | undefined, after: JsonValue | undefined): ActionChange | null => {
   const [from, to] = [objectOf(before), objectOf(after)];
   const [action] = changedActions(from, to);
   if (action === undefined) return null;
-  const now = setCells(to[action]);
-  const changed = keysThatDiffer(setCells(from[action]), now);
-  const risk = changed.length === 1 ? (RISKS.find((one) => one === changed[0]) ?? null) : null;
-  const answer = ANSWERS.find((one) => risk !== null && one === now[risk]) ?? null;
+  const now = setCells(action, to[action]);
+  const changed = keysThatDiffer(setCells(action, from[action]), now);
+  const { key, risk, answer } = answerIn(changed, now);
   const row = ['autonomy', 'actions', action];
-  const isCell = risk !== null && typeof from[action] !== 'string' && isObject(to[action]);
+  const isCell = key !== null && typeof from[action] !== 'string' && isObject(to[action]);
   const words = {
     title: ACTION_TITLES[action],
     risk,
     answer,
     merges: action === 'merge' ? choiceIn(now) : null,
-    isList: changed.every((key) => !RISKS.some((one) => one === key)),
+    isList: changed.every((name) => !ANSWER_KEYS.some((one) => one === name)),
     isLifted: changed.includes('allow') && now['allow'] === undefined,
-    followsLevel: changed.every((key) => now[key] === undefined),
+    followsLevel: changed.every((name) => now[name] === undefined),
   };
   return isCell
-    ? { ...words, path: [...row, risk], value: answer }
-    : { ...words, path: row, value: rowOver(from[action], to[action]) };
+    ? { ...words, path: [...row, key], value: answer }
+    : { ...words, path: row, value: rowOver(action, from[action], to[action]) };
 };
 
 /** An answer a cell may take, and the risk to change first where a higher risk would answer looser than a lower one. */

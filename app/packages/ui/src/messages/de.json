@@ -336,6 +336,10 @@
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
     "ui.autonomy.action": ["Aktion"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer.name": [
+      ["action"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+    ],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
       [
@@ -352,7 +356,7 @@
           ]
         }
       ],
-      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko und hat eine Antwort."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -477,10 +481,6 @@
         }
       ]
     ],
-    "ui.autonomy.merges.name": [
-      ["action"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
-    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -583,7 +583,7 @@
           "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
           "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
-          "merges": [["action"], ": ", ["answer"], "."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],

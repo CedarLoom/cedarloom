@@ -322,6 +322,10 @@
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
     "ui.autonomy.action": ["Action"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answer.name": [
+      ["action"],
+      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+    ],
     "ui.autonomy.answers.about": [
       "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ",
       [
@@ -336,7 +340,7 @@
           ]
         }
       ],
-      " A dashed cell is never read: that action always counts as the risk under its name."
+      " An action with a risk under its name always counts as that risk and has one answer."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -458,10 +462,6 @@
         }
       ]
     ],
-    "ui.autonomy.merges.name": [
-      ["action"],
-      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
-    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -565,7 +565,7 @@
           "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
           "cellUnder": [["action"], " at ", ["risk"], " is no longer set here."],
-          "merges": [["action"], ": ", ["answer"], "."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " has its own answers."],
           "rowLevel": [["action"], " follows the level."],
           "rowUnder": [["action"], " is no longer set here."],

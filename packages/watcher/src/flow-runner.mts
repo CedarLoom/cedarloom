@@ -234,7 +234,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           return STEP_PENDING;
         }
         if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
-        if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
+        if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id, hooks.appBot);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
           try {
@@ -512,7 +512,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         // A worker that may ask gets the folder in any case: its continue reads no other, and the owner's reply may hold a picture.
         if (asks && canRead) mkdirSync(outputs, { recursive: true, mode: 0o700 });
         const home = issueHome(state), pictures = read.thread === null ? [] : loadPictures(trackerOf(home), home, read.thread.replace(/^> ?/gm, ''), canRead ? outputs : null);
-        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier', pictures);
+        text = briefOf(briefed, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage, runPlan(state).risk, step.role ?? '') : '', asks, hands ? handOffBranch(runId) : null, outputs, canRead, how, gradeOf(cfg.grades, room.candidate) === 'frontier', pictures);
       } catch (e) { return failed(e); }
       let pushed = false;
       try {
