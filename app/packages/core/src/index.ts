@@ -105,6 +105,7 @@ export {
 } from './extensions.ts';
 export { ActiveSkills, Inventory, inventoryOf, RuleLayers } from './inventory.ts';
 export { TRANSITION_OUTCOMES } from '@cedarloom/config/flow-outcomes';
+export { REVIEW_CHOICES, reviewChoice, reviewedRisks, reviewWrites } from '@cedarloom/config/review-choice';
 export { AccountsReport, Resources, ResourcesPast, SignInPath, UsageResult } from './capacity.ts';
 export { AnswerIds, answerId, AnswersGiven, HeldAnswers, OwnerAnswer, TITLE_LENGTH } from './held.ts';
 export {
