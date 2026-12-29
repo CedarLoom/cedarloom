@@ -51,7 +51,7 @@ async function ready(issue: string, refine: boolean, json: boolean) {
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !cfg.flow.triggers.implement.enabled && `the default trigger implement is off for ${r.nameWithOwner}: cedarloom triggers enable implement`,
+    !cfg.flow.triggers['implement']!.enabled && `the default trigger implement is off for ${r.nameWithOwner}: cedarloom triggers enable implement`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');

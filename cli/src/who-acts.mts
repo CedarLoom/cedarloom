@@ -33,7 +33,7 @@ function flowOf(repo: string, cfg: Resolved, setFlow: string | null, risk: Risk)
 
 export function whoActs(repo: string, cfg: Resolved): Acts {
   const mode = cfg.workMode ?? 'fix';
-  const implement = triggerState(cfg as Parameters<typeof triggerState>[0], 'implement');
+  const implement = triggerState(cfg as Resolved & { sources: Parameters<typeof triggerState>[0]['sources'] }, 'implement');
   const auto = implement.on;
   const spec = cfg.flow.triggers['implement']!;
   const holds: Acts['holds'] = [];
