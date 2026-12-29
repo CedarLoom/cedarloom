@@ -317,6 +317,15 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
   /* oxlint-enable no-await-in-loop */
 });
 
+test('settings: an old address leads to the page that holds its setting now', async ({ page }) => {
+  await viewWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings?tab=display');
+  await expect(page).toHaveURL(new URL('/settings/computer', target.url).href);
+  await page.goto(new URL('/settings?tab=features&key=judge', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings/improve?key=features.judge', target.url).href);
+  await page.goto(new URL('/plugins?tab=url', target.url).href);
+  await expect(page).toHaveURL(new URL('/settings/connect?tab=url', target.url).href);
+});
+
 test('settings: a setting that a project or organization sets itself links to it there', async ({ page }) => {
   const overrides = [
     { key: 'stacks', by: ['acme', 'acme/app'] },

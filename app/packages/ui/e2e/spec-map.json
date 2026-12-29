@@ -18,7 +18,6 @@
       "board-tabs.tsx",
       "extension-view.tsx",
       "home.tsx",
-      "plugins.tsx",
       "settings.tsx"
     ],
     "filter.spec.ts": "all",
@@ -31,7 +30,7 @@
     "kaizen.spec.ts": ["board-tabs.tsx", "kaizen.tsx", "mishap-detail.tsx"],
     "metrics.spec.ts": ["flow.tsx", "kaizen.tsx"],
     "palette.spec.ts": "all",
-    "plugins.spec.ts": ["plugins.tsx", "settings.tsx"],
+    "plugins.spec.ts": ["settings.tsx"],
     "projects.spec.ts": [
       "cost-tabs.tsx",
       "history.tsx",
@@ -42,7 +41,14 @@
       "pulls.tsx"
     ],
     "pulls.spec.ts": ["pull.tsx", "pulls.tsx"],
-    "settings.spec.ts": ["board-tabs.tsx", "organization.tsx", "project.tsx", "projects.tsx", "settings.tsx"],
+    "settings.spec.ts": [
+      "board-tabs.tsx",
+      "organization.tsx",
+      "project.tsx",
+      "projects.tsx",
+      "settings-moved.tsx",
+      "settings.tsx"
+    ],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks-measured.spec.ts": "all",
@@ -66,7 +72,7 @@
     "/kaizen": "kaizen.tsx",
     "/kaizen/mishaps": "mishap-detail.tsx",
     "/metrics": "flow.tsx",
-    "/plugins": "plugins.tsx",
+    "/plugins": "settings-moved.tsx",
     "/projects": "projects.tsx",
     "/pulls": "pulls.tsx",
     "/settings": "settings.tsx",

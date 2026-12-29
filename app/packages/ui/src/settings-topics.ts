@@ -87,7 +87,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/securityReview|sandbox|guard|^alerts/i, 'security safety sicherheit'],
   [/logDays|daysKept/, 'retention aufbewahrung'],
   [/theme/i, 'dark light appearance dunkel hell aussehen'],
-  [/^models|^grades/, 'claude opus sonnet haiku fable codex modell'],
+  [/^models|^grades/, 'claude opus sonnet haiku fable codex modelle'],
   [/^notify/, 'alert message benachrichtigung'],
 ];
 
