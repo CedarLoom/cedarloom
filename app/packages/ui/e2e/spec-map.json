@@ -13,13 +13,7 @@
       "scored-task-detail.tsx",
       "tool-detail.tsx"
     ],
-    "extensions.spec.ts": [
-      "accounts.tsx",
-      "board-tabs.tsx",
-      "extension-view.tsx",
-      "home.tsx",
-      "settings.tsx"
-    ],
+    "extensions.spec.ts": ["accounts.tsx", "board-tabs.tsx", "extension-view.tsx", "home.tsx", "settings.tsx"],
     "filter.spec.ts": "all",
     "flows.spec.ts": ["flows.tsx", "template-runs.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx", "tasks.tsx"],
