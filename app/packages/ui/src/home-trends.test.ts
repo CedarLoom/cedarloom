@@ -1,7 +1,10 @@
 import { NO_PHASES, QUIET_COUNTS, UNREAD } from '@cedarloom/core/task-samples';
+import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { spentText, trendsOf } from './home-trends.ts';
+import { renderView } from './render-view.ts';
 import { filtered, type Task, tasksTiles } from './task-measures.ts';
+import { Answer } from './task-verdict.tsx';
 
 const NOW = Date.parse('2026-11-19T12:00:00.000Z');
 const ended = (outcome: string): Task => ({
@@ -32,6 +35,16 @@ it('counts the same tasks as failed on Home, in the tile and in the filter', () 
     'timed out',
     'stalled',
   ]);
+});
+
+it.each([
+  ['timed out', true],
+  ['question', false],
+  ['limit', false],
+  ['taken', false],
+])('marks a task that ended %s as bad: %s', async (outcome, bad) => {
+  const page = await renderView('/', () => createElement(Answer, { task: ended(outcome), state: null }), []);
+  expect(page.includes('data-tone="bad"')).toBe(bad);
 });
 
 it('says that a sum leaves out a cost nobody knows', () => {
