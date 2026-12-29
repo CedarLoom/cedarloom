@@ -234,7 +234,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
           return STEP_PENDING;
         }
         if (step.kind === 'script' && step.script === 'triage') return runTriage(runId, now, step.id, hooks.appBot);
-        if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id);
+        if (step.kind === 'script' && step.script === 'write-ticket') return writeTicket(now, step.id, hooks.appBot);
         if (onPr && hooks.pullRequest) return hooks.pullRequest(now, step);
         if (onPr) {
           try {
