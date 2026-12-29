@@ -241,6 +241,13 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const codexOnly = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
   assert.deepEqual(codexOnly.filter((r: { agent: string }) => r.agent === 'claude-code').map((r: { key: unknown; state: unknown }) => [r.key, r.state]), [['installed', 'missing']]);
   assert.equal(codexOnly.find((r: { agent: string; key: string }) => r.agent === 'codex' && r.key === 'features.guard')?.state, 'match');
+
+  // A config.toml that is there and cannot be read: each row that needs it names it, and none takes it as empty.
+  const configFile = join(codex, 'config.toml');
+  rmSync(configFile);
+  mkdirSync(configFile);
+  const unread = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex })('config', 'compare').stdout).rows.filter((r: { agent: string; key: string }) => r.agent === 'codex' && ['source', 'enabled', 'hooks'].includes(r.key));
+  assert.deepEqual(unread.map((r: { key: string; actual: unknown; fix: string }) => [r.key, r.actual, r.fix.startsWith(`${configFile}: not read: `)]), [['source', null, true], ['enabled', null, true], ['hooks', null, true]]);
 });
 
 test('cli: config compare finds an OpenCode install by its plugins entry, turned off by a later entry', () => {

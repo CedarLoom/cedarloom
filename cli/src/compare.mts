@@ -117,7 +117,7 @@ export async function compare(agyPlugins = agyListed()): Promise<{ rows: Row[]; 
         compared('codex', 'version', latest, inCodex.version, versionFix(updateFix())),
         (() => { const actual = sourceOf(unquoted(market?.['source']), unquoted(market?.['ref'])); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, unread ?? `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', unread ?? `set enabled = true under [plugins."${id}"] in ${configFile}`),
-        compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
+        compared('codex', 'hooks', true, read && unread === undefined ? trust.trusted : null, unread ?? (read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`)),
       ];
     }));
   }
