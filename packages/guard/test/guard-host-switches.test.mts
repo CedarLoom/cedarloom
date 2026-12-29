@@ -113,7 +113,6 @@ test('guard: a change of OpenCode\'s plugins passes unless it turns the plugin o
     [file, text(clone, '-cedarloom', 'cedarloom'), text(clone, '-cedarloom')],
     [file, text(clone), text('-cedarloom')],
     [file, text(clone), text('../../clone/other', clone)],
-    [file, text(clone), JSON.stringify({ plugin: [clone] })],
     [file, text(clone), text(clone).slice(0, -1)],
     [file, `\uFEFF${text(clone)}`, text()],
     // A project's file turns off what the user's turns on.
@@ -130,6 +129,29 @@ test('guard: a change of OpenCode\'s plugins passes unless it turns the plugin o
     [project, text('-cedarloom'), text()],
     [project, '{}', text('x', '-opencode.provider.*')],
     [project, JSON.stringify({ agents: { cedarloom: {} } }), '{}'],
+  ], SWITCH);
+  // Both keys: the entries of plugin come before those of plugins, whichever stands first in the file.
+  const keys = (plugin: unknown, plugins?: unknown) => JSON.stringify({ model: 'a', plugins, plugin });
+  await answers(write, [
+    ...[clone, '../../clone/cedarloom', [clone, {}]].flatMap((form): [string, string, string][] => [[file, keys([form]), keys([])], [file, keys(['x', form]), keys(['x', form, '-cedarloom'])]]),
+    [file, keys([clone]), keys([clone], ['-cedarloom'])],
+    [file, keys(['-cedarloom'], [clone]), keys(['-cedarloom'])],
+    [file, keys([clone, '-*'], ['cedarloom']), keys([clone, '-*'])],
+    [file, keys([clone, '-*'], [clone]), keys([clone, '-*'])],
+    [file, text(clone), keys(['../../clone/other'], [clone])],
+    [project, '{}', keys(['-cedarloom'])],
+    // A form of the other key, or options that are no object: OpenCode drops the entry.
+    [file, keys([clone]), keys([{ package: clone }])],
+    [file, text(clone), text([clone, {}])],
+    [file, text(clone), text({ package: clone, options: null })],
+  ], [
+    [file, keys([clone]), keys([clone]).replace('"a"', '"b"')],
+    [file, keys([clone]), keys(['x', [clone, { a: 1 }]], ['y', '-x'])],
+    [file, keys([clone], ['x']), keys(undefined, ['x', clone])],
+    [file, text(clone), keys([clone])],
+    [file, text(clone), keys(['-cedarloom'], [clone])],
+    [file, keys([clone, '-cedarloom']), keys([clone, '-cedarloom'], [clone])],
+    [file, keys([clone], ['-cedarloom']), keys([clone, 'x'], ['-cedarloom'])],
   ], SWITCH);
   // Through a link, a relative entry counts from the link's folder.
   rmSync(file);

@@ -90,7 +90,7 @@ export const PAGES: readonly Page[] = [
       { view: 'metrics', to: '/metrics', filtered: true },
       { view: 'cost', to: '/cost', filtered: true },
       { view: 'usage', to: '/cost', tab: 'usage', filtered: true },
-      { view: 'groups', to: '/cost', tab: 'groups', filtered: true },
+      { view: 'groups', to: '/cost', tab: 'groups' },
     ],
   },
   { to: '/health', view: 'health', group: 'system', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },

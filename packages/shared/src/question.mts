@@ -291,6 +291,7 @@ function findOpenQuestion(input: QuestionCheckInput, questionRef?: string): Foun
 }
 
 // Extracts the active unanswered CedarLoom question (id, when it was asked, its text and contiguous A..D options) using the same validation rules as checkAnswer.
+// One with fewer than two options, as a waiting worker's own words, has none: the owner answers it in words.
 export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
   const found = findOpenQuestion(input);
   if (!found.ok) return null;
@@ -304,9 +305,10 @@ export function openQuestion(input: QuestionCheckInput): OpenQuestion | null {
     options.push({ letter: chosen.letter, label: chosen.label, ...(chosen.letter === rec ? { recommended: true } : {}) });
   }
   const id = found.newest.post.id || found.newest.post.at;
-  if (options.length < 2 || !id) return null;
+  if (!id) return null;
+  if (options.length < 2) options.length = 0;
   const recommended = rec && options.some((o) => o.letter === rec) ? rec : undefined;
-  const text = questionBlock(found.newest.post.body)?.split('\n').filter((l) => l.startsWith('>')).map((l) => l.replace(/^> ?/, '')).join('\n');
+  const text = (questionBlock(found.newest.post.body) ?? plain).split(/\r\n?|\n/).filter((l) => l.startsWith('>')).map((l) => l.replace(/^> ?/, '')).join('\n');
   return { id, at: found.newest.post.at, ...(text ? { text } : {}), ...(recommended ? { recommended } : {}), options };
 }
 

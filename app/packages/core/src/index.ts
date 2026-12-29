@@ -60,6 +60,7 @@ export {
   type Entry,
   type EntryState,
   entryState,
+  GAVE_UP,
   itemEntry,
   markArgument,
   mishapEntry,

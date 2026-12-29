@@ -1,10 +1,10 @@
-import { countsOf, TASK_FILTERS, type TaskFilter } from '@cedarloom/core';
+import { TASK_FILTERS, type TaskFilter } from '@cedarloom/core';
 import { Button, Group, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { Choice } from './choice.tsx';
 import { FilterChips } from './filter-chips.tsx';
 import { text } from './message.ts';
-import { filtered, ORDER_NAMES, type Period, PERIOD_NAMES, type Task } from './task-measures.ts';
+import { filtered, ORDER_NAMES, type Period, PERIOD_NAMES, type Task, valueCounts } from './task-measures.ts';
 import { statusText } from './task.tsx';
 import type { TasksSearch } from './view-search.ts';
 
@@ -31,7 +31,7 @@ const isPerson = ({ value }: { value: string }): boolean => value.startsWith('@'
 // another filter. The people of Created by follow its groups under a heading.
 const Pick = ({ filter, tasks, search, show }: Props & { filter: TaskFilter }): ReactNode => {
   const picked = search[filter] ?? '';
-  const counts = countsOf(tasks, filter);
+  const counts = valueCounts(tasks, filter);
   // A value of the address that no task has, as in an old link.
   if (picked !== '' && !counts.has(picked)) counts.set(picked, 0);
   const options = [...counts].map(([value, count]) => ({
@@ -109,7 +109,7 @@ const periodText = (tasks: readonly Task[], period: Period, now: number): string
 
 // The statuses most asked for, each with its number of tasks, whatever else is picked.
 const StatusChips = ({ tasks, search, show }: Props): ReactNode => {
-  const counts = countsOf(tasks, 'status');
+  const counts = valueCounts(tasks, 'status');
   return (
     <FilterChips
       name={text('ui.tasks.filter', { filter: 'status' })}
