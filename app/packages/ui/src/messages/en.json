@@ -1649,7 +1649,6 @@
           "effort": ["Effort"],
           "layer": ["Layer"],
           "merges": ["Merges"],
-          "period": ["Period"],
           "first_try": ["First-try rate"],
           "agents": ["Per agent"],
           "failed_calls": ["Failed tool calls"],
@@ -3113,7 +3112,7 @@
       ]
     ],
     "ui.history.none": ["Nothing was recorded in this window that the actor, kind, task and filter keep."],
-    "ui.history.open-task": ["Open task ", ["task"]],
+    "ui.history.open-task": [["named", "select", { "yes": ["Open task ", ["task"]], "other": ["Open task"] }]],
     "ui.history.outcome": [
       [
         "outcome",
@@ -3147,7 +3146,6 @@
     "ui.home.all-tasks": ["All tasks"],
     "ui.home.changed": [["ended"], " finished and ", ["started"], " started since you opened this list."],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
-    "ui.home.checks-more": ["+", ["count"], " more"],
     "ui.home.fact": [
       [
         "fact",
@@ -3160,7 +3158,6 @@
         }
       ]
     ],
-    "ui.home.first": ["Running for ", ["duration"]],
     "ui.home.last-output": ["Last output"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
@@ -3196,6 +3193,7 @@
         { "working": ["Working"], "review": ["In review"], "finished": ["Finished"], "other": [["state"]] }
       ]
     ],
+    "ui.home.step": [["step", "select", { "build": ["Set the project to Build"], "other": ["Mark a ticket ready"] }]],
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
@@ -3256,7 +3254,6 @@
           "approvals": ["Approvals"],
           "steps": ["Your steps"],
           "problems": ["Problems"],
-          "logs": ["Log warnings and errors"],
           "dismissed": ["Dismissed"],
           "other": [["group"]]
         }
@@ -3975,20 +3972,7 @@
       ]
     ],
     "ui.overview.health": [
-      [
-        "item",
-        "select",
-        {
-          "watcher": ["Watcher"],
-          "polled": ["Last poll"],
-          "first": ["First look for work"],
-          "workers": ["Worker cap"],
-          "ended": ["Last end"],
-          "checks": ["Checks"],
-          "since": ["Running since"],
-          "other": [["item"]]
-        }
-      ]
+      ["item", "select", { "watcher": ["Watcher"], "polled": ["Last poll"], "checks": ["Checks"], "other": [["item"]] }]
     ],
     "ui.overview.never": ["Never"],
     "ui.overview.section": [
@@ -3999,9 +3983,6 @@
           "progress": ["In progress"],
           "pulls": ["Open pull requests"],
           "finished": ["Finished"],
-          "held": ["Held starts"],
-          "next": ["Next starts"],
-          "tasks": ["Tasks per day"],
           "other": [["section"]]
         }
       ]

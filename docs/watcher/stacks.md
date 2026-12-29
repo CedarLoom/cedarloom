@@ -24,13 +24,15 @@ The pull request below may close while the worker still builds. Where it merged,
 
 ## Restack
 
-A part follows the part below it by a rebase, which the part's own flow run makes while it waits at its pull request gate, never by merging ([0023](../decisions/0023-stack-branches-rebase.md)). The watcher's poll rebases nothing, and no worker does:
+A part follows the part below it by a rebase, which the part's own flow run makes while it waits at its pull request gate, never by merging unless the rebase conflicts ([0023](../decisions/0023-stack-branches-rebase.md)). The watcher's poll rebases nothing, and no worker does:
 
 - The part below gained a commit, or was itself rebased: the part is rebased onto its new tip, leaving the commits of the head of the part below that it was built on (`git rebase --onto <new tip> <that head>`; the heads that part's run pushed tell which).
 - The part below was squash-merged: the part is rebased onto the default branch with `git rebase --onto <tip> <the merged part's last head>`, which leaves the commits the squash replaced. A part below merged by a merge commit needs nothing.
 - The bottom part keeps following the default branch as any pull request does: where a merge needs the default branch in it, the watcher merges it in first ([Merge](follow-ups.md#merge)), and the parts above it are rebased onto that head.
 
-The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and, where the review gate holds it, reviewed in full again (a rebase breaks the range of the earlier verdicts). A conflict fails the run and the owner takes the pull request; so does a part below that closed unmerged. A running follow-up worker or a head that moved holds the restack until the next poll, and a merge queue that holds the part until it merged or left the queue.
+The new head is the run's push, signed where the base's rules require it or git's config signs, pushed with a lease on the head it read, and, where the review gate holds it, reviewed in full again (a rebase breaks the range of the earlier verdicts). A part below that closed unmerged fails the run, and the owner takes the pull request. A running follow-up worker or a head that moved holds the restack until the next poll, and a merge queue that holds the part until it merged or left the queue.
+
+A rebase that conflicts changes and pushes nothing, and the watcher logs the files. The part is then followed up as any other pull request: where the host says it conflicts with its base, a [follow-up](follow-ups.md#follow-ups) merges the base in, and the run waits and goes on at the head it leaves. The run ends `failed` only once those follow-ups gave up. That merge ends the part's place in the host's stack: the watcher rebases it no more, which would drop how the conflict was resolved, and it takes each later change of its base by a merge.
 
 ## Landing
 

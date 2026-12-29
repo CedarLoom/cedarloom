@@ -3,7 +3,6 @@ import {
   type EntryChange,
   type JsonValue,
   type ProjectSettings,
-  type SettingOverrides,
   type SettingsRead,
 } from '@cedarloom/core';
 import { Alert, Radio, Stack, Text } from '@mantine/core';
@@ -14,7 +13,7 @@ import { AutonomyReplay } from './autonomy-replay.tsx';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { ownerOf } from './github-page.ts';
 import { inTurn } from './in-turn.ts';
-import { Answers, dataOf, refusalText, useAnswer } from './load.tsx';
+import { Answers, dataOf, FailedAnswer, refusalText, useAnswer } from './load.tsx';
 import { reread } from './project-reads.ts';
 import { text } from './message.ts';
 import { type CloneReads, type SaveRow, ScopeSettings } from './scope-settings.tsx';
@@ -182,13 +181,14 @@ export const ProjectSettingsTab = ({
   );
 };
 
-// What the repositories of `owner` set themselves, as in their cedarloom.json; nothing until it is read.
-const useOthers = (client: Api, owner: string): SettingOverrides['overrides'] => {
-  const { answered } = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
+// What the repositories of `owner` set themselves, as in their cedarloom.json, nothing until it is read, and that read.
+const useOthers = (client: Api, owner: string) => {
+  const asked = useAnswer(['overrides'], () => client.GET('/api/settings/overrides'));
   const prefix = `${owner.toLowerCase()}/`;
-  return (dataOf(answered)?.overrides ?? []).filter(({ by }) =>
+  const others = (dataOf(asked.answered)?.overrides ?? []).filter(({ by }) =>
     by.some((name) => name.toLowerCase().startsWith(prefix)),
   );
+  return { asked, others };
 };
 
 /** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its `watch` entry. */
@@ -208,7 +208,7 @@ export const OwnerSettings = ({
   const reads = useConfigReads(client, clone);
   const queries = useQueryClient();
   const read = dataOf(reads.settings.answered);
-  const others = useOthers(client, owner);
+  const { asked, others } = useOthers(client, owner);
   const save: SaveRow = async ({ entry }, { path, value }) => {
     const at = entry === null || read === null ? null : ownerEntry(read, owner);
     if (entry === null || at === null) return saveSetting(client, queries, { path, scope: 'owner', value }, clone);
@@ -220,6 +220,7 @@ export const OwnerSettings = ({
     <CloneContext value={clone}>
       <Answers asked={reads.asked}>
         <Text>{text('ui.project.settings', { kind: 'organization' })}</Text>
+        <FailedAnswer {...asked} />
         {read !== null && (
           <OneUndo>
             {read.repo === null && <NoClone kind="organization" />}

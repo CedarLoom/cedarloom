@@ -1,7 +1,8 @@
 // GitHub reads that several repositories' polls make later, made for a few repositories at once: beside the caller (beside), or while
 // it waits (read). A decision is synchronous, so the reads it waits for run on threads, each one gh call at a time; the caller lets each out through its rate gate.
-import { execFile, type ExecFileSyncOptions } from 'node:child_process';
+import type { ExecFileSyncOptions } from 'node:child_process';
 import { MessageChannel, type MessagePort, receiveMessageOnPort, Worker } from 'node:worker_threads';
+import { execFree, freeLimit, freeTime } from '@cedarloom/shared/free-loop';
 
 // The repositories read at once: GitHub asks for few calls at a time (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
 const AT_ONCE = 4;
@@ -9,7 +10,7 @@ const AT_ONCE = 4;
 const SLOW = 15_000;
 // An older answer is not used, but read again.
 const FRESH = 60_000;
-// A repository read beside the caller for this long is late: its caller goes on without it, and its place goes to the next one.
+// A repository read beside the caller for this long, while the loop was free, is late: its caller goes on without it, and its place goes to the next one.
 const LATE = 5_000;
 // The most repositories read beside the caller, the late ones with them.
 const MOST_BESIDE = 12;
@@ -57,12 +58,11 @@ const given = (answer: Answer) => { if ('error' in answer) throw errorOf(answer.
 
 // Runs a read without holding the caller, with the errors execFileSync gives.
 const asked = ({ file, args, options: { input: _input, stdio: _stdio, ...options } }: Command) => new Promise<Answer>((done) => {
-  const child = execFile(file, args, { ...options, encoding: 'utf8' }, (e, stdout, stderr) => {
+  execFree(file, args, options, (e, stdout, stderr) => {
     if (!e) return done({ out: stdout });
     const { code } = e;
     done({ error: { message: e.message, status: typeof code === 'number' ? code : null, signal: e.signal ?? null, ...(typeof code === 'string' ? { code } : e.killed ? { code: 'ETIMEDOUT' } : {}), stdout, stderr } });
   });
-  child.stdin?.end();
 });
 
 // pass lets one call out (it throws while the calls are paused) and gives its command; ended takes how it went.
@@ -120,8 +120,8 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error: unk
   const waiting: (() => void)[] = [];
   const turnedAway = () => prompt >= AT_ONCE || out >= MOST_BESIDE;
   const next = () => { if (!turnedAway()) waiting.shift()?.(); };
-  // Makes the reads of one repository without holding the caller, one call at a time, and gives how long they took (ms). late runs once
-  // where they take over LATE. A call the gate lets not out ends them, as the repository's turn says why.
+  // Makes the reads of one repository without holding the caller, one call at a time, and gives how long they took (ms) while the loop
+  // was free, as time the caller held it says nothing of the host. late runs once where they take over LATE. A call the gate lets not out ends them, as the repository's turn says why.
   const beside = async ({ repo, reads }: Ahead, late: () => void = () => {}): Promise<number> => {
     const name = repo.toLowerCase();
     clear(name);
@@ -130,19 +130,19 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error: unk
     while (turnedAway()) await new Promise<void>((go) => waiting.push(go));
     out++;
     prompt++;
-    const began = Date.now();
+    const took = freeTime();
     let held = true;
     const leave = () => { if (held) { held = false; prompt--; next(); } };
-    const timer = setTimeout(() => { leave(); late(); }, LATE);
+    const off = freeLimit(LATE, () => { leave(); late(); });
     try {
       for (;;) {
         const wanted: string[][] = planned = [];
         // A failed read is its repository's own, which meets it again in its turn.
         try { reads(); } catch { /* as above */ } finally { planned = undefined; }
-        if (!wanted.length) return Date.now() - began;
+        if (!wanted.length) return took();
         for (const args of wanted) {
           let command: Command;
-          try { command = pass(args); } catch { return Date.now() - began; }
+          try { command = pass(args); } catch { return took(); }
           const read: Read = { repo: name, at: Date.now(), beside: true };
           kept.set(keyOf(args), read);
           read.answer = await asked(command);
@@ -150,7 +150,7 @@ export function readsAhead(pass: (args: string[]) => Command, ended: (error: unk
         }
       }
     } finally {
-      clearTimeout(timer);
+      off();
       out--;
       leave();
       next();

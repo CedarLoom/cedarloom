@@ -29,21 +29,20 @@ const saidText = ({ value, undo, isAsked }: Said): string =>
 // The choice as a setting that is asked about, whose write sets the settings that hold it.
 const useReviewChoice = (client: Api, read: SettingsRead) => {
   const queries = useQueryClient();
-  const { flow } = read.values.user;
   const field: SettingField = {
     path: ['flow'],
     scope: 'user',
     node: {},
-    value: reviewChoice(flow),
+    value: reviewChoice(read.values.user['flow']),
     hidden: false,
     effects: read.schema.properties?.['flow']?.['x-effect'] ?? [],
     resolved: undefined,
   };
   return useAskedChange(client, field, {
     heldIn: ({ user }) => reviewChoice(user['flow']),
-    write: (_over, picked) => {
+    write: (_over, picked, { user }) => {
       const choice = REVIEW_CHOICES.find((one) => one === picked);
-      const writes = choice === undefined ? [] : reviewWrites(flow, choice);
+      const writes = choice === undefined ? [] : reviewWrites(user['flow'], choice);
       return inOrder(writes, ({ key, value }) =>
         saveSetting(client, queries, { path: ['flow', key], scope: 'user', value }),
       );

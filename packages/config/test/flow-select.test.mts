@@ -103,7 +103,17 @@ void test('flow select: the risks a flow with a review can run for, over the con
   assert.deepEqual(reviewedRisks({ select: [{ when: { risk: ['low'], labels: ['fast'] }, template: 'builtin/implement' }] }, { default: review }), all);
   assert.deepEqual(reviewedRisks({ default: 'builtin/implement' }, { default: review }), []);
   assert.deepEqual(reviewedRisks({ select: [{ when: {}, template: 'mine' }] }), all);
-  assert.deepEqual(reviewedRisks({ batch: { flow: { medium: review } } }), ['medium']);
+  assert.deepEqual(reviewedRisks({}, { batch: { enabled: true, flow: { medium: review } } }), ['medium']);
+  assert.deepEqual(reviewedRisks({}, { batch: { flow: { medium: review } } }), []);
+  // A batch takes no rule with a step and none of the project's, and holds no critical ticket.
+  const plain = (rule: object) => [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement', ...rule }];
+  assert.deepEqual(reviewedRisks({}, { default: review, batch: { enabled: true }, select: plain({ step: 'build' }) }), ['low', 'medium', 'high']);
+  assert.deepEqual(reviewedRisks({ select: plain({}) }, { default: review, batch: { enabled: true } }), ['low', 'medium', 'high']);
+  assert.deepEqual(reviewedRisks({}, { default: review, batch: { enabled: true }, select: plain({}) }), ['low', 'medium']);
+  // A rule with a key this version does not know picks no run; a comment is no such key.
+  const owner = { select: [{ when: { risk: ['high', 'critical'] }, template: review }] };
+  assert.deepEqual(reviewedRisks({ select: plain({ priority: 1 }) }, owner), ['high', 'critical']);
+  assert.deepEqual(reviewedRisks({ select: plain({ '//': 'why' }) }, owner), []);
   assert.deepEqual(reviewedRisks({ triggers: { 'pull-requests': { flow: review } } }), all);
   // mayReview names the shipped flows, whose files say which of them review.
   const folder = new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/', import.meta.url);

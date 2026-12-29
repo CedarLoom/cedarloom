@@ -86,7 +86,7 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(
     panel.getByRole('img', { name: 'Passed and failed checks of procedure-compliance per day' }),
   ).toBeVisible();
-  const table = (index: number) => panel.locator('table:not(.chart-figures)').nth(index).locator('tbody tr');
+  const table = (index: number) => panel.locator('table:not(.chart-numbers table)').nth(index).locator('tbody tr');
   await expect(table(0)).toHaveText(['efficiency11982%', 'procedure-compliance6467%']);
   await expect(table(1)).toHaveCount(4);
   await expect(table(1).nth(0).getByRole('link', { name: 'acme/app#42' })).toHaveAttribute(
@@ -292,7 +292,7 @@ test("kaizen: the view plots each scorer's passed and failed runs per day and li
   await expectKaizenScores(page, panel);
   await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
-  await expect(panel.locator('table:not(.chart-figures)').first().locator('tbody tr')).toHaveCount(2);
+  await expect(panel.locator('table:not(.chart-numbers table)').first().locator('tbody tr')).toHaveCount(2);
   expect(asked).toEqual([
     ['7d', ['acme/app']],
     ['30d', ['acme/app']],

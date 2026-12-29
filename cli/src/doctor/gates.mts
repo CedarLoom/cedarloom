@@ -8,14 +8,16 @@ import { printable } from '../values.mts';
 const GATE = /^flow\.gates\.(\w+)\./;
 type Gate = { key: string; layer: string; used: boolean };
 function gatesOf({ flow, sources }: Resolved): Gate[] {
-  const reviewed: readonly string[] = reviewedRisks(flow);
+  // A trigger's flow no layer set is flow.default's, which flow.select comes before.
+  const triggers = Object.fromEntries(Object.entries(flow.triggers).filter(([name]) => (sources[`flow.triggers.${name}.flow`] ?? 'default') !== 'default'));
+  const reviewed: readonly string[] = reviewedRisks({}, { ...flow, triggers });
   return Object.entries(sources).flatMap(([key, layer]) => {
     const risk = GATE.exec(key)?.[1];
     return risk === undefined || layer === 'default' ? [] : [{ key, layer, used: reviewed.includes(risk) }];
   });
 }
-// A gate as its line names it: an owner's section holds for each of its repositories.
-const nameIn = (repo: string, { key, layer }: Gate) => (layer === 'user' ? key : `${key} (${layer === 'owner' ? `owners.${repo.split('/')[0]}` : layer === 'local' ? `repos.${repo}` : `cedarloom.json of ${repo}`})`);
+// A gate as its line names it: an owner's section holds for each of its repositories, in any case of its name.
+const nameIn = (repo: string, { key, layer }: Gate) => (layer === 'user' ? key : `${key} (${layer === 'owner' ? `owners.${repo.split('/')[0]?.toLowerCase()}` : layer === 'local' ? `repos.${repo}` : `cedarloom.json of ${repo}`})`);
 
 export default {
   order: 65,

@@ -656,6 +656,31 @@ test('settings: the choice of what a second agent reviews asks first, writes the
   await expect(pick).toBeDisabled();
 });
 
+test('settings: the choice of what a second agent reviews writes over what the config holds by then', async ({
+  page,
+}) => {
+  const review = 'builtin/implement-review';
+  const select = [{ when: { risk: ['high', 'critical'] }, template: review }];
+  const sent = await editedSettings(page, { flow: { default: review, select } });
+  const pick = page.getByRole('group', { name: 'Second agent reviews' }).getByRole('combobox');
+  await expect(pick).toHaveValue('all');
+  await pick.selectOption('high');
+  // Another page removes the rule, which leaves the choice as it was.
+  await page.evaluate(() =>
+    fetch('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ path: ['flow', 'select'], scope: 'user', value: null }),
+    }),
+  );
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect
+    .poll(() => sent.slice(1))
+    .toEqual([
+      { path: ['flow', 'select'], scope: 'user', value: select },
+      { path: ['flow', 'default'], scope: 'user', value: null },
+    ]);
+});
+
 test('settings: a switch writes false or a value, and a limit switched from auto is saved only with its number', async ({
   page,
 }) => {
@@ -1032,7 +1057,7 @@ test('autonomy: what merges by itself is one choice, which writes the whole merg
   await expect(merges).toHaveValue('medium');
   expect(sent).toEqual([
     { path: 'autonomy.actions.merge', value: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' } },
-    { path: 'autonomy.actions.merge', value: 'ask' },
+    { path: 'autonomy.actions.merge', value: { low: 'ask', medium: 'ask', high: 'ask', critical: 'ask' } },
     { path: 'autonomy.actions.merge', value: null },
   ]);
 });

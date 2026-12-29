@@ -468,6 +468,12 @@ test('cli: doctor names the gate settings that change no ticket, as no flow with
   assert.deepEqual(line({ flow: { gates } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
   assert.deepEqual(line({ flow: { gates, select: rule } }), ['warn', 'flow.gates.low.recheck']);
   assert.equal(line({ flow: { gates, default: 'builtin/implement-review' } }), undefined);
+  // A rule comes before the default flow its triggers take over, not before a flow set on a trigger.
+  const plain = [{ when: { risk: ['low', 'medium', 'high', 'critical'] }, template: 'builtin/implement' }];
+  assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.low.recheck, flow.gates.high.fixRounds']);
+  assert.equal(line({ flow: { gates, select: plain, triggers: { implement: { flow: 'builtin/implement-review' } } } }), undefined);
+  // An owner's section is one, however its repositories write the owner.
+  assert.equal(line({ watch: { repos: { 'Acme/a': {}, 'acme/b': {} } }, owners: { acme: { flow: { gates: { high: { fixRounds: 3 } } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
   // A repository's own rule uses the user config's gates, and its own gates count there alone.
   const watch = { repos: { 'o/a': {}, 'o/b': {} } };
   assert.deepEqual(line({ watch, flow: { gates }, repos: { 'o/b': { flow: { gates: { critical: { fixRounds: 4 } } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { medium: { spec: true } } } } }),

@@ -1,7 +1,7 @@
 // What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import type { RunState, Stage } from '@cedarloom/flow/journal';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import type { Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
 import type { Check, CheckState, HostAnswers, OwnedRepository, StoppedJob } from '@cedarloom/contracts/tracker';
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
+import { execFree } from '@cedarloom/shared/free-loop';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import type { Flow } from '@cedarloom/config/flow';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -47,7 +48,7 @@ import { processCwds } from './resources.mts';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { sameRepo } from '@cedarloom/shared/repository';
 
-// pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
+// pr: its pull request; left: the head a follow-up's worktree held at a clean end, else the commits its worker made there (starts/made-commits.mts madeIn), which its pull request's flow run takes
 // (runs/checks-gate.mts followUpOf); cut: when a follow-up ended any other way, so what it pushed may be a part (ISO); issue: the ready issue its flow run builds;
 // outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
@@ -187,10 +188,9 @@ export const message = (e: unknown) => escaped(String((e as { stderr?: string })
 export const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 const execOptions = () => ({ encoding: 'utf8' as const, env: watcherEnv(), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL' as const, windowsHide: true });
 export const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { ...execOptions(), input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-// exec without holding the loop: the same call, output and errors.
+// exec without holding the loop: the same call, output and errors, its time limit counted while the loop is free.
 export const execBeside = (file: string, args: string[]) => new Promise<string>((done, failed) => {
-  const child = execFile(file, args, execOptions(), (e, stdout, stderr) => { if (e) failed(Object.assign(e, { status: typeof e.code === 'number' ? e.code : null, stdout, stderr })); else done(stdout); });
-  child.stdin?.end();
+  execFree(file, args, execOptions(), (e, stdout, stderr) => { if (e) failed(Object.assign(e, { status: typeof e.code === 'number' ? e.code : null, stdout, stderr })); else done(stdout); });
 });
 // The repository and issue provider names of each repository, by its name in lower case, as its config's last read gave them (read
 // at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository

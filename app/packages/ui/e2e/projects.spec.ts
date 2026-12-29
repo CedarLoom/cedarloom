@@ -65,11 +65,13 @@ test('with nothing set up, Home leads to Projects, which names the command that 
   const main = page.getByRole('main');
   await viewWith(page, nothingSetUp, '/');
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
-  await expect(main.getByText('gh auth login', { exact: true }).first()).toBeVisible();
+  // The command and the two steps after it, and nothing else of Home.
+  await expect(main.getByRole('listitem')).toHaveText(['Set the project to Build', 'Mark a ticket ready']);
+  await expect(main.locator('#overview-facts, table')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
   await fitsEverywhere(page);
-  await main.getByRole('link', { name: 'Projects', exact: true }).click();
+  await main.getByRole('link', { name: 'Set the project to Build' }).click();
   await expect(page).toHaveURL(new URL('/projects', target.url).href);
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Copy' }).first()).toBeVisible();
@@ -316,10 +318,11 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(change.first()).toBeVisible();
   return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
 };
-// The keys of the schema the scope may set, but models, which have cards of their own, and triggers, which have a page.
+// The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, which
+// hide while no flow with a review can run.
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
-    .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers')
+    .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
     // The project's page names a limit by the setting of the watch entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
 // The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
@@ -338,6 +341,7 @@ const openGroups = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Everything else/ }).click();
   await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
+  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({

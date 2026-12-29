@@ -431,9 +431,7 @@ test('an image artifact of a task shows in its dialog', async ({ page }) => {
   await expect.poll(() => image.evaluate((shown) => shown instanceof HTMLImageElement && shown.naturalWidth)).toBe(1);
 });
 
-test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then show more', async ({
-  page,
-}) => {
+test('long lists show their first 50 tasks and 10 done and blocked cards, then show more', async ({ page }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
   const listed = panel
     .getByRole('table')
@@ -454,10 +452,6 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
 
   await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   await viewWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
-  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
-  await panel.locator('#overview-held').getByRole('button', { name: 'Show 1 more of 11' }).click();
-  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
-
   await viewLink(page, 'Board').click();
   const boardTable = panel.getByRole('table');
   const detail = page.getByRole('complementary', { name: /^(site|app): / });
