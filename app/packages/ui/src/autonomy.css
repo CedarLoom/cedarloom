@@ -152,13 +152,7 @@
   color: var(--cl-ink);
 }
 
-/* A risk the action is never read at. */
-.autonomy-table [data-unread] select {
-  border-style: dashed;
-  color: var(--cl-ink-2);
-}
-
-/* Each action as a card where its columns do not fit: its name and the way back, then its four risks under their names. */
+/* Each action as a card where its columns do not fit: its name and the way back, then its four risks under their names or its one choice. */
 @container (max-width: 44rem) {
   .autonomy-table,
   .autonomy-table tbody {
@@ -219,7 +213,7 @@
     padding-right: var(--cl-space-xs);
   }
 
-  .autonomy-own {
+  .autonomy-table td[data-label] .autonomy-own {
     position: absolute;
     top: var(--cl-space-2xs);
     right: 0.75rem;
