@@ -27,6 +27,6 @@ export const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // The project config holds only these keys; priority, autonomy and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (packages/config/src/flow.mts).
 export const PROJECT_KEYS = ['$schema', 'priority', 'autonomy', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-export const OFF_WINS = ['alerts.enabled', 'resumeOnReply', 'stacks'];
+// The switches a project config only turns off, and the lists that add up over the layers (resolveConfig).
+export const OFF_ONLY = ['alerts.enabled', 'resumeOnReply', 'stacks'];
 export const ADDED_UP = ['sensitivePaths', 'generated', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];

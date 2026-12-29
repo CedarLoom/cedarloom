@@ -1,6 +1,6 @@
 // Alerts: the repository's security alerts (alerts) and where the watcher sends notifications (notify).
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
-import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, type Layer, type Layers, named, pattern, ruled, type Schema, strings, valuesIn } from './values.mts';
+import { ABSOLUTE, bool, type Effect, fields, inCode, isObject, isStrings, lastOf, type Layers, named, pattern, ruled, type Schema, strings } from './values.mts';
 
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
@@ -13,10 +13,6 @@ export type AlertSettings = {
 };
 export const ALERT_SOURCES = ['alerts.enabled'];
 export const ALERT_EFFECTS: Record<string, Effect[]> = { notify: ['security'] };
-
-// What the form cannot state: a cloned repository switches nothing on.
-export const alertErrors = (alerts: unknown, layer: Layer): string[] => (layer === 'project' && isObject(alerts) && alerts['enabled'] === true
-  ? ['alerts.enabled: a project config may only switch off; switch it on in the user or local config'] : []);
 
 // An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
 // healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
@@ -35,7 +31,7 @@ export function notifyErrors(notify: unknown): string[] {
 }
 
 export function resolveAlerts({ found }: Layers): AlertSettings {
-  return { alerts: { enabled: !valuesIn(found, ['alerts', 'enabled']).includes(false) } };
+  return { alerts: { enabled: lastOf(found, ['alerts', 'enabled'], true) } };
 }
 
 export const alertForms = (d: AlertSettings): Record<string, Schema> => ({
