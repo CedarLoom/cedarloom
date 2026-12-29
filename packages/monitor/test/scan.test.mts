@@ -451,7 +451,8 @@ test('scan opencode: counts the tools, skills, subagents, times and tokens of it
   const said = (input: number, output: number, reasoning: number, read: number, write: number) => ({ model: { id: 'vendor/model-1', providerID: 'p' }, tokens: { input, output, reasoning, cache: { read, write } } });
   const tool = (called: string, input: object, start: number, end: number, more: object = {}) => ({ type: 'tool', name: called, id: `c-${start}`, state: { status: 'completed', input, content: [{ type: 'text', text: 'MARKER' }], ...more }, time: { created: T + start, ran: T + start, completed: T + end } });
   message('m1', 'ses_a', 0, 'user', { text: 'MARKER' });
-  message('m2', 'ses_a', 1000, 'assistant', said(10, 4, 1, 100, 0), [tool('skill', { id: 'cedarloom-tdd' }, 2000, 3000, { metadata: { name: 'tdd' } })]);
+  // As in a session moved from version 1: the parts in the message.
+  message('m2', 'ses_a', 1000, 'assistant', { ...said(10, 4, 1, 100, 0), content: [tool('skill', { id: 'cedarloom-tdd' }, 2000, 3000, { metadata: { name: 'tdd' } })] });
   message('m3', 'ses_a', 4000, 'assistant', said(21, 6, 0, 200, 3), [tool('subagent', { agent: 'explore', prompt: 'MARKER' }, 5000, 9000, { metadata: { sessionID: 'ses_b' } }), tool('shell', { command: 'MARKER' }, 5000, 5500, { status: 'error' })]);
   message('n1', 'ses_b', 6000, 'user', { text: 'MARKER' });
   message('n2', 'ses_b', 6500, 'assistant', said(7, 2, 0, 50, 0));

@@ -203,15 +203,18 @@ function opencode(env: Env, id: string): string | undefined {
     const db = new (sqlite())(file, { readOnly: true });
     try {
       const out = writer(str(db.prepare('select directory from session_v2 where id = ?').get(id)?.['directory']));
-      const rows = db.prepare("select m.id, m.type, m.data message, p.ordinal, p.data part from session_message m left join session_part p on p.message_id = m.id where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq, p.ordinal").all(id);
-      for (const row of rows) {
-        if (row['type'] === 'user') out.say('user', str(fields(parsed(row['message']))['text']));
-        const part = fields(parsed(row['part']));
-        if (part['type'] === 'text') out.say('assistant', str(part['text']));
-        if (part['type'] !== 'tool') continue;
-        const state = fields(part['state']), call = `${String(row['id'])}-${String(row['ordinal'])}`;
-        out.call(call, namedTools(str(part['name']), state['input'], out.path));
-        out.result(call, state['status'] === 'error' || Number(fields(state['metadata'])['exit'] ?? 0) !== 0, str(fields(state['error'])['message']) || list(state['content']).map((c) => str(c['text'])).join('\n'));
+      const partsOf = db.prepare('select data from session_part where message_id = ? order by ordinal');
+      for (const row of db.prepare("select id, type, data from session_message where session_id = ? and type in ('user', 'assistant') order by seq").all(id)) {
+        const message = fields(parsed(row['data']));
+        if (row['type'] === 'user') out.say('user', str(message['text']));
+        // A session moved from version 1 has its parts in the message's content.
+        for (const [i, part] of [...partsOf.all(str(row['id'])).map((p) => fields(parsed(p['data']))), ...list(message['content'])].entries()) {
+          if (part['type'] === 'text') out.say('assistant', str(part['text']));
+          if (part['type'] !== 'tool') continue;
+          const state = fields(part['state']), call = `${str(row['id'])}-${i}`;
+          out.call(call, namedTools(str(part['name']), state['input'], out.path));
+          out.result(call, state['status'] === 'error' || Number(fields(state['metadata'])['exit'] ?? 0) !== 0, str(fields(state['error'])['message']) || list(state['content']).map((c) => str(c['text'])).join('\n'));
+        }
       }
       return out.text();
     } finally { db.close(); }

@@ -289,9 +289,10 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   const db = new DatabaseSync(join(m.env.HOME, '.local', 'share', 'opencode', 'opencode.db'));
   db.exec('create table session_v2 (id text, directory text); create table session_message (id text, session_id text, type text, seq integer, data text); create table session_part (message_id text, ordinal integer, data text)');
   db.prepare('insert into session_v2 values (?, ?)').run('o-1', '/w');
-  db.prepare('insert into session_message values (?, ?, ?, ?, ?)').run('m1', 'o-1', 'assistant', 1, '{}');
-  [{ type: 'tool', name: 'edit', state: { status: 'completed', input: { path: '/w/src/app.mts', oldString: 'greet', newString: 'hello\nworld' } } }, { type: 'tool', name: 'shell', state: { status: 'completed', input: { command: 'npm test' }, metadata: { exit: 0 } } }]
-    .forEach((part, i) => db.prepare('insert into session_part values (?, ?, ?)').run('m1', i, JSON.stringify(part)));
+  const tool = (name: string, input: object) => ({ type: 'tool', name, state: { status: 'completed', input, metadata: { exit: 0 } } });
+  // A call in the message itself, as in a session moved from version 1, comes after its parts.
+  db.prepare('insert into session_message values (?, ?, ?, ?, ?)').run('m1', 'o-1', 'assistant', 1, JSON.stringify({ content: [tool('shell', { command: 'npm test' })] }));
+  db.prepare('insert into session_part values (?, ?, ?)').run('m1', 0, JSON.stringify(tool('edit', { path: '/w/src/app.mts', oldString: 'greet', newString: 'hello\nworld' })));
   db.close();
   write(join(m.env.HOME, '.copilot', 'session-state', 'p-1', 'events.jsonl'), lines(
     { type: 'session.start', data: { context: { cwd: '/w' } } },

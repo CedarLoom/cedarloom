@@ -10,16 +10,16 @@ import { parsed } from './files.mts';
 import { credit, creditAll, type Credited, credited, folderOf, name, references, type Reader, type Scan, skillTimer, type Spent, splitTurn, type Usage } from './usage.mts';
 
 type Session = { id: string; parent_id: string | null; directory: string; agent: string | null };
-type Message = { model?: { id?: unknown }; tokens?: { input?: unknown; output?: unknown; reasoning?: unknown; cache?: { read?: unknown; write?: unknown } } };
-type Part = { type?: unknown; id?: unknown; name?: unknown; state?: { status?: unknown; input?: unknown; content?: unknown; metadata?: { sessionID?: unknown; name?: unknown } }; time?: { ran?: unknown; completed?: unknown } };
+type Message = { content?: unknown; model?: { id?: unknown }; tokens?: { input?: unknown; output?: unknown; reasoning?: unknown; cache?: { read?: unknown; write?: unknown } } };
+type Part = { type?: unknown; id?: unknown; name?: unknown; state?: { status?: unknown; input?: unknown; content?: unknown; metadata?: { sessionID?: unknown; name?: unknown } }; time?: { created?: unknown; ran?: unknown; completed?: unknown } };
 
 const record = <T,>(text: unknown) => { const value = parsed(text); return (typeof value === 'object' && value !== null ? value : {}) as T; };
 const ms = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 // opencode.db in OpenCode's folder of the XDG data home (packages/core/src/session/sql.ts of its source): a row per session, message and
-// part of an assistant's message, the last two with their record as JSON. A subagent runs as a session of its own that names its parent,
-// and counts for the first session above it, marked as a subagent's. A job's private home is not read: a worker writes the database there,
-// and the scan opens none a worker wrote.
+// part of an assistant's message, the last two with their record as JSON; a session moved from version 1 has its parts in the message's
+// content. A subagent runs as a session of its own that names its parent, and counts for the first session above it, marked as a
+// subagent's. A job's private home is not read: a worker writes the database there, and the scan opens none a worker wrote.
 async function read(scan: Scan) {
   const data = process.env['XDG_DATA_HOME'];
   const file = join(data && isAbsolute(data) ? data : join(process.env['HOME'] || homedir(), '.local', 'share'), 'opencode', 'opencode.db');
@@ -80,7 +80,7 @@ function readSessions(scan: Scan, db: DatabaseSync) {
       if (kind === 'user') skill.prompt(at);
       else skill.at(at);
       lastTime = Math.max(lastTime, at);
-      const steps = (records.get(id) ?? []).map((p) => record<Part>(p.data));
+      const steps = [...(records.get(id) ?? []).map((p) => record<Part>(p.data)), ...(Array.isArray(message.content) ? message.content as Part[] : [])];
       if (kind === 'compaction') window?.compaction();
       // A skill is active from the turn after the one that loads it.
       const active = skill.row;
@@ -90,7 +90,7 @@ function readSessions(scan: Scan, db: DatabaseSync) {
         const tool = name(called);
         // While the model still writes the call its input is a text.
         const input = (typeof state?.input === 'object' ? state.input ?? {} : {}) as Record<string, unknown>;
-        const start = ms(took?.ran), end = ms(took?.completed);
+        const start = ms(took?.ran ?? took?.created), end = ms(took?.completed);
         const toolRow = count.call(time, tool, JSON.stringify(input));
         tools.push(toolRow);
         const rows = [toolRow];
