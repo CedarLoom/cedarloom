@@ -3,8 +3,7 @@
 import { join } from 'node:path';
 import { stateFolder } from '@cedarloom/shared/state';
 import { readFile } from './files.mts';
-import { MAX_WORKERS } from './settings-watch.mts';
-import { codeOf, type Env, isObject, named, type Schema, shown } from './values.mts';
+import { codeOf, type Env, isObject, MIGRATE, named, type Schema, shown } from './values.mts';
 
 type Field = readonly [min: number, max: number, fallback: number, title: string, description: string];
 // Each number by its key. The ones of load take a part of one too.
@@ -28,10 +27,10 @@ const PAIRS: [hard: NumberKey, rule: 'least' | 'most', hold: NumberKey][] = [
   ['memory.hardCompressorPct', 'least', 'memory.compressorPct'], ['memory.hardMinFreeMiB', 'most', 'memory.minFreeMiB'],
   ['cpu.hardPct', 'least', 'cpu.holdPct'], ['load.hardPerCore', 'least', 'load.holdPerCore'],
 ];
-const KEYS = ['maxWorkers', ...NUMBER_KEYS, 'usage.enabled'];
+const KEYS = [...NUMBER_KEYS, 'usage.enabled'];
 
-type HostValues = Record<NumberKey, number> & { maxWorkers: number | 'auto'; 'usage.enabled': 'auto' | false };
-export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; compressorPct: number; hardCompressorPct: number; minFreeMiB: number; hardMinFreeMiB: number; holdCpuPct: number; hardCpuPct: number; holdLoadPerCore: number; hardLoadPerCore: number; containerIdleMinutes: number; usage: 'auto' | false };
+type HostValues = Record<NumberKey, number> & { 'usage.enabled': 'auto' | false };
+export type HostConfig = { reservePct: number; compressorPct: number; hardCompressorPct: number; minFreeMiB: number; hardMinFreeMiB: number; holdCpuPct: number; hardCpuPct: number; holdLoadPerCore: number; hardLoadPerCore: number; containerIdleMinutes: number; usage: 'auto' | false };
 
 // Every value of host.json's text, null for no file, and the keys it sets: every field optional; anything else throws.
 function valuesOf(text: string | null): { values: HostValues; set: Set<string> } {
@@ -44,7 +43,7 @@ function valuesOf(text: string | null): { values: HostValues; set: Set<string> }
       const key = at + name;
       if (!name.includes('.') && KEYS.includes(key)) found.set(key, value);
       else if (!at && KEYS.some((k) => k.startsWith(`${key}.`))) read(value, `${key}.`);
-      else throw new Error(`host.json names no setting ${shown(key)}`);
+      else throw new Error(key === 'maxWorkers' ? `host.json maxWorkers: no setting: the user config's maxWorkers alone holds for this machine; to move it there: ${MIGRATE}` : `host.json names no setting ${shown(key)}`);
     }
   };
   read(doc, '');
@@ -55,7 +54,6 @@ function valuesOf(text: string | null): { values: HostValues; set: Set<string> }
     return found.get(key);
   };
   const values = Object.fromEntries([
-    ['maxWorkers', value('maxWorkers', 'auto', (v) => v === 'auto' || isIn(v, [1, MAX_WORKERS]), `"auto" or a whole number from 1 to ${MAX_WORKERS}`)],
     ...NUMBER_KEYS.map((key) => {
       const [min, max, fallback] = NUMBERS[key], parts = inParts(key);
       return [key, value(key, fallback, (v) => isIn(v, NUMBERS[key], parts), `a ${parts ? '' : 'whole '}number from ${min} to ${max}`)];
@@ -70,7 +68,7 @@ function valuesOf(text: string | null): { values: HostValues; set: Set<string> }
 export function parseHost(text: string | null): HostConfig {
   const { values: v } = valuesOf(text);
   return {
-    maxWorkers: v.maxWorkers, reservePct: v['memory.reservePct'], compressorPct: v['memory.compressorPct'], hardCompressorPct: v['memory.hardCompressorPct'],
+    reservePct: v['memory.reservePct'], compressorPct: v['memory.compressorPct'], hardCompressorPct: v['memory.hardCompressorPct'],
     minFreeMiB: v['memory.minFreeMiB'], hardMinFreeMiB: v['memory.hardMinFreeMiB'], holdCpuPct: v['cpu.holdPct'], hardCpuPct: v['cpu.hardPct'],
     holdLoadPerCore: v['load.holdPerCore'], hardLoadPerCore: v['load.hardPerCore'], containerIdleMinutes: v['containers.idleMinutes'], usage: v['usage.enabled'],
   };
@@ -101,7 +99,6 @@ export function hostForm(): Schema {
     return [key.slice(name.length + 1), named(title, { type: inParts(key) ? 'number' : 'integer', minimum, maximum, default: value, description: text })];
   })), description)));
   return object({
-    maxWorkers: scoped(named('Most workers on this computer', { anyOf: [{ const: 'auto' }, { type: 'integer', minimum: 1, maximum: MAX_WORKERS }], default: 'auto', description: 'The most workers at once on this machine; auto: one per core. A number in the user config\'s maxWorkers wins over this one.' })),
     memory: section('memory', 'Memory limits', 'The memory kept free beside the workers.'),
     cpu: section('cpu', 'CPU limits', 'The CPU use above which starts hold.'),
     load: section('load', 'Load limits', 'The load average that decides where the CPU use cannot be read.'),

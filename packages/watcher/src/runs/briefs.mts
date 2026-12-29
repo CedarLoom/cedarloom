@@ -276,7 +276,7 @@ export function briefOf({ state, step, place, occurrence, tree }: AgentStep, thr
 
 // The skill name of a step, resolved with the repository's own layer as the run's base commit, in the clone it started from, holds it:
 // a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver. Never the clone's working
-// tree, which a watch entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
+// tree, which a repos entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
 // recorded no base commit or clone has no repository layer. An extension's skill comes from the extension alone.
 function stepSkill(name: string | undefined, { clone, base }: { clone: string | null; base: string | null }) {
   const skill = validateSkillName(name ?? DEFAULT_STEP_SKILL);

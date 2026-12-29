@@ -5160,13 +5160,6 @@
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
-    "ui.settings.user-wins": [
-      "Your user config sets ",
-      ["key"],
-      " to ",
-      ["value"],
-      ", which wins over the value here."
-    ],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
     "ui.sidebar.link": [

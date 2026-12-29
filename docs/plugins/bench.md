@@ -81,7 +81,7 @@ The report and `bench show` give each configuration these measures over its trie
 `bench show` also advises, by a rule over these numbers:
 
 - It names the configuration that is clearly the best in quality (`score`, or `solved` while a solved try has no score). Without one, it takes the configurations at most 5 points below the best in quality and names the one that is clearly the cheapest of them, in dollars, or in tokens where a price is missing.
-- Else it says "too close to call", and to keep the configuration you use today where that ran: the first `models.build` candidate for each of its tasks' risk class in the flow of that class (a plain worker session where that is `builtin/implement`), with nothing else changed. The config is the one of the repository's clone: the current one, else the `path` of its `watch` entry. Without such a clone no configuration is marked as today's.
+- Else it says "too close to call", and to keep the configuration you use today where that ran: the first `models.build` candidate for each of its tasks' risk class in the flow of that class (a plain worker session where that is `builtin/implement`), with nothing else changed. The config is the one of the repository's clone: the current one, else the `path` of its `repos` entry. Without such a clone no configuration is marked as today's.
 - It names none with fewer than two configurations to compare, or where none solved a task, and never one of whose tries more than one in ten crashed or reached its time limit or token cap.
 - Beside it, `bench show` names the best configuration in quality, and the cheapest and the fastest of those at most 5 points below it, each clear or too close to call, by the same rule.
 

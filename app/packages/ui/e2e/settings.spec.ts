@@ -550,18 +550,18 @@ test('settings: an entry of a map is added and undone, and a watched repository 
     ]);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload();
-  const repos = page.getByRole('group', { name: 'watch.repos', exact: true });
-  await repos.getByRole('textbox', { name: 'New key for watch.repos' }).fill('acme/site.io');
+  const repos = page.getByRole('group', { name: 'repos', exact: true });
+  await repos.getByRole('textbox', { name: 'New key for repos' }).fill('acme/site.io');
   await repos.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(repos.getByRole('textbox', { name: 'path' })).toBeFocused();
   await repos.getByRole('textbox', { name: 'path' }).fill('/work/site.io');
   await repos.getByRole('button', { name: 'Save' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toBeVisible();
-  await repos.getByRole('button', { name: 'Remove acme/site.io from watch.repos' }).click();
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toBeVisible();
+  await repos.getByRole('button', { name: 'Remove acme/site.io from repos' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(page.getByRole('group', { name: 'watch.repos.acme/site.io.path' })).toHaveCount(0);
-  const repoPath = ['watch', 'repos', 'acme/site.io'];
+  await expect(page.getByRole('group', { name: 'repos.acme/site.io.path' })).toHaveCount(0);
+  const repoPath = ['repos', 'acme/site.io'];
   expect(sent.slice(3)).toEqual([
     { path: repoPath, scope: 'user', value: { path: '/work/site.io' } },
     { path: repoPath, scope: 'user', value: null },
@@ -883,9 +883,9 @@ const replayed = Object(recordedRead('choices-as.json'));
 
 // All settings with the autonomy group of a user config, and what it watches, that a POST changes as `cedarloom config set` does, and
 // the bodies it was sent.
-const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) => {
+const autonomyWith = async (page: Page, autonomy: object, watched: object = {}) => {
   const sent: unknown[] = [];
-  let user = { ...settingsRead.values.user, watch, autonomy };
+  let user = { ...settingsRead.values.user, ...watched, autonomy };
   const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   await viewWith(
     page,
@@ -1041,8 +1041,8 @@ test('autonomy: the actions of a watched organization have the same table, and a
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { repos: {} } } });
-  const key = 'watch.owners.acme.autonomy.actions';
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'fix' } } });
+  const key = 'owners.acme.autonomy.actions';
   const actions = page.getByRole('group', { name: key, exact: true });
   await actions.getByRole('button', { name: `Change ${key}` }).press('Enter');
   const cell = actions.getByRole('combobox', { name: 'Decide worker questions, High' });

@@ -33,7 +33,7 @@ A project config with a wrong value or a key it may not hold is refused whole:
 
 :::
 
-`priority` may only lower the repository priority that your user config's `watch` entry gives; a higher value counts as the entry's and is not refused.
+`priority` may only lower the repository priority that your user config's entry gives; a higher value counts as the entry's and is not refused.
 
 `flow` may only tighten the review gates and the follow-up cap that your user and local config give: more reviews, a later `recheck`, `spec` and `securityReview` on, more critical fix rounds, fewer follow-ups. Any looser value is refused, also against a user config stricter than the defaults, and the fix rounds of low, medium and high work are yours alone.
 
@@ -71,24 +71,11 @@ cedarloom config set --scope host cpu.holdPct 90
 
 | Setting | Type | Default |
 |---|---|---|
-| <HostTitle path="maxWorkers" /><br />[`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
 | <HostTitle path="memory" /><br />[`memory`](#host-memory) | object | per field |
 | <HostTitle path="cpu" /><br />[`cpu`](#host-cpu) | object | per field |
 | <HostTitle path="load" /><br />[`load`](#host-load) | object | per field |
 | <HostTitle path="containers" /><br />[`containers`](#host-containers) | object | per field |
 | <HostTitle path="usage" /><br />[`usage`](#host-usage) | object | per field |
-
-### <HostTitle path="maxWorkers" /> `maxWorkers` \{#host-maxWorkers}
-
-**Type** string or integer · **Allowed** auto, 1 to 128 · **Default** `auto`
-
-The most workers at once on the computer. `"auto"` allows one per core. Your user config has a `maxWorkers` too: a number there wins over this one, a higher one too, and while it is `"auto"`, its default, this one holds. Lower it to keep the computer usable for other work.
-
-```json
-{
-  "maxWorkers": 4
-}
-```
 
 ### <HostTitle path="memory" /> `memory` \{#host-memory}
 

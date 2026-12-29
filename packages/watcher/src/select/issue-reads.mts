@@ -36,7 +36,7 @@ export const labelledIssues = (repo: string, label: string) => trackerOf(repo).l
 // Those of labelledIssues the watcher may take, by whoseWork: all, or those assigned to its login, with mine-and-shared also those assigned to nobody.
 export function takeableIssues(repo: string, label: string, cfg: Config, poll: Poll): ListedIssue[] {
   const issues = labelledIssues(repo, label);
-  const whose = whoseWork(cfg.watch, repo);
+  const whose = whoseWork(cfg, repo);
   if (whose === 'all') return issues;
   const me = authorLogin(issueLoginAt(repo, poll));
   return issues.filter((i) => i.assignees?.some((a) => authorLogin(a) === me) || (whose === 'mine-and-shared' && i.assignees?.length === 0));

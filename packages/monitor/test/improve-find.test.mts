@@ -25,7 +25,7 @@ function setup(causes: object[] = [CAUSE]) {
   git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
   git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
   writeFileSync(join(clone, 'docs', 'AGENTS.md'), 'Uncommitted rule.\n');
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true }, models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, watch: { repos: { 'acme/widget': { path: clone } } } }));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true }, models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] }, repos: { 'acme/widget': { path: clone } } }));
   const ended = (repo: string, issue: number) => ({ event: 'ended', at: new Date(Date.now() - 3_600_000).toISOString(), repo, issue, pr: null, job: `${repo}-${issue}`, kind: 'build', start: new Date(Date.now() - 7_200_000).toISOString(), exitAt: null, outcome: 'failed', reason: null, agent: 'claude', model: 'sonnet', effort: null, sessions: [], tokens: null });
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), [ended('acme/widget', 1), ended('acme/widget', 2), ended('other/x', 1)].map((e) => `${JSON.stringify(e)}\n`).join(''));
   const prompt = join(home, 'prompt');

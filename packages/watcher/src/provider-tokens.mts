@@ -10,14 +10,14 @@ import { type Config, type Memory, message, namesOf, note, watchEntries } from '
 const OWN_LOGIN: Record<Hosted, string[]> = { repository: ['github', 'gitlab'], issues: ['github'] };
 
 // The variable of each token the watched repositories and the outside trackers need, with its provider.
-function needed({ watch, providers, issueMap }: Pick<Config, 'watch' | 'providers' | 'issueMap'>): Map<string, string> {
-  const own = [...watchEntries(watch).values()].filter(([repo]) => modeOf(watch, repo) !== 'off').flatMap(([repo]) => {
+function needed(cfg: Pick<Config, 'owners' | 'repos' | 'providers' | 'issueMap'>): Map<string, string> {
+  const own = [...watchEntries(cfg).values()].filter(([repo]) => modeOf(cfg, repo) !== 'off').flatMap(([repo]) => {
     // A repository whose config is refused is not polled, and its poll says why.
     try { return [namesOf(repo)]; } catch { return []; }
   });
   // An owner's repositories without an entry are listed and polled on the user config's own providers.
-  if (Object.values(watch.owners).some((o) => o.workMode !== 'off')) own.push(providers);
-  const pairs = [...own.flatMap((names) => Object.entries(names) as [Hosted, string][]), ...Object.values(issueMap).map((t): [Hosted, string] => ['issues', t.issues])];
+  if (Object.values(cfg.owners).some((o) => o.workMode !== 'off')) own.push(cfg.providers);
+  const pairs = [...own.flatMap((names) => Object.entries(names) as [Hosted, string][]), ...Object.values(cfg.issueMap).map((t): [Hosted, string] => ['issues', t.issues])];
   return new Map(pairs.flatMap(([capability, name]) => (OWN_LOGIN[capability].includes(name) ? [] : [[PROVIDER_ENV[name]!.token(undefined), name]])));
 }
 

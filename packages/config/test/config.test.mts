@@ -10,6 +10,7 @@ import type { Agent } from '@cedarloom/hosts/registry';
 import type { Usage } from '../src/account-usage.mts';
 import { buildFor, configFacts, inScope, modelLine, ownerSetting, pickReviewer, resolveConfig, resolveProviders } from '../src/config.mts';
 import { waitsForMerge } from '../src/grade.mts';
+import { parseHost } from '../src/host.mts';
 import type { Resolved } from '../src/resolve.mts';
 import { replay } from '../src/settings-actions.mts';
 import type { Reviewer, Role } from '../src/settings-roles.mts';
@@ -433,7 +434,7 @@ void test('config: dispatchWorkflows adds up over the user and local config; a p
 
 void test('config: the old key merge is refused where it is set, on or off, and names the one command that keeps what merges now', () => {
   const refused = (files: object) => { try { resolveConfig({ ...setup(files), repo: 'owner/repo' }); } catch (e) { return (e as Error).message; } return 'accepted'; };
-  const RULE = 'no setting: the row autonomy.actions.merge alone decides what merges by itself; to keep what merges now: cedarloom merge keep';
+  const RULE = 'no setting: the row autonomy.actions.merge alone decides what merges by itself; to keep what merges now: cedarloom config migrate';
   for (const merge of [true, false]) {
     for (const [files, error] of [
       [{ user: { merge } }, `: merge: ${RULE}`],
@@ -443,13 +444,22 @@ void test('config: the old key merge is refused where it is set, on or off, and 
   }
 });
 
+void test('config: the old places under watch and host.json\'s maxWorkers are refused with the one command that moves them', () => {
+  const refused = (watch: object) => { try { resolveConfig(setup({ user: { watch } })); } catch (e) { return (e as Error).message; } return 'accepted'; };
+  const RULE = 'no setting: each project has one place, its entry of owners or repos; to move it there, with a backup and the same settings in force: cedarloom config migrate';
+  assert.ok(refused({ logDays: 30, owners: { owner: { repos: { 'owner/repo': { path: '/srv/repo' } } } } }).endsWith(`: watch.owners: ${RULE}`), refused({ owners: {} }));
+  assert.ok(refused({ owners: {}, repos: {}, paused: [] }).endsWith(`: watch.owners, watch.repos, watch.paused: ${RULE}`), refused({ repos: {} }));
+  assert.equal(refused({ logDays: 30 }), 'accepted');
+  assert.throws(() => parseHost('{"maxWorkers": 4}'), /^Error: host\.json maxWorkers: no setting: .*cedarloom config migrate$/);
+});
+
 void test('config: sensitivePaths and trustedAuthors add up; user-only keys stay on the machine', () => {
   const local = (settings: object) => ({ repos: { 'owner/repo': settings } });
   // Brackets are literal path characters (a framework's route folders), not wildcards.
   assert.deepEqual(resolveConfig(setup({ project: { sensitivePaths: ['src/app/[locale]/admin'] } })).sensitivePaths, ['src/app/[locale]/admin']);
 
-  const at = setup({ user: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': { path: '/srv/repo' } } }, ...local({ sensitivePaths: ['deploy/'] }) }, project: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
-  const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
+  const at = setup({ user: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', repos: { 'owner/repo': { path: '/srv/repo', sensitivePaths: ['deploy/'] } } }, project: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
+  const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, repos } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
   assert.deepEqual(trustedAuthors, ['bot-a[bot]', 'bot-b[bot]']);
   const trusted = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).trustedAuthors;
@@ -457,10 +467,14 @@ void test('config: sensitivePaths and trustedAuthors add up; user-only keys stay
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'], ...local({ trustedAuthors: ['renovate[bot]'] }) }, { trustedAuthors: ['coderabbitai[bot]', 'app[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]', 'renovate[bot]', 'app[bot]']);
   assert.equal(maxWorkers, 3);
   assert.equal(workerPermissionMode, 'acceptEdits');
-  assert.deepEqual(watch, { owners: {}, repos: { 'owner/repo': { path: '/srv/repo' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
-  // An owner of work mode off with a priority and nested repository entries, one with a mode of its own, and a repository of another owner of work mode off.
-  const owners = { CedarLoom: { priority: 'low', workMode: 'off', repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { priority: 'low', path: '/srv/cedarloom', workMode: 'build' } } } };
-  assert.deepEqual(resolveConfig(setup({ user: { watch: { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } } } } })).watch, { owners, repos: { 'acme/site': { priority: 'normal', workMode: 'off' } }, cleanupTime: '03:00', logLevel: 'info', logDays: 90 });
+  assert.deepEqual(repos, { 'owner/repo': { path: '/srv/repo' } });
+  // What the watcher reads: the owners with a work mode, their repositories' entries and those with a mode or a path of their own, without the settings it does not read.
+  const { owners: polled, repos: entries } = resolveConfig(setup({ user: {
+    owners: { CedarLoom: { priority: 'low', workMode: 'off', stacks: false }, other: { priority: 'high' } },
+    repos: { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { path: '/srv/cedarloom', workMode: 'build', trustedAuthors: ['bot'] }, 'acme/site': { workMode: 'off' }, 'other/app': { priority: 'normal' } },
+  } }));
+  assert.deepEqual(polled, { CedarLoom: { priority: 'low', workMode: 'off' } });
+  assert.deepEqual(entries, { 'CedarLoom/second-brain': { priority: 'high' }, 'CedarLoom/cedarloom': { path: '/srv/cedarloom', workMode: 'build' }, 'acme/site': { workMode: 'off' } });
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
   assert.equal(resolveConfig(setup()).session, 'plain');
@@ -479,14 +493,12 @@ void test('config: sensitivePaths and trustedAuthors add up; user-only keys stay
   assert.equal(resolveConfig({ ...setup({ user: { stacks: false } }), repo: 'owner/repo' }).stacks, false);
 
   for (const [files, message] of [
-    [{ project: { watch: { repos: {} } } }, /cedarloom\.json: watch: user-only, set it in the user config/],
+    [{ project: { watch: { logDays: 30 } } }, /cedarloom\.json: watch: user-only, set it in the user config/],
     [{ project: { maxWorkers: 9 } }, /cedarloom\.json: maxWorkers: user-only/],
-    [{ user: local({ maxWorkers: 9 }) }, /repos\["owner\/repo"\]\.maxWorkers: unknown key/],
     [{ project: { workerPermissionMode: 'bypassPermissions' } }, /cedarloom\.json: workerPermissionMode: user-only/],
     [{ user: local({ workerPermissionMode: 'bypassPermissions' }) }, /repos\["owner\/repo"\]\.workerPermissionMode: unknown key/],
     [{ user: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
     [{ project: { session: 'terminal' } }, /cedarloom\.json: session: user-only/],
-    [{ user: local({ session: 'terminal' }) }, /repos\["owner\/repo"\]\.session: unknown key/],
     [{ project: { stacks: 'yes' } }, /cedarloom\.json: stacks: must be true or false/],
     [{ user: local({ stacks: {} }) }, /repos\["owner\/repo"\]\.stacks: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
@@ -494,14 +506,11 @@ void test('config: sensitivePaths and trustedAuthors add up; user-only keys stay
     ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { flow: { points: { gate: { before: [{ run }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
     [{ project: { flow: { points: { gate: { before: [{ run: ['oxlint'], files: [] }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.files: must be a non-empty list of git pathspecs/],
     [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 128/],
-    [{ user: { watch: { repos: { 'owner/repo': { path: 'relative/path' } } } } }, /watch\.repos\["owner\/repo"\]\.path: must be the absolute path/],
-    [{ user: { watch: { repos: { 'owner/repo': '/srv/repo' } } } }, /watch\.repos\["owner\/repo"\]: must be an object/],
-    [{ user: { watch: { owners: { owner: { priority: 'urgent' } } } } }, /watch\.owners\["owner"\]\.priority: must be one of high, normal, low/],
-    [{ user: { watch: { owners: { owner: { repos: { 'owner/repo': { priority: 'off' } } } } } } }, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.priority: must be one of high, normal, low/],
-    [{ user: { watch: { owners: { owner: { repos: { 'other/repo': {} } } } } } }, /watch\.owners\["owner"\]\.repos\["other\/repo"\]: not a repository of owner/],
-    [{ user: { watch: { repos: { 'owner/repo': { workMode: 'pause' } } } } }, /watch\.repos\["owner\/repo"\]\.workMode: must be one of off, watch, fix, build/],
-    [{ user: { watch: { owners: { owner: {} }, repos: { 'Owner/repo': {} } } } }, /watch\.repos\["Owner\/repo"\]: its owner is in watch\.owners, put it under watch\.owners\["Owner"\]\.repos/],
-    [{ user: { watch: { owners: ['owner'] } } }, /watch\.owners: must be an object keyed by GitHub user or organization login/],
+    [{ user: { repos: { 'owner/repo': { path: 'relative/path' } } } }, /repos\["owner\/repo"\]\.path: must be the absolute path/],
+    [{ user: { repos: { 'owner/repo': '/srv/repo' } } }, /repos\["owner\/repo"\]: must be an object/],
+    [{ user: { owners: { owner: { workMode: 'fix', priority: 'urgent' } } } }, /owners\["owner"\]\.priority: must be one of high, normal, low/],
+    [{ user: { owners: { owner: { workMode: 'fix' } }, repos: { 'owner/repo': { priority: 'off' } } } }, /repos\["owner\/repo"\]\.priority: must be one of high, normal, low/],
+    [{ user: { repos: { 'owner/repo': { workMode: 'pause' } } } }, /repos\["owner\/repo"\]\.workMode: must be one of off, watch, fix, build/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
@@ -698,7 +707,8 @@ void test('config: owner layer: an owners section reaches each repository of its
 
 void test('config: owner section refused: a key no repos section takes, a key that is no login, and one owner twice', () => {
   for (const [owners, rule] of [
-    [{ owner: { maxWorkers: 2 } }, /owners\["owner"\]\.maxWorkers: unknown key/],
+    [{ owner: { maxNeedsOwner: 2 } }, /owners\["owner"\]\.maxNeedsOwner: unknown key/],
+    [{ owner: { path: '/srv/repo' } }, /owners\["owner"\]\.path: unknown key/],
     [{ owner: { rules: { extra: '/r.md' } } }, /owners\["owner"\]\.rules: unknown key/],
     [{ 'owner/repo': {} }, /owners\["owner\/repo"\]: must name a GitHub user or organization login/],
     [{ Owner: {}, owner: {} }, /owners\["owner"\]: names the same owner as owners\["Owner"\]/],
@@ -749,19 +759,19 @@ void test('config: a malformed limit or label is refused', () => {
   for (const [files, message] of [
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ user: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
-      [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
+      [{ user: { owners: { acme: { workMode: 'fix', maxOpenPullRequests: n } } } }, /owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ project: { limits: { maxOpenPullRequests: n } } }, /cedarloom\.json: limits\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
     ]),
-    ...[0, 129, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be "auto" or a whole number from 1 to 128/]),
+    ...[0, 129, 2.5, '3'].map((n) => [{ user: { repos: { 'owner/repo': { workMode: 'fix', maxWorkers: n } } } }, /repos\["owner\/repo"\]\.maxWorkers: must be "auto" or a whole number from 1 to 128/]),
     [{ project: { limits: { maxWorkers: 'auto' } } }, /cedarloom\.json: limits\.maxWorkers: must be a whole number from 1 to 128/],
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-void test('config: a repository\'s limits come from its watch entry, else the host\'s, never its priority, and a project value counts only below them', () => {
+void test('config: a repository\'s limits come from its entry, else the host\'s, never its priority, and a project value counts only below them', () => {
   const limits = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
-  const entry = (e: object) => ({ watch: { repos: { 'owner/repo': e } } });
+  const entry = (e: object) => ({ repos: { 'owner/repo': e } });
   assert.deepEqual(limits(undefined, undefined), { maxWorkers: 'auto', maxOpenPullRequests: 20 });
   assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 20 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
@@ -775,18 +785,18 @@ void test('config: a project config may set priority to high, normal or low, and
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
-void test('config: autonomy.level is the user config\'s, the watch entry\'s goes over it, and a project config only makes it stricter', () => {
+void test('config: autonomy.level is the user config\'s, an entry\'s goes over it, and a project config only makes it stricter', () => {
   const resolved = (user?: object, project?: object, repo: string | null = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
   const level = (user?: object, project?: object, repo?: string | null) => { const { autonomy, sources } = resolved(user, project, repo); return [autonomy.level, sources['autonomy.level']]; };
   const at = (name: string) => ({ autonomy: { level: name } });
-  const owner = (o: object, r: object, top: object = {}) => ({ ...top, watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
+  const owner = (o: object, r: object, top: object = {}) => ({ ...top, owners: { owner: { ...o } }, repos: { 'owner/repo': r } });
   assert.deepEqual(level(), ['none', 'default']);
   assert.deepEqual(level(at('high')), ['high', 'user']);
-  assert.deepEqual(level(owner(at('medium'), {}, at('full'))), ['medium', 'user']);
-  assert.deepEqual(level(owner(at('none'), at('high'), at('low'))), ['high', 'user']);
-  assert.deepEqual(level(owner({}, at('medium')), at('high')), ['medium', 'user']);
+  assert.deepEqual(level(owner(at('medium'), {}, at('full'))), ['medium', 'owner']);
+  assert.deepEqual(level(owner(at('none'), at('high'), at('low'))), ['high', 'local']);
+  assert.deepEqual(level(owner({}, at('medium')), at('high')), ['medium', 'local']);
   assert.deepEqual(level(owner({}, at('medium')), at('none')), ['none', 'project']);
-  // The user config's own level holds only until the project config asks more, and without a repository no watch entry counts.
+  // The user config's own level holds only until the project config asks more, and without a repository no entry counts.
   assert.deepEqual(level(at('full'), at('low')), ['low', 'project']);
   assert.equal(resolved(at('full'), at('low')).answers.merge.medium, 'ask');
   assert.deepEqual(level(owner({}, at('full'), at('low')), undefined, null), ['low', 'user']);
@@ -795,8 +805,7 @@ void test('config: autonomy.level is the user config\'s, the watch entry\'s goes
   assert.match(facts(resolved(at('full'))), /^- autonomy: full: ask nothing/m);
   assert.match(facts(resolved()), /^- autonomy: none: a question goes in/m);
   assert.throws(() => resolved(undefined, at('full')), /cedarloom\.json: autonomy\.level: "full" is set only in the user config/);
-  assert.throws(() => resolved({ repos: { 'owner/repo': at('low') } }), /repos\["owner\/repo"\]\.autonomy: unknown key/);
-  for (const [user, project, error] of [[at('loose'), undefined, /autonomy\.level: must be one of none, low, medium, high, full/], [owner({}, at('loose')), undefined, /watch\.owners\["owner"\]\.repos\["owner\/repo"\]\.autonomy\.level: must be one of/], [undefined, at('strict'), /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high(?!,)/]] as const) assert.throws(() => resolved(user, project), error);
+  for (const [user, project, error] of [[at('loose'), undefined, /autonomy\.level: must be one of none, low, medium, high, full/], [owner({}, at('loose')), undefined, /repos\["owner\/repo"\]\.autonomy\.level: must be one of/], [undefined, at('strict'), /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high(?!,)/]] as const) assert.throws(() => resolved(user, project), error);
 });
 
 void test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
@@ -823,7 +832,7 @@ void test('config: --json names the files by the layer names default, user, loca
 
 void test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3, autonomy: { actions: { merge: 'notify' } } } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], labels: { ready: 'go' }, workMode: 'fix', maxOpenPullRequests: 3, autonomy: { actions: { merge: 'notify' } } } } },
     project: { features: { rules: true }, trustedAuthors: [], flow: { triggers: { alerts: { enabled: false } } }, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -875,7 +884,7 @@ void test('config: --json gives sources per key: the layer that decides each fea
   assert.deepEqual([alertsPart.key, alertsPart.value, alertsPart.layer], ['flow.triggers.alerts.enabled', true, 'owner']);
   assert.deepEqual(
     Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'flow.triggers.alerts.enabled', 'autonomy.actions.merge', 'flow.triggers.implement', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'flow.triggers.alerts.enabled': 'project', 'autonomy.actions.merge': 'user', 'flow.triggers.implement': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'flow.triggers.alerts.enabled': 'project', 'autonomy.actions.merge': 'local', 'flow.triggers.implement': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'local' },
   );
 });
 
@@ -990,7 +999,7 @@ void test('config: replay answers each recorded decision by the picked level, ow
   assert.deepEqual(as('full'), [[[2, 'ask', 'notify'], [3, 'ask', 'notify']], 4, 4]);
   assert.deepEqual(as('careful'), [[[1, 'notify', 'allow'], [3, 'ask', 'notify'], [7, 'notify', 'ask']], 4, 3]);
   // A repository's own level stays where the top one is picked, and is the one replaced where the repository is named; the ready label asks where any context does.
-  const own = { ...user, watch: { owners: { o: { repos: { 'O/A': { autonomy: { level: 'medium' } } } } } } };
+  const own = { ...user, owners: { o: { workMode: 'fix' } }, repos: { 'O/A': { autonomy: { level: 'medium' } } } };
   assert.deepEqual(as('full', own), [[], 7, 3]);
   assert.deepEqual(as('full', own, 'o/a'), [[[2, 'ask', 'notify'], [3, 'ask', 'notify']], 4, 4]);
   assert.throws(() => as('full', { autonomy: { actions: { merge: { low: 'ask' } } } }), /autonomy\.actions\.merge: resolves to low ask, medium notify/);
@@ -999,24 +1008,24 @@ void test('config: replay answers each recorded decision by the picked level, ow
 void test('config: answers: levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user?: object, project?: object, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
   const row = (medium: string, high: string, critical: string, low = medium) => ({ low, medium, high, critical });
-  // A level of levels: its cells, the missing ones ask; a watch entry names it as well as the top level.
+  // A level of levels: its cells, the missing ones ask; an entry names it as well as the top level.
   const levels = { careful: { merge: { low: 'allow', medium: 'allow' }, removals: 'notify' } };
-  const named = answers({ autonomy: { levels }, watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } });
+  const named = answers({ autonomy: { levels }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { level: 'careful' } } } });
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
   assert.equal(resolveConfig({ ...setup({ user: { autonomy: { level: 'careful', levels } } }), repo: 'owner/repo' }).autonomy.level, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: { critical: 'ask' } } }, watch: { owners: { owner: { autonomy: { actions: { merge: 'allow' } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } } } } });
+  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: { critical: 'ask' } } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { merge: 'allow' } } } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } });
   assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('notify', 'notify', 'ask'), row('notify', 'notify', 'notify')]);
   // The project config's level and actions only move cells toward ask, whichever layer sets the user config's.
-  const tightened = answers({ watch: { repos: { 'owner/repo': { autonomy: { level: 'high', actions: { merge: 'allow' } } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
+  const tightened = answers({ repos: { 'owner/repo': { workMode: 'fix', autonomy: { level: 'high', actions: { merge: 'allow' } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
   assert.deepEqual(answers({ autonomy: { level: 'full' } }, { autonomy: { level: 'none' } }).merge, row('ask', 'ask', 'ask'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'allow' } } } } } }, { autonomy: { actions: { merge: { medium: 'notify' } } } }).merge, row('notify', 'notify', 'notify', 'allow'));
+  assert.deepEqual(answers({ repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { merge: 'allow' } } } } }, { autonomy: { actions: { merge: { medium: 'notify' } } } }).merge, row('notify', 'notify', 'notify', 'allow'));
   // Each kind of the built-in owner-only list asks until actions sets its row; the project config only tightens it.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, watch: { owners: { owner: { autonomy: { actions: { gatePaths: 'allow' } } } } } }).gatePaths, row('allow', 'allow', 'allow'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, watch: { repos: { 'owner/repo': { autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { gatePaths: 'allow' } } } } }).gatePaths, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: { critical: 'notify' } } } }).providerPaths, row('allow', 'allow', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { supplyChainPaths: 'allow' } } }, { autonomy: { actions: { supplyChainPaths: 'ask' } } }).supplyChainPaths, row('ask', 'ask', 'ask'));
   // plans asks until actions sets its row; its block list names the kinds the owner keeps.
@@ -1035,14 +1044,14 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   // actions lists: block lists add up over the layers, the nearest allow replaces; a project config adds block entries only.
   const scopes = (user?: object, project?: object) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scopes;
   const pkg = (...names: string[]) => names.map((name) => ({ package: name }));
-  const deps = scopes({ autonomy: { actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } } }, watch: { owners: { owner: { autonomy: { actions: { dependencies: { allow: pkg('lodash') } } }, repos: { 'owner/repo': { autonomy: { actions: { dependencies: { block: pkg('lodash-es') } } } } } } } } }, { autonomy: { actions: { dependencies: { block: pkg('event-stream') } } } }).dependencies;
+  const deps = scopes({ autonomy: { actions: { dependencies: { allow: pkg('@types/*', 'left-pad'), block: pkg('evil-*') } } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { dependencies: { allow: pkg('lodash') } } } } }, repos: { 'owner/repo': { autonomy: { actions: { dependencies: { block: pkg('lodash-es') } } } } } }, { autonomy: { actions: { dependencies: { block: pkg('event-stream') } } } }).dependencies;
   assert.deepEqual(deps, { allow: [pkg('lodash')], block: pkg('evil-*', 'lodash-es', 'event-stream') });
   // A thing the allow list leaves out, or a block entry matches, is out of scope; block wins; an unnamed thing passes only without lists.
   assert.deepEqual(['lodash', 'left-pad', 'event-stream', undefined].map((n) => inScope(deps, n)), [true, false, false, false]);
   assert.equal(inScope({ allow: [pkg('a*')], block: pkg('ab') }, 'ab'), false);
   assert.equal(inScope({ allow: [], block: [] }, undefined), true);
   // The guard's actions take every context's lists, as it cannot tell the repository a call reaches.
-  const runs = scopes({ autonomy: { actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } } }, watch: { repos: { 'o/x': { autonomy: { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } } }).dispatch;
+  const runs = scopes({ autonomy: { actions: { dispatch: { allow: [{ workflow: 'docs*.yml' }] } } }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { dispatch: { allow: [{ workflow: '*.yml' }], block: [{ workflow: 'release.yml' }] } } } } } }).dispatch;
   assert.deepEqual(runs, { allow: [[{ workflow: 'docs*.yml' }], [{ workflow: 'docs*.yml' }], [{ workflow: '*.yml' }]], block: [{ workflow: 'release.yml' }] });
   // release: its entries name a tag, a glob matched in the tag's case, or a release pull request's provider, branch, label or title; a row without a class answer asks, as release is opt-in.
   const tags = scopes({ autonomy: { actions: { release: { allow: [{ tag: 'v*' }], block: [{ tag: 'v2.*' }] } } } }).release;
@@ -1073,24 +1082,23 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { ready: { allow: [{}] } } } } }), repo: 'owner/repo' }), /actions\.ready\.allow: must be a list of objects/);
   // The guard's answer for the ready label is the strictest of every context at the issue's class.
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
-  assert.deepEqual(readyAt({ autonomy: { level: 'full' }, watch: { repos: { 'o/x': { autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
-  // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
+  assert.deepEqual(readyAt({ autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
+  // The brief says removals are on only where the guard passes them: no entry asks, whatever this repository answers.
   const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
-  assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {} } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
-  assert.match(brief({ autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': {}, 'o/x': { autonomy: { actions: { removals: 'ask' } } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
+  assert.match(brief({ autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix' } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
+  assert.match(brief({ autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix' }, 'o/x': { workMode: 'fix', autonomy: { actions: { removals: 'ask' } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
   for (const [files, message] of [
     [{ user: { autonomy: { actions: { merge: 'maybe' } } } }, /actions\.merge: must be one of allow, notify, ask/],
     [{ user: { autonomy: { actions: { deploy: 'ask' } } } }, /actions\.deploy: unknown key/],
     [{ user: { autonomy: { actions: { merge: { medium: 'ask', critical: 'allow' } } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
     [{ user: { autonomy: { actions: { merge: { critical: 'notify' } } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
     [{ user: { autonomy: { level: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { autonomy: { level: 'full' }, watch: { repos: { 'owner/repo': { autonomy: { actions: { removals: { medium: 'ask' } } } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
+    [{ user: { autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { removals: { medium: 'ask' } } } } } } }, /repos\["owner\/repo"\]\.autonomy\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
     [{ user: { autonomy: { levels: { full: { merge: 'ask' } } } } }, /levels\["full"\]: must be a name/],
     [{ user: { autonomy: { level: 'careful' } } }, /autonomy\.level: must be one of none, low, medium, high, full/],
-    [{ user: { watch: { repos: { 'owner/repo': { autonomy: { level: 'careful' } } } } } }, /watch\.repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
+    [{ user: { repos: { 'owner/repo': { workMode: 'fix', autonomy: { level: 'careful' } } } } }, /repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
     [{ project: { autonomy: { level: 'careful' } } }, /cedarloom\.json: autonomy\.level: must be one of none, low, medium, high/],
     [{ project: { autonomy: { levels } } }, /cedarloom\.json: autonomy\.levels: user config only/],
-    [{ user: { repos: { 'owner/repo': { autonomy: { actions: { merge: 'ask' } } } } } }, /repos\["owner\/repo"\]\.autonomy: unknown key/],
   ] as [Files, RegExp][]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -1321,44 +1329,29 @@ void test('config: inside a sandbox the reviewer pick leaves out Codex and Antig
   assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
 });
 
-void test('config: project session refused, and watch entry session resolves most specific first and prints in config show', () => {
+void test('config: project session refused, and the session of an entry resolves most specific first and prints in config show', () => {
   const user = {
     session: 'plain',
-    watch: {
-      owners: {
-        acme: {
-          session: 'orca',
-          repos: {
-            'acme/app': { path: '/srv/app' },
-            'acme/cli': { path: '/srv/cli', session: 'terminal' },
-          },
-        },
-      },
-      repos: {
-        'other/lib': { path: '/srv/lib' },
-        'other/custom': { path: '/srv/custom', session: 'cloud-ext/sandbox' },
-      },
-    },
+    owners: { acme: { workMode: 'fix', session: 'orca' } }, repos: { 'acme/app': { path: '/srv/app' }, 'acme/cli': { path: '/srv/cli', session: 'terminal' }, 'other/lib': { path: '/srv/lib' }, 'other/custom': { path: '/srv/custom', session: 'cloud-ext/sandbox' } },
   };
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).session, 'orca');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/cli' }).session, 'terminal');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/lib' }).session, 'plain');
   assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, 'cloud-ext/sandbox');
-  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources['session'], 'user');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources['session'], 'owner');
 
-  // Project cedarloom.json, repos section, and absolute paths still fail session validation.
+  // The project cedarloom.json and absolute paths still fail session validation.
   assert.throws(() => resolveConfig(setup({ user, project: { session: 'terminal' } })), /cedarloom\.json: session: user-only/);
-  assert.throws(() => resolveConfig(setup({ user: { ...user, repos: { 'acme/app': { session: 'terminal' } } } })), /repos\["acme\/app"\]\.session: unknown key/);
-  assert.throws(() => resolveConfig(setup({ user: { watch: { owners: { acme: { session: 'relative-provider' } } } } })), /watch\.owners\["acme"\]\.session: must be one of/);
-  assert.throws(() => resolveConfig(setup({ user: { watch: { repos: { 'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' } } } } })), /watch\.repos\["other\/custom"\]\.session: must be one of/);
+  assert.throws(() => resolveConfig(setup({ user: { owners: { acme: { workMode: 'fix', session: 'relative-provider' } } } })), /owners\["acme"\]\.session: must be one of/);
+  assert.throws(() => resolveConfig(setup({ user: { repos: { 'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' } } } })), /repos\["other\/custom"\]\.session: must be one of/);
 
   // config show prints the resolved session provider per watched repository, even when run inside a repository with an override.
   const { project, env } = setup({ user, origin: 'https://github.com/acme/app.git' });
   const shown = spawnSync(process.execPath, [script, project], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(shown.status, 0, shown.stderr);
   assert.match(shown.stdout, /^session: orca$/m);
-  assert.match(shown.stdout, /^watch\.owners: acme session orca \(acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli\)$/m);
-  assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session cloud-ext\/sandbox \/srv\/custom$/m);
+  assert.match(shown.stdout, /^owners, watched: acme fix session orca$/m);
+  assert.match(shown.stdout, /^repos, watched: acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli, other\/lib session plain \/srv\/lib, other\/custom session cloud-ext\/sandbox \/srv\/custom$/m);
 
   // config --schema allows <extension id>/<provider> and rejects absolute paths for session.
   const schemaOut = spawnSync(process.execPath, [script, '--schema'], { encoding: 'utf8' });

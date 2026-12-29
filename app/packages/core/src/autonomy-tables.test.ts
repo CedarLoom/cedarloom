@@ -3,40 +3,29 @@ import { type ActionsOf, actionTable, levelChange, withList } from './autonomy-t
 import type { JsonValue } from './canonical-json.ts';
 import type { SettingValues } from './settings.ts';
 
-const site = ['watch', 'owners', 'acme', 'repos', 'acme/site'];
+const site = ['repos', 'acme/site'];
 const user: SettingValues = {
   autonomy: {
     level: 'medium',
     actions: { merge: { high: 'notify' } },
     levels: { careful: { merge: { low: 'allow' } } },
   },
-  watch: {
-    owners: {
-      acme: {
-        autonomy: { actions: { merge: { low: 'ask', medium: 'ask', high: 'ask' } } },
-        repos: { 'acme/site': {} },
-      },
-    },
-  },
+  owners: { acme: { workMode: 'fix', autonomy: { actions: { merge: { low: 'ask', medium: 'ask', high: 'ask' } } } } },
+  repos: { 'acme/site': { workMode: 'fix' } },
 };
 const table = (of: ActionsOf, actions?: JsonValue) => actionTable(user, of, actions);
 const merge = (of: ActionsOf, actions?: JsonValue) =>
   table(of, actions)
     .rows.find(({ action }) => action === 'merge')
     ?.cells.map(({ answer, isOwn }) => (isOwn ? `${answer}*` : answer));
-const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['watch', 'repos', 'other/app'], level });
+const at = (level?: string): ActionsOf => ({ kind: 'project', path: ['repos', 'other/app'], level });
 const first = (of: ActionsOf, actions: JsonValue) =>
   table(of, actions)
     .answers('merge', 'low')
     .map(({ answer, first: before }) => [answer, before?.risk ?? null]);
 
-it('the actions of a watch entry stand over those of its organization and of the user config', () => {
-  expect(merge({ kind: 'entry', path: ['watch', 'owners', 'acme'] }, undefined)).toEqual([
-    'notify',
-    'notify',
-    'notify',
-    'ask',
-  ]);
+it('the actions of an entry stand over those of its organization and of the user config', () => {
+  expect(merge({ kind: 'entry', path: ['owners', 'acme'] }, undefined)).toEqual(['notify', 'notify', 'notify', 'ask']);
   expect(merge({ kind: 'entry', path: site }, undefined)).toEqual(['ask', 'ask', 'ask', 'ask']);
   expect(merge({ kind: 'entry', path: site }, { merge: { low: 'notify' } })).toEqual(['notify*', 'ask', 'ask', 'ask']);
 });

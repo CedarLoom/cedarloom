@@ -322,7 +322,7 @@ export const projectSettings = (exec: Exec, repo: string): Promise<Opened<Projec
   whole(exec, 'cedarloom', ['project', repo, '--json'], ProjectSettings);
 
 /**
- * Sets a setting of a watched repository's own `watch` entry in the user config, or removes it with null, beside the
+ * Sets a setting of a watched repository's own `repos` entry in the user config, or removes it with null, beside the
  * workMode key `cedarloom project` names.
  */
 export const entrySet = async (exec: Exec, { repo, setting, value }: EntryChange): Promise<Opened<null>> => {

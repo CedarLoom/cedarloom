@@ -17,7 +17,7 @@ import { BackLink, guardRulesText } from './back-link.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { FoldSection } from './fold-section.tsx';
-import { HostSection, UserWins } from './host-settings.tsx';
+import { HostSection } from './host-settings.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
@@ -84,7 +84,7 @@ export const initialDraft = (field: SettingField): FieldDraft => {
   );
 };
 
-/** Whether a setting is the actions of autonomy of a config or a `watch` entry, which a table of their own edits. */
+/** Whether a setting is the actions of autonomy of a config or an owners or repos entry, which a table of their own edits. */
 export const isActions = ({ path }: Pick<SettingField, 'path'>): boolean =>
   path.at(-2) === 'autonomy' && path.at(-1) === 'actions';
 
@@ -424,7 +424,7 @@ const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNo
         state={
           <>
             <Held field={field} />
-            {scope === 'user' ? <Overridden settingKey={key} /> : <UserWins read={read} field={field} />}
+            {scope === 'user' && <Overridden settingKey={key} />}
           </>
         }
         back={
@@ -628,7 +628,7 @@ interface SettingsFormProps {
   field?: string | undefined;
   /** What edits a whole group, by its top-level key. */
   blocks: Partial<Record<string, ReactNode>>;
-  /** What edits the actions of a `watch` entry. */
+  /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
 }
 

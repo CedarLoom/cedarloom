@@ -59,7 +59,7 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-10' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, watch: { repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement-review' } } }, repos: { 'o/a': { path: clone, autonomy: { level: 'high' } } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');
@@ -440,7 +440,7 @@ test('objection: an answer without a push leaves the draft, and a change request
 test('objection: in the work mode watch the watcher\'s own draft stays one though its objections are settled', async () => {
   const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const parsed = JSON.parse(before);
-  parsed.watch.repos['o/a'].workMode = 'watch';
+  parsed.repos['o/a'].workMode = 'watch';
   writeFileSync(config, JSON.stringify(parsed));
   try {
     record(HEADS[10]);

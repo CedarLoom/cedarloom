@@ -50,7 +50,7 @@ const GROUP_OF: Partial<Record<string, SettingGroup>> = {
   features: 'features',
 };
 
-/** The group a dotted key of the config, or a setting of a `watch` entry, shows in. */
+/** The group a dotted key of the config, or a setting the watcher reads of an entry, shows in. */
 const groupOf = (id: string): SettingGroup => {
   const key = id.split('.')[0] ?? '';
   return (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
@@ -72,7 +72,7 @@ export interface SettingRow {
   description: string | undefined;
   value: JsonValue | undefined;
   origin: ConfigLayer;
-  /** The setting of the `watch` entry a change writes; null for one a config scope holds. */
+  /** The setting of the owners or repos entry a change writes; null for one a config scope holds. */
   entry: EntrySetting | null;
   /** The value cedarloom.json of the local copy sets, where another one is in effect. */
   copy?: JsonValue | undefined;
@@ -102,7 +102,7 @@ const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[
   return key === undefined ? at : { ...at, [key]: withEntry(at[key], rest) };
 };
 
-// The settings of the `watch` entry at `path` by name.
+// What the watcher reads of the owners or repos entry at `path`, by name.
 const entryFields = (read: SettingsRead, path: readonly string[]): Map<EntrySetting, SettingField> => {
   const user = withEntry(read.values.user, path);
   const fields = settingFields({ ...read, values: { ...read.values, user: isObject(user) ? user : {} } }, 'user');
@@ -182,11 +182,14 @@ export const backFrom = (
 // Whether the setting is a part of a guard rule of one's own, which a page only counts.
 const isOwnRule = ({ path }: SettingField): boolean => path.join('.').startsWith('guard.rules.custom-');
 
-// Every setting but models, which have their own cards, the parts of own guard rules and what the Triggers page edits, that one of the `places` may hold, in schema order.
+// The top-level keys the watcher reads of an entry, and limits, which cedarloom.json holds for the entry's.
+const ENTRY_KEYS = new Set(['path', 'limits', ...EntrySetting.options.map((name) => name.split('.')[0])]);
+const isEntryKey = ({ path: [top] }: SettingField): boolean => ENTRY_KEYS.has(top);
+
+// Every setting but what the watcher reads of an entry, which entryFields lists, models, which have their own cards, the parts of own guard rules and what the Triggers page edits, that one of the `places` may hold, in schema order.
 const scopeRows = (
   read: SettingsRead,
   { places, layers, place }: { places: readonly Place[]; layers: readonly Place[]; place: Place },
-  taken: ReadonlySet<string>,
 ): SettingRow[] => {
   const held = new Map(settingFields(read, place).map((field) => [idOf(field), field]));
   const all = new Map<string, SettingField>();
@@ -196,7 +199,7 @@ const scopeRows = (
   const rank = ({ path }: SettingField): number => order.indexOf(path[0] ?? '');
   return [...all]
     .filter(
-      ([id, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !isOwnRule(field) && !taken.has(id),
+      ([, field]) => field.path[0] !== 'models' && !onTriggersPage(field) && !isOwnRule(field) && !isEntryKey(field),
     )
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
@@ -215,7 +218,7 @@ export const effectiveAt = (read: SettingsRead, id: string): JsonValue | undefin
   return field === undefined ? undefined : inEffect(read, ['project', 'local', 'owner'], field).value;
 };
 
-// The key of cedarloom.json that sets the same as a setting of the `watch` entry.
+// The key of cedarloom.json that sets the same as a setting of the entry.
 const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   priority: 'priority',
   'autonomy.level': 'autonomy.level',
@@ -239,14 +242,23 @@ const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[])
   return all;
 };
 
-// What the organization of the repository's `entry` sets for each of its repositories: its entry is the one that holds repos, and
-// its limits count all its repositories together, so neither is a repository's.
-const ofOwner = (read: SettingsRead, entry: readonly string[], name: EntrySetting): JsonValue | undefined =>
-  entry.length > 3 && name !== 'maxWorkers' && name !== 'maxOpenPullRequests' && name !== 'maxTokensPerWeek'
-    ? valueAt(read.values.user, [...entry.slice(0, -2), ...name.split('.')])
-    : undefined;
+// The entry of the organization in the user config, by its name there in any case; undefined without one.
+const ownerAt = (read: SettingsRead, owner: string): string[] | undefined => {
+  const owners = valueAt(read.values.user, ['owners']);
+  const login = Object.keys(isObject(owners) ? owners : {}).find((key) => key.toLowerCase() === owner.toLowerCase());
+  return login === undefined ? undefined : ['owners', login];
+};
 
-// The value and layer of a setting of a repository's `watch` entry, whose own value reads as set here, not as the user config's.
+// What the organization of the repository's `entry` sets for each of its repositories; its limits count all of them together, so
+// they are not a repository's.
+const ofOwner = (read: SettingsRead, [, repo = '']: readonly string[], name: EntrySetting): JsonValue | undefined => {
+  const at = ownerAt(read, repo.split('/')[0] ?? '');
+  return at === undefined || name === 'maxWorkers' || name === 'maxOpenPullRequests' || name === 'maxTokensPerWeek'
+    ? undefined
+    : valueAt(read.values.user, [...at, ...name.split('.')]);
+};
+
+// The value and layer of a setting of a repository's entry, whose own value reads as set here, not as the user config's.
 const entryInEffect = (
   read: SettingsRead,
   { settings }: ProjectSettings,
@@ -266,13 +278,13 @@ const entryInEffect = (
   return { value, origin: own === undefined ? (nearest ?? layer) : 'local' };
 };
 
-// The keys of a `watch` entry that the user config also sets for every repository.
+// The keys of an entry that the user config also sets for every repository.
 const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =>
   name === 'autonomy.level' || name === 'autonomy.actions' || name === 'session' || name === 'maxOpenPullRequests'
     ? valueAt(read.values.user, name.split('.'))
     : undefined;
 
-// The default of a setting of a `watch` entry: the open pull requests of the whole machine hold where an entry sets none.
+// The default of a setting of an entry: the open pull requests of the whole machine hold where an entry sets none.
 const defaultOf = (read: SettingsRead, name: EntrySetting, node: SettingField['node']): JsonValue | undefined =>
   name === 'maxOpenPullRequests' ? read.schema.properties?.[name]?.default : node.default;
 
@@ -294,7 +306,7 @@ const entryBack = (
 
 /**
  * Every setting of the watched repository `project` reads, as a change at `place` finds it. `read` is of its clone, or of
- * the user config alone without one, which leaves only the settings of its `watch` entry.
+ * the user config alone without one, which leaves only the settings the watcher reads.
  */
 export const projectRows = (read: SettingsRead, project: ProjectSettings, place: 'local' | 'project'): SettingRow[] => {
   const entry = project.settings.workMode.key.slice(0, -1);
@@ -314,22 +326,21 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
   if (read.repo === null) return entries;
   const layers = ['project', 'local', 'owner'] as const;
   const places = ['local', 'project'] as const;
-  const rows = [...entries, ...scopeRows(read, { places, layers, place }, new Set(Object.values(IN_PROJECT)))];
+  const rows = [...entries, ...scopeRows(read, { places, layers, place })];
   // A setting the two places hold in another form, as the path limits whole and by limit, shows in the form of the picked one.
   const held = rows.filter(({ field }) => field !== null);
   return rows.filter((row) => row.field !== null || !held.some(({ id }) => covers(id, row.id)));
 };
 
-/** The path of the organization's `watch` entry in the user config; null for one not watched as a whole. */
+/** The path of the organization's entry in the user config; null for one not watched as a whole, whose entry sets no work mode. */
 export const ownerEntry = (read: SettingsRead, owner: string): string[] | null => {
-  const owners = valueAt(read.values.user, ['watch', 'owners']);
-  const login = Object.keys(isObject(owners) ? owners : {}).find((key) => key.toLowerCase() === owner.toLowerCase());
-  return login === undefined ? null : ['watch', 'owners', login];
+  const at = ownerAt(read, owner);
+  return at !== undefined && valueAt(read.values.user, [...at, 'workMode']) !== undefined ? at : null;
 };
 
 /**
  * Every setting of the organization `owner` for all its repositories. `read` is of a clone of one of them, or of the user
- * config alone without one, which leaves only the settings of its `watch` entry; an organization not watched as a whole has none.
+ * config alone without one, which leaves only the settings the watcher reads; an organization not watched as a whole has none.
  */
 export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
   const path = ownerEntry(read, owner);
@@ -351,7 +362,7 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
     };
   });
   const only = { places: ['owner'], layers: ['owner'], place: 'owner' } as const;
-  return read.repo === null ? entries : [...entries, ...scopeRows(read, only, new Set())];
+  return read.repo === null ? entries : [...entries, ...scopeRows(read, only)];
 };
 
 /** Whether a setting's key, title or description holds every character of `query` in a row, in any case. */

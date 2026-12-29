@@ -700,10 +700,9 @@ export const KAIZEN: Record<string, unknown> = {
 };
 
 // The organization is watched as a whole, with a limit for all its projects and their session provider, and the web app sets its own number of workers.
-const OWNER = ['watch', 'owners', 'larkspur-studio'];
 const settings = SettingsRead.parse(ANSWERS['GET /api/settings']);
-const byUser = (name: string, value: unknown) => ({ value, layer: 'user', key: [...OWNER, 'repos', APP, name] });
-const byDefault = (name: string, value: unknown) => ({ ...byUser(name, value), layer: 'default' });
+const byDefault = (name: string, value: unknown) => ({ value, layer: 'default', key: ['repos', APP, name] });
+const here = (name: string, value: unknown) => ({ ...byDefault(name, value), layer: 'local' });
 /** What the settings of a project and of its organization ask for beside ANSWERS. */
 export const PROJECT: Record<string, unknown> = {
   'GET /api/agents': AgentSetup.parse({ ...agentsRead, repo: APP }),
@@ -714,27 +713,20 @@ export const PROJECT: Record<string, unknown> = {
       user: {
         stacks: true,
         mode: 'away',
-        watch: {
-          owners: {
-            'larkspur-studio': {
-              session: 'terminal',
-              maxOpenPullRequests: 8,
-              repos: { [APP]: { workMode: 'build', maxWorkers: 3 } },
-            },
-          },
-        },
+        owners: { 'larkspur-studio': { workMode: 'fix', session: 'terminal', maxOpenPullRequests: 8 } },
+        repos: { [APP]: { workMode: 'build', maxWorkers: 3 } },
       },
     },
   },
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
     settings: {
-      workMode: byUser('workMode', 'build'),
+      workMode: here('workMode', 'build'),
       whoseWork: byDefault('whoseWork', 'all'),
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),
-      session: byUser('session', 'terminal'),
-      maxWorkers: byUser('maxWorkers', 3),
+      session: { ...byDefault('session', 'terminal'), layer: 'owner' },
+      maxWorkers: here('maxWorkers', 3),
       maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       maxTokensPerWeek: byDefault('maxTokensPerWeek', false),
       areas: byDefault('areas', {}),

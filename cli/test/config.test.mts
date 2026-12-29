@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import { closeSync, existsSync, fchmodSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
+import { resolveConfig } from '../../packages/config/src/config.mts';
+import { priorityOf, whoseWork } from '../../packages/shared/src/order.mts';
 import { CLI, codexPlugin, inRepository, parses, PLUGINS, released, setup } from './fixtures.mts';
 
 test('config: its arguments, and the wrong ones refused', async () => {
@@ -19,14 +21,13 @@ test('config: its arguments, and the wrong ones refused', async () => {
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['config', 'set', 'repos.o/site.rules.extra', '"/home/me/rules.md"'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'rules', 'extra'], value: '/home/me/rules.md' }],
-    [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
-    [['config', 'set', 'watch.repos.o/site.autonomy.actions.removals', 'ask'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site', 'autonomy', 'actions', 'removals'], value: 'ask' }],
-    [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
+    [['config', 'set', 'repos.o/site.autonomy.actions.removals', 'ask'], { name: 'config set', scope: 'user', key: ['repos', 'o/site', 'autonomy', 'actions', 'removals'], value: 'ask' }],
     // An owner with a dot, as GitLab allows; one with a key of a section among its parts names no repository, as for the guard.
     [['config', 'set', 'repos.jane.doe/app.stacks', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'stacks'], value: true }],
-    [['config', 'set', 'watch.repos.jane.doe/app.maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'jane.doe/app', 'maxWorkers'], value: 2 }],
+    [['config', 'set', 'repos.jane.doe/app.maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['repos', 'jane.doe/app', 'maxWorkers'], value: 2 }],
     [['config', 'set', 'repos.flow.doe/app.stacks', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'flow', 'doe/app', 'stacks'], value: true }],
-    [['config', 'set', 'watch.repos.o/site.github.io.workMode', 'off'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'workMode'], value: 'off' }],
+    [['config', 'set', 'repos.o/site.github.io.workMode', 'off'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'workMode'], value: 'off' }],
   ], [
     ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'stacks'],
     ['config', 'set', '--scope', 'team', 'stacks', 'true'], ['config', 'set', '--scope', 'local', 'stacks'], ['config', 'set', '--scope']
@@ -44,7 +45,7 @@ test('cli: config set writes only what the loader accepts, and names the user co
   const set = cli('config', 'set', 'watch.cleanupTime', '04:30');
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('watch', 'add', 'acme').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', owners: { acme: {} } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, owners: { acme: { workMode: 'fix' } }, watch: { cleanupTime: '04:30' } });
 });
 
 test('cli: config set names a file of the rules folder in the user and local scope, any other write keeps it, and a file elsewhere is refused with the folder', () => {
@@ -52,7 +53,7 @@ test('cli: config set names a file of the rules folder in the user and local sco
   const rules = join(dirname(file), 'rules'), org = join(rules, 'org.md'), site = join(rules, 'site.md');
   const { set } = inRepository(env);
   for (const done of [set('rules.extra', org), set('maxWorkers', '3'), cli('watch', 'add', 'acme'), set('--scope', 'local', 'rules.extra', site), set('--scope', 'local', 'stacks', 'true')]) assert.equal(done.status, 0, done.stderr);
-  const written = { rules: { extra: org }, maxWorkers: 3, watch: { owners: { acme: {} } }, repos: { 'Acme/Site': { rules: { extra: site }, stacks: true } } };
+  const written = { rules: { extra: org }, maxWorkers: 3, owners: { acme: { workMode: 'fix' } }, repos: { 'Acme/Site': { rules: { extra: site }, stacks: true } } };
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), written);
   const refused = set('rules.extra', join(dirname(file), 'org.md'));
   assert.equal(refused.status, 1);
@@ -109,17 +110,17 @@ test('cli: config set scope host writes host.json as the watcher takes it, keeps
   const set = (...args: string[]) => { const out = cli('config', 'set', '--scope', 'host', ...args); assert.equal(out.status, 0, out.stderr); };
   set('cpu.holdPct', '90');
   assert.equal(existsSync(`${host}.bak`), false);
-  set('maxWorkers', '4');
-  const both = '{\n  "cpu": {\n    "holdPct": 90\n  },\n  "maxWorkers": 4\n}\n';
+  set('containers.idleMinutes', '4');
+  const both = '{\n  "cpu": {\n    "holdPct": 90\n  },\n  "containers": {\n    "idleMinutes": 4\n  }\n}\n';
   assert.equal(readFileSync(host, 'utf8'), both);
   refused('host.json cpu.hardPct must be at least cpu.holdPct', 'cpu.hardPct', '80');
   refused('host.json names no setting caps', 'caps', '{}');
   assert.equal(readFileSync(host, 'utf8'), both);
   const shown = JSON.parse(cli('config', 'show', '--json').stdout);
   assert.deepEqual([shown.maxWorkers, shown.host.file, shown.host.error], [3, host, null]);
-  assert.deepEqual(['maxWorkers', 'cpu.holdPct', 'cpu.hardPct'].map((key) => shown.host.settings[key]), [{ value: 4, layer: 'host' }, { value: 90, layer: 'host' }, { value: 98, layer: 'default' }]);
+  assert.deepEqual(['containers.idleMinutes', 'cpu.holdPct', 'cpu.hardPct'].map((key) => shown.host.settings[key]), [{ value: 4, layer: 'host' }, { value: 90, layer: 'host' }, { value: 98, layer: 'default' }]);
   set('cpu.holdPct', 'null');
-  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, maxWorkers: 4 });
+  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { cpu: {}, containers: { idleMinutes: 4 } });
   assert.equal(readFileSync(`${host}.bak`, 'utf8'), both);
   assert.equal(readFileSync(file, 'utf8'), '{"maxWorkers": 3}\n');
 });
@@ -156,9 +157,9 @@ test('cli: config set owner scope writes the user config\'s section of the origi
   const toOwner = set('--scope', 'owner', 'flow.triggers.implement.enabled', 'true');
   assert.equal(toOwner.status, 0, toOwner.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { stacks: true, flow: { triggers: { implement: { enabled: true } } } } } });
-  const refused = set('--scope', 'owner', 'maxWorkers', '2');
+  const refused = set('--scope', 'owner', 'path', '/srv/site');
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);
+  assert.match(refused.stderr, /owners\["ACME"\]\.path: unknown key/);
 });
 
 test('cli: config set --scope refuses a key the scope may not hold with the scope\'s rule, and writes nothing', () => {
@@ -356,10 +357,56 @@ test('cli: config compare set applies cleanly across user, local, and project sc
   }
 });
 
-test('cli: config refuses onlyMine with the command that sets whoseWork in its place, which takes it out in the same write', () => {
-  const { file, cli } = setup(JSON.stringify({ watch: { owners: { o: { onlyMine: true, repos: { 'o/r': { onlyMine: false } } } } } }));
-  const commands = [...cli('config', 'show').stderr.matchAll(/cedarloom config set (\S+) (\S+)/g)].map((m) => [m[1]!, m[2]!]);
-  assert.deepEqual(commands, [['watch.owners.o.whoseWork', 'mine'], ['watch.owners.o.repos.o/r.whoseWork', 'all']]);
-  for (const args of commands) cli('config', 'set', ...args);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch, { owners: { o: { whoseWork: 'mine', repos: { 'o/r': { whoseWork: 'all' } } } } });
+// A config of the earlier form: two trees, the key merge and the switches onlyMine, enabled and paused, with owners, projects and areas.
+const EARLIER = {
+  autonomy: { level: 'high' }, session: 'plain', merge: true,
+  owners: { ACME: { stacks: false }, beta: { merge: false } },
+  repos: { 'acme/site': { stacks: true }, 'o/x.github.io': { merge: false, daysKept: 5 } },
+  watch: {
+    logDays: 30,
+    owners: {
+      acme: { onlyMine: true, maxTokensPerWeek: 500, autonomy: { level: 'low' }, repos: { 'acme/site': { path: '/srv/site', priority: 'high' }, 'acme/fork': {}, 'acme/web': { session: 'terminal', areas: { ui: ['ui/**'] } } } },
+      beta: { workMode: 'build', repos: { 'beta/a': { workMode: 'off' }, 'beta/b': { maxWorkers: 2, maxOpenPullRequests: 3 } } },
+    },
+    repos: { 'o/x.github.io': { path: '/srv/x' }, 'p/q': { priority: 'low', onlyMine: false, autonomy: { actions: { merge: { high: 'ask' } } } }, 'p/held': { path: '/srv/held' } },
+    paused: ['p/held'],
+  },
+};
+// What holds in each project, as the version before resolved it: work mode, level of autonomy, session, whose work, priority, stacks, workers,
+// open pull requests, and the risks that merge by themselves.
+const IN_FORCE = {
+  'acme/site': ['fix', 'low', 'plain', 'mine', 'high', false, 'auto', 20, 'low'],
+  'acme/fork': ['fix', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'acme/web': ['fix', 'low', 'terminal', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'acme/other': ['fix', 'low', 'plain', 'mine', 'normal', false, 'auto', 20, 'low'],
+  'beta/a': ['off', 'high', 'plain', 'all', 'normal', true, 'auto', 20, ''],
+  'beta/b': ['build', 'high', 'plain', 'all', 'normal', true, 2, 3, ''],
+  'o/x.github.io': ['fix', 'high', 'plain', 'all', 'normal', true, 'auto', 20, ''],
+  'p/q': ['fix', 'high', 'plain', 'all', 'low', true, 'auto', 20, 'low medium'],
+  'p/held': ['watch', 'high', 'plain', 'all', 'normal', true, 'auto', 20, 'low medium high'],
+};
+test('cli: config migrate gives each project one place, with the settings in force as they were, and keeps a backup of each file', () => {
+  const { home, file, env, cli } = setup(JSON.stringify(EARLIER)), host = join(home, 'state', 'cedarloom', 'watcher', 'host.json');
+  mkdirSync(dirname(host), { recursive: true });
+  writeFileSync(host, '{"maxWorkers":3,"memory":{"reservePct":15}}');
+  assert.match(cli('config', 'show').stderr, /watch\.owners, watch\.repos, watch\.paused: no setting: .*: cedarloom config migrate$/m);
+  const done = cli('config', 'migrate');
+  assert.equal(done.status, 0, done.stderr);
+  const inForce = Object.fromEntries(Object.keys(IN_FORCE).map((repo) => {
+    const { workMode, autonomy, session, stacks, limits, answers, owners, repos } = resolveConfig({ project: null, repo, env });
+    const merges = ['low', 'medium', 'high', 'critical'].filter((risk) => answers.merge[risk as 'low'] !== 'ask').join(' ');
+    return [repo, [workMode, autonomy.level, session, whoseWork({ owners, repos }, repo), priorityOf({ owners, repos }, repo), stacks, limits?.maxWorkers, limits?.maxOpenPullRequests, merges]];
+  }));
+  assert.deepEqual(inForce, IN_FORCE, readFileSync(file, 'utf8'));
+  const { maxWorkers, owners, repos, watch } = resolveConfig({ project: null, env });
+  assert.deepEqual([maxWorkers, owners['acme']?.maxTokensPerWeek, watch.logDays], [3, 500, 30]);
+  assert.deepEqual([repos['acme/site']?.path, repos['acme/web']?.areas, repos['o/x.github.io']?.path], ['/srv/site', { ui: ['ui/**'] }, '/srv/x']);
+  // A repository of its own entry stays one, also one that its owner's listing leaves out.
+  assert.equal(repos['acme/fork']?.workMode, 'fix');
+  assert.deepEqual([JSON.parse(readFileSync(`${file}.bak`, 'utf8')), readFileSync(`${host}.bak`, 'utf8')], [EARLIER, '{"maxWorkers":3,"memory":{"reservePct":15}}']);
+  assert.deepEqual(JSON.parse(readFileSync(host, 'utf8')), { memory: { reservePct: 15 } });
+  // A second run finds nothing of the earlier form, and changes nothing.
+  const written = readFileSync(file, 'utf8');
+  assert.equal(cli('config', 'migrate').status, 1);
+  assert.equal(readFileSync(file, 'utf8'), written);
 });

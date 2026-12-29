@@ -25,7 +25,7 @@ const { triggerCursor } = await import('../src/trigger-state.mts');
 
 // The resolved config of o/r with the user's triggers and the rest of user.
 const configure = (triggers: Record<string, object>, user: { flow?: object; [key: string]: unknown } = {}) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { workMode: 'build' } } }, ...user, flow: { ...user.flow, triggers } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { workMode: 'build' } }, ...user, flow: { ...user.flow, triggers } }));
   return resolveConfig({ project: null, repo: 'o/r' });
 };
 // Times in minutes from a fixed time: the tests run at the poll's simulated time, never the real clock.
@@ -575,7 +575,7 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
 
 test('weekly analysis trigger: off it starts nothing; on for one repository it starts one run there at its time, none in another repository, and none again after a restart', () => {
   const analyze = { enabled: true, at: 'Sat 04:00', timezone: 'UTC' };
-  const onFor = (repo: string) => { configure({}, { repos: { [repo]: { flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
+  const onFor = (repo: string) => { configure({}, { repos: { 'o/r': { workMode: 'build' }, [repo]: { workMode: 'build', flow: { triggers: { analyze } } } } }); return resolveConfig({ project: null, repo: 'o/r' }); };
   const run = io([]);
   // 19 and 26 December 2026 are Saturdays. Each poll has a new memory, as after a restart.
   const week = (cfg: Config, friday: string, saturday: string) => { for (const at of [`${friday}T12:00:00Z`, `${saturday}T03:59:00Z`, `${saturday}T04:01:00Z`, `${saturday}T04:06:00Z`]) fire(cfg, poll(), new Date(at), run.io); };

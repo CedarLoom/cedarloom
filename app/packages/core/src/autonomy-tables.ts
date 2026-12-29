@@ -30,7 +30,7 @@ import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
 
 /**
- * Whose actions a table sets, under what applies without them: those of the `watch` entry at `path`, of the user config's own level
+ * Whose actions a table sets, under what applies without them: those of the owners or repos entry at `path`, of the user config's own level
  * `name`, or of the cedarloom.json, with its `level`, of the repository whose entry is at `path`.
  */
 export type ActionsOf =
@@ -57,14 +57,19 @@ const withAt = (
   return next === undefined ? at : { ...at, [key]: next };
 };
 
-// The path of an entry as contextsOf names its layers: watch.owners["acme"].repos["acme/app"].
-const layerOf = (path: readonly string[]): string =>
-  `${path.map((key, at) => (at === 0 || at % 2 === 1 ? `${at === 0 ? '' : '.'}${key}` : `[${JSON.stringify(key)}]`)).join('')}.autonomy.actions`;
+// The path of an entry as contextsOf names its layers: repos["acme/app"].
+const layerOf = ([top, name]: readonly string[]): string => `${top}[${JSON.stringify(name)}].autonomy.actions`;
 
 // The level of the entry at `path` and the layers of actions that apply there, the most specific last.
 const contextAt = (user: SettingValues, path: readonly string[]) => {
-  const found = contextsOf(user).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
-  if (found === undefined) throw new RangeError(`no watch entry at ${path.join('.')}`);
+  // An entry that sets none of its own takes what applies above it.
+  const set = withAt(
+    user,
+    [...path, 'autonomy'],
+    path.reduce<SettingValues>((at, key) => objectOf(at[key]), user)['autonomy'] ?? {},
+  );
+  const found = contextsOf(set).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
+  if (found === undefined) throw new RangeError(`no entry at ${path.join('.')}`);
   const [level, layers] = found;
   return { level, layers: layers.map(([, actions]) => actions) };
 };

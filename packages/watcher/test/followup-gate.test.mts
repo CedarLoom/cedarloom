@@ -50,7 +50,7 @@ const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false } : cmd === 'start' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: existsSync(${JSON.stringify(done)}) ? 'done' : 'running', result: existsSync(${JSON.stringify(done)}) ? { question: null, reason: null } : null } : { job: id, stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/a': { path: clone } } }));
 
 const { cycle } = await import('../src/poll/cycle.mts');
 const { logAt } = await import('../src/common.mts');

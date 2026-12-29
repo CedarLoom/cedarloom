@@ -92,7 +92,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'high';
   const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
   const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
-  const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { noModelServer: true as const } : {}) };
+  const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { noModelServer: true as const } : {}) };
   const room = admitted(poll, prRole);
   const merges = conflicted(f.reasons);
   // Red CI does not wait for another pull request's conflict.

@@ -5478,13 +5478,6 @@
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
-    "ui.settings.user-wins": [
-      "Ihre Benutzerkonfiguration setzt ",
-      ["key"],
-      " auf ",
-      ["value"],
-      "; dieser Wert gilt statt des Werts hier."
-    ],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [

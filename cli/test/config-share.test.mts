@@ -25,7 +25,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
   const token = `ghp_${'a1B2'.repeat(9)}`;
   const { cli } = setup(JSON.stringify({
     trustedAuthors: ['jane-doe'],
-    watch: { owners: { acme: { repos: { 'acme/site': { path: '/srv/site' } } } } },
+    owners: { acme: { workMode: 'fix' } }, repos: { 'acme/site': { path: '/srv/site' } },
     flow: { triggers: { nightly: {
       '//': 'for acme/site', ...nightly, trigger: 'pr.opened', filter: { labels: ['bug', 'acme-only', 'area/ui'], authors: ['someone'], branches: ['release/1.x'] },
       timezone: 'Europe/Berlin', precheck: ['/home/jane/check.sh', token],
@@ -54,7 +54,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
   shared('models.review', { models: { review: ['frontier'] } }, ['[1].command']);
   shared('labels.ready', { labels: { ready: 'go' } }, []);
   assert.match(cli('config', 'export', 'labels.shape').stderr, /labels\.shape: not set in /);
-  for (const part of ['autonomy.level', 'trustedAuthors', 'watch.owners.acme', 'models', 'labels.']) assert.equal(cli('config', 'export', part).status, 2, part);
+  for (const part of ['autonomy.level', 'trustedAuthors', 'owners.acme', 'models', 'labels.']) assert.equal(cli('config', 'export', part).status, 2, part);
 });
 
 test('cli: config import shows the difference and writes only after a yes in the user\'s own terminal', () => {

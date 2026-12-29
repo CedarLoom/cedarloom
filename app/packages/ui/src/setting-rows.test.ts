@@ -13,7 +13,7 @@ const entry: SchemaNode = {
     maxOpenPullRequests: count,
   },
 };
-const repos: SchemaNode = { patternProperties: { '.': entry } };
+const entries: SchemaNode = { patternProperties: { '.': entry } };
 const schema: SchemaNode = {
   properties: {
     autonomy: {
@@ -30,10 +30,8 @@ const schema: SchemaNode = {
     maxOpenPullRequests: { ...count, default: 20, 'x-scopes': ['user'] },
     daysKept: { ...count, 'x-scopes': ['user', 'owner', 'local'] },
     limits: { properties: { maxWorkers: count }, 'x-scopes': ['project'] },
-    watch: {
-      properties: { repos, owners: { patternProperties: { '.': { properties: { ...entry.properties, repos } } } } },
-      'x-scopes': ['user'],
-    },
+    repos: { ...entries, 'x-scopes': ['user'] },
+    owners: { ...entries, 'x-scopes': ['user'] },
   },
 };
 const read: SettingsRead = {
@@ -45,7 +43,8 @@ const read: SettingsRead = {
   values: {
     user: {
       stacks: true,
-      watch: { owners: { acme: { maxOpenPullRequests: 8, repos: { 'acme/site': { maxWorkers: 2 } } } } },
+      owners: { acme: { workMode: 'fix', maxOpenPullRequests: 8 } },
+      repos: { 'acme/site': { maxWorkers: 2 } },
     },
     owner: { daysKept: 21 },
     local: {},
@@ -57,7 +56,7 @@ const read: SettingsRead = {
 
 const by = (layer: 'default' | 'user', name: string) => ({
   layer,
-  key: ['watch', 'owners', 'acme', 'repos', 'acme/site', name],
+  key: ['repos', 'acme/site', name],
 });
 const project: ProjectSettings = {
   repo: 'acme/site',
@@ -93,7 +92,7 @@ it('a limit in the repository is written to its key of cedarloom.json, and one o
 });
 
 it('the level of autonomy of an entry goes over the one of the user config', () => {
-  const user = { autonomy: { level: 'high' }, watch: { owners: { acme: { autonomy: { level: 'critical' } } } } };
+  const user = { autonomy: { level: 'high' }, owners: { acme: { workMode: 'fix', autonomy: { level: 'critical' } } } };
   const set = { ...read, values: { ...read.values, user } };
   expect(shown(ownerRows(set, 'acme'), 'autonomy.level')).toEqual(['critical', 'owner', 'critical']);
   expect(back(ownerRows(set, 'acme'), 'autonomy.level')).toEqual({ value: 'high', origin: 'user' });
@@ -104,8 +103,8 @@ it('the level of autonomy of an entry goes over the one of the user config', () 
 it('actions show what each layer sets, as one setting for this machine and in the repository', () => {
   const actions = { merge: { critical: 'ask' }, release: 'ask' };
   const site = { autonomy: { actions } };
-  const watch = { owners: { acme: { autonomy: { actions: { merge: 'notify' } }, repos: { 'acme/site': site } } } };
-  const set = { ...read, values: { ...read.values, user: { watch } } };
+  const user = { owners: { acme: { autonomy: { actions: { merge: 'notify' } } } }, repos: { 'acme/site': site } };
+  const set = { ...read, values: { ...read.values, user } };
   const local = projectRows(set, project, 'local').filter(({ id }) => id.startsWith('autonomy.actions'));
   expect(local.map(({ id, value, origin }) => [id, value, origin])).toEqual([
     [

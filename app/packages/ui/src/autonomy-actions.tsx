@@ -140,7 +140,7 @@ export const ActionsForm = ({
   </Stack>
 );
 
-/** The actions of a `watch` entry or of a cedarloom.json, over what applies there without them; `field` holds them and `change` writes them whole. */
+/** The actions of an owners or repos entry or of a cedarloom.json, over what applies there without them; `field` holds them and `change` writes them whole. */
 export const PlaceActions = ({
   read,
   field,

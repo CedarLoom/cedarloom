@@ -59,11 +59,11 @@ const without = (scope: SettingScope): string[] =>
     .map(({ path }) => path.join('.'));
 
 it.each([
-  ['user', 'watch.owners.acme.repos.acme/site.autonomy.actions'],
+  ['user', 'repos.acme/site.autonomy.actions'],
   ['owner', 'stacks'],
   ['local', 'stacks'],
   ['project', 'autonomy.actions'],
-  ['host', 'maxWorkers'],
+  ['host', 'cpu.holdPct'],
 ] as const)('every setting of the scope %s has a control', (scope, one) => {
   expect(settingFields(read, scope).map(({ path }) => path.join('.'))).toContain(one);
   expect(without(scope)).toEqual([]);

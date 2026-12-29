@@ -5528,10 +5528,6 @@ msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {Kein Rückgängig: {key} wurde seither entfernt.} other {Kein Rückgängig: {key} wurde seither zu {value} geändert.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.user-wins"
-msgstr "Ihre Benutzerkonfiguration setzt {key} auf {value}; dieser Wert gilt statt des Werts hier."
-
-#. js-lingui-explicit-id
 msgid "ui.settings.host-refused"
 msgstr "Der Watcher lehnt diese Datei ab, daher startet kein Worker: {reason}. Sie wird nicht überschrieben. Korrigieren Sie {file} von Hand, dann erscheinen ihre Einstellungen wieder hier."
 

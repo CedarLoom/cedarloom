@@ -16,7 +16,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes. red-main has a flow other than the default, so what is
 // tested here holds under any flow.
-const config = (over = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, autonomy: { actions: { merge: 'notify' } }, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
+const config = (over = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, autonomy: { actions: { merge: 'notify' } }, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } }, 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } }, ...over }));
 config();
 
 const RED = 'b'.repeat(40);
@@ -169,7 +169,7 @@ test('watcher red default branch: the fix of a red default branch comes first in
 test('watcher red default branch: with whoseWork mine-and-shared the fix is next to start, with mine it is left to another watcher', async () => {
   try {
     for (const [whoseWork, said] of [['mine-and-shared', 'the fix waits: '], ['mine', 'no fix: whoseWork mine leaves it to a watcher that does the shared work']] as const) {
-      config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), whoseWork } } } });
+      config({ repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), whoseWork } } });
       jobs([busy]);
       const { lines } = await run(new Map());
       assert.ok(lines.some((l) => l.startsWith(`o/r main: red at bbbbbbb (ci / unit), merges held, ${said}`)), lines.join('\n'));
@@ -459,7 +459,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
 });
 
 test('watcher red trigger: with red-main off for the repository no fix starts, merges stay held and the owner gets one step that names the layer, which ends once it is on; outside its activeHours the fix waits', async () => {
-  const fix = (trigger: object, mode = 'build') => config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode } } }, repos: { 'o/r': { flow: { triggers: { 'red-main': trigger } } } } });
+  const fix = (trigger: object, mode = 'build') => config({ repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), workMode: mode, flow: { triggers: { 'red-main': trigger } } } } });
   try {
     fix({ enabled: false });
     jobs([busy]);
@@ -496,7 +496,7 @@ test('watcher red trigger: under a reached weekly token limit too, a red fix run
   writeFileSync(join(dir, 'tasks.jsonl'), `${JSON.stringify({ event: 'ended', at: ended, repo: 'o/r', issue: 9, pr: null, job: 'spent', kind: 'build', start: ended, outcome: 'done', tokens: [used], sessions: ['spent'] })}\n`);
   // advance: the run goes on to its first worker, which the next cycle starts and whose brief is kept.
   const started = async (repo: string, advance = false): Promise<[unknown[][], string]> => {
-    config({ maxTokensPerWeek: 1, session: providerScript, sandbox: 'none', repos: { [repo]: { flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
+    config({ maxTokensPerWeek: 1, session: providerScript, sandbox: 'none', repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') }, [repo]: { path: join(root, repo.slice(2)), flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } } } }, flow: { select: [{ when: { risk: ['high'] }, template: 'builtin/implement' }] } });
     jobs([]);
     // A home that does not exist: the host check cannot read the machine's load and allows 2.
     process.env['HOME'] = join(root, 'no-home');

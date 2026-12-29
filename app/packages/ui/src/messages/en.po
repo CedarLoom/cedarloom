@@ -5528,10 +5528,6 @@ msgid "ui.settings.undo-changed"
 msgstr "{removed, select, true {No Undo: {key} was removed since.} other {No Undo: {key} changed since, to {value}.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.user-wins"
-msgstr "Your user config sets {key} to {value}, which wins over the value here."
-
-#. js-lingui-explicit-id
 msgid "ui.settings.host-refused"
 msgstr "The watcher refuses this file, so no worker starts: {reason}. Nothing is written over it. Correct {file} by hand, and its settings show here again."
 

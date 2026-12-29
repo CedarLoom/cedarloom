@@ -159,12 +159,12 @@ export function resolveAppBot(memory: Memory): string | null | undefined {
   }
 }
 
-// A repository of a watch.owners listing whose poll failed with a new error may be gone (deleted or renamed): its owner is listed again
+// A repository of a watched owner's listing whose poll failed with a new error may be gone (deleted or renamed): its owner is listed again
 // now, unless this poll listed it already, and one the new listing leaves out is dropped from this poll's repositories, so pulls.json
-// loses it. One with a watch entry is kept: its error is a config mistake the owner must see. A listing that fails keeps the last one
+// loses it. One its own entry watches is kept: its error is a config mistake the owner must see. A listing that fails keeps the last one
 // (watched), so a transient error drops nothing, and an error that repeats waits for the hourly listing.
 export function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [string, string | undefined][], failed: string[]) {
-  const entries = watchEntries(cfg.watch);
+  const entries = watchEntries(cfg);
   const owners = new Set(failed.filter((r) => !entries.has(r)).map((r) => r.split('/')[0] ?? ''));
   const stale = [...owners].flatMap((o) => { const listing = memory.discovered.get(o); return listing && listing.at < listedFrom ? [listing] : []; });
   if (!stale.length) return repos;

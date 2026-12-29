@@ -69,7 +69,7 @@ const PlacePick = ({
   </Radio.Group>
 );
 
-// Saves a setting of a repository's own `watch` entry, then reads its settings and the user config anew.
+// Saves a setting of a repository's own `repos` entry, then reads its settings and the user config anew.
 const saveEntry = (client: Api, queries: QueryClient, body: EntryChange): Promise<string | null> =>
   inTurn('settings', async () => {
     const { data, error } = await client.POST('/api/projects/setting', { body });
@@ -181,7 +181,7 @@ export const ProjectSettingsTab = ({
   );
 };
 
-/** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its `watch` entry. */
+/** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its entry. */
 export const OwnerSettings = ({
   client,
   owner,

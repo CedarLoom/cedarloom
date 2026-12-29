@@ -1297,7 +1297,7 @@ ${providerBody}
     terminalCommand: ['my-term', '-e'],
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    watch: { repos: { 'o/r': { workMode: 'build', path: clone } } },
+    repos: { 'o/r': { workMode: 'build', path: clone } },
     ...configOver,
   }));
   const bin = join(root, 'bin');
@@ -1425,7 +1425,7 @@ if (args[0] === 'start') {
     autonomy: { level: 'high' },
     flow: { triggers: { implement: { enabled: true } } },
     models: { build: { high: [{ agent: 'claude', model: 'opus', effort: 'high' }], medium: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } },
-    watch: { repos: { 'o/high': { workMode: 'build', path: makeClone('o/high') }, 'o/medium': { workMode: 'build', path: makeClone('o/medium') } } },
+    repos: { 'o/high': { workMode: 'build', path: makeClone('o/high') }, 'o/medium': { workMode: 'build', path: makeClone('o/medium') } },
   }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const issue = (risk: string) => ({ number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: `cl:risk:${risk}` }], repo: `o/${risk}`, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: '2026-12-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', url: `https://github.com/o/${risk}/issues/1` });
@@ -1481,7 +1481,7 @@ esac
   assert.equal(hook({}), '');
 });
 
-test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+test('watcher: session per repository: starts each repository with its entry session provider and keeps top-level session as default', () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1507,20 +1507,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
     session: defaultProvider,
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    watch: {
-      owners: {
-        acme: {
-          session: ownerProvider,
-          repos: {
-            'acme/a': { workMode: 'build', path: makeClone('acme/a') },
-            'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider },
-          },
-        },
-      },
-      repos: {
-        'other/c': { workMode: 'build', path: makeClone('other/c') },
-      },
-    },
+    owners: { acme: { workMode: 'fix', session: ownerProvider } }, repos: { 'acme/a': { workMode: 'build', path: makeClone('acme/a') }, 'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider }, 'other/c': { workMode: 'build', path: makeClone('other/c') } },
   }));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -1593,7 +1580,7 @@ appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
 `, { id: 'taken-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone } } }));
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
     { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
@@ -1802,7 +1789,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('rev', { event: 'run.started', repo: 'o/r', template: 'builtin/implement-review', risk: 'critical', pr: 7, branch: 'feat/7-x' }, { env: journalEnv });
     appendEvent('rev', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'fail', treeSha: String(git('rev-parse', `${head}^{tree}`)).trim(), baseSha: MAIN, headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical), findings: { blocking: 1, important: 0, minor: 0 } }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: 'notify' } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, autonomy: { actions: { merge: 'notify' } }, caps: { progress: false }, flow, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, repos: { 'o/r': { path: clone, ...(noPr ? { autonomy: { level: 'medium' } } : {}) } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../../flow/src/journal.mts', import.meta.url).href)};
@@ -1957,7 +1944,7 @@ const args = process.argv.slice(2);
 if (args[0] === 'stop') { writeFileSync(${JSON.stringify(stopped)}, ''); console.log(JSON.stringify({ job: args[1], stopped: true, containers: { stopped: [], kept: ${JSON.stringify(kept)} } })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: existsSync(${JSON.stringify(stopped)}) ? 'stopped' : 'running', worktree: '/w/a', result: null }));
 `, { id: 'take-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, watch: { repos: { 'o/r': { path: clone } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, caps: { progress: false }, repos: { 'o/r': { path: clone } } }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), agent: 'claude', worktree: '/w/a' }]));
   const bin = join(root, 'bin');
   mkdirSync(bin);

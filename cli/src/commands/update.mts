@@ -7,8 +7,10 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { exactly } from '../arguments.mts';
 import { codexAgentsCurrent } from '../codex-agents.mts';
 import { command } from '../command.mts';
-import { mergesSomewhere } from '../config-edit.mts';
+import { migrate } from '../config-migrate.mts';
+import { migrateConfig, migrates } from '../config-write.mts';
 import { HANDED_HOSTS, HANDED_ON } from '../handed-on.mts';
+import { asked } from '../host-offers.mts';
 import { inProgress, type Job, task } from '../jobs.mts';
 import { NPM_LIMITS, npmGlobalFolder, npmPublishedVersion, updateApp } from '../npm.mts';
 import { UPDATES } from '../plugin-update.mts';
@@ -24,13 +26,18 @@ import { endAfterPoll, start } from './start.mts';
 const latestReleaseVersion = (): Promise<string | null> => releasedTag(15_000).then((tag) => /^v?(\d+\.\d+\.\d+)$/.exec(tag)?.[1] ?? null, () => null);
 
 // Where an update is, and the command that gets the user further should it stop there.
-type Step = { at?: string; next?: string; ended?: boolean };
+// migrate: rewrites the config the user said yes to, once.
+type Step = { at?: string; next?: string; ended?: boolean; migrate?: (() => void) | undefined };
 // A failure names the step it stopped at and that command, never cedarloom update alone, which just failed.
 async function update() {
   const step: Step = {};
   try { await updateSteps(step); } catch (e) {
     // A watcher this update ended runs again, whatever stopped the update.
-    if (step.ended) await restart();
+    if (step.ended) {
+      // The plugin may be the new one already, which refuses the earlier form.
+      try { step.migrate?.(); } catch (failed) { complain(`warning: ${(failed as Error).message}`); }
+      await restart();
+    }
     const why = step.at ? `cedarloom update stopped ${step.at}: ${(e as Error).message}\nTo go on: ${step.next}` : (e as Error).message;
     trace(why);
     throw step.at ? new Error(why) : e;
@@ -110,8 +117,8 @@ async function updateSteps(step: Step) {
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
-  Object.assign(step, { at: 'before changing a plugin', next: 'cedarloom merge keep, then cedarloom update' });
-  if (startsMerging()) throw new Error(`nothing merges by itself now, but from ${VERSION} on the level of autonomy alone would let the watcher merge: the row autonomy.actions.merge takes the place of the key merge. cedarloom merge keep sets that row so that nothing merges`);
+  Object.assign(step, { at: 'before changing a plugin', next: 'cedarloom update in a terminal, and answer yes' });
+  await confirmMigration(step);
   // An experimental host stops no other, unless the command runs its install.
   const warnsOnly = (host: PluginAgent) => PLUGIN_AGENTS[host].experimental === true && host !== active;
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
@@ -174,6 +181,8 @@ async function updateSteps(step: Step) {
   }
   if (failed.length) writeFileSync(unfinished, failed.join('\n'));
   else rmSync(unfinished, { force: true });
+  Object.assign(step, { at: 'rewriting the config', next: 'cedarloom config migrate, then cedarloom update' });
+  step.migrate?.();
   if (handedOn !== undefined || !npm) return;
   Object.assign(step, { at: 'after the plugins', next: 'cedarloom doctor' });
   updateApp(npm, npmGlobalFolder(npm), VERSION);
@@ -210,10 +219,19 @@ async function updateSteps(step: Step) {
   // A refused section stops its repositories only, not the watcher.
   if (refused) report(updated, '');
 }
-// Whether the update would let the watcher merge where it merges nothing now: only a plugin from before the merge row decided alone prints
-// merge. A user config that holds the key is refused after the update, which holds its merges until cedarloom merge keep.
-function startsMerging(): boolean {
-  try { return (resolved() as { merge?: boolean }).merge === false && mergesSomewhere(userDoc()); } catch { return false; /* no install, or a config its own loader refuses */ }
+// Where the new version refuses the form of the config here, asks to rewrite it once the plugins are the new version's (step.migrate). Before
+// any plugin changes, so that without a yes the watcher of the version before runs on.
+async function confirmMigration(step: Step) {
+  // Only a version from before the merge row decided alone prints merge; a config the installed one refuses does not tell.
+  let byRow: boolean | undefined;
+  try { byRow = (resolved() as { merge?: boolean }).merge === undefined; } catch { /* no install, or a refused config */ }
+  if (!migrates(byRow)) return;
+  const kept = 'nothing was changed, and a running watcher runs on';
+  try { migrate(userDoc(), { name: 'config migrate', scope: 'user', byRow }); } catch (e) { throw new Error(`${userFile()}: ${(e as Error).message}; ${kept}`); }
+  console.log(`${VERSION} keeps each setting in one place: an owner's and a repository's in owners and repos alone, not under watch too, what merges by itself in autonomy.actions.merge, and maxWorkers of this machine in the user config, not in host.json. The rewrite (cedarloom config migrate) leaves the settings in force as they are and keeps a backup of each file, <file>.bak.`);
+  if (!process.stdin.isTTY) throw new Error(`${userFile()} needs that rewrite, and there is no terminal to ask in: ${kept}`);
+  if (!(await asked(`Rewrite ${userFile()} in this update? [y/N] `))) throw new Error(`not rewritten, so ${kept}`);
+  step.migrate = () => { step.migrate = undefined; migrateConfig('user', byRow); };
 }
 // The watched owners and repositories the installed plugin builds in though none names a work mode: only a plugin from before the work
 // modes, whose loader prints the list paused. Whatever its triggers, it builds queued issues in each. Read before the update replaces it,

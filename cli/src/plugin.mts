@@ -12,7 +12,7 @@ import { REPOSITORY } from '@cedarloom/hosts/host';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { codexVersions } from '@cedarloom/shared/codex-cache';
-import { type Limits, type Mode, modeOf, type Priority, type Watch } from '@cedarloom/shared/order';
+import { type Limits, type Mode, modeOf, type Priority, type Watch, watchedEntries } from '@cedarloom/shared/order';
 import { stateFolder as cedarloomState, userFolder } from '@cedarloom/shared/state';
 import { entryOf } from '@cedarloom/watcher/queue';
 import { Usage } from './arguments.mts';
@@ -416,9 +416,9 @@ export async function itemAt(target: string): Promise<{ home: string; n: number;
   if (!repo) throw new Error(`${target}: ${entry.tracker} is not in providers.issueMap`);
   return { home: entry.tracker, n: entry.n, repo };
 }
-export type Resolved = { agents: string[]; guard?: { rules: GuardRules; own?: OwnRule[] }; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; alerts: { enabled: boolean }; branchRules: OwnBranchRules; trustedAuthors: string[]; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Answers; reviewBots: { logins: string[] }; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; sandboxRuntime?: string | null; workers?: { antigravityToken?: unknown; tokens?: Record<string, unknown> } & Record<string, unknown>; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, Watch['owners'][string] & { repos: Watch['repos'] }>; repos: Watch['repos']; logDays: number }; daysKept: number; workMode: Mode | null; priority: Priority | null; autonomy: { level: string }; limits: Limits | null; sources: Record<string, string> };
-// The repositories with a watch entry, under their owner or in watch.repos, whose work mode is not off.
-export const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => modeOf(cfg.watch, r) !== 'off');
+export type Resolved = Watch & { agents: string[]; guard?: { rules: GuardRules; own?: OwnRule[] }; skipped?: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; issueMap?: Record<string, { issues: string; repo: string }>; experimental?: string[]; alerts: { enabled: boolean }; branchRules: OwnBranchRules; trustedAuthors: string[]; sensitivePaths: string[]; ownerPaths: Record<string, { allow: string[]; block: string[] }>; answers: Answers; reviewBots: { logins: string[] }; flow: { default: string; select: { layer: string }[]; triggers: { implement: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; sandboxRuntime?: string | null; workers?: { antigravityToken?: unknown; tokens?: Record<string, unknown> } & Record<string, unknown>; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { logDays: number }; daysKept: number; workMode: Mode | null; priority: Priority | null; autonomy: { level: string }; limits: Limits | null; sources: Record<string, string> };
+// The repositories their own entry has the watcher poll, whose work mode is not off.
+export const entryNames = (cfg: Watch) => watchedEntries(cfg).map(([repo]) => repo).filter((r) => modeOf(cfg, r) !== 'off');
 
 // This package's folder, with its package.json and contract/.
 export const PACKAGE_FOLDER = fileURLToPath(new URL('..', import.meta.url));

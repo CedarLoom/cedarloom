@@ -151,7 +151,7 @@ export function fakeApp(home: string, login: string) {
   writeFileSync(join(session, 'app-check.mts'), `console.log(JSON.stringify(${JSON.stringify({ login, permissions: {}, repos: {} })}));\n`);
 }
 // A user config that watches o/r with whoseWork and names a GitHub App.
-export const teamConfig = (whoseWork: string) => JSON.stringify({ workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' } } } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r', whoseWork } } } });
+export const teamConfig = (whoseWork: string) => JSON.stringify({ workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' } } } } }, repos: { 'o/r': { path: '/tmp/o-r', whoseWork } } });
 // A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
 // head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
 // blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
@@ -217,7 +217,7 @@ if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claud
 // cl:needs-human, as ACME-5 and ACME-6 of the Jira project whose issues build there; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 export function filing(entry: object = {}) {
-  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site', ...entry } } } }));
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ACME: { issues: 'jira', repo: 'acme/site' } } }, flow: { triggers: { implement: { enabled: true } } }, owners: { me: { workMode: 'fix' } }, repos: { 'acme/site': { path: '/srv/site', ...entry } } }));
   const issue = (labels: string[], assignees: string[] = []) => ({ assignees, state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'ACME#5': issue([]), 'ACME#6': issue(['cl:needs-human']), 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/site#11': issue(['cl:refine', 'cl:ready-for-agent']), 'acme/site#12': issue(['cl:ready-for-agent', 'cl:session']), 'acme/site#13': issue([]), 'acme/site#14': issue([], ['kim']), 'acme/site#15': issue([], ['kim', 'Me']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

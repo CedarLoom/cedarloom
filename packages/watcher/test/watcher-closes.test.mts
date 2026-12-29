@@ -11,7 +11,7 @@ process.env['XDG_STATE_HOME'] = root;
 const dir = join(root, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': { path: join(root, 'w') } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { path: join(root, 'w') } } }));
 
 // gh, logged one call per line. The watched repository o/w has the open pull requests in prs; #7's comments, label events and unresolved review threads
 // are in comments, events and threads. Any other call gets an empty list.

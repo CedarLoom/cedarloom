@@ -6,10 +6,10 @@ import { levelOf } from '@cedarloom/config/action-rows';
 import { type BranchRules, noRules, type ProjectFacts, REPOSITORY_PROVIDERS } from '@cedarloom/contracts/tracker';
 import { BRANCH_RULE_NAMES, type BranchRuleName, inForce, type RuleSet, withLearned } from '@cedarloom/contracts/tracker-rules';
 import { escaped, printableJson } from '@cedarloom/shared/child';
-import { areasOf, entryValue, priorityOf, weekLimitsOf, whoseWork } from '@cedarloom/shared/order';
+import { areasOf, entryOf, entryValue, ownerOf, priorityOf, watchesRepo, weekLimitsOf, whoseWork } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { keyOf } from '../config-edit.mts';
+import { keyOf } from '../config-migrate.mts';
 import { hostRules, withoutRules } from '../doctor/branch-rules.mts';
 import { configsOf, type Resolved, repoConfigOf, resolving } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
@@ -17,38 +17,35 @@ import { cedarloomFile, refuseUndiscovered, watchedRepos } from '../repositories
 import { reads, storedEach, takeStored } from '../stored.mts';
 import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same, warn } from '../values.mts';
+import { isObject, warn } from '../values.mts';
 
 const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };
 
 // The config of repo as the watcher reads it, with the cedarloom.json of its default branch. key: where the user config sets the value for
-// repo: its watch entry, or its section of repos.
+// repo: its entry of repos.
 function settingsOf(repo: string, cfg: Resolved): Record<string, Setting> {
-  const { watch, sources, limits } = cfg;
-  const doc = userDoc(), login = Object.keys(watch.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
-  const own = login === undefined ? watch.repos : watch.owners[login]?.repos ?? {};
-  const entry = ['watch', ...(login === undefined ? [] : ['owners', login]), 'repos', keyOf(own, repo)];
-  const section = ['repos', keyOf(isObject(doc['repos']) ? doc['repos'] : {}, repo)];
-  const at = (value: unknown, layer: string | undefined, key: string[]): Setting => ({ value, layer: layer ?? 'default', key });
-  const set = entryValue(watch, repo, 'priority'), priority = priorityOf(watch, repo, cfg.priority);
-  const areas = areasOf(watch, repo), week = weekLimitsOf(watch, repo).repo;
-  // An entry that sets the default's value sets it all the same.
-  const session = (sources['session'] ?? 'default') === 'default' && entryValue(watch, repo, 'session') !== undefined ? 'user' : sources['session'];
+  const { sources, limits } = cfg, { repos } = userDoc();
+  const entry = ['repos', keyOf(isObject(repos) ? repos : {}, repo)];
+  const at = (value: unknown, layer: string | undefined, ...key: string[]): Setting => ({ value, layer: layer ?? 'default', key: [...entry, ...key] });
+  const own = entryOf(cfg, repo), owner = ownerOf(cfg, repo);
+  const from = (key: 'whoseWork' | 'priority') => (own?.[key] !== undefined ? 'local' : owner?.[key] !== undefined ? 'owner' : 'default');
+  const set = entryValue(cfg, repo, 'priority'), priority = priorityOf(cfg, repo, cfg.priority);
+  const areas = areasOf(cfg, repo), week = weekLimitsOf(cfg, repo).repo;
   return {
-    workMode: at(cfg.workMode, sources['workMode'], [...entry, 'workMode']),
-    whoseWork: at(whoseWork(watch, repo), entryValue(watch, repo, 'whoseWork') === undefined ? 'default' : 'user', [...entry, 'whoseWork']),
-    priority: at(priority, priority !== (set ?? 'normal') ? 'project' : set === undefined ? 'default' : 'user', [...entry, 'priority']),
-    'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], [...entry, 'autonomy', 'level']),
+    workMode: at(cfg.workMode, sources['workMode'], 'workMode'),
+    whoseWork: at(whoseWork(cfg, repo), from('whoseWork'), 'whoseWork'),
+    priority: at(priority, priority !== (set ?? 'normal') ? 'project' : from('priority'), 'priority'),
+    'autonomy.level': at(cfg.autonomy.level, sources['autonomy.level'], 'autonomy', 'level'),
     // The highest risk that merges by itself.
-    'autonomy.actions.merge': at(levelOf(cfg.answers.merge), sources['autonomy.actions.merge'], [...entry, 'autonomy', 'actions', 'merge']),
-    session: at(cfg.session, session, [...entry, 'session']),
-    maxWorkers: at(limits?.maxWorkers, sources['limits.maxWorkers'], [...entry, 'maxWorkers']),
-    maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], [...entry, 'maxOpenPullRequests']),
-    maxTokensPerWeek: at(week, week === false ? 'default' : 'user', [...entry, 'maxTokensPerWeek']),
-    areas: at(Object.fromEntries(areas.map((a) => [a.name, { paths: a.paths, ...a.limits }])), areas.length ? 'user' : 'default', [...entry, 'areas']),
-    'flow.default': at(cfg.flow.default, sources['flow.default'], [...section, 'flow', 'default']),
-    'flow.select': at(cfg.flow.select, cfg.flow.select[0]?.layer, [...section, 'flow', 'select']),
+    'autonomy.actions.merge': at(levelOf(cfg.answers.merge), sources['autonomy.actions.merge'], 'autonomy', 'actions', 'merge'),
+    session: at(cfg.session, sources['session'], 'session'),
+    maxWorkers: at(limits?.maxWorkers, sources['limits.maxWorkers'], 'maxWorkers'),
+    maxOpenPullRequests: at(limits?.maxOpenPullRequests, sources['limits.maxOpenPullRequests'], 'maxOpenPullRequests'),
+    maxTokensPerWeek: at(week, week === false ? 'default' : 'local', 'maxTokensPerWeek'),
+    areas: at(Object.fromEntries(areas.map((a) => [a.name, { paths: a.paths, ...a.limits }])), areas.length ? 'local' : 'default', 'areas'),
+    'flow.default': at(cfg.flow.default, sources['flow.default'], 'flow', 'default'),
+    'flow.select': at(cfg.flow.select, cfg.flow.select[0]?.layer, 'flow', 'select'),
   };
 }
 
@@ -101,8 +98,7 @@ function printBranchRules({ branch, page, rules, queue, unread, other, changed }
 
 async function project(repo: string, json: boolean, withBranchRules: boolean) {
   const cfg = await repoConfigOf(repo, await cedarloomFile(repo));
-  const { owners, repos } = cfg.watch;
-  if (![...Object.keys(owners), ...Object.keys(repos)].some((k) => same(k, repo) || same(k, repo.split('/')[0] ?? ''))) throw new Error(`${repo}: not watched; watch it first: cedarloom watch add ${repo} <path of its clone>`);
+  if (!ownerOf(cfg, repo) && !watchesRepo(entryOf(cfg, repo))) throw new Error(`${repo}: not watched; watch it first: cedarloom watch add ${repo} <path of its clone>`);
   await refuseUndiscovered(cfg, repo);
   const settings = settingsOf(repo, cfg);
   const branchRules = withBranchRules ? await branchRulesOf(repo, cfg) : undefined;

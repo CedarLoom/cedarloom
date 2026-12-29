@@ -24,7 +24,7 @@ function machine() {
   const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined, CEDARLOOM_STATE_DIR: undefined, CEDARLOOM_WORKER: undefined, PATH: `${bin}${delimiter}${process.env['PATH']}` };
   // off: the rules the user config switches off.
   return (example: RuleExample, off: RuleId[] = []) => {
-    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': {} } }, guard: { rules: { 'mcp-unclassified': { action: 'refuse' }, ...Object.fromEntries(off.map((id) => [id, { enabled: false }])) } } }));
+    writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { workMode: 'fix' } }, guard: { rules: { 'mcp-unclassified': { action: 'refuse' }, ...Object.fromEntries(off.map((id) => [id, { enabled: false }])) } } }));
     const call = typeof example === 'string' ? { tool_name: 'Bash', tool_input: { command: example } } : 'tool' in example ? { tool_name: example.tool, tool_input: example.input } : { tool_name: 'Write', tool_input: { file_path: example.path, content: example.text } };
     return decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', cwd, ...call }), { env, cwd });
   };

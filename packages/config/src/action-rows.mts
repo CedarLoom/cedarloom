@@ -1,7 +1,7 @@
-// The rows of autonomy: what each action answers at each risk class, as the user config's level, own levels, actions and watch entries merge.
+// The rows of autonomy: what each action answers at each risk class, as the user config's level, own levels, actions and owners and repos entries merge.
 // The loader (settings-actions.mts) and the app resolve rows here alone, so this module and what it imports hold no Node import.
 import { OWNER_KIND_NAMES } from '@cedarloom/contracts/owner-paths';
-import { actionsOf, autonomyOf, type Watch as Watched } from '@cedarloom/shared/order';
+import { actionsOf, autonomyOf, entriesIn } from '@cedarloom/shared/order';
 import { type Answer, ANSWERS, ASKS_FROM, AUTONOMY, type Autonomy, rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -65,18 +65,17 @@ export type Context = [level: string, layers: [path: string, Overrides | undefin
 // The autonomy setting of a config file, valid in shape, and its own levels by name.
 export type Setting = { level?: string; levels?: Record<string, Overrides>; actions?: Overrides };
 export const settingOf = (doc: Record<string, unknown> | undefined): Setting => (doc?.['autonomy'] ?? {});
-// The contexts the user config doc resolves rows in: the top level's actions over its level, then each watch entry's (repositories,
-// owners and owners' repositories) over the level nearest to it, each layer with its path, whose entry it is and whether it sets any autonomy.
+// The contexts the user config doc resolves rows in: the top level's actions over its level, then those of each owners and repos entry that sets
+// its own autonomy over the level nearest to it, each layer with its path, whose entry it is and whether it is one's own.
 export function contextsOf(doc: Record<string, unknown>): Context[] {
   const { level: top = 'none', actions } = settingOf(doc);
-  const watch: Watched = { owners: {}, repos: {}, ...(doc['watch'] as object | undefined) };
-  const entries: [string, string][] = [
-    ...Object.keys(watch.repos).map((r): [string, string] => [r, `watch.repos[${JSON.stringify(r)}]`]),
-    ...Object.entries(watch.owners).flatMap(([login, o]): [string, string][] => [[`${login}/*`, `watch.owners[${JSON.stringify(login)}]`], ...Object.keys(o.repos ?? {}).map((r): [string, string] => [r, `watch.owners[${JSON.stringify(login)}].repos[${JSON.stringify(r)}]`])]),
-  ];
-  return [[top, [['autonomy.actions', actions]]], ...entries.map(([repo, path]): Context => {
-    const [owner, own] = actionsOf(watch, repo);
-    return [autonomyOf(watch, repo) ?? top, [['autonomy.actions', actions], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].autonomy.actions`, owner], [`${path}.autonomy.actions`, own]], repo.replace(/\/\*$/, ''), autonomyOf(watch, repo) !== undefined || owner !== undefined || own !== undefined];
+  const watch = entriesIn(doc);
+  const own = (key: 'owners' | 'repos') => Object.entries(watch[key]).filter(([, entry]) => entry.autonomy !== undefined).map(([name]) => name);
+  const pathOf = (key: 'owners' | 'repos', name: string) => `${key}[${JSON.stringify(name)}].autonomy.actions`;
+  return [[top, [['autonomy.actions', actions]]], ...[...own('repos'), ...own('owners')].map((name): Context => {
+    const isRepo = name.includes('/'), repo = isRepo ? name : `${name}/*`;
+    const [owner, its] = actionsOf(watch, repo);
+    return [autonomyOf(watch, repo) ?? top, [['autonomy.actions', actions], [pathOf('owners', repo.split('/')[0]!), owner], ...(isRepo ? [[pathOf('repos', name), its] as [string, Overrides | undefined]] : [])], name, true];
   })];
 }
 // The errors of the user config doc, valid in shape, whose rows merge out of order: each level alone and each context, each named by
@@ -94,7 +93,7 @@ export function rowOrderErrors(doc: Record<string, unknown>): string[] {
   return [...found];
 }
 // Two classes of action a's row in the user config doc of which the higher one answers looser, where that is: in every repository, or in the
-// watch entry it names.
+// owner's or repository's entry it names.
 export type Disorder = { action: Action; lower: Risk; higher: Risk; of: string | null };
 export const disorders = (doc: Record<string, unknown>, a: Action): Disorder[] => contextsOf(doc).flatMap(([level, layers, of = null]) => {
   const row = mergedRow(level, settingOf(doc).levels ?? {}, layers.map(([, l]) => l), a);
@@ -128,7 +127,7 @@ export function isNarrowed(doc: Record<string, unknown>, a: Action, { row, scope
     || contextsOf(doc).some(([nearest, layers]) => { const its = mergedRow(nearest, levels, layers.map(([, l]) => l), a); return RISKS.some((r) => (READ_AT[a] ?? r) === r && isStricter(its[r], row[r])); });
 }
 // What the user config doc answers for action a in every repository: the row that holds, the lists that scope it, narrowed (isNarrowed)
-// and narrowable, whether a watch entry that sets its own autonomy may narrow it.
+// and narrowable, whether an owners or repos entry that sets its own autonomy may narrow it.
 export function userRow(doc: Record<string, unknown>, a: Action): { row: AnswerRow; scope: ActionScope; narrowed: boolean; narrowable: boolean } {
   const { level = 'none', levels = {}, actions } = settingOf(doc);
   const row = mergedRow(level, levels, [actions], a), scope = isScoped(a) ? scopeOf(a, [levels[level], actions]) : { allow: [], block: [] };

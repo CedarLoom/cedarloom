@@ -48,7 +48,7 @@ async function ready(issue: string, refine: boolean, json: boolean) {
   ]);
   const cfg = await repoConfigOf(repo, file);
   // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
-  const listing = Object.keys(cfg.watch.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
+  const listing = Object.keys(cfg.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
   const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
   const { ready: label, refine: refineLabel, session, needsHuman } = cfg.labels;
   const failed = [
@@ -60,7 +60,7 @@ async function ready(issue: string, refine: boolean, json: boolean) {
     !outside && !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: ${outside ? 'not queued' : 'no label added'}:\n${failed.join('\n')}`);
-  const mode = modeOf(cfg.watch, r.nameWithOwner);
+  const mode = modeOf(cfg, r.nameWithOwner);
   const waits = () => { if (mode !== 'build') console.log(`${r.nameWithOwner} is in work mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`); };
   if (outside) {
     watcher('queue', 'add', issue);
