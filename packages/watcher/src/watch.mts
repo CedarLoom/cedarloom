@@ -10,7 +10,7 @@ import type { Check, OwnedRepository, RepositoryLinks, Thread } from '@cedarloom
 import { authorLogin, trusts } from '@cedarloom/shared/precheck';
 import { choiceIn, parseQuestion, type Question, QUESTION } from '@cedarloom/shared/question';
 import type { Risk } from '@cedarloom/shared/ranks';
-import { byAgent } from '@cedarloom/shared/thread';
+import { byAgent, fromOutside } from '@cedarloom/shared/thread';
 import type { Violation } from './branch-check.mts';
 import type { Kind } from './choices.mts';
 import type { Lost } from './starts/lost-runner.mts';
@@ -35,17 +35,18 @@ const WATCH_ONLY = inMode('watch');
 export const PLAN_TITLE = 'Plan: ';
 
 // The trust of a text's author, as the bots decide it (precheck.mts trusts): 'person' for the repository owner or a member or
-// collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null.
+// collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null,
+// as for a text with the outside line, whoever wrote it.
 function authorTrust(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'person' | 'listed' | null {
   const author = authorLogin(t.author);
-  if (!author) return null;
+  if (!author || fromOutside(t.body)) return null;
   if (trusts({ trustedAuthors: [] }, writes)(t)) return 'person';
   return trustedAuthors.some((l) => authorLogin(l) === author) || reviewBots.some((l) => authorLogin(l) === author) ? 'listed' : null;
 }
-// Whether every account that edited a text counts: its author again, a trustedAuthors login or one with write access.
+// Whether every account that edited a text counts: its author again, a trustedAuthors login or one with write access; none does with the outside line.
 const soundText = (t: Text, { writes, trustedAuthors }: Trust): boolean => {
   const counts = trusts({ trustedAuthors }, writes), author = authorLogin(t.author);
-  return t.editors.every((e) => (author !== '' && authorLogin(e.author) === author) || counts({ ...e, association: 'COLLABORATOR' }));
+  return !fromOutside(t.body) && t.editors.every((e) => (author !== '' && authorLogin(e.author) === author) || counts({ ...e, association: 'COLLABORATOR' }));
 };
 // The trust of a text: its author's, or null once an account that does not count edited it.
 export const trustOf = (t: Text, trust: Trust) => (soundText(t, trust) ? authorTrust(t, trust) : null);
