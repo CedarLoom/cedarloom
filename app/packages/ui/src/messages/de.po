@@ -949,7 +949,7 @@ msgstr "Keine installierte Erweiterung hat Einstellungen."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.saved"
-msgstr "{setting} gespeichert."
+msgstr "{removed, select, true {Wert von {setting} entfernt.} other {{setting} gespeichert.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.unapproved"

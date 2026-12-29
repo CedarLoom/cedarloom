@@ -2125,7 +2125,13 @@
     "ui.extension.run": ["Run"],
     "ui.extension.run-lines": ["Lines of ", ["action"]],
     "ui.extension.run-waiting": ["Its progress shows here while it runs."],
-    "ui.extension.saved": ["Saved ", ["setting"], "."],
+    "ui.extension.saved": [
+      [
+        "removed",
+        "select",
+        { "true": ["Removed the value of ", ["setting"], "."], "other": ["Saved ", ["setting"], "."] }
+      ]
+    ],
     "ui.extension.send": ["Send"],
     "ui.extension.settings": [
       "Settings that belong to an extension. A change is checked against what the extension declares and runs none of its code."

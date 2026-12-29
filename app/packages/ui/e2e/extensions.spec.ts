@@ -685,6 +685,70 @@ test('extension settings form: each setting by its schema, a change goes through
   ]);
 });
 
+test('extension settings: a value goes back to the default and Undo takes the first one out, unless the schema takes null', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const held: Record<string, unknown> = { days: 7 };
+  const list = () => {
+    const settings = [
+      { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 } },
+      { name: 'label', description: 'Its label.', schema: { type: ['string', 'null'] } },
+    ].map((one) => (one.name in held ? { ...one, value: held[one.name] } : one));
+    return [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }];
+  };
+  // Each answer holds what `cedarloom ext set` leaves: null takes days out.
+  const saves = [{}, { days: 7 }, {}, { days: 5 }, {}, { label: 'Team' }];
+  const save = (): [number, unknown] => {
+    delete held['days'];
+    Object.assign(held, saves.shift());
+    return [200, list()];
+  };
+  await viewWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions': () => [200, list()],
+      'POST /api/extensions/pulse/settings/days': save,
+      'POST /api/extensions/pulse/settings/label': save,
+    },
+    '/settings?tab=extensions',
+  );
+  const days = page.getByRole('group', { name: 'days', exact: true });
+  const input = days.getByRole('spinbutton');
+  const back = days.getByRole('button', { name: 'Back to 30: days' });
+  const undo = page.getByRole('button', { name: 'Undo: days' });
+  await back.click();
+  await expect(page.getByRole('status')).toHaveText('Removed the value of days. It holds from now on.');
+  await expect(input).toHaveValue('30');
+  await expect(back).toHaveCount(0);
+  await undo.click();
+  await expect(input).toHaveValue('7');
+  await back.click();
+  await expect(input).toHaveValue('30');
+  await input.fill('5');
+  await input.press('Enter');
+  await expect(back).toBeVisible();
+  await undo.click();
+  await expect(input).toHaveValue('30');
+  await expect(back).toHaveCount(0);
+
+  const label = page.getByRole('group', { name: 'label', exact: true });
+  await label.getByRole('textbox').fill('Team');
+  await label.getByRole('textbox').press('Enter');
+  await expect(label).toContainText('Set here');
+  await expect(label.getByRole('button', { name: /^Back to/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo: label' })).toHaveCount(0);
+  expect(sent).toEqual([
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/days', { value: 7 }],
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/days', { value: 5 }],
+    ['/api/extensions/pulse/settings/days', { value: null }],
+    ['/api/extensions/pulse/settings/label', { value: 'Team' }],
+  ]);
+});
+
 test('an extension that fails says so in its place, on Home and in its own view', async ({ page }) => {
   const failing = { code: 'extension.kind', params: { id: 'pulse', view: 'today', kind: 'map' } };
   const two = slottedList.map((one) => Object.assign({}, one, { approved: true }));

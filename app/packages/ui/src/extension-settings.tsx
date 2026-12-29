@@ -1,3 +1,4 @@
+import type { JsonValue } from '@cedarloom/core';
 import { Code, Group, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
@@ -48,7 +49,7 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const saved = {
     ...field,
     hidden: stays && field.value === undefined,
-    words: text('ui.extension.saved', { setting }),
+    words: (value: JsonValue) => text('ui.extension.saved', { setting, removed: String(!stays && value === null) }),
   };
   const shown = { ...field, value: field.value ?? field.node.default };
   const { control, ...change } = useSettingEdit(saved, shown, (value, over) =>
