@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FLOW, FlowValidationError } from '../src/flow.mts';
 import { type LayeredRule, mergeSelectRules, normalizeLabels, type SelectFloor, type SelectInput, type SelectLayer, selectTemplate } from '../src/flow-select.mts';
+import { mayReview, REVIEW_CHOICES, reviewChoice, reviewedRisks, reviewWrites } from '../src/review-choice.mts';
 
 // Templates by id, as loadFlowById gives them: what selectTemplate reads is the id, the steps, the gates and followUps.
 const medium = { recheck: 'always', spec: true };
@@ -59,4 +61,63 @@ void test('flow select: labels compare normalized, the first matching rule picks
   assert.deepEqual(mergeSelectRules([], Array.from({ length: 51 }, () => ({ when: 1 })), 'project').errors, ['flow.select: must be a list of at most 50 rules']);
   // A project rule names no step: a run started past its reviews would skip them.
   assert.equal(mergeSelectRules([], [{ when: {}, template: 'builtin/implement-review', step: 'review' }], 'project').errors.length, 1);
+});
+
+void test('flow select: each review choice, set from any other, picks its flow for each risk, no write between drops a review both give, and a custom rule stays', () => {
+  const [plain, review] = ['builtin/implement', 'builtin/implement-review'];
+  const shipped: SelectFloor = { flow: FLOW, load: (id) => ({ id, steps: [{ id: 'build' }], ...(id === plain ? { noReviews: true } : {}) }) as unknown as ReturnType<SelectFloor['load']> };
+  type Written = { default?: string; select?: unknown };
+  const picks = (flow: Written) => (['low', 'medium', 'high', 'critical'] as const).map((risk) => selectTemplate(layers(['user', flow.select]), flow.default ?? plain, run({ risk }), shipped).template);
+  const expected = { none: [plain, plain, plain, plain], high: [plain, plain, review, review], all: [review, review, review, review] };
+  const reached = { none: [], high: ['high', 'critical'], all: ['low', 'medium', 'high', 'critical'] };
+  const set = (flow: Written, { key, value }: { key: string; value: unknown }): Written => { const { [key as 'select']: _held, ...rest } = flow; return value === null ? rest : { ...rest, [key]: value }; };
+  for (const from of REVIEW_CHOICES) {
+    const before = reviewWrites({}, from).reduce(set, {} as Written);
+    assert.deepEqual([reviewChoice(before), picks(before), reviewedRisks(before)], [from, expected[from], reached[from]]);
+    for (const to of REVIEW_CHOICES) {
+      let flow = before;
+      for (const write of reviewWrites(before, to)) {
+        flow = set(flow, write);
+        assert.ok(picks(flow).every((picked, i) => picked === review || expected[from][i] === plain || expected[to][i] === plain), `${from} to ${to}`);
+      }
+      assert.deepEqual([reviewChoice(flow), picks(flow)], [to, expected[to]], `${from} to ${to}`);
+    }
+  }
+  const rule = { when: { risk: ['high', 'critical'] }, template: review };
+  for (const own of [
+    { select: [{ when: { labels: ['docs'] }, template: 'docs' }] },
+    { select: [rule, { when: { risk: ['critical'] }, template: 'strict' }] },
+    { select: [{ ...rule, step: 'build' }] },
+    { select: [{ ...rule, '//': 'mine' }] },
+    { default: 'builtin/shape' },
+    { triggers: { implement: { flow: review } } },
+    { batch: { flow: plain } },
+  ]) assert.deepEqual([reviewChoice(own), ...REVIEW_CHOICES.map((choice) => reviewWrites(own, choice))], ['custom', [], [], []], JSON.stringify(own));
+});
+
+void test('flow select: the risks a flow with a review can run for, over the configs that hold together', () => {
+  const review = 'builtin/implement-review', all = ['low', 'medium', 'high', 'critical'];
+  // A project's rule comes before the owner's, and a rule that asks for the class alone leaves nothing of it to the ones after.
+  assert.deepEqual(reviewedRisks({ select: [{ when: { risk: ['critical'] }, template: review }] }, { default: 'builtin/implement' }), ['critical']);
+  assert.deepEqual(reviewedRisks({ select: [{ when: { risk: ['low'] }, template: 'builtin/implement' }] }, { default: review }), ['medium', 'high', 'critical']);
+  assert.deepEqual(reviewedRisks({ select: [{ when: { risk: ['low'], labels: ['fast'] }, template: 'builtin/implement' }] }, { default: review }), all);
+  assert.deepEqual(reviewedRisks({ default: 'builtin/implement' }, { default: review }), []);
+  assert.deepEqual(reviewedRisks({ select: [{ when: {}, template: 'mine' }] }), all);
+  assert.deepEqual(reviewedRisks({}, { batch: { enabled: true, flow: { medium: review } } }), ['medium']);
+  assert.deepEqual(reviewedRisks({}, { batch: { flow: { medium: review } } }), []);
+  // A batch takes no rule with a step and none of the project's, and holds no critical ticket.
+  const plain = (rule: object) => [{ when: { risk: ['high', 'critical'] }, template: 'builtin/implement', ...rule }];
+  assert.deepEqual(reviewedRisks({}, { default: review, batch: { enabled: true }, select: plain({ step: 'build' }) }), ['low', 'medium', 'high']);
+  assert.deepEqual(reviewedRisks({ select: plain({}) }, { default: review, batch: { enabled: true } }), ['low', 'medium', 'high']);
+  assert.deepEqual(reviewedRisks({}, { default: review, batch: { enabled: true }, select: plain({}) }), ['low', 'medium']);
+  // A rule with a key this version does not know picks no run; a comment is no such key.
+  const owner = { select: [{ when: { risk: ['high', 'critical'] }, template: review }] };
+  assert.deepEqual(reviewedRisks({ select: plain({ priority: 1 }) }, owner), ['high', 'critical']);
+  assert.deepEqual(reviewedRisks({ select: plain({ '//': 'why' }) }, owner), []);
+  assert.deepEqual(reviewedRisks({ triggers: { 'pull-requests': { flow: review } } }), all);
+  // mayReview names the shipped flows, whose files say which of them review.
+  const folder = new URL('../../../plugins/cedarloom/skills/workflow/assets/flows/', import.meta.url);
+  const files = readdirSync(folder).map((name) => ({ id: `builtin/${name.split('.')[0]}`, text: readFileSync(new URL(name, folder), 'utf8') }));
+  const reviewing = files.filter(({ text }) => /"role": ?"review"/.test(text)).map(({ id }) => id);
+  assert.deepEqual(files.filter(({ id }) => mayReview(id)).map(({ id }) => id), files.filter(({ id, text }) => reviewing.includes(id) || reviewing.some((one) => /"chain"/.test(text) && text.includes(`"${one}"`))).map(({ id }) => id));
 });

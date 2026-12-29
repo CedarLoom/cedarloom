@@ -1353,14 +1353,6 @@
                       "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
                     },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
-                    },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
                       "default": "blocking",
@@ -1398,14 +1390,6 @@
                       "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
                     },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
-                    },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
                       "default": "blocking",
@@ -1442,14 +1426,6 @@
                       "default": 1,
                       "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
-                    },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
                     },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
@@ -8158,7 +8134,7 @@
                         "medium": "builtin/implement",
                         "high": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
                     },
                     "issues": {
                       "title": "Most issues per batch",
@@ -12096,7 +12072,7 @@
                         "medium": "builtin/implement",
                         "high": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
                     },
                     "issues": {
                       "title": "Most issues per batch",
@@ -16642,7 +16618,7 @@
                 "medium": "builtin/implement",
                 "high": "builtin/implement"
               },
-              "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
             },
             "issues": {
               "title": "Most issues per batch",
