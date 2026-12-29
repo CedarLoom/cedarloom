@@ -2373,7 +2373,7 @@ msgstr "{key} takes a {kind, select, integer {whole number} other {number}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.token"
-msgstr "{part, select, none {Pick a source} file {File} command {Command} app {App} path {Path of the file} client {Client ID of the app} key {Private key of the app} approve {Approve pull requests under your login} other {Program and arguments, one on each line}}"
+msgstr "{part, select, none {Pick a source} file {File} command {Command} app {App} path {Path of the file} client {Client ID of the app} key {Private key of the app} approve {Approve pull requests under your login} address {Address} keyless {No key} other {Program and arguments, one on each line}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.close"

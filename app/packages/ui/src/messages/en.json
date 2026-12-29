@@ -5213,6 +5213,8 @@
           "client": ["Client ID of the app"],
           "key": ["Private key of the app"],
           "approve": ["Approve pull requests under your login"],
+          "address": ["Address"],
+          "keyless": ["No key"],
           "other": ["Program and arguments, one on each line"]
         }
       ]

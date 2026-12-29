@@ -5541,6 +5541,8 @@
           "client": ["Client-ID der App"],
           "key": ["Privater Schlüssel der App"],
           "approve": ["Pull Requests unter Ihrem Login genehmigen"],
+          "address": ["Adresse"],
+          "keyless": ["Kein Schlüssel"],
           "other": ["Programm und Argumente, je eine Zeile"]
         }
       ]

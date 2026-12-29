@@ -4,11 +4,18 @@ import { compiled } from './setting-draft.ts';
 /** Where a token or key is read from: a file, a command that prints it, or an app that mints it. */
 export type TokenBy = 'file' | 'command' | 'app';
 
-/** The schemas of the sources a token or key takes; `app` is null for one that no app mints. */
+/** The schemas of an endpoint's address: alone, for one that takes no key, and beside the source of its key. */
+export interface EndpointForms {
+  open: SchemaNode;
+  keyed: SchemaNode;
+}
+
+/** The schemas of the sources a token or key takes; `app` is null for one that no app mints, `endpoint` for one without an address. */
 export interface TokenForms {
   file: SchemaNode;
   command: SchemaNode;
   app: { client: SchemaNode; key: TokenForms; approve: SchemaNode } | null;
+  endpoint: EndpointForms | null;
 }
 
 /** What is entered for a token or key: the source picked, '' for none, and the text of each one's fields. */
@@ -22,10 +29,22 @@ export interface TokenDraft {
   key: TokenDraft | null;
   /** Whether the watcher approves under the owner's login with an app; undefined while not set. */
   approve: boolean | undefined;
+  /** The address of the endpoint the key belongs to, '' for none. */
+  baseUrl: string;
 }
 
 /** The fields of a token or key before a source is picked. */
-export const NO_TOKEN: TokenDraft = { by: '', file: '', command: '', client: '', key: null, approve: undefined };
+export const NO_TOKEN: TokenDraft = {
+  by: '',
+  file: '',
+  command: '',
+  client: '',
+  key: null,
+  approve: undefined,
+  baseUrl: '',
+};
+
+const ADDRESS = 'baseUrl';
 
 const leaves = (node: SchemaNode): SchemaNode[] => node.anyOf?.flatMap(leaves) ?? [node];
 
@@ -50,14 +69,34 @@ const appOf = ({ properties = {}, required = [] }: SchemaNode): TokenForms['app'
     : null;
 };
 
-/** The sources a setting's schema takes where each of its forms is an object of only a file, a command or an app; else null. */
+type Fields = [string, SchemaNode][];
+
+// The schemas of an endpoint's address where each form has one and one form is the address alone; else null.
+const endpointOf = (forms: Fields[]): EndpointForms | null => {
+  const addresses = forms.map((entries) => new Map(entries).get(ADDRESS));
+  const alone = forms.findIndex((entries) => entries.length === 1);
+  const open = addresses[alone];
+  const keyed = addresses.filter((_, at) => at !== alone);
+  const [first] = keyed;
+  return isText(open) && isText(first) && keyed.every((one) => JSON.stringify(one) === JSON.stringify(first))
+    ? { open, keyed: first }
+    : null;
+};
+
+/** The sources a setting's schema takes where each of its forms is an object of only a file, a command or an app, each with an
+ * endpoint's address or none, which also stands alone; else null. */
 export const tokenOf = (node: SchemaNode): TokenForms | null => {
-  const forms = leaves(node).map(({ properties }) => Object.entries(properties ?? {}));
+  const all = leaves(node).map(({ properties }): Fields => Object.entries(properties ?? {}));
+  const endpoint = endpointOf(all);
+  const forms =
+    endpoint === null
+      ? all
+      : all.map((entries) => entries.filter(([key]) => key !== ADDRESS)).filter((entries) => entries.length > 0);
   const only = new Map(forms.flatMap((entries) => (entries.length === 1 ? entries : [])));
   const [file, command, minted] = [only.get('file'), only.get('command'), only.get('app')];
   if (!isText(file) || !isCommand(command)) return null;
   const app = minted === undefined ? null : appOf(minted);
-  return forms.length === (app === null ? 2 : 3) ? { file, command, app } : null;
+  return forms.length === (app === null ? 2 : 3) ? { file, command, app, endpoint } : null;
 };
 
 const isObject = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
@@ -83,14 +122,23 @@ const appDraft = (app: JsonValue | undefined): TokenDraft | null => {
   return { ...NO_TOKEN, by: 'app', client: textOf(client), key, approve };
 };
 
-/** What the fields start with for a source the scope holds, empty for none; null for one the fields cannot hold as it is, such as one with a key they do not show. */
-export const tokenDraftOf = (value: JsonValue | undefined): TokenDraft | null => {
-  if (!isObject(value)) return NO_TOKEN;
+const sourceDraftOf = (value: Record<string, JsonValue>): TokenDraft | null => {
   const { file, command, app, ...others } = value;
   if (Object.keys(others).length > 0 || Object.keys(value).length > 1) return null;
   if (file !== undefined) return { ...NO_TOKEN, by: 'file', file: textOf(file) };
   if (command !== undefined) return commandDraft(command);
   return app === undefined ? NO_TOKEN : appDraft(app);
+};
+
+/** What the fields start with for a source the scope holds, empty for none; null for one the fields cannot hold as it is, such as one
+ * with a key they do not show. `addressed` reads the address of an endpoint beside it. */
+export const tokenDraftOf = (value: JsonValue | undefined, addressed = false): TokenDraft | null => {
+  if (!isObject(value)) return NO_TOKEN;
+  if (!addressed) return sourceDraftOf(value);
+  const { [ADDRESS]: baseUrl, ...source } = value;
+  if (baseUrl !== undefined && typeof baseUrl !== 'string') return null;
+  const draft = sourceDraftOf(source);
+  return draft && { ...draft, baseUrl: textOf(baseUrl) };
 };
 
 /** Whether a field's text fits its schema: it is not empty, is long enough and its pattern, if any, matches. */
@@ -115,10 +163,22 @@ const appValue = (
   return { app: approve === undefined ? { client, key } : { client, key, approve } };
 };
 
-/** The source that is entered, undefined while one of its fields does not fit. */
-export const tokenDraftValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefined => {
+// The source alone that is entered, undefined while one of its fields does not fit.
+const sourceValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefined => {
   if (draft.by === 'file') return fitsText(forms.file, draft.file) ? { file: draft.file } : undefined;
   if (draft.by === 'command')
     return fitsCommand(forms.command, draft.command) ? { command: argumentsOf(draft.command) } : undefined;
   return draft.by === '' || forms.app === null ? undefined : appValue(forms.app, draft);
+};
+
+/** The schema an endpoint's address is checked by: that of one without a key while no source is picked. */
+export const addressForm = ({ open, keyed }: EndpointForms, { by }: TokenDraft): SchemaNode => (by === '' ? open : keyed);
+
+/** The source that is entered, with the endpoint's address where it has one; undefined while one of its fields does not fit. */
+export const tokenDraftValue = (forms: TokenForms, draft: TokenDraft): JsonValue | undefined => {
+  const { endpoint } = forms;
+  if (endpoint === null) return sourceValue(forms, draft);
+  const source = draft.by === '' ? {} : sourceValue(forms, draft);
+  if (!isObject(source) || !fitsText(addressForm(endpoint, draft), draft.baseUrl)) return undefined;
+  return { [ADDRESS]: draft.baseUrl, ...source };
 };

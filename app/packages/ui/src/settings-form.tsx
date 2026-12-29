@@ -56,7 +56,7 @@ const offOrDraft = (field: SettingField): OffOrDraft | null => {
 // The state of a token or key, null for any other setting and for a source its fields cannot hold.
 const sourceDraft = ({ node, value }: SettingField): FieldDraft | null => {
   const forms = tokenOf(node);
-  const source = tokenDraftOf(value);
+  const source = forms && tokenDraftOf(value, forms.endpoint !== null);
   return forms === null || source === null ? null : { kind: 'token', forms, source, touched: false };
 };
 
