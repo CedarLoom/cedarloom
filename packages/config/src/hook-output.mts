@@ -5,7 +5,7 @@ import { githubHost } from '@cedarloom/contracts/origins';
 import type { AgentUsage } from '@cedarloom/hosts/agent/contract';
 import type { Agent } from '@cedarloom/hosts/registry';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
-import { type Autonomy, RISKS } from '@cedarloom/shared/ranks';
+import { type Autonomy, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { Usage } from './account-usage.mts';
 import type { Flow } from './flow.mts';
 import { REVIEWS } from './model-override.mts';
@@ -21,6 +21,7 @@ import { codeOf, type Env, shown } from './values.mts';
 
 const SKILLS_DIR = join(PLUGIN, 'skills');
 
+const classes = (risks: Risk[]) => new Intl.ListFormat('en-GB').format(risks);
 export const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
@@ -28,8 +29,9 @@ export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features'
 
 // The model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
-// reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
+// reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time. risk: the class
+// of a worker's task, whose reviewers alone the line names; a session, which has none yet, gets those of each class.
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes, risk?: Risk): string {
   const fallback = defaultModel(agent);
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
   let found: Record<string, string | null> | undefined;
@@ -59,9 +61,11 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = agent === result.verifier.agent ? onAgent(result.models.levels.verify.critical) : fallback;
+  const byReviewers = Map.groupBy(risk ? [risk] : RISKS, (r) => result.models.levels.review[r].map(runs).join('; ') || 'none');
+  const reviewers = [...byReviewers].map(([list, risks]) => (byReviewers.size === 1 ? list : `for ${classes(risks)} ${list}`)).join(', ');
   const byModel = Map.groupBy(RISKS, (r) => onAgent(result.models.levels.build[r]));
-  const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${new Intl.ListFormat('en-GB').format(risks)} ${model}`)).join(', ');
-  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ') || 'none'} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
+  const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${classes(risks)} ${model}`)).join(', ');
+  return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${reviewers} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // The active skills shipped in this plugin folder; away stays out while features.away is off.
@@ -135,8 +139,8 @@ const ASK_RULES: Record<Autonomy, string> = {
 // with what it lets the worker decide, and what else it uses, so it reads no config for that. role: a flow step's, none for a follow-up,
 // which gets all: a review step gets the model line, the gates line, each reviewer with its run line where it has one, trustedAuthors and
 // reviewBots; a build or fix step, which edits no issue, no line on removals. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
-// pick needing an agent the reading lacks is left open.
-export function configFacts(result: Facts, agent: Agent, usage: Usage, role?: string): string {
+// pick needing an agent the reading lacks is left open. risk: the task's class, whose reviewers the facts name.
+export function configFacts(result: Facts, agent: Agent, usage: Usage, risk: Risk, role?: string): string {
   const reviews = role === undefined || REVIEWS.has(role);
   const read = (agents: Agent[]) => {
     const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
@@ -148,9 +152,9 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage, role?: st
   return [
     'Config facts; `node "' + join(PLUGIN, 'hooks', 'config.mts') + '" . --get <key>` prints any other value:',
     ...(reviews ? [
-      `- ${modelLine(result, agent, read)}`,
+      `- ${modelLine(result, agent, read, openRoutes, risk)}`,
       `- ${gatesLine(result.flow)}`,
-      ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
+      ...result.models.levels.review[risk].map((r) => `- Reviewer ${reviewer(r)}`),
       `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
       `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings`,
     ] : []),
