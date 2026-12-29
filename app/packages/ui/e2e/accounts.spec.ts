@@ -273,6 +273,8 @@ test('accounts: an account opens by keyboard in the side column with its other a
 test('accounts: the limit of an account is set in Settings alone, by keyboard and in the side column', async ({
   page,
 }) => {
+  // Before the windows of the answers reset, which empties them.
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await viewWith(page, { ...accountsAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/accounts');
   const main = page.getByRole('main');
   await main.getByRole('table').first().getByRole('button', { name: 'work 1' }).press('Enter');

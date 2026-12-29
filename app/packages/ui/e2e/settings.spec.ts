@@ -832,8 +832,9 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
   await page.goto(new URL('/settings/limits', target.url).href);
-  await host.getByRole('combobox').selectOption('Off');
-  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
+  const usage = host.getByRole('group', { name: 'usage.enabled', exact: true });
+  await usage.getByRole('combobox').selectOption('Off');
+  await expect(usage).toContainText('Set here');
   expect(sent).toEqual([
     { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
     { path: ['cpu', 'holdPct'], scope: 'host', value: null },
