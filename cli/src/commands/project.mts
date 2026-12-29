@@ -18,6 +18,7 @@ import { reads, storedEach, takeStored } from '../stored.mts';
 import { table } from '../table.mts';
 import { userDoc } from '../user-config.mts';
 import { isObject, same, warn } from '../values.mts';
+import { type Acts, whoActs } from '../who-acts.mts';
 
 const USAGE = 'project [<owner/repo> [--branch-rules]] [--json]';
 type Setting = { value: unknown; layer: string; key: string[] };
@@ -99,6 +100,21 @@ function printBranchRules({ branch, page, rules, queue, unread, other, changed }
   if (changed?.length) say(`changed since the last read: ${changed.join(', ')}`);
 }
 
+const HELD: Record<Acts['holds'][number]['code'], (value: string) => string> = {
+  mode: (mode) => `work mode ${mode}: a ready ticket does not start by itself`,
+  off: (layer) => `the trigger implement is off (${layer}): a ready ticket does not start by itself`,
+  hours: (hours) => `the trigger implement is outside its activeHours ${hours}`,
+  held: (why) => `at the last poll: ${why}`,
+};
+function printActs({ holds, rows }: Acts) {
+  for (const { code, value } of holds) console.log(escaped(HELD[code](value)));
+  const who = ({ agent, model }: { agent: string | null; model: string | null }) => (model === null ? 'nobody' : agent === null ? `command ${model}` : `${agent} ${model}`);
+  console.log(table(['RISK', 'STARTS', 'BUILDS', 'REVIEWS', 'MERGES'], rows.map(({ risk, start, build, review, merge }) => [
+    risk, start.auto ? 'itself' : 'by you', who(build), `${who(review)}${review.varies ? ' (varies)' : ''}`, merge.auto ? 'CedarLoom' : 'you',
+  ]), 3));
+  console.log('');
+}
+
 async function project(repo: string, json: boolean, withBranchRules: boolean) {
   const cfg = await repoConfigOf(repo, await cedarloomFile(repo));
   const { owners, repos } = cfg.watch;
@@ -106,7 +122,9 @@ async function project(repo: string, json: boolean, withBranchRules: boolean) {
   await refuseUndiscovered(cfg, repo);
   const settings = settingsOf(repo, cfg);
   const branchRules = withBranchRules ? await branchRulesOf(repo, cfg) : undefined;
-  if (json) return console.log(printableJson({ repo, settings, branchRules }, 2));
+  const acts = whoActs(repo, cfg);
+  if (json) return console.log(printableJson({ repo, acts, settings, branchRules }, 2));
+  printActs(acts);
   const width = Math.max(...Object.keys(settings).map((name) => name.length));
   for (const [name, { value, layer }] of Object.entries(settings)) console.log(`${name.padEnd(width)}  ${typeof value === 'string' ? value : JSON.stringify(value)} (${layer})`);
   if (branchRules) printBranchRules(branchRules);
@@ -135,7 +153,7 @@ async function projects(json: boolean) {
 }
 
 export default command({
-  help: { order: 225, text: `  ${USAGE}   one watched repository's work mode, limits and flow settings, each with the config layer it comes from; with --branch-rules,
+  help: { order: 225, text: `  ${USAGE}   what CedarLoom does alone there per risk class, then its work mode, limits and flow settings, each with the config layer it comes from; with --branch-rules,
                                    the host's branch rules beside CedarLoom's own; without a repository, each watched one's checks, latest release and commits since on GitHub` },
   parse(args) {
     const flags = scan(args, { json: {}, 'branch-rules': {} }, USAGE, { max: 1 });

@@ -728,6 +728,19 @@ export const PROJECT: Record<string, unknown> = {
   },
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
+    acts: {
+      holds: [],
+      rows: (['low', 'medium', 'high', 'critical'] as const).map((risk) => ({
+        risk,
+        start: { auto: true, key: 'workMode' },
+        build: { agent: 'claude', model: 'claude-opus-5', key: 'models.build' },
+        review:
+          risk === 'low' || risk === 'medium'
+            ? { agent: null, model: null, key: 'flow.default', varies: false }
+            : { agent: 'codex', model: 'gpt-6-codex', key: 'models.review', varies: false },
+        merge: { auto: risk !== 'critical', key: 'autonomy.level' },
+      })),
+    },
     settings: {
       workMode: byUser('workMode', 'build'),
       onlyMine: byDefault('onlyMine', false),

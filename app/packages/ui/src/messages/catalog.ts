@@ -17,6 +17,12 @@ export const MESSAGE_IDS = [
   'ui.accounts.switch',
   'ui.accounts.unknown',
   'ui.accounts.why',
+  'ui.acts.hold',
+  'ui.acts.merge',
+  'ui.acts.nobody',
+  'ui.acts.start',
+  'ui.acts.title',
+  'ui.acts.varies',
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
@@ -1558,6 +1564,12 @@ export interface MessagePlaceholders {
   'ui.accounts.switch': 'id';
   'ui.accounts.unknown': 'why';
   'ui.accounts.why': 'why';
+  'ui.acts.hold': 'code' | 'value';
+  'ui.acts.merge': 'auto';
+  'ui.acts.nobody': never;
+  'ui.acts.start': 'auto';
+  'ui.acts.title': never;
+  'ui.acts.varies': never;
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;

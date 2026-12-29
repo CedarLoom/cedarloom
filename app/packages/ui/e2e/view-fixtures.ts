@@ -253,6 +253,7 @@ export const projectAnswers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
   'GET /api/projects': () => [200, { projects, findings: [] }],
+  'GET /api/projects/settings': () => [200, extensionFixture('project.json')],
   'GET /api/settings': () => [200, settingsRead],
   'GET /api/cost': () => [200, { weeks: [], repos: [] }],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],

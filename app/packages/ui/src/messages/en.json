@@ -49,6 +49,23 @@
         }
       ]
     ],
+    "ui.acts.hold": [
+      [
+        "code",
+        "select",
+        {
+          "mode": ["Work mode ", ["value"], ": a ready ticket does not start by itself."],
+          "off": ["The trigger implement is off, so a ready ticket does not start by itself."],
+          "hours": ["The trigger implement is outside its active hours, ", ["value"], "."],
+          "other": ["At the last check: ", ["value"]]
+        }
+      ]
+    ],
+    "ui.acts.merge": [["auto", "select", { "true": ["CedarLoom"], "other": ["You"] }]],
+    "ui.acts.nobody": ["Nobody"],
+    "ui.acts.start": [["auto", "select", { "true": ["By itself"], "other": ["You start it"] }]],
+    "ui.acts.title": ["Who acts"],
+    "ui.acts.varies": ["May differ per ticket"],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
