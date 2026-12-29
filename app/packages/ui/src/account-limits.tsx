@@ -19,6 +19,21 @@ const LIMITS: ReadonlySet<AccountRole | undefined> = new Set(['set-limit', 'rese
 /** Whether an account's action sets where new work stops on it, which Settings asks for. */
 export const isLimit = ({ role }: { role?: AccountRole | undefined }): boolean => LIMITS.has(role);
 
+// Where new work stops on an account, a line per window.
+const Lines = ({ lines }: Pick<Account, 'lines'>): ReactNode => {
+  const shows = useUsageShows();
+  return (['fiveHour', 'sevenDay'] as const).map((window) => (
+    <div key={window}>
+      {text('ui.accounts.limit-line', {
+        window,
+        line: usageText(window === 'fiveHour' ? lines.fiveHour : lines.weekly, shows, 1),
+      })}
+    </div>
+  ));
+};
+
+const agentName = (agent: string): string => Object.entries(AGENT_NAMES).find(([key]) => key === agent)?.[1] ?? agent;
+
 // An account with where new work stops on it, and the actions that change that.
 const AccountRow = ({
   agent,
@@ -31,26 +46,17 @@ const AccountRow = ({
   actions: RowQuestion[];
   ask: (question: RowQuestion) => void;
 }): ReactNode => {
-  const shows = useUsageShows();
   const { id, name, lines } = account;
   const heading = `account-limit-${agent.agent}-${id}`;
-  const agentName = Object.entries(AGENT_NAMES).find(([key]) => key === agent.agent)?.[1] ?? agent.agent;
   return (
     <SettingLine headedBy={`${heading}-title`}>
       <SettingParts
         name={
-          <SettingName id={heading} title={`${agentName}: ${name ?? id}`} settingKey={null}>
+          <SettingName id={heading} title={`${agentName(agent.agent)}: ${name ?? id}`} settingKey={null}>
             {name !== null && <Code fz="sm">{id}</Code>}
           </SettingName>
         }
-        about={(['fiveHour', 'sevenDay'] as const).map((window) => (
-          <div key={window}>
-            {text('ui.accounts.limit-line', {
-              window,
-              line: usageText(window === 'fiveHour' ? lines.fiveHour : lines.weekly, shows, 1),
-            })}
-          </div>
-        ))}
+        about={<Lines lines={lines} />}
         state={
           <Text size="xs" c="dimmed" component="span">
             {text('ui.accounts.limit-from', { from: lines.from })}

@@ -410,12 +410,22 @@ const saveOf =
       ),
     );
 
+// The value a control shows, what is held while it has none of its kind.
+const shownValue = ({ field, draft }: { field: SettingField; draft: FieldDraft }): JsonValue | undefined =>
+  currentDraftValue(field, draft) ?? field.value;
+
 // A setting's name; a usage line's with its agent, as each agent has a line of the same name.
 const titleOf = (field: SettingField): string | undefined => {
   const { title } = field.node;
   const agent = Object.entries(AGENT_NAMES).find(([key]) => key === usageLineOf(field)?.agent)?.[1];
   return agent === undefined || title === undefined ? title : `${agent}: ${title}`;
 };
+
+const Name = ({ id, field }: { id: string; field: SettingField }): ReactNode => (
+  <SettingName id={id} title={titleOf(field)} settingKey={field.path.join('.')}>
+    <Effects effects={field.effects} />
+  </SettingName>
+);
 
 // A setting of the user config or of host.json in one row: what it does, its typed control, what the file holds, what sets it over that and the link back to the default; security/merging asks first.
 export const Setting = ({ client, read, field, scope, current }: SettingProps): ReactNode => {
@@ -432,11 +442,7 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
-        name={
-          <SettingName id={id} title={titleOf(field)} settingKey={key}>
-            <Effects effects={field.effects} />
-          </SettingName>
-        }
+        name={<Name id={id} field={field} />}
         about={description}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
@@ -452,13 +458,7 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
           )
         }
       >
-        {line !== null && (
-          <UsageNow
-            client={client}
-            {...line}
-            line={currentDraftValue(control.field, control.draft) ?? defaultOf(field)}
-          />
-        )}
+        {line !== null && <UsageNow client={client} {...line} line={shownValue(control)} />}
         <SavingControl
           {...control}
           field={{ ...control.field, node, headedBy: namedBy(id), command: setCommand(scope, key) }}

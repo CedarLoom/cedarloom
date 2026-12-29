@@ -5148,6 +5148,18 @@ msgid "ui.guards.none"
 msgstr "Keine Regel passt zur Suche und zu den Filtern."
 
 #. js-lingui-explicit-id
+msgid "ui.guards.turned-off"
+msgstr "Ausgeschaltet"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.protects"
+msgstr "Schützt den Guard selbst"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.count"
+msgstr "{count, plural, one {# Regel} other {# Regeln}}"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.uncounted"
 msgstr "Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: {problem}."
 

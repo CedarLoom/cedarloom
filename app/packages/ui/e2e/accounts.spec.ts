@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { settingsRead } from './view-fixtures.ts';
 import {
   target,
   type Answers,
@@ -155,6 +156,15 @@ const accountsAnswers: Answers = {
             role: 'turn-on',
             when: { provider: 'cswap/cswap' },
           },
+          {
+            name: 'set-limit',
+            description: 'Switch away at this use.',
+            slot: 'accounts.row',
+            row: 'id',
+            role: 'set-limit',
+            when: { provider: 'cswap/cswap' },
+            input: { type: 'number', minimum: 40, maximum: 99.9 },
+          },
           { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
         ],
         settings: [
@@ -242,7 +252,7 @@ test('accounts: a row action asks in the side column, one question at a time, an
   await expect(codex.getByRole('button', { name: 'login for signed-in' })).toBeFocused();
 });
 
-test('accounts: an account opens by keyboard in the side column with its lines and its other actions', async ({
+test('accounts: an account opens by keyboard in the side column with its other actions, and its limits are in Settings', async ({
   page,
 }) => {
   await viewWith(page, accountsAnswers, '/accounts');
@@ -251,12 +261,35 @@ test('accounts: an account opens by keyboard in the side column with its lines a
   await page.keyboard.press('Enter');
   const codex = sidePane(page, 'codex signed-in');
   await expect(codex.getByRole('button', { name: 'login for signed-in' })).toBeVisible();
-  await expect(codex).toContainText('new work stops at');
   await accessibleInBoth(page);
   await paneFits(page, codex);
   await page.keyboard.press('Escape');
   await expect(codex).toHaveCount(0);
   await expect(name).toBeFocused();
+});
+
+test('accounts: the limit of an account is set in Settings alone, by keyboard and in the side column', async ({
+  page,
+}) => {
+  await viewWith(page, { ...accountsAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/accounts');
+  const main = page.getByRole('main');
+  await main.getByRole('table').first().getByRole('button', { name: 'work 1' }).press('Enter');
+  await expect(sidePane(page, 'claude work')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^set-limit/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await main.getByRole('link', { name: 'Change the limits in Settings' }).first().press('Enter');
+  await expect(page).toHaveURL(/\/settings\/limits$/);
+  // The use now stands above the line it is held to.
+  const line = main.getByRole('group', { name: 'usage.lines.claude.fiveHour', exact: true });
+  await expect(line.getByRole('meter')).toHaveAttribute('aria-valuenow', '40');
+  await main.getByRole('button', { name: 'set-limit for 1' }).press('Enter');
+  const ask = page.getByRole('complementary', { name: 'set-limit of the extension swap' });
+  await expect(ask.getByRole('spinbutton')).toHaveValue('90');
+  await accessibleInBoth(page);
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'set-limit for 1' })).toBeFocused();
+  await fitsEverywhere(page);
 });
 
 test('accounts: each account shows both windows and when it is full again or held until, and an agent without one says so', async ({

@@ -3,6 +3,13 @@
   margin-bottom: var(--cl-space-xs);
 }
 
+.usage-now-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-height: 1.5rem;
+}
+
 .usage-now .usage-bar {
   flex: 1;
 }

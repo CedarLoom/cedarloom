@@ -31,7 +31,10 @@ export const startOfValue = (
   const applies = [value, resolved, node.default].find((one) => one !== undefined);
   if (applies !== undefined && applies !== form.off) return { on: true, value: applies };
   const first = [resolved, node.default, form.value.default];
-  return { on: applies === undefined ? null : false, value: first.find((one) => one !== undefined && one !== form.off) };
+  return {
+    on: applies === undefined ? null : false,
+    value: first.find((one) => one !== undefined && one !== form.off),
+  };
 };
 
 /** The setting as the control of its value takes it. */

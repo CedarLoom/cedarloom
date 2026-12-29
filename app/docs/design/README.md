@@ -84,7 +84,7 @@ The changed screenshots are committed in both themes, and the way of each task i
 | `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
 | `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
 | `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
-| `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
+| `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `usage-now.tsx`, `account-limits.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
 | `accounts`                                                | `accounts.tsx`                                                                                                                                        |
 | `ext`                                                     | `extension-view.tsx`                                                                                                                                  |
 

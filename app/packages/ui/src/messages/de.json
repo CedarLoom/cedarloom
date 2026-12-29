@@ -2874,6 +2874,7 @@
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
     "ui.guards.add": ["Regel hinzufügen"],
+    "ui.guards.count": [["count", "plural", { "one": ["#", " Regel"], "other": ["#", " Regeln"] }]],
     "ui.guards.delete": ["Löschen"],
     "ui.guards.do": ["Was der Guard tut"],
     "ui.guards.do.how": [
@@ -3029,6 +3030,7 @@
     "ui.guards.parts.name": [
       ["part", "select", { "rules": ["Regeln"], "texts": ["Regeltexte"], "other": ["Branch-Regeln"] }]
     ],
+    "ui.guards.protects": ["Schützt den Guard selbst"],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
     "ui.guards.reason.example": ["Das mache ich selbst: Sagen Sie mir, was bereit ist."],
@@ -3148,6 +3150,7 @@
       ]
     ],
     "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.turned-off": ["Ausgeschaltet"],
     "ui.guards.uncounted": ["Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: ", ["problem"], "."],
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
     "ui.guards.unsaved": ["Nichts ist gespeichert: Die rot markierten Felder sagen, warum."],

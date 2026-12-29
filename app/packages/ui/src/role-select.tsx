@@ -31,6 +31,9 @@ const offerText = (value: JsonValue): string => {
   return typeof value === 'string' ? text('ui.model.grade-name', { grade: value }) : valueText(value);
 };
 
+const isWord = (value: JsonValue): boolean => typeof value === 'string';
+const isGrade = (value: JsonValue): boolean => ModelGrade.safeParse(value).success;
+
 const itemOf = (value: JsonValue) => ({ value: JSON.stringify(value), label: offerText(value) });
 
 // One pick among the grades and models of `offers`, with `value` itself where it is none of them, such as a list of several
@@ -51,8 +54,6 @@ const ModelSelect = ({
   pick: (value: JsonValue) => void;
 }): ReactNode => {
   const offered = value === undefined ? undefined : offers.find((one) => sameSaved(one, value));
-  const isWord = (one: JsonValue): boolean => typeof one === 'string';
-  const isGrade = (one: JsonValue): boolean => ModelGrade.safeParse(one).success;
   const groups = [
     { group: text('ui.agents.grade'), items: offers.filter(isGrade).map(itemOf) },
     { group: text('ui.agents.model'), items: offers.filter((one) => !isWord(one)).map(itemOf) },
@@ -73,21 +74,7 @@ const ModelSelect = ({
   );
 };
 
-/**
- * The model of a role, or one per risk where the role allows it: a pick is written at once, but for "Different per risk", which
- * writes nothing until a risk gets another model. A risk is offered only what can run there.
- */
-export const RoleSelect = ({
-  role,
-  setup,
-  agents,
-  servers,
-  held,
-  inherited,
-  headedBy,
-  disabled,
-  start,
-}: {
+interface RoleSelectProps {
   role: ModelRole;
   setup: AgentSetup;
   /** The agents whose models are offered. */
@@ -101,12 +88,62 @@ export const RoleSelect = ({
   disabled: boolean;
   /** Writes the role's value; null removes it. */
   start: (value: JsonValue) => void;
-}): ReactNode => {
-  const [split, setSplit] = useState(false);
-  const differs = isPerRisk(held ?? inherited);
+}
+
+// The picks of a role: one for each risk, or with `split` false one for all.
+const Picks = ({
+  role,
+  setup,
+  agents,
+  servers,
+  held,
+  inherited,
+  headedBy,
+  disabled,
+  start,
+  split,
+}: RoleSelectProps & { split: boolean }): ReactNode => {
   const models = modelsOf(setup, agents);
   const none = text(role === 'verify' ? 'ui.agents.as-review' : 'ui.settings.none');
   const noneOf = (applies: JsonValue | undefined): string | null => (applies === undefined ? none : null);
+  if (!split)
+    return (
+      <div className="role-model">
+        <ModelSelect
+          naming={{ 'aria-labelledby': headedBy }}
+          value={held ?? inherited}
+          offers={modelOffers(role, models, servers, null)}
+          none={noneOf(inherited)}
+          disabled={disabled}
+          pick={(value) => start(inherited !== undefined && sameSaved(value, inherited) ? null : value)}
+        />
+      </div>
+    );
+  return (
+    <div className="role-risks">
+      {ChoiceRisk.options.map((risk) => (
+        <ModelSelect
+          key={risk}
+          naming={{ label: text('ui.agents.risk', { risk }) }}
+          value={modelAt(held, inherited, risk)}
+          offers={modelOffers(role, models, servers, risk)}
+          none={noneOf(modelAt(undefined, inherited, risk))}
+          disabled={disabled}
+          pick={(value) => start(withModelAt(held, inherited, risk, value))}
+        />
+      ))}
+    </div>
+  );
+};
+
+/**
+ * The model of a role, or one per risk where the role allows it: a pick is written at once, but for "Different per risk", which
+ * writes nothing until a risk gets another model. A risk is offered only what can run there.
+ */
+export const RoleSelect = (props: RoleSelectProps): ReactNode => {
+  const { role, held, inherited, disabled, start } = props;
+  const [split, setSplit] = useState(false);
+  const differs = isPerRisk(held ?? inherited);
   const toggle = (next: boolean): void => {
     setSplit(next);
     // One model again is the critical one's, so no risk gets a weaker one.
@@ -114,32 +151,7 @@ export const RoleSelect = ({
   };
   return (
     <Stack gap="xs">
-      {split || differs ? (
-        <div className="role-risks">
-          {ChoiceRisk.options.map((risk) => (
-            <ModelSelect
-              key={risk}
-              naming={{ label: text('ui.agents.risk', { risk }) }}
-              value={modelAt(held, inherited, risk)}
-              offers={modelOffers(role, models, servers, risk)}
-              none={noneOf(modelAt(undefined, inherited, risk))}
-              disabled={disabled}
-              pick={(value) => start(withModelAt(held, inherited, risk, value))}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="role-model">
-          <ModelSelect
-            naming={{ 'aria-labelledby': headedBy }}
-            value={held ?? inherited}
-            offers={modelOffers(role, models, servers, null)}
-            none={noneOf(inherited)}
-            disabled={disabled}
-            pick={(value) => start(inherited !== undefined && sameSaved(value, inherited) ? null : value)}
-          />
-        </div>
-      )}
+      <Picks {...props} split={split || differs} />
       {RISK_ROLES.has(role) && (
         <Checkbox
           size="sm"

@@ -324,9 +324,40 @@ const RoleParts = ({
   );
 };
 
+// The role's pick, as a change that is asked about or sent leaves it.
+const RolePick = ({
+  setup,
+  settings,
+  role,
+  scope,
+  change: { field, asked, saving },
+  disabled,
+  start,
+}: EditorProps & {
+  change: ReturnType<typeof useLayerDraft>;
+  disabled: boolean;
+  start: (value: JsonValue) => void;
+}): ReactNode => {
+  const pending = asked ?? (saving.sending ? saving.variables : undefined);
+  return (
+    <RoleSelect
+      role={role}
+      setup={setup}
+      agents={agentsOf(settings, setup, scope)}
+      servers={Object.keys(valueAt(settings.values.user, ['modelServers']) ?? {})}
+      held={pending === undefined ? field.value : (pending.value ?? undefined)}
+      // A layer over the user config adds its reviewers, so it starts with none.
+      inherited={role === 'review' && scope !== 'user' ? undefined : field.inherited}
+      headedBy={`agent-role-${role}-title`}
+      disabled={disabled}
+      start={start}
+    />
+  );
+};
+
 /** One model role in a row: its model or one per risk, what runs now and from which layer, its default, and Change, which opens what the picked layer holds in the side column. */
 export const RoleCard = (props: EditorProps): ReactNode => {
-  const { setup, settings, role, scope } = props;
+  const { setup, role, scope } = props;
   const [open, setOpen] = useState(false);
   const change = useLayerDraft(props, () => setOpen(false));
   const { field, saving, asked, start, confirm, cancel } = change;
@@ -337,21 +368,6 @@ export const RoleCard = (props: EditorProps): ReactNode => {
     keepFocus(document.activeElement);
     start(value);
   };
-  const pending = asked ?? (saving.sending ? saving.variables : undefined);
-  const control = (
-    <RoleSelect
-      role={role}
-      setup={setup}
-      agents={agentsOf(settings, setup, scope)}
-      servers={Object.keys(valueAt(settings.values.user, ['modelServers']) ?? {})}
-      held={pending === undefined ? field.value : (pending.value ?? undefined)}
-      // A layer over the user config adds its reviewers, so it starts with none.
-      inherited={role === 'review' && scope !== 'user' ? undefined : field.inherited}
-      headedBy={`agent-role-${role}-title`}
-      disabled={busy || open}
-      start={send}
-    />
-  );
   const close = (): void => {
     change.setDraft(null);
     change.reset();
@@ -361,7 +377,15 @@ export const RoleCard = (props: EditorProps): ReactNode => {
   const isSaidThere = open && saving.error !== null;
   return (
     <SettingLine headedBy={`agent-role-${role}-title`}>
-      <RoleParts {...props} open={open} busy={busy} issue={issue} control={control} edit={() => setOpen(true)} reset={() => send(null)} />
+      <RoleParts
+        {...props}
+        open={open}
+        busy={busy}
+        issue={issue}
+        control={<RolePick {...props} change={change} disabled={busy || open} start={send} />}
+        edit={() => setOpen(true)}
+        reset={() => send(null)}
+      />
       {open && <LayerEditor {...props} change={change} refused={issue !== null} close={close} />}
       {asked !== null && <Ask field={field} scope={scope} value={asked.value} send={confirm} cancel={cancel} />}
       {asked === null && !isSaidThere && <Outcome change={change} field={field} scope={scope} />}

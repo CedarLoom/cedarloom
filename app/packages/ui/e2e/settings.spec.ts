@@ -334,7 +334,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
   await expect(page).toHaveURL(/\/settings\/guards\?key=features\.rules$/);
   await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeFocused();
   // The guard's rules, which load after it, do not push it away.
-  await expect(main.getByRole('table').first()).toBeAttached();
+  await expect(main.getByRole('button', { name: /^GitHub \d+ rules$/ })).toBeAttached();
   await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeInViewport();
   const pages = ['', 'changed', 'auto', 'review', 'models', 'limits', 'guards', 'sessions', 'connect', 'improve'];
   /* oxlint-disable no-await-in-loop -- one page visits the addresses in turn */
@@ -764,17 +764,17 @@ test('settings: the choice of what a second agent reviews writes over what the c
     ]);
 });
 
-test('settings: a switch writes false or a value, and a limit switched from auto is saved only with its number', async ({
+test('settings: a limit is none or a number in one control, saved only with its number, and a switch writes false or a value', async ({
   page,
 }) => {
   const sent = await editedSettings(page, '/settings/limits');
   const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
-  const waitsOn = waits.getByRole('switch');
-  await expect(waitsOn).toBeChecked();
-  await waitsOn.press('Space');
+  const waitsFor = waits.getByRole('combobox');
+  await expect(waits.getByRole('spinbutton')).toHaveValue('24');
+  await waitsFor.selectOption('No limit');
   await expect(waits).toContainText('Set here');
-  await expect(waits.getByRole('spinbutton')).toHaveCount(0);
-  await waitsOn.press('Space');
+  await expect(waits.getByRole('spinbutton')).toBeDisabled();
+  await waitsFor.selectOption('At most');
   await expect(waits.getByRole('spinbutton')).toHaveValue('24');
   await expect(waits).toContainText('Default');
   await page.goto(new URL('/settings/auto', target.url).href);
@@ -794,8 +794,11 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   await page.goto(new URL('/settings/limits', target.url).href);
   const workers = page.getByRole('group', { name: 'maxWorkers', exact: true }).first();
   const limit = workers.getByRole('spinbutton');
-  await expect(limit).toHaveCount(0);
-  await workers.getByRole('switch').press('Space');
+  await expect(limit).toBeDisabled();
+  await unmoved(page, async () => {
+    await workers.getByRole('combobox').selectOption('At most');
+    await expect(workers).toContainText('Not saved yet');
+  });
   await expect(limit).toHaveValue('');
   await limit.press('Enter');
   await expect(limit).toBeVisible();
@@ -1033,7 +1036,16 @@ test('the models topic edits model roles in the user config', async ({ page }) =
     'Saved Light tasks in the user config. It holds for tasks that start from now on.',
   );
   await expect(light).toHaveCount(0);
-  expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
+  // One risk of a role gets another model than the others.
+  const build = page.getByRole('group', { name: 'Build', exact: true });
+  await expect(build.getByRole('checkbox', { name: 'Different per risk' })).toBeChecked();
+  await build.getByRole('combobox', { name: 'Low', exact: true }).selectOption('Fast');
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved Build' })).toBeVisible();
+  expect(sent).toEqual([
+    ['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }],
+    ['/api/settings', { path: ['models', 'build'], scope: 'user', value: { low: 'fast' } }],
+  ]);
 });
 
 // What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
