@@ -37,6 +37,7 @@ type GitLabMr = {
   labels?: string[];
   merged_at?: string | null;
   merge_commit_sha?: string | null;
+  squash_commit_sha?: string | null;
   web_url?: string;
   changes_count?: string | number | null;
   source_branch?: string;
@@ -269,7 +270,8 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
             merged: mr.state === 'merged',
             mergedAt: mr.merged_at ?? null,
             baseRefOid: mr.diff_refs?.base_sha ?? '',
-            mergeCommit: mr.merge_commit_sha ?? null,
+            // A fast-forward merge has no merge commit of its own.
+            mergeCommit: mr.state === 'merged' ? mr.merge_commit_sha ?? mr.squash_commit_sha ?? mr.sha ?? null : null,
             baseRepository: mr.target_project_id === undefined || mr.target_project_id === i.project_id ? repo : null,
             changedFiles: Number.isFinite(count) && count > 0 ? count : diffs.length,
             files: diffs.slice(0, 100).map((d) => ({ path: d.deleted_file ? (d.old_path || d.new_path) : d.new_path, deleted: Boolean(d.deleted_file) })),

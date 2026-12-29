@@ -3,7 +3,7 @@
 import type { Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
 import { byAgent, fromOutside } from '@cedarloom/shared/thread';
-import { ready, startsAfter } from '@cedarloom/shared/issue-text';
+import { type AwaitedTicket, ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
 import { BRANCH_CHECK } from './alerts.mts';
@@ -64,23 +64,23 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
-// watcher cannot read it. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
-// item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
+// watcher cannot read it; ticket(item): what a ticket item still waits for (select/issue-reads.mts ticketHold), or null. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
+// item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed, a pull request not merged or a ticket not closed or released, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ticket, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; ticket: (item: AwaitedTicket) => string | null; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const taken = { queue: 0, label: 0 };
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
   // Why a body's Starts after line holds it, naming each item that holds, or null.
   const after = (body: string) => {
-    const { times, pulls } = startsAfter(body);
+    const { times, pulls, tickets } = startsAfter(body);
     const holding = [...times.filter((t) => t.at > now).map((t) => t.item), ...pulls.flatMap((ref) => {
       const state = pull(ref);
       return state === 'merged' ? [] : [state === 'open' ? `${ref} merges` : state === 'closed' ? `${ref}, closed without merging` : `${ref}, which the watcher cannot read (${state.unread})`];
-    })];
+    }), ...tickets.flatMap((item) => ticket(item) ?? [])];
     return holding.length ? `starts after ${holding.join(' and ')}` : null;
   };
   for (const issue of [...issues].sort((a, b) => queued(a) - queued(b) || tier(a) - tier(b) || a.number - b.number)) {
