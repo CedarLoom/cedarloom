@@ -439,24 +439,25 @@ test('scan opencode: counts the tools, skills, subagents, times and tokens of it
   const root = mkdtempSync(join(tmpdir(), 'scan-opencode-'));
   mkdirSync(join(root, 'data', 'opencode'), { recursive: true });
   const oc = new DatabaseSync(join(root, 'data', 'opencode', 'opencode.db'));
-  oc.exec('CREATE TABLE session (id text, parent_id text, directory text); CREATE TABLE message (id text, session_id text, time_created integer, data text); CREATE TABLE part (id text, message_id text, session_id text, time_created integer, data text)');
+  oc.exec('CREATE TABLE session_v2 (id text, parent_id text, directory text, agent text); CREATE TABLE session_message (id text, session_id text, type text, seq integer, time_created integer, data text); CREATE TABLE session_part (message_id text, session_id text, ordinal integer, data text)');
   const T = Date.parse('2026-12-05T10:00:00.000Z');
-  oc.prepare('INSERT INTO session VALUES (?, ?, ?)').run('ses_a', null, '/w/alpha');
-  oc.prepare('INSERT INTO session VALUES (?, ?, ?)').run('ses_b', 'ses_a', '/w/alpha');
-  const message = (id: string, session: string, at: number, data: object, parts: object[] = []) => {
-    oc.prepare('INSERT INTO message VALUES (?, ?, ?, ?)').run(id, session, T + at, JSON.stringify(data));
-    for (const [i, part] of parts.entries()) oc.prepare('INSERT INTO part VALUES (?, ?, ?, ?, ?)').run(`${id}-${i}`, id, session, T + at + i, JSON.stringify(part));
+  oc.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_a', null, '/w/alpha', null);
+  oc.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_b', 'ses_a', '/w/alpha', 'explore');
+  let seq = 0;
+  const message = (id: string, session: string, at: number, type: string, data: object, parts: object[] = []) => {
+    oc.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run(id, session, type, seq++, T + at, JSON.stringify(data));
+    for (const [i, part] of parts.entries()) oc.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?)').run(id, session, i, JSON.stringify(part));
   };
-  const said = (agent: string, input: number, output: number, reasoning: number, read: number, write: number) => ({ role: 'assistant', agent, modelID: 'vendor/model-1', tokens: { input, output, reasoning, cache: { read, write } } });
-  const tool = (called: string, input: object, start: number, end: number, more: object = {}) => ({ type: 'tool', tool: called, callID: `c-${start}`, state: { status: 'completed', input, output: 'MARKER', time: { start: T + start, end: T + end }, ...more } });
-  message('m1', 'ses_a', 0, { role: 'user', agent: 'build' }, [{ type: 'text', text: 'MARKER' }]);
-  message('m2', 'ses_a', 1000, said('build', 10, 4, 1, 100, 0), [tool('skill', { name: 'tdd' }, 2000, 3000)]);
-  message('m3', 'ses_a', 4000, said('build', 21, 6, 0, 200, 3), [tool('task', { subagent_type: 'explore', prompt: 'MARKER' }, 5000, 9000, { metadata: { sessionId: 'ses_b' } }), tool('bash', { command: 'MARKER' }, 5000, 5500, { status: 'error' })]);
-  message('n1', 'ses_b', 6000, { role: 'user', agent: 'explore' });
-  message('n2', 'ses_b', 6500, said('explore', 7, 2, 0, 50, 0));
+  const said = (input: number, output: number, reasoning: number, read: number, write: number) => ({ model: { id: 'vendor/model-1', providerID: 'p' }, tokens: { input, output, reasoning, cache: { read, write } } });
+  const tool = (called: string, input: object, start: number, end: number, more: object = {}) => ({ type: 'tool', name: called, id: `c-${start}`, state: { status: 'completed', input, content: [{ type: 'text', text: 'MARKER' }], ...more }, time: { created: T + start, ran: T + start, completed: T + end } });
+  message('m1', 'ses_a', 0, 'user', { text: 'MARKER' });
+  message('m2', 'ses_a', 1000, 'assistant', said(10, 4, 1, 100, 0), [tool('skill', { id: 'cedarloom-tdd' }, 2000, 3000, { metadata: { name: 'tdd' } })]);
+  message('m3', 'ses_a', 4000, 'assistant', said(21, 6, 0, 200, 3), [tool('subagent', { agent: 'explore', prompt: 'MARKER' }, 5000, 9000, { metadata: { sessionID: 'ses_b' } }), tool('shell', { command: 'MARKER' }, 5000, 5500, { status: 'error' })]);
+  message('n1', 'ses_b', 6000, 'user', { text: 'MARKER' });
+  message('n2', 'ses_b', 6500, 'assistant', said(7, 2, 0, 50, 0));
   // The subagent resumed by a second call.
-  message('m4', 'ses_a', 20_000, said('build', 0, 0, 0, 0, 0), [tool('task', { subagent_type: 'explore' }, 20_000, 21_000, { metadata: { sessionId: 'ses_b' } })]);
-  message('n3', 'ses_b', 20_500, said('explore', 0, 0, 0, 0, 0));
+  message('m4', 'ses_a', 20_000, 'assistant', said(0, 0, 0, 0, 0), [tool('subagent', { agent: 'explore' }, 20_000, 21_000, { metadata: { sessionID: 'ses_b' } })]);
+  message('n3', 'ses_b', 20_500, 'assistant', said(0, 0, 0, 0, 0));
   oc.close();
 
   const r = spawn(ON, ['--agent', 'opencode'], { XDG_DATA_HOME: join(root, 'data') });
@@ -467,13 +468,13 @@ test('scan opencode: counts the tools, skills, subagents, times and tokens of it
     usage: [
       'opencode -w-alpha ses_a 2026-12-05 skill tdd 1 0',
       'opencode -w-alpha ses_a 2026-12-05 subagent explore 2 0',
-      'opencode -w-alpha ses_a 2026-12-05 tool bash 1 1',
+      'opencode -w-alpha ses_a 2026-12-05 tool shell 1 1',
       'opencode -w-alpha ses_a 2026-12-05 tool skill 1 0',
-      'opencode -w-alpha ses_a 2026-12-05 tool task 2 0',
+      'opencode -w-alpha ses_a 2026-12-05 tool subagent 2 0',
     ],
     tokens: ['opencode -w-alpha ses_a 2026-12-05 vendor/model-1 31 11 3 300', 'opencode -w-alpha ses_a 2026-12-05 vendor/model-1 subagent 7 2 0 50'],
   });
-  assert.deepEqual(report.usage.map((u) => [u.name, u.wall_ms, u.input_tokens, u.output_tokens]), [['tdd', 18_000, 21, 6], ['explore', 5000, 7, 2], ['bash', 500, 10, 3], ['skill', 1000, 10, 5], ['task', 5000, 11, 3]]);
+  assert.deepEqual(report.usage.map((u) => [u.name, u.wall_ms, u.input_tokens, u.output_tokens]), [['tdd', 18_000, 21, 6], ['explore', 5000, 7, 2], ['shell', 500, 10, 3], ['skill', 1000, 10, 5], ['subagent', 5000, 11, 3]]);
 });
 
 // A Claude Code session with a skill, an MCP tool and a background subagent of plugins, and one skill of its own.

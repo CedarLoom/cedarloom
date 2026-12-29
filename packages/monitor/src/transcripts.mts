@@ -183,13 +183,13 @@ function antigravityTranscript(env: Env, id: string): string | undefined {
 }
 
 // The tools of OpenCode and Copilot CLI by the Claude Code tool they stand for; any other keeps its name and input.
-const NAMES: Record<string, string> = { bash: 'Bash', shell: 'Bash', powershell: 'Bash', write: 'Write', create: 'Write', edit: 'Edit', str_replace_editor: 'Edit', read: 'Read', view: 'Read', task: 'Agent', skill: 'Skill' };
+const NAMES: Record<string, string> = { bash: 'Bash', shell: 'Bash', powershell: 'Bash', write: 'Write', create: 'Write', edit: 'Edit', str_replace_editor: 'Edit', read: 'Read', view: 'Read', task: 'Agent', subagent: 'Agent', skill: 'Skill' };
 function namedTools(tool: string, raw: unknown, path: Path): Tool[] {
   const input = fields(raw);
   if (tool === 'patch' || tool === 'apply_patch') return patched(str(raw) || str(input['patchText'] ?? input['patch'] ?? input['input']), path);
   const name = NAMES[tool] ?? tool;
   if (name === 'Bash') return [{ name, input: { command: str(input['command']) } }];
-  const file = { file_path: path(input['filePath'] ?? input['path']) };
+  const file = { file_path: path(input['path']) };
   if (name === 'Write') return [{ name, input: { ...file, content: str(input['content'] ?? input['file_text']) } }];
   if (name === 'Edit') return [{ name, input: { ...file, old_string: str(input['oldString'] ?? input['old_str']), new_string: str(input['newString'] ?? input['new_str']) } }];
   return [{ name, input: name === 'Read' ? { ...input, ...file } : input }];
@@ -202,15 +202,16 @@ function opencode(env: Env, id: string): string | undefined {
   try {
     const db = new (sqlite())(file, { readOnly: true });
     try {
-      const out = writer(str(db.prepare('select directory from session where id = ?').get(id)?.['directory']));
-      const rows = db.prepare('select m.data message, p.id, p.data part from part p join message m on m.id = p.message_id where p.session_id = ? order by m.time_created, m.id, p.time_created, p.id').all(id);
+      const out = writer(str(db.prepare('select directory from session_v2 where id = ?').get(id)?.['directory']));
+      const rows = db.prepare("select m.id, m.type, m.data message, p.ordinal, p.data part from session_message m left join session_part p on p.message_id = m.id where m.session_id = ? and m.type in ('user', 'assistant') order by m.seq, p.ordinal").all(id);
       for (const row of rows) {
-        const part = fields(parsed(row['part'])), role = fields(parsed(row['message']))['role'];
-        if (part['type'] === 'text' && part['synthetic'] !== true && (role === 'user' || role === 'assistant')) out.say(role, str(part['text']));
+        if (row['type'] === 'user') out.say('user', str(fields(parsed(row['message']))['text']));
+        const part = fields(parsed(row['part']));
+        if (part['type'] === 'text') out.say('assistant', str(part['text']));
         if (part['type'] !== 'tool') continue;
-        const state = fields(part['state']), call = String(row['id']);
-        out.call(call, namedTools(str(part['tool']), state['input'], out.path));
-        out.result(call, state['status'] === 'error' || Number(fields(state['metadata'])['exit'] ?? 0) !== 0, str(state['error']) || str(state['output']));
+        const state = fields(part['state']), call = `${row['id']}-${row['ordinal']}`;
+        out.call(call, namedTools(str(part['name']), state['input'], out.path));
+        out.result(call, state['status'] === 'error' || Number(fields(state['metadata'])['exit'] ?? 0) !== 0, str(fields(state['error'])['message']) || list(state['content']).map((c) => str(c['text'])).join('\n'));
       }
       return out.text();
     } finally { db.close(); }
