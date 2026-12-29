@@ -15,6 +15,7 @@ import { RISK_MEANS, RISKS } from '@cedarloom/shared/ranks';
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 // A third member names a label <prefix>:<it> of a prefix role.
 const LABELS: [LabelRole, string, string?][] = [
+  ['ready', 'Ready for an agent: CedarLoom may build it.'],
   ['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'],
   ['decision', 'A question waits for the owner.'],
   ['deferred', 'The owner parked it: it does not start and the question queue skips it.'],
