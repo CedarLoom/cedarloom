@@ -248,9 +248,9 @@ void test('config: config facts pick a graded review by the usage reading given,
   const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   const window = (pct: number) => ({ pct, resetsAt: null });
   const reading = (agent: Agent, room: number): AgentUsage => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
-  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }, 'critical'), /reviewers codex gpt-6\.2-sol high \(/);
+  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }, 'critical'), /reviewers for critical codex gpt-6\.2-sol high \(/);
   for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }] as Usage[]) {
-    assert.match(configFacts(config, 'claude', usage, 'critical'), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
+    assert.match(configFacts(config, 'claude', usage, 'critical'), /reviewers for critical frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
   }
 });
 
@@ -261,8 +261,8 @@ void test('config: the reviewers named are those of the task\'s risk for a worke
   const named = (risk: 'high' | 'critical') => lines(risk).filter((l) => l.startsWith('- Reviewer ')).map((l) => l.split(' ').slice(2, 5).join(' '));
   assert.deepEqual(named('high'), ['claude sonnet medium']);
   assert.deepEqual(named('critical'), ['claude opus high', 'codex gpt-6.2-sol high']);
-  assert.match(lines('high')[1] ?? '', /, reviewers claude sonnet medium \(each/);
-  assert.match(lines('critical')[1] ?? '', /, reviewers claude opus high; codex gpt-6\.2-sol high \(each/);
+  assert.match(lines('high')[1] ?? '', /, reviewers for high claude sonnet medium \(each/);
+  assert.match(lines('critical')[1] ?? '', /, reviewers for critical claude opus high; codex gpt-6\.2-sol high \(each/);
   assert.match(modelLine(config, 'claude', () => null), /, reviewers for low claude haiku medium, for medium and high claude sonnet medium, for critical claude opus high; codex gpt-6\.2-sol high \(each/);
 });
 

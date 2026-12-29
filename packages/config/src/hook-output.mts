@@ -30,7 +30,7 @@ export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features'
 // The model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time. risk: the class
-// of a worker's task, whose reviewers alone the line names; a session, which has none yet, gets those of each class.
+// of a worker's task, whose reviewers alone the line names, with the class, as a worker may reclassify its work; a session, which has none yet, gets those of each class.
 export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes, risk?: Risk): string {
   const fallback = defaultModel(agent);
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
@@ -62,7 +62,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   };
   const verifier = agent === result.verifier.agent ? onAgent(result.models.levels.verify.critical) : fallback;
   const byReviewers = Map.groupBy(risk ? [risk] : RISKS, (r) => result.models.levels.review[r].map(runs).join('; ') || 'none');
-  const reviewers = [...byReviewers].map(([list, risks]) => (byReviewers.size === 1 ? list : `for ${classes(risks)} ${list}`)).join(', ');
+  const reviewers = [...byReviewers].map(([list, risks]) => (byReviewers.size === 1 && !risk ? list : `for ${classes(risks)} ${list}`)).join(', ');
   const byModel = Map.groupBy(RISKS, (r) => onAgent(result.models.levels.build[r]));
   const build = [...byModel].map(([model, risks]) => (byModel.size === 1 ? model : `${classes(risks)} ${model}`)).join(', ');
   return `CedarLoom model roles: build ${build} (a session CedarLoom starts; yours runs on your model), reviewers ${reviewers} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;

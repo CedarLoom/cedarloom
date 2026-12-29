@@ -13,18 +13,19 @@ const DAY = 86_400_000;
 export const FENCED = 'merge.before';
 // A flow point step's verdict: its repository, point and step, by its name without its place in the list, when, whether it held and its
 // run time (0 where its run did not record one). merge.before journals each run's verdict; pr.before only each job's last gate run
-// (run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict.
-export type PointRun = { repo: string; point: string; step: string; at: string; held: boolean; ms: number };
+// (run-journal.mts points), so a hold a later run passed is not there; the other points journal no verdict. id: its run and its place
+// among the run's verdicts, as two verdicts may be alike in all else.
+export type PointRun = { id: string; repo: string; point: string; step: string; at: string; held: boolean; ms: number };
 
 const keptFile = () => join(dirname(tasksFile()), 'point-runs.jsonl');
 const pointsOf = (run: RunState): PointRun[] => (run.repo === null ? [] : run.verdicts
-  .filter((v) => (POINT_NAMES as string[]).includes(v.step))
-  .map((v) => ({ repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 })));
+  .map((v, i) => ({ id: `${run.runId}/${i}`, repo: run.repo!, point: v.step, step: v.reviewer.replace(/^\d+\. /, ''), at: v.recordedAt, held: v.verdict === 'fail', ms: v.durationMs ?? 0 }))
+  .filter((p) => (POINT_NAMES as string[]).includes(p.point)));
 
 // Each verdict once: a cleanup that ended between keepPointRuns and the journal's removal leaves it in both.
 export function pointRuns(): { points: PointRun[]; unreadable: string[] } {
   const { runs, unreadable } = listRuns();
-  const points = new Map([...rows<PointRun>(keptFile()) as PointRun[], ...runs.flatMap(pointsOf)].map((p) => [JSON.stringify(p), p]));
+  const points = new Map([...rows<PointRun>(keptFile()) as PointRun[], ...runs.flatMap(pointsOf)].map((p) => [p.id, p]));
   return { points: [...points.values()], unreadable: unreadable.map((u) => u.runId) };
 }
 

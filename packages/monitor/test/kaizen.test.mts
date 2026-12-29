@@ -278,16 +278,19 @@ test('kaizen: with the defaults, --propose proposes a merge.before check unused 
   process.env['XDG_STATE_HOME'] = env.XDG_STATE_HOME;
   const { appendEvent } = await import('@cedarloom/flow/journal');
   const { expiredRuns, sweepRuns } = await import('@cedarloom/watcher/cleanup');
-  const { dropPointRuns, pointRuns } = await import('@cedarloom/watcher/point-runs');
+  const { dropPointRuns, keepPointRuns, pointRuns } = await import('@cedarloom/watcher/point-runs');
   const DAY = 86_400_000, now = Date.now();
   for (const [runId, days] of [['merge-1', 70], ['merge-2', 40], ['merge-3', 10]] as const) {
     const at = new Date(now - days * DAY).toISOString();
     appendEvent(runId, { event: 'run.started', repo: 'acme/widget', template: 'builtin/implement-review', risk: 'critical', pr: days }, { at });
-    for (const step of ['merge.before', 'pr.before']) appendEvent(runId, { event: 'verdict.recorded', step, reviewer: '1. run quiet (user)', verdict: 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), ruleHash: 'r', durationMs: 1000 }, { at });
+    // Two merge.before verdicts alike in all but their place in the run.
+    for (const step of ['merge.before', 'merge.before', 'pr.before']) appendEvent(runId, { event: 'verdict.recorded', step, reviewer: '1. run quiet (user)', verdict: 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), ruleHash: 'r', durationMs: 1000 }, { at });
   }
+  // A cleanup that ended before it removed the journal kept its verdicts already.
+  keepPointRuns('merge-3');
   assert.deepEqual(sweepRuns(expiredRuns([], now, 7 * DAY, () => false).runs), { removed: ['merge-1', 'merge-2', 'merge-3'], kept: [] });
   dropPointRuns(30, now);
-  assert.deepEqual(pointRuns().points.map((p) => [p.point, Math.round((now - Date.parse(p.at)) / DAY)]), [['merge.before', 40], ['merge.before', 10]]);
+  assert.deepEqual(pointRuns().points.map((p) => [p.point, Math.round((now - Date.parse(p.at)) / DAY)]), [['merge.before', 10], ['merge.before', 10], ['merge.before', 40], ['merge.before', 40]]);
   const r = spawnSync(process.execPath, [SCRIPT, '--propose', '--repo', 'acme/widget'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const events = readFileSync(join(env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));

@@ -1,6 +1,6 @@
 # Reviewers
 
-Reviewers: those of the task's risk class on the model roles line, in a worker brief's Config facts, else as step 1 of [SKILL.md](../SKILL.md) prints it. Your agent notes: Roles and texts there.
+Reviewers: those of the task's risk class on the model roles line, in a worker brief's Config facts, else as step 1 of [SKILL.md](../SKILL.md) prints it. The facts name one class's reviewers: for work you classify otherwise, run the command of step 1 and take those of its class. Your agent notes: Roles and texts there.
 
 1. **Brief.** Brief everyone on the task, acceptance rows, the Tests rule and spec checks in review-findings.md, rules (`AGENTS.md`), the diff range, the repository's path and the findings format of review-findings.md. Write it to a file and run `node <this skill's folder>/scripts/review.mts before <base> <brief file> --risk <class>` (a recheck adds step 6's flags): every reviewer gets the `brief:` file it prints. Exit 2 stops the review.
 2. **Run each.** Independent reviewers run in parallel; in a headless session, as foreground subagents started in one turn.
