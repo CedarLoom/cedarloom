@@ -16,6 +16,7 @@ import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mt
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, providerBeside, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
+import { madeIn } from '../starts/made-commits.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
 import { lacksRights } from '../token-rights.mts';
 import { labelComment } from '../watch.mts';
@@ -326,7 +327,8 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
   return false;
 }
 // A follow-up on a pull request other than a review that ended done, with no question, reason or rerun in its result, left its
-// worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead).
+// worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead). One that ended any other way may have pushed
+// a commit it made (madeIn) before.
 function noteHead(job: Job, s: Status) {
   const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
   if ((job.followUp || job.regenerate) && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
@@ -334,7 +336,10 @@ function noteHead(job: Job, s: Status) {
       const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
       if (COMMIT.test(head)) job.left = [head];
     } catch (e) { log(`${job.repo}: worker ${job.job} head not read: ${message(e)}`, 'warn'); }
-  } else if (job.followUp && !job.review && job.left === undefined && s.status !== 'needs-you') job.cut ??= new Date().toISOString();
+  } else if ((job.followUp || job.regenerate) && !job.review && job.left === undefined && s.status !== 'needs-you') {
+    if (job.followUp) job.cut ??= new Date().toISOString();
+    job.left = madeIn(job);
+  }
 }
 // Ends a job whose worker ended, by what it worked on.
 function endJob(p: JobsPoll, job: Job, read: Status, now: number) {

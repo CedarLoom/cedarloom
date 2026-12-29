@@ -6,10 +6,11 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import type { RunState } from '@cedarloom/flow/journal';
 import { gitProgram } from '@cedarloom/shared/git';
-import { root, gh, status, template, skillStep, end, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs } from './flow-runner-env.mts';
+import { root, gh, status, template, skillStep, end, advanceFlowRun, flowWorktree, startFlowRun, appendEvent, readJournal, readArtifact, recordArtifact, ruleHashOf, watcher, n, clone, https, start, stateOf, drop, poll, jobs, inTree, provider as sessionProvider } from './flow-runner-env.mts';
 
 const { filesOffHead } = await import('../src/write-access.mts');
 const { pushPullRequest } = await import('../src/runs/push.mts');
+const { restacks } = await import('../src/runs/checks-gate.mts');
 
 test('flow runner checks gate: the gate pushes the run\'s head to its branch, opens its pull request once, waits while its checks run and moves on their result', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
@@ -354,7 +355,7 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   assert.match(forged.state.reason!, /is no merge of main/);
 });
 
-test('flow runner stacked part: once the part below it squash-merged, its gate rebases the run\'s branch onto the default branch and records the push; a conflict fails the run', async () => {
+test('flow runner stacked part: once the part below it squash-merged, its gate rebases the run\'s branch onto the default branch and records the push; on a conflict the run waits for the follow-up and goes on at its head', async () => {
   const git = (dir: string, ...args: string[]) => execFileSync(gitProgram()!, ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const pushes = (runId: string) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
   // A run stacked on pull request 5, whose branch lower holds lower.txt; the run's commit changes own.txt, or lower.txt where conflict. Then
@@ -388,6 +389,8 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
     assert.equal((await advanceFlowRun(runId)).status, 'open');
     assert.equal(pushes(runId).length, 1);
     gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', merged]] });
+    // Until the gate tried the rebase, the poll starts no worker for the conflict.
+    assert.equal(restacks(stateOf(runId), pushes(runId)[0]!, 'main'), true);
     return { runId, tree, origin, branch: s.branch, state: await advanceFlowRun(runId) };
   };
   const clean = await stacked(false);
@@ -398,8 +401,23 @@ test('flow runner stacked part: once the part below it squash-merged, its gate r
   assert.equal(git(clean.tree, 'rev-parse', 'HEAD'), second);
   assert.notEqual(first, second);
   const conflicted = await stacked(true);
-  assert.equal(conflicted.state.outcome, 'failed');
-  assert.match(conflicted.state.reason!, /restacking pull request #7 onto #5 conflicts in lower\.txt/);
+  const [head] = pushes(conflicted.runId);
+  assert.deepEqual([conflicted.state.status, pushes(conflicted.runId).length], ['open', 1]);
+  assert.equal(restacks(conflicted.state, head!, 'main'), false);
+  // The conflict follow-up merges main in; the gate takes its head and rebases it no more, which would drop the resolution.
+  const { tree, origin, branch } = conflicted, before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  git(tree, 'fetch', '-q', 'origin', 'main');
+  assert.throws(() => git(tree, 'merge', '-q', 'FETCH_HEAD'));
+  writeFileSync(join(tree, 'lower.txt'), 'both\n');
+  git(tree, 'commit', '-q', '-a', '-m', 'Merge main');
+  const next = git(tree, 'rev-parse', 'HEAD');
+  git(tree, 'push', '-q', 'origin', `${next}:refs/heads/${branch}`);
+  git(tree, 'checkout', '-q', '--detach', head!);
+  try {
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { job: 'conflict-7', sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, conflict: true, head, branch, started: new Date().toISOString(), handled: true, left: [next] }]));
+    for (let i = 0; i < 2; i++) assert.equal((await advanceFlowRun(conflicted.runId)).status, 'open');
+    assert.deepEqual([pushes(conflicted.runId), git(tree, 'rev-parse', 'HEAD'), git(origin, 'rev-parse', branch)], [[head, next], next, next]);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
 });
 
 test('flow runner stacked part whose pull request below left with its branch before the run opened its own: merged, it opens into the default branch, joins no stack and is restacked; closed unmerged, or merged into another branch, the run fails with the reason', async () => {
@@ -713,6 +731,54 @@ test('flow runner checks gate follow-up: the head the watcher\'s follow-up on th
     const failed = await advanceFlowRun(other.runId);
     assert.equal(failed.outcome, 'failed');
     assert.match(failed.reason!, /is no longer the run's/);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
+test('flow runner checks gate cut follow-up: a commit a follow-up made and pushed is the run\'s though it ended without a result and left a newer one unpushed, and so is the push of the worker that continues it; a push it only fetched fails the run', async () => {
+  const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  const pushes = (runId: string) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  // A run whose pull request got a follow-up in a worktree of its own; work leaves that worktree, then the poll reads its failed end.
+  const cut = async (work: (own: string, push: () => string) => void) => {
+    const s = start('checks'), origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    inTree(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    const head = inTree(flowWorktree(runId), 'rev-parse', 'HEAD'), job = `cut-${n}`, own = join(root, job);
+    inTree(s.clone, 'worktree', 'add', '-q', '--detach', own, head);
+    const push = () => { inTree(own, 'push', '-q', 'origin', `HEAD:refs/heads/${s.branch}`); return inTree(own, 'rev-parse', 'HEAD'); };
+    const end = async (id: string) => {
+      status(id, { status: 'failed', result: null, reason: 'ended without a result', worktree: own });
+      writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { job: id, sessionProvider, repo: 'o/r', pr: 7, followUp: true, head, branch: s.branch, started: new Date(Date.now() - 3_600_000).toISOString() }]));
+      await poll();
+      assert.equal(jobs().find((j) => j.job === id)!.handled, true);
+      return advanceFlowRun(runId);
+    };
+    work(own, push);
+    return { runId, head, own, push, origin, branch: s.branch, end, job, state: await end(job) };
+  };
+  try {
+    let pushed = '';
+    const own = await cut((tree, push) => {
+      inTree(tree, 'commit', '-q', '--allow-empty', '-m', 'Fix the checks');
+      pushed = push();
+      inTree(tree, 'commit', '-q', '--allow-empty', '-m', 'Not pushed');
+    });
+    assert.deepEqual([own.state.status, pushes(own.runId)], ['open', [own.head, pushed]]);
+    // The worker that continues it in its worktree keeps its start head.
+    const next = own.push();
+    assert.equal((await own.end(`${own.job}-2`)).status, 'open');
+    assert.deepEqual(pushes(own.runId), [own.head, pushed, next]);
+    const other = await cut((tree) => {
+      const elsewhere = join(root, `elsewhere-${n}`);
+      inTree(root, 'clone', '-q', '-b', 'cedarloom/1-x', join(root, `origin-${n}`), elsewhere);
+      inTree(elsewhere, 'commit', '-q', '--allow-empty', '-m', 'Someone else');
+      inTree(elsewhere, 'push', '-q', 'origin', 'HEAD');
+      inTree(tree, 'fetch', '-q', 'origin');
+      inTree(tree, 'checkout', '-q', '--detach', 'origin/cedarloom/1-x');
+    });
+    assert.equal(other.state.outcome, 'failed');
+    assert.match(other.state.reason!, /is no longer the run's/);
   } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
 });
 
