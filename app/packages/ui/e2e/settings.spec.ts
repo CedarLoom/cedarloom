@@ -781,7 +781,8 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   const host = page.getByRole('group', { name: 'This computer', exact: true });
   const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
   await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
-  await page.goto(new URL('/settings/computer', target.url).href);
+  // Rarely needed: its address opens the fold.
+  await page.goto(new URL('/settings/computer?key=cpu.holdPct', target.url).href);
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
   await expect(hold).toContainText('Default');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');

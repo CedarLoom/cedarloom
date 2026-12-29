@@ -1,6 +1,8 @@
 import {
+  autonomyLevel,
   type FeatureStates,
   type JsonValue,
+  type SchemaNode,
   type SettingField,
   settingFields,
   type SettingsRead,
@@ -168,12 +170,21 @@ const After = ({ client, topic, search }: TopicProps): ReactNode => {
   );
 };
 
-// The rarely needed rows of a topic, folded.
-const RareRows = (rows: Parameters<typeof SettingRows>[0]): ReactNode => {
-  const { fields, current } = rows;
+// The rarely needed rows of a topic, folded; open for the setting of the address, and where `keptOpen`.
+const RareRows = ({
+  keys,
+  current,
+  keptOpen,
+  children,
+}: {
+  keys: readonly (string | null)[];
+  current: string | undefined;
+  keptOpen: boolean;
+  children: ReactNode;
+}): ReactNode => {
   const id = 'settings-rare';
   return (
-    fields.length > 0 && (
+    keys.length > 0 && (
       <FoldSection
         // Anew for another setting of the address, so it opens for it.
         key={current}
@@ -184,36 +195,64 @@ const RareRows = (rows: Parameters<typeof SettingRows>[0]): ReactNode => {
           </Title>
         }
         note=""
-        startOpen={fields.some((field) => keyOf(field) === current)}
-        forceOpen={false}
+        startOpen={current !== undefined && keys.includes(current)}
+        forceOpen={keptOpen}
       >
-        <SettingRows {...rows} />
+        {children}
       </FoldSection>
     )
   );
+};
+
+const isRare = (key: string): boolean => topicOf(key)?.rare === true;
+
+// What a topic holds, split into what shows and what is folded. This computer's limits are one section, folded where all
+// of them are rarely needed.
+const rowsOf = (props: TopicProps) => {
+  const { read, states, topic } = props;
+  const fields = rowFields(props).filter(inTopic(topic));
+  const host = settingFields(read, 'host').filter(inTopic(topic));
+  const features = Object.keys(states.features).filter((feature) => topicOf(`features.${feature}`)?.topic === topic);
+  const foldedHost = host.every((field) => isRare(keyOf(field))) ? host : [];
+  const rare = fields.filter((field) => isRare(keyOf(field)));
+  const rareFeatures = features.filter((feature) => isRare(`features.${feature}`));
+  return {
+    fields,
+    main: fields.filter((field) => !rare.includes(field)),
+    rare,
+    host: foldedHost.length > 0 ? [] : host,
+    foldedHost,
+    features: features.filter((feature) => !rareFeatures.includes(feature)),
+    rareFeatures,
+    rareKeys: [
+      ...[...rare, ...foldedHost].map(keyOf),
+      ...rareFeatures.flatMap((feature) => [`features.${feature}`, states.features[feature]?.key ?? null]),
+    ],
+  };
 };
 
 const TopicPage = (props: TopicProps): ReactNode => {
   const { client, read, states, idle, topic, search } = props;
   const { key } = search;
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
-  const fields = rowFields(props).filter(inTopic(topic));
-  const rare = fields.filter((field) => topicOf(keyOf(field))?.rare === true);
-  const main = fields.filter((field) => !rare.includes(field));
-  const host = settingFields(read, 'host').filter(inTopic(topic));
+  const held = rowsOf(props);
   const rows = { client, read, actionsOf, current: key };
+  const switches = (features: readonly string[]): ReactNode => (
+    <FeatureRows client={client} read={read} states={states} keeps={(feature) => features.includes(feature)} />
+  );
+  // A key of both files is the user config's, so only one row takes the jump.
+  const limits = (fields: readonly SettingField[]): ReactNode => (
+    <JumpContext value={held.fields.some((field) => keyOf(field) === key) ? undefined : key}>
+      <HostLimits client={client} read={read} fields={fields} current={key} />
+    </JumpContext>
+  );
   return (
     <>
       <Before {...props} />
-      <FeatureRows
-        client={client}
-        read={read}
-        states={states}
-        keeps={(feature) => topicOf(`features.${feature}`)?.topic === topic}
-      />
+      {switches(held.features)}
       <SettingRows
         {...rows}
-        fields={main}
+        fields={held.main}
         choice={topic === 'review' ? <ReviewSetting client={client} read={read} /> : undefined}
       />
       {topic === 'review' && (
@@ -222,11 +261,17 @@ const TopicPage = (props: TopicProps): ReactNode => {
           <TriggersLink />
         </>
       )}
-      <RareRows {...rows} fields={rare} />
-      {/* A key of both files is the user config's, so only one row takes the jump. */}
-      <JumpContext value={fields.some((field) => keyOf(field) === key) ? undefined : key}>
-        <HostLimits client={client} read={read} fields={host} current={key} />
-      </JumpContext>
+      <RareRows
+        keys={held.rareKeys}
+        current={key}
+        // A refused file of this computer says so without being opened.
+        keptOpen={held.foldedHost.length > 0 && read.host.error !== null}
+      >
+        {switches(held.rareFeatures)}
+        <SettingRows {...rows} fields={held.rare} />
+        {limits(held.foldedHost)}
+      </RareRows>
+      {limits(held.host)}
       <After {...props} />
     </>
   );
@@ -313,7 +358,7 @@ const Changed = (reads: Reads): ReactNode => {
 const HEADLINES: Record<Topic, readonly string[]> = {
   auto: ['autonomy.level', 'priority'],
   review: ['flow.default', 'stacks'],
-  models: ['models.build', 'models.review'],
+  models: ['agents', 'models.build', 'models.review'],
   limits: ['maxWorkers', 'maxOpenPullRequests'],
   guards: ['features.guard'],
   sessions: ['session', 'sandbox'],
@@ -322,21 +367,20 @@ const HEADLINES: Record<Topic, readonly string[]> = {
   computer: ['watch.logDays'],
 };
 
-// The value in force of a setting: of a feature, whether it is on.
-const inForce = (field: SettingField | undefined, on: boolean | undefined): JsonValue | undefined =>
-  on ?? field?.value ?? field?.resolved ?? field?.node.default;
-
-const headlineOf = ({ read, states }: Omit<Reads, 'client' | 'idle'>, topic: Topic): string => {
-  const fields = new Map(settingFields(read, 'user').map((field) => [keyOf(field), field]));
-  return HEADLINES[topic]
-    .flatMap((key) => {
-      const field = fields.get(key);
-      const feature = Object.values(states.features).find((state) => state.key === key);
-      const value = inForce(field, feature?.on);
-      return value === undefined ? [] : [`${field?.node.title ?? key}: ${settingText(key, value)}`];
-    })
-    .join(' · ');
+// What holds for the key `key`, named as the schema titles it; nothing where no value is known.
+const holdsOf = ({ read, states }: Omit<Reads, 'client' | 'idle'>, key: string): string[] => {
+  const node = key.split('.').reduce<SchemaNode | undefined>((under, part) => under?.properties?.[part], read.schema);
+  const named = (value: string): string[] => [`${node?.title ?? key}: ${value}`];
+  // The level holds also where no config names one.
+  if (key === 'autonomy.level') return named(text('ui.autonomy.level', { level: autonomyLevel(read.values.user) }));
+  const field = settingFields(read, 'user').find((one) => keyOf(one) === key);
+  const feature = Object.values(states.features).find((state) => state.key === key);
+  const value: JsonValue | undefined = feature?.on ?? field?.value ?? field?.resolved ?? node?.default;
+  return value === undefined ? [] : named(settingText(key, value));
 };
+
+const headlineOf = (reads: Omit<Reads, 'client' | 'idle'>, topic: Topic): string =>
+  HEADLINES[topic].flatMap((key) => holdsOf(reads, key)).join(' · ');
 
 // A list of links, each with a line about where it leads.
 const Lines = ({ lines }: { lines: readonly { id: string; to: ReactNode; about: string }[] }): ReactNode => (
