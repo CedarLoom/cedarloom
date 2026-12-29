@@ -72,13 +72,6 @@
                   "default": 1,
                   "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
-                "fixRounds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 5,
-                  "default": 1,
-                  "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give."
-                },
                 "recheck": {
                   "enum": [
                     "never",
@@ -115,13 +108,6 @@
                   "default": 1,
                   "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
                 },
-                "fixRounds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 5,
-                  "default": 1,
-                  "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give."
-                },
                 "recheck": {
                   "enum": [
                     "never",
@@ -157,13 +143,6 @@
                   "maximum": 1,
                   "default": 1,
                   "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it."
-                },
-                "fixRounds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 5,
-                  "default": 1,
-                  "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give."
                 },
                 "recheck": {
                   "enum": [

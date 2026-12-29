@@ -1,6 +1,6 @@
 // Flow: the review gates, the hook points' steps, and the templates and triggers of flow runs (flow), and the gate commands (gate).
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
-import { RECHECKS, RISKS } from '@cedarloom/shared/ranks';
+import { RECHECKS, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { AT_NEVER, type Batch, BATCH_RISKS, BUILTIN_TEMPLATES, type Conflict, type FixStep, FLOW, type Flow, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, TEMPLATE_ID } from './flow.mts';
 import { type LayeredRule, mergeSelectRules, SELECT_SCHEMA, type SelectLayer } from './flow-select.mts';
 import type { Labels } from './settings-guard.mts';
@@ -32,6 +32,8 @@ export function flowErrors(flow: unknown, path: string, layer: PointLayer, ignor
     // A cloned repository does not pick the flow its own changes follow, nor what its own issues build together.
     ...ownerOnly(flow['default'], `${path}.default`, layer === 'project'),
     ...ownerOnly(flow['batch'], `${path}.batch`, layer === 'project'),
+    // More critical fix rounds are a tighter gate; for another class they are neither tighter nor looser.
+    ...RISKS.filter((risk) => risk !== 'critical').flatMap((risk) => ownerOnly(valueAt(flow, ['gates', risk, 'fixRounds']), `${path}.gates.${risk}.fixRounds`, layer === 'project')),
     ...(layer === 'project' ? [] : batchErrors(flow['batch'], `${path}.batch`)),
     ...(flow['points'] === undefined ? [] : pointsErrors(flow['points'], `${path}.points`, layer, ignored)),
     // A project's rules pick among the templates a flow run follows; selectTemplate holds them to the owner's pick.
@@ -143,12 +145,16 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels)
     return value;
   };
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
+  const select = found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, layer === 'project' ? [] : undefined).rules, []);
   // flow.batch from the owner layers, each field the last layer's; flow gives one id to every class or one per class, the last layer's
-  // own class first, else the implement trigger's flow, which is flow.default where no layer sets it; softFiles never passes hardFiles.
+  // own class first, else the implement trigger's flow where a layer sets it, else the first of the owner's rules of flow.select that asks
+  // for nothing but the class, else flow.default; softFiles never passes hardFiles.
   const batchOf = (): Batch => {
     const own = <K extends 'enabled' | 'issues' | 'softFiles' | 'hardFiles'>(key: K) => lastOf<Batch[K]>(owners, ['flow', 'batch', key], FLOW.batch[key]);
     const flows = valuesIn(owners, ['flow', 'batch', 'flow']);
-    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? mergedTriggers['implement']!.flow;
+    const implementSet = fieldSources.some(([key, layer]) => key === 'flow.triggers.implement.flow' && layer !== 'default');
+    const ruleOf = (risk: Risk) => select.find(({ when, step, layer }) => layer !== 'project' && step === undefined && Object.keys(when).every((k) => k === 'risk') && (when.risk ?? [risk]).includes(risk))?.template;
+    const flowOf = (risk: (typeof BATCH_RISKS)[number]) => flows.map((f) => (typeof f === 'string' ? f : isObject(f) ? f[risk] : undefined)).findLast((f): f is string => typeof f === 'string') ?? (implementSet ? undefined : ruleOf(risk)) ?? mergedTriggers['implement']!.flow;
     const hardFiles = own('hardFiles');
     return { enabled: own('enabled'), flow: Object.fromEntries(BATCH_RISKS.map((r) => [r, flowOf(r)])) as Batch['flow'], issues: own('issues'), softFiles: Math.min(own('softFiles'), hardFiles), hardFiles };
   };
@@ -207,7 +213,7 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels)
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
-    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, layer === 'project' ? [] : undefined).rules, []),
+    select,
     triggers: mergedTriggers,
     batch: batchOf(),
   };
