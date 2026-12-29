@@ -534,9 +534,13 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
         'sources',
       );
       const allIn = (selector: string): boolean =>
-        sources.length > 0 && sources.every(({ node }) => node instanceof Element && node.closest(selector) !== null);
-      // A switch's thumb sliding is the control answering, not the page moving.
-      if (allIn('.mantine-Switch-thumb') || (moves !== '' && allIn(moves))) return [];
+        sources.length > 0 &&
+        sources.every(
+          ({ node }) => (node instanceof Element ? node : node?.parentElement)?.closest(selector) instanceof Element,
+        );
+      // A switch's thumb sliding is the control answering, not the page moving; so are the status line's words, which
+      // take a second line in their box of two while a change is sent.
+      if (allIn('.mantine-Switch-thumb, .status-line .sent') || (moves !== '' && allIn(moves))) return [];
       // The places name a box whose node the page no longer holds.
       const moved = sources.map(({ node, previousRect, currentRect }) => ({
         element: node instanceof Element ? node.outerHTML.slice(0, 120) : node?.textContent,

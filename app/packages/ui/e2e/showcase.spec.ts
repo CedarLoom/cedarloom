@@ -120,7 +120,14 @@ const SHOTS: {
     answers: extensions.SETTINGS,
     open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },
-  { name: 'extension-installed', path: '/settings/connect', answers: extensions.INSTALLED },
+  {
+    name: 'extension-installed',
+    path: '/settings/connect',
+    answers: extensions.INSTALLED,
+    // The extensions stand after the topic's rows.
+    open: (page) =>
+      page.getByRole('main').getByText('Shows and starts the deploys of the web app.').scrollIntoViewIfNeeded(),
+  },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 

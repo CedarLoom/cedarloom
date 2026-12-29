@@ -77,6 +77,8 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
 const rulesOf = (page: Page) => page.getByRole('region', { name: 'Rules', exact: true });
 
 test('Guards: a filter moves nothing but the rows, and a link with filters opens the same view', async ({ page }) => {
+  // The topic's rows stand above the rules: a window this high shows their filters without a scroll.
+  await page.setViewportSize({ width: 1280, height: 1200 });
   await viewWith(page, answers, '/settings/guards');
   const rules = rulesOf(page);
   await expect(rules.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
