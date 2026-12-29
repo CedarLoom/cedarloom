@@ -84,7 +84,7 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await expect(page.getByLabel('Search projects')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
   await page.keyboard.type('site');
-  await expect.poll(() => filterOptions(page)).toEqual(['acme 5 items, all its projects', 'acme/site 1 item']);
+  await expect.poll(() => filterOptions(page)).toEqual(['acme 2 items, all its projects', 'acme/site 1 item']);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');

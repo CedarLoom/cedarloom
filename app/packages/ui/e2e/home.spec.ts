@@ -60,8 +60,10 @@ test('the home view starts with its counts, ends after Finished and keeps both w
   await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
   await expectHomeFacts(panel);
   await expect(panel.getByRole('listitem').filter({ hasText: 'cedarloom overview --json' })).toHaveCount(1);
-  // Finished is the last part: the overview's pull requests, held and next starts and health stay away.
-  await expect(panel.getByRole('heading', { level: 2 }).last()).toHaveText('Finished');
+  // Finished is the last part, before the findings of the reads: the overview's pull requests, held and next starts and
+  // health stay away.
+  await expect(panel.getByRole('heading', { level: 2 }).nth(-2)).toHaveText('Finished');
+  await expect(panel.getByRole('heading', { level: 2 }).last()).toHaveText('Findings');
   await expect(panel).not.toContainText('acme/app#20');
   await expect(panel).not.toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);

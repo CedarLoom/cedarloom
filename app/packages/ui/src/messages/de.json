@@ -3249,7 +3249,7 @@
     ],
     "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
     "ui.history.open-task": [
-      ["named", "select", { "yes": ["Aufgabe ", ["task"], " öffnen"], "other": ["Aufgabe öffnen"] }]
+      ["named", "select", { "yes": ["Aufgabe öffnen: ", ["task"]], "other": ["Aufgabe öffnen"] }]
     ],
     "ui.history.outcome": [
       [

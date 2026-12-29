@@ -6073,7 +6073,7 @@ msgstr "Alle Aufgaben"
 
 #. js-lingui-explicit-id
 msgid "ui.history.open-task"
-msgstr "{named, select, yes {Aufgabe {task} öffnen} other {Aufgabe öffnen}}"
+msgstr "{named, select, yes {Aufgabe öffnen: {task}} other {Aufgabe öffnen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.task.events.kind"
