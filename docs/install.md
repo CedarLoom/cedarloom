@@ -29,7 +29,7 @@ codex plugin add cedarloom@cedarloom
 codex plugin add cedarloom-skills@cedarloom
 ```
 
-Then type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Until you do, Codex works without the guard. Codex takes no review agents from a plugin: only the `cedarloom` command puts them in Codex's own folder.
+Then type `/hooks` in Codex and trust the hooks of CedarLoom, again after each update of the plugin. Until you do, do not count on the guard: Codex can run commands and file edits without it, or refuse each one with `PreToolUse hook failed`. Codex takes no review agents from a plugin: only the `cedarloom` command puts them in Codex's own folder.
 
 ## Antigravity
 

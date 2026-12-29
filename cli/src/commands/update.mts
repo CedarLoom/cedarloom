@@ -140,7 +140,7 @@ async function updateSteps(step: Step) {
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const built = watched ? builtWithoutMode() : [];
-  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests, red default branch and security alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
+  if (built.length) console.log(`From ${VERSION} on, a watched repository without a work mode is in mode fix: the watcher works on its open pull requests and red default branch, merges where the level of autonomy allows it and fixes security alerts only with the trigger alerts; its ready and queued issues, your own triggers and scheduled runs wait. Without a mode: ${built.join(', ')}\nTo have it build again: cedarloom mode <owner | owner/repo> build`);
   Object.assign(step, { at: 'ending the watcher', next: 'cedarloom stop, then cedarloom update' });
   if (running && PLUGIN_AGENTS[active].inPlace === true) {
     if (endAfterPoll('update')) step.ended = true;

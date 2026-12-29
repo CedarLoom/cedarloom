@@ -1,6 +1,6 @@
 # cedarloom handback
 
-## `cedarloom handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]`
+## `cedarloom handback <owner/repo#n|KEY-n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]`
 
 Hands a task you took back to the watcher, prints one line and wakes the watcher. It records the claim released (`claim.released`, reason `handback`) in the take's run journal.
 

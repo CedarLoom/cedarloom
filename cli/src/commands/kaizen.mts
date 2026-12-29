@@ -12,7 +12,6 @@ export default command({
     const [sub, action, ...rest] = args, usage = 'kaizen improve <read|group|rank|file|find> [args...] | kaizen auto';
     if (sub === 'auto' && args.length === 1) return { name: 'kaizen auto', args: ['state'] };
     if (sub !== 'improve' || !action) throw new Usage(usage);
-    if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
     if (!['read', 'group', 'rank', 'file', 'find'].includes(action)) throw new Usage(usage);
     return { name: 'kaizen improve', args: [action, ...rest] };
   },
