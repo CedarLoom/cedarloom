@@ -4,9 +4,11 @@
 // the guard's hook starts from: PATH in Claude Code's settings and zsh's start file.
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { type OpenCodePlugin, openCodePlugin } from '@cedarloom/hosts/agent/installs';
 import { AGENTS, type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { ownerFiles, ownerFolders } from '@cedarloom/shared/state';
 import { diskFold } from '@cedarloom/shared/fold';
+import { json } from '@cedarloom/shared/jsonc';
 import { fill, held, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
@@ -43,9 +45,10 @@ function startFile(env: NodeJS.ProcessEnv, keys: Keys) {
     holds: (path: string) => file.holds(path) || keys(path).some((key) => links.some((l) => l.startsWith(`${key}/`))),
   };
 }
-// A host settings file of any project by its name, Claude Code's alone, and the folders that hold them.
+// A host settings file of any project by its name, Claude Code's and OpenCode's alone, and the folders that hold them.
 const named = (files: string[]) => new RegExp(`\\/(?:${files.join('|')})$`);
 const CLAUDE_SETTINGS = named(HOSTS.claude.switches.project);
+const OPENCODE_SETTINGS = named(HOSTS.opencode.switches.project);
 const PROJECT = named(SWITCHES.flatMap((s) => s.project));
 const PROJECT_FOLDERS = SWITCHES.flatMap((s) => s.folders);
 const projectSettings = (path: string) => [resolve(path), whole(path)].some((p) => PROJECT.test(diskFold(p)));
@@ -59,24 +62,33 @@ const LOADERS = 'LD_PRELOAD|LD_AUDIT|LD_LIBRARY_PATH';
 const OFF = [/disable_?all_?hooks"?\s*[:=]\s*true/i, /"cedarloom@[^"]*"\s*:\s*false/, /\b(?:hooks|plugins)"?\s*[:=]\s*false/, /cedarloom@(?:(?!cedarloom@)[^[])*?enabled"?\s*[:=]\s*false/, new RegExp(`"(?:${VARIABLES}|${BARE}|${LOADERS})"\\s*:`)];
 // What keeps the plugin on: none of these may go.
 const ON = [/"cedarloom@[^"]*"\s*:(?!\s*false)/, /plugins\.["']?cedarloom@/, /cedarloom/i];
-// A JSON text, also with comments and trailing commas (OpenCode's), as its reader takes it, or undefined.
-function json(text: string): unknown {
-  try { return JSON.parse(text); } catch { /* with comments, or none */ }
-  // A string or comment without its end runs to the end of the text, so none is looked at twice; such a comment stays, as no reader takes it.
-  const bare = text.replace(/("(?:\\[^]|[^"\\])*"?)|\/\/[^\n]*|\/\*(?:[^*]|\*(?!\/))*(\*\/)?/g, (all: string, string?: string, end?: string) => string ?? (all.startsWith('/*') && !end ? all : '')).replace(/("(?:\\[^]|[^"\\])*"?)|,(?=\s*[}\]])/g, '$1');
-  try { return JSON.parse(bare); } catch { return undefined; }
-}
 const unmarked = (text: string) => text.replace(/^\uFEFF/, '');
 // The text without its comments, a JSON text with each escape read too, also behind a byte order mark: a comment switches nothing. TOML's
 // strings of several lines stand first, as a comment may follow their end; one may end in two quotes of its own.
 const canon = (text: string) => { const value = json(unmarked(text)); return value === undefined ? text.replace(/("{3}(?:\\[^]|(?!"{3})[^\\])*(?:"{3,5})?|'{3}(?:(?!'{3})[^])*(?:'{3,5})?|"(?:\\.|[^"\\\n])*"?|'[^'\n]*')|#[^\n]*/g, '$1') : JSON.stringify(value); };
-// The entries of OpenCode's plugin list that name CedarLoom.
-const entries = (text: string) => { const list = (json(text) as { plugin?: unknown } | null | undefined)?.plugin; return (Array.isArray(list) ? list : []).map((e) => JSON.stringify(e)).filter((e) => /cedarloom/i.test(e)); };
+const switchesOff = (was: string, is: string) => OFF.some((rule) => rule.test(is) && !rule.test(was));
 function turnsOff(before: string, after: string): boolean {
-  const [was, is] = [canon(before), canon(after)], kept = entries(after);
-  return OFF.some((rule) => rule.test(is) && !rule.test(was)) || ON.some((rule) => rule.test(was) && !rule.test(is)) || entries(before).some((e) => !kept.includes(e))
+  const [was, is] = [canon(before), canon(after)];
+  return switchesOff(was, is) || ON.some((rule) => rule.test(was) && !rule.test(is))
     // A settings file that no longer parses switches nothing on.
     || (/cedarloom/i.test(was) && json(before) !== undefined && json(after) === undefined);
+}
+// The names OpenCode reads the settings file at path by, none for another host's: a link's own folder is the one a relative entry counts from.
+const openCodeFiles = (path: string, env: NodeJS.ProcessEnv, keys: Keys) => [
+  ...HOSTS.opencode.switches.settings(env).filter((file) => existsSync(file) && identity([file], [], keys).is(path)),
+  ...[resolve(path), whole(path)].filter((p) => OPENCODE_SETTINGS.test(diskFold(p))),
+];
+// Whether folder holds OpenCode's build of the plugin or its source, whichever of the two this guard runs from.
+const servesOpenCode = (folder: string) => ['mts', 'mjs'].some((ending) => existsSync(join(folder, HOSTS.opencode.hookFile.replace(/m[jt]s$/, ending))));
+// turnsOff for the settings file at path. OpenCode's keeps the plugin on by its entries alone; another folder in the plugin's place counts as off.
+function fileTurnsOff(path: string, before: string, after: string, env: NodeJS.ProcessEnv, keys: Keys): boolean {
+  const files = openCodeFiles(path, env, keys);
+  if (!files.length) return turnsOff(before, after);
+  return switchesOff(canon(before), canon(after)) || files.some((file) => {
+    const [was, is] = [before, after].map((text) => openCodePlugin(text, file, env, servesOpenCode)) as [OpenCodePlugin, OpenCodePlugin];
+    if (is.enabled === false) return was.enabled !== false;
+    return was.enabled === true && (is.enabled === undefined || (was.path !== undefined && is.path !== was.path));
+  });
 }
 const read = (path: string) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
 
@@ -179,7 +191,7 @@ export function switchedByFile(toolName: unknown, input: Record<string, unknown>
     if ((zsh.is(path) || (tree && zsh.holds(path))) && held('guard-shell')) return 'guard-shell';
     if (!user.is(path) && !claudeUser.is(path) && !projectSettings(path)) return null;
     const changed = change(input, path, cwd, env);
-    if ((changed === null || turnsOff(...changed)) && held('guard-switch')) return 'guard-switch';
+    if ((changed === null || fileTurnsOff(path, ...changed, env, keys)) && held('guard-switch')) return 'guard-switch';
     const claude = claudeUser.is(path) || [resolve(path), whole(path)].some((p) => CLAUDE_SETTINGS.test(diskFold(p)));
     if (!claude) return null;
     if (changed !== null && env['CEDARLOOM_WORKER'] && envBlock(changed[0]) !== envBlock(changed[1]) && held('guard-switch')) return 'guard-switch';
@@ -321,7 +333,7 @@ export function switchedByShell(command: string, calls: string[][], written: str
     // Behind a / the link is followed, into the checkout.
     || [...gone, ...made.filter((path) => !path.endsWith('/'))].some(isLinked)
     || made.some((path) => user.is(path) || projectSettings(path))
-    || gone.some((path) => (user.is(path) || projectSettings(path)) && turnsOff(read(path), ''));
+    || gone.some((path) => (user.is(path) || projectSettings(path)) && fileTurnsOff(path, read(path), '', env, keys));
   if (off && held('guard-switch')) return 'guard-switch';
   if (!held('guard-shell')) return null;
   const zsh = startFile(env, keys);

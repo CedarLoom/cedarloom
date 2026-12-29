@@ -21,6 +21,7 @@
     "./help": "./src/help.mts",
     "./images": "./src/images.mts",
     "./issue-text": "./src/issue-text.mts",
+    "./jsonc": "./src/jsonc.mts",
     "./leftovers": "./src/leftovers.mts",
     "./lock": "./src/lock.mts",
     "./log": "./src/log.mts",
