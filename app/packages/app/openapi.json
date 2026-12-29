@@ -8771,6 +8771,23 @@
         },
         "required": ["body", "blockers"]
       },
+      "TicketIdeaInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          },
+          "plan": { "type": "boolean" }
+        },
+        "required": ["repo", "text", "plan"],
+        "additionalProperties": false
+      },
       "TicketReadyInput": {
         "type": "object",
         "properties": {
@@ -21286,6 +21303,23 @@
         "required": ["body", "blockers"],
         "additionalProperties": false
       },
+      "TicketIdea": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$"
+          },
+          "plan": { "type": "boolean" }
+        },
+        "required": ["repo", "text", "plan"],
+        "additionalProperties": false
+      },
       "TicketReady": {
         "type": "object",
         "properties": {
@@ -26210,6 +26244,28 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IssueView" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/tickets/idea": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketIdeaInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

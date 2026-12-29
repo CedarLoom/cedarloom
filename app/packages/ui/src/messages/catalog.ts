@@ -814,6 +814,12 @@ export const MESSAGE_IDS = [
   'ui.home.task',
   'ui.home.tokens',
   'ui.home.trend',
+  'ui.idea.about',
+  'ui.idea.action',
+  'ui.idea.filed',
+  'ui.idea.lost',
+  'ui.idea.pick',
+  'ui.idea.text',
   'ui.inbox.all',
   'ui.inbox.answer',
   'ui.inbox.ask',
@@ -2348,6 +2354,12 @@ export interface MessagePlaceholders {
   'ui.home.task': never;
   'ui.home.tokens': 'limit' | 'used';
   'ui.home.trend': 'counts' | 'days';
+  'ui.idea.about': never;
+  'ui.idea.action': 'plan';
+  'ui.idea.filed': never;
+  'ui.idea.lost': never;
+  'ui.idea.pick': never;
+  'ui.idea.text': never;
   'ui.inbox.all': never;
   'ui.inbox.answer': 'answer';
   'ui.inbox.ask': 'kind';

@@ -3180,6 +3180,14 @@
     "ui.home.task": ["Task"],
     "ui.home.tokens": [["used"], " of ", ["limit", "select", { "none": ["no limit"], "other": [["limit"]] }]],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
+    "ui.idea.about": [
+      "Filed as a ticket at once. Everyone who can see the project can read it; in a public project, that is anyone."
+    ],
+    "ui.idea.action": [["plan", "select", { "true": ["Plan it"], "other": ["File as it is"] }]],
+    "ui.idea.filed": ["Filed:"],
+    "ui.idea.lost": ["No answer came: the ticket may be filed already. Check Tickets first."],
+    "ui.idea.pick": ["Pick a project"],
+    "ui.idea.text": ["Idea"],
     "ui.inbox.all": ["Everything"],
     "ui.inbox.answer": [
       [

@@ -6076,6 +6076,30 @@ msgid "ui.tickets.empty"
 msgstr "No ticket matches."
 
 #. js-lingui-explicit-id
+msgid "ui.idea.text"
+msgstr "Idea"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.about"
+msgstr "Filed as a ticket at once. Everyone who can see the project can read it; in a public project, that is anyone."
+
+#. js-lingui-explicit-id
+msgid "ui.idea.pick"
+msgstr "Pick a project"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.action"
+msgstr "{plan, select, true {Plan it} other {File as it is}}"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.filed"
+msgstr "Filed:"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.lost"
+msgstr "No answer came: the ticket may be filed already. Check Tickets first."
+
+#. js-lingui-explicit-id
 msgid "ui.history.all-tasks"
 msgstr "All tasks"
 

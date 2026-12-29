@@ -1,0 +1,12 @@
+/* Three lines beside the buttons, or under them in a narrow box, with or without a result. */
+.result-line.idea-result {
+  display: block;
+  flex: 1 1 18rem;
+  height: 3.75rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.idea-result .mantine-Text-root {
+  line-height: 1.25rem;
+}
