@@ -643,15 +643,15 @@ set('limits', 'Usage lines');
 const USE = { 'claude.fiveHour': [0, 'not started'], 'claude.weekly': [61, 'full again Mon 4:00 PM'], 'codex.fiveHour': [null, 'the account does not report it'], 'codex.weekly': [1, 'full again Fri 8:00 AM'] };
 for (const a of ['claude', 'codex']) for (const [w, wn, d] of [['fiveHour', '5-hour window', 90], ['weekly', 'weekly window', 95]]) S(`usage.lines.${a}.${w}`, `${GRADES[a][0]}: stop line, ${wn}`, 'usage', d, 'From this line no new work starts on the account. Work that runs goes on to 100 %.', { use: USE[`${a}.${w}`], min: 1, max: 100, u: '%' });
 set('limits', 'How much at once', { pl: 'aop' });
-S('maxWorkers', 'Most workers at once', 'offval', 'auto', (v) => (v === 'auto' ? 'This computer decides by its free memory and processor.' : `At most ${v} workers run at the same time.`), { off: 'auto', offL: 'Automatic', onL: 'At most', u: 'workers', n0: 3, min: 1, max: 32, cap: 'for all its projects together' });
+S('maxWorkers', 'Most workers at once', 'offval', 'auto', (v) => (v === 'auto' ? 'This computer decides by its free memory and processor.' : `At most ${esc(v)} workers run at the same time.`), { off: 'auto', offL: 'Automatic', onL: 'At most', u: 'workers', n0: 3, min: 1, max: 32, cap: 'for all its projects together' });
 S('maxOpenPullRequests', 'Most open pull requests', 'num', 20, 'No new build starts while this many pull requests are open.', { min: 1, max: 200, u: 'pull requests', cap: 'for all its projects together' });
 S('maxNeedsOwner', 'Most waiting on you', 'num', 10, 'No new build starts while this many things wait for your answer.', { pl: 'a', min: 1, max: 100, u: 'items' });
-S('maxTokensPerWeek', 'Weekly token limit', 'offval', false, (v) => (v === false ? 'No limit: new work starts whatever the last 7 days have cost.' : `No new work starts once ${v} million tokens are used in 7 days. A red main branch is still fixed.`), { off: false, offL: 'No limit', onL: 'At most', u: 'million tokens', n0: 2, min: 1, max: 999, loose: 'off', qb: 'New work then starts whatever the last 7 days have cost.' });
+S('maxTokensPerWeek', 'Weekly token limit', 'offval', false, (v) => (v === false ? 'No limit: new work starts whatever the last 7 days have cost.' : `No new work starts once ${esc(v)} million tokens are used in 7 days. A red main branch is still fixed.`), { off: false, offL: 'No limit', onL: 'At most', u: 'million tokens', n0: 2, min: 1, max: 999, loose: 'off', qb: 'New work then starts whatever the last 7 days have cost.' });
 set('limits', 'Stops for one job');
 S('caps.tokens', 'Stop at token cap', 'sw', true, 'A job stops when it has used the tokens its size allows.', { loose: 'off', qb: 'A job then runs on past its token cap and keeps spending.' });
 S('caps.outputTokens', 'Stop at output cap', 'sw', false, 'A job stops when it has written the output its size allows.');
 S('caps.minutes', 'Stop at time cap', 'sw', true, 'A job stops when it has run the time its size allows.', { loose: 'off', qb: 'A job then runs on past its time cap and keeps spending.' });
-S('caps.waits', 'Longest wait per job', 'offval', 24, (v) => (v === false ? 'A waiting job is never given up.' : `A job that has waited ${v} hours for an answer or a check is given up.`), { off: false, offL: 'No limit', onL: 'At most', u: 'hours', n0: 24, min: 1, max: 720 });
+S('caps.waits', 'Longest wait per job', 'offval', 24, (v) => (v === false ? 'A waiting job is never given up.' : `A job that has waited ${esc(v)} hours for an answer or a check is given up.`), { off: false, offL: 'No limit', onL: 'At most', u: 'hours', n0: 24, min: 1, max: 720 });
 S('caps.progress', 'Stop stalled workers', 'sw', true, 'A worker that makes no progress is stopped.', { loose: 'off', qb: 'A stalled worker then runs on and keeps spending.' });
 set('limits', 'Rarely needed', { fold: 1 });
 for (const [a, n] of [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode'], ['copilot', 'Copilot CLI']]) S(`accounts.${a}`, `${n} usage reader`, 'sel', 'own', `Where CedarLoom reads how much of ${n}'s allowance is used.`, { o: [['own', "The agent's own command"], ['ext', 'An accounts extension']] });
@@ -725,7 +725,7 @@ S('scoring.scorers', 'Scorers to run', 'list', ['default'], 'The scorers a grade
 set('improve', 'Kaizen');
 S('features.kaizen', 'Kaizen improvements', 'sw', false, 'CedarLoom looks for causes of mishaps and proposes improvements.', { loose: 'on', qb: 'Kaizen calls models to analyse your tasks, and that uses your accounts.' });
 S('kaizen.unusedFenceDays', 'Days until removal is proposed', 'num', 30, 'A rule that stopped nothing for this long is proposed for removal.', { min: 1, max: 365, u: 'days', dead: noKaizen });
-S('kaizen.auto.tokensPerWeek', 'Kaizen by itself: weekly token limit', 'offval', false, (v) => (v === false ? 'Off: Kaizen does no paid work by itself.' : `Kaizen works by itself until it has used ${v} million tokens in a week.`), { off: false, offL: 'Off', onL: 'At most', u: 'million tokens', n0: 2, min: 1, max: 999, dead: noKaizen, loose: 'onval', qb: 'Kaizen then starts paid work by itself, up to this limit each week.' });
+S('kaizen.auto.tokensPerWeek', 'Kaizen by itself: weekly token limit', 'offval', false, (v) => (v === false ? 'Off: Kaizen does no paid work by itself.' : `Kaizen works by itself until it has used ${esc(v)} million tokens in a week.`), { off: false, offL: 'Off', onL: 'At most', u: 'million tokens', n0: 2, min: 1, max: 999, dead: noKaizen, loose: 'onval', qb: 'Kaizen then starts paid work by itself, up to this limit each week.' });
 S('kaizen.auto.actions', 'Kaizen by itself: work it does', 'list', ['score', 'causes'], 'The kinds of work Kaizen does without being asked.', { ph: 'score, causes or improve', dead: noKaizen });
 S('kaizen.auto.repos', 'Kaizen by itself: repositories', 'list', [], 'Without entries Kaizen works on every watched repository.', { ph: 'Owner/repository', dead: noKaizen });
 S('kaizen.auto.hours', 'Kaizen by itself: hours', 'hours', false, 'Kaizen starts its own work only in these hours.', { dead: noKaizen });
@@ -734,7 +734,7 @@ const noBench = off('features.bench', false, '"Model benchmarks" is off.');
 S('features.bench', 'Model benchmarks', 'sw', false, 'Bench runs the same tasks with different models to compare them.');
 S('bench.suites', 'Test suites to run', 'list', ['default'], 'The task suites a benchmark runs.', { ph: 'Suite name', dead: noBench });
 S('bench.k', 'Runs per task', 'num', 3, 'Each task runs this often, so one lucky run does not decide.', { min: 1, max: 20, u: 'runs', dead: noBench });
-S('bench.maxTokens', 'Token limit per benchmark run', 'offval', false, (v) => (v === false ? 'A benchmark run has no token limit of its own.' : `A benchmark run stops at ${v} million tokens.`), { off: false, offL: 'No limit', onL: 'At most', u: 'million tokens', n0: 5, min: 1, max: 999, dead: noBench });
+S('bench.maxTokens', 'Token limit per benchmark run', 'offval', false, (v) => (v === false ? 'A benchmark run has no token limit of its own.' : `A benchmark run stops at ${esc(v)} million tokens.`), { off: false, offL: 'No limit', onL: 'At most', u: 'million tokens', n0: 5, min: 1, max: 999, dead: noBench });
 S('bench.retainTrials', 'Run transcripts to keep', 'num', 100, 'Older transcripts of benchmark runs are deleted.', { min: 1, max: 10000, u: 'transcripts', dead: noBench, loose: 'down', qb: 'Older transcripts are deleted at once. Undo cannot bring them back.' });
 S('bench.regression', 'Regression threshold', 'num', 20, 'A model that scores this much lower than before is marked as worse.', { min: 1, max: 100, u: '%', dead: noBench });
 set('improve', 'Monitoring', { fold: 1 });
@@ -878,7 +878,7 @@ function brSay(s, v) {
 }
 function sentence(s, e) {
   const v = e.v;
-  if (s.cap && typeof e.o === 'number' && typeof e.i.v === 'number' && e.o > e.i.v && PL[e.i.from]) return `<strong>Only ${e.i.v} hold.</strong> ${PL[e.i.from].n} allows ${e.i.v} ${s.cap}, so your ${e.o} here changes nothing.`;
+  if (s.cap && typeof e.o === 'number' && typeof e.i.v === 'number' && e.o > e.i.v && PL[e.i.from]) return `<strong>Only ${esc(e.i.v)} hold.</strong> ${PL[e.i.from].n} allows ${esc(e.i.v)} ${s.cap}, so your ${esc(e.o)} here changes nothing.`;
   if (typeof s.s === 'function') return s.s(v);
   switch (s.ty) {
     case 'upto': { const how = val(`${s.k}.tell`) ? 'and tells you' : 'and only logs it'; return (v === 0 ? 'Asks you every time.' : v === 4 ? `Alone at every risk, critical too, ${how}.` : `Alone up to ${RISK[v]} risk, ${how}. Asks above.`) + s.more; }
@@ -914,7 +914,7 @@ function scale(s, e) {
   if (s.ty === 'upto') { cells = [0, ...(s.steps || [1, 2, 3, 4])].map((x) => [x, s.labels ? s.labels[x] : x ? cap(RISK[x]) : 'Never']); inc = (x) => x > 0 && x <= v; } else if (from) { cells = [1, 2, 3, 4, 5].map((x) => [x, x < 5 ? cap(RISK[x]) : 'Never']); inc = (x) => x < 5 && x >= v; } else cells = [[0, 'Ask'], [1, 'Tell'], [2, 'Do']];
   const n = cells.length, i = cells.findIndex((c) => c[0] === v);
   if (s.ty === 'upto') zones = (i > 0 ? `<span class="yes" style="grid-column:2/${i + 2}">${z[0]}</span>` : '') + (i < n - 1 ? `<span style="grid-column:${i + 2}/${n + 1}">${z[1]}</span>` : '');
-  else if (from) zones = (v > 1 ? `<span style="grid-column:1/${v}">${z[0]}</span>` : '') + (v < 5 ? `<span class="yes" style="grid-column:${v}/5">${z[1]}</span>` : '');
+  else if (from) zones = (v > 1 ? `<span style="grid-column:1/${esc(v)}">${z[0]}</span>` : '') + (v < 5 ? `<span class="yes" style="grid-column:${esc(v)}/5">${z[1]}</span>` : '');
   else zones = '';
   if (s.ty !== 'atd') {
     const a = s.ty === 'upto' ? 0 : i, b = s.ty === 'upto' ? i : v < 5 ? 3 : i;
@@ -936,12 +936,12 @@ function ctl(s, e) {
     case 'num': return `<span class="num"><input class="inp" data-f="num" inputmode="decimal" value="${esc(dr ?? v)}"${bad} ${L}><span>${s.u}</span></span>`;
     case 'usage': {
       const [u, when] = s.use, left = val('display.usage') === 'left';
-      return `<div class="meter" role="img" aria-label="${u == null ? 'Usage unknown' : `${u} percent used`}, line at ${v} percent"><i class="${u >= v ? 'over' : ''}" style="width:${u || 0}%"></i><b style="left:${v}%"></b></div><div class="m-cap"><span>${u == null ? 'Usage unknown' : left ? `${100 - u} % left` : `${u} % used`}${u != null && u >= v ? ', at the line' : ''}</span><span>${when}</span></div><span class="num"><span>No new work from</span><input class="inp" data-f="num" inputmode="numeric" value="${esc(dr ?? v)}"${bad} ${L}><span>%</span></span>`;
+      return `<div class="meter" role="img" aria-label="${u == null ? 'Usage unknown' : `${u} percent used`}, line at ${esc(v)} percent"><i class="${u >= v ? 'over' : ''}" style="width:${u || 0}%"></i><b style="left:${esc(v)}%"></b></div><div class="m-cap"><span>${u == null ? 'Usage unknown' : left ? `${100 - u} % left` : `${u} % used`}${u != null && u >= v ? ', at the line' : ''}</span><span>${when}</span></div><span class="num"><span>No new work from</span><input class="inp" data-f="num" inputmode="numeric" value="${esc(dr ?? v)}"${bad} ${L}><span>%</span></span>`;
     }
     case 'sel': case 'br': return sel('sel', opts(s), v, L);
     case 'offval': { const on = v !== s.off; return `<span class="num">${sel('m', [['off', s.offL], ['on', s.onL]], on ? 'on' : 'off', L)}<input class="inp" data-f="n" inputmode="numeric" value="${esc(dr ?? (on ? v : s.n0))}"${on ? '' : ' disabled'}${bad} aria-label="${esc(s.n)}: number"><span>${s.u}</span></span>`; }
-    case 'hours': { const t = v || ['09:00', '17:00'], d = v ? '' : ' disabled'; return `${sel('m', [['off', 'Any hour'], ['on', 'Only in these hours']], v ? 'on' : 'off', L)}<span class="num" style="margin-top:6px"><input class="inp tm" type="time" data-f="t0" value="${t[0]}"${d} aria-label="From"><span>to</span><input class="inp tm" type="time" data-f="t1" value="${t[1]}"${d} aria-label="To"></span>`; }
-    case 'time': return `<span class="num"><input class="inp tm" type="time" data-f="time" value="${v}" ${L}></span>`;
+    case 'hours': { const t = v || ['09:00', '17:00'], d = v ? '' : ' disabled'; return `${sel('m', [['off', 'Any hour'], ['on', 'Only in these hours']], v ? 'on' : 'off', L)}<span class="num" style="margin-top:6px"><input class="inp tm" type="time" data-f="t0" value="${esc(t[0])}"${d} aria-label="From"><span>to</span><input class="inp tm" type="time" data-f="t1" value="${esc(t[1])}"${d} aria-label="To"></span>`; }
+    case 'time': return `<span class="num"><input class="inp tm" type="time" data-f="time" value="${esc(v)}" ${L}></span>`;
     case 'text': return `<span class="num"><input class="inp t" data-f="text" value="${esc(v)}" placeholder="${esc(s.ph || '')}" ${L}></span>`;
     case 'list': case 'map': return chips(s, e);
     case 'model': {
@@ -969,7 +969,7 @@ function moreBtn(s) {
   const ks = kids(s), n = ks.filter((x) => x.k in OWN[place]).length;
   return ks.length ? ` <button class="lnk more-b" data-act="more" aria-expanded="${subs.has(s.k)}" aria-label="More about ${esc(s.n)}">${subs.has(s.k) ? 'Less' : 'More'}${n ? ` (${n} set)` : ''}</button>` : '';
 }
-const askCard = () => `<div class="ask${pend.q.red ? ' red' : ''}" role="group" aria-label="Question about this change"><p class="t">${ICON.warn} ${pend.q.t}</p><p class="b">${pend.q.b}</p><div class="btns"><button class="btn" data-act="keep" id="b-keep">${esc(pend.q.keep)}</button><button class="btn ${pend.q.red ? 'danger' : 'primary'}" data-act="ok" id="b-ok">${pend.q.ok}</button></div></div>`;
+const askCard = () => `<div class="ask${pend.q.red ? ' red' : ''}" role="group" aria-label="Question about this change"><p class="t">${ICON.warn} ${esc(pend.q.t)}</p><p class="b">${esc(pend.q.b)}</p><div class="btns"><button class="btn" data-act="keep" id="b-keep">${esc(pend.q.keep)}</button><button class="btn ${pend.q.red ? 'danger' : 'primary'}" data-act="ok" id="b-ok">${esc(pend.q.ok)}</button></div></div>`;
 function row(s) {
   const e = eff(s), mine = s.k in OWN[place], pe = pend && pend.k === s.k, dead = !pe && s.dead && s.dead();
   const txt = dead ? `<strong>${ICON.off} No effect now:</strong> ${dead[0]}${dead[1] !== s.k ? ` <a href="#/t/${B[dead[1]].t}/${dead[1]}">Show it<span class="vh">: ${B[dead[1]].n}</span></a>` : ''}` : sentence(s, e);
@@ -1010,8 +1010,8 @@ function ask(s, a, b) {
     case 'offval': return (s.loose === 'off' && b === s.off && a !== s.off) || (s.loose === 'onval' && a === s.off && b !== s.off) ? Q(s.loose === 'off' ? `Remove the ${s.n.toLowerCase()}${P}?` : `${s.n}: ${say(s, b)}?`, s.qb, s.loose === 'off' ? 'Remove the limit' : `Allow ${say(s, b)}`) : null;
     case 'list': case 'map': {
       const A0 = a.map((x) => x.v), B0 = b.map((x) => x.v), add = B0.filter((x) => !A0.includes(x)), rm = A0.filter((x) => !B0.includes(x));
-      if (s.loose === 'add' && add.length) return Q(`Add ${esc(add.join(', '))} to "${s.n}"${P}?`, s.qb, `Add ${esc(add[0])}`, 'Keep the list');
-      if (s.loose === 'remove' && rm.length) return Q(`Remove ${esc(rm.join(', '))} from "${s.n}"${P}?`, s.qb, 'Remove it', 'Keep the list');
+      if (s.loose === 'add' && add.length) return Q(`Add ${add.join(', ')} to "${s.n}"${P}?`, s.qb, `Add ${add[0]}`, 'Keep the list');
+      if (s.loose === 'remove' && rm.length) return Q(`Remove ${rm.join(', ')} from "${s.n}"${P}?`, s.qb, 'Remove it', 'Keep the list');
       return null;
     }
     case 'rise': return b.from > a.from || (a.below === 'blocking' && b.below === 'never' && b.from > 1) ? Q(`Review fixes again less often${P}?`, s.qb + back, 'Review less often', 'Keep as it is') : null;
@@ -1022,14 +1022,14 @@ function ask(s, a, b) {
 function showAsk() {
   const r = $r(pend.k), c = r.querySelector('.ask'), top = document.querySelector('.top').getBoundingClientRect().bottom;
   if (c.getBoundingClientRect().bottom > innerHeight - 4) { c.classList.add('up'); if (c.getBoundingClientRect().top < top) { c.classList.remove('up'); c.scrollIntoView({ block: 'nearest' }); } }
-  $('live').textContent = `${pend.q.t} ${pend.q.b}`.replace(/<[^>]+>/g, '');
+  $('live').textContent = `${pend.q.t} ${pend.q.b}`;
 }
 
 /* ---------- Change, save, refuse, undo ---------- */
 function setNote(k, kind, text, undo) {
   const old = note && note.k;
-  note = { k, html: `<span class="st ${kind}">${kind === 'bad' ? ICON.warn : ICON.ok} ${text}</span>${undo ? '<button class="lnk" data-act="undo">Undo</button>' : ''}` };
-  $('live').textContent = text.replace(/<[^>]+>/g, '');
+  note = { k, html: `<span class="st ${kind}">${kind === 'bad' ? ICON.warn : ICON.ok} ${esc(text)}</span>${undo ? '<button class="lnk" data-act="undo">Undo</button>' : ''}` };
+  $('live').textContent = text;
   if (old && old !== k) rerow(old);
 }
 function rerow(k) {
@@ -1058,7 +1058,7 @@ function change(s, nv, el) {
   const had = s.k in OWN[place], before = eff(s).v, i = inh(s, place);
   if (nv !== undefined && (isList(s) ? nv.length === 0 : JSON.stringify(nv) === JSON.stringify(i.v))) nv = undefined; // the inherited value needs no own entry
   if ((nv === undefined && !had) || (had && JSON.stringify(nv) === JSON.stringify(OWN[place][s.k]))) { if (note && note.k === s.k) note = null; return rerow(s.k); }
-  if (inFile(s.k) && nv !== undefined && !fileOk(s, nv, i.v)) return refuse(s, `cedarloom.json can only make this stricter than ${esc(say(s, i.v)).toLowerCase()}.`, ['num', 'offval', 'usage'].includes(s.ty) ? nv : null);
+  if (inFile(s.k) && nv !== undefined && !fileOk(s, nv, i.v)) return refuse(s, `cedarloom.json can only make this stricter than ${say(s, i.v).toLowerCase()}.`, ['num', 'offval', 'usage'].includes(s.ty) ? nv : null);
   trial = { k: s.k, nv };
   const after = eff(s).v;
   trial = null;
@@ -1076,7 +1076,7 @@ function question(s, q, run, v, el) {
 const snap = (k) => [k, k in OWN[place], OWN[place][k], FILE.has(k), WAIT.has(k)];
 function share(s) {
   const e = eff(s);
-  question(s, { t: `Share "${s.n}: ${esc(say(s, isList(s) ? e.v : e.o))}" with the team?`, b: `CedarLoom writes it into the file cedarloom.json of ${PL.proj.n}. It holds for everyone once you commit the file and it is merged. Until then it holds only for you.`, ok: 'Write it to the file', keep: 'Keep it only for me' }, () => {
+  question(s, { t: `Share "${s.n}: ${say(s, isList(s) ? e.v : e.o)}" with the team?`, b: `CedarLoom writes it into the file cedarloom.json of ${PL.proj.n}. It holds for everyone once you commit the file and it is merged. Until then it holds only for you.`, ok: 'Write it to the file', keep: 'Keep it only for me' }, () => {
     last = { place, undo: [snap(s.k)] };
     FILE.add(s.k); WAIT.add(s.k);
     setNote(s.k, 'ok', 'Written to cedarloom.json. Commit it to share it.', true);
@@ -1089,7 +1089,7 @@ function commit(s, nv) {
   if (place === 'proj' && (file || inFile(s.k))) { WAIT.add(s.k); if (nv === undefined) FILE.delete(s.k); }
   last = { place, undo };
   const e = eff(s);
-  setNote(s.k, 'ok', nv === undefined ? `Back to ${esc(say(s, e.v))} (${fromWord(e.from)}).` : `Saved${inFile(s.k) ? ' in cedarloom.json' : ''}. Was ${esc(say(s, before)).toLowerCase()}.`, true);
+  setNote(s.k, 'ok', nv === undefined ? `Back to ${say(s, e.v)} (${fromWord(e.from)}).` : `Saved${inFile(s.k) ? ' in cedarloom.json' : ''}. Was ${say(s, before).toLowerCase()}.`, true);
   if (s.k === 'display.theme') theme();
   refresh(s.k);
 }
@@ -1098,13 +1098,13 @@ function undo() {
   for (const [k, had, prev, f, w] of last.undo) { if (had) OWN[place][k] = prev; else delete OWN[place][k]; if (place === 'proj') { FILE[f ? 'add' : 'delete'](k); WAIT[w ? 'add' : 'delete'](k); } }
   const s = B[last.undo[0][0]];
   last = null;
-  setNote(s.k, 'ok', `Taken back. ${esc(say(s, eff(s).v))} holds again.`);
+  setNote(s.k, 'ok', `Taken back. ${say(s, eff(s).v)} holds again.`);
   if (s.k === 'display.theme') theme();
   refresh(s.k);
 }
 function refuse(s, text, dr) {
   draft[s.k] = dr;
-  setNote(s.k, 'bad', `Not saved: ${text} Still ${esc(say(s, eff(s).v)).toLowerCase()}.`);
+  setNote(s.k, 'bad', `Not saved: ${text} Still ${say(s, eff(s).v).toLowerCase()}.`);
   rerow(s.k);
 }
 function num(s, raw) {
@@ -1117,7 +1117,7 @@ function num(s, raw) {
 function addEntry(s, r) {
   const inp = r.querySelector('[data-f=add]'), v = inp.value.trim();
   if (!v) return inp.focus();
-  if (eff(s).v.some((x) => x.v === v)) return refuse(s, `${esc(v)} is already in the list.`, null);
+  if (eff(s).v.some((x) => x.v === v)) return refuse(s, `${v} is already in the list.`, null);
   change(s, [...(OWN[place][s.k] || []), v], inp);
 }
 function cancel() {
@@ -1145,15 +1145,15 @@ const STATE = {
   },
   review() {
     const f = flowFrom(), r = B['flow.gates.review'];
-    return `${f === 5 ? 'The flow has no review step, so the review gates do nothing now.' : `${f === 1 ? 'Every change runs' : `Changes from ${RISK[f]} risk up run`} the reviewed flow; review gate: ${say(r, val(r.k)).toLowerCase()}.`} ${brDiff()} of 13 branch rules differ from the host.`;
+    return `${f === 5 ? 'The flow has no review step, so the review gates do nothing now.' : `${f === 1 ? 'Every change runs' : `Changes from ${RISK[f]} risk up run`} the reviewed flow; review gate: ${esc(say(r, val(r.k))).toLowerCase()}.`} ${brDiff()} of 13 branch rules differ from the host.`;
   },
-  models: () => `Build runs ${say(B['models.build'], val('models.build'))} risk. Review runs ${say(B['models.review'], val('models.review'))}.`,
-  limits: () => `Claude has used 61 % of its week and starts no new work from ${val('usage.lines.claude.weekly')} %. Workers: ${say(B.maxWorkers, val('maxWorkers')).toLowerCase()}. Open pull requests: at most ${Math.min(val('maxOpenPullRequests'), eff(B.maxOpenPullRequests).i.v)}.`,
+  models: () => `Build runs ${esc(say(B['models.build'], val('models.build')))} risk. Review runs ${esc(say(B['models.review'], val('models.review')))}.`,
+  limits: () => `Claude has used 61 % of its week and starts no new work from ${esc(val('usage.lines.claude.weekly'))} %. Workers: ${esc(say(B.maxWorkers, val('maxWorkers'))).toLowerCase()}. Open pull requests: at most ${Math.min(val('maxOpenPullRequests'), eff(B.maxOpenPullRequests).i.v)}.`,
   guards() { const n = A.filter((s) => s.k.startsWith('guard.rules.') && !val(s.k)).length; return val('features.guard') ? `The guard is on. ${n} of 73 rules ${n === 1 ? 'is' : 'are'} turned off.` : 'The guard is off: no command is checked.'; },
-  sessions: () => `Sessions start ${val('mode') === 'here' ? 'here, and you answer' : 'in away mode'}; they run ${say(B.session, val('session')).toLowerCase()}. Worker sandbox: ${say(B.sandbox, val('sandbox')).toLowerCase()}.`,
-  connect: () => `${say(B['providers.repository'], val('providers.repository'))} for code, ${say(B['providers.issues'], val('providers.issues'))} for issues. ${val('watch.owners', 'all').length} owner and ${val('watch.repos', 'all').length} repository watched.`,
-  improve: () => `Scores ${say(B['features.scores'], val('features.scores')).toLowerCase()}, grading ${val('features.judge') ? 'on' : 'off'}, Kaizen ${val('features.kaizen') ? 'on' : 'off'}, Bench ${val('features.bench') ? 'on' : 'off'}.`,
-  computer: () => `Logs are kept ${val('watch.logDays')} days. ${val('notify.ntfy') || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${say(B['display.theme'], val('display.theme')).toLowerCase()}.`,
+  sessions: () => `Sessions start ${val('mode') === 'here' ? 'here, and you answer' : 'in away mode'}; they run ${esc(say(B.session, val('session'))).toLowerCase()}. Worker sandbox: ${esc(say(B.sandbox, val('sandbox'))).toLowerCase()}.`,
+  connect: () => `${esc(say(B['providers.repository'], val('providers.repository')))} for code, ${esc(say(B['providers.issues'], val('providers.issues')))} for issues. ${val('watch.owners', 'all').length} owner and ${val('watch.repos', 'all').length} repository watched.`,
+  improve: () => `Scores ${esc(say(B['features.scores'], val('features.scores'))).toLowerCase()}, grading ${val('features.judge') ? 'on' : 'off'}, Kaizen ${val('features.kaizen') ? 'on' : 'off'}, Bench ${val('features.bench') ? 'on' : 'off'}.`,
+  computer: () => `Logs are kept ${esc(val('watch.logDays'))} days. ${val('notify.ntfy') || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${esc(say(B['display.theme'], val('display.theme'))).toLowerCase()}.`,
 };
 function topic(t) {
   const all = A.filter((s) => s.t === t), rows = all.filter((s) => can(s));
@@ -1243,9 +1243,10 @@ function render() {
 }
 function go() {
   const m = location.hash.slice(2).split('/');
-  route = m[0] === 't' && TN[m[1]] ? { pg: 't', t: m[1], key: m[2] ? decodeURIComponent(m.slice(2).join('/')) : null } : { pg: m[0] === 'changed' ? 'changed' : 'home' };
+  const known = m[0] === 't' && TOPICS.find(([t]) => t === m[1]); // only names the page knows go on from the address
+  route = known ? { pg: 't', t: known[0], key: m[2] ? decodeURIComponent(m.slice(2).join('/')) : null } : { pg: m[0] === 'changed' ? 'changed' : 'home' };
   q = ''; $('q').value = '';
-  const s = route.key && B[route.key];
+  const s = route.key && A.find((x) => x.k === route.key);
   if (s) { if (!can(s)) { place = homeOf(s); last = null; } const top = s.in ? B[s.in] : s; if (s.in) subs.add(s.in); if (top.fold) folds.add(`${top.t}/${top.g}`); if (s.ty === 'br') folds.add('review/Same as the host'); }
   render();
   const r = s && $r(s.k);
@@ -1256,12 +1257,13 @@ function go() {
   focusRow(s.k);
   $('live').textContent = `${s.n}, in ${TN[s.t]}, for ${PL[place].n}.`;
 }
+const placeOf = (p) => Object.keys(PL).find((x) => x === p) || 'all';
 function setPlace(p) { place = p; last = null; render(); window.scrollTo(0, 0); $('live').textContent = `Settings for ${PL[p].n}.`; }
 
 /* ---------- Events ---------- */
 document.addEventListener('change', (ev) => {
   const el = ev.target, r = el.closest('.row');
-  if (el.name === 'place') { setPlace(el.value); return document.querySelector('input[name=place]:checked').focus(); }
+  if (el.name === 'place') { setPlace(placeOf(el.value)); return document.querySelector('input[name=place]:checked').focus(); }
   if (!r) return;
   const s = B[r.dataset.k], f = el.dataset.f || '', v = eff(s).v, at = (x) => r.querySelector(`[data-f=${x}]`).value;
   if (el.type === 'radio') return change(s, s.ty === 'rise' ? { ...v, from: +el.value } : +el.value, el);
@@ -1279,7 +1281,7 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('click', (ev) => {
   const a = ev.target.closest('a[href^="#/"]');
   if (a) { // a link may name the place it belongs to; the same link twice still jumps
-    if (a.dataset.place && a.dataset.place !== place) { place = a.dataset.place; last = null; }
+    if (a.dataset.place && a.dataset.place !== place) { place = placeOf(a.dataset.place); last = null; }
     if (a.getAttribute('href') === location.hash) { ev.preventDefault(); go(); }
     return;
   }
@@ -1288,7 +1290,7 @@ document.addEventListener('click', (ev) => {
   const r = el.closest('.row'), s = r && B[r.dataset.k];
   switch (el.dataset.act) {
     case 'theme': return theme(true);
-    case 'place': return setPlace(el.dataset.p);
+    case 'place': return setPlace(placeOf(el.dataset.p));
     case 'back': return change(s, undefined, el);
     case 'undo': return undo();
     case 'share': return share(s);
