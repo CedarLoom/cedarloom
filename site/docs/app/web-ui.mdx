@@ -152,11 +152,11 @@ Latest warnings and errors shows the newest four warning and error lines of the 
 
 Follow every ticket from ready to merged across your projects.
 
-![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its New work switch.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
+![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its work mode.](../../../app/docs/screenshots/board-light.png#gh-light-mode-only)![The Board: a row per project with its ready, working, reviewed, waiting and merged tasks, and its work mode.](../../../app/docs/screenshots/board-dark.png#gh-dark-mode-only)
 
 From `cedarloom overview`, `queue` and `watch list`, read again as each poll of the watcher ends: one row per watched project, with how many of its tickets are ready, at work, in review, waiting on you, and merged in the last 24 hours. A stuck task counts apart, with a red triangle. The heads show the totals. A number opens its tasks beside the list: a ready one with its size, its blockers and how many tickets it unblocks, one at work with its age and tokens, a pull request with why it waits on you.
 
-New work is the project's work mode as one switch: on is Build, off is Fix, in which nothing new starts while running tasks and their pull requests still end. Undo restores the mode it had. The mode menu in Projects also offers Watch and Off.
+Work mode names the project's [work mode](../../../docs/watcher/config.md#work-mode) and opens the menu that changes it, as in [Projects](#projects). In Fix nothing new starts, while running tasks and their pull requests still end. Undo restores the mode it had.
 
 A line below shows the workers against their cap and the next start.
 
@@ -170,7 +170,7 @@ Narrow the Board, or any view the Filter covers, to the projects you care about.
 
 Decide what the watcher starts next.
 
-The second tab of the Board, from `cedarloom queue`: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk; where the list is narrow, a ticket opened beside it says why it stands there. A ticket of a project without new work says so and never that it starts now.
+The second tab of the Board, from `cedarloom queue`: what starts next from every source, with each ticket's place, when it starts or why it waits, why it stands there, and its risk; where the list is narrow, a ticket opened beside it says why it stands there. A ticket of a project that is not in Build says so and never that it starts now.
 
 - Put first moves a ticket of your local queue to its top with `cedarloom queue move`; one that is not in the queue yet goes there with `cedarloom queue add`.
 - Hold and Release run `cedarloom hold` and `cedarloom release`. Tick several rows to put them first, hold or release them at once.
@@ -250,11 +250,11 @@ See what each project needs, and set how CedarLoom works on it.
 
 ![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-light.png#gh-light-mode-only)![Projects: each project under its organization with its work mode, its state and its open pull requests.](../../../app/docs/screenshots/projects-dark.png#gh-dark-mode-only)
 
-At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do.
+At `/projects`, every watched project under its organization, one row each: its [work mode](../../../docs/watcher/config.md#work-mode), as Off, Watch, Fix or Build, which opens the menu that changes it, with Undo in the status line; one state; and its open pull requests. The state is the first of these that holds: it needs you, its main branch fails, it works on tickets, tickets wait and why, or nothing to do. A project set to Off moves to the fold Off below the others, whose menu brings it back.
 
 While the watcher watches no project, Projects shows the `cedarloom watch add` command with a copy button, and so do Home, and the Inbox where nothing waits, with a link to Projects.
 
-A project's name opens its page, `/projects/<owner>/<repo>`, with three tabs:
+A project's name opens its page, `/projects/<owner>/<repo>`, with its work mode, whose change has Undo here too, and three tabs:
 
 - **Overview**: the checks of the main branch, the last release with the commits not released yet, the median cost per merged pull request in the latest week that has one, and how your local copy stands. Below them what needs you, what is in progress, what waits in the queue and the open pull requests. History and Cost open filtered to the project.
 - **Settings**: every setting the project may hold, by group, headed by its name with its key beside it as in [Settings](#settings), with its value and where that comes from: set here, the organization, your settings or CedarLoom's default. Change edits it in place, and saves as [Settings](#settings) does, with Undo for the last change. Where the value is set here, a link takes it out again: Use my own setting, Use the organization's setting or Use the default, by what then applies, which the link names when you point at it. One choice above says where a change is saved: for you on this machine, in your own config, or in the repository's `cedarloom.json`, which holds for everyone who works on it once you commit it. A setting the picked place cannot hold says so. A project without a local copy shows only the settings the watcher keeps for it. What runs without asking has the table of [Settings](#settings) here too, on this page and on an organization's: a dot marks the answers set at the picked place, the others show what applies without them, and Reset gives a row back. In the repository, an answer only counts where it asks more than your own settings.
@@ -293,7 +293,7 @@ Choose what starts work by itself, and with which flow.
 
 Open it with the tab Triggers of [Flows](#flows), or with the Triggers link of a flow there, which lists only the triggers that run that flow.
 
-From `cedarloom triggers list`, for the project you pick: every trigger with when it starts in words, its state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that only the project's work mode keeps off names that mode, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
+From `cedarloom triggers list`, for the project you pick: every trigger with when it starts in words, its state, flow, filter, active hours and rate limit. State and Flow each name the config layer that sets them, a trigger that the project's work mode holds keeps its own state and names that mode beside it, and a field shows what the layer you write to sets itself. With no project picked, it shows the triggers of your user config.
 
 - Pick the config layer to write to: user, organization, local or project; all but user need a picked project. A project config only narrows a trigger or switches it off.
 - The switch turns a trigger on or off in that layer. Edit opens its form; on a default trigger, a field left blank stays inherited.
@@ -339,7 +339,7 @@ Review the defaults CedarLoom took in place of asking you.
 
 At `/kaizen?tab=choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows the choice with why, the task, its risk (low, medium, high or critical), the level of autonomy that took it (low, medium, high or full), when, and a link to the comment that says it; where the table is too narrow, the level and the link show only in the opened choice. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its projects.
 
-A choice opens with its reason, task, risk, level and comment. Fine approves it. Ask me next time sets your level for all projects to the loosest one that still asks about it, after you confirm; a project with a level of its own keeps that. Each row also has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
+A choice opens with its reason, task, risk, level and comment. Fine approves it. Ask me next time sets your level for all projects to the loosest one that still asks about it, after you confirm; a project with a level of its own keeps that. Where your settings already ask about it, the choice says so. A merge goes by your answers for Merge risky changes: where one of your own lets it through at every level, the choice says that and links to it. Each row also has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. The Inbox's choices rows count only the choices that are new.
 
 While `cedarloom config show` gives `autonomy.level` `"full"`, every view shows a chip in the top bar that says CedarLoom decides on its own, with a link to the setting.
 

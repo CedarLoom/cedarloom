@@ -1,4 +1,4 @@
-/* The Board's list: fixed columns, so no number or switch moves another. */
+/* The Board's list: fixed columns, so no number or mode moves another. */
 .board-list {
   display: grid;
   gap: var(--cl-space-sm);
@@ -15,6 +15,11 @@
 .board-list .listing :is(th, td):not(:first-child) {
   width: 5.5rem;
   padding-inline: var(--cl-space-xs);
+}
+
+/* The work mode's button holds a word between two icons. */
+.board-list .listing :is(th, td):last-child {
+  width: 8.5rem;
 }
 
 .board-cell {
@@ -76,7 +81,7 @@
   overflow-wrap: anywhere;
 }
 
-/* In a narrow box a project is a card: its name, then its numbers and its switch in two lines of three. */
+/* In a narrow box a project is a card: its name, its numbers in two lines, then its work mode. */
 @container listing (max-width: 42.5rem) {
   .board-list .listing :is(thead, tbody) tr {
     display: grid;
@@ -102,7 +107,7 @@
     gap: 2px;
   }
 
-  .board-list .listing td:first-child {
+  .board-list .listing td:is(:first-child, :last-child) {
     grid-column: 1 / -1;
   }
 

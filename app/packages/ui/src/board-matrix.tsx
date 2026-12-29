@@ -36,7 +36,7 @@ const metaOf = (task: MatrixTask): string => {
 };
 
 /** The columns of the Board's list, also while it loads. */
-export const BOARD_COLUMNS = ['repo', ...TASK_STATES, 'new_work'] as const;
+export const BOARD_COLUMNS = ['repo', ...TASK_STATES, 'work_mode'] as const;
 
 // The number of tasks of a project in a state, the stuck ones apart: it lists them in the side column.
 const Cell = ({
@@ -213,15 +213,15 @@ const DoneOlder = ({ count }: { count: number }): ReactNode =>
     </Anchor>
   );
 
-/** The Board's list: a row per project, its number of tasks in each state and its `newWork` switch; a number lists its tasks in the side column. */
+/** The Board's list: a row per project, its number of tasks in each state and the `modeCell` of its work mode; a number lists its tasks in the side column. */
 export const BoardMatrix = ({
   data,
   client,
-  newWork,
+  modeCell,
 }: {
   data: BoardMatrixData;
   client: Api;
-  newWork: (repo: string) => ReactNode;
+  modeCell: (repo: string) => ReactNode;
 }): ReactNode => {
   const [picked, setPicked] = useState<MatrixSelection | null>(null);
   const stop = useAgentStop(client);
@@ -244,7 +244,7 @@ export const BoardMatrix = ({
               pick={() => setPicked({ repo: row.repo, state })}
             />
           )),
-          newWork(row.repo),
+          modeCell(row.repo),
         ])}
       />
       {open !== undefined && picked !== null && (
