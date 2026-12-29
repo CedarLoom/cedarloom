@@ -36,7 +36,7 @@ const TITLE = 80;
 // watcher would not start that, it files nothing; where the label fails once the issue is filed, the error says so.
 async function issueIdea(repo: string, text: string, plan: boolean) {
   const body = text.replace(/\r\n?/g, '\n').trim();
-  const line = [...(body.split('\n')[0] ?? '').replace(/^#+\s/, '').trim()];
+  const line = Array.from((body.split('\n')[0] ?? '').replace(/^#+\s/, '').trim());
   if (!line.length) throw new Error('not filed: the first line of --idea, the title, is empty');
   const title = line.length > TITLE ? `${line.slice(0, TITLE - 3).join('').trimEnd()}...` : line.join('');
   const start = plan ? await startIn(repo, 'refine') : undefined;

@@ -14,7 +14,7 @@ const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
 const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
 // Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it discovers, its mode not off.
-export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && modeOf(cfg.watch, r.nameWithOwner) !== 'off');
 // Refuses a repository of a watched owner that has no entry and that discovery skips, such as a fork: the watcher does not poll it.
 // next: what to do about it.
