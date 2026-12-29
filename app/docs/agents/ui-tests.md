@@ -7,7 +7,7 @@ How the UI's Playwright tests run and how the showcase screenshots are updated. 
 When you build or change a page:
 
 - A number that changes in place starts at a fixed place: a narrower digit moves one aligned at its end. `unmoved` can fail on that in Chromium, but does not catch every case.
-- A test scrolls to the start or the end of the page before axe: in between, the top bar or the status line can cover half of a control, which axe reports as too small.
+- A test scrolls to the start or the end of the page before axe: in between, the top bar or the status line can cover half of a control, which axe reports as too small. Where neither end shows what it scans, `accessibleWhole` scans the page in a window as high as it.
 - From 1366 px the side column takes 348 px beside most pages, so a list has less room there than at 1280 px: lay it out by its own box (`@container listing`), not by the window. `fitsEverywhere` checks both widths.
 
 Take new pictures in this order: finish the code, merge `main`, push, wait for the e2e run, take its pictures in a commit of their own, push once. For a merge conflict in pictures, take either side and do the same.

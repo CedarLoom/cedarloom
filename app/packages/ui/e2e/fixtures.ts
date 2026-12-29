@@ -555,6 +555,15 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
+
+/** The whole page passes axe in both schemes: a bar that covers part of a control at a window's edge would count against its size. */
+export const accessibleWhole = async (page: Page): Promise<void> => {
+  const size = page.viewportSize();
+  if (size === null) throw new Error('the page has no viewport');
+  await page.setViewportSize({ ...size, height: await page.evaluate(() => document.body.scrollHeight) });
+  await accessibleInBoth(page);
+  await page.setViewportSize(size);
+};
 export const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;

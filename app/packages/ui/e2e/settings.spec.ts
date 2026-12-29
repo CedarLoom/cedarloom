@@ -7,6 +7,7 @@ import {
   type Reply,
   viewWith,
   accessibleInBoth,
+  accessibleWhole,
   fitsEverywhere,
   fitsPhone,
   recordedRead,
@@ -386,6 +387,8 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   });
   await expect(page.getByRole('status')).toHaveText('Saved daysKept in the user config. It holds from now on.');
   await undo.click();
+  // Fewer days delete more, so the way back asks.
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.getByRole('status')).toHaveText('daysKept is as it was before.');
   await expect(undo).toHaveCount(0);
   // The default shows as the value in force, and typing it takes the own value out instead of storing it.
@@ -397,6 +400,7 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await expect(days).toContainText('Set here');
   await input.fill('7');
   await input.press('Tab');
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(days).toContainText('Default');
   await undo.click();
   await expect(input).toHaveValue('30');
@@ -440,6 +444,7 @@ test('settings: a field left for another page says there that it is saved, and U
   };
   await leaveWith('30');
   await undo.click();
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(said).toHaveText('daysKept is as it was before.');
   await expect(said).toBeFocused();
   await expect(undo).toHaveCount(0);
@@ -448,6 +453,7 @@ test('settings: a field left for another page says there that it is saved, and U
   await leaveWith('40');
   user = { ...held, daysKept: 5 };
   await undo.click();
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.locator('.page-said').getByRole('alert')).toHaveText('No Undo: daysKept changed since, to 5.');
   expect(sent).toEqual([30, null, 40]);
 });
@@ -744,6 +750,7 @@ test('settings: a limit of this computer is saved in host.json and undone, besid
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
   await host.getByRole('combobox').selectOption('Off');
+  await question(page).getByRole('button', { name: 'Turn it off' }).click();
   await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
   expect(sent).toEqual([
     { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
@@ -859,6 +866,8 @@ test('the Suggestions tab picks agents via sub-tabs with differing counts, edits
   const days = page.getByRole('group', { name: 'daysKept' });
   await days.getByRole('textbox').fill('7');
   await days.getByRole('textbox').press('Enter');
+  await question(page).getByRole('button', { name: 'Change to 7' }).click();
+  await expect(question(page)).toHaveCount(0);
   const kaizen = page.getByRole('group', { name: 'features.kaizen' });
   await kaizen.getByRole('button', { name: 'Set recommended for features.kaizen' }).click();
   await expect(kaizen.getByRole('switch')).not.toBeChecked();
@@ -1106,6 +1115,8 @@ for (const language of ['en', 'de'])
     test(`settings: the question fits beside its row, moves nothing and is left by keyboard, at ${String(width)} px in ${language}`, async ({
       page,
     }) => {
+      // Six scans of every setting.
+      test.slow();
       await page.setViewportSize({ width, height: 844 });
       await page.addInitScript((preferred) => {
         Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
@@ -1131,7 +1142,7 @@ for (const language of ['en', 'de'])
           await expect(asked).toBeVisible();
         });
         await questionFits(page, asked);
-        await accessibleInBoth(page);
+        await accessibleWhole(page);
         await page.keyboard.press('Escape');
         await expect(asked).toHaveCount(0);
         await expect(control).toBeFocused();
@@ -1165,18 +1176,13 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await expect(block.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await block.getByRole('textbox').fill('deploy.yml');
   await fits(page);
-  // A sticky bar can cover part of a control at a window's edge, which axe counts against its size: show the whole page.
-  const showAll = async (width: number): Promise<void> =>
-    page.setViewportSize({ width, height: await page.evaluate(() => document.body.scrollHeight) });
-  await showAll(390);
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   await block.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
   await page.getByRole('button', { name: `Undo: ${key}` }).click();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await showAll(1280);
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   const questions = { high: 'notify' };
   expect(sent).toEqual([
     { path: key, value: { questions } },

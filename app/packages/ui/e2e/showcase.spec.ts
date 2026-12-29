@@ -145,7 +145,8 @@ for (const { name, path, answers, open } of SHOTS) {
       await open?.(page);
       // The live log keeps its note in place, empty while it follows.
       await expect(page.getByRole('status').and(page.locator(':not(.live-log-note:empty)'))).toHaveCount(0);
-      await expect(page.getByRole('alert')).toHaveCount(0);
+      // A question before a looser change is read out as an alert.
+      await expect(page.getByRole('alert').and(page.locator(':not(.setting-question *)'))).toHaveCount(0);
       await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
       await expect(page).toHaveScreenshot(`${name}-${colorScheme}.png`);
     });

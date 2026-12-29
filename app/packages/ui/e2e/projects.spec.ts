@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   accessibleInBoth,
+  accessibleWhole,
   type Answers,
   fitsEverywhere,
   recordedRead,
@@ -411,7 +412,7 @@ const pickHigh = async (page: Page, answer: 'ask' | 'notify'): Promise<void> => 
   const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
   await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
   await actions.getByRole('combobox', { name: 'Decide worker questions, High' }).selectOption(answer);
-  await accessibleInBoth(page);
+  await accessibleWhole(page);
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 
