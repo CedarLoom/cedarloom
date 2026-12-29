@@ -19,7 +19,7 @@ import { isWide, SavingControl, useSettingEdit } from './settings-form.tsx';
 const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
-type SettingProps = { client: Api; id: string; field: ReturnType<typeof extensionField> };
+type SettingProps = { client: Api; id: string; field: ReturnType<typeof extensionField>; stays: boolean };
 
 // The link that takes a stored value out.
 const BackToDefault = ({
@@ -39,13 +39,12 @@ const BackToDefault = ({
 
 /**
  * A setting in one row: what it does and its typed control from its schema, which saves by itself, with Undo; the extensions it answers replace the list,
- * in the order the saves ran. A stored value has the link back to the default, which sends null.
+ * in the order the saves ran. A stored value has the link back to the default, which sends null. Where null `stays`, as the schema takes it,
+ * `cedarloom ext set` stores it: no way back to the default, and no Undo of the first value.
  */
-const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
+const ExtensionSetting = ({ client, id, field, stays }: SettingProps): ReactNode => {
   const queries = useQueryClient();
   const setting = field.path.join('.');
-  // Where the schema takes null, `cedarloom ext set` stores it: no way back to the default, and no Undo of the first value.
-  const stays = takesNull(field.node);
   const saved = {
     ...field,
     hidden: stays && field.value === undefined,
@@ -108,6 +107,7 @@ export const ListedSetting = ({
   <ExtensionSetting
     client={client}
     id={id}
+    stays={takesNull(setting['schema'] ?? {})}
     field={extensionField({
       name: setting.name,
       description: setting.description,
