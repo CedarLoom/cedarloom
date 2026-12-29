@@ -31,7 +31,7 @@ function acme(t: TestContext) {
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'x'); };
   mkdirSync(repo);
   git('init', '-q', '-b', 'main');
-  write('cedarloom-extension.json', JSON.stringify({ id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'clean' }] }));
+  write('cedarloom-extension.json', JSON.stringify({ schemaVersion: 1, id: 'acme', version: '1.0.0', description: 'Test extension.', flows: [{ name: 'clean' }] }));
   write('flows/clean.flow.json', JSON.stringify(flow()));
   write('skills/tidy/SKILL.md', '---\nname: tidy\n---\nVersion one.\n');
   write('skills/tidy/scripts/fix.sh', 'true\n');

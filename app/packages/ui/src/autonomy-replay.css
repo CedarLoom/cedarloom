@@ -25,3 +25,14 @@
   border-top: 1px solid var(--cl-line);
   overflow-wrap: anywhere;
 }
+
+/* As high while it is read, so the buttons below it stay. */
+.autonomy-count {
+  min-height: 2lh;
+}
+
+@media (max-width: 48em) {
+  .autonomy-count {
+    min-height: 3lh;
+  }
+}

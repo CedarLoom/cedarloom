@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
 import { hookSettings } from '@cedarloom/config/config';
 import { scope } from '@cedarloom/config/scope';
-import { HOSTS, isAgent } from '@cedarloom/hosts/registry';
+import { HOSTS, isAgent, runsOpenModels } from '@cedarloom/hosts/registry';
 import { QUESTION } from '@cedarloom/shared/question';
 import { stateFolder } from '@cedarloom/shared/state';
 import { isLockfile } from '@cedarloom/config/verdict';
@@ -27,12 +27,14 @@ const first = (times: (string | null | undefined)[]) => times.filter((t): t is s
 
 // Whether the token rows of a job's own sessions (no subagent's, no external reviewer's) name a model other than pinned, the model the
 // watcher started it with: an alias such as opus matches a model name that holds it, and a pin's bracketed variant is no part of the name.
+// OpenCode's pin is provider/model and its rows name the model alone, by its full name.
 // The rows of a host that leaves its subagents' sessions unmarked (marksSubagents) do not count: those run on their own models.
 export function modelMismatch(pinned: string | undefined, tokens: Tokens[] | 'unreadable'): boolean {
   if (pinned === undefined || tokens === 'unreadable') return false;
   const variant = pinned.endsWith(']') ? pinned.indexOf('[', pinned.lastIndexOf(']', pinned.length - 2) + 1) : -1;
   const pin = (variant < 0 ? pinned : pinned.slice(0, variant)).toLowerCase();
-  return tokens.some((r) => !r.subagent && !r.reviewer && !(isAgent(r.agent) && !HOSTS[r.agent].marksSubagents) && !r.model.toLowerCase().includes(pin));
+  const other = (r: Tokens) => (runsOpenModels(r.agent) ? r.model.toLowerCase() !== pin.slice(pin.indexOf('/') + 1) : !r.model.toLowerCase().includes(pin));
+  return tokens.some((r) => !r.subagent && !r.reviewer && !(isAgent(r.agent) && !HOSTS[r.agent].marksSubagents) && other(r));
 }
 
 // The scan's token rows (scan.mts --json) summed per model, account, subagent mark and type and reviewer mark.

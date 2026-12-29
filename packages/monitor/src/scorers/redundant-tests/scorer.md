@@ -1,4 +1,5 @@
 ---
+schemaVersion: 1
 name: redundant-tests
 description: "Whether the tests the run added are ones the project's test rules allow."
 scopeMode: task

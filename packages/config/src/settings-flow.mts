@@ -246,7 +246,16 @@ export function resolveFlow({ found, owners, repoFile }: Layers, labels: Labels)
     triggers: mergedTriggers,
     batch: batchOf(),
   };
+  // Over all layers, as one may set the review and another the security review: the user config's error where its own layers clash already.
+  const clash = (from: Layers['found']): string | null => {
+    const startIn = (key: 'review' | 'securityReview') => lastOf(from, ['flow', 'gates', key], GATES[key]), review = startIn('review'), security = startIn('securityReview');
+    if (rankOf(security, STARTS) >= rankOf(review, STARTS)) return null;
+    const last = from.findLast(({ settings }) => ['review', 'securityReview'].some((key) => valueAt(settings, ['flow', 'gates', key]) !== undefined))!;
+    return `${last.path}: ${last.at.slice(0, -'models'.length)}flow.gates: securityReview starts at ${security} and review at ${review}, and no security review runs where no review does: set securityReview to ${review}, or review to ${security}`;
+  };
+  const own = clash(owners), merged = own ?? clash(found);
   if (loosened.length && repoFile) throw new Refused(loosened.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
+  if (merged) throw new Refused(merged, own ? 'user' : 'project');
   return { settings: { flow, gates, gate: { minutes: lastOf(found, ['gate', 'minutes'], GATE_MINUTES) } }, sources: [...triggerSources, ...fieldSources] };
 }
 
@@ -254,15 +263,15 @@ const start = (title: string, description: string, value: string): Schema => nam
 export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
   flow: named('Review and run flow', fields({
     gates: named('Review gates', inCode('it names the form that means the same as an object per risk class', fields({
-      review: start('Review from risk', 'The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds.', d.gates.review),
+      review: start('Review from risk', 'The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow\'s open pull request before it merges it.', d.gates.review),
       recheck: named('Review again after fixes', fields({
         from: start('Recheck every fix from risk', 'The risk class every fix round is reviewed again from, and every higher one.', d.gates.recheck.from),
         below: named('Recheck fixes below that risk', { enum: [...BELOW], default: d.gates.recheck.below, description: 'When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment).' }),
       }, 'When a fix round is reviewed again: always from one risk class up, and what holds below it.')),
       spec: start('Write a spec first from risk', 'The risk class a spec with an acceptance table comes first from, and every higher one.', d.gates.spec),
-      securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one.', d.gates.securityReview),
-      fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, 'The fix rounds after the review of a low, medium or high change.', d.gates.fixRounds)),
-      criticalFixRounds: named('Fix rounds for critical risk', whole(RANGE.fixRounds, 'The fix rounds after the review of a critical change.', d.gates.criticalFixRounds)),
+      securityReview: start('Add a security review from risk', 'The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request.', d.gates.securityReview),
+      fixRounds: named('Fix rounds after review', whole(RANGE.fixRounds, 'The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request.', d.gates.fixRounds)),
+      criticalFixRounds: named('Fix rounds for critical risk', whole(RANGE.fixRounds, 'The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request.', d.gates.criticalFixRounds)),
     }, 'The review gates, each with the risk class it starts from.'))),
     followUps: named('Follow-ups per pull request', whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps)),
     recheckShare: named('Largest change to recheck', { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' }),

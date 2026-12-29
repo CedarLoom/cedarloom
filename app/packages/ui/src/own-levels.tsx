@@ -11,7 +11,8 @@ import { Button, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { type AskedChange, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
-import { ActionsForm, actionWords, saidText } from './autonomy-actions.tsx';
+import { actionsRate, ActionsForm, actionWords, askedRow, saidText } from './autonomy-actions.tsx';
+import type { AskedRow } from './autonomy-table.tsx';
 import { text } from './message.ts';
 import { RemoveRow } from './setting-cells-control.tsx';
 import { AddKey } from './setting-map-control.tsx';
@@ -27,13 +28,21 @@ const levelNames = (levels: Record<string, JsonValue>): string[] =>
 export const useLevelsChange = (
   client: Api,
   field: SettingField,
+  user: SettingValues,
   save: (path: string[], value: JsonValue) => Promise<string | null>,
 ): AskedChange =>
   useAskedChange(client, field, {
-    heldIn: ({ user }) => valueAt(user, field.path),
+    heldIn: (values) => valueAt(values.user, field.path),
     write: async (over, value) => {
       const change = levelChange(over, value);
       return change === null ? null : save([...field.path, change.name], change.after ?? null);
+    },
+    // A level that comes or goes changes no answer: nothing takes it yet, and one that is taken cannot go.
+    rate: (from, to) => {
+      const { name, before, after } = levelChange(from, to) ?? {};
+      return name === undefined || before === undefined || after === undefined
+        ? null
+        : actionsRate(user, { kind: 'level', name })(before, after);
     },
   });
 
@@ -94,13 +103,13 @@ const OwnLevel = ({
   );
 };
 
-// The table of the level `name` as `shown`; a change is one of all the levels `held`.
+// The table of the level `name`; a change is one of all the levels `held`.
 const LevelTable = ({
   user,
   field,
   name,
   held,
-  shown,
+  asked,
   headedBy,
   disabled,
   start,
@@ -109,7 +118,7 @@ const LevelTable = ({
   field: SettingField;
   name: string;
   held: Record<string, JsonValue>;
-  shown: JsonValue | undefined;
+  asked: AskedRow | null;
   headedBy: string;
   disabled: boolean;
   start: (levels: JsonValue) => void;
@@ -122,7 +131,8 @@ const LevelTable = ({
       keyName={`autonomy.levels.${name}`}
       node={node}
       held={held[name]}
-      table={actionTable(user, { kind: 'level', name }, shown)}
+      table={actionTable(user, { kind: 'level', name }, held[name])}
+      asked={asked}
       of="level"
       disabled={disabled}
       start={(actions) => start({ ...held, [name]: actions })}
@@ -135,24 +145,38 @@ const without = (levels: Record<string, JsonValue>, name: string): Record<string
   return others;
 };
 
-/** The user's own levels: a name with Add, then each level with the table of its actions. */
-export const OwnLevels = ({
-  user,
-  field,
-  change,
-  disabled,
-}: {
+// The question before a change of a level, for its table where that is `open`, else below the levels.
+const askedLevel = (
+  { client, user, field, change }: Pick<LevelsProps, 'client' | 'user' | 'field' | 'change'>,
+  open: string | null,
+): { inTable: AskedRow | null; below: ReactNode } => {
+  const name = change.asked === null ? undefined : levelChange(field.value, change.asked.value)?.name;
+  const asked = askedRow(change, levelWords, {
+    client,
+    rows: (levels) =>
+      name === undefined ? [] : actionTable(user, { kind: 'level', name }, levelsIn(levels)[name]).rows,
+  });
+  return asked !== null && open === name && asked.action !== null
+    ? { inTable: asked, below: null }
+    : { inTable: null, below: asked?.question };
+};
+
+interface LevelsProps {
+  client: Api;
   user: SettingValues;
   field: SettingField;
   change: AskedChange;
   disabled: boolean;
-}): ReactNode => {
+}
+
+/** The user's own levels: a name with Add, then each level with the table of its actions. */
+export const OwnLevels = ({ client, user, field, change, disabled }: LevelsProps): ReactNode => {
   const [open, setOpen] = useState<string | null>(null);
   const held = levelsIn(field.value);
-  // A level that is asked about stays until it is removed, so its button takes the focus back.
-  const shown = { ...held, ...levelsIn(change.value) };
+  const shown = levelsIn(change.value);
+  const asked = askedLevel({ client, user, field, change }, open);
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" className="asked-at">
       <SettingName id="autonomy-levels" title={field.node.title} settingKey="autonomy.levels" />
       <Text size="sm">{text('ui.autonomy.own.about')}</Text>
       <AddKey
@@ -174,13 +198,16 @@ export const OwnLevels = ({
           remove={() => change.start(without(held, name))}
         >
           {(headedBy) => (
-            <LevelTable {...{ user, field, name, held, headedBy, disabled }} shown={shown[name]} start={change.start} />
+            <LevelTable
+              {...{ user, field, name, held, headedBy, disabled }}
+              asked={asked.inTable}
+              start={change.start}
+            />
           )}
         </OwnLevel>
       ))}
-      <div className="autonomy-bar" data-sticky>
-        <ChangeBar change={change} name="autonomy.levels" words={levelWords} hint={text('ui.autonomy.own.hint')} />
-      </div>
+      <ChangeBar change={change} name="autonomy.levels" words={levelWords} hint={text('ui.autonomy.own.hint')} />
+      {asked.below}
     </Stack>
   );
 };

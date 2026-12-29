@@ -9,9 +9,10 @@ import { CODEX_EFFORTS } from '@cedarloom/hosts/codex';
 import { COPILOT_EFFORTS } from '@cedarloom/hosts/copilot';
 import { LOW, VENDOR_MODEL } from '@cedarloom/hosts/host';
 import { OPENCODE_MODEL } from '@cedarloom/hosts/opencode';
-import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
+import { type Agent, HOSTS, runsOpenModels } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { program } from '@cedarloom/shared/git';
+import { belowHigh, RISKS } from '@cedarloom/shared/ranks';
 import { AGENT_NAMES } from './agent-names.mts';
 import { candidatesOf, GRADES, type Grades, gradeTable, rowsOf } from './settings-roles.mts';
 import { entries, type Env, type Found, inCode, isObject, keyed, named, pattern, Refused, type Schema } from './values.mts';
@@ -81,6 +82,18 @@ export function modelServerErrors(servers: unknown): string[] {
     else if (!isExtensionProvider(ref)) found.push(`modelServers.${id}: must be a model server of an approved extension, <extension id>/<provider>`);
   }
   return found;
+}
+
+// The errors of the build lists of a user config's models section at path that high or critical work takes, a list for every class among
+// them: such work never runs on a model server (packages/watcher/src/model-servers.mts planServer), so none names a model of servers, the modelServers.
+export function serverBuildErrors(models: unknown, path: string, servers: unknown): string[] {
+  const build = isObject(models) ? models['build'] : undefined;
+  if (!isObject(servers)) return [];
+  const lists: [string, unknown][] = isObject(build) ? RISKS.filter((risk) => !belowHigh(risk)).map((risk) => [`${path}.build.${risk}`, build[risk]]) : [[`${path}.build`, build]];
+  return lists.flatMap(([at, list]) => (Array.isArray(list) ? list as unknown[] : []).flatMap((c, i) => {
+    const id = isObject(c) && runsOpenModels(c['agent']) && typeof c['model'] === 'string' ? c['model'].split('/')[0]! : '';
+    return Object.hasOwn(servers, id) ? [`${at}[${i}]: runs on modelServers.${id}, and high and critical work never runs on a model server: list it in ${path}.build.low and ${path}.build.medium only`] : [];
+  }));
 }
 
 export const resolveModels = (user: Record<string, unknown>): ModelSettings => ({

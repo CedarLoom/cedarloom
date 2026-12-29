@@ -5,12 +5,12 @@ import {
   accessibleInBoth,
   type Answers,
   fitsEverywhere,
-  question,
   recordedRead,
   target,
   viewLink,
   viewWith,
 } from './fixtures.ts';
+import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 import {
   agentsRead,
@@ -362,8 +362,6 @@ test('project: the settings offer every setting the project may hold, each with 
   await accessibleInBoth(page);
 
   await workers.getByRole('button', { name: 'Back to Automatic: maxWorkers' }).press('Enter');
-  expect(sent).toEqual([]);
-  await question(page).getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: /^Back to .*: maxWorkers$/ })).toHaveCount(0);
@@ -376,9 +374,6 @@ test('project: the settings offer every setting the project may hold, each with 
   const project = new Set(await offered(page));
   expect(allowed('project').filter((key) => !project.has(key))).toEqual([]);
   await back.press('Enter');
-  await expect(question(page)).toContainText('merging');
-  expect(sent).toHaveLength(1);
-  await question(page).getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([
     { repo: 'acme/app', setting: 'maxWorkers', value: null },
@@ -386,7 +381,9 @@ test('project: the settings offer every setting the project may hold, each with 
   ]);
 });
 
-test('project: a level typed for it alone is replayed for its own decisions before it is saved', async ({ page }) => {
+test('project: a looser level typed for it alone is asked about with its own decisions before it is saved', async ({
+  page,
+}) => {
   const { answers, sent } = pageAnswers();
   const asked: string[] = [];
   await viewWith(
@@ -406,9 +403,7 @@ test('project: a level typed for it alone is replayed for its own decisions befo
   const level = page.getByRole('main').getByRole('group', { name: 'autonomy.level', exact: true });
   await level.getByRole('combobox').fill('low');
   await level.getByRole('combobox').press('Enter');
-  await expect(question(page).getByRole('region', { name: 'What would have happened?' })).toContainText(
-    'With Low, all 5 decisions',
-  );
+  await expect(question(page)).toContainText('In the last 30 days this would have made no decision without you.');
   expect(asked).toEqual(['?as=low&repo=acme%2Fapp']);
   expect(sent).toEqual([]);
 });
@@ -418,8 +413,7 @@ const askQuestions = async (page: Page): Promise<void> => {
   const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
   await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
   await actions.getByRole('combobox', { name: 'Decide worker questions' }).selectOption('ask');
-  await accessibleInBoth(page);
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await accessibleWhole(page);
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 
@@ -457,7 +451,6 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
   await pulls.getByRole('button', { name: /^Back to .*: maxOpenPullRequests$/ }).click();
-  await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
   await askQuestions(page);

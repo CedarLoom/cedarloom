@@ -9,7 +9,7 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
 import { headOf, toOwner } from '../ends.mts';
-import { type IssueTrust, issueTrust, UNTRUSTED } from '../issue-trust.mts';
+import { type IssueTrust, issueTrust, OUTSIDE, uncounted, UNTRUSTED } from '../issue-trust.mts';
 import { branchOf, branchStem } from '../ready.mts';
 import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
@@ -52,7 +52,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
       if (typeof why === 'string') {
         note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn');
-        if (n === own && why === UNTRUSTED) refused.push(`#${n}: ${why}`);
+        if (n === own && [UNTRUSTED, OUTSIDE].includes(why)) refused.push(`#${n}: ${why}`);
         continue;
       }
       // A batch's chain goes on with the batch where its first issue does: its other issues are read again, and one that is gone, closed,
@@ -148,7 +148,7 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
-  if (!trust.counts(item)) return trust.waits(item) ? 'wait' : UNTRUSTED;
+  if (!trust.counts(item)) return trust.waits(item) ? 'wait' : uncounted(item);
   return item;
 }
 // Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or

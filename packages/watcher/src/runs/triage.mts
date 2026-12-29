@@ -12,7 +12,7 @@ import { agentPost } from '@cedarloom/shared/thread';
 import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
-import { UNTRUSTED } from '../issue-trust.mts';
+import { OUTSIDE, uncounted, UNTRUSTED } from '../issue-trust.mts';
 import { priority } from '../ready.mts';
 import type { NoTriage, Triage } from '../triage.mts';
 import { triageOpen } from '../triage-open.mts';
@@ -42,7 +42,7 @@ export function triageNote(state: RunState): string | null {
   const found = foundOf(state);
   if (found === null) return null;
   const { risk } = labelsOf(issueHome(state));
-  if ('problem' in found && found.problem === UNTRUSTED) return `Its triage did not read it: ${UNTRUSTED}. No worker builds from such a text, whatever label the ticket has.`;
+  if ('problem' in found && [UNTRUSTED, OUTSIDE].includes(found.problem)) return `Its triage did not read it: ${found.problem}. No worker builds from such a text, whatever label the ticket has.`;
   if ('problem' in found) return `Its triage gave no risk class: ${found.problem}. Set one of the labels ${RISKS.map((r) => `\`${risk}:${r}\``).join(', ')} on it: with one, the build starts without a triage.`;
   if (state.questions[TRIAGE_QUESTION]?.answer === DROP) return 'You chose to drop it, so nothing builds it. CedarLoom closes no ticket: close it yourself.';
   if (state.tracker === null || (found.enough && !found.low)) return null;
@@ -119,7 +119,7 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
       if (labelRisk(trackerOf(home).read(home, n, false).labels.map((l) => l.name), [names.risk]) !== null) return { outcome: 'ok' };
       const { item, text, trusted, waits } = ticketOf(repo, home, n, cfg, appBot);
       if (waits) throw new Error('a bot wrote or edited the ticket, and the GitHub App bot login was not read');
-      const one = trusted ? (await askTriage(repo, home, [{ id: n, text }])).get(n)! : { problem: UNTRUSTED };
+      const one = trusted ? (await askTriage(repo, home, [{ id: n, text }])).get(n)! : { problem: uncounted(item) };
       found = 'problem' in one ? one : { ...one, low: one.priority === 3 && priority(item.labels) === null && size(item.body) === 'L' };
       recordJson(runId, 'triage.json', TRIAGE, step, found);
     }

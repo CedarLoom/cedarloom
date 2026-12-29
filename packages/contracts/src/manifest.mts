@@ -180,6 +180,7 @@ const RULES: Record<string, [Rule, string]> = {
 // The rules of the keys the check below reads itself, by point and key.
 const NAME_RULE = 'must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen';
 const TOP_RULES = {
+  schemaVersion: 'must be 1',
   id: 'must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and neither a device name such as con nor builtin',
   version: 'must be 1 to 64 non-whitespace printable ASCII characters',
   description: RULES['description']![1],
@@ -258,7 +259,8 @@ function secretReplyError(reply: Record<string, unknown>): string | null {
 // Each way manifest breaks the contract, one line each; none for a manifest add may store.
 export function manifestErrors(manifest: unknown): string[] {
   if (!isObject(manifest)) return ['the manifest must be a JSON object'];
-  const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
+  const errors = unknown(manifest, [...Object.keys(TOP_RULES), ...Object.keys(POINTS)], '');
+  if (own(manifest, 'schemaVersion') !== 1) errors.push(`schemaVersion: ${TOP_RULES.schemaVersion}`);
   const id = own(manifest, 'id');
   if (typeof id !== 'string' || !ID.test(id) || id === 'builtin') errors.push(`id: ${TOP_RULES.id}`);
   const version = own(manifest, 'version');

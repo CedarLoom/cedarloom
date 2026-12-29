@@ -89,16 +89,22 @@ const inTopic =
   (field: SettingField): boolean =>
     topicOf(keyOf(field))?.topic === topic;
 
-// The feature switches `keeps` keeps.
+// The feature switches `keeps` keeps, each with the parts `keepsPart` keeps.
 const FeatureRows = ({
   client,
   read,
   states,
   keeps,
+  keepsPart = () => true,
 }: Omit<Reads, 'idle'> & {
   keeps: (feature: string, state: FeatureStates['features'][string]) => boolean;
+  keepsPart?: (key: string) => boolean;
 }): ReactNode => {
-  const kept = Object.entries(states.features).filter(([feature, state]) => keeps(feature, state));
+  const kept = Object.entries(states.features)
+    .filter(([feature, state]) => keeps(feature, state))
+    .map(
+      ([feature, state]) => [feature, { ...state, parts: state.parts.filter(({ key }) => keepsPart(key)) }] as const,
+    );
   return (
     kept.length > 0 && (
       <FeatureGroups
@@ -140,7 +146,13 @@ const HostLimits = ({
   current,
 }: Pick<Reads, 'client' | 'read'> & { fields: readonly SettingField[]; current: string | undefined }): ReactNode =>
   fields.length > 0 && (
-    <HostSection read={read} fields={fields} forceOpen={false}>
+    <HostSection
+      // Anew for another of its settings in the address, so it opens for it.
+      key={fields.some((field) => keyOf(field) === current) ? current : undefined}
+      read={read}
+      fields={fields}
+      forceOpen={false}
+    >
       {(field) => (
         <Setting
           key={keyOf(field)}
@@ -371,7 +383,7 @@ const useChanged = (reads: Omit<Reads, 'client'>) => {
     ({ path, layer }) =>
       layer === 'user' || valueAt(read.values.user, path) !== undefined || isLast({ path, scope: undefined }),
   );
-  const switched = switchesSet.map(({ feature }) => feature);
+  const switched = switchesSet.map(({ feature, path }) => ({ feature, key: path.join('.') }));
   const triggers = setsTriggers(
     read,
     switches.map(({ path }) => path.join('.')),
@@ -395,7 +407,9 @@ const changedEditor = (
   topic: Topic,
 ): ReactNode => {
   const editors: Partial<Record<Topic, ReactNode>> = {
-    auto: changed.autonomy.length > 0 && <AutonomyBlock client={client} read={read} />,
+    auto: changed.autonomy.length > 0 && (
+      <AutonomyBlock client={client} read={read} only={changed.autonomy.map(keyOf)} />
+    ),
     review: changed.triggers && <TriggersLink />,
     models: changed.models.length > 0 && <Roles client={client} read={read} only={changed.models} />,
     guards: changed.guardRules && (
@@ -418,7 +432,7 @@ const ChangedTopic = ({
 }: Omit<Reads, 'idle'> & { changed: ReturnType<typeof useChanged>; topic: Topic }): ReactNode => {
   const rows = changed.rows.filter(inTopic(topic));
   const host = changed.host.filter(inTopic(topic));
-  const switched = changed.switched.filter((feature) => topicOf(`features.${feature}`)?.topic === topic);
+  const switched = changed.switched.filter(({ feature }) => topicOf(`features.${feature}`)?.topic === topic);
   const editor = changedEditor({ client, read }, changed, topic);
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
   if (rows.length + host.length + switched.length === 0 && editor === false) return null;
@@ -428,7 +442,13 @@ const ChangedTopic = ({
         {topicName(topic)}
       </Title>
       {editor}
-      <FeatureRows client={client} read={read} states={states} keeps={(feature) => switched.includes(feature)} />
+      <FeatureRows
+        client={client}
+        read={read}
+        states={states}
+        keeps={(feature) => switched.some((one) => one.feature === feature)}
+        keepsPart={(key) => switched.some((one) => one.key === key)}
+      />
       <SettingRows client={client} read={read} fields={rows} actionsOf={actionsOf} current={undefined} />
       <HostLimits client={client} read={read} fields={host} current={undefined} />
     </Stack>

@@ -34,8 +34,6 @@ export interface FeatureRow {
   source: ConfigScope | null;
   model: boolean;
   effects: FeatureEffect[];
-  /** Whether turning this feature off requires explicit confirmation. */
-  confirmOff: boolean;
   /** Its parts: the sub switches of what the watcher starts by itself, each with its model use and source layer, or null. */
   parts: { key: string; on: boolean; source: ConfigScope | null; model: boolean }[];
 }
@@ -48,10 +46,6 @@ export interface FeatureGroup {
 
 /** The config layer that sets a feature, or null when no config sets it (`default`). */
 const featureSource = (layer: FeatureLayer): ConfigScope | null => (layer === 'default' ? null : layer);
-
-/** Whether switching a feature to `nextOn` requires security confirmation first: only when turning off a security-affecting feature. */
-export const needsSecurityConfirm = (state: Pick<FeatureState, 'effects'>, nextOn: boolean): boolean =>
-  !nextOn && state.effects.includes('security');
 
 /** Groups every feature switch by area in display order, omitting empty areas and preserving feature order within each area. */
 export const featureGroups = (features: FeatureStates['features']): FeatureGroup[] => {
@@ -71,7 +65,6 @@ export const featureGroups = (features: FeatureStates['features']): FeatureGroup
       source: featureSource(state.layer),
       model: state.model,
       effects: state.effects,
-      confirmOff: needsSecurityConfirm(state, false),
       parts: state.parts.map(({ key, on, layer, model }) => ({ key, on, source: featureSource(layer), model })),
     });
   }

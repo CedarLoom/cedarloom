@@ -30,7 +30,7 @@ const text = JSON.stringify({ input, file, mode: statSync(file).mode & 0o777, fo
 console.log(JSON.stringify({ pass: input.pr === 10, text }));
 `);
   chmodSync(join(repo, 'bin', 'run.mjs'), 0o755);
-  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ id: 'merge-ext', version: '1.0.0', description: 'Test extension.', checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } } } }] }));
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({ schemaVersion: 1, id: 'merge-ext', version: '1.0.0', description: 'Test extension.', checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } } } }] }));
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'init');
   for (const args of [['add', pathToFileURL(repo).href], ['approve', 'merge-ext', '--confirm', 'merge-ext']]) {

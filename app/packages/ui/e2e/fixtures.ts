@@ -396,9 +396,6 @@ export const fits = async (page: Page): Promise<void> => {
 export const sidePane = (page: Page, title: string): Locator =>
   page.getByRole('complementary', { name: title, exact: true });
 
-/** The question before a change of a setting, in the side column with its buttons in the foot. */
-export const question = (page: Page): Locator => sidePane(page, 'Confirm the change');
-
 /** Nothing in the open side column reaches past its edge, on a phone and beside the page. */
 export const paneFits = async (page: Page, pane: Locator): Promise<void> => {
   const before = page.viewportSize();
@@ -442,8 +439,9 @@ const smallText = (page: Page): Promise<string[]> =>
   );
 
 // The page fits each width from a small phone to a wide window, in English and in German, with no text too small. It is
-// loaded again for each language and has its own width again afterwards.
-export const fitsEverywhere = async (page: Page): Promise<void> => {
+// loaded again for each language and has its own width again afterwards. With `scan`, it also passes axe at 390 and
+// 1280 px in each language.
+export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise<void> => {
   const before = page.viewportSize();
   for (const language of ['de', 'en']) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
@@ -466,6 +464,8 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
       await fits(page);
       // oxlint-disable-next-line no-await-in-loop -- as above
       expect(await smallText(page)).toEqual([]);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      if (scan && (width === 390 || width === 1280)) await accessible(page);
     }
   }
   if (before !== null) await page.setViewportSize(before);
@@ -566,6 +566,7 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
 };
+
 export const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;
