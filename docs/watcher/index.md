@@ -212,9 +212,9 @@ After its starts, each poll stores in `pulls.json` what the commands that only s
 
 ## Beside the loop
 
-One loop decides, one thing after the other, and alone writes the watcher's state, so the worker caps, the start gate, the merge order and the one writer per branch hold as if all ran in turn. What it waits for runs beside it, each piece with a time limit, and one that fails or hangs holds up its own work alone:
+One loop decides, one thing after the other, and alone writes the watcher's state, so the worker caps, the start gate, the merge order and the one writer per branch hold as if all ran in turn. What it waits for runs beside it, each piece with a time limit, and one that fails or hangs holds up its own work alone. The limits of the first reads, the worker starts and the worker states count only while the loop is free, so an answer that came while a turn held the loop is not late:
 
-- **First reads** of the repositories on GitHub: four at once, and up to 12 with those that are late. A repository whose reads came after more than a minute is read again in the next poll.
+- **First reads** of the repositories on GitHub: four at once, and up to 12 with those that are late. A repository whose host took over a minute for them is read again in the next poll. An answer is used for a minute from when its read was made, then read again in the turn.
 - **Worker starts** of one poll, all at once within the caps: a start holds its slot from before it begins. The loop goes on once all of them ended.
 - **Worker states**, asked at the start of a poll. Between polls the watcher looks every 5 seconds for the result file of each running worker.
 - **Flow runs**: each open run goes on beside the others, with up to three of their scripts at once.
@@ -222,7 +222,7 @@ One loop decides, one thing after the other, and alone writes the watcher's stat
 
 A worker that ended, a flow run that moved and a late repository's reads wake the loop at once. It then ends those workers, takes that repository's turn and starts the workers of the steps that became ready, by the same order and checks as a poll.
 
-Still in turn on the loop: what a repository's turn reads beyond its first reads, merges, the start and end of a flow run, pushes, each step of the cleanup, and every read of a repository on another host than GitHub, each call with a time limit of 2 minutes.
+Between two repositories, and between two pull requests of one, the loop takes in what came meanwhile. Still in turn on the loop: what a repository's turn reads beyond its first reads, merges, the start and end of a flow run, pushes, each step of the cleanup, and every read of a repository on another host than GitHub, each call with a time limit of 2 minutes.
 
 ## Change probe
 
