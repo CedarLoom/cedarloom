@@ -91,9 +91,6 @@
     "ui.agents.grade": ["Grade"],
     "ui.agents.grade-effort": [["grade"], ", effort ", ["effort"]],
     "ui.agents.here": ["In the ", ["scope"], " config"],
-    "ui.agents.intro": [
-      "Which model does which job, for every project on this computer. A change asks first. A project or an organization can set its own models on its page in Projects."
-    ],
     "ui.agents.kept": ["A reviewer without fields here stays as written. Change it with:"],
     "ui.agents.layer": ["Set by ", ["layer"]],
     "ui.agents.model": ["Model"],
@@ -148,7 +145,6 @@
       ]
     ],
     "ui.agents.scopes": ["Config layer to write"],
-    "ui.agents.section": ["Model roles"],
     "ui.agents.waits": ["Waits for the bucket to refill"],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
@@ -4865,6 +4861,18 @@
       ["looser", "select", { "true": [" · looser"], "other": [] }]
     ],
     "ui.setting.show": ["Show ", ["key"]],
+    "ui.settings.accounts-link": ["See accounts and their usage"],
+    "ui.settings.advice": [
+      [
+        "advice",
+        "select",
+        {
+          "review": ["No change is reviewed before its pull request."],
+          "approvals": ["CedarLoom ignores the approvals a host requires."],
+          "other": [["advice"]]
+        }
+      ]
+    ],
     "ui.settings.all": [
       "A change holds at once, for every project on this computer. Undo is at the bottom left. What affects security or merging asks first. What a project or an organization sets itself is on its page in Projects."
     ],
@@ -4910,6 +4918,14 @@
       ]
     ],
     "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.changed": ["Changed by you"],
+    "ui.settings.changed-count": [
+      [
+        "count",
+        "plural",
+        { "0": ["Nothing is set."], "one": ["#", " value is set."], "other": ["#", " values are set."] }
+      ]
+    ],
     "ui.settings.changed-under": [
       [
         "removed",
@@ -5000,11 +5016,6 @@
       ["file"],
       " by hand, and its settings show here again."
     ],
-    "ui.settings.intro": [
-      "A switch holds at once, for every project on this computer. It is kept in ",
-      ["file", "select", { "null": ["your user config"], "other": [["file"]] }],
-      "."
-    ],
     "ui.settings.list-add": ["Add"],
     "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.map-key": ["New key for ", ["key"]],
@@ -5021,7 +5032,6 @@
     "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
     "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Calls a model"],
-    "ui.settings.models-link": ["Edit models in the Agents tab"],
     "ui.settings.no-control": ["The app has no control for a value of this form. Set it in a terminal:"],
     "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
@@ -5031,7 +5041,9 @@
       ["kind", "select", { "integer": ["whole number"], "other": ["number"] }],
       "."
     ],
+    "ui.settings.nothing-changed": ["Nothing is set here."],
     "ui.settings.overridden": ["Overridden in:"],
+    "ui.settings.overview": ["All topics"],
     "ui.settings.part-description": [
       [
         "part",
@@ -5082,7 +5094,9 @@
         }
       ]
     ],
+    "ui.settings.rare": ["Rarely needed"],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.results": [["count", "plural", { "one": ["#", " setting found"], "other": ["#", " settings found"] }]],
     "ui.settings.reviews": ["Second agent reviews"],
     "ui.settings.reviews.about": [
       "Which tickets a second agent reviews before their pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
@@ -5154,7 +5168,7 @@
       ]
     ],
     "ui.settings.search": ["Search settings"],
-    "ui.settings.search-placeholder": ["Filter by name, key or description"],
+    "ui.settings.search-placeholder": ["Name, key or a common word"],
     "ui.settings.section-count": [
       [
         "set",
@@ -5165,7 +5179,6 @@
         }
       ]
     ],
-    "ui.settings.set-only": ["Only set in this config"],
     "ui.settings.token": [
       [
         "part",
@@ -5183,6 +5196,25 @@
         }
       ]
     ],
+    "ui.settings.topic": [
+      [
+        "topic",
+        "select",
+        {
+          "auto": ["What runs without asking"],
+          "review": ["Review and merging"],
+          "models": ["Models"],
+          "limits": ["Limits and accounts"],
+          "guards": ["Guards"],
+          "sessions": ["Sessions and sandbox"],
+          "connect": ["Connections and extensions"],
+          "improve": ["Kaizen, grading and Bench"],
+          "computer": ["This computer and browser"],
+          "other": [["topic"]]
+        }
+      ]
+    ],
+    "ui.settings.topics": ["Topics"],
     "ui.settings.triggers-link": ["Edit triggers on the Triggers page"],
     "ui.settings.unavailable": ["The local and project configs belong to a watched project: pick one with a clone."],
     "ui.settings.undo": [["key", "select", { "none": ["Undo"], "other": ["Undo: ", ["key"]] }]],
@@ -5205,6 +5237,7 @@
       ["value"],
       ", which wins over the value here."
     ],
+    "ui.settings.worth": ["Worth a look"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
     "ui.sidebar.link": [

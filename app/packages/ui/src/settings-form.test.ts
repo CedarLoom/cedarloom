@@ -1,11 +1,11 @@
 import type { SchemaNode, SettingsRead } from '@cedarloom/core';
 import createClient from 'openapi-fetch';
 import { createElement } from 'react';
+import { configKey } from './config-clone.ts';
 import { expect, it } from 'vitest';
 import type { paths } from './openapi.d.ts';
-import { renderView } from './render-view.ts';
-import { ReviewSetting } from './review-setting.tsx';
-import { SettingsForm } from './settings-form.tsx';
+import { okAnswer, renderView } from './render-view.ts';
+import { Settings } from './settings.tsx';
 
 const client = createClient<paths>({ baseUrl: 'http://127.0.0.1:1' });
 const trigger: SchemaNode = {
@@ -36,21 +36,28 @@ const read: SettingsRead = {
   repo: null,
   host: { file: '/state/host.json', values: {}, error: null },
 };
-const none = { blocks: {}, choices: {}, actionsOf: () => null };
-const render = (field: string) =>
-  renderView('/', () => createElement(SettingsForm, { client, read, field, ...none }), []);
+// The page of the topic that holds the flow, as it shows once the settings and the features answered.
+const render = (shown: SettingsRead) =>
+  renderView(
+    '/',
+    () =>
+      createElement(Settings, {
+        client,
+        watched: { answered: null, refresh: () => undefined, again: () => undefined },
+        page: 'review',
+        search: {},
+      }),
+    [
+      [configKey('settings', undefined), okAnswer(shown)],
+      [configKey('features', undefined), okAnswer({ user: '/config.json', features: {} })],
+    ],
+  );
 
-it.each(['flow', 'flow.triggers.shape.enabled'])(
-  'the flow settings found by %s link to Triggers and show no trigger rows',
-  async (query) => {
-    const html = await render(query);
-    expect(html).toContain('href="/triggers"');
-    expect(html).not.toContain('aria-label="flow.triggers.shape.enabled"');
-  },
-);
-
-it('the flow settings keep the wait of a trigger, which the Triggers page does not edit', async () => {
-  expect(await render('flow.triggers')).toContain('aria-label="flow.triggers.shape.waitHours"');
+it('the flow settings link to Triggers and keep only the wait of a trigger, which that page does not edit', async () => {
+  const html = await render(read);
+  expect(html).toContain('href="/triggers"');
+  expect(html).not.toContain('aria-label="flow.triggers.shape.enabled"');
+  expect(html).toContain('aria-label="flow.triggers.shape.waitHours"');
 });
 
 const gate: SchemaNode = { type: 'object', properties: { review: { type: 'integer' } } };
@@ -80,13 +87,7 @@ it.each([
 ])(
   'the flow settings show the review choice %s, and the gates only of the risks it can review',
   async (choice, flow, gates) => {
-    const shown = withGates(flow);
-    const choices = { flow: createElement(ReviewSetting, { client, read: shown }) };
-    const html = await renderView(
-      '/',
-      () => createElement(SettingsForm, { client, read: shown, field: 'flow', ...none, choices }),
-      [],
-    );
+    const html = await render(withGates(flow));
     expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
     expect(
       new Set([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)\.review"/g)].map(([, risk]) => risk)),

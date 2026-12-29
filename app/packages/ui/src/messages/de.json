@@ -91,9 +91,6 @@
     "ui.agents.grade": ["Stufe"],
     "ui.agents.grade-effort": [["grade"], ", Aufwand ", ["effort"]],
     "ui.agents.here": ["In der ", ["scope"], "-Konfiguration"],
-    "ui.agents.intro": [
-      "Welches Modell welche Arbeit macht, für jedes Projekt auf diesem Rechner. Eine Änderung fragt vorher nach. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
-    ],
     "ui.agents.kept": ["Ein Reviewer ohne Felder bleibt unverändert. Ändern mit:"],
     "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
     "ui.agents.model": ["Modell"],
@@ -154,7 +151,6 @@
       ]
     ],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
-    "ui.agents.section": ["Modellrollen"],
     "ui.agents.waits": ["Wartet, bis das Kontingent wieder frei ist"],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
@@ -5176,6 +5172,18 @@
       ["looser", "select", { "true": [" · lockerer"], "other": [] }]
     ],
     "ui.setting.show": [["key"], " zeigen"],
+    "ui.settings.accounts-link": ["Konten und ihre Nutzung ansehen"],
+    "ui.settings.advice": [
+      [
+        "advice",
+        "select",
+        {
+          "review": ["Keine Änderung wird vor ihrem Pull Request geprüft."],
+          "approvals": ["CedarLoom übergeht die Freigaben, die ein Host verlangt."],
+          "other": [["advice"]]
+        }
+      ]
+    ],
     "ui.settings.all": [
       "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was die Sicherheit oder das Mergen betrifft, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
     ],
@@ -5221,6 +5229,14 @@
       ]
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.changed": ["Von dir geändert"],
+    "ui.settings.changed-count": [
+      [
+        "count",
+        "plural",
+        { "0": ["Nichts ist gesetzt."], "one": ["#", " Wert ist gesetzt."], "other": ["#", " Werte sind gesetzt."] }
+      ]
+    ],
     "ui.settings.changed-under": [
       [
         "removed",
@@ -5310,11 +5326,6 @@
       ["file"],
       " von Hand, dann erscheinen ihre Einstellungen wieder hier."
     ],
-    "ui.settings.intro": [
-      "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in ",
-      ["file", "select", { "null": ["Ihrer Benutzerkonfiguration"], "other": [["file"]] }],
-      "."
-    ],
     "ui.settings.list-add": ["Hinzufügen"],
     "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
     "ui.settings.map-key": ["Neuer Schlüssel für ", ["key"]],
@@ -5331,7 +5342,6 @@
     "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
     "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
-    "ui.settings.models-link": ["Modelle im Tab „Agenten“ bearbeiten"],
     "ui.settings.no-control": [
       "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
     ],
@@ -5343,7 +5353,9 @@
       ["kind", "select", { "integer": ["ganze Zahl"], "other": ["Zahl"] }],
       "."
     ],
+    "ui.settings.nothing-changed": ["Hier ist nichts gesetzt."],
     "ui.settings.overridden": ["Überschrieben in:"],
+    "ui.settings.overview": ["Alle Themen"],
     "ui.settings.part-description": [
       [
         "part",
@@ -5394,7 +5406,11 @@
         }
       ]
     ],
+    "ui.settings.rare": ["Selten gebraucht"],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.results": [
+      ["count", "plural", { "one": ["#", " Einstellung gefunden"], "other": ["#", " Einstellungen gefunden"] }]
+    ],
     "ui.settings.reviews": ["Review durch einen zweiten Agenten"],
     "ui.settings.reviews.about": [
       "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
@@ -5466,7 +5482,7 @@
       ]
     ],
     "ui.settings.search": ["Einstellungen suchen"],
-    "ui.settings.search-placeholder": ["Nach Name, Schlüssel oder Beschreibung filtern"],
+    "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
     "ui.settings.section-count": [
       [
         "set",
@@ -5477,7 +5493,6 @@
         }
       ]
     ],
-    "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
     "ui.settings.token": [
       [
         "part",
@@ -5495,6 +5510,25 @@
         }
       ]
     ],
+    "ui.settings.topic": [
+      [
+        "topic",
+        "select",
+        {
+          "auto": ["Was ohne Rückfrage läuft"],
+          "review": ["Review und Mergen"],
+          "models": ["Modelle"],
+          "limits": ["Limits und Konten"],
+          "guards": ["Guards"],
+          "sessions": ["Sitzungen und Sandbox"],
+          "connect": ["Verbindungen und Erweiterungen"],
+          "improve": ["Kaizen, Bewertung und Bench"],
+          "computer": ["Dieser Rechner und Browser"],
+          "other": [["topic"]]
+        }
+      ]
+    ],
+    "ui.settings.topics": ["Themen"],
     "ui.settings.triggers-link": ["Auslöser auf der Seite „Auslöser“ bearbeiten"],
     "ui.settings.unavailable": [
       "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Projekt: Wählen Sie eines mit Klon."
@@ -5519,6 +5553,7 @@
       ["value"],
       "; dieser Wert gilt statt des Werts hier."
     ],
+    "ui.settings.worth": ["Einen Blick wert"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [

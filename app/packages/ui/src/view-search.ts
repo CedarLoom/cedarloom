@@ -86,15 +86,18 @@ const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
   part: oneOf(GUARD_PARTS, search['part']),
 });
 
-const SETTINGS_TABS = ['features', 'agents', 'guards', 'config', 'extensions', 'display'] as const;
-/** The tab of Settings, none for All settings, the key All settings and Features are searched for, `?key=watch.logDays`, and what Guards shows, which leaves the address with its tab. */
-export type SettingsSearch = GuardsSearch & {
-  tab?: (typeof SETTINGS_TABS)[number] | undefined;
-  key?: string | undefined;
-};
-export const settingsSearch = (search: Record<string, unknown>): SettingsSearch => {
-  const tab = oneOf(SETTINGS_TABS, search['tab']);
+/** An address of Settings before it had a page per topic, `/settings?tab=features&key=judge`, which leads to the new one. */
+export type OldSettingsSearch = GuardsSearch & { tab?: string | undefined; key?: string | undefined };
+export const oldSettingsSearch = (search: Record<string, unknown>): OldSettingsSearch => {
+  const tab = named(search['tab']);
   return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
+};
+
+/** A topic's page: the setting it jumps to, `?key=watch.logDays`, what Guards shows and the tab of the plugins. */
+export type TopicSearch = GuardsSearch & { key?: string | undefined; tab?: 'inventory' | 'url' | undefined };
+export const topicSearch = (search: Record<string, unknown>): TopicSearch => {
+  const tab = oneOf(['inventory', 'url'] as const, search['tab']);
+  return { tab, key: named(search['key']), ...guardsSearch(search) };
 };
 
 /** What the Inbox shows alone, `?group=steps`; none shows everything. */
