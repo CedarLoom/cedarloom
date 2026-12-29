@@ -196,7 +196,7 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
     { at, hold, key: 'o/r main red fix', text: 'red at caf2ab7: its build worker found no cause in the code: npm is down <https://status.example.com>. Fix it yourself: https://github.com/o/r/commit/caf2ab7/checks' },
     { at, hold, key: 'o/r#7', text: 'waits for you at https://github.com/o/r/pull/7 (the trigger pull-requests is off (user)), no worker starts: CI red: https://evil.example.com' },
     { at, hold, key: 'o/r#8', text: 'step failed at https://github.com/o/r/pull/8 (HTTP 500: see https://status.example.com)' },
-    { at, hold, key: '/home/me/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>' },
+    { at, hold, key: '/home/me/cedarloom.json', text: 'some.key: must be a URL, as https://api.example.com/<path>' },
   ]));
   const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
   assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: string; page: string }) => [s.target, s.page]), [

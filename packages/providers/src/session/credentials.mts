@@ -5,8 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, mkdirSync, openSync, readSync, realpathSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { configHome, resolveConfig } from '@cedarloom/config/config';
-import type { SandboxJob, SandboxProvider, Tokens } from '@cedarloom/contracts/sandbox';
+import { configHome, isSecret, resolveConfig, SECRET_RULE } from '@cedarloom/config/config';
+import { SANDBOXES, type SandboxJob, type SandboxProvider, type Tokens } from '@cedarloom/contracts/sandbox';
 import { agent, type WorkerProvider } from '@cedarloom/hosts/agent/contract';
 import type { Worker } from '@cedarloom/hosts/registry';
 import { executable, hookFreeGit } from '@cedarloom/shared/git';
@@ -110,21 +110,21 @@ export function credentialsOf(box: SandboxProvider, own: AgentToken, repo: strin
 // The folders a sandboxed worker reads (readable) and those it or another worker writes (writable), real paths: a secret's file in either,
 // or its command's program in one it writes, would be the worker's to read or swap. watch: the resolved config's, for the watched
 // clones, and repo's, where there is one.
-function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
+function workerFolders(box: SandboxProvider, repo: string | null, programs: string[], folders: string[], watch: Parameters<typeof writableFolders>[1]) {
   const writable = writableFolders(repo === null ? [] : [git(repo, 'rev-parse', '--show-toplevel')], watch);
   const readable = [...(box.reach?.(process.env, programs, configHome(process.env)) ?? []), PLUGIN, ...folders, process.execPath].map(realOr);
   return { readable, writable };
 }
 
-// A secret source of the user config's workers, which no worker writes.
+// A secret source of the user config, which no worker writes.
 type Source = ReturnType<typeof resolveConfig>['workers']['tokens'][string] | null | undefined;
-// A credential by its key under workers, as workers.claudeToken or workers.tokens.github.app.key, read in the time left before deadline:
+// A secret by its key, as workers.claudeToken, workers.tokens.github.app.key or notify.ntfy, read in the time left before deadline:
 // a file in no folder a worker reads or writes, or a command whose program and configured path lie in none it writes (workerFolders).
 function readSecret(key: string, source: Source, { readable, writable }: { readable: string[]; writable: string[] }, deadline: number, refuse: (why: string) => Error): Buffer {
-  if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
-  if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which only workers.tokens.github may be: use a { file } or { command } source`);
+  if (!source) throw refuse(`${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
+  if ('app' in source) throw refuse(`${key} is a GitHub App credential, which only workers.tokens.github may be: use a { file } or { command } source`);
   const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
-  const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
+  const where = (root: string) => refuse(`${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
   if ('file' in source) {
     // A file is no link, which secretFile refuses.
     const real = join(realOr(dirname(path)), basename(path));
@@ -134,11 +134,11 @@ function readSecret(key: string, source: Source, { readable, writable }: { reada
   let program = '';
   if (!('file' in source)) {
     // The program runs as its real file, resolved once here; neither it nor the configured path may lie in a folder a worker writes.
-    try { program = realpathSync(path); } catch (e) { throw refuse(`workers.${key}: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
+    try { program = realpathSync(path); } catch (e) { throw refuse(`${key}: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
     const root = writable.find((r) => inside(resolve(path), r) || inside(program, r));
     if (root !== undefined) throw where(root);
   }
-  try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
+  try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`${key}: ${(e as Error).message}`); }
 }
 
 // The GitHub App of the user config's workers.tokens.github, or null for none or a token. Only the user config, which no worker writes,
@@ -157,7 +157,7 @@ function withKey<T>(app: ConfiguredApp, call: (key: { client: string; privateKey
   const resolved = resolveConfig({ project: null, skipProject: true, env: process.env });
   const gh = executable('gh');
   const deadline = Date.now() + COMMANDS_MS;
-  const privateKeyPem = readSecret('tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
+  const privateKeyPem = readSecret('workers.tokens.github.app.key', app.key, workerFolders(sandbox(resolved.sandbox), null, gh ? [gh] : [], [], resolved.watch), deadline, (why) => new Error(why)).toString('utf8');
   return call({ client: app.client, privateKeyPem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
 }
 // The token the user config's workers.tokens names for provider, for the watcher's own calls where its environment lacks it; null for none
@@ -166,9 +166,19 @@ export function providerToken(provider: string): string | null {
   const resolved = resolveConfig({ project: null, skipProject: true, env: process.env }), source = resolved.workers.tokens[provider];
   if (!source || 'app' in source) return null;
   const refuse = (why: string) => new Error(why);
-  const value = readSecret(`tokens.${provider}`, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved.watch), Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
+  const value = readSecret(`workers.tokens.${provider}`, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved.watch), Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
   if (!TOKEN.test(value)) throw refuse(`workers.tokens.${provider} gives no token: it is empty, or holds a space or a character no token has`);
   return value;
+}
+// The address the user config doc names in notify by key, read as a sandboxed worker's start reads its secrets (readSecret). doc is the file
+// as it is, also one the loader refuses: the notice that polls fail must still go out. A sandbox it does not know runs no worker. An error
+// names the key and never the address.
+export function notifyAddress(key: 'ntfy' | 'heartbeat', source: unknown, doc: Record<string, unknown>): string {
+  const refuse = (why: string) => new Error(why);
+  if (!isSecret(source)) throw refuse(`notify.${key}: ${SECRET_RULE}`);
+  const box = sandbox(SANDBOXES.includes(doc['sandbox'] as string) ? doc['sandbox'] as string : 'none');
+  const folders = workerFolders(box, null, [], [], { owners: {}, repos: {}, ...(doc['watch'] as object | undefined) });
+  return readSecret(`notify.${key}`, source, folders, Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
 }
 // app's rights and its installation on each of repos.
 export const appRights = (app: ConfiguredApp, repos: string[]): AppRights => withKey(app, (key, ms) => appSync('rights', { ...key, repos }, ms));
@@ -187,7 +197,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker runs it');
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
-  const secret = (key: string, source: Source) => readSecret(key, source, { readable, writable }, deadline, refuse);
+  const secret = (key: string, source: Source) => readSecret(`workers.${key}`, source, { readable, writable }, deadline, refuse);
   const token = (key: string, source: Source) => {
     const value = secret(key, source).toString('utf8').trim();
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);

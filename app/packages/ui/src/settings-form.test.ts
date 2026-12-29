@@ -158,6 +158,16 @@ it('an address that names a feature or a group opens its first row, and one of h
   expect(host.indexOf('aria-current="true"')).toBeGreaterThan(user.indexOf('aria-current="true"'));
 });
 
+it('the source of an address for notices shows the path of its file', async () => {
+  const notify = { ntfy: { file: '/keys/ntfy-topic' } };
+  const html = await render(
+    { ...full, values: { ...full.values, user: { notify } } },
+    { key: 'notify.ntfy' },
+    'computer',
+  );
+  expect(html).toContain('value="/keys/ntfy-topic"');
+});
+
 const withTriggers = (triggers: Record<string, Record<string, boolean | string>>): SettingsRead => ({
   ...full,
   values: { ...full.values, user: { flow: { triggers } } },

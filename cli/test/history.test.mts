@@ -6,7 +6,7 @@ import { SESSION_MARKS } from '../../packages/hosts/src/agents.mts';
 import { setup } from './fixtures.mts';
 
 test('cli: history lists each write command after it ran, with a config write\'s values before and after, a secret never shown', () => {
-  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": "https://ntfy.sh/abc"}}');
+  const { home, cli } = setup('{"daysKept": 5, "notify": {"ntfy": {"command": ["/usr/bin/printf", "topic-1"]}}}');
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'choices.jsonl'), `${JSON.stringify({ at: '2026-12-01T09:00:00.000Z', task: 'o/a#10', reason: 'why', ask: 'full', asks: 'high', choice: 'merge', url: null, risk: 'critical' })}\n`);
@@ -14,7 +14,7 @@ test('cli: history lists each write command after it ran, with a config write\'s
   const marks = Object.fromEntries(SESSION_MARKS.map((name) => [name, '']));
   const terminal = cli.env(marks);
   assert.equal(terminal('config', 'set', 'daysKept', '7').status, 0);
-  assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '"https://ntfy.sh/new"').status, 0);
+  assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app' })('config', 'set', 'notify.ntfy', '{"command": ["/usr/bin/printf", "topic-2"]}').status, 0);
   assert.equal(terminal('config', 'set', 'daysKept', '9999').status, 1);
   // An agent that a command of the app started inherits the app's variable.
   assert.equal(cli.env({ ...marks, CEDARLOOM_ACTOR: 'app', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_CODE_SESSION_ID: 's1' })('config', 'set', 'daysKept', '8').status, 0);

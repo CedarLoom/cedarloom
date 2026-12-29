@@ -11,6 +11,6 @@
     "repos": { "acme/app": { "path": "/work/acme/app", "priority": "high", "areas": { "ui": ["packages/ui/**"] } } },
     "logLevel": "info"
   },
-  "notify": { "ntfy": "https://ntfy.example/acme-topic-k3y" },
+  "notify": { "ntfy": { "file": "/home/sam/.local/share/cedarloom-secrets/ntfy-topic" } },
   "repos": { "Acme/App": { "mode": "away", "daysKept": 14 }, "other/repo": { "stacks": true } }
 }

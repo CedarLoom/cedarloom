@@ -4,15 +4,15 @@ import { type Config, HEARTBEAT, log, type Memory, message, notes, NOTES, type P
 import type { HostAnswer, HostAnswers } from '@cedarloom/contracts/tracker';
 import type { Pr } from './pull-request.mts';
 
-// With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
+// With notify.heartbeat in the user config, one GET to the URL it names after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
 // heartbeat.json keeps the last ping's time and whether it was sent, which `cedarloom doctor` shows; why one failed is in the log only,
 // so no text of the response reaches the file.
 export async function heartbeat(userFile: string | undefined, failing: boolean) {
   const url = notifyUrl(userFile, 'heartbeat', 'heartbeat', log);
-  if (!url) return;
-  const why = await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log);
-  try { writeJson(HEARTBEAT, { at: new Date().toISOString(), sent: why === null }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
+  if (url === undefined) return;
+  const sent = url !== null && await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log) === null;
+  try { writeJson(HEARTBEAT, { at: new Date().toISOString(), sent }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

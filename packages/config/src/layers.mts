@@ -11,7 +11,6 @@ import { rowRefusals } from './per-class.mts';
 import { NOT_PROJECT, OFF_ONLY, OWNER_KEYS, PROJECT_KEYS, REPO_KEYS, REPO_SETTINGS, USER_KEYS, USER_ONLY } from './setting-keys.mts';
 import { ownLevels } from './action-rows.mts';
 import { autonomyErrors } from './settings-actions.mts';
-import { notifyErrors } from './settings-alerts.mts';
 import { branchRuleErrors } from './settings-branch-rules.mts';
 import { flowErrors } from './settings-flow.mts';
 import { featureErrors, guardRuleErrors, guardToolErrors, knownRules, labelErrors, ownExampleErrors, ownIds } from './settings-guard.mts';
@@ -87,7 +86,6 @@ export function userErrors(doc: unknown, rulesIn?: string): string[] {
     ...autonomyErrors(doc['autonomy'], 'autonomy', 'user', ownLevels(doc)),
     ...modelServerErrors(doc['modelServers']),
     ...serverBuildErrors(doc['models'], 'models', doc['modelServers']),
-    ...notifyErrors(doc['notify']),
     ...watchErrors(doc),
     ...(doc['owners'] === undefined ? [] : ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner', [doc]))),
     ...(doc['repos'] === undefined ? [] : repoKeyErrors(doc['repos'], 'repos', (entry, at, name) => sectionErrors(entry, at, 'local', [doc, ownerSection(doc['owners'], name)?.[1]].filter(isObject), rulesIn))),

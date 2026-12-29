@@ -6,7 +6,7 @@ import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/ses
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
 import { sessionOf, type Watch } from '@cedarloom/shared/order';
-import { ABSOLUTE, bool, type Effect, entries, fields, type Layer, type Layers, named, pattern, ruled, type Schema, shown, type Sources, strings } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, isObject, isStrings, type Layer, type Layers, named, pattern, ruled, type Schema, shown, type Sources, strings } from './values.mts';
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];
@@ -17,7 +17,10 @@ const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type AppSource = { app: GithubApp };
 export type TokenSource = Secret | AppSource;
 const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
-const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+export const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+// Whether v fits secretSchema: a file or a command that prints the secret, each by its absolute path.
+export const isSecret = (v: unknown): v is Secret => isObject(v) && Object.keys(v).length === 1
+  && (typeof v['file'] === 'string' ? ABSOLUTE.test(v['file']) : isStrings(v['command']) && ABSOLUTE.test((v['command'] as string[])[0] ?? ''));
 const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command>, "approve": <true or false, optional> } }`;
 
 export type SessionSettings = {
@@ -109,8 +112,8 @@ const TOKEN_TITLES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab
 const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Commit signing key', claudeToken: 'Claude worker token', codexToken: 'Codex API key', antigravityToken: 'Antigravity API key' };
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
-// A credential's source: a file or a command that prints it.
-const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
+// A secret's source: a file or a command that prints it.
+export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
   exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),
   exactly({ command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } }),
 ], description });

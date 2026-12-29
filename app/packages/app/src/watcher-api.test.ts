@@ -2028,7 +2028,7 @@ const shownFiles = (files: object) =>
     stacks: false,
     workers: { githubToken: { file: '/home/sam/token' } },
     maxWorkers: 'auto',
-    notify: { ntfy: NTFY },
+    notify: { ntfy: { command: ['/usr/bin/printf', NTFY] } },
     host: {
       file: '/state/host.json',
       settings: {
@@ -2043,7 +2043,7 @@ const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
   [USER]: JSON.stringify({
     stacks: false,
-    notify: { ntfy: NTFY },
+    notify: { ntfy: { command: ['/usr/bin/printf', NTFY] } },
     watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
     owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
     repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
@@ -2115,6 +2115,21 @@ describe('the limits of this computer', () => {
   });
 });
 
+// What the page sets and the command that writes it.
+const SETS: [object, string][] = [
+  [{ path: ['rules', 'extra'], scope: 'user', value: 'true' }, 'cedarloom config set --scope user rules.extra "true"'],
+  [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
+  [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
+  [
+    { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
+    'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
+  ],
+  [
+    { path: ['notify', 'ntfy'], scope: 'user', value: { file: '/keys/ntfy-topic' } },
+    'cedarloom config set --scope user notify.ntfy {"file":"/keys/ntfy-topic"}',
+  ],
+];
+
 describe('settings apply', () => {
   it("reads each scope from the files config show names, the owner and local scopes as the user config entries of the repository's owner and of the repository, without secrets", async () => {
     const { send } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
@@ -2134,7 +2149,7 @@ describe('settings apply', () => {
     });
     // The value in effect of each key but the secrets and the maps only the user config sets, as workers.
     expect([Object.keys(body.values.user), body.inEffect]).toEqual([
-      ['stacks', 'watch'],
+      ['stacks', 'notify', 'watch'],
       { stacks: false, maxWorkers: 'auto' },
     ]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
@@ -2145,27 +2160,19 @@ describe('settings apply', () => {
     expect((await send('GET', '/api/settings'))[1].values.project).toEqual({});
   });
 
-  it.each([
-    [
-      { path: ['rules', 'extra'], scope: 'user', value: 'true' },
-      'cedarloom config set --scope user rules.extra "true"',
-    ],
-    [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
-    [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
-    [
-      { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
-      'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
-    ],
-  ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
-    const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
-    // The page read the settings before, so the write uses the schema of that read.
-    await send('GET', '/api/settings?clone=acme/app');
-    ran.length = 0;
-    const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
-    expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
-    expect(JSON.stringify(body)).not.toContain(NTFY);
-    expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
-  });
+  it.each(SETS)(
+    'sets %j with config set and its value as JSON, then answers the settings read again',
+    async (payload, line) => {
+      const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+      // The page read the settings before, so the write uses the schema of that read.
+      await send('GET', '/api/settings?clone=acme/app');
+      ran.length = 0;
+      const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
+      expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
+      expect(JSON.stringify(body)).not.toContain(NTFY);
+      expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
+    },
+  );
 });
 
 describe('the overrides of the user config', () => {
