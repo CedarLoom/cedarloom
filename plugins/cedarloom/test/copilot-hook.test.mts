@@ -76,6 +76,16 @@ test('copilot adapter: a call that does not show what the guard judges, and a to
   assert.equal(answer(['preToolUse', 'hooks/no-such-hook.mts'], { toolName: 'bash', toolArgs: { command: 'echo hi' } })?.['permissionDecision'], 'deny');
 });
 
+test('copilot adapter: text typed into a running shell is refused with what to do instead, and a call that ends a shell or runs a subagent passes', () => {
+  for (const name of ['write_bash', 'write_powershell']) {
+    const refused = call(name, { shellId: '1', input: 'echo hi{enter}' });
+    assert.equal(refused?.['permissionDecision'], 'deny', name);
+    assert.match(refused['permissionDecisionReason'] ?? '', /types into a running program.*new shell call.*\[guard-error\]$/, name);
+    assert.equal(call(name, { input: 'y' }, machineConfig({ features: { guard: false } })), null, name);
+  }
+  for (const name of ['stop_bash', 'stop_powershell', 'task', 'write_agent']) assert.equal(call(name, { prompt: 'x' }), null, name);
+});
+
 // Copilot lets a call through when its hook ends without an answer or runs into its time limit.
 test('copilot adapter: a tool hook that crashes, or that waits for a child process that does not end, is refused', () => {
   const folder = mkdtempSync(join(tmpdir(), 'copilot-crash-'));

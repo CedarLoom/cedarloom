@@ -177,7 +177,8 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  for (const cli of ['claude', 'codex', 'opencode']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  writeFileSync(join(bin, 'opencode'), FAKE_CLAUDE.replace('2.1.354 (Claude Code)', '2.3.0'), { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), FAKE_CLAUDE.replace('#!/bin/sh', `#!/bin/sh\n${AGY_LISTS}`), { mode: 0o755 });
   // OpenCode's global config, which loads this plugin folder.
   const openDir = join(root, 'opencode');
@@ -255,7 +256,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   provider('cleanup', agy.job);
   const open = provider('start', '--sandbox', 'none', '--agent', 'opencode', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'openrouter/moonshotai/kimi-k3.1-pro', '--effort', 'high').out;
   assert.equal((await finished(open.job)).status, 'done');
-  assert.equal(log(open.job), `run --format json --archived --auto --model openrouter/moonshotai/kimi-k3.1-pro#high ${PROMPT}\nrepo-${open.job.slice(0, 8)}\n`);
+  assert.equal(log(open.job), `run --standalone --format json --archived --auto --model openrouter/moonshotai/kimi-k3.1-pro#high ${PROMPT}\nrepo-${open.job.slice(0, 8)}\n`);
   provider('cleanup', open.job);
 
   // The Compose project's name keeps only what Compose takes from the clone's folder name.
