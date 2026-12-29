@@ -994,7 +994,7 @@ test('autonomy: what merges by itself is one choice, which writes the whole merg
   await expect(merges).toHaveValue('medium');
   expect(sent).toEqual([
     { path: 'autonomy.actions.merge', value: { low: 'notify', medium: 'notify', high: 'notify', critical: 'ask' } },
-    { path: 'autonomy.actions.merge', value: 'ask' },
+    { path: 'autonomy.actions.merge', value: { low: 'ask', medium: 'ask', high: 'ask', critical: 'ask' } },
     { path: 'autonomy.actions.merge', value: null },
   ]);
 });
