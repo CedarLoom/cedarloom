@@ -18,7 +18,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a's level merges up to high risk. One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -503,14 +503,14 @@ type Gate = {
   labels?: { name: string }[] | undefined; threads?: object[]; built?: boolean | Risk | undefined;
   conflict?: boolean; blocked?: boolean; draft?: boolean;
 };
-// One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
+// One watcher cycle with o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
 // Each pull request without a build job gets an ended medium one, which no review gate holds (merge/review-gate.mts reviewGate).
 const gate = async (numbers: number[], { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me', labels = [], threads = [], built = true, conflict = false, blocked = false, draft = false }: Gate = {}) => {
   const head = tip('feat/7-x'), user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads: Record<number, [string, string]> = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'], 9: [tip('feat/9-x'), 'feat/9-x'] };
-  writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(before), ...config }));
   writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
@@ -656,25 +656,26 @@ const decisions = (): Record<string, unknown>[] => (existsSync(join(dir, 'choice
 const atLevel = (level: string) => ({ watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level } } } } });
 const asksAt = (risk: string) => `o/a#10: not merged, labelled cl:needs-human: merge at ${risk} risk asks you first at ${tip('feat/7-x')}`;
 
-test('watcher merge: a merge follows the merge row at its task\'s risk: the strictest level merges nothing, each looser one up to its risk, and one without a known risk counts as critical', async () => {
+test('watcher merge: a merge follows the merge row at its task\'s risk: the strictest level merges nothing and asks nobody, each looser one merges up to its risk, and one without a known risk counts as critical', async () => {
   holdsMain();
   for (const [config, merged, asked] of [
-    [atLevel('none'), null, 'low'], [atLevel('low'), 'low', 'medium'], [atLevel('medium'), 'medium', 'high'], [atLevel('high'), 'high', 'critical'], [atLevel('full'), 'critical', null],
-  ] as [object, Risk | null, Risk | null][]) {
+    [atLevel('low'), 'low', 'medium'], [atLevel('medium'), 'medium', 'high'], [atLevel('high'), 'high', 'critical'], [atLevel('full'), 'critical', null],
+  ] as [object, Risk, Risk | null][]) {
     // The build job gives the class; without one its own label, which a session can set, gives none.
     const at = async (risk: Risk) => await gate([10], { files: A_TXT, config, ...(risk === 'critical' ? { built: false, labels: [{ name: 'cl:risk:low' }] } : { built: risk }) });
-    if (merged) {
-      const { lines } = await at(merged);
-      assert.ok(lines.includes(`o/a#10: merged ${tip('feat/7-x')}`), lines.join('\n'));
-      const { reason, risk, choice, pull, row } = decisions().at(-1)!;
-      assert.deepEqual([reason, risk, choice, pull, row], [`a merge at ${merged} risk`, merged, 'merge', 10, { action: 'merge', risk: merged, answer: 'notify' }]);
-    }
+    const { lines } = await at(merged);
+    assert.ok(lines.includes(`o/a#10: merged ${tip('feat/7-x')}`), lines.join('\n'));
+    const { reason, risk, choice, pull, row } = decisions().at(-1)!;
+    assert.deepEqual([reason, risk, choice, pull, row], [`a merge at ${merged} risk`, merged, 'merge', 10, { action: 'merge', risk: merged, answer: 'notify' }]);
     if (asked) {
       const { lines, gh } = await at(asked);
       assert.ok(lines.includes(asksAt(asked)), lines.join('\n'));
       assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
     }
   }
+  const none = await gate([10], { files: A_TXT, config: atLevel('none'), built: 'low' });
+  assert.ok(none.lines.includes('o/a#10: wait: nothing merges by itself here'), none.lines.join('\n'));
+  assert.deepEqual(none.gh.filter((c) => /^pr (merge|comment)/.test(c) || c.includes('labels[]=')), []);
   // An issue's class above the pull request's own counts.
   const raised = await gate([10], { files: A_TXT, config: atLevel('medium'), grade: { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:high'] } });
   assert.ok(raised.lines.includes(asksAt('high')), raised.lines.join('\n'));
@@ -720,7 +721,7 @@ test('watcher approval: a poll that holds the pull request takes back the watche
 
 test('watcher merge: a pull request whose merge waits gets one comment and the label, no second comment at a later poll or head, and nothing more while the label is on', async () => {
   holdsMain();
-  const waits = { files: A_TXT, config: atLevel('none') };
+  const waits = { files: A_TXT, config: atLevel('low') };
   const writes = (gh: string[]) => gh.filter((c) => /^(pr (comment|merge|edit)|api -X)/.test(c) && !c.includes('/requested_reviewers '));
   const LABEL = 'api -X POST repos/o/a/issues/10/labels -f labels[]=cl:needs-human';
   const before = decisions().length;
@@ -742,7 +743,7 @@ test('watcher merge: a pull request whose merge waits gets one comment and the l
 test('watcher merge: where a flow run holds the pull request the ask opens its owner gate, whose approval merges that head at that risk and not at a higher one', async () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const waits = { files: A_TXT, config: atLevel('none'), built: false }, owner = { name: 'cl:needs-human' };
+  const waits = { files: A_TXT, config: atLevel('low'), built: false }, owner = { name: 'cl:needs-human' };
   const seen = () => { const m = memory(); m.green.set('o/a#10', { head, since: 0 }); return m; };
   writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j: Job) => ({ ...j, sandbox: 'srt' }))));
   const runId = prRun('flow-ask-10', head);
@@ -789,7 +790,7 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   // Low lines count only on the watcher's own pull request: a trusted bot's body may quote them from anywhere.
   const bot = await gate([10], { files: A_TXT, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
   assert.ok(bot.lines.includes("o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
-  for (const level of ['none', 'medium']) {
+  for (const level of ['low', 'medium']) {
     const asks = await gate([10], { files: A_TXT, config: atLevel(level), grade: { body: risk(...ONE_WAY) } });
     assert.ok(asks.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), asks.lines.join('\n'));
   }
@@ -1289,7 +1290,7 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
     const head = tip('feat/7-x');
     const now = new Date(), at = (h: number) => `${String((now.getHours() + h) % 24).padStart(2, '0')}:00`;
     const { watch } = JSON.parse(readFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), 'utf8'));
-    const always = { watch: { ...watch, repos: { ...watch.repos, 'o/a': { ...watch.repos['o/a'], autonomy: { level: 'none' } } } } };
+    const asksHigh = { watch: { ...watch, repos: { ...watch.repos, 'o/a': { ...watch.repos['o/a'], autonomy: { level: 'low' } } } } };
     for (const template of ['builtin/implement-review', 'builtin/implement']) {
       redFixRun('flow-red-10', 'feat/7-x', head, template);
       if (template === 'builtin/implement-review') {
@@ -1298,14 +1299,14 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
         assert.deepEqual(unreviewed.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
         redVerdict(head);
       }
-      // Low merge risk and no owner's path: it merges with no label and no comment, and waits as any other where every merge asks.
-      const asks = await gate([10], { files: A_TXT, config: always });
+      // Low merge risk and no owner's path: it merges with no label and no comment, and waits as any other where a merge at its risk asks.
+      const asks = await gate([10], { files: A_TXT, config: asksHigh });
       assert.ok(asks.lines.includes(`o/a#10: not merged, labelled cl:needs-human: the fix of red main, merge at high risk asks you first at ${head}`), asks.lines.join('\n'));
       const plain = await gate([10], { files: A_TXT });
       mergedLine(plain);
       assert.deepEqual(plain.gh.filter((c) => c.startsWith('pr comment') || c.includes('--add-label cl:needs-human')), []);
       // A workflow file waits where its row asks, and merges where the row lets it.
-      for (const config of [always, {}]) {
+      for (const config of [asksHigh, {}]) {
         const held = await gate([10], { config });
         assert.ok(held.lines.includes(WAITS_CI), held.lines.join('\n'));
         assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
@@ -1967,7 +1968,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'queue-' + readFileSync(
   const { reviewBots, watch } = JSON.parse(before);
   // A home that does not exist: the host check cannot read the machine, whose load would hold the starts, and allows 2.
   Object.assign(process.env, { HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
-  writeFileSync(user, JSON.stringify({ maxWorkers: 4, merge: true, session, reviewBots, watch, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement' }, 'red-main': { flow: 'builtin/implement' } } } }));
+  writeFileSync(user, JSON.stringify({ maxWorkers: 4, session, reviewBots, watch, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement' }, 'red-main': { flow: 'builtin/implement' } } } }));
   writeFileSync(join(bin, 'gh-base'), base, { mode: 0o755 });
   writeFileSync(compared, A_TXT);
   holdsMain();

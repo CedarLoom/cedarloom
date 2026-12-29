@@ -40,6 +40,7 @@ import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-jo
 import type { WorkerFailure } from '@cedarloom/flow/journal';
 import { beforeRemoval, takeLines } from './starts/action-lines.mts';
 import { continuesCapped } from './starts/continued.mts';
+import { madeIn } from './starts/made-commits.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
 import { weeksOf } from './week.mts';
@@ -548,7 +549,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
     markNoted(notes);
     dropHints(hints);
     if (capped?.waitedOut) {
-      if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
+      if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.left = madeIn(capped); capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
         try {
           provider(sessionProvider, 'stop', started.job);

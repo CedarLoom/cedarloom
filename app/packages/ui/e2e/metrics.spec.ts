@@ -56,8 +56,14 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
   await expectDailyTips(panel);
-  await expect(panel.locator('table:not(.chart-figures)').locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
+  await expect(panel.locator('table:not(.chart-numbers table)').locator('tbody tr')).toHaveText([
+    'review-bot[bot]475%',
+  ]);
   await expect(panel).toContainText('Pull requests in this time: 1 opened, 1 merged.');
+  // The numbers are folded until asked for.
+  const numbers = panel.locator('.chart-numbers').filter({ has: page.locator('[aria-label="Pull requests per day"]') });
+  await expect(numbers.locator('table')).toBeHidden();
+  await numbers.locator('summary').click();
   await expect(panel.getByRole('table', { name: 'Pull requests per day' }).locator('tbody tr')).toHaveText([
     '2026-11-3010',
     '2026-12-0101',
@@ -105,7 +111,7 @@ test('the Metrics view shows where task time went when waits are present', async
     'href',
     'https://github.com/acme/site/pull/9',
   );
-  await expect(panel.locator('table:not(.chart-figures)').nth(1).locator('tbody tr')).toHaveText([
+  await expect(panel.locator('table:not(.chart-numbers table)').nth(1).locator('tbody tr')).toHaveText([
     'acme/site#97.8 h1.5 h5 h0.8 h0.5 h',
   ]);
   // Back at the top: the bar that stays there covers part of the tabs of a page scrolled a little.

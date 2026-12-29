@@ -4,6 +4,7 @@ import { notice } from '@cedarloom/contracts/notify';
 import type { Status } from '@cedarloom/contracts/session';
 import { effectiveClaimKeys, listRuns, readJournal, releaseClaim } from '@cedarloom/flow/journal';
 import { budget, calls } from '@cedarloom/providers/registry';
+import { giveWay } from '@cedarloom/shared/free-loop';
 import { onOf } from '@cedarloom/shared/metrics';
 import { loginAt } from '../branch-rules.mts';
 import { type Caps, keysOf, parse as parseCaps } from '../caps.mts';
@@ -141,12 +142,14 @@ async function pollRepositories(poll: Poll, memory: Memory, listedRepos: Listed,
   const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
   const readRepos = new Set<string>();
   for await (const [repo, path] of turns) {
+    // Between two turns the reads of the others go on.
+    await giveWay();
     memory.beat?.();
     // It counts as neither read nor failed: its token's note says why.
     if (lacksRights(repo)) continue;
     try {
       // The watcher's login at the repository's provider; without it no repository there is polled, while the workers above are still handled.
-      pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
+      await pollRepo(repo, path, { ...poll, self: loginAt(repo, memory) });
       poll.seen.delete(repo);
       if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {

@@ -124,7 +124,7 @@ const PICKS: Partial<Record<InboxPick, (ask: Ask) => boolean>> = {
 
 /** Whether the filter `picked` shows `ask`. */
 export const picksAsk = (picked: InboxPick | undefined, ask: Ask): boolean =>
-  picked === undefined || picked === 'dismissed' || (PICKS[picked]?.(ask) ?? ask.row?.group === picked);
+  picked === undefined || picked === 'dismissed' || (PICKS[picked]?.(ask) ?? false);
 
 /** Whether an ask can be approved together with others: an approval of low or medium risk. */
 export const inGroup = ({ gate }: Ask): boolean => gate?.risk === 'low' || gate?.risk === 'medium';

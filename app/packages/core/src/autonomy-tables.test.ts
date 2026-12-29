@@ -57,6 +57,16 @@ it('cedarloom.json shows its own answers over what applies without it, stricter 
   expect(merge(at(), { merge: { medium: 'ask' } })).toEqual(['notify', 'ask*', 'ask', 'ask']);
 });
 
+it('cedarloom.json lets no more merge than what applies without it, whatever it holds', () => {
+  expect([at(), at('low'), at('none')].map((of) => table(of).mergesUpTo)).toEqual(['high', 'low', 'none']);
+  expect(merge({ kind: 'project', path: site, level: undefined }, { merge: 'notify' })).toEqual([
+    'ask*',
+    'ask*',
+    'ask*',
+    'ask*',
+  ]);
+});
+
 it('an answer that would leave a higher risk looser names the risk to change first, in each kind of table', () => {
   const held = { merge: { low: 'notify', medium: 'notify' } };
   const refused = [

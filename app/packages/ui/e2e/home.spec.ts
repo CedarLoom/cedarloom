@@ -21,34 +21,34 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// The home view's counts, chart and checks of the tasks and setup above, at its clock.
+// The home view's counts of the tasks and setup above, at its clock.
 const expectHomeFacts = async (panel: Locator): Promise<void> => {
   const facts = panel.locator('#overview-facts');
   await expect(facts).toContainText('1 merged in 24 hours');
   await expect(facts).toContainText('0 failed in 24 hours');
   await expect(facts).toContainText('$1.50 cost today');
   await expect(facts.getByRole('link', { name: '$4.50 cost in 7 days' })).toHaveAttribute('href', '/cost?tab=groups');
-  await expect(panel.getByRole('img', { name: /^Tasks per day; / })).toHaveCount(1);
-  await expect(panel).toContainText('1 of 2 pass');
 };
 
-// The overview of a watcher with the worker cap `maxWorkers`.
-const withCap = (maxWorkers: number) => ({ ...overview, health: { ...overview.health, maxWorkers } });
+// The overview of a watcher whose running job has the title `title`.
+const titled = (title: string) => ({ ...overview, inProgress: [{ ...overview.inProgress[0], titles: [title] }] });
 
-test('the home view starts with its counts, shows the watcher and keeps it while it asks again after a poll', async ({
+test('the home view starts with its counts, ends after Finished and keeps both while it asks again after a poll', async ({
   page,
 }) => {
   // Twelve minutes after the last poll, two more than the threshold.
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   let asked = 0;
   const again = Promise.withResolvers<void>();
-  const stopped = { ...overview, health: { ...overview.health, running: false, pid: null, maxWorkers: 7 } };
   await viewWith(
     page,
     {
       ...machine,
       ...dashboards,
-      'GET /api/overview': async () => [200, asked++ === 0 ? endedOverview : await again.promise.then(() => stopped)],
+      'GET /api/overview': async () => [
+        200,
+        asked++ === 0 ? endedOverview : await again.promise.then(() => titled('Renewed title')),
+      ],
       'GET /api/tasks': () => [200, { tasks: homeTasks }],
     },
     '/',
@@ -58,26 +58,22 @@ test('the home view starts with its counts, shows the watcher and keeps it while
   await expect(page.getByRole('link', { name: 'Inbox 4', exact: true })).toBeVisible();
   await expect(panel.locator('.problem-card')).toHaveCount(0);
   await expect(panel.locator('a[href^="/inbox"]')).toHaveCount(0);
-  await expect(panel).toContainText('Worker capauto');
-  await expect(panel).toContainText('Running since4 days ago');
   await expectHomeFacts(panel);
-  await expect(panel.locator('time[datetime="2026-11-19T05:30:00.000Z"]')).toContainText('40 minutes ago');
-  await expect(panel).toContainText('signal SIGTERM after 9.5 h, 2 workers alive');
-  await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
   await expect(panel.getByRole('listitem').filter({ hasText: 'cedarloom overview --json' })).toHaveCount(1);
-  await expect(panel.locator('#overview-pulls').getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/pull/20',
-  );
-  await expect(panel).toContainText('not picked: blocked by acme/app#12');
+  // Finished is the last part, before the findings of the reads: the overview's pull requests, held and next starts and
+  // health stay away.
+  await expect(panel.getByRole('heading', { level: 2 }).nth(-2)).toHaveText('Finished');
+  await expect(panel.getByRole('heading', { level: 2 }).last()).toHaveText('Findings');
+  await expect(panel).not.toContainText('acme/app#20');
+  await expect(panel).not.toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);
   await polled(page);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
-  await expect(panel).toContainText('Worker capauto');
+  await expect(panel).toContainText('Add the export');
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
-  await expect(panel).not.toContainText('Worker capauto');
+  await expect(panel).toContainText('Renewed title');
 });
 
 // A read of the command that failed.
@@ -212,7 +208,7 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
       get: () => (sessionStorage.getItem('hidden') === 'true' ? 'hidden' : 'visible'),
     });
   });
-  // After the first, the overview a request gets names another worker cap while the page is hidden than once it shows.
+  // After the first, the overview a request gets names another title while the page is hidden than once it shows.
   let hidden = false;
   let asked = false;
   const hide = (value: boolean) => {
@@ -231,15 +227,15 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
       'GET /api/overview': () => {
         const first = !asked;
         asked = true;
-        return [200, first ? overview : withCap(hidden ? 11 : 55)];
+        return [200, first ? overview : titled(hidden ? 'Read while hidden' : 'Read once shown')];
       },
     },
     '/',
   );
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('Worker capauto');
+  await expect(panel).toContainText('Add the export');
   await hide(true);
   await polled(page);
   await hide(false);
-  await expect(panel).toContainText('Worker cap55');
+  await expect(panel).toContainText('Read once shown');
 });

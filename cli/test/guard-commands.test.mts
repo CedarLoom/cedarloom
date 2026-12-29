@@ -16,6 +16,7 @@ const WATCHER = fileURLToPath(new URL('../../packages/watcher/src/cedarloom.mts'
 const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   merge: ['merge', /refused cedarloom merge/],
   'merge on': ['merge on o/r', /refused a change of the owner's settings/],
+  'merge keep': ['merge keep', /refused a change of the owner's settings/],
   'gate approve': ['gate approve o/r#1', /refused cedarloom merge or a cedarloom gate decision/],
   'gate reject': ['gate reject o/r#1 --reason no', /refused cedarloom merge or a cedarloom gate decision/],
   ready: ['ready o/r#1', /refused an addition of the ready label/],
@@ -75,8 +76,8 @@ test('cli: a session plans a setup, and the owner applies it', async () => {
   for (const call of ['setup --yes', 'setup /r --agents claude --yes', 'setup --apply /tmp/plan.json', 'setup "$MORE"', 'setup --plan "$@"', 'setup {--yes,--agents} claude']) assert.match(await guardCommand(`cedarloom ${call}`) ?? '', /refused a change of the owner's settings/, call);
   for (const command of ['cedarloom setup --plan $F', 'npx @cedarloom/cli setup --plan $(cat f)', 'echo --yes | xargs cedarloom setup']) assert.match(await guardCommand(command) ?? '', /refused/, command);
   // Under another config folder the CLI cannot tell the user config from a repository's file.
-  assert.match(await guardCommand('XDG_CONFIG_HOME=/tmp/x cedarloom config set --scope project merge true') ?? '', /refused a change of the owner's settings/);
-  assert.equal(await guardCommand('cedarloom config set --scope project merge true'), null);
+  assert.match(await guardCommand('XDG_CONFIG_HOME=/tmp/x cedarloom config set --scope project stacks true') ?? '', /refused a change of the owner's settings/);
+  assert.equal(await guardCommand('cedarloom config set --scope project stacks true'), null);
   for (const plan of ['"$(mktemp -d)/plan.json"', '"${TMPDIR}/plan.json"', '/tmp/plan.json']) assert.equal(await guardCommand(`cedarloom setup --agents claude --plan ${plan} < /dev/null`), null, plan);
 });
 

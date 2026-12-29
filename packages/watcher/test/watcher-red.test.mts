@@ -16,7 +16,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes. red-main has a flow other than the default, so what is
 // tested here holds under any flow.
-const config = (over = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
+const config = (over = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, autonomy: { actions: { merge: 'notify' } }, flow: { triggers: { 'red-main': { flow: 'builtin/implement-review' } } }, repos: { 'o/g': { providers: { repository: 'gitlab', issues: 'github' } } }, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } }, ...over }));
 config();
 
 const RED = 'b'.repeat(40);

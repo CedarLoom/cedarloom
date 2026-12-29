@@ -926,13 +926,6 @@
           ],
           "title": "Guard rules"
         },
-        "merge": {
-          "type": "boolean",
-          "default": false,
-          "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
-          "examples": [false],
-          "title": "Merge pull requests"
-        },
         "reviewSpecs": {
           "type": "string",
           "minLength": 1,
@@ -6195,12 +6188,6 @@
               "default": "here",
               "description": "How a session starts: here (you answer its questions) or away."
             },
-            "merge": {
-              "title": "Merge pull requests",
-              "type": "boolean",
-              "default": false,
-              "description": "true lets the watcher merge where no layer turns it off."
-            },
             "reviewSpecs": {
               "title": "Behavior specs folder",
               "type": "string",
@@ -10139,12 +10126,6 @@
               "default": "here",
               "description": "How a session starts: here (you answer its questions) or away."
             },
-            "merge": {
-              "title": "Merge pull requests",
-              "type": "boolean",
-              "default": false,
-              "description": "true lets the watcher merge where no layer turns it off."
-            },
             "reviewSpecs": {
               "title": "Behavior specs folder",
               "type": "string",
@@ -12772,7 +12753,7 @@
                   ]
                 },
                 "merge": {
-                  "title": "Merge risky changes",
+                  "title": "Merges by itself",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -14143,7 +14124,7 @@
                     ]
                   },
                   "merge": {
-                    "title": "Merge risky changes",
+                    "title": "Merges by itself",
                     "anyOf": [
                       {
                         "enum": ["allow", "notify", "ask"]
@@ -15403,17 +15384,6 @@
       "default": "here",
       "description": "How a session starts: here (you answer its questions) or away.",
       "x-scopes": ["user", "owner", "local"]
-    },
-    "merge": {
-      "title": "Merge pull requests",
-      "type": "boolean",
-      "default": false,
-      "description": "true lets the watcher merge where no layer turns it off.",
-      "x-scopes": ["user", "owner", "local", "project"],
-      "x-effect": ["merging"],
-      "x-project": {
-        "$ref": "#/$defs/project/properties/merge"
-      }
     },
     "reviewSpecs": {
       "title": "Behavior specs folder",
@@ -18863,7 +18833,7 @@
                 "workMode": {
                   "title": "What the watcher does",
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "onlyMine": {
                   "title": "Only my own work",
@@ -19439,7 +19409,7 @@
                               ]
                             },
                             "merge": {
-                              "title": "Merge risky changes",
+                              "title": "Merges by itself",
                               "anyOf": [
                                 {
                                   "enum": ["allow", "notify", "ask"]
@@ -20343,7 +20313,7 @@
                         "workMode": {
                           "title": "What the watcher does",
                           "enum": ["off", "watch", "fix", "build"],
-                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                          "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                         },
                         "onlyMine": {
                           "title": "Only my own work",
@@ -20919,7 +20889,7 @@
                                       ]
                                     },
                                     "merge": {
-                                      "title": "Merge risky changes",
+                                      "title": "Merges by itself",
                                       "anyOf": [
                                         {
                                           "enum": ["allow", "notify", "ask"]
@@ -21901,7 +21871,7 @@
                 "workMode": {
                   "title": "What the watcher does",
                   "enum": ["off", "watch", "fix", "build"],
-                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where merge is on, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+                  "description": "What the watcher does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
                 },
                 "onlyMine": {
                   "title": "Only my own work",
@@ -22477,7 +22447,7 @@
                               ]
                             },
                             "merge": {
-                              "title": "Merge risky changes",
+                              "title": "Merges by itself",
                               "anyOf": [
                                 {
                                   "enum": ["allow", "notify", "ask"]

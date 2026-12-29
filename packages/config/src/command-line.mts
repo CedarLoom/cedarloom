@@ -21,7 +21,7 @@ import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
 import { commandLabel } from './role-picks.mts';
 import { OFF_WINS } from './setting-keys.mts';
-import { type Action, ACTIONS, type Match, MATCH_FIELDS, type Scoped } from './action-rows.mts';
+import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, type Scoped } from './action-rows.mts';
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
@@ -203,7 +203,7 @@ function main() {
   const { unusedFenceDays, auto } = result.kaizen;
   console.log(`kaizen: unusedFenceDays ${unusedFenceDays}, auto ${auto ? `${list(auto.actions)}, at most ${auto.tokensPerWeek} tokens in 7 days, repositories ${auto.repos ? list(auto.repos) : 'all'}, hours ${auto.hours ?? 'any'}` : 'off'}`);
   console.log(`mode: ${result.mode}`);
-  console.log(`merge: ${result.merge ? 'on' : 'off'}`);
+  console.log(`merges by itself: ${MERGES[levelOf(result.answers.merge)]}`);
   console.log(`decisions: target ${result.decisions.target}`);
   console.log(`reviewFindings: ${result.reviewFindings ?? 'summary on a public repository, full on a private one'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);

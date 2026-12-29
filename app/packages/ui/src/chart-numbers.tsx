@@ -17,7 +17,8 @@ export const ChartNumbers = ({
   <details className="chart-numbers">
     <summary>{text('ui.chart.numbers')}</summary>
     <div className="listing-scroll">
-      <Table role="table" className="listing" aria-label={label}>
+      {/* More than five value columns beside the name fit no page side by side. */}
+      <Table role="table" className="listing" aria-label={label} data-many={columns.length > 6 || undefined}>
         <Table.Thead role="rowgroup">
           <Table.Tr role="row">
             {columns.map((column, at) => (

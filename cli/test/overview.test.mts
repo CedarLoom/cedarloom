@@ -21,7 +21,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     note('o/r#3 reviews', 'at abc1234 review requested from a'),
     note('o/r#3', 'skip: it waits for the owner (cl:needs-human)'),
-    note('o/r#4', 'wait: merge is off'),
+    note('o/r#4', 'wait: nothing merges by itself here'),
     note('o/r#7', 'not picked: blocked by #6', 'start'),
     note('o/r#8', 'build worker c0 started on feat/8-x'),
     note('o/r#12', 'not picked: blocked by #6', 'start'),
@@ -80,7 +80,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.deepEqual(o.inProgress.map((j: { kind: unknown; numbers: unknown; titles: unknown; status: unknown }) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
   assert.deepEqual(o.pullRequests.map((p: { number: unknown; createdAt: unknown; checks: unknown; mergeState: unknown; review: unknown; followUps: unknown; needsOwner: unknown; capped: unknown; cap: unknown; watcher: unknown }) => [p.number, p.createdAt, p.checks, p.mergeState, p.review, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
     [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 'changes_requested', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
-    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, null, false, null, 'wait: merge is off'],
+    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, null, false, null, 'wait: nothing merges by itself here'],
     [6, '2026-01-01T00:00:00Z', 'pending', 'blocked', null, 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.pullRequests.map((p: { botChecks: unknown }) => p.botChecks), [[], [], ['CodeRabbit']]);

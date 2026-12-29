@@ -1,8 +1,9 @@
 // The poll of one repository (pollRepo): its config and default branch, its open pull requests with their follow-ups, regenerate
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
-import { answerAt } from '@cedarloom/config/config';
+import { answerAt, mergesItself } from '@cedarloom/config/config';
 import { inMode, NOT_MINE } from '@cedarloom/config/triggers';
 import { budget, unguarded } from '@cedarloom/providers/registry';
+import { giveWay } from '@cedarloom/shared/free-loop';
 import { modeOf, onlyMine } from '@cedarloom/shared/order';
 import { authorLogin, writers } from '@cedarloom/shared/precheck';
 import { cloneOf, labelsOf, log, message, note, type Poll, repoConfig, repositoryOf } from './common.mts';
@@ -26,7 +27,7 @@ export { cappedRun } from './starts/follow-up.mts';
 // The experimental provider lines this watcher process logged, once each: a repository and its experimental providers.
 const experimentalLogged = new Set<string>();
 // Reads repo and queues each start it finds (queue), which startAll starts once every repository is read.
-export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
+export async function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const names = labelsOf(repo);
   const prs = openPulls(repo, poll);
   // A pull request seen open before and gone now was merged or closed, which may free a ready issue: they are read this poll. A full
@@ -82,6 +83,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   endPullNotes(r);
   pollFaults(r);
   for (const pr of prs) {
+    // Each pull request is judged and acted on in one go; between two, what runs beside the loop goes on.
+    await giveWay();
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
     if (!theirs(pr)) pollPull(r, pr);
@@ -91,7 +94,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     repo,
     polled: new Date().toISOString(),
     // The sensitive paths that hold a merge: none where the sensitivePaths row does not ask; ownerPaths, each kind of the built-in list with its level and paths.
-    ...(configRead ? { merge: cfg.merge, sensitivePaths: answerAt(cfg.answers, 'sensitivePaths', 'critical') === 'ask' ? cfg.sensitivePaths : [], ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
+    ...(configRead ? { merge: mergesItself(cfg.answers), sensitivePaths: answerAt(cfg.answers, 'sensitivePaths', 'critical') === 'ask' ? cfg.sensitivePaths : [], ownerPaths: ownerListsOf(cfg), reviewBots: cfg.reviewBots.logins } : {}),
     ...(listCut(repo, prs, poll) ? { cut: true } : {}),
     prs: prs.filter((pr) => !r.mergedNumbers.has(pr.number)),
   });

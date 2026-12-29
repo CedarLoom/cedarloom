@@ -2,7 +2,7 @@
 
 ## `cedarloom project <owner/repo> [--branch-rules] [--json]`
 
-Prints the settings of one watched repository, as the watcher reads them with the `cedarloom.json` of its default branch, each with the config layer it comes from (`default`, `user`, `owner`, `local` or `project`): `workMode`, `onlyMine`, `merge`, `priority`, `autonomy.level`, `session`, `maxWorkers`, `maxOpenPullRequests`, `maxTokensPerWeek`, `areas`, `flow.default` and `flow.select`.
+Prints the settings of one watched repository, as the watcher reads them with the `cedarloom.json` of its default branch, each with the config layer it comes from (`default`, `user`, `owner`, `local` or `project`): `workMode`, `onlyMine`, `priority`, `autonomy.level`, `autonomy.actions.merge` (the highest risk that merges by itself, as the level it names: `none`, `low`, `medium`, `high` or `full`), `session`, `maxWorkers`, `maxOpenPullRequests`, `maxTokensPerWeek`, `areas`, `flow.default` and `flow.select`.
 
 - `maxWorkers`, `maxOpenPullRequests` and `maxTokensPerWeek` are the repository's own limits. Where nothing sets one, `maxWorkers` is `auto`, the host's worker cap decides, `maxOpenPullRequests` is the host's, and `maxTokensPerWeek` is `false`, no limit of its own.
 - `--json` prints `{"repo", "settings": {"<name>": {"value", "layer", "key"}}}`: `key` is the path in the user config that sets the value for this repository alone.

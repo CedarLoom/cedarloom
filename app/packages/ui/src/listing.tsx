@@ -61,7 +61,6 @@ type Column =
   | 'effort'
   | 'layer'
   | 'merges'
-  | 'period'
   | 'first_try'
   | 'agents'
   | 'failed_calls'

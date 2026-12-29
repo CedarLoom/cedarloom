@@ -78,7 +78,7 @@ process.env['PATH'] = `${ghBin}${delimiter}${process.env['PATH']}`;
 // else running.
 export const calls = join(root, 'provider.log');
 writeFileSync(calls, '');
-const provider = installSessionProvider(`import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+export const provider = installSessionProvider(`import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const file = (name) => ${JSON.stringify(root)} + '/' + name;
 const at = (name) => args[args.indexOf(name) + 1];

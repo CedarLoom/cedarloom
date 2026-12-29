@@ -5,6 +5,7 @@ import {
   isGuarded,
   isNarrowed,
   isScoped,
+  levelOf,
   MATCH_FIELDS,
   mergedRow,
   presetRow,
@@ -14,7 +15,16 @@ import {
   userRow,
 } from '@cedarloom/config/action-rows';
 import { type Answer, ANSWERS, AUTONOMY, type Risk, RISKS } from '@cedarloom/shared/ranks';
-import { type ActionRow, answersAt, type CellAnswer, objectOf, rowsOf, setCells, withCell } from './autonomy.ts';
+import {
+  type ActionRow,
+  answersAt,
+  type CellAnswer,
+  type MergeChoice,
+  objectOf,
+  rowsOf,
+  setCells,
+  withCell,
+} from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
@@ -32,6 +42,8 @@ export type ActionsOf =
 export interface ActionTable {
   rows: ActionRow[];
   answers: (action: Action, risk: Risk) => CellAnswer[];
+  /** The most the merge choice may let merge, where what applies without the table's actions bounds it. */
+  mergesUpTo?: MergeChoice;
 }
 
 const withAt = (
@@ -138,7 +150,11 @@ const projectTable = (
   const applies = resolvedAt(watched, path);
   const named = AUTONOMY.find((one) => one === level);
   const own = settingOf({ autonomy: { actions: objectOf(actions) } }).actions;
+  const floorAt = (risk: Risk): Answer => (named === undefined ? 'allow' : presetRow(named)[risk]);
+  const merge = applies('merge').row;
+  const bound = Object.fromEntries(RISKS.map((risk) => [risk, stricter(merge[risk], floorAt(risk))]));
   return {
+    mergesUpTo: levelOf({ ...merge, ...bound }),
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
       const set = setCells(objectOf(actions)[action]);
@@ -146,9 +162,9 @@ const projectTable = (
       let below: Answer = 'allow';
       const cells = RISKS.map((risk): [Risk, Answer] => {
         const held = ANSWERS.find((answer) => answer === set[risk]);
-        const floor = named === undefined ? 'allow' : presetRow(named)[risk];
-        below = [row[risk], floor, held ?? 'allow'].reduce(stricter, below);
-        return [risk, held ?? below];
+        below = [row[risk], floorAt(risk), held ?? 'allow'].reduce(stricter, below);
+        // The merge choice shows what merges, also where cedarloom.json holds a looser answer that does not count.
+        return [risk, action === 'merge' ? below : (held ?? below)];
       });
       const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
       const added = lists.block.filter(

@@ -81,3 +81,66 @@ test('cli: merge turns auto-merge off again where the host turned it on in place
   assert.deepEqual(second.calls, [merged, off, off]);
   assert.match(second.said, /auto-merge may be on: check https:\/\/github\.com\/o\/r\/pull\/1/);
 });
+
+// The highest risk that merges by itself in each repository, as watch list prints it.
+const mergesIn = (cli: ReturnType<typeof setup>['cli']) => {
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  return Object.fromEntries(JSON.parse(out.stdout).repos.map((r: { repo: string; merges: string }) => [r.repo, r.merges]));
+};
+
+test('cli: merge on and off set the merge row of the repository\'s watch entry, and say what merges there', () => {
+  const { home, file, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, watch: { owners: { acme: {} }, repos: { 'o/none': { autonomy: { level: 'none' } }, 'o/tight': {} } } }));
+  fakeHost<HostData>(home, hostAnswer, { owned: { acme: [{ nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE' }] }, files: { 'o/tight/cedarloom.json': '{ "autonomy": { "actions": { "merge": "ask" } } }' } });
+  const merge = (...args: string[]) => { const out = cli.env({ PATH: '/usr/bin:/bin' })('merge', ...args); return [out.status, out.stdout.trim().split('\n').at(-1)]; };
+  assert.deepEqual(merge('off', 'acme/site'), [0, 'acme/site merges by itself: nothing']);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.owners, { acme: { repos: { 'acme/site': { autonomy: { actions: { merge: 'ask' } } } } } });
+  assert.deepEqual(mergesIn(cli), { 'acme/site': 'none', 'o/none': 'none', 'o/tight': 'none' });
+  // on takes the level's row, or up to medium risk where that merges nothing.
+  assert.deepEqual(merge('on', 'acme/site'), [0, 'acme/site merges by itself: low risk']);
+  assert.deepEqual(merge('on', 'o/none'), [0, 'o/none merges by itself: up to medium risk']);
+  assert.deepEqual(merge('on', 'o/tight'), [0, 'o/tight merges by itself: nothing, as its cedarloom.json asks for every merge']);
+  assert.deepEqual(mergesIn(cli), { 'acme/site': 'low', 'o/none': 'medium', 'o/tight': 'none' });
+  const before = readFileSync(file, 'utf8');
+  assert.equal(merge('on', 'o/typo')[0], 1);
+  assert.equal(readFileSync(file, 'utf8'), before);
+});
+
+test('cli: merge keep takes the refused key out and leaves what merges in each repository as it was, with merging on and off', () => {
+  const watch = { owners: { acme: {}, beta: {} }, repos: { 'o/own': {}, 'o/level': { autonomy: { level: 'low' } }, 'o/plain': {} } };
+  const repo = (nameWithOwner: string) => ({ nameWithOwner, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
+  for (const [config, merges] of [
+    // On everywhere but in one repository and at one owner.
+    [{ merge: true, repos: { 'acme/off': { merge: false } }, owners: { beta: { merge: false } } }, { 'acme/off': 'none', 'acme/site': 'high', 'beta/x': 'none', 'o/level': 'low', 'o/own': 'high', 'o/plain': 'high' }],
+    // On in one repository and at one owner alone.
+    [{ repos: { 'O/own': { merge: true }, 'beta/x': { stacks: false } }, owners: { ACME: { merge: true } } }, { 'acme/off': 'high', 'acme/site': 'high', 'beta/x': 'none', 'o/level': 'none', 'o/own': 'high', 'o/plain': 'none' }],
+    // Off everywhere wins over on in one.
+    [{ merge: false, repos: { 'o/own': { merge: true } } }, { 'acme/off': 'none', 'acme/site': 'none', 'beta/x': 'none', 'o/level': 'none', 'o/own': 'none', 'o/plain': 'none' }],
+  ] as const) {
+    const { home, file, cli } = setup(JSON.stringify({ autonomy: { level: 'high' }, ...config, watch }));
+    fakeHost<HostData>(home, hostAnswer, { owned: { acme: [repo('acme/site'), repo('acme/off')], beta: [repo('beta/x')] } });
+    const refused = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /to keep what merges now: cedarloom merge keep/);
+    const kept = cli.env({ PATH: '/usr/bin:/bin' })('merge', 'keep');
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.deepEqual(mergesIn(cli), merges, readFileSync(file, 'utf8'));
+    // A second run finds no key, and changes nothing.
+    const written = readFileSync(file, 'utf8');
+    assert.equal(cli('merge', 'keep').status, 1);
+    assert.equal(readFileSync(file, 'utf8'), written);
+  }
+});
+
+test('cli: merge keep --scope project takes the key out of the cedarloom.json here, and one that was off lets nothing merge', () => {
+  for (const [merge, expected] of [[false, { stacks: true, autonomy: { actions: { merge: 'ask' } } }], [true, { stacks: true }]] as const) {
+    const { home, env } = setup('{}\n');
+    const cwd = join(home, 'site'), file = join(cwd, 'cedarloom.json');
+    mkdirSync(cwd);
+    for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://github.com/o/r.git']]) assert.equal(spawnSync('git', args, { cwd, env }).status, 0);
+    writeFileSync(file, JSON.stringify({ merge, stacks: true }));
+    const out = spawnSync(process.execPath, [CLI, 'merge', 'keep', '--scope', 'project'], { cwd, env, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), expected);
+  }
+});

@@ -5,6 +5,7 @@ import type { Status } from '@cedarloom/contracts/session';
 import { HOSTS } from '@cedarloom/hosts/registry';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { escaped } from '@cedarloom/shared/child';
+import { freeLimit } from '@cedarloom/shared/free-loop';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { measure as usageOf, meterLine, type Metrics } from '@cedarloom/shared/metrics';
 import { parseQuestion, QUESTION } from '@cedarloom/shared/question';
@@ -15,6 +16,7 @@ import { labelTimes, limitEnd, setAside, stalled, texts, wait } from '../ends.mt
 import { linkOf } from '../records/takes.mts';
 import { ciWaited, ended, endWaits, GONE, provider, providerBeside, spent, timesOf } from '../starts.mts';
 import { counted, countJob } from '../starts/follow-up.mts';
+import { madeIn } from '../starts/made-commits.mts';
 import { stepClosed } from '../runs/taken-steps.mts';
 import { lacksRights } from '../token-rights.mts';
 import { labelComment } from '../watch.mts';
@@ -74,7 +76,7 @@ function quietJob({ cfg }: JobsPoll, job: Job, now: number): boolean {
 // Whether a session provider's call failed as a process the ended worker left may still run and write its worktree (exit 4,
 // docs/providers/session.md#command): the job's end waits for a later poll.
 const mayRun = (e: unknown) => (e as { status?: unknown } | undefined)?.status === 4;
-// The time a job's status gets: a session provider that hangs, as an extension's may, holds up no other job. Its job counts as not read.
+// The time a job's status gets while the loop is free: a session provider that hangs, as an extension's may, holds up no other job. Its job counts as not read.
 const STATUS_WAIT = 15_000;
 // The status calls that run, by job: one that hangs is not asked again beside itself.
 const asking = new Map<string, Promise<{ s: Status } | { unread: unknown }>>();
@@ -84,10 +86,10 @@ export async function readStatuses(jobs: Job[]): Promise<NonNullable<JobsPoll['s
   await Promise.all(jobs.filter((j) => !j.handled && !j.unlisted && !j.limited && !j.waitedOut && !isTaken(j) && (inFlow(j) || onPull(j))).map(async ({ job, sessionProvider }) => {
     const answer = asking.get(job) ?? providerBeside(sessionProvider, 'status', job).then((s) => ({ s: s as Status }), (unread: unknown) => ({ unread })).finally(() => asking.delete(job));
     asking.set(job, answer);
-    let timer: NodeJS.Timeout | undefined;
-    const limit = new Promise<{ unread: unknown }>((done) => { timer = setTimeout(() => done({ unread: new Error(`its session provider gave no status in ${STATUS_WAIT / 1000} s`) }), STATUS_WAIT); });
+    let off = () => {};
+    const limit = new Promise<{ unread: unknown }>((done) => { off = freeLimit(STATUS_WAIT, () => done({ unread: new Error(`its session provider gave no status in ${STATUS_WAIT / 1000} s`) })); });
     read.set(job, await Promise.race([answer, limit]));
-    clearTimeout(timer);
+    off();
   }));
   return read;
 }
@@ -325,7 +327,8 @@ function goesOn(p: JobsPoll, job: Job, s: Status, now: number): boolean {
   return false;
 }
 // A follow-up on a pull request other than a review that ended done, with no question, reason or rerun in its result, left its
-// worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead).
+// worktree's head on its branch, which becomes its flow run's (runs/checks-gate.mts adoptHead). One that ended any other way may have pushed
+// a commit it made (madeIn) before.
 function noteHead(job: Job, s: Status) {
   const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
   if ((job.followUp || job.regenerate) && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
@@ -333,7 +336,10 @@ function noteHead(job: Job, s: Status) {
       const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
       if (COMMIT.test(head)) job.left = [head];
     } catch (e) { log(`${job.repo}: worker ${job.job} head not read: ${message(e)}`, 'warn'); }
-  } else if (job.followUp && !job.review && job.left === undefined && s.status !== 'needs-you') job.cut ??= new Date().toISOString();
+  } else if ((job.followUp || job.regenerate) && !job.review && job.left === undefined && s.status !== 'needs-you') {
+    if (job.followUp) job.cut ??= new Date().toISOString();
+    job.left = madeIn(job);
+  }
 }
 // Ends a job whose worker ended, by what it worked on.
 function endJob(p: JobsPoll, job: Job, read: Status, now: number) {

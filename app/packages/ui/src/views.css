@@ -68,16 +68,6 @@ html {
   width: 100%;
 }
 
-/* The line of Home's watcher card for a failing check, kept at a button's height while none fails. */
-.watcher-check {
-  min-height: 1.625rem;
-}
-
-/* A section a link leads to stops below the sticky top bar. */
-[id^="overview-"] {
-  scroll-margin-top: calc(var(--top-bar) + 0.75rem);
-}
-
 /* Twelve pages in four groups fit a window 720 px high without scrolling. */
 .nav {
   display: flex;
@@ -452,7 +442,6 @@ main:focus {
   }
 
   .skip,
-  .watcher-check,
   .top-chip,
   .top-start,
   .top-palette,

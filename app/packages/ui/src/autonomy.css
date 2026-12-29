@@ -187,7 +187,8 @@
     grid-column: 1 / -1;
   }
 
-  .autonomy-table .autonomy-lists > td {
+  .autonomy-table .autonomy-lists > td,
+  .autonomy-table td[colspan="4"] {
     grid-column: 1 / -1;
   }
 
