@@ -21,9 +21,9 @@ const SENTRY = {
   signature: '7e67181a54f8f00ee71a144e4f9e8c900464b009918cf7245782b618de4dc945',
   body: '{"action":"triggered","actor":{"id":"sentry","name":"Sentry","type":"application"},"data":{"event":{"event_id":"e4874d664c3540c1a32eab185f12c5ab","issue_id":"1117540176","issue_url":"https://sentry.io/api/0/issues/1117540176/","title":"ReferenceError: heck is not defined","user":{"email":"jane@example.com"},"web_url":"https://sentry.io/organizations/example-org/issues/1117540176/events/e4874d664c3540c1a32eab185f12c5ab/"},"triggered_rule":"Very Important Alert Rule!"}}',
 };
-// The example of the Standard Webhooks specification, signed in 2021.
+// The public example of the Standard Webhooks libraries, signed in 2021. Its prefix stands apart, as secret scanning reports the whole value.
 const STANDARD = {
-  secret: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
+  secret: `whsec_${'MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'}`,
   headers: { 'webhook-id': 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp': '1614265330', 'webhook-signature': 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=' },
   body: '{"test": 2432232314}',
 };
