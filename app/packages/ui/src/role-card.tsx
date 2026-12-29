@@ -308,7 +308,7 @@ const RoleParts = ({
       back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     >
       {control}
-      <Group justify="space-between" gap="xs" mt="xs" className="role-effect">
+      <Group justify="space-between" align="flex-start" gap="xs" mt="xs" className="role-effect">
         <InEffect role={role} setup={setup} fallbackLayer={fallbackLayer(settings)} />
         <Button
           size="compact-sm"

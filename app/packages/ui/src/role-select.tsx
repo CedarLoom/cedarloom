@@ -17,6 +17,7 @@ import { Checkbox, NativeSelect, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { valueText } from './role-effect.tsx';
+import { valueAt } from './setting-rows.ts';
 
 const RISK_ROLES: ReadonlySet<ModelRole> = new Set(['build', 'review', 'verify']);
 
@@ -26,9 +27,13 @@ const modelsOf = ({ knownModels }: AgentSetup, agents: readonly string[]): RoleC
     (knownModels[agent] ?? []).map((model) => ({ agent, model, effort: takesEffort(agent) ? 'medium' : null })),
   );
 
+// The grade first, as a narrow pick cuts the end.
 const offerText = (value: JsonValue): string => {
   if (value === 'wait') return text('ui.agents.form', { form: 'wait' });
-  return typeof value === 'string' ? text('ui.model.grade-name', { grade: value }) : valueText(value);
+  const grade = valueAt(value, ['grade']) ?? value;
+  if (typeof grade !== 'string') return valueText(value);
+  const efforts = [valueAt(value, ['effort']) ?? []].flat();
+  return [text('ui.model.grade-name', { grade }), ...(efforts.length > 0 ? [efforts.join(' – ')] : [])].join(', ');
 };
 
 const isWord = (value: JsonValue): boolean => typeof value === 'string';
