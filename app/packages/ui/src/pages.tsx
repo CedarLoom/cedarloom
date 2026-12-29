@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
-import type { CostSearch, SettingsSearch } from './view-search.ts';
+import type { CostSearch } from './view-search.ts';
 
 // Whether the repository filter applies: always, or in the view's own tabs named so.
 type Filtered = true | readonly string[];
@@ -24,18 +24,8 @@ type Filtered = true | readonly string[];
 /** A tab of a page: a view with an address of its own, `tab` its `?tab=` where the path has more than one. */
 export interface PageTab {
   view: string;
-  to:
-    | '/tasks'
-    | '/history'
-    | '/flows'
-    | '/flows/runs'
-    | '/triggers'
-    | '/metrics'
-    | '/cost'
-    | '/settings'
-    | '/accounts'
-    | '/plugins';
-  tab?: CostSearch['tab'] | SettingsSearch['tab'];
+  to: '/tasks' | '/history' | '/flows' | '/flows/runs' | '/triggers' | '/metrics' | '/cost' | '/settings' | '/accounts';
+  tab?: CostSearch['tab'];
   filtered?: Filtered;
 }
 
@@ -101,14 +91,7 @@ export const PAGES: readonly Page[] = [
     icon: <Cog size={16} aria-hidden />,
     tabs: [
       { view: 'all', to: '/settings' },
-      { view: 'features', to: '/settings', tab: 'features' },
-      { view: 'agents', to: '/settings', tab: 'agents' },
-      { view: 'guards', to: '/settings', tab: 'guards' },
-      { view: 'config', to: '/settings', tab: 'config' },
-      { view: 'extensions', to: '/settings', tab: 'extensions' },
       { view: 'accounts', to: '/accounts' },
-      { view: 'plugins', to: '/plugins' },
-      { view: 'display', to: '/settings', tab: 'display' },
     ],
   },
 ];

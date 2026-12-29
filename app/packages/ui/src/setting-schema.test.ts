@@ -11,6 +11,7 @@ import { expect, it } from 'vitest';
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
 import { onTriggersPage } from './setting-rows.ts';
+import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
@@ -43,7 +44,7 @@ const read: SettingsRead = {
 // The settings of the user config's own actions table and levels, which the autonomy block edits.
 const BLOCK = new Set(['autonomy.level', 'autonomy.actions', 'autonomy.levels']);
 
-// Models have their cards in the Agents tab, triggers their page and guard rules, of which a place only shows how many it sets, their tab.
+// Models have their role cards, triggers their page and guard rules, of which a place only shows how many it sets, their topic.
 const isElsewhere = (field: SettingField): boolean =>
   field.path[0] === 'models' || onTriggersPage(field) || isOfGuardRules(field);
 
@@ -67,4 +68,38 @@ it.each([
 ] as const)('every setting of the scope %s has a control', (scope, one) => {
   expect(settingFields(read, scope).map(({ path }) => path.join('.'))).toContain(one);
   expect(without(scope)).toEqual([]);
+});
+
+const found = schemaSettings(read);
+// The keys as the schema itself names them, so none a list of settings leaves out is missed.
+const named = [
+  ...Object.keys(schema.properties ?? {}).filter((key) => key !== 'features'),
+  ...Object.keys(schema.properties?.['features']?.properties ?? {}).map((name) => `features.${name}`),
+  ...Object.keys(schema['x-host']?.properties ?? {}),
+];
+
+it('every key of the schema has a topic, and the search finds it by its key', () => {
+  expect(found.length).toBeGreaterThan(100);
+  expect(named).toEqual(expect.arrayContaining(['autonomy', 'features.judge', 'priority', 'repos', 'cpu']));
+  expect(named.filter((name) => !found.some(({ key }) => key === name || key.startsWith(`${name}.`)))).toEqual([]);
+  expect(found.filter(({ key }) => topicOf(key) === undefined).map(({ key }) => key)).toEqual([]);
+  const lost = found.filter((one) => !searchSettings(found, one.key).includes(one));
+  expect(lost.map(({ key }) => key)).toEqual([]);
+});
+
+it('no key is named by two topics', () => {
+  const keys = PLACED.map(([key]) => key);
+  expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([]);
+});
+
+it('a key no topic names has none, and a longer key of a topic wins over a shorter one', () => {
+  expect(topicOf('notASetting')).toBeUndefined();
+  expect(topicOf('watch.notASetting')).toBeUndefined();
+  expect(topicOf('features.notASetting')).toBeUndefined();
+  expect(topicOf('flow.points.merge')).toEqual({ topic: 'review', rare: true });
+  expect(topicOf('flow.default')).toEqual({ topic: 'review', rare: false });
+});
+
+it('the search finds a setting by a common word', () => {
+  expect(searchSettings(found, 'parallel').map(({ key }) => key)).toContain('maxWorkers');
 });

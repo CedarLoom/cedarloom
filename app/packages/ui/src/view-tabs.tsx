@@ -28,8 +28,7 @@ export const ViewTabs = <T extends string>({
         const picked = tabs.find((one) => one === value);
         void navigate({
           to: '.',
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the view's own tabs are among the router's, and its route validates `tab`
-          search: { ...search, key: undefined, tab: (picked === tabs[0] ? undefined : picked) as typeof search.tab },
+          search: { ...search, key: undefined, tab: picked === tabs[0] ? undefined : picked },
         });
       }}
     >

@@ -312,10 +312,6 @@ msgid "ui.usage.intro"
 msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex, Antigravity und OpenCode. Angehaltene Starts und Pannen nennen kein Projekt, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
 
 #. js-lingui-explicit-id
-msgid "ui.agents.section"
-msgstr "Modellrollen"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.scopes"
 msgstr "Konfigurationsebene für Änderungen"
 
@@ -358,10 +354,6 @@ msgstr "Agent hinzufügen"
 #. js-lingui-explicit-id
 msgid "ui.agents.reset"
 msgstr "Zurücksetzen"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.intro"
-msgstr "Welches Modell welche Arbeit macht, für jedes Projekt auf diesem Rechner. Eine Änderung fragt vorher nach. Ein Projekt oder eine Organisation kann auf ihrer Seite unter Projekte eigene Modelle festlegen."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-name"
@@ -2225,11 +2217,51 @@ msgstr "Einstellungen suchen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.search-placeholder"
-msgstr "Nach Name, Schlüssel oder Beschreibung filtern"
+msgstr "Name, Schlüssel oder ein übliches Wort"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.set-only"
-msgstr "Nur in dieser Konfiguration gesetzte"
+msgid "ui.settings.topic"
+msgstr "{topic, select, auto {Was ohne Rückfrage läuft} review {Review und Mergen} models {Modelle} limits {Limits und Konten} guards {Guards} sessions {Sitzungen und Sandbox} connect {Verbindungen und Erweiterungen} improve {Kaizen, Bewertung und Bench} computer {Dieser Rechner und Browser} other {{topic}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.topics"
+msgstr "Themen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.overview"
+msgstr "Alle Themen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed"
+msgstr "Von dir geändert"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.changed-count"
+msgstr "{count, plural, =0 {Nichts ist gesetzt.} one {# Wert ist gesetzt.} other {# Werte sind gesetzt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.nothing-changed"
+msgstr "Hier ist nichts gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.worth"
+msgstr "Einen Blick wert"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.advice"
+msgstr "{advice, select, review {Keine Änderung wird vor ihrem Pull Request geprüft.} approvals {CedarLoom übergeht die Freigaben, die ein Host verlangt.} other {{advice}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.rare"
+msgstr "Selten gebraucht"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.accounts-link"
+msgstr "Konten und ihre Nutzung ansehen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.results"
+msgstr "{count, plural, one {# Einstellung gefunden} other {# Einstellungen gefunden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.no-matches"
@@ -2334,10 +2366,6 @@ msgstr "{part, select, none {Quelle wählen} file {Datei} command {Befehl} app {
 #. js-lingui-explicit-id
 msgid "ui.settings.close"
 msgstr "Schließen"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.intro"
-msgstr "Ein Schalter gilt sofort, für jedes Projekt auf diesem Rechner. Er steht in {file, select, null {Ihrer Benutzerkonfiguration} other {{file}}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.area"
@@ -4700,16 +4728,12 @@ msgid "ui.runs.live-log-none"
 msgstr "Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."
 
 #. js-lingui-explicit-id
-msgid "ui.settings.models-link"
-msgstr "Modelle im Tab „Agenten“ bearbeiten"
-
-#. js-lingui-explicit-id
 msgid "ui.settings.guard-rules"
 msgstr "{changed, plural, one {# Regel geändert} other {# Regeln geändert}}{own, plural, =0 {} one {, # eigene Regel} other {, # eigene Regeln}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.guards-link"
-msgstr "Guard-Regeln im Tab „Guards“ bearbeiten"
+msgstr "Guard-Regeln bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews"

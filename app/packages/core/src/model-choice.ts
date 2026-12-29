@@ -1,4 +1,4 @@
-// The forms the Agents tab edits a `models.<role>` value in. A value none of them shows in full has no form, so it is
+// The forms Settings edits a `models.<role>` value in. A value none of them shows in full has no form, so it is
 // shown as it is and never rewritten.
 import { z } from 'zod';
 import { ModelGrade, type ModelRole } from './agents.ts';

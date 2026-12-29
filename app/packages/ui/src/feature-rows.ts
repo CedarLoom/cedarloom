@@ -4,10 +4,10 @@ type FeatureState = FeatureStates['features'][string];
 type FeatureLayer = FeatureState['layer'];
 type FeatureEffect = FeatureState['effects'][number];
 
-// A functional area grouping features on the Settings Features tab; unknown features fall into `other`.
+// A functional area grouping features in Settings; unknown features fall into `other`.
 type FeatureArea = 'sessions' | 'scoring' | 'improvement' | 'extensions' | 'other';
 
-// Display order of areas on the Features tab, and which known features belong to each.
+// Display order of areas, and which known features belong to each.
 const AREAS: readonly FeatureArea[] = ['sessions', 'scoring', 'improvement', 'extensions', 'other'];
 const FEATURE_AREA: Record<string, FeatureArea> = {
   rules: 'sessions',
@@ -24,7 +24,7 @@ const FEATURE_AREA: Record<string, FeatureArea> = {
   ponytail: 'extensions',
 };
 
-/** One feature row of the Settings Features tab. */
+/** One feature row of a feature in Settings. */
 export interface FeatureRow {
   feature: string;
   /** The config key switched by this row, or null when only its parts switch. */

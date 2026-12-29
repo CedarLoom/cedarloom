@@ -11,7 +11,7 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bug, Heart, Puzzle, Sparkles } from 'lucide-react';
+import { Bug, Cog, Heart, Puzzle, Sparkles } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -51,6 +51,7 @@ import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { type Page, PAGE_GROUPS, PAGES, PageTabs, PLACES, usePage } from './pages.tsx';
+import { TOPICS } from './settings-topics.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { useTheme, useThemeToggle } from './theme-switch.tsx';
@@ -440,6 +441,32 @@ const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
   ];
 };
 
+// The views and the topics of Settings, as the command palette opens them.
+const viewCommands = (navigate: ReturnType<typeof useNavigate>): PaletteCommand[] => {
+  const viewGroup = text('ui.palette.group', { group: 'views' });
+  return [
+    ...PLACES.map(({ to, tab, view, icon }) => ({
+      id: `view:${to}${tab === undefined ? '' : `?tab=${tab}`}`,
+      label: text('ui.view', { view }),
+      group: viewGroup,
+      kind: 'view' as const,
+      icon,
+      navigates: true,
+      run: () => void navigate({ to, search: { tab } }),
+    })),
+    ...TOPICS.map((topic) => ({
+      id: `view:/settings/${topic}`,
+      label: text('ui.settings.topic', { topic }),
+      group: viewGroup,
+      kind: 'view' as const,
+      keywords: topic === 'computer' ? text('ui.palette.keywords', { link: 'display' }) : undefined,
+      icon: <Cog size={16} aria-hidden />,
+      navigates: true,
+      run: () => void navigate({ to: '/settings/$topic', params: { topic } }),
+    })),
+  ];
+};
+
 // Navigation, actions and external link commands shown in the command palette.
 const usePaletteCommands = (
   extensions: readonly ExtensionLink[],
@@ -449,19 +476,9 @@ const usePaletteCommands = (
   const navigate = useNavigate();
   const theme = useThemeToggle();
   return useMemo(() => {
-    const viewGroup = text('ui.palette.group', { group: 'views' });
     const extGroup = text('ui.nav.group', { group: 'extensions' });
     return [
-      ...PLACES.map(({ to, tab, view, icon }) => ({
-        id: `view:${to}${tab === undefined ? '' : `?tab=${tab}`}`,
-        label: text('ui.view', { view }),
-        group: viewGroup,
-        kind: 'view' as const,
-        keywords: view === 'display' ? text('ui.palette.keywords', { link: 'display' }) : undefined,
-        icon,
-        navigates: true,
-        run: () => void navigate({ to, search: { tab } }),
-      })),
+      ...viewCommands(navigate),
       ...extensions.map(({ id, view }) => ({
         id: `ext:${id}/${view}`,
         label: `${view} (${id})`,

@@ -9,6 +9,7 @@ import { inTurn } from './in-turn.ts';
 import { dataOf, type Received, received, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { accepted } from './request.ts';
+import { settingAt } from './settings-topics.ts';
 
 // Reads the features again in place of the read of them, unless an answer arrived meanwhile; a read that fails keeps the
 // features shown, and with them the refusal of a switch.
@@ -69,10 +70,7 @@ const Notice = ({ feature, states }: { feature: ShownFeature; states: FeatureSta
         </Title>
         <Text>{text('ui.feature.does', { feature })}</Text>
         <Text>{text('ui.feature.source', { layer: state.layer })}</Text>
-        <Button
-          variant="default"
-          renderRoot={(props) => <Link to="/settings" search={{ tab: 'features', key: feature }} {...props} />}
-        >
+        <Button variant="default" renderRoot={(props) => <Link {...settingAt(`features.${feature}`)} {...props} />}>
           {text('ui.feature.enable')}
         </Button>
       </Stack>

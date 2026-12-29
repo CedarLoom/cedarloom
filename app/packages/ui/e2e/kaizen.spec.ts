@@ -548,7 +548,10 @@ test('kaizen cards: while Kaizen is off, its switch stands in place of finding c
   );
   const main = page.getByRole('main');
   const notice = main.getByRole('group', { name: 'The kaizen feature is off' });
-  await expect(notice.getByRole('link', { name: 'Enable in Settings' })).toHaveAttribute('href', /tab=features/);
+  await expect(notice.getByRole('link', { name: 'Enable in Settings' })).toHaveAttribute(
+    'href',
+    /\/settings\/improve\?key=features\.kaizen$/,
+  );
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(asked).not.toContain('/api/causes/plan');
   await accessibleInBoth(page);
