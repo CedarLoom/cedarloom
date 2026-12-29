@@ -46,7 +46,7 @@ async function started(t: TestContext) {
   await once(server, 'listening');
   t.after(() => server.close());
   const post = async (path: string, headers: Record<string, string>, body: string | ReadableStream, method = 'POST') =>
-    (await fetch(`http://${LOCALHOST}:${(server.address() as AddressInfo).port}/hooks/${path}`, { method, headers, ...(method === 'GET' ? {} : { body, duplex: 'half' }) } as RequestInit)).status;
+    (await fetch(`http://${LOCALHOST}:${(server.address() as AddressInfo).port}/hooks/${path}`, { method, headers, ...(method === 'GET' ? {} : { body, duplex: 'half' }) })).status;
   const script = (doc: unknown, token = `Bearer ${TOKEN}`) => post('script', { authorization: token }, JSON.stringify(doc));
   const stored = () => waiting(dir).map(({ sender, file }) => { const { title, link } = JSON.parse(readFileSync(file, 'utf8')); return { sender, title, link }; }).sort((a, b) => a.sender.localeCompare(b.sender));
   return { dir, clock, lines, post, script, stored };
@@ -86,12 +86,11 @@ test('intake: a repeat, an oversized body and a flood are refused', async (t) =>
   const sentry = () => post('sentry', { 'sentry-hook-signature': SENTRY.signature }, SENTRY.body);
   assert.deepEqual([await sentry(), await sentry()], [202, 409]);
   assert.equal(await script({ title: 'x'.repeat(2 ** 20) }), 413);
-  // One that names no length is cut off while it arrives.
+  // One that names no length.
   const chunk = new TextEncoder().encode('x'.repeat(2 ** 16));
   let sent = 0;
-  // The connection may end before the client reads the answer.
   const endless = new ReadableStream({ pull(c) { if (sent++ < 64) c.enqueue(chunk); else c.close(); } });
-  assert.equal(await post('script', { authorization: `Bearer ${TOKEN}` }, endless).catch(() => 413), 413);
+  assert.equal(await post('script', { authorization: `Bearer ${TOKEN}` }, endless), 413);
   assert.equal(stored().length, 1);
   // Those that fail the check use up none of the sender's 30.
   for (let i = 0; i < 40; i++) assert.equal(await script({ title: `Disk ${i}` }, 'Bearer wrong-token-of-a-script'), 401);

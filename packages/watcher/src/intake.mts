@@ -28,8 +28,8 @@ const TITLE_LENGTH = 200, LINK_LENGTH = 2000;
 // A stored delivery: alert, a hash of what tells its alert from another; filing, set before its ticket is filed.
 export type Delivery = { at: string; title: string; link: string | null; alert: string; filing?: true };
 // A delivery that waits for its ticket is a file <sender>.<hash of its id>.json in waiting; its mark in done, an empty file, stays to refuse repeats.
-export const waitingIn = (dir: string) => join(dir, 'waiting');
-export const doneIn = (dir: string) => join(dir, 'done');
+const waitingIn = (dir: string) => join(dir, 'waiting');
+const doneIn = (dir: string) => join(dir, 'done');
 const STORED = /^([a-z0-9-]+)\.([0-9a-f]{64})\.json$/;
 const names = (folder: string) => { try { return readdirSync(folder); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; } };
 export type Stored = { file: string; sender: string; id: string; mark: string; done: string };
@@ -44,7 +44,7 @@ const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(
 const one = (headers: IncomingHttpHeaders, name: string) => [headers[name.toLowerCase()] ?? []].flat().join(',');
 
 // Why a delivery is refused: status is the answer's, why the text of the answer and the log.
-export class Refusal extends Error {
+class Refusal extends Error {
   readonly status: number;
   constructor(status: number, why: string) { super(why); this.status = status; }
 }
@@ -87,7 +87,7 @@ const textAt = (body: unknown, field: string | undefined) => {
 export function alertOf(sender: string, source: Pick<HookSource, 'title' | 'link' | 'alert'>, body: Buffer): Pick<Delivery, 'title' | 'link' | 'alert'> {
   let doc: unknown;
   try { doc = JSON.parse(body.toString('utf8')); } catch { throw new Refusal(400, 'the body is no JSON'); }
-  const title = [...redactShapes(textAt(doc, source.title))].slice(0, TITLE_LENGTH).join('');
+  const title = Array.from(redactShapes(textAt(doc, source.title))).slice(0, TITLE_LENGTH).join('');
   if (!title) throw new Refusal(422, `no text at the title's field ${source.title}`);
   const given = textAt(doc, source.link), url = given.length <= LINK_LENGTH && URL.canParse(given) ? new URL(given) : null;
   const link = url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
@@ -127,19 +127,21 @@ export function intakeServer({ sources, verify, dir, wake, warn, now = Date.now 
     const sender = /^\/hooks\/([a-z0-9-]+)$/.exec(req.url ?? '')?.[1] ?? '', source = Object.hasOwn(sources, sender) ? sources[sender] : undefined;
     if (!source) return answer(404, 'not found');
     if (req.method !== 'POST') return answer(405, 'send a POST');
-    const tooLarge = () => { warn(`${sender}: a delivery refused: its body is larger than ${MAX_BODY} bytes`); answer(413, 'the body is too large'); };
-    if (Number(req.headers['content-length']) > MAX_BODY) return tooLarge();
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('error', () => { over = true; });
     req.on('data', (chunk: Buffer) => {
       if (over) return;
       size += chunk.length;
-      if (size > MAX_BODY) { chunks.length = 0; tooLarge(); } else chunks.push(chunk);
+      // The rest is read and dropped, up to requestTimeout: a sender still writing would see a broken connection in place of the answer.
+      if (size > MAX_BODY) chunks.length = 0; else chunks.push(chunk);
     });
     req.on('end', () => {
       if (over) return;
-      try { take(sender, source, req.headers, Buffer.concat(chunks)); } catch (e) {
+      try {
+        if (size > MAX_BODY) throw new Refusal(413, `the body is larger than ${MAX_BODY} bytes`);
+        take(sender, source, req.headers, Buffer.concat(chunks));
+      } catch (e) {
         if (e instanceof Refusal) { warn(`${sender}: a delivery refused: ${e.message}`); return answer(e.status, e.message); }
         warn(`${sender}: a delivery not stored: ${message(e)}`);
         return answer(500, 'not stored');
