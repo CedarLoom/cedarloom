@@ -404,14 +404,6 @@ msgid "ui.agents.waits"
 msgstr "Wartet, bis das Kontingent wieder frei ist"
 
 #. js-lingui-explicit-id
-msgid "ui.agents.default"
-msgstr "Standard: {value}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.default-derived"
-msgstr "Standard: folgt dem Review"
-
-#. js-lingui-explicit-id
 msgid "ui.agents.grade-effort"
 msgstr "{grade}, Aufwand {effort}"
 
@@ -2084,14 +2076,6 @@ msgid "ui.settings.overridden"
 msgstr "Überschrieben in:"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.held"
-msgstr "{held, select, value {Hier {value, select, true {an} false {aus} other {{value}}}.} set {Hier gesetzt.} hidden {Hier gesetzt und verborgen, weil der Wert geheim ist.} other {Hier nicht gesetzt.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.default"
-msgstr "Standard: {value, select, true {an} false {aus} other {{value}}}."
-
-#. js-lingui-explicit-id
 msgid "ui.autonomy.level"
 msgstr "{level, select, none {Keine} low {Niedrig} medium {Mittel} high {Hoch} full {Voll} other {{level}}}"
 
@@ -2390,10 +2374,6 @@ msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
 msgstr "Ruft ein Modell auf"
-
-#. js-lingui-explicit-id
-msgid "ui.settings.source"
-msgstr "{layer, select, user {In Benutzerkonfiguration gesetzt} owner {In Organisationskonfiguration gesetzt} local {In lokaler Konfiguration gesetzt} other {In Projektkonfiguration gesetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.effect"
@@ -3356,16 +3336,8 @@ msgid "ui.project.group"
 msgstr "{group, select, work {Arbeit} merging {Mergen und Autonomie} flows {Flows und Auslöser} models {Modelle} features {Funktionen} other {Alles andere}}"
 
 #. js-lingui-explicit-id
-msgid "ui.project.origin"
-msgstr "{origin, select, here {Hier gesetzt} local {Hier gesetzt, auf diesem Rechner} project {Hier gesetzt, in cedarloom.json} owner {Von {owner}} user {Aus Ihren Einstellungen} other {Standard}}"
-
-#. js-lingui-explicit-id
 msgid "ui.project.switch"
 msgstr "{on, select, true {An} other {Aus}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.unset"
-msgstr "Nicht gesetzt"
 
 #. js-lingui-explicit-id
 msgid "ui.project.automatic"
@@ -3385,11 +3357,11 @@ msgstr "{name, select, none {Ändern} other {{name} ändern}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.back"
-msgstr "{origin, select, default {Standard verwenden} owner {Einstellung der Organisation verwenden} project {Einstellung des Repositorys verwenden} other {Eigene Einstellung verwenden}}"
+msgstr "{kind, select, value {Zurück zu {value}} default {Zurück zum Standard} other {Zurück zum geerbten Wert}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.back.about"
-msgstr "{known, select, true {Dann gilt {value}.} other {Dann gilt der Standard von CedarLoom.}} Es werden keine Daten gelöscht."
+msgstr "{known, select, true {Dann gilt {value}.} other {Dann gilt der geerbte Wert.}} Es werden keine Daten gelöscht."
 
 #. js-lingui-explicit-id
 msgid "ui.project.elsewhere"
@@ -6158,3 +6130,15 @@ msgstr "{count, plural, one {# Lauf war nicht lesbar, Ereignisse können fehlen.
 #. js-lingui-explicit-id
 msgid "ui.task.events.late"
 msgstr "{count, plural, one {# frühere Zeile anzeigen} other {# frühere Zeilen anzeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.origin"
+msgstr "{origin, select, here {Hier gesetzt} level {Von der Stufe} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.setting.off"
+msgstr "Ohne Wirkung: {key} schaltet es ab."
+
+#. js-lingui-explicit-id
+msgid "ui.setting.show"
+msgstr "{key} zeigen"

@@ -310,11 +310,13 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveCount(0);
 });
 
-// The keys the page offers a change of, with every group open.
+// The keys the page offers a change of, with every group open: the rows with a control.
 const offered = async (page: Page): Promise<string[]> => {
-  const change = page.getByRole('main').getByRole('button', { name: /^Change \S/ });
-  await expect(change.first()).toBeVisible();
-  return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
+  const rows = page
+    .getByRole('main')
+    .locator('.setting-line[aria-label]:has(.setting-line-control :is(input, select, button, textarea, pre))');
+  await expect(rows.first()).toBeVisible();
+  return rows.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''));
 };
 // The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, which
 // hide while no flow with a review can run.
@@ -349,7 +351,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await viewWith(page, answers, '/projects/acme/app?tab=settings');
   const main = page.getByRole('main');
   const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
-  await expect(workers).toContainText('Set here, on this machine');
+  await expect(workers).toContainText('Set here');
   await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
   await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
   await openGroups(page);
@@ -357,16 +359,16 @@ test('project: the settings offer every setting the project may hold, each with 
   expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
 
-  await workers.getByRole('button', { name: 'Use the default: maxWorkers' }).press('Enter');
+  await workers.getByRole('button', { name: 'Back to Automatic: maxWorkers' }).press('Enter');
   expect(sent).toEqual([]);
   await question(page).getByRole('button', { name: 'Make the change' }).press('Enter');
   await expect(workers).toContainText('Automatic');
   await expect(workers).toContainText('Default');
-  await expect(workers.getByRole('button', { name: 'Use the default: maxWorkers' })).toHaveCount(0);
+  await expect(workers.getByRole('button', { name: /^Back to .*: maxWorkers$/ })).toHaveCount(0);
 
   await main.getByRole('radio', { name: /^In the repository/ }).check();
   const stacks = main.getByRole('group', { name: 'stacks', exact: true });
-  const back = stacks.getByRole('button', { name: 'Use my own setting: stacks' });
+  const back = stacks.getByRole('button', { name: 'Back to Off: stacks' });
   await back.hover();
   await expect(page.getByRole('tooltip')).toHaveText('Then Off applies. No data is deleted.');
   const project = new Set(await offered(page));
@@ -400,7 +402,6 @@ test('project: a level typed for it alone is replayed for its own decisions befo
     '/projects/acme/app?tab=settings',
   );
   const level = page.getByRole('main').getByRole('group', { name: 'autonomy.level', exact: true });
-  await level.getByRole('button', { name: 'Change autonomy.level' }).click();
   await level.getByRole('combobox').fill('low');
   await level.getByRole('combobox').press('Enter');
   await expect(question(page).getByRole('region', { name: 'What would have happened?' })).toContainText(
@@ -453,7 +454,7 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   const here = new Set(await offered(page));
   expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
-  await pulls.getByRole('button', { name: 'Use the default: maxOpenPullRequests' }).click();
+  await pulls.getByRole('button', { name: /^Back to .*: maxOpenPullRequests$/ }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);

@@ -11,6 +11,7 @@ import { text } from './message.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { changedSince, Outcome } from './setting-change.tsx';
+import { OriginText } from './setting-origin.tsx';
 import { isWide, SavingControl, useSettingEdit } from './settings-form.tsx';
 
 const listed = (client: Api) => client.GET('/api/extensions');
@@ -27,7 +28,8 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const setting = field.path.join('.');
   // `cedarloom ext set` takes no value out again, so the first one has no Undo, as a hidden one.
   const saved = { ...field, hidden: field.value === undefined, words: text('ui.extension.saved', { setting }) };
-  const { control, ...change } = useSettingEdit(saved, field, (value, over) =>
+  const shown = { ...field, value: field.value ?? field.node.default };
+  const { control, ...change } = useSettingEdit(saved, shown, (value, over) =>
     inTurn('extensions', async () => {
       if (over !== undefined) {
         const { data, error } = await listed(client);
@@ -60,9 +62,9 @@ const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
         }
         about={description}
         wide={isWide(control.draft)}
-        state={null}
+        state={<OriginText from={field.value === undefined ? 'default' : 'here'} />}
       >
-        <SavingControl {...control} field={{ ...field, node, headedBy: namedBy(headed) }} />
+        <SavingControl {...control} field={{ ...shown, node, headedBy: namedBy(headed) }} />
       </SettingParts>
       <Outcome change={change} field={saved} scope="user" />
     </SettingLine>
