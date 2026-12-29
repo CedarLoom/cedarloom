@@ -690,7 +690,7 @@ test('the Bench view says its feature is off, what it does, and leads to its swi
   await expect(empty).toHaveCount(0);
   await accessibleInBoth(page);
   await notice.getByRole('link', { name: 'Enable in Settings' }).click();
-  await expect(page).toHaveURL(/\/settings\?tab=features&key=bench$/);
+  await expect(page).toHaveURL(/\/settings\/improve\?key=features\.bench$/);
   const bench = page
     .getByRole('group', { name: / features\.bench$/ })
     .getByRole('switch', { name: / features\.bench$/ });

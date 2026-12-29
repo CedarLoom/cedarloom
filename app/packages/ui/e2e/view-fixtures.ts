@@ -204,6 +204,7 @@ export const extensionFixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
 const EXTENSION_KINDS = { accounts: 'table', usage: 'stat', switches: 'list', 'usage-trend': 'chart' };
 export const extensions: Answers = {
+  'GET /api/settings': () => [200, settingsRead],
   'GET /api/extensions': () => [200, extensionFixture('ext-list.json')],
   ...Object.fromEntries(
     Object.entries(EXTENSION_KINDS).map(([view, kind]) => [

@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
 import { onTriggersPage } from './setting-rows.ts';
-import { searchSettings, topicOf } from './settings-topics.ts';
+import { PLACED, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
@@ -81,6 +81,11 @@ it('every key of the schema has a topic, and the search finds it by its key', ()
   expect(found.filter(({ key }) => topicOf(key) === undefined).map(({ key }) => key)).toEqual([]);
   const lost = found.filter((one) => !searchSettings(found, one.key).includes(one));
   expect(lost.map(({ key }) => key)).toEqual([]);
+});
+
+it('no key is named by two topics', () => {
+  const keys = PLACED.map(([key]) => key);
+  expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([]);
 });
 
 it('a key no topic names has none, and a longer key of a topic wins over a shorter one', () => {

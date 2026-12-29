@@ -198,7 +198,7 @@ export const usePaletteEntities = (
   const settings = dataOf(
     useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
   );
-  // The list of the Guards tab under its key.
+  // The list of the Guards page under its key.
   const guard = dataOf(
     useAnswer(['guard', null], opened ? () => client.GET('/api/guard', { params: { query: {} } }) : null, REREAD_MS)
       .answered,

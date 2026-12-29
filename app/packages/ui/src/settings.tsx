@@ -223,7 +223,10 @@ const TopicPage = (props: TopicProps): ReactNode => {
         </>
       )}
       <RareRows {...rows} fields={rare} />
-      <HostLimits client={client} read={read} fields={host} current={key} />
+      {/* A key of both files is the user config's, so only one row takes the jump. */}
+      <JumpContext value={fields.some((field) => keyOf(field) === key) ? undefined : key}>
+        <HostLimits client={client} read={read} fields={host} current={key} />
+      </JumpContext>
       <After {...props} />
     </>
   );
@@ -426,7 +429,8 @@ const indexOf = (read: SettingsRead): Found[] => {
     { key: usage, title: text('ui.usage.switch'), description: text('ui.display.row', { row: 'usage' }) },
     { key: keys, title: text('ui.keys'), description: text('ui.display.row', { row: 'keys' }) },
   ];
-  return [...new Map(all.map((one) => [one.key, one])).values()];
+  // A key of both files is found by either's name, once where both have one.
+  return [...new Map(all.map((one) => [`${one.key} ${one.title}`, one])).values()];
 };
 
 const Results = ({ read, query, picked }: { read: SettingsRead; query: string; picked: () => void }): ReactNode => {
@@ -441,7 +445,7 @@ const Results = ({ read, query, picked }: { read: SettingsRead; query: string; p
           lines={found.map(({ key, title }) => {
             const place = topicOf(key);
             return {
-              id: key,
+              id: `${key} ${title}`,
               to: (
                 // The click also reaches the link's own handler, which navigates.
                 <span onClickCapture={picked}>

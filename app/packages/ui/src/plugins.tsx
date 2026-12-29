@@ -610,7 +610,7 @@ const AddPluginFromUrl = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** Plugins page with three tabs: Installed, Inventory and Add from URL. */
+/** The plugins of Settings, under connections, with three tabs: Installed, Inventory and Add from URL. */
 export const Plugins = ({ client, tab }: { client: Api; tab: PluginsTab }): ReactNode => (
   <ViewTabs
     tabs={PLUGINS_TABS}

@@ -127,7 +127,7 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
 };
 
 /**
- * The Extensions tab of Settings: each installed extension's settings without a slot as a form
+ * Under Settings' connections: each installed extension's settings without a slot as a form
  * from the JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
  * extension code runs.
  */

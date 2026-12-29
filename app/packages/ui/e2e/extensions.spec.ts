@@ -12,7 +12,7 @@ import {
   fitsEverywhere,
   fitsPhone,
 } from './fixtures.ts';
-import { extensionFixture, extensions, stats } from './view-fixtures.ts';
+import { extensionFixture, extensions, settingsRead, stats } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -265,7 +265,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await viewWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
-  await viewWith(page, slotAnswers, '/settings');
+  await viewWith(page, { ...slotAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/settings/connect');
   await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
 
   // escalate matches the risk of the open run for acme/site#7.
@@ -653,7 +653,7 @@ test('extension settings form: each setting by its schema, a change goes through
       'POST /api/extensions/cswap/settings/threshold': () => [200, extensionFixture('ext-list.json')],
       'POST /api/extensions/cswap/settings/account-thresholds': () => [200, extensionFixture('ext-list.json')],
     },
-    '/settings?tab=extensions',
+    '/settings/connect',
   );
   const cswap = page.getByRole('group', { name: 'cswap' });
   const threshold = cswap.getByRole('spinbutton', { name: 'threshold', exact: true });

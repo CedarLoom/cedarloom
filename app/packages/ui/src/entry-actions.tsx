@@ -43,7 +43,7 @@ const Opener = ({
   </Group>
 );
 
-/** The actions of a `watch` entry in All settings: the names of those it sets, and Change, which opens their table. */
+/** The actions of a `watch` entry in Settings: the names of those it sets, and Change, which opens their table. */
 export const EntryActions = ({
   client,
   read,

@@ -191,8 +191,7 @@ const TASKS: Task[] = [
     sends: '/api/settings',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Settings'));
-      await user.click(main(page).getByLabel('Search settings'));
-      await user.type(main(page).getByLabel('Search settings'), 'workers');
+      await user.click(main(page).getByRole('link', { name: 'Limits and accounts', exact: true }));
       const limit = main(page).getByRole('group', { name: 'maxWorkers', exact: true }).first().getByRole('spinbutton');
       await user.click(limit);
       await user.press('ControlOrMeta+A');
@@ -225,7 +224,7 @@ const TASKS: Task[] = [
     sends: '/api/settings',
     run: async (user, page) => {
       await user.click(viewLink(page, 'Settings'));
-      await user.click(tab(page, 'Guards'));
+      await user.click(main(page).getByRole('link', { name: 'Guards', exact: true }));
       await user.click(main(page).getByLabel('Search', { exact: true }));
       await user.type(main(page).getByLabel('Search', { exact: true }), 'github-merge');
       await user.click(main(page).getByRole('switch', { name: 'github-merge', exact: true }));

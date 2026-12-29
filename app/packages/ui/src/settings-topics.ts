@@ -48,16 +48,16 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
   },
 };
 
-const PLACE = new Map(
-  TOPICS.flatMap((topic) =>
-    (['main', 'rare'] as const).flatMap((part) =>
-      KEYS[topic][part]
-        .split(' ')
-        .filter((key) => key !== '')
-        .map((key) => [key, { topic, rare: part === 'rare' }] as const),
-    ),
+/** Each key a topic names, with its place. */
+export const PLACED = TOPICS.flatMap((topic) =>
+  (['main', 'rare'] as const).flatMap((part) =>
+    KEYS[topic][part]
+      .split(' ')
+      .filter((key) => key !== '')
+      .map((key) => [key, { topic, rare: part === 'rare' }] as const),
   ),
 );
+const PLACE = new Map(PLACED);
 
 /** The topic of the dotted key `key`, and whether it is rarely needed there; undefined for a key no topic names. */
 export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefined => {

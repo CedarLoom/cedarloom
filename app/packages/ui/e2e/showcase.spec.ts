@@ -76,7 +76,7 @@ const SHOTS: {
   { name: 'settings', path: '/settings' },
   {
     name: 'settings-replay',
-    path: '/settings?key=autonomy',
+    path: '/settings/auto?key=autonomy',
     answers: REPLAY,
     // The decisions a picked level would have taken differently, before it is saved.
     open: async (page) => {
@@ -116,12 +116,11 @@ const SHOTS: {
   { name: 'extension-accounts', path: '/accounts', answers: extensions.ACCOUNTS },
   {
     name: 'extension-settings',
-    // The tab without core settings, so a new one leaves the picture as it is.
-    path: '/settings?tab=display',
+    path: '/settings/connect',
     answers: extensions.SETTINGS,
     open: (page) => page.getByRole('main').getByRole('group', { name: 'from', exact: true }).scrollIntoViewIfNeeded(),
   },
-  { name: 'extension-installed', path: '/plugins', answers: extensions.INSTALLED },
+  { name: 'extension-installed', path: '/settings/connect', answers: extensions.INSTALLED },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 
