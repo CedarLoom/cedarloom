@@ -675,7 +675,7 @@ test('watcher merge: a merge follows the merge row at its task\'s risk: the stri
   }
   const none = await gate([10], { files: A_TXT, config: atLevel('none'), built: 'low' });
   assert.ok(none.lines.includes('o/a#10: wait: nothing merges by itself here'), none.lines.join('\n'));
-  assert.deepEqual(none.gh.filter((c) => /^pr (merge|comment)|labels\[\]=/.test(c)), []);
+  assert.deepEqual(none.gh.filter((c) => /^pr (merge|comment)/.test(c) || c.includes('labels[]=')), []);
   // An issue's class above the pull request's own counts.
   const raised = await gate([10], { files: A_TXT, config: atLevel('medium'), grade: { closing: '[{"repo":"o/a","number":5}]', labels: ['cl:risk:high'] } });
   assert.ok(raised.lines.includes(asksAt('high')), raised.lines.join('\n'));
