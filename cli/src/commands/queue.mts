@@ -1,15 +1,12 @@
 // cedarloom queue: what starts next, and the owner's queue of issues.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { entryArg, exactly, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { stateFolder, watcher } from '../plugin.mts';
-import { startOrder, startTable } from '../starts.mts';
+import { watcher } from '../plugin.mts';
+import { queuedIssues, startOrder, startTable } from '../starts.mts';
 import { printable, same } from '../values.mts';
 import { wake } from '../wake.mts';
 
-// The watcher's local issue queue (the plugin's packages/watcher/src/queue.mts reads it): queue.json in its state folder, a list of
-// issues as owner/repo#number or KEY-number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// The watcher's local issue queue (queuedIssues). An edit goes through the watcher's queue command, under the lock its own writes take,
 // and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Queue) {
   if (c.name !== 'queue') {
@@ -17,11 +14,7 @@ function queue(c: Queue) {
     console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
     return wake();
   }
-  const file = join(stateFolder(), 'queue.json');
-  let list: unknown = [];
-  try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
-  if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of issues, fix or remove it first`);
-  const entries = list;
+  const entries = queuedIssues();
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && r.issue !== null && same(r.issue, e)));
   if (c.json) return console.log(JSON.stringify({ starts, queue: entries, unreached }, null, 2));

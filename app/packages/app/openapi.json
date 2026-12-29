@@ -952,7 +952,7 @@
             "type": "string",
             "enum": [
               "workMode",
-              "onlyMine",
+              "whoseWork",
               "priority",
               "autonomy.level",
               "autonomy.actions",
@@ -1044,10 +1044,10 @@
                 },
                 "required": ["value", "layer", "key"]
               },
-              "onlyMine": {
+              "whoseWork": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "boolean" },
+                  "value": { "type": "string", "enum": ["all", "mine", "mine-and-shared"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -1151,7 +1151,7 @@
             },
             "required": [
               "workMode",
-              "onlyMine",
+              "whoseWork",
               "priority",
               "autonomy.level",
               "session",
@@ -13212,7 +13212,7 @@
             "type": "string",
             "enum": [
               "workMode",
-              "onlyMine",
+              "whoseWork",
               "priority",
               "autonomy.level",
               "autonomy.actions",
@@ -13312,10 +13312,10 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
-              "onlyMine": {
+              "whoseWork": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "boolean" },
+                  "value": { "type": "string", "enum": ["all", "mine", "mine-and-shared"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -13429,7 +13429,7 @@
             },
             "required": [
               "workMode",
-              "onlyMine",
+              "whoseWork",
               "priority",
               "autonomy.level",
               "session",

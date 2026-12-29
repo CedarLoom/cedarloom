@@ -22,7 +22,7 @@ Deletes `flow.triggers.<name>` from the selected config scope (`user` by default
 
 ## `cedarloom triggers test <name> [--json]`
 
-Runs a deterministic dry-run check of `<name>` against current repository context, config, [`onlyMine`](../watcher/config.md#several-watchers-on-one-repository), `supportedEvents`, `activeHours`, `maxRunsPerWindow` and, for a schedule, its backoff after failed runs, and for `alerts` `alerts.enabled`, with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
+Runs a deterministic dry-run check of `<name>` against current repository context, config, [`whoseWork`](../watcher/config.md#several-watchers-on-one-repository), `supportedEvents`, `activeHours`, `maxRunsPerWindow` and, for a schedule, its backoff after failed runs, and for `alerts` `alerts.enabled`, with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
 
 ## `cedarloom triggers run <name> [--json]`
 

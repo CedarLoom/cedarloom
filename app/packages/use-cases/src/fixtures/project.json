@@ -33,10 +33,10 @@
       "layer": "default",
       "key": ["watch", "repos", "acme/site", "workMode"]
     },
-    "onlyMine": {
-      "value": false,
+    "whoseWork": {
+      "value": "all",
       "layer": "default",
-      "key": ["watch", "repos", "acme/site", "onlyMine"]
+      "key": ["watch", "repos", "acme/site", "whoseWork"]
     },
     "priority": {
       "value": "normal",

@@ -341,7 +341,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   memory.beat?.();
   // After the starts, so none waits for what is only shown.
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
-  try { answers = pageAnswers(repos.map(([repo]) => repo), poll); own = ownAnswers(memory); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  try { answers = pageAnswers(repos.map(([repo]) => repo), poll); own = ownAnswers(poll); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
   // An entry is as old as its list, which the default branches' read before the first turn may have given.
   for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
   writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);

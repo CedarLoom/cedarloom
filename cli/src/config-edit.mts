@@ -6,7 +6,7 @@ import { RISKS } from '@cedarloom/shared/ranks';
 import { type Doc, isObject, same } from './values.mts';
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos, as the loader takes them (WATCH_REPO in the plugin's packages/config/src/settings-watch.mts).
-const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'onlyMine', 'session', 'maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'autonomy', 'workMode', 'whoseWork', 'session', 'maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek', 'areas'];
 
 // The config files config set writes, named as the loader names its layers.
 export const SCOPES = ['user', 'project', 'owner', 'local'] as const;
@@ -125,6 +125,8 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     if (c.present && !Object.hasOwn(at, last)) throw new Error(`${path.join('.')}: not set in this file, so nothing is written`);
     if (c.value === null) delete at[last];
     else at[last] = c.value;
+    // The refused key goes in the same write as its replacement: between two, the watcher would take everyone's work.
+    if (path[0] === 'watch' && last === 'whoseWork' && c.value !== null) delete at['onlyMine'];
     return doc;
   }
   if (c.name === 'merge keep') return keepMerges(doc, c.scope, c.unset);
