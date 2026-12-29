@@ -1064,6 +1064,8 @@ test('autonomy: an action read at several risks has an answer up to each, or ask
   await expect(merges).toHaveAccessibleName('Merges by itself, your own answer');
   await page.getByRole('button', { name: 'Use level: Merges by itself' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
+  // The select reads so before the save ends.
+  await expect(page.getByText('Saved. Merges by itself follows the level.')).toBeVisible();
   await expect(merges).toHaveValue('notify medium');
   expect(sent).toEqual([
     { path: 'autonomy.actions.merge', value: { upTo: 'high', answer: 'allow' } },
@@ -1185,6 +1187,7 @@ test('autonomy: the actions of a watched organization have the same table, and a
   await block.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. Start other workflows has its lists changed.')).toBeFocused();
   await page.getByRole('button', { name: `Undo: ${key}` }).click();
+  await expect(page.getByText('Taken back. Start other workflows')).toBeVisible();
   await expect(block.getByRole('textbox')).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
   await accessibleWhole(page);
@@ -1218,6 +1221,7 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
   await fits(page);
   await accessibleInBoth(page);
   await level.getByRole('button', { name: 'Remove careful from autonomy.levels' }).click();
+  await expect(page.getByText('Saved. careful: The level is removed.')).toBeVisible();
   await expect(level).toHaveCount(0);
   expect(sent).toEqual([
     { path: 'autonomy.levels.careful', value: {} },
