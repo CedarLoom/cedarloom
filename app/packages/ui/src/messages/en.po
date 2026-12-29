@@ -4745,7 +4745,7 @@ msgstr "{changed, plural, one {# rule changed} other {# rules changed}}{own, plu
 
 #. js-lingui-explicit-id
 msgid "ui.settings.guards-link"
-msgstr "Edit guard rules in the Guards tab"
+msgstr "Edit guard rules"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews"

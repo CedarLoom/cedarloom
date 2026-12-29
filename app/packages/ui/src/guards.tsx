@@ -198,7 +198,7 @@ const AddRule = ({ search }: { search: GuardsSearch }): ReactNode => (
     renderRoot={(props) => (
       <Link
         to="."
-        search={{ ...search, tab: 'guards', rule: OWN_PREFIX, layer: undefined }}
+        search={(previous) => ({ ...search, tab: previous.tab, rule: OWN_PREFIX, layer: undefined })}
         resetScroll={false}
         {...props}
       />

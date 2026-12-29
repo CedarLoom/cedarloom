@@ -294,6 +294,7 @@ test('settings: the entry page leads to the topics, and its search jumps to a se
   const days = page.getByRole('group', { name: 'watch.logDays' });
   await expect(days.getByRole('heading')).toHaveText('Days to keep logs');
   await expect(days.getByRole('heading')).toBeFocused();
+  await expect(days.getByRole('heading')).toBeInViewport();
   await days.getByRole('button', { name: 'Copy watch.logDays' }).click();
   await expect(days.getByRole('button', { name: 'Copied watch.logDays' })).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-copied', 'watch.logDays');
@@ -324,6 +325,14 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
   await page.getByLabel('Search settings').fill('days to keep logs');
   await main.getByRole('link', { name: 'Days to keep logs', exact: true }).press('Enter');
   await expect(main.getByRole('heading', { name: 'Days to keep logs' })).toBeFocused();
+  // A switch of a feature is found too, and a folded row opens.
+  await page.getByLabel('Search settings').fill('working rules');
+  await main.getByRole('link', { name: 'Working rules in sessions', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/settings\/guards\?key=features\.rules$/);
+  await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeFocused();
+  // The guard's rules, which load after it, do not push it away.
+  await expect(main.getByRole('table').first()).toBeAttached();
+  await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeInViewport();
   const pages = ['', 'changed', 'auto', 'review', 'models', 'limits', 'guards', 'sessions', 'connect', 'improve'];
   /* oxlint-disable no-await-in-loop -- one page visits the addresses in turn */
   for (const name of [...pages, 'computer']) {
@@ -657,7 +666,7 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent).toEqual([
     { path: ['flow', 'points', 'ready', 'before'], scope: 'user', value: [{ ext: 'acme/check' }] },
   ]);
-  await page.goto(new URL('/settings/review', target.url).href);
+  await page.goto(new URL('/settings/review?key=flow.select', target.url).href);
   const rules = page.getByRole('group', { name: 'flow.select', exact: true });
   const add = rules.getByRole('button', { name: 'Add a row to flow.select' });
   const row = (n: number) => rules.getByRole('group', { name: `Row ${n} of flow.select` });
@@ -690,7 +699,8 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
 test('settings: the choice of what a second agent reviews asks first, writes the flow settings, and shows the gates it uses', async ({
   page,
 }) => {
-  const sent = await editedSettings(page, '/settings/review');
+  // The gates and the rules are rarely needed: the address opens the fold.
+  const sent = await editedSettings(page, '/settings/review?key=flow.select');
   const reviews = page.getByRole('group', { name: 'Second agent reviews' });
   const pick = reviews.getByRole('combobox');
   const gate = (risk: string) => page.getByRole('group', { name: `flow.gates.${risk}.review`, exact: true });
@@ -704,6 +714,8 @@ test('settings: the choice of what a second agent reviews asks first, writes the
   await expect(gate('high')).toBeVisible();
   await expect(gate('medium')).toHaveCount(0);
   await expect(page.getByText('Not shown now: Low, Medium.')).toBeVisible();
+  // axe measures every target, so none may lie under the top bar.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
   await pick.selectOption('all');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
@@ -1052,7 +1064,7 @@ const autonomyWith = async (page: Page, autonomy: object, watch: object = {}) =>
       },
       'GET /api/choices/as': (request) => [200, { ...replayed, as: new URL(request.url()).searchParams.get('as') }],
     },
-    '/settings/auto?key=autonomy',
+    '/settings/auto',
   );
   return { sent, set: (next: object) => (user = { ...user, autonomy: next }) };
 };

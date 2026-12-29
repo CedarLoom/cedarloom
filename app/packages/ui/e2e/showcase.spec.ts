@@ -76,7 +76,7 @@ const SHOTS: {
   { name: 'settings', path: '/settings' },
   {
     name: 'settings-replay',
-    path: '/settings/auto?key=autonomy',
+    path: '/settings/auto',
     answers: REPLAY,
     // The decisions a picked level would have taken differently, before it is saved.
     open: async (page) => {

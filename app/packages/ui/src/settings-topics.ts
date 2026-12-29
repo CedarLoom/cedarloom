@@ -1,3 +1,5 @@
+import { type SettingsRead, settingFields } from '@cedarloom/core';
+
 /** The topics of Settings, in the order they show; each is a page of its own, `/settings/<topic>`. */
 export const TOPICS = [
   'auto',
@@ -22,7 +24,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
   },
   review: {
     main: 'flow reviewBots stacks alerts branchRules features.alerts features.schedules',
-    rare: 'flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
+    rare: 'flow.select flow.gates.low.review flow.gates.medium.review flow.gates.high.review flow.gates.critical.review flow.points flow.batch flow.growth flow.recheckShare flow.reviewCommand gate generated reviewFindings reviewSpecs decisions',
   },
   models: {
     main: 'models agents grades grades.claude grades.codex',
@@ -32,7 +34,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'usage usage.lines.claude usage.lines.codex maxWorkers maxOpenPullRequests maxNeedsOwner maxTokensPerWeek caps limits',
     rare: 'usage.enabled usage.lines.antigravity usage.lines.opencode usage.lines.copilot accounts features.cswap',
   },
-  guards: { main: 'guard features.guard features.rules rules', rare: '' },
+  guards: { main: 'guard features.guard', rare: 'guard.tools features.rules rules' },
   sessions: {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
@@ -69,12 +71,26 @@ export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefine
   return undefined;
 };
 
-/** The link to the row of the setting `key` on its topic's page; the entry page's search for one no topic names. */
-export const settingAt = (key: string) => {
-  const place = topicOf(key);
-  return place === undefined
-    ? ({ to: '/settings' } as const)
-    : ({ to: '/settings/$topic', params: { topic: place.topic }, search: { key } } as const);
+// The keys whose rows are on the page of a project or an organization.
+const OF_PROJECTS = /^(?:priority|extensions|limits|owners|repos)(?:\.|$)/;
+/** Whether the setting `key` has its row in Projects, as Settings writes what counts for every project. */
+export const isOfProjects = (key: string): boolean => OF_PROJECTS.test(key);
+
+/**
+ * The link to the row of the setting `key`, on its topic's page or the page that edits it, `of` the host where the key is
+ * one of host.json; the entry page for a key no topic names. A row scrolls to itself, so the page must not go to its top.
+ */
+export const settingAt = (key: string, of?: 'host') => {
+  const topic = topicOf(key)?.topic;
+  if (topic === undefined) return { to: '/settings' } as const;
+  if (isOfProjects(key)) return { to: '/projects' } as const;
+  // The Triggers page edits a trigger, but for its wait.
+  if (/^flow\.triggers(?!.*\.waitHours$)/.test(key)) return { to: '/triggers' } as const;
+  // A rule of the guard opens in the side column.
+  const rule = /^guard\.rules\.([^.]+)/.exec(key)?.[1];
+  const search = rule === undefined ? { key, of } : { rule };
+  const resetScroll = key.startsWith('guard.rules');
+  return { to: '/settings/$topic', params: { topic }, search, resetScroll } as const;
 };
 
 // Words people type that no name of a setting holds.
@@ -96,7 +112,30 @@ export interface Found {
   key: string;
   title: string | undefined;
   description: string | undefined;
+  /** Set for one of host.json, as the user config can have a key of the same name. */
+  of?: 'host' | undefined;
 }
+
+/** Every setting of the config schema: of the user config, of host.json, the feature switches, and those only Projects sets. */
+export const schemaSettings = (read: SettingsRead): Found[] => {
+  const fields = (scope: 'user' | 'host'): Found[] =>
+    settingFields(read, scope).map(({ path, node: { title, description } }) => ({
+      key: path.join('.'),
+      title,
+      description,
+      of: scope === 'host' ? scope : undefined,
+    }));
+  const { features, ...top } = read.schema.properties ?? {};
+  const named = [
+    ...Object.entries(features?.properties ?? {}).map(([name, node]) => [`features.${name}`, node] as const),
+    ...Object.entries(top).filter(([key]) => isOfProjects(key)),
+  ];
+  return [
+    ...fields('user'),
+    ...named.map(([key, { title, description }]) => ({ key, title, description })),
+    ...fields('host'),
+  ];
+};
 
 /** The settings of `all` that hold every word of `query` in their name, key, description or a common word for them, those named by it first. */
 export const searchSettings = <T extends Found>(all: readonly T[], query: string): T[] => {

@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
 import { onTriggersPage } from './setting-rows.ts';
-import { PLACED, searchSettings, topicOf } from './settings-topics.ts';
+import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
@@ -70,14 +70,18 @@ it.each([
   expect(without(scope)).toEqual([]);
 });
 
-const found = [...settingFields(read, 'user'), ...settingFields(read, 'host')].map(({ path, node }) => ({
-  key: path.join('.'),
-  title: node.title,
-  description: node.description,
-}));
+const found = schemaSettings(read);
+// The keys as the schema itself names them, so none a list of settings leaves out is missed.
+const named = [
+  ...Object.keys(schema.properties ?? {}).filter((key) => key !== 'features'),
+  ...Object.keys(schema.properties?.['features']?.properties ?? {}).map((name) => `features.${name}`),
+  ...Object.keys(schema['x-host']?.properties ?? {}),
+];
 
 it('every key of the schema has a topic, and the search finds it by its key', () => {
   expect(found.length).toBeGreaterThan(100);
+  expect(named).toEqual(expect.arrayContaining(['autonomy', 'features.judge', 'priority', 'repos', 'cpu']));
+  expect(named.filter((name) => !found.some(({ key }) => key === name || key.startsWith(`${name}.`)))).toEqual([]);
   expect(found.filter(({ key }) => topicOf(key) === undefined).map(({ key }) => key)).toEqual([]);
   const lost = found.filter((one) => !searchSettings(found, one.key).includes(one));
   expect(lost.map(({ key }) => key)).toEqual([]);

@@ -4745,7 +4745,7 @@ msgstr "{changed, plural, one {# Regel geändert} other {# Regeln geändert}}{ow
 
 #. js-lingui-explicit-id
 msgid "ui.settings.guards-link"
-msgstr "Guard-Regeln im Tab „Guards“ bearbeiten"
+msgstr "Guard-Regeln bearbeiten"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.reviews"

@@ -36,8 +36,8 @@ const read: SettingsRead = {
   repo: null,
   host: { file: '/state/host.json', values: {}, error: null },
 };
-// The page of the topic that holds the flow, as it shows once the settings and the features answered.
-const render = (shown: SettingsRead) =>
+// The page of the topic that holds the flow, as it shows once the settings and the features answered; `key` opens a folded row.
+const render = (shown: SettingsRead, key?: string) =>
   renderView(
     '/',
     () =>
@@ -45,7 +45,7 @@ const render = (shown: SettingsRead) =>
         client,
         watched: { answered: null, refresh: () => undefined, again: () => undefined },
         page: 'review',
-        search: {},
+        search: { key },
       }),
     [
       [configKey('settings', undefined), okAnswer(shown)],
@@ -87,7 +87,7 @@ it.each([
 ])(
   'the flow settings show the review choice %s, and the gates only of the risks it can review',
   async (choice, flow, gates) => {
-    const html = await render(withGates(flow));
+    const html = await render(withGates(flow), 'flow.gates');
     expect(/<option value="(\w+)" selected/.exec(html)?.[1]).toBe(choice);
     expect(
       new Set([...html.matchAll(/role="group" aria-label="flow\.gates\.(\w+)\.review"/g)].map(([, risk]) => risk)),

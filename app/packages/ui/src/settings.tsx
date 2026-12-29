@@ -33,9 +33,18 @@ import { ReviewSetting } from './review-setting.tsx';
 import { OneUndo, useIsLast } from './said.tsx';
 import { JumpContext } from './setting-jump.ts';
 import { SettingLines } from './setting-line.tsx';
-import { isGateOf, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
+import { covers, isGateOf, onTriggersPage, unreviewedRisks, valueAt } from './setting-rows.ts';
 import { GuardCount, IdleGates, isOfGuardRules, Setting, SettingRows, TriggersLink } from './settings-form.tsx';
-import { type Found, searchSettings, settingAt, type Topic, topicOf, TOPICS } from './settings-topics.ts';
+import {
+  type Found,
+  isOfProjects,
+  schemaSettings,
+  searchSettings,
+  settingAt,
+  type Topic,
+  topicOf,
+  TOPICS,
+} from './settings-topics.ts';
 import type { TopicSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -104,12 +113,19 @@ const FeatureRows = ({
   );
 };
 
-const Roles = ({ client, read, only }: Pick<Reads, 'client' | 'read'> & { only?: readonly string[] }): ReactNode => {
+// The models of each role, and `children` below them, which wait for them so that no row moves once it is jumped to.
+const Roles = ({
+  client,
+  read,
+  only,
+  children,
+}: Pick<Reads, 'client' | 'read'> & { only?: readonly string[]; children?: ReactNode }): ReactNode => {
   const agents = useAnswer(configKey('agents', undefined), () => client.GET('/api/agents'));
   const setup = dataOf(agents.answered);
   return (
     <Answers asked={[agents]}>
       {setup !== null && <RoleCards client={client} setup={setup} settings={read} scope="user" only={only} />}
+      {children}
     </Answers>
   );
 };
@@ -142,21 +158,16 @@ interface TopicProps extends Reads {
   search: TopicSearch;
 }
 
-// What a topic shows before its rows: the editor of what a row of its own cannot hold.
-const Before = ({ client, read, watched, topic, search }: TopicProps): ReactNode => {
-  if (topic === 'auto') return <AutonomyBlock client={client} read={read} />;
-  if (topic === 'models') return <Roles client={client} read={read} />;
-  return topic === 'guards' && <GuardRules client={client} watched={watched} search={search} />;
-};
-
-// What a topic shows after its rows: what is no setting of the config schema.
-const After = ({ client, topic, search }: TopicProps): ReactNode => {
+// What a topic shows after its rows: what is no setting of the config schema, and the guard's rules, a list of its own that
+// loads after the page.
+const After = ({ client, watched, topic, search }: TopicProps): ReactNode => {
   if (topic === 'limits')
     return (
       <Anchor size="sm" renderRoot={(props) => <Link to="/accounts" {...props} />}>
         {text('ui.settings.accounts-link')}
       </Anchor>
     );
+  if (topic === 'guards') return <GuardRules client={client} watched={watched} search={search} />;
   if (topic === 'sessions') return <Config client={client} />;
   if (topic === 'computer') return <Display />;
   return (
@@ -207,10 +218,12 @@ const RareRows = ({
 const isRare = (key: string): boolean => topicOf(key)?.rare === true;
 
 // What a topic holds, split into what shows and what is folded. This computer's limits are one section, folded where all
-// of them are rarely needed.
+// of them are rarely needed. A gate no flow can use now shows where the address names it.
 const rowsOf = (props: TopicProps) => {
-  const { read, states, topic } = props;
-  const fields = rowFields(props).filter(inTopic(topic));
+  const { read, states, idle, topic, search } = props;
+  const fields = rowFields({ ...props, idle: [] })
+    .filter(inTopic(topic))
+    .filter((field) => !isGateOf(idle, keyOf(field)) || keyOf(field) === search.key);
   const host = settingFields(read, 'host').filter(inTopic(topic));
   const features = Object.keys(states.features).filter((feature) => topicOf(`features.${feature}`)?.topic === topic);
   const foldedHost = host.every((field) => isRare(keyOf(field))) ? host : [];
@@ -231,24 +244,45 @@ const rowsOf = (props: TopicProps) => {
   };
 };
 
+// The key of the row the address leads to: of a feature named by its own name, its switch or its first part; of a group, its
+// first row.
+const jumpOf = (
+  { read, states, topic, search: { key } }: TopicProps,
+  { main, rare, host, foldedHost }: ReturnType<typeof rowsOf>,
+): string | undefined => {
+  if (key === undefined) return undefined;
+  const feature = states.features[key.replace(/^features\./, '')];
+  if (key.startsWith('features.') && feature !== undefined) return feature.key ?? feature.parts[0]?.key;
+  const editors = settingFields(read, 'user').filter((field) => isModel(field) || isAutonomy(field));
+  const keys = [
+    ...[...main, ...rare, ...host, ...foldedHost, ...editors.filter(inTopic(topic))].map(keyOf),
+    ...switchesOf(states).map(({ path }) => path.join('.')),
+    ...DISPLAY_KEYS,
+  ];
+  return keys.includes(key) ? key : keys.find((one) => covers(one, key));
+};
+
 const TopicPage = (props: TopicProps): ReactNode => {
   const { client, read, states, idle, topic, search } = props;
-  const { key } = search;
   const actionsOf = (field: SettingField): ReactNode => <EntryActions client={client} read={read} field={field} />;
   const held = rowsOf(props);
+  const jump = jumpOf(props, held);
+  // A key of both files is the user config's unless the address says otherwise, so only one row takes the jump.
+  const ofHost = search.of === 'host' || !held.fields.some((field) => keyOf(field) === jump);
+  const key = search.of === 'host' ? undefined : jump;
+  const hostKey = ofHost ? jump : undefined;
   const rows = { client, read, actionsOf, current: key };
   const switches = (features: readonly string[]): ReactNode => (
     <FeatureRows client={client} read={read} states={states} keeps={(feature) => features.includes(feature)} />
   );
-  // A key of both files is the user config's, so only one row takes the jump.
   const limits = (fields: readonly SettingField[]): ReactNode => (
-    <JumpContext value={held.fields.some((field) => keyOf(field) === key) ? undefined : key}>
-      <HostLimits client={client} read={read} fields={fields} current={key} />
+    <JumpContext value={hostKey}>
+      <HostLimits client={client} read={read} fields={fields} current={hostKey} />
     </JumpContext>
   );
-  return (
+  const shown = (
     <>
-      <Before {...props} />
+      {topic === 'auto' && <AutonomyBlock client={client} read={read} />}
       {switches(held.features)}
       <SettingRows
         {...rows}
@@ -263,7 +297,7 @@ const TopicPage = (props: TopicProps): ReactNode => {
       )}
       <RareRows
         keys={held.rareKeys}
-        current={key}
+        current={jump}
         // A refused file of this computer says so without being opened.
         keptOpen={held.foldedHost.length > 0 && read.host.error !== null}
       >
@@ -275,7 +309,34 @@ const TopicPage = (props: TopicProps): ReactNode => {
       <After {...props} />
     </>
   );
+  return (
+    <JumpContext value={key}>
+      {topic === 'models' ? (
+        <Roles client={client} read={read}>
+          {shown}
+        </Roles>
+      ) : (
+        shown
+      )}
+    </JumpContext>
+  );
 };
+
+// Each feature's own switch and those of its parts.
+const switchesOf = ({ features }: FeatureStates) =>
+  Object.entries(features).flatMap(([feature, { key, layer, parts }]) =>
+    [...(key === null ? [] : [{ key, layer }]), ...parts].map((one) => ({
+      feature,
+      path: one.key.split('.'),
+      layer: one.layer,
+    })),
+  );
+
+// Whether the user config sets of a trigger what only the Triggers page edits: more than `shown`, the switches of the features' parts.
+const setsTriggers = ({ values: { user } }: SettingsRead, shown: readonly string[]): boolean =>
+  Object.entries(valueAt(user, ['flow', 'triggers']) ?? {}).some(([name, trigger]) =>
+    Object.keys(trigger ?? {}).some((key) => key !== 'waitHours' && !shown.includes(`flow.triggers.${name}.${key}`)),
+  );
 
 // Every setting set in the user config, on this computer or in this browser, as its real row.
 const useChanged = (reads: Omit<Reads, 'client'>) => {
@@ -291,14 +352,27 @@ const useChanged = (reads: Omit<Reads, 'client'>) => {
   const autonomy = user.filter((field) => isAutonomy(field) && isSet(field));
   const models = user.filter((field) => isModel(field) && isSet(field)).map(keyOf);
   const guardRules = user.some((field) => isOfGuardRules(field) && isSet(field));
-  const switched = Object.entries(states.features)
-    .filter(
-      ([, { key, layer }]) => layer === 'user' || (key !== null && isLast({ path: key.split('.'), scope: undefined })),
-    )
-    .map(([feature]) => feature);
+  const switches = switchesOf(states);
+  // Another layer may decide a switch the user config sets too.
+  const switchesSet = switches.filter(
+    ({ path, layer }) =>
+      layer === 'user' || valueAt(read.values.user, path) !== undefined || isLast({ path, scope: undefined }),
+  );
+  const switched = switchesSet.map(({ feature }) => feature);
+  const triggers = setsTriggers(
+    read,
+    switches.map(({ path }) => path.join('.')),
+  );
   const count =
-    rows.length + host.length + autonomy.length + models.length + Number(guardRules) + switched.length + display.length;
-  return { rows, host, autonomy, models, guardRules, display, switched, count };
+    rows.length +
+    host.length +
+    autonomy.length +
+    models.length +
+    Number(guardRules) +
+    Number(triggers) +
+    switchesSet.length +
+    display.length;
+  return { rows, host, autonomy, models, guardRules, triggers, display, switched, count };
 };
 
 // The editor of what is set in a topic where a row of its own cannot hold it; false where there is none.
@@ -307,18 +381,18 @@ const changedEditor = (
   changed: ReturnType<typeof useChanged>,
   topic: Topic,
 ): ReactNode => {
-  if (topic === 'auto') return changed.autonomy.length > 0 && <AutonomyBlock client={client} read={read} />;
-  if (topic === 'models')
-    return changed.models.length > 0 && <Roles client={client} read={read} only={changed.models} />;
-  if (topic === 'computer') return changed.display.length > 0 && <Display only={changed.display} />;
-  return (
-    topic === 'guards' &&
-    changed.guardRules && (
+  const editors: Partial<Record<Topic, ReactNode>> = {
+    auto: changed.autonomy.length > 0 && <AutonomyBlock client={client} read={read} />,
+    review: changed.triggers && <TriggersLink />,
+    models: changed.models.length > 0 && <Roles client={client} read={read} only={changed.models} />,
+    guards: changed.guardRules && (
       <SettingLines>
         <GuardCount read={read} />
       </SettingLines>
-    )
-  );
+    ),
+    computer: changed.display.length > 0 && <Display only={changed.display} />,
+  };
+  return editors[topic] ?? false;
 };
 
 // What "Changed by you" shows under one topic; nothing where nothing of it is set.
@@ -356,7 +430,7 @@ const Changed = (reads: Reads): ReactNode => {
 
 // The settings whose value says in one line what holds in each topic.
 const HEADLINES: Record<Topic, readonly string[]> = {
-  auto: ['autonomy.level', 'priority'],
+  auto: ['autonomy.level'],
   review: ['flow.default', 'stacks'],
   models: ['agents', 'models.build', 'models.review'],
   limits: ['maxWorkers', 'maxOpenPullRequests'],
@@ -461,20 +535,20 @@ const Home = (reads: Reads): ReactNode => {
 
 // Every setting the search finds: of the schema, and of this browser.
 const indexOf = (read: SettingsRead): Found[] => {
-  const fields = [...settingFields(read, 'user'), ...settingFields(read, 'host')].map((field) => ({
-    key: keyOf(field),
-    title: field.node.title,
-    description: field.node.description,
-  }));
   const [theme, usage, keys] = DISPLAY_KEYS;
-  const all: Found[] = [
-    ...fields,
+  return [
+    ...schemaSettings(read),
     { key: theme, title: text('ui.display.theme'), description: text('ui.display.row', { row: 'theme' }) },
     { key: usage, title: text('ui.usage.switch'), description: text('ui.display.row', { row: 'usage' }) },
     { key: keys, title: text('ui.keys'), description: text('ui.display.row', { row: 'keys' }) },
   ];
-  // A key of both files is found by either's name, once where both have one.
-  return [...new Map(all.map((one) => [`${one.key} ${one.title}`, one])).values()];
+};
+
+// Where a setting the search found is, with its key.
+const placeOf = (key: string): string => {
+  const topic = topicOf(key)?.topic;
+  if (topic === undefined) return key;
+  return `${isOfProjects(key) ? text('ui.view', { view: 'projects' }) : topicName(topic)} · ${key}`;
 };
 
 const Results = ({ read, query, picked }: { read: SettingsRead; query: string; picked: () => void }): ReactNode => {
@@ -486,19 +560,16 @@ const Results = ({ read, query, picked }: { read: SettingsRead; query: string; p
       </Text>
       {found.length > 0 && (
         <Lines
-          lines={found.map(({ key, title }) => {
-            const place = topicOf(key);
-            return {
-              id: `${key} ${title}`,
-              to: (
-                // The click also reaches the link's own handler, which navigates.
-                <span onClickCapture={picked}>
-                  <Anchor renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>{title ?? key}</Anchor>
-                </span>
-              ),
-              about: place === undefined ? key : `${topicName(place.topic)} · ${key}`,
-            };
-          })}
+          lines={found.map(({ key, title, of }) => ({
+            id: `${key} ${of ?? ''}`,
+            to: (
+              // The click also reaches the link's own handler, which navigates.
+              <span onClickCapture={picked}>
+                <Anchor renderRoot={(props) => <Link {...settingAt(key, of)} {...props} />}>{title ?? key}</Anchor>
+              </span>
+            ),
+            about: placeOf(key),
+          }))}
         />
       )}
     </>
@@ -516,11 +587,7 @@ interface PageProps {
 const Body = ({ watched, page, search, ...reads }: Reads & Omit<PageProps, 'client'>): ReactNode => {
   if (page === undefined) return <Home {...reads} />;
   if (page === 'changed') return <Changed {...reads} />;
-  return (
-    <JumpContext value={search.key}>
-      <TopicPage key={page} {...reads} watched={watched} topic={page} search={search} />
-    </JumpContext>
-  );
+  return <TopicPage key={page} {...reads} watched={watched} topic={page} search={search} />;
 };
 
 const Shown = (shown: Reads & Omit<PageProps, 'client'>): ReactNode => {

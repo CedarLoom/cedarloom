@@ -5315,7 +5315,7 @@
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
     ],
-    "ui.settings.guards-link": ["Guard-Regeln im Tab „Guards“ bearbeiten"],
+    "ui.settings.guards-link": ["Guard-Regeln bearbeiten"],
     "ui.settings.holds": [
       ["from", "select", { "tasks": ["Es gilt für Aufgaben, die ab jetzt starten."], "other": ["Es gilt ab jetzt."] }]
     ],

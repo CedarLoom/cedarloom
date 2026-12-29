@@ -93,11 +93,15 @@ export const oldSettingsSearch = (search: Record<string, unknown>): OldSettingsS
   return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
 };
 
-/** A topic's page: the setting it jumps to, `?key=watch.logDays`, what Guards shows and the tab of the plugins. */
-export type TopicSearch = GuardsSearch & { key?: string | undefined; tab?: 'inventory' | 'url' | undefined };
+/** A topic's page: the setting it jumps to, `?key=watch.logDays`, with `of=host` the one of host.json, what Guards shows and the tab of the plugins. */
+export type TopicSearch = GuardsSearch & {
+  key?: string | undefined;
+  of?: 'host' | undefined;
+  tab?: 'inventory' | 'url' | undefined;
+};
 export const topicSearch = (search: Record<string, unknown>): TopicSearch => {
   const tab = oneOf(['inventory', 'url'] as const, search['tab']);
-  return { tab, key: named(search['key']), ...guardsSearch(search) };
+  return { tab, key: named(search['key']), of: oneOf(['host'] as const, search['of']), ...guardsSearch(search) };
 };
 
 /** What the Inbox shows alone, `?group=steps`; none shows everything. */

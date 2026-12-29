@@ -5001,7 +5001,7 @@
       ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
     ],
-    "ui.settings.guards-link": ["Edit guard rules in the Guards tab"],
+    "ui.settings.guards-link": ["Edit guard rules"],
     "ui.settings.holds": [
       [
         "from",
