@@ -3,7 +3,7 @@ import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
 import { FINDING_ID, isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
-import type { Account } from '@cedarloom/contracts/tracker';
+import type { Account } from '@cedarloom/contracts/tracker-accounts';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { checkFiled, isPosInt, TRIGGER_NAME } from '@cedarloom/shared/run-files';

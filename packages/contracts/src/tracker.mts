@@ -16,6 +16,7 @@ import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
 import type { HostedProvider, Support } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
+import type { Account, Identity } from './tracker-accounts.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -247,10 +248,6 @@ export type RuleTarget = { branch: string; tag: string | null; check?: { name: s
 // pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
 export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
 export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
-// Who the provider's token acts as. login: null for an app's installation token, which has no user. push: whether it may push to the
-// repository, null where the host does not tell for this kind of token. keys: the account's public keys that verify its commits, SSH ones
-// as `<type> <key>`, GPG ones by key id; null where they were not read.
-export type Identity = { login: string | null; push: boolean | null; keys: { ssh: string[]; gpg: string[] } | null };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -419,9 +416,6 @@ export type RepositoryLinks = {
   // link may go on to one of its pages); undefined for any other link.
   parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
 };
-
-// An account at a code host: id, the host's own, stays when the account's login changes.
-export type Account = { host: string; id: string; login: string };
 
 export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.

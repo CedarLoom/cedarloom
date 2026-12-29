@@ -2,7 +2,7 @@
 import type { TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { type Finding, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
-import type { Account } from '@cedarloom/contracts/tracker';
+import type { Account } from '@cedarloom/contracts/tracker-accounts';
 import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
 import type { Risk } from '@cedarloom/shared/ranks';
 
