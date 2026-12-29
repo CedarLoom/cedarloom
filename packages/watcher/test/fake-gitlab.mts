@@ -1,5 +1,5 @@
-// A GitLab API of one project for the issue provider, in a process of its own, as the provider waits for each answer: it keeps the issues
-// and notes it is sent as they are, and logs each write. It fails the writes of a path that holds refuse once, and ends with the test's
+// A GitLab API of one project for the issue provider, in a process of its own, as the provider waits for each answer: it keeps the issues,
+// their blockers and the notes it is sent as they are, and logs each write. It fails the writes of a path that holds refuse once, and ends with the test's
 // process.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,7 +8,7 @@ export type Write = { method: string; path: string; body: Record<string, string>
 type State = { issues: Record<number, { title: string; description: string; labels?: string[] }>; refuse?: string };
 
 const SERVER = `const { createServer } = require('node:http');
-const { issues, ...ctl } = JSON.parse(process.argv[1]), writes = [], notes = [], at = '2026-12-01T00:00:00Z';
+const { issues, ...ctl } = JSON.parse(process.argv[1]), writes = [], notes = [], links = {}, at = '2026-12-01T00:00:00Z';
 let refuse = ctl.refuse;
 const shown = (n) => ({ iid: Number(n), state: 'opened', labels: [], author: { username: 'me' }, created_at: at, updated_at: at, web_url: 'http://' + server.address().address + ':' + server.address().port + '/o/r/-/issues/' + n, ...issues[n] });
 const server = createServer(async (req, res) => {
@@ -18,10 +18,11 @@ const server = createServer(async (req, res) => {
   if (req.url === '/writes') return send(writes);
   const path = req.url.split('?')[0].replace('/api/v4/projects/o%2Fr', ''), body = text ? JSON.parse(text) : {}, n = /^\\/issues\\/(\\d+)/.exec(path)?.[1];
   if (path.endsWith('/graphql')) return send({ data: { project: { issue: { notes: { pageInfo: { hasNextPage: false }, nodes: [] } } } } });
-  if (req.method === 'GET') return send(path.endsWith('/notes') ? notes : n ? shown(n) : path === '/issues' ? Object.keys(issues).map(shown) : []);
+  if (req.method === 'GET') return send(path === '/api/v4/user' ? { username: 'me' } : path.endsWith('/notes') ? notes : path.endsWith('/links') ? (links[n] ?? []).map((iid) => ({ ...shown(iid), link_type: 'is_blocked_by' })) : n ? shown(n) : path === '/issues' ? Object.keys(issues).map(shown) : []);
   if (refuse && path.includes(refuse)) { refuse = undefined; return send({ message: 'down' }, 502); }
   writes.push({ method: req.method, path, body });
   if (path.endsWith('/notes')) { notes.push({ id: notes.length + 1, system: false, author: { username: 'me' }, created_at: at, body: body.body }); return send(notes.at(-1), 201); }
+  if (path.endsWith('/links')) { (links[n] ??= []).push(Number(body.target_issue_iid)); return send({}, 201); }
   const id = n ?? Object.keys(issues).length + 1;
   const { labels, add_labels: add, remove_labels: gone, ...change } = body, names = (list) => (list ? list.split(',') : []);
   issues[id] = { ...issues[id], ...change, labels: [...(issues[id]?.labels ?? []), ...names(labels), ...names(add)].filter((l) => !names(gone).includes(l)) };
