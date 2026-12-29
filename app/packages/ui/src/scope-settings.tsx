@@ -52,6 +52,7 @@ import {
   TriggersLink,
   useSettingEdit,
 } from './settings-form.tsx';
+import { settingAt } from './settings-topics.ts';
 
 /** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
@@ -88,7 +89,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   ) : (
     <Text size="xs" c="dimmed">
       {text('ui.project.for-every')}{' '}
-      <Anchor size="xs" renderRoot={(props) => <Link to="/settings" search={{ key: row.id }} {...props} />}>
+      <Anchor size="xs" renderRoot={(props) => <Link {...settingAt(row.id)} {...props} />}>
         {text('ui.view', { view: 'settings' })}
       </Anchor>
     </Text>

@@ -61,9 +61,9 @@ An agent plugin cannot be approved while:
 
 [`cedarloom ext approve`](../../../docs/cli/ext.md) has every rule and limit.
 
-In the app, Plugins has the tab Add from URL. It only installs. The tab Installed shows each extension with Approve, Update and Remove, and Approve shows the text above before it asks for the name.
+In the app, Connections and extensions in Settings has the tab Add from URL. It only installs. The tab Installed shows each extension with Approve, Update and Remove, and Approve shows the text above before it asks for the name.
 
-![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-light.png#gh-light-mode-only)![The tab Installed of Plugins with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-dark.png#gh-dark-mode-only)
+![The tab Installed of Connections and extensions in Settings, with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-light.png#gh-light-mode-only)![The tab Installed of Connections and extensions in Settings, with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-dark.png#gh-dark-mode-only)
 
 A repository can ask for your extension: `"extensions": ["https://github.com/you/countdown.git"]` in its `cedarloom.json`. That installs nothing. `cedarloom doctor` and `cedarloom setup` tell each person that it is missing.
 
@@ -106,7 +106,7 @@ The app asks before each run of an action. A person who trusts an action can tic
 
 - It works for actions without `input` and `timeout`.
 - It holds for the approved commit. After an update, the app asks again.
-- In the terminal, `cedarloom ext grant <id> <action>` does the same, and `cedarloom ext revoke <id> <action>` takes it back. In the app, Plugins, Installed lists each such action with Revoke.
+- In the terminal, `cedarloom ext grant <id> <action>` does the same, and `cedarloom ext revoke <id> <action>` takes it back. In the app, the tab Installed of Connections and extensions in Settings lists each such action with Revoke.
 - An extension cannot ask for it, and an agent cannot do it for the person.
 
 ## Remove it

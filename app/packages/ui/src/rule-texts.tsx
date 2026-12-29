@@ -8,6 +8,7 @@ import { cloneQuery } from './config-clone.ts';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
+import { settingAt } from './settings-topics.ts';
 
 type RuleText = Read['texts'][number];
 type TextProps = { client: Api; clone: string | undefined; limit: number; one: RuleText };
@@ -75,7 +76,7 @@ export const RuleTexts = ({ client, clone }: { client: Api; clone: string | unde
     </Title>
     <Text size="sm">
       {text('ui.rule-texts.about')}{' '}
-      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ key: 'rules.extra' }} {...props} />}>
+      <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('rules.extra')} {...props} />}>
         {text('ui.rule-texts.setting')}
       </Anchor>
     </Text>

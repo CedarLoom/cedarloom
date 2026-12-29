@@ -186,50 +186,74 @@ const askedAnswer = (client: Api, change: AskedChange, shown: SettingValues) =>
 const isAnyBusy = ({ level, table, levels }: ReturnType<typeof useChanges>): boolean =>
   level.busy || table.busy || levels.busy;
 
-const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode => {
+// What each action answers, of the level.
+const ActionsTable = ({
+  client,
+  user,
+  shown,
+  actions,
+  change,
+}: {
+  client: Api;
+  user: SettingValues;
+  shown: SettingValues;
+  actions: SettingField;
+  change: ReturnType<typeof useChanges>;
+}): ReactNode => (
+  <Stack gap="xs">
+    <SettingName id="autonomy-actions" title={actions.node.title} settingKey="autonomy.actions" />
+    <ActionsForm
+      headedBy="autonomy-actions-title"
+      keyName="autonomy.actions"
+      node={actions.node}
+      held={actions.value}
+      table={{ rows: actionRows(shown) }}
+      asked={askedAnswer(client, change.table, shown)}
+      notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
+      of="user"
+      disabled={isAnyBusy(change)}
+      start={change.table.start}
+    >
+      <ChangeBar
+        change={alone(change.table, change.level, change.levels)}
+        name="autonomy.actions"
+        words={tableWords}
+        hint={text('ui.autonomy.answer.hint')}
+      />
+    </ActionsForm>
+  </Stack>
+);
+
+const Form = ({ client, read, level, actions, levels, only }: FormProps & { only: readonly string[] }): ReactNode => {
   const user = read.values.user;
   const change = useChanges({ client, read, level, actions, levels });
   const picked = typeof change.level.value === 'string' ? change.level.value : autonomyLevel({});
   const shown = withAutonomy(user, { level: picked, actions: change.table.value ?? {} });
   return (
     <>
-      <LevelForm
-        client={client}
-        title={level.node.title}
-        user={user}
-        picked={picked}
-        change={alone(change.level, change.table, change.levels)}
-        disabled={change.table.busy || change.levels.busy}
-      />
-      <Stack gap="xs">
-        <SettingName id="autonomy-actions" title={actions.node.title} settingKey="autonomy.actions" />
-        <ActionsForm
-          headedBy="autonomy-actions-title"
-          keyName="autonomy.actions"
-          node={actions.node}
-          held={actions.value}
-          table={{ rows: actionRows(shown) }}
-          asked={askedAnswer(client, change.table, shown)}
-          notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
-          of="user"
+      {only.includes('autonomy.level') && (
+        <LevelForm
+          client={client}
+          title={level.node.title}
+          user={user}
+          picked={picked}
+          change={alone(change.level, change.table, change.levels)}
+          disabled={change.table.busy || change.levels.busy}
+        />
+      )}
+      {/* The table also shows what the level answers. */}
+      {(only.includes('autonomy.level') || only.includes('autonomy.actions')) && (
+        <ActionsTable client={client} user={user} shown={shown} actions={actions} change={change} />
+      )}
+      {only.includes('autonomy.levels') && (
+        <OwnLevels
+          client={client}
+          user={user}
+          field={levels}
+          change={alone(change.levels, change.level, change.table)}
           disabled={isAnyBusy(change)}
-          start={change.table.start}
-        >
-          <ChangeBar
-            change={alone(change.table, change.level, change.levels)}
-            name="autonomy.actions"
-            words={tableWords}
-            hint={text('ui.autonomy.answer.hint')}
-          />
-        </ActionsForm>
-      </Stack>
-      <OwnLevels
-        client={client}
-        user={user}
-        field={levels}
-        change={alone(change.levels, change.level, change.table)}
-        disabled={isAnyBusy(change)}
-      />
+        />
+      )}
       <Overridden settingKey="autonomy" />
     </>
   );
@@ -237,12 +261,21 @@ const Form = ({ client, read, level, actions, levels }: FormProps): ReactNode =>
 
 /**
  * The autonomy group of the user config: the level, with what each decides alone and asks, what each action answers, of the level,
- * and the user's own levels. An answer saves alone; a change that lets more happen without the user asks first.
+ * and the user's own levels. An answer saves alone; a change that lets more happen without the user asks first. With `only`, just
+ * the settings of these keys, the level with the actions it answers.
  */
-export const AutonomyBlock = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
+export const AutonomyBlock = ({
+  client,
+  read,
+  only = ['autonomy.level', 'autonomy.actions', 'autonomy.levels'],
+}: {
+  client: Api;
+  read: SettingsRead;
+  only?: readonly string[];
+}): ReactNode => {
   const fields = new Map(settingFields(read, 'user').map((field) => [field.path.join('.'), field]));
   const [level, actions, levels] = ['level', 'actions', 'levels'].map((name) => fields.get(`autonomy.${name}`));
   return level === undefined || actions === undefined || levels === undefined ? null : (
-    <Form client={client} read={read} level={level} actions={actions} levels={levels} />
+    <Form client={client} read={read} level={level} actions={actions} levels={levels} only={only} />
   );
 };

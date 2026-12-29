@@ -12,6 +12,7 @@ import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { NotFound } from './not-found.tsx';
 import { isPluginsTab, type PluginsTab } from './plugins-tab.ts';
+import { isTopic } from './settings-topics.ts';
 import {
   benchRunSearch,
   benchSearch,
@@ -25,7 +26,8 @@ import {
   inboxSearch,
   projectSearch,
   scoredTaskSearch,
-  settingsSearch,
+  oldSettingsSearch,
+  topicSearch,
   tasksSearch,
   toolCallSearch,
   triggersSearch,
@@ -157,6 +159,7 @@ const routeTree = root.addChildren([
       createLazyRoute('/history')({ component: () => <History client={useClient()} /> }),
     ),
   ),
+  // The addresses from before Settings had a page per topic lead to the new ones.
   createRoute({
     getParentRoute: () => root,
     path: '/plugins',
@@ -164,19 +167,32 @@ const routeTree = root.addChildren([
       tab: isPluginsTab(search['tab']) ? search['tab'] : undefined,
     }),
   }).lazy(() =>
-    import('./plugins.tsx').then(({ Plugins }) => {
+    import('./settings-moved.tsx').then(({ PluginsMoved }) => {
       const route = createLazyRoute('/plugins')({
-        component: () => <Plugins client={useClient()} tab={route.useSearch({ select: ({ tab }) => tab })} />,
+        component: () => <PluginsMoved tab={route.useSearch({ select: ({ tab }) => tab })} />,
       });
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/settings', validateSearch: settingsSearch }).lazy(() =>
-    import('./settings.tsx').then(({ Settings }) => {
+  createRoute({ getParentRoute: () => root, path: '/settings', validateSearch: oldSettingsSearch }).lazy(() =>
+    Promise.all([import('./settings.tsx'), import('./settings-moved.tsx')]).then(([{ Settings }, { Moved }]) => {
       const route = createLazyRoute('/settings')({
+        component: () => (
+          <Moved search={route.useSearch()}>
+            <Settings client={useClient()} watched={useWatched()} page={undefined} search={{}} />
+          </Moved>
+        ),
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/settings/$topic', validateSearch: topicSearch }).lazy(() =>
+    import('./settings.tsx').then(({ Settings }) => {
+      const route = createLazyRoute('/settings/$topic')({
         component: () => {
-          const { tab, key, ...guards } = route.useSearch();
-          return <Settings client={useClient()} watched={useWatched()} tab={tab} field={key} guards={guards} />;
+          const { topic } = route.useParams();
+          const page = isTopic(topic) || topic === 'changed' ? topic : undefined;
+          return <Settings client={useClient()} watched={useWatched()} page={page} search={route.useSearch()} />;
         },
       });
       return route;

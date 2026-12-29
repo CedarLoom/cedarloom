@@ -90,6 +90,10 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
+    // A settings topic also reads these.
+    'GET /api/config': () => [200, { rows: [] }],
+    'GET /api/extensions': () => [200, []],
     ...answers,
   };
   // The page's timing and error reports are answered in the page, so no spec that lists the requests it sent sees them.
@@ -435,8 +439,9 @@ const smallText = (page: Page): Promise<string[]> =>
   );
 
 // The page fits each width from a small phone to a wide window, in English and in German, with no text too small. It is
-// loaded again for each language and has its own width again afterwards.
-export const fitsEverywhere = async (page: Page): Promise<void> => {
+// loaded again for each language and has its own width again afterwards. With `scan`, it also passes axe at 390 and
+// 1280 px in each language.
+export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise<void> => {
   const before = page.viewportSize();
   for (const language of ['de', 'en']) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
@@ -459,6 +464,8 @@ export const fitsEverywhere = async (page: Page): Promise<void> => {
       await fits(page);
       // oxlint-disable-next-line no-await-in-loop -- as above
       expect(await smallText(page)).toEqual([]);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      if (scan && (width === 390 || width === 1280)) await accessible(page);
     }
   }
   if (before !== null) await page.setViewportSize(before);
@@ -527,9 +534,13 @@ export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''):
         'sources',
       );
       const allIn = (selector: string): boolean =>
-        sources.length > 0 && sources.every(({ node }) => node instanceof Element && node.closest(selector) !== null);
-      // A switch's thumb sliding is the control answering, not the page moving.
-      if (allIn('.mantine-Switch-thumb') || (moves !== '' && allIn(moves))) return [];
+        sources.length > 0 &&
+        sources.every(
+          ({ node }) => (node instanceof Element ? node : node?.parentElement)?.closest(selector) instanceof Element,
+        );
+      // A switch's thumb sliding is the control answering, not the page moving; so are the status line's words, which
+      // take a second line in their box of two while a change is sent.
+      if (allIn('.mantine-Switch-thumb, .status-line .sent') || (moves !== '' && allIn(moves))) return [];
       // The places name a box whose node the page no longer holds.
       const moved = sources.map(({ node, previousRect, currentRect }) => ({
         element: node instanceof Element ? node.outerHTML.slice(0, 120) : node?.textContent,
@@ -556,14 +567,6 @@ export const accessibleInBoth = async (page: Page): Promise<void> => {
   await accessibleIn(page, 'dark');
 };
 
-/** The whole page passes axe in both schemes: a bar that covers part of a control at a window's edge would count against its size. */
-export const accessibleWhole = async (page: Page): Promise<void> => {
-  const size = page.viewportSize();
-  if (size === null) throw new Error('the page has no viewport');
-  await page.setViewportSize({ ...size, height: await page.evaluate(() => document.body.scrollHeight) });
-  await accessibleInBoth(page);
-  await page.setViewportSize(size);
-};
 export const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;

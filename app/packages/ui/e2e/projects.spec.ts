@@ -3,7 +3,6 @@ import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   accessibleInBoth,
-  accessibleWhole,
   type Answers,
   fitsEverywhere,
   recordedRead,
@@ -11,7 +10,7 @@ import {
   viewLink,
   viewWith,
 } from './fixtures.ts';
-import { question } from './setting-question.ts';
+import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
 import {
   agentsRead,

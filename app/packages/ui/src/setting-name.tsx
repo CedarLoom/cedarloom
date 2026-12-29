@@ -2,6 +2,7 @@ import './setting-name.css';
 import { Code, CopyButton, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
+import { useJump } from './setting-jump.ts';
 
 /** The ids that name a control after the heading and the key of `SettingName` with `id`. */
 export const namedBy = (id: string): string => `${id}-title ${id}-key`;
@@ -27,20 +28,26 @@ export const SettingName = ({
   id,
   title,
   settingKey,
+  jumpKey = settingKey,
   children,
 }: {
   id: string;
   title: string | undefined;
   settingKey: string | null;
+  /** The key the address names this row by, for one that shows none. */
+  jumpKey?: string | null;
   children?: ReactNode;
-}): ReactNode => (
-  <div className="setting-name">
-    <div className="setting-name-line">
-      <Title order={3} size="sm" id={`${id}-title`} tabIndex={-1}>
-        {title ?? settingKey}
-      </Title>
-      {settingKey !== null && <KeyLabel id={id} name={settingKey} />}
-      {children}
+}): ReactNode => {
+  const heading = useJump(jumpKey);
+  return (
+    <div className="setting-name">
+      <div className="setting-name-line">
+        <Title ref={heading} order={3} size="sm" id={`${id}-title`} tabIndex={-1}>
+          {title ?? settingKey}
+        </Title>
+        {settingKey !== null && <KeyLabel id={id} name={settingKey} />}
+        {children}
+      </div>
     </div>
-  </div>
-);
+  );
+};

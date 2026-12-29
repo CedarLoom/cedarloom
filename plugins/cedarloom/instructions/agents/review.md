@@ -15,10 +15,10 @@ Your evidence is the task, its acceptance table where it has one, the decisions 
    - The brief has you read the change through git in another folder: read the code only as the brief says, not from your working directory.
    - The brief names no range: run it in the working tree of the change.
      - The review command with `refs/remotes/origin/<default branch>...HEAD` as target; without an `origin` in the working tree, skip it.
-     - The security review command, for a critical change (the brief says so) only.
+     - The security review command, only where the brief asks for a security pass.
    - The review command runs at level `high`. Merge the results with your findings.
 4. The brief names no review command, or none succeeded (report that): read the connected code: callers, tests, fixtures, configuration and docs the change must reach.
-5. A critical change whose security review did not run or cannot cover the brief's range (no `origin`, another range or folder): make a security pass over trust boundaries and failure modes yourself and say so.
+5. The brief asks for a security pass, and no security review command ran or covers its range (no `origin`, another range or folder): make a pass over trust boundaries and failure modes yourself and say so.
 6. Run the instrument of each acceptance row that CI does not run, unless the brief says nothing of the change runs.
 7. When your context is compacted, stop and report the review as void.
 
