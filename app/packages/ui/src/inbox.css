@@ -138,7 +138,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: var(--cl-space-md);
+    gap: 0 var(--cl-space-md);
     position: relative;
     padding-inline-start: var(--cl-size-target-coarse);
   }
