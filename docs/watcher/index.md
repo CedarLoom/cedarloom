@@ -1,6 +1,6 @@
 # The watcher
 
-The watcher is a Node script in the CedarLoom plugin that looks after your open pull requests and security alerts while no session does. It also builds the issues you mark ready, where the default trigger `implement` is on, as it is unless you switch it off, and runs scheduled audits where you switch them on, and it cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. This page explains how it works and how to start and stop it; the quick tour is [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle), each term is in [Concepts](https://cedarloom.github.io/cedarloom/concepts#terms).
+The watcher is a Node script in the CedarLoom plugin that looks after your open pull requests and reads your security alerts while no session does. It also builds the issues you mark ready, where the default trigger `implement` is on, as it is unless you switch it off, and runs scheduled audits where you switch them on, and it cleans up after its workers. It runs no agent and spends no tokens until it starts a worker. This page explains how it works and how to start and stop it; the quick tour is [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle), each term is in [Concepts](https://cedarloom.github.io/cedarloom/concepts#terms).
 
 The reference pages state every rule, default and failure case:
 

@@ -33,7 +33,7 @@ If you only want to see the project in the app, use these two commands together 
 cedarloom watch add you/trail-notes /home/you/trail-notes && cedarloom mode you/trail-notes watch
 ```
 
-The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Fix**, in which CedarLoom already works on open pull requests, a red default branch and security alerts. The second one sets the mode **Watch**, in which nothing starts. Step 3 explains the modes.
+The first one is the command that the app shows while it has no project. Alone, it adds a new project in the mode **Fix**, in which CedarLoom already works on open pull requests and a red default branch. The second one sets the mode **Watch**, in which nothing starts. Step 3 explains the modes.
 
 ## Step 2: Find it in the app
 
@@ -49,7 +49,7 @@ Click the button in the column **Work mode**. A menu opens with four modes:
 |---|---|
 | **Off** | nothing |
 | **Watch** | shows it, and starts and merges nothing |
-| **Fix** | works on open pull requests, a red default branch and security alerts |
+| **Fix** | works on open pull requests and a red default branch, and merges them where [`merge`](/settings#merge) is on. It fixes security alerts only with the `alerts` trigger (`flow.triggers.alerts`, off by default) |
 | **Build** | builds new tickets too |
 
 Pick one. It is saved at once, and the button shows the new mode. To go back, pick the former mode in the same menu.

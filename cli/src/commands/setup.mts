@@ -120,7 +120,7 @@ async function setupCommand(command: Setup) {
   if (!watched && (!owner || (owner.workMode !== 'off' && (await ownerRepositories(repo.split('/')[0] ?? '')).some((r) => same(r.nameWithOwner, repo) && r.isFork)))) items.push({ name: 'watch add', target: repo, path: c.path });
   // Building tickets is the user's own yes: asked while no entry sets a mode, and --yes or a saved plan never gives it.
   if (entryValue(cfg.watch, repo, 'workMode') === undefined) {
-    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests, a red default branch and security alerts of ${repo}; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
+    if (approved || c.yes || c.plan !== undefined || !process.stdin.isTTY) steps.push(`work mode: CedarLoom works on open pull requests and a red default branch of ${repo}, merges where merge is on and fixes security alerts only with the trigger alerts; to have it build tickets marked ready too: cedarloom mode ${repo} build`);
     else items.push({ name: 'mode', target: repo, mode: (await asked(`May CedarLoom build tickets marked ready here (${repo})? [y/N] `)) ? 'build' : 'fix' });
   }
   if (agents.includes('claude')) {
