@@ -11,7 +11,7 @@ process.env['XDG_STATE_HOME'] = root;
 mkdirSync(join(root, 'cedarloom', 'watcher'), { recursive: true });
 const config = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom');
 mkdirSync(config, { recursive: true });
-writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'jira', repo: 'o/w' } } }, watch: { repos: { 'o/w': { path: join(root, 'w') } } } }));
+writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'jira', repo: 'o/w' } } }, repos: { 'o/w': { path: join(root, 'w') } } }));
 
 // A Jira whose one closing step rejects, on a thread of its own, as the provider blocks this one while it waits. It answers /writes with
 // the writes it got.
