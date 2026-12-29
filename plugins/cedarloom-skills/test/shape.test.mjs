@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -22,7 +21,6 @@ import {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skills/shape');
 const SCRIPT = join(SKILL_DIR, 'scripts/shape.mts');
-const DEFAULT_FORMAT = readFileSync(join(SKILL_DIR, 'assets/format.md'), 'utf8');
 
 const FULL_INPUT = {
   summary: 'Two goals shaped for the export command; one decision settled by repo rules and two need your call.',
@@ -127,46 +125,6 @@ const RENDER_ONLY_INPUT = {
   ],
 };
 
-const RENDER_ONLY_OUTPUT = `Spec drafted; two questions remain.
-
-## Needs your decision (2)
-
-1. **Keep --out flag name?** Other commands use --out for output files.
-   - yes: Keep --out
-   - no: Rename to --output
-   - Recommended: yes (confidence: high). Matches existing CLI conventions.
-
-2. **Default timeout seconds?** Network calls have no default timeout today.
-   - Recommended: 30 (confidence: low). Fast enough to catch hangs without false positives.
-
-Answer in one reply, for example \`1 yes, 2 30\`, or \`ok\` to accept all recommendations.
-`;
-
-const DECISIONS_ONLY_INPUT = {
-  summary: 'All points are settled by existing code; review before starting.',
-  decisions: [
-    {
-      id: 'D1',
-      topic: 'general',
-      title: 'Reuse existing parser',
-      decision: 'Extend parseArgs helper instead of adding a new module.',
-      reason: 'Keeps one source of truth.',
-      confidence: 'high',
-    },
-  ],
-  questions: [],
-};
-
-const DECISIONS_ONLY_OUTPUT = `All points are settled by existing code; review before starting.
-
-## Decisions made (1)
-
-- **D1 [general] Reuse existing parser:** Extend parseArgs helper instead of adding a new module. (confidence: high)
-  - Why: Keeps one source of truth.
-
-Reply \`ok\` to accept all decisions, or \`override D1: ...\` to change any decision.
-`;
-
 const SHORT_Q = '{{n}} {{question}}{{#options}} {{key}}={{text}}{{/options}} -> {{recommended}} ({{confidence}})';
 
 function withTemp(fn) {
@@ -177,14 +135,12 @@ function withTemp(fn) {
     const work = join(dir, 'work');
     for (const d of [home, config, work]) mkdirSync(d);
     writeFileSync(join(dir, 'full.json'), JSON.stringify(FULL_INPUT));
-    writeFileSync(join(dir, 'only-q.json'), JSON.stringify(RENDER_ONLY_INPUT));
     return fn({
       dir,
       home,
       config,
       work,
       fullInput: join(dir, 'full.json'),
-      onlyQInput: join(dir, 'only-q.json'),
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

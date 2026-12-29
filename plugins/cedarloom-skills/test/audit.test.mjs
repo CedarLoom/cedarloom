@@ -12,7 +12,6 @@ import { check, loadConfig, measure, run as runBudget } from '../skills/audit/sc
 
 const SKILL_DIR = fileURLToPath(new URL('../skills/audit', import.meta.url));
 const TOKEN_BUDGET_SCRIPT = join(SKILL_DIR, 'scripts/token-budget.mts');
-const LINT_SCRIPT = join(SKILL_DIR, 'scripts/lint.mts');
 
 const createdDirs = [];
 function tempDir(prefix) {
