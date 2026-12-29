@@ -166,6 +166,17 @@ test('watcher red default branch: the fix of a red default branch comes first in
   assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
+test('watcher red default branch: with whoseWork mine-and-shared the fix is next to start, with mine it is left to another watcher', async () => {
+  try {
+    for (const [whoseWork, said] of [['mine-and-shared', 'the fix waits: '], ['mine', 'no fix: whoseWork mine leaves it to a watcher that does the shared work']] as const) {
+      config({ watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r'), whoseWork } } } });
+      jobs([busy]);
+      const { lines } = await run(new Map());
+      assert.ok(lines.some((l) => l.startsWith(`o/r main: red at bbbbbbb (ci / unit), merges held, ${said}`)), lines.join('\n'));
+    }
+  } finally { config(); }
+});
+
 test('watcher red default branch: a fix flow run that ended without a pull request raises one owner step with how it ended, no second run starts for that commit, and no issue is written', async () => {
   const runId = redRun('flow-red-1', { outcome: 'failed', reason: 'a step failed' });
   try {

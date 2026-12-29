@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { REFINE_FLOW } from '@cedarloom/config/triggers';
-import { modeOf, onlyMine } from '@cedarloom/shared/order';
+import { modeOf, whoseWork } from '@cedarloom/shared/order';
 import { repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { forward } from '../forward.mts';
@@ -60,7 +60,7 @@ async function issueIdea(repo: string, text: string, plan: boolean) {
     throw new Error(`${link}: filed but unplanned, the label ${label} was not added: ${(e as Error).message}\nto plan it, add the label; the same command again would file a second issue`, { cause: e });
   }
   console.log(`${name}#${n}: labelled ${label}`);
-  if (onlyMine(cfg.watch, name)) console.log(`onlyMine is on for ${name}: your watcher plans the issue once it is assigned to its login`);
+  if (whoseWork(cfg.watch, name) === 'mine') console.log(`whoseWork is mine for ${name}: your watcher plans the issue once it is assigned to its login`);
   wake();
 }
 

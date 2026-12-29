@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fakeHost, type HostData, hostAnswer, openPr, ranCheck, setup } from './fixtures.mts';
+import { fakeApp, fakeHost, type HostData, hostAnswer, openPr, ranCheck, setup, teamConfig } from './fixtures.mts';
 
 // The polled entry's built-in owner-only kinds, each asking.
 const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { asks: true, allow: [], block: [] }]));
@@ -382,4 +382,29 @@ test('cli: todo lists the open question of an outside tracker\'s issue with its 
   // A key is no repository name, which a reader of reads expects.
   assert.deepEqual(reads.map((r: { repo: string }) => r.repo), ['o/r']);
   assert.equal(run('todo', '--check', 'owner-issue', 'ENG-42').stdout, 'open: labelled wait: Pick a plan\n');
+});
+
+test('cli: todo lists by whoseWork: everyone\'s steps, or those of the login, its GitHub App and this machine\'s queue, with mine-and-shared also the questions assigned to nobody', () => {
+  const issue = (number: number, author: string, ...assignees: string[]) => ({ number, title: `Q${number}`, state: 'OPEN', body: '', url: `https://github.com/o/r/issues/${number}`, labels: [{ name: 'cl:needs-decision' }], createdAt: `2026-01-${number}T00:00:00Z`, updatedAt: '', closedAt: null, author, assignees });
+  const by = (n: number, login: string) => openPr('o/r', n, 'CLEAN', { author: { login } });
+  for (const [whoseWork, expected] of [
+    ['all', [1, 2, 3, 4, 11, 12, 13, 14, 15]],
+    ['mine', [1, 3, 11, 14, 15]],
+    ['mine-and-shared', [1, 3, 11, 13, 14, 15]],
+  ] as const) {
+    const { home, cli } = setup(teamConfig(whoseWork));
+    fakeHost<HostData>(home, hostAnswer, {
+      open: { 'o/r': [by(1, 'me'), by(2, 'kim'), by(3, 'app/loom'), by(4, 'app/other')] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r', 4: 'o/r' },
+      // #13 and #14 are assigned to nobody; #15, kim's, is in the queue here.
+      issues: { 'o/r': { 'cl:needs-decision': [issue(11, 'kim', 'me'), issue(12, 'me', 'kim'), issue(13, 'kim'), issue(14, 'loom[bot]'), issue(15, 'kim', 'kim')] } },
+    });
+    fakeApp(home, 'loom[bot]');
+    const state = join(home, 'state', 'cedarloom', 'watcher');
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, 'queue.json'), '["o/r#15"]');
+    const out = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
+    assert.equal(out.status, 0, out.stderr);
+    const targets = JSON.parse(out.stdout).steps.flatMap((s: { target: string }) => (s.target.startsWith('o/r#') ? [Number(s.target.slice(4))] : []));
+    assert.deepEqual(targets.sort((a: number, b: number) => a - b), expected, whoseWork);
+  }
 });

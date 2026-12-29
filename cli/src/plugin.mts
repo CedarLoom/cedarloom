@@ -392,20 +392,17 @@ export const repoConfigOf = async (repo: string, text: string | null) => configI
 export type Labels = Record<'ready' | 'refine' | 'session' | 'needsHuman' | 'decision' | 'deferred' | 'risk', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
 // those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
-const repoLabels = new Map<string, Promise<Labels | Error>>();
-export async function labelsOf(repos: string[]): Promise<Map<string, Labels | Error>> {
-  const unread = repos.filter((repo) => !repoLabels.has(repo));
+export const labelsOf = async (repos: string[]): Promise<Map<string, Labels | Error>> =>
+  new Map([...await userConfigsOf(repos)].map(([repo, own]) => [repo, own instanceof Error ? own : own.labels]));
+// The config of each repository without its cedarloom.json, for what the user config alone sets.
+const userConfigs = new Map<string, Promise<Resolved | Error>>();
+export async function userConfigsOf(repos: string[]): Promise<Map<string, Resolved | Error>> {
+  const unread = repos.filter((repo) => !userConfigs.has(repo));
   if (unread.length) {
     const configs = configsOf(new Map(unread.map((repo) => [repo, null]))).catch((e: Error) => e);
-    for (const repo of unread) {
-      repoLabels.set(repo, configs.then((all) => {
-        if (all instanceof Error) return all;
-        const own = all.get(repo);
-        return own === undefined ? new Error(`${repo}: no config printed`) : own instanceof Error ? own : own.labels;
-      }));
-    }
+    for (const repo of unread) userConfigs.set(repo, configs.then((all) => (all instanceof Error ? all : all.get(repo) ?? new Error(`${repo}: no config printed`))));
   }
-  return new Map(await Promise.all(repos.map(async (repo): Promise<[string, Labels | Error]> => [repo, await repoLabels.get(repo)!])));
+  return new Map(await Promise.all(repos.map(async (repo): Promise<[string, Resolved | Error]> => [repo, await userConfigs.get(repo)!])));
 }
 export async function labelsFor(repo: string): Promise<Labels> {
   const own = (await labelsOf([repo])).get(repo);
