@@ -1337,14 +1337,6 @@
                       "description": "The reviews of a low change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
                     },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a low change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
-                    },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
                       "default": "blocking",
@@ -1382,14 +1374,6 @@
                       "description": "The reviews of a medium change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
                     },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a medium change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
-                    },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
                       "default": "blocking",
@@ -1426,14 +1410,6 @@
                       "default": 1,
                       "description": "The reviews of a high change: 0 skips the review and its fix rounds. Here only 1 over a 0 before it.",
                       "title": "Number of reviews"
-                    },
-                    "fixRounds": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 5,
-                      "default": 1,
-                      "description": "The fix rounds after the review of a high change. Set in your user or local config; here only the value the layers before it give.",
-                      "title": "Fix rounds after review"
                     },
                     "recheck": {
                       "enum": ["never", "blocking", "always"],
@@ -2335,8 +2311,53 @@
                 ]
               },
               "properties": {
+                "sensitivePaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The sensitivePaths row: one answer for a merge that changes one of your sensitivePaths.",
+                  "title": "Merge sensitive paths"
+                },
+                "ciPaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The ciPaths row: one answer for a merge that changes workflows or CI.",
+                  "title": "Merge CI changes"
+                },
+                "hookPaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The hookPaths row: one answer for a merge that changes hooks or config a host runs.",
+                  "title": "Merge hook changes"
+                },
+                "gatePaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The gatePaths row: one answer for a merge that changes the merge gate or the guard.",
+                  "title": "Merge gate changes"
+                },
+                "trustPaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The trustPaths row: one answer for a merge that changes repository access and trust.",
+                  "title": "Merge access changes"
+                },
+                "providerPaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The providerPaths row: one answer for a merge that changes a provider that decides trust.",
+                  "title": "Merge provider changes"
+                },
+                "supplyChainPaths": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The supplyChainPaths row: one answer for a merge that changes update and merge bots.",
+                  "title": "Merge update bot changes"
+                },
+                "closes": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The closes row: one answer for an issue closed as completed on passing done checks.",
+                  "title": "Close finished issues"
+                },
+                "removals": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The removals row: one answer for the guard's removals of issues.",
+                  "title": "Close, delete or trim issues"
+                },
                 "dependencies": {
-                  "description": "The dependencies row: an answer, or answers by risk class with a block list of packages.",
+                  "description": "The dependencies row: one answer, alone or with a block list of packages.",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -2345,21 +2366,9 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "The one answer."
                         },
                         "block": {
                           "type": "array",
@@ -2378,13 +2387,13 @@
                           "description": "The packages that are always asked. They add to the block lists of your user config; allow is set there only."
                         }
                       },
-                      "description": "Answers by risk class, and a block list of packages."
+                      "description": "One answer, and a block list of packages."
                     }
                   ],
                   "title": "Add new dependencies"
                 },
                 "configEdits": {
-                  "description": "The configEdits row: an answer, or answers by risk class with a block list of keys.",
+                  "description": "The configEdits row: one answer, alone or with a block list of keys.",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -2393,21 +2402,9 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "The one answer."
                         },
                         "block": {
                           "type": "array",
@@ -2426,13 +2423,13 @@
                           "description": "The keys that are always asked. They add to the block lists of your user config; allow is set there only."
                         }
                       },
-                      "description": "Answers by risk class, and a block list of keys."
+                      "description": "One answer, and a block list of keys."
                     }
                   ],
                   "title": "Change CedarLoom settings"
                 },
                 "dispatch": {
-                  "description": "The dispatch row: an answer, or answers by risk class with a block list of workflows.",
+                  "description": "The dispatch row: one answer, alone or with a block list of workflows.",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -2441,21 +2438,9 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "The one answer."
                         },
                         "block": {
                           "type": "array",
@@ -2475,13 +2460,13 @@
                           "description": "The workflows that are always asked. They add to the block lists of your user config; allow is set there only."
                         }
                       },
-                      "description": "Answers by risk class, and a block list of workflows."
+                      "description": "One answer, and a block list of workflows."
                     }
                   ],
                   "title": "Start other workflows"
                 },
                 "release": {
-                  "description": "The release row: an answer, or answers by risk class with a block list of tags and release pull requests.",
+                  "description": "The release row: one answer, alone or with a block list of tags and release pull requests.",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -2490,21 +2475,9 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "The one answer."
                         },
                         "block": {
                           "type": "array",
@@ -2543,7 +2516,7 @@
                           "description": "The tags and release pull requests that are always asked. An entry names one or more of these fields and matches a thing that has and matches each: tag reaches a tag, the others a release pull request. They add to the block lists of your user config; allow is set there only."
                         }
                       },
-                      "description": "Answers by risk class, and a block list of tags and release pull requests."
+                      "description": "One answer, and a block list of tags and release pull requests."
                     }
                   ],
                   "title": "Publish releases and tags"
@@ -2602,7 +2575,7 @@
                   "title": "Mark issues ready"
                 },
                 "plans": {
-                  "description": "The plans row: an answer, or answers by risk class with a block list of plan kinds.",
+                  "description": "The plans row: one answer, alone or with a block list of plan kinds.",
                   "anyOf": [
                     {
                       "enum": ["allow", "notify", "ask"]
@@ -2611,21 +2584,9 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "The one answer."
                         },
                         "block": {
                           "type": "array",
@@ -2645,7 +2606,7 @@
                           "description": "The kinds of plan that are always asked. They add to the block lists of your user config; allow is set there only."
                         }
                       },
-                      "description": "Answers by risk class, and a block list of plan kinds."
+                      "description": "One answer, and a block list of plan kinds."
                     }
                   ],
                   "title": "Accept proposed plans"
@@ -2681,7 +2642,7 @@
                   }
                 ]
               },
-              "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+              "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class (low, medium, high, critical), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
               "examples": [
                 {
                   "merge": "ask"
@@ -8157,7 +8118,7 @@
                         "medium": "builtin/implement",
                         "high": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
                     },
                     "issues": {
                       "title": "Most issues per batch",
@@ -8211,7 +8172,7 @@
             "workMode": {
               "title": "What the watcher does",
               "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
@@ -8316,21 +8277,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What dependencies does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -8365,7 +8314,7 @@
                                 "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                            "description": "One answer. allow and block scope it by package."
                           }
                         ]
                       },
@@ -8381,21 +8330,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What configEdits does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -8430,7 +8367,7 @@
                                 "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                            "description": "One answer. allow and block scope it by key."
                           }
                         ]
                       },
@@ -8446,21 +8383,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What dispatch does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -8497,7 +8422,7 @@
                                 "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                            "description": "One answer. allow and block scope it by workflow."
                           }
                         ]
                       },
@@ -8513,21 +8438,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What release does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -8602,7 +8515,7 @@
                                 "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                            "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                           }
                         ]
                       },
@@ -8693,21 +8606,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What plans does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -8742,7 +8643,7 @@
                                 "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                            "description": "One answer. allow and block scope it by kind."
                           }
                         ]
                       }
@@ -8822,309 +8723,39 @@
                         },
                         "sensitivePaths": {
                           "title": "Merge sensitive paths",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "ciPaths": {
                           "title": "Merge CI changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "hookPaths": {
                           "title": "Merge hook changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "gatePaths": {
                           "title": "Merge gate changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "trustPaths": {
                           "title": "Merge access changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "providerPaths": {
                           "title": "Merge provider changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "supplyChainPaths": {
                           "title": "Merge update bot changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "closes": {
                           "title": "Close finished issues",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "removals": {
                           "title": "Close, delete or trim issues",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "cappedStop": {
                           "title": "Continue after a cap",
@@ -9173,21 +8804,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What release does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -9262,7 +8881,7 @@
                                   "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                              "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                             }
                           ]
                         },
@@ -9279,21 +8898,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What dispatch does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -9330,7 +8937,7 @@
                                   "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                              "description": "One answer. allow and block scope it by workflow."
                             }
                           ]
                         },
@@ -9347,21 +8954,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What dependencies does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -9396,7 +8991,7 @@
                                   "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                              "description": "One answer. allow and block scope it by package."
                             }
                           ]
                         },
@@ -9413,21 +9008,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What configEdits does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -9462,7 +9045,7 @@
                                   "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                              "description": "One answer. allow and block scope it by key."
                             }
                           ]
                         },
@@ -9555,21 +9138,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What plans does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -9604,7 +9175,7 @@
                                   "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                              "description": "One answer. allow and block scope it by kind."
                             }
                           ]
                         }
@@ -13556,7 +13127,7 @@
                         "medium": "builtin/implement",
                         "high": "builtin/implement"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
                     },
                     "issues": {
                       "title": "Most issues per batch",
@@ -13616,7 +13187,7 @@
             "workMode": {
               "title": "What the watcher does",
               "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
@@ -13721,21 +13292,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What dependencies does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -13770,7 +13329,7 @@
                                 "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                            "description": "One answer. allow and block scope it by package."
                           }
                         ]
                       },
@@ -13786,21 +13345,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What configEdits does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -13835,7 +13382,7 @@
                                 "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                            "description": "One answer. allow and block scope it by key."
                           }
                         ]
                       },
@@ -13851,21 +13398,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What dispatch does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -13902,7 +13437,7 @@
                                 "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                            "description": "One answer. allow and block scope it by workflow."
                           }
                         ]
                       },
@@ -13918,21 +13453,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What release does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -14007,7 +13530,7 @@
                                 "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                            "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                           }
                         ]
                       },
@@ -14098,21 +13621,9 @@
                               "^//": {}
                             },
                             "properties": {
-                              "low": {
+                              "answer": {
                                 "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for low work."
-                              },
-                              "medium": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for medium work."
-                              },
-                              "high": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for high work."
-                              },
-                              "critical": {
-                                "enum": ["allow", "notify", "ask"],
-                                "description": "The answer for critical work."
+                                "description": "What plans does in scope of its lists."
                               },
                               "allow": {
                                 "type": "array",
@@ -14147,7 +13658,7 @@
                                 "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                               }
                             },
-                            "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                            "description": "One answer. allow and block scope it by kind."
                           }
                         ]
                       }
@@ -14227,309 +13738,39 @@
                         },
                         "sensitivePaths": {
                           "title": "Merge sensitive paths",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "ciPaths": {
                           "title": "Merge CI changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "hookPaths": {
                           "title": "Merge hook changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "gatePaths": {
                           "title": "Merge gate changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "trustPaths": {
                           "title": "Merge access changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "providerPaths": {
                           "title": "Merge provider changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "supplyChainPaths": {
                           "title": "Merge update bot changes",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "closes": {
                           "title": "Close finished issues",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "removals": {
                           "title": "Close, delete or trim issues",
-                          "anyOf": [
-                            {
-                              "enum": ["allow", "notify", "ask"]
-                            },
-                            {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "patternProperties": {
-                                "^//": {}
-                              },
-                              "properties": {
-                                "low": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
-                                }
-                              },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                            }
-                          ]
+                          "enum": ["allow", "notify", "ask"]
                         },
                         "cappedStop": {
                           "title": "Continue after a cap",
@@ -14578,21 +13819,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What release does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -14667,7 +13896,7 @@
                                   "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                              "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                             }
                           ]
                         },
@@ -14684,21 +13913,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What dispatch does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -14735,7 +13952,7 @@
                                   "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                              "description": "One answer. allow and block scope it by workflow."
                             }
                           ]
                         },
@@ -14752,21 +13969,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What dependencies does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -14801,7 +14006,7 @@
                                   "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                              "description": "One answer. allow and block scope it by package."
                             }
                           ]
                         },
@@ -14818,21 +14023,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What configEdits does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -14867,7 +14060,7 @@
                                   "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                              "description": "One answer. allow and block scope it by key."
                             }
                           ]
                         },
@@ -14960,21 +14153,9 @@
                                 "^//": {}
                               },
                               "properties": {
-                                "low": {
+                                "answer": {
                                   "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for low work."
-                                },
-                                "medium": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for medium work."
-                                },
-                                "high": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for high work."
-                                },
-                                "critical": {
-                                  "enum": ["allow", "notify", "ask"],
-                                  "description": "The answer for critical work."
+                                  "description": "What plans does in scope of its lists."
                                 },
                                 "allow": {
                                   "type": "array",
@@ -15009,7 +14190,7 @@
                                   "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                                 }
                               },
-                              "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                              "description": "One answer. allow and block scope it by kind."
                             }
                           ]
                         }
@@ -15260,21 +14441,9 @@
                       "^//": {}
                     },
                     "properties": {
-                      "low": {
+                      "answer": {
                         "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for low work."
-                      },
-                      "medium": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for medium work."
-                      },
-                      "high": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for high work."
-                      },
-                      "critical": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for critical work."
+                        "description": "What dependencies does in scope of its lists."
                       },
                       "allow": {
                         "type": "array",
@@ -15309,7 +14478,7 @@
                         "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                    "description": "One answer. allow and block scope it by package."
                   }
                 ]
               },
@@ -15325,21 +14494,9 @@
                       "^//": {}
                     },
                     "properties": {
-                      "low": {
+                      "answer": {
                         "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for low work."
-                      },
-                      "medium": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for medium work."
-                      },
-                      "high": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for high work."
-                      },
-                      "critical": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for critical work."
+                        "description": "What configEdits does in scope of its lists."
                       },
                       "allow": {
                         "type": "array",
@@ -15374,7 +14531,7 @@
                         "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                    "description": "One answer. allow and block scope it by key."
                   }
                 ]
               },
@@ -15390,21 +14547,9 @@
                       "^//": {}
                     },
                     "properties": {
-                      "low": {
+                      "answer": {
                         "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for low work."
-                      },
-                      "medium": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for medium work."
-                      },
-                      "high": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for high work."
-                      },
-                      "critical": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for critical work."
+                        "description": "What dispatch does in scope of its lists."
                       },
                       "allow": {
                         "type": "array",
@@ -15441,7 +14586,7 @@
                         "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                    "description": "One answer. allow and block scope it by workflow."
                   }
                 ]
               },
@@ -15457,21 +14602,9 @@
                       "^//": {}
                     },
                     "properties": {
-                      "low": {
+                      "answer": {
                         "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for low work."
-                      },
-                      "medium": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for medium work."
-                      },
-                      "high": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for high work."
-                      },
-                      "critical": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for critical work."
+                        "description": "What release does in scope of its lists."
                       },
                       "allow": {
                         "type": "array",
@@ -15546,7 +14679,7 @@
                         "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                    "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                   }
                 ]
               },
@@ -15637,21 +14770,9 @@
                       "^//": {}
                     },
                     "properties": {
-                      "low": {
+                      "answer": {
                         "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for low work."
-                      },
-                      "medium": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for medium work."
-                      },
-                      "high": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for high work."
-                      },
-                      "critical": {
-                        "enum": ["allow", "notify", "ask"],
-                        "description": "The answer for critical work."
+                        "description": "What plans does in scope of its lists."
                       },
                       "allow": {
                         "type": "array",
@@ -15686,7 +14807,7 @@
                         "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                       }
                     },
-                    "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                    "description": "One answer. allow and block scope it by kind."
                   }
                 ]
               }
@@ -15766,309 +14887,39 @@
                 },
                 "sensitivePaths": {
                   "title": "Merge sensitive paths",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "ciPaths": {
                   "title": "Merge CI changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "hookPaths": {
                   "title": "Merge hook changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "gatePaths": {
                   "title": "Merge gate changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "trustPaths": {
                   "title": "Merge access changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "providerPaths": {
                   "title": "Merge provider changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "supplyChainPaths": {
                   "title": "Merge update bot changes",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "closes": {
                   "title": "Close finished issues",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "removals": {
                   "title": "Close, delete or trim issues",
-                  "anyOf": [
-                    {
-                      "enum": ["allow", "notify", "ask"]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "patternProperties": {
-                        "^//": {}
-                      },
-                      "properties": {
-                        "low": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
-                        }
-                      },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                    }
-                  ]
+                  "enum": ["allow", "notify", "ask"]
                 },
                 "cappedStop": {
                   "title": "Continue after a cap",
@@ -16117,21 +14968,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What release does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16206,7 +15045,7 @@
                           "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                      "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                     }
                   ]
                 },
@@ -16223,21 +15062,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What dispatch does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16274,7 +15101,7 @@
                           "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                      "description": "One answer. allow and block scope it by workflow."
                     }
                   ]
                 },
@@ -16291,21 +15118,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What dependencies does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16340,7 +15155,7 @@
                           "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                      "description": "One answer. allow and block scope it by package."
                     }
                   ]
                 },
@@ -16357,21 +15172,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What configEdits does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16406,7 +15209,7 @@
                           "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                      "description": "One answer. allow and block scope it by key."
                     }
                   ]
                 },
@@ -16499,21 +15302,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What plans does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16548,14 +15339,14 @@
                           "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                      "description": "One answer. allow and block scope it by kind."
                     }
                   ]
                 }
               }
             }
           ],
-          "description": "What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level's rows in every repository; an owner's or a repository's entry goes over these."
+          "description": "What CedarLoom does without you, per action: ask, notify or allow, for questions, merge, cappedStop and ready also one of them per risk class, over the level's rows in every repository; an owner's or a repository's entry goes over these."
         },
         "levels": {
           "title": "Your own levels",
@@ -16631,21 +15422,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What dependencies does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16680,7 +15459,7 @@
                           "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                      "description": "One answer. allow and block scope it by package."
                     }
                   ]
                 },
@@ -16696,21 +15475,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What configEdits does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16745,7 +15512,7 @@
                           "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                      "description": "One answer. allow and block scope it by key."
                     }
                   ]
                 },
@@ -16761,21 +15528,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What dispatch does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16812,7 +15567,7 @@
                           "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                      "description": "One answer. allow and block scope it by workflow."
                     }
                   ]
                 },
@@ -16828,21 +15583,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What release does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -16917,7 +15660,7 @@
                           "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                      "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                     }
                   ]
                 },
@@ -17008,21 +15751,9 @@
                         "^//": {}
                       },
                       "properties": {
-                        "low": {
+                        "answer": {
                           "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for low work."
-                        },
-                        "medium": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for medium work."
-                        },
-                        "high": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for high work."
-                        },
-                        "critical": {
-                          "enum": ["allow", "notify", "ask"],
-                          "description": "The answer for critical work."
+                          "description": "What plans does in scope of its lists."
                         },
                         "allow": {
                           "type": "array",
@@ -17057,7 +15788,7 @@
                           "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                         }
                       },
-                      "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                      "description": "One answer. allow and block scope it by kind."
                     }
                   ]
                 }
@@ -17137,309 +15868,39 @@
                   },
                   "sensitivePaths": {
                     "title": "Merge sensitive paths",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "ciPaths": {
                     "title": "Merge CI changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "hookPaths": {
                     "title": "Merge hook changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "gatePaths": {
                     "title": "Merge gate changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "trustPaths": {
                     "title": "Merge access changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "providerPaths": {
                     "title": "Merge provider changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "supplyChainPaths": {
                     "title": "Merge update bot changes",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "closes": {
                     "title": "Close finished issues",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "removals": {
                     "title": "Close, delete or trim issues",
-                    "anyOf": [
-                      {
-                        "enum": ["allow", "notify", "ask"]
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "patternProperties": {
-                          "^//": {}
-                        },
-                        "properties": {
-                          "low": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
-                          }
-                        },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
-                      }
-                    ]
+                    "enum": ["allow", "notify", "ask"]
                   },
                   "cappedStop": {
                     "title": "Continue after a cap",
@@ -17488,21 +15949,9 @@
                           "^//": {}
                         },
                         "properties": {
-                          "low": {
+                          "answer": {
                             "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
+                            "description": "What release does in scope of its lists."
                           },
                           "allow": {
                             "type": "array",
@@ -17577,7 +16026,7 @@
                             "description": "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                           }
                         },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by tag and provider and branch and label and title."
+                        "description": "One answer. allow and block scope it by tag and provider and branch and label and title."
                       }
                     ]
                   },
@@ -17594,21 +16043,9 @@
                           "^//": {}
                         },
                         "properties": {
-                          "low": {
+                          "answer": {
                             "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
+                            "description": "What dispatch does in scope of its lists."
                           },
                           "allow": {
                             "type": "array",
@@ -17645,7 +16082,7 @@
                             "description": "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                           }
                         },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by workflow."
+                        "description": "One answer. allow and block scope it by workflow."
                       }
                     ]
                   },
@@ -17662,21 +16099,9 @@
                           "^//": {}
                         },
                         "properties": {
-                          "low": {
+                          "answer": {
                             "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
+                            "description": "What dependencies does in scope of its lists."
                           },
                           "allow": {
                             "type": "array",
@@ -17711,7 +16136,7 @@
                             "description": "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                           }
                         },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by package."
+                        "description": "One answer. allow and block scope it by package."
                       }
                     ]
                   },
@@ -17728,21 +16153,9 @@
                           "^//": {}
                         },
                         "properties": {
-                          "low": {
+                          "answer": {
                             "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
+                            "description": "What configEdits does in scope of its lists."
                           },
                           "allow": {
                             "type": "array",
@@ -17777,7 +16190,7 @@
                             "description": "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                           }
                         },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by key."
+                        "description": "One answer. allow and block scope it by key."
                       }
                     ]
                   },
@@ -17870,21 +16283,9 @@
                           "^//": {}
                         },
                         "properties": {
-                          "low": {
+                          "answer": {
                             "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for low work."
-                          },
-                          "medium": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for medium work."
-                          },
-                          "high": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for high work."
-                          },
-                          "critical": {
-                            "enum": ["allow", "notify", "ask"],
-                            "description": "The answer for critical work."
+                            "description": "What plans does in scope of its lists."
                           },
                           "allow": {
                             "type": "array",
@@ -17919,7 +16320,7 @@
                             "description": "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
                           }
                         },
-                        "description": "Answers by risk class; a higher class may not answer looser than a lower one. allow and block scope it by kind."
+                        "description": "One answer. allow and block scope it by kind."
                       }
                     ]
                   }
@@ -17928,7 +16329,7 @@
             ],
             "description": "A level's rows per action; a row or class it leaves out asks."
           },
-          "description": "Your own levels by name: tables of what CedarLoom does without you per action and risk class."
+          "description": "Your own levels by name: tables of what CedarLoom does without you per action."
         }
       },
       "description": "How much CedarLoom does without you, in every repository; an owner's or a repository's entry goes over it, and a project config only asks more.",
@@ -20415,7 +18816,7 @@
                 "medium": "builtin/implement",
                 "high": "builtin/implement"
               },
-              "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else flow.default."
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
             },
             "issues": {
               "title": "Most issues per batch",
@@ -21949,7 +20350,7 @@
     "workMode": {
       "title": "What the watcher does",
       "enum": ["off", "watch", "fix", "build"],
-      "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, and security alerts fixed only with the trigger alerts; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one.",
+      "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one.",
       "x-scopes": ["owner", "local"],
       "x-effect": ["security", "merging"]
     },

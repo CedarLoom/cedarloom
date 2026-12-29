@@ -618,6 +618,69 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent[1]).toEqual({ path: ['flow', 'select'], scope: 'user', value });
 });
 
+test('settings: the choice of what a second agent reviews asks first, writes the flow settings, and shows the gates it uses', async ({
+  page,
+}) => {
+  const sent = await editedSettings(page);
+  await page.getByLabel('Search settings').fill('flow.');
+  const reviews = page.getByRole('group', { name: 'Second agent reviews' });
+  const pick = reviews.getByRole('combobox');
+  const gate = (risk: string) => page.getByRole('group', { name: `flow.gates.${risk}.review`, exact: true });
+  await expect(pick).toHaveValue('none');
+  await expect(gate('high')).toHaveCount(0);
+  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
+  await pick.selectOption('high');
+  await expect(question(page)).toContainText('Second agent reviews: High and critical.');
+  expect(sent).toEqual([]);
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(gate('high')).toBeVisible();
+  await expect(gate('medium')).toHaveCount(0);
+  await expect(page.getByText('Not shown now: Low, Medium.')).toBeVisible();
+  await accessible(page);
+  await pick.selectOption('all');
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(gate('low')).toBeVisible();
+  const review = 'builtin/implement-review';
+  expect(sent).toEqual([
+    { path: ['flow', 'select'], scope: 'user', value: [{ when: { risk: ['high', 'critical'] }, template: review }] },
+    { path: ['flow', 'default'], scope: 'user', value: review },
+    { path: ['flow', 'select'], scope: 'user', value: null },
+  ]);
+  // A rule of one's own is left alone.
+  const rules = page.getByRole('group', { name: 'flow.select', exact: true });
+  await rules.getByRole('button', { name: 'Add a row to flow.select' }).click();
+  await rules.getByLabel('template').fill('builtin/shape');
+  await rules.getByRole('button', { name: 'Save' }).click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(pick).toHaveValue('custom');
+  await expect(pick).toBeDisabled();
+});
+
+test('settings: the choice of what a second agent reviews writes over what the config holds by then', async ({
+  page,
+}) => {
+  const review = 'builtin/implement-review';
+  const select = [{ when: { risk: ['high', 'critical'] }, template: review }];
+  const sent = await editedSettings(page, { flow: { default: review, select } });
+  const pick = page.getByRole('group', { name: 'Second agent reviews' }).getByRole('combobox');
+  await expect(pick).toHaveValue('all');
+  await pick.selectOption('high');
+  // Another page removes the rule, which leaves the choice as it was.
+  await page.evaluate(() =>
+    fetch('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ path: ['flow', 'select'], scope: 'user', value: null }),
+    }),
+  );
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect
+    .poll(() => sent.slice(1))
+    .toEqual([
+      { path: ['flow', 'select'], scope: 'user', value: select },
+      { path: ['flow', 'default'], scope: 'user', value: null },
+    ]);
+});
+
 test('settings: a switch writes false or a value, and a limit switched from auto is saved only with its number', async ({
   page,
 }) => {
@@ -659,14 +722,10 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   expect(sent.slice(3)).toEqual([{ path: ['maxWorkers'], scope: 'user', value: 4 }]);
 });
 
-test('settings: a limit of this computer is saved in host.json and undone, beside the user config that wins over one', async ({
-  page,
-}) => {
+test('settings: a limit of this computer is saved in host.json and undone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const sent = await editedSettings(page, { maxWorkers: 3 });
+  const sent = await editedSettings(page);
   const host = page.getByRole('group', { name: 'This computer', exact: true });
-  const wins = 'Your user config sets maxWorkers to 3, which wins over the value here.';
-  await expect(host.getByRole('group', { name: 'maxWorkers', exact: true })).toContainText(wins);
   const hold = host.getByRole('group', { name: 'cpu.holdPct', exact: true });
   await expect(hold).toContainText('Not set here. Default: 85.');
   await hold.getByRole('spinbutton').fill('90');
@@ -949,7 +1008,9 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await expect(cell).toHaveValue('ask');
 
-  await page.getByRole('combobox', { name: 'Close finished issues, Low' }).selectOption('allow');
+  // An action read at one risk has one choice.
+  await page.getByRole('combobox', { name: 'Close finished issues, your own answer' }).selectOption('allow');
+  await expect(ask.locator(':focus')).toContainText('Close finished issues: Do.');
   await ask.getByRole('button', { name: 'Make the change' }).click();
   await page.getByRole('button', { name: 'Use level: Close finished issues' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
@@ -960,7 +1021,7 @@ test('autonomy: a picked cell asks, is written alone and comes back with Undo; a
   expect(sent).toEqual([
     { path: 'autonomy.actions.questions.high', value: 'notify' },
     { path: 'autonomy.actions.questions', value: null },
-    { path: 'autonomy.actions.closes', value: { low: 'allow', medium: 'ask', high: 'ask', critical: 'ask' } },
+    { path: 'autonomy.actions.closes', value: 'allow' },
     { path: 'autonomy.actions.closes', value: null },
   ]);
 });

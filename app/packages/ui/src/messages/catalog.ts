@@ -69,6 +69,7 @@ export const MESSAGE_IDS = [
   'ui.attention.show-resolved',
   'ui.autonomy.action',
   'ui.autonomy.answer',
+  'ui.autonomy.answer.name',
   'ui.autonomy.answers.about',
   'ui.autonomy.back',
   'ui.autonomy.cell',
@@ -83,7 +84,6 @@ export const MESSAGE_IDS = [
   'ui.autonomy.list',
   'ui.autonomy.lists',
   'ui.autonomy.merges',
-  'ui.autonomy.merges.name',
   'ui.autonomy.moved',
   'ui.autonomy.narrowed',
   'ui.autonomy.own.about',
@@ -1192,6 +1192,7 @@ export const MESSAGE_IDS = [
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
+  'ui.settings.gates.idle',
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
   'ui.settings.held',
@@ -1214,6 +1215,11 @@ export const MESSAGE_IDS = [
   'ui.settings.part-description',
   'ui.settings.part-title',
   'ui.settings.remove',
+  'ui.settings.reviews',
+  'ui.settings.reviews.about',
+  'ui.settings.reviews.choice',
+  'ui.settings.reviews.hint',
+  'ui.settings.reviews.said',
   'ui.settings.row',
   'ui.settings.row-add',
   'ui.settings.row-down',
@@ -1602,6 +1608,7 @@ export interface MessagePlaceholders {
   'ui.attention.show-resolved': 'count';
   'ui.autonomy.action': never;
   'ui.autonomy.answer': 'answer';
+  'ui.autonomy.answer.name': 'action' | 'own';
   'ui.autonomy.answers.about': 'of';
   'ui.autonomy.back': 'action';
   'ui.autonomy.cell': 'action' | 'own' | 'risk';
@@ -1616,7 +1623,6 @@ export interface MessagePlaceholders {
   'ui.autonomy.list': 'action' | 'list';
   'ui.autonomy.lists': 'action';
   'ui.autonomy.merges': 'choice';
-  'ui.autonomy.merges.name': 'action' | 'own';
   'ui.autonomy.moved': never;
   'ui.autonomy.narrowed': 'of';
   'ui.autonomy.own.about': never;
@@ -2725,6 +2731,7 @@ export interface MessagePlaceholders {
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
+  'ui.settings.gates.idle': 'risks';
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
   'ui.settings.held': 'held' | 'value';
@@ -2747,6 +2754,11 @@ export interface MessagePlaceholders {
   'ui.settings.part-description': 'part';
   'ui.settings.part-title': 'part';
   'ui.settings.remove': never;
+  'ui.settings.reviews': never;
+  'ui.settings.reviews.about': never;
+  'ui.settings.reviews.choice': 'choice';
+  'ui.settings.reviews.hint': 'custom';
+  'ui.settings.reviews.said': 'choice' | 'said' | 'undo';
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
   'ui.settings.row-down': 'key' | 'n';

@@ -16,7 +16,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 // setting, outside the project scope, critical), ready (the guard's addition of the ready label, at the issue's class) and plans (the watcher's acceptance of a backlog or maintain plan, high, asked at every built-in level). Owner labels and owner settings are no action: they stay the owner's at every level.
 export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits', 'ready', 'plans'] as const;
 export type Action = (typeof ACTIONS)[number];
-// The one class each check of an action reads its row at, whatever its task's class; the actions left out are read at several.
+// The one class each check of an action reads its row at, whatever its task's class, so the config sets one answer for it; the actions left out
+// are read at several.
 export const READ_AT: Partial<Record<Action, Risk>> = {
   sensitivePaths: 'critical', ciPaths: 'critical', hookPaths: 'critical', gatePaths: 'critical', trustPaths: 'critical', providerPaths: 'critical', supplyChainPaths: 'critical',
   closes: 'critical', removals: 'critical', release: 'critical', dispatch: 'critical', dependencies: 'critical', configEdits: 'critical', plans: 'high',
@@ -34,9 +35,9 @@ export type Scoped = keyof typeof MATCH_FIELDS;
 export const SCOPED = Object.keys(MATCH_FIELDS) as Scoped[];
 export type Match = Record<string, string>;
 type Lists = { allow?: Match[]; block?: Match[] };
-// A row as the config writes it: one answer for every class, or some classes' answers over the row below it, with the action's allow
-// and block lists where it has a match field.
-type RowSet = Answer | (Partial<AnswerRow> & Lists);
+// A row as the config writes it: one answer for every class, alone or beside the action's allow and block lists where it has a match field;
+// an action read at several classes (READ_AT) takes some classes' answers over the row below it in place of answer.
+type RowSet = Answer | (Partial<AnswerRow> & { answer?: Answer } & Lists);
 // The entries a thing of an action must match: one of each allow list, and none of block.
 export type ActionScope = { allow: Match[][]; block: Match[] };
 export const BUILT_IN: readonly string[] = AUTONOMY;
@@ -51,7 +52,10 @@ export const levelOf = (row: AnswerRow): Autonomy => AUTONOMY.find((l) => ASKS_F
 export const mergesItself = (answers: { merge: Pick<AnswerRow, 'low'> }): boolean => answers.merge.low !== 'ask';
 // What merges by itself where the merge row reaches level (levelOf), in words.
 export const MERGES: Readonly<Record<Autonomy, string>> = { none: 'nothing', low: 'low risk', medium: 'up to medium risk', high: 'up to high risk', full: 'everything' };
-export const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : Object.fromEntries(RISKS.map((r) => [r, set[r] ?? base[r]])) as AnswerRow);
+export const rowOver = (base: AnswerRow, set: RowSet = {}): AnswerRow => {
+  const own = typeof set === 'string' ? { answer: set } : set;
+  return Object.fromEntries(RISKS.map((r) => [r, own[r] ?? own.answer ?? base[r]])) as AnswerRow;
+};
 export const stricter = (a: Answer, b: Answer) => (rankOf(a, ANSWERS) >= rankOf(b, ANSWERS) ? a : b);
 export type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take none's), then replaced by each layer of
@@ -102,7 +106,7 @@ export const disorders = (doc: Record<string, unknown>, a: Action): Disorder[] =
 const same = (a: Match, b: Match) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([field, glob]) => b[field] === glob);
 // The scope of action a in one context's layers, the most specific last: their block lists add up, the nearest allow list replaces.
 export function scopeOf(a: Scoped, layers: (Overrides | undefined)[]): ActionScope {
-  const rows = layers.map((l) => l?.[a]).filter((r): r is Partial<AnswerRow> & Lists => isObject(r));
+  const rows = layers.map((l) => l?.[a]).filter((r): r is Exclude<RowSet, Answer> => isObject(r));
   const allow = rows.findLast((r) => r.allow !== undefined)?.allow;
   const block = rows.flatMap((r) => r.block ?? []);
   return { allow: allow === undefined ? [] : [allow], block: block.filter((e, i) => block.findIndex((o) => same(o, e)) === i) };

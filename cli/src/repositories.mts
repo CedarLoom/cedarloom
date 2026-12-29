@@ -1,20 +1,21 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { entryOf, modeOf, type Watch, watchesRepo } from '@cedarloom/shared/order';
-import { entryNames, host, type Resolved } from './plugin.mts';
+import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { storedEach } from './stored.mts';
-import { same, warn } from './values.mts';
+import { userDoc } from './user-config.mts';
+import { isObject, same, warn } from './values.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 export const ownerRepositories = (owner: string) => host<Listed[]>('repository', 'ownerRepositories', null, owner);
 
-export const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
+const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether discovery takes r of a watched owner (watchable in the plugin's packages/watcher/src/watch.mts): not archived or a fork, one it can push to.
 const discovered = (r: Listed) => !r.isArchived && !r.isFork && PUSH.includes(r.viewerPermission ?? '');
 // Whether the watcher polls r: one its own entry watches, else one of a watched owner it discovers, its mode not off.
-export const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
   || (Object.keys(cfg.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && discovered(r) && modeOf(cfg, r.nameWithOwner) !== 'off');
 // Refuses a repository of a watched owner that no entry of its own watches and that discovery skips, such as a fork: the watcher does not poll it.
 // next: what to do about it.
@@ -70,4 +71,37 @@ export async function cedarloomFile(repo: string): Promise<string | null> {
   const file = (await cedarloomFiles([repo])).get(repo) ?? null;
   if (file instanceof Error) throw file;
   return file;
+}
+// The repositories the user config holds a repos entry for.
+export function repoSections(): string[] {
+  const { repos } = userDoc();
+  return Object.keys(isObject(repos) ? repos : {});
+}
+// The repositories the user config names that the watcher polls: one its own entry watches, or that has an entry under a watched owner. The
+// rest of a watched owner's need discovery.
+export const namedRepos = (cfg: Resolved): string[] => [...new Set([
+  ...entryNames(cfg),
+  ...repoSections().filter((repo) => Object.keys(cfg.owners).some((login) => same(login, repo.split('/')[0] ?? '')) && modeOf(cfg, repo) !== 'off'),
+].filter((repo) => !repo.startsWith('//')))];
+// Each of repos with its config as the watcher reads it, by the cedarloom.json of its default branch, or why it is not read.
+export async function repoConfigs(repos: string[]): Promise<{ repo: string; config: Resolved | Error }[]> {
+  const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
+  return repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
+}
+// The repository a label is to start work in, as the watcher reads it: its config, its name as the host gives it, and why the default
+// trigger would start nothing there, one line per reason. trigger null: a start from the queue, which needs neither a trigger nor the
+// access. The work mode is the caller's to judge: a start may wait for another one.
+export async function startIn(repo: string, trigger: 'implement' | 'refine' | null): Promise<{ cfg: Resolved; name: string; refusals: string[] }> {
+  const owner = repo.split('/')[0] ?? '';
+  const [file, permission] = await Promise.all([cedarloomFile(repo), trigger && host<string>('repository', 'viewerPermission', repo, repo)]);
+  const cfg = await repoConfigOf(repo, file);
+  // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
+  const listing = Object.keys(cfg.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
+  const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
+  const refusals = [
+    trigger && !cfg.flow.triggers[trigger].enabled && `the default trigger ${trigger} is off for ${r.nameWithOwner}: cedarloom triggers enable ${trigger}`,
+    !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
+    trigger && !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+  ].filter((f) => typeof f === 'string');
+  return { cfg, name: r.nameWithOwner, refusals };
 }

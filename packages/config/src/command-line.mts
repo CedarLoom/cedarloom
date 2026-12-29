@@ -21,7 +21,7 @@ import { originOnce } from './origin.mts';
 import { type Resolved, resolveConfig, resolveFull } from './resolve.mts';
 import { commandLabel } from './role-picks.mts';
 import { OFF_WINS } from './setting-keys.mts';
-import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, type Scoped } from './action-rows.mts';
+import { type Action, ACTIONS, levelOf, type Match, MATCH_FIELDS, MERGES, READ_AT, type Scoped } from './action-rows.mts';
 import { FEATURES, type Features, LABEL_ROLES } from './settings-guard.mts';
 import { agentModelsOf, type Lists } from './settings-models.mts';
 import { type Candidate, described, type Grades, LIST_ROLES, type Reviewer, type Role } from './settings-roles.mts';
@@ -280,7 +280,8 @@ function main() {
   console.log(`autonomy.level: ${shown(result.autonomy.level)}`);
   const matchText = (e: Match) => (Object.keys(e).length === 1 ? Object.values(e)[0]! : Object.entries(e).map(([k, v]) => `${k}=${v}`).join(' '));
   const scoped = (a: Action) => (a in MATCH_FIELDS ? `; allow ${result.scopes[a as Scoped].allow.map((l) => list(l.map(matchText))).join(' and ') || 'any'}; block ${list(result.scopes[a as Scoped].block.map(matchText))}` : '');
-  for (const a of ACTIONS) console.log(`autonomy.actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}${scoped(a)}`);
+  const answerText = (a: Action) => { const at = READ_AT[a], row = result.answers[a]; return at ? row[at] : RISKS.map((r) => `${r} ${row[r]}`).join(', '); };
+  for (const a of ACTIONS) console.log(`autonomy.actions.${a}: ${answerText(a)}${scoped(a)}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, retainTrials ${result.bench.retainTrials}, regression ${result.bench.regression}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);

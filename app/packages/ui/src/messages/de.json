@@ -319,6 +319,10 @@
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
     "ui.autonomy.action": ["Aktion"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer.name": [
+      ["action"],
+      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+    ],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
       [
@@ -335,7 +339,7 @@
           ]
         }
       ],
-      " Ein gestricheltes Feld wird nie gelesen: Diese Aktion zählt immer als das Risiko unter ihrem Namen."
+      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko und hat eine Antwort."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -460,10 +464,6 @@
         }
       ]
     ],
-    "ui.autonomy.merges.name": [
-      ["action"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
-    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -566,7 +566,7 @@
           "cell": [["action"], " bei ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " bei ", ["risk"], " folgt der Stufe."],
           "cellUnder": [["action"], " bei ", ["risk"], " ist hier nicht mehr gesetzt."],
-          "merges": [["action"], ": ", ["answer"], "."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " hat eigene Antworten."],
           "rowLevel": [["action"], " folgt der Stufe."],
           "rowUnder": [["action"], " ist hier nicht mehr gesetzt."],
@@ -5274,6 +5274,11 @@
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
+    "ui.settings.gates.idle": [
+      "Die Review-Einstellungen einer Risikostufe (flow.gates) erscheinen nur, wo für ihre Tickets ein Flow mit Review laufen kann. Jetzt ausgeblendet: ",
+      ["risks"],
+      ". Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
+    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
@@ -5386,6 +5391,43 @@
       ]
     ],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.reviews": ["Review durch einen zweiten Agenten"],
+    "ui.settings.reviews.about": [
+      "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
+    ],
+    "ui.settings.reviews.choice": [
+      [
+        "choice",
+        "select",
+        { "none": ["Kein Ticket"], "high": ["Hoch und kritisch"], "all": ["Alle Tickets"], "other": ["Eigene Regeln"] }
+      ]
+    ],
+    "ui.settings.reviews.hint": [
+      [
+        "custom",
+        "select",
+        {
+          "true": [
+            "Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
+          ],
+          "other": ["Eine Wahl fragt zuerst und setzt dann flow.default und flow.select."]
+        }
+      ]
+    ],
+    "ui.settings.reviews.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      "Review durch einen zweiten Agenten: ",
+      ["choice"],
+      ".",
+      ["said", "select", { "asked": [" Es ändert, welche Tickets vor dem Mergen ein Review bekommen."], "other": [] }]
+    ],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
     "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],

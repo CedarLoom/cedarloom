@@ -141,7 +141,7 @@ async function runFollowUp(a: PullAct, f: On<'follow-up'>, runs: WorkflowRun[], 
   // Before the start, so a conflict follow-up decided beside it sees it.
   if (merges) poll.merging.add(key(repo, pr.number));
   const logged = !regenerating && resolvedRoom ? withLogs(repo, runs) : [];
-  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
+  if (!regenerating && resolvedRoom) try { await startFollowUp(repo, clone(), pr, { ...f, ...(mergeText === undefined ? {} : { said: mergeText }), ...('review' in f && f.review ? { texts: inFull(repo, pr.number, f.texts) } : {}), signed: signs(pr.baseRefName), logs: failedLogs(logged), checks: checksSaid(), facts: factsOf(cfg, resolvedRoom, prRisk), redCi: cfg.flow.points.followUp.redCi, reviewAfter: reviewAfter(), noReviews: noReviews(), causes: causesOf(f, cfg.reviewBots.logins) }, resolvedRoom, poll); } catch (e) {
     if (merges) poll.merging.delete(key(repo, pr.number));
     throw e;
   }
@@ -166,7 +166,7 @@ async function runReview({ r: { repo, poll, cfg, clone, redFixes }, pr, at, risk
   if (!room.fits) return hold(`wait: ${r.reason}, review follow-up held: ${room.line}`);
   // A start that fails still names the wait it leaves: the start order logs the error.
   let job: Job;
-  try { job = await startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
+  try { job = await startWorker(clone(), reviewBrief({ repo, pr, risk, facts: factsOf(cfg, room, risk), sandboxed: poll.cfg.sandbox !== 'none', head: r.head, recheck: r.recheck, findings: inFull(repo, pr.number, r.findings) }), { repo, pr: pr.number, followUp: true, review: true, branch: pr.headRefName, count: reviewLine(r), head: pr.headRefOid }, undefined, room, poll); } catch (e) { throw new Error(`wait: ${r.reason}, review follow-up not started: ${message(e)}`); }
   try { countJob(job, poll.jobs); } catch (e) { log(`${at}: review follow-up comment not posted yet: ${message(e)}`, 'warn'); }
   poll.running.add(key(repo, pr.number));
   note(poll, at, `wait: ${r.reason}, review follow-up started`);

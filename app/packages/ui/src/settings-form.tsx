@@ -23,7 +23,7 @@ import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingSearch } from './setting-search.tsx';
 import { offOrOf, startOfValue, valueField } from './off-or-value.ts';
-import { Overridden } from './overridden.tsx';
+import { Overridden, OverridesContext } from './overridden.tsx';
 import { type FieldDraft, type OffOrDraft, SettingControl } from './setting-control.tsx';
 import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } from './setting-cells.ts';
 import {
@@ -36,7 +36,7 @@ import {
 } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrite, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { onTriggersPage } from './setting-rows.ts';
+import { isGateOf, onTriggersPage, unreviewedRisks } from './setting-rows.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { useIsLast } from './said.tsx';
@@ -461,6 +461,10 @@ interface SectionProps {
   forceOpen: boolean;
   /** What edits the group in place of a control per setting. */
   block?: ReactNode;
+  /** The row before the settings, a choice that sets several of them. */
+  choice?: ReactNode;
+  /** The risk levels whose gates change no ticket. */
+  idle: readonly string[];
   actionsOf: (field: SettingField) => ReactNode;
   isCurrent: (field: SettingField) => boolean;
 }
@@ -503,6 +507,14 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards tab edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
+/** That the gates of the risk levels `idle` do not show, as no flow with a review can run for them; nothing without one. */
+export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
+  idle.length > 0 && (
+    <Text size="sm" c="dimmed">
+      {text('ui.settings.gates.idle', { risks: idle.map((risk) => text('ui.agents.risk', { risk })).join(', ') })}
+    </Text>
+  );
+
 // What leads from a section to the page or tab that edits the settings it leaves out.
 const OtherEditor = ({ name, read }: { name: string; read: SettingsRead }): ReactNode => {
   if (name === 'flow') return <TriggersLink />;
@@ -522,21 +534,57 @@ const isSame = (one: SettingField, other: SettingField): boolean =>
 const rowOf = (
   read: SettingsRead,
   field: string | undefined,
-  blocks: SettingsFormProps['blocks'],
+  { blocks, idle }: Pick<SettingsFormProps, 'blocks'> & { idle: readonly string[] },
 ): SettingField | null => {
   const named = [...settingFields(read, 'user'), ...settingFields(read, 'host')].find(
     ({ path }) => path.join('.') === field,
   );
   if (named === undefined || isActions(named) || isOfGuardRules(named) || onTriggersPage(named)) return null;
+  if (isGateOf(idle, named.path.join('.'))) return null;
   const [top = ''] = named.path;
   return top === 'models' || Object.hasOwn(blocks, top) ? null : named;
 };
 
+// The rows of a section, none where it has no setting to show.
+const Rows = ({
+  client,
+  read,
+  rows,
+  choice,
+  actionsOf,
+  isCurrent,
+}: Pick<SectionProps, 'client' | 'read' | 'choice' | 'actionsOf' | 'isCurrent'> & {
+  rows: readonly SettingField[];
+}): ReactNode =>
+  (rows.length > 0 || choice !== undefined) && (
+    <SettingLines>
+      {choice}
+      {rows.map((field) => {
+        const key = field.path.join('.');
+        if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
+        return <Setting key={key} client={client} read={read} field={field} scope="user" current={isCurrent(field)} />;
+      })}
+    </SettingLines>
+  );
+
 // Collapsible section for one top-level key, with its count, effects, description and fields.
-const Section = ({ client, read, name, fields, forceOpen, block, actionsOf, isCurrent }: SectionProps): ReactNode => {
+const Section = ({
+  client,
+  read,
+  name,
+  fields,
+  forceOpen,
+  block,
+  choice,
+  idle,
+  actionsOf,
+  isCurrent,
+}: SectionProps): ReactNode => {
   const id = `settings-${name}`;
   const top = settingSection(read.schema, name, 'user');
-  const rows = fields.filter((field) => !onTriggersPage(field) && !isOfGuardRules(field));
+  const rows = fields.filter(
+    (field) => !onTriggersPage(field) && !isOfGuardRules(field) && !isGateOf(idle, field.path.join('.')),
+  );
   return (
     <FoldSection
       id={id}
@@ -553,17 +601,10 @@ const Section = ({ client, read, name, fields, forceOpen, block, actionsOf, isCu
     >
       {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
       {name === 'models' ? <ModelsLink /> : block}
-      {name !== 'models' && block === undefined && rows.length > 0 && (
-        <SettingLines>
-          {rows.map((field) => {
-            const key = field.path.join('.');
-            if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
-            return (
-              <Setting key={key} client={client} read={read} field={field} scope="user" current={isCurrent(field)} />
-            );
-          })}
-        </SettingLines>
+      {name !== 'models' && block === undefined && (
+        <Rows client={client} read={read} rows={rows} choice={choice} actionsOf={actionsOf} isCurrent={isCurrent} />
       )}
+      {name === 'flow' && <IdleGates idle={idle} />}
       <OtherEditor name={name} read={read} />
     </FoldSection>
   );
@@ -628,6 +669,8 @@ interface SettingsFormProps {
   field?: string | undefined;
   /** What edits a whole group, by its top-level key. */
   blocks: Partial<Record<string, ReactNode>>;
+  /** The choice before a group's settings that sets several of them, by its top-level key. */
+  choices: Partial<Record<string, ReactNode>>;
   /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
 }
@@ -638,8 +681,9 @@ interface SettingsFormProps {
  * security/merge confirmations. A setting some project or organization sets itself names them. The limits of this computer,
  * which host.json holds, come last.
  */
-export const SettingsForm = ({ client, read, field, blocks, actionsOf }: SettingsFormProps): ReactNode => {
-  const opened = rowOf(read, field, blocks);
+export const SettingsForm = ({ client, read, field, blocks, choices, actionsOf }: SettingsFormProps): ReactNode => {
+  const idle = unreviewedRisks(read, use(OverridesContext));
+  const opened = rowOf(read, field, { blocks, idle });
   const [query, setQuery] = useState(opened === null ? (field ?? '') : '');
   const isCurrent = (one: SettingField): boolean => opened !== null && isSame(one, opened);
   const [setOnly, setSetOnly] = useState(false);
@@ -673,6 +717,8 @@ export const SettingsForm = ({ client, read, field, blocks, actionsOf }: Setting
           fields={fields}
           forceOpen={forceOpen}
           block={blocks[name]}
+          choice={choices[name]}
+          idle={idle}
           actionsOf={actionsOf}
           isCurrent={isCurrent}
         />

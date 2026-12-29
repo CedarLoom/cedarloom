@@ -249,10 +249,22 @@ void test('config: config facts pick a graded review by the usage reading given,
   const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   const window = (pct: number) => ({ pct, resetsAt: null });
   const reading = (agent: Agent, room: number): AgentUsage => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
-  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
+  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }, 'critical'), /reviewers for critical codex gpt-6\.2-sol high \(/);
   for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }] as Usage[]) {
-    assert.match(configFacts(config, 'claude', usage), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
+    assert.match(configFacts(config, 'claude', usage, 'critical'), /reviewers for critical frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
   }
+});
+
+void test('config: the reviewers named are those of the task\'s risk for a worker, and those of each risk for a session', () => {
+  const review = { low: [[candidate('claude', 'haiku', 'medium')]], medium: [[candidate('claude', 'sonnet', 'medium')]], high: [[candidate('claude', 'sonnet', 'medium')]], critical: [[candidate('claude', 'opus', 'high')], [candidate('codex', 'gpt-6.2-sol', 'high')]] };
+  const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review } } }));
+  const lines = (risk: 'high' | 'critical') => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }, risk, 'review').split('\n');
+  const named = (risk: 'high' | 'critical') => lines(risk).filter((l) => l.startsWith('- Reviewer ')).map((l) => l.split(' ').slice(2, 5).join(' '));
+  assert.deepEqual(named('high'), ['claude sonnet medium']);
+  assert.deepEqual(named('critical'), ['claude opus high', 'codex gpt-6.2-sol high']);
+  assert.match(lines('high')[1] ?? '', /, reviewers for high claude sonnet medium \(each/);
+  assert.match(lines('critical')[1] ?? '', /, reviewers for critical claude opus high; codex gpt-6\.2-sol high \(each/);
+  assert.match(modelLine(config, 'claude', () => null), /, reviewers for low claude haiku medium, for medium and high claude sonnet medium, for critical claude opus high; codex gpt-6\.2-sol high \(each/);
 });
 
 void test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
@@ -801,7 +813,7 @@ void test('config: autonomy.level is the user config\'s, an entry\'s goes over i
   assert.equal(resolved(at('full'), at('low')).answers.merge.medium, 'ask');
   assert.deepEqual(level(owner({}, at('full'), at('low')), undefined, null), ['low', 'user']);
   // A worker's brief names the resolved level.
-  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
+  const facts = (config: Resolved) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }, 'medium');
   assert.match(facts(resolved(at('full'))), /^- autonomy: full: ask nothing/m);
   assert.match(facts(resolved()), /^- autonomy: none: a question goes in/m);
   assert.throws(() => resolved(undefined, at('full')), /cedarloom\.json: autonomy\.level: "full" is set only in the user config/);
@@ -1014,8 +1026,8 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
   assert.equal(resolveConfig({ ...setup({ user: { autonomy: { level: 'careful', levels } } }), repo: 'owner/repo' }).autonomy.level, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: { critical: 'ask' } } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { merge: 'allow' } } } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } });
-  assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('notify', 'notify', 'ask'), row('notify', 'notify', 'notify')]);
+  const layered = answers({ autonomy: { level: 'full', actions: { merge: 'ask', closes: 'ask' } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { merge: 'allow' } } } }, repos: { 'owner/repo': { autonomy: { actions: { merge: { critical: 'ask' } } } } } });
+  assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('ask', 'ask', 'ask'), row('notify', 'notify', 'notify')]);
   // The project config's level and actions only move cells toward ask, whichever layer sets the user config's.
   const tightened = answers({ repos: { 'owner/repo': { workMode: 'fix', autonomy: { level: 'high', actions: { merge: 'allow' } } } } }, { autonomy: { level: 'medium', actions: { merge: { critical: 'ask' }, closes: 'allow' } } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
@@ -1025,12 +1037,12 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).ciPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { ciPaths: 'notify' } } }).hookPaths, row('ask', 'ask', 'ask'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { gatePaths: 'notify' } }, owners: { owner: { workMode: 'fix', autonomy: { actions: { gatePaths: 'allow' } } } } }).gatePaths, row('allow', 'allow', 'allow'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { trustPaths: { critical: 'ask' } } } } } }).trustPaths, row('allow', 'allow', 'ask'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: { critical: 'notify' } } } }).providerPaths, row('allow', 'allow', 'notify'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { trustPaths: 'allow' } }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { trustPaths: 'ask' } } } } }).trustPaths, row('ask', 'ask', 'ask'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { providerPaths: 'allow' } } }, { autonomy: { actions: { providerPaths: 'notify' } } }).providerPaths, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { supplyChainPaths: 'allow' } } }, { autonomy: { actions: { supplyChainPaths: 'ask' } } }).supplyChainPaths, row('ask', 'ask', 'ask'));
   // plans asks until actions sets its row; its block list names the kinds the owner keeps.
   assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: 'notify' } } }).plans, row('notify', 'notify', 'notify'));
-  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
+  assert.deepEqual(answers({ autonomy: { level: 'full', actions: { plans: { answer: 'allow', block: [{ kind: 'maintain' }] } } } }).plans, row('allow', 'allow', 'allow'));
   const kinds = resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ kind: 'maintain' }] } } } }, project: { autonomy: { actions: { plans: { block: [{ kind: 'backlog' }] } } } } }), repo: 'owner/repo' }).scopes.plans;
   assert.deepEqual(['backlog', 'maintain', 'improve'].map((kind) => inScope(kinds, kind)), [false, false, true]);
   assert.throws(() => resolveConfig({ ...setup({ user: { autonomy: { actions: { plans: { block: [{ package: 'x' }] } } } } }), repo: 'owner/repo' }), /actions\.plans\.block: must be a list of objects \{ "kind": "<glob>" \}/);
@@ -1084,7 +1096,7 @@ void test('config: answers: levels name tables, actions override rows by layer, 
   const readyAt = (user: object) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).readyAt;
   assert.deepEqual(readyAt({ autonomy: { level: 'full' }, repos: { 'o/x': { workMode: 'fix', autonomy: { actions: { ready: { high: 'ask', critical: 'ask' } } } } } }), { low: 'notify', medium: 'notify', high: 'ask', critical: 'ask' });
   // The brief says removals are on only where the guard passes them: no entry asks, whatever this repository answers.
-  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
+  const brief = (user: object) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }, 'medium').split('\n').find((l) => l.startsWith('- autonomy.actions.removals: '));
   assert.match(brief({ autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix' } } }) ?? '', /^- autonomy\.actions\.removals: on: /);
   assert.match(brief({ autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix' }, 'o/x': { workMode: 'fix', autonomy: { actions: { removals: 'ask' } } } } }) ?? '', /^- autonomy\.actions\.removals: off: /);
   for (const [files, message] of [
@@ -1093,7 +1105,7 @@ void test('config: answers: levels name tables, actions override rows by layer, 
     [{ user: { autonomy: { actions: { merge: { medium: 'ask', critical: 'allow' } } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
     [{ user: { autonomy: { actions: { merge: { critical: 'notify' } } } } }, /actions\.merge: resolves to low ask, medium ask, high ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
     [{ user: { autonomy: { level: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } } }, /levels\.mine\.merge: resolves to low ask, medium ask, high ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { removals: { medium: 'ask' } } } } } } }, /repos\["owner\/repo"\]\.autonomy\.actions\.removals: resolves to low notify, medium ask, high notify, critical notify/],
+    [{ user: { autonomy: { level: 'full' }, repos: { 'owner/repo': { workMode: 'fix', autonomy: { actions: { merge: { medium: 'ask' } } } } } } }, /repos\["owner\/repo"\]\.autonomy\.actions\.merge: resolves to low notify, medium ask, high notify, critical notify/],
     [{ user: { autonomy: { levels: { full: { merge: 'ask' } } } } }, /levels\["full"\]: must be a name/],
     [{ user: { autonomy: { level: 'careful' } } }, /autonomy\.level: must be one of none, low, medium, high, full/],
     [{ user: { repos: { 'owner/repo': { workMode: 'fix', autonomy: { level: 'careful' } } } } }, /repos\["owner\/repo"\]\.autonomy\.level: must be one of none, low, medium, high, full/],
@@ -1390,6 +1402,11 @@ void test('config: flow batch config: off by default, set by the user, owner or 
   // A batch follows the flow.default of the layers, each class until a layer names its flow.
   const shaped = resolveConfig(setup({ user: { flow: { default: 'builtin/shape', batch: { flow: { high: 'builtin/implement-review' } } } } }));
   assert.deepEqual(shaped.flow.batch.flow, { low: 'builtin/shape', medium: 'builtin/shape', high: 'builtin/implement-review' });
+  // A batch of a class one of the owner's rules picks for by the class alone follows that rule, unless the trigger implement names its flow.
+  const select = [{ when: { labels: ['docs'] }, template: 'docs' }, { when: { risk: ['high', 'critical'] }, template: 'builtin/implement-review' }];
+  assert.deepEqual(resolveConfig(setup({ user: { flow: { select } } })).flow.batch.flow, { low: 'builtin/implement', medium: 'builtin/implement', high: 'builtin/implement-review' });
+  assert.equal(resolveConfig(setup({ user: { flow: { select, triggers: { implement: { flow: 'builtin/implement' } } } } })).flow.batch.flow.high, 'builtin/implement');
+  assert.equal(resolveConfig(setup({ project: { flow: { select } } })).flow.batch.flow.high, 'builtin/implement');
   const mine = resolveConfig(setup({ user: { flow: { batch: { enabled: true, flow: 'builtin/shape', issues: 8, softFiles: 40 } }, repos: { 'owner/repo': { flow: { batch: { flow: { high: 'builtin/implement-review' }, hardFiles: 30 } } } } }, origin: 'git@github.com:owner/repo.git' }));
   assert.deepEqual(mine.flow.batch, { enabled: true, flow: { low: 'builtin/shape', medium: 'builtin/shape', high: 'builtin/implement-review' }, issues: 8, softFiles: 30, hardFiles: 30 });
   assert.deepEqual([mine.sources['flow.batch.enabled'], mine.sources['flow.batch.flow'], mine.sources['flow.batch.hardFiles'], mine.sources['flow.batch.softFiles']], ['user', 'local', 'local', 'user']);
@@ -1463,8 +1480,8 @@ void test('config: project flow only tightens: against the layers before it, a l
     [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
     [{ project: { flow: { gates: { medium: { review: 0 } } } } }, /flow\.gates\.medium\.review: 0 is looser than 1/],
     [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
-    [{ project: { flow: { gates: { medium: { fixRounds: 2 } } } } }, /flow\.gates\.medium\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of low, medium and high work are the user's to set/],
-    [{ project: { flow: { gates: { medium: { fixRounds: 0 } } } } }, /flow\.gates\.medium\.fixRounds: 0 differs from 1/],
+    // The value in force is refused too.
+    [{ project: { flow: { gates: { low: { fixRounds: 1 }, medium: { fixRounds: 1 }, high: { fixRounds: 1 } } } } }, /flow\.gates\.low\.fixRounds: set it in the user or local config\n.*flow\.gates\.medium\.fixRounds: set it in the user or local config\n.*flow\.gates\.high\.fixRounds: set it in the user or local config/],
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { medium: { recheck: 'always' } } } }, project: { flow: { gates: { medium: { recheck: 'blocking' } } } } }, /flow\.gates\.medium\.recheck: blocking is looser than always/],

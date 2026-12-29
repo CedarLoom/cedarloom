@@ -162,11 +162,11 @@ const projectTable = (
     mergesUpTo: levelOf({ ...merge, ...bound }),
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
-      const set = setCells(objectOf(actions)[action]);
+      const set = setCells(action, objectOf(actions)[action]);
       // As the loader does, a risk answers at least as strict as the one below it.
       let below: Answer = 'allow';
       const cells = RISKS.map((risk): [Risk, Answer] => {
-        const held = ANSWERS.find((answer) => answer === set[risk]);
+        const held = ANSWERS.find((answer) => answer === (set[risk] ?? set['answer']));
         below = [row[risk], floorAt(risk), held ?? 'allow'].reduce(stricter, below);
         // The merge choice shows what merges, also where cedarloom.json holds a looser answer that does not count.
         return [risk, action === 'merge' ? below : (held ?? below)];
@@ -197,7 +197,7 @@ export type ActionList = (typeof ACTION_LISTS)[number];
 
 /** What a list of an action holds in `actions`, undefined for none. */
 export const listOf = (actions: JsonValue | undefined, action: Action, list: ActionList): JsonValue | undefined =>
-  setCells(objectOf(actions)[action])[list];
+  setCells(action, objectOf(actions)[action])[list];
 
 /** The actions with a list of one of them set, or without it where it is empty. */
 export const withList = (
@@ -205,7 +205,7 @@ export const withList = (
   { action, list, items }: { action: Action; list: ActionList; items: JsonValue[] },
 ): Record<string, JsonValue> => {
   const { [action]: row, ...others } = objectOf(actions);
-  const { [list]: _held, ...kept } = setCells(row);
+  const { [list]: _held, ...kept } = setCells(action, row);
   const next = items.length === 0 ? kept : { ...kept, [list]: items };
   return Object.keys(next).length === 0 ? others : { ...others, [action]: next };
 };

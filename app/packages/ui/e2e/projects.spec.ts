@@ -313,10 +313,11 @@ const offered = async (page: Page): Promise<string[]> => {
   await expect(change.first()).toBeVisible();
   return change.evaluateAll((all) => all.map((one) => (one.getAttribute('aria-label') ?? '').slice('Change '.length)));
 };
-// The keys of the schema the scope may set, but models, which have cards of their own, and triggers, which have a page.
+// The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, which
+// hide while no flow with a review can run.
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
-    .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers')
+    .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
     // The project's page names a limit by the setting of the entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
 // The keys of the entry at `path` in the user config, but the local copy's folder.
@@ -335,6 +336,7 @@ const openGroups = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Everything else/ }).click();
   await expect(page.getByRole('main').getByRole('group', { name: 'Review', exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByRole('switch', { name: 'guard' })).toBeVisible();
+  await expect(page.getByText('Not shown now: Low, Medium, High, Critical.')).toBeVisible();
 };
 
 test('project: the settings offer every setting the project may hold, each with where its value comes from', async ({

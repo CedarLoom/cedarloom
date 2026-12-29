@@ -92,7 +92,7 @@ function runsOn(step: Step): string | null {
   return step.model !== undefined ? [step.agent, step.model, step.effort].filter(Boolean).join(' ') : step.modelRole !== undefined ? `the ${step.modelRole} role` : null;
 }
 // What a registered script writes that its write access, which is of the workspace alone, does not say.
-const WRITES: Partial<Record<string, string>> = { triage: ', which sets labels on tickets', 'write-ticket': ', which rewrites the ticket' };
+const WRITES: Partial<Record<string, string>> = { triage: ', which sets labels on tickets', 'write-ticket': ', which rewrites the ticket and can file parts of it as new ones' };
 
 /** What ext approve shows of the flows a verified extension ships: write access, scripts, models, skills with their files, who reviews, and each step as it is written. */
 export function flowFacts(verified: VerifiedExtension, env: NodeJS.ProcessEnv): string[] {

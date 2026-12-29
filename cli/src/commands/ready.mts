@@ -6,9 +6,9 @@ import { modeOf } from '@cedarloom/shared/order';
 import { stateFolder } from '@cedarloom/shared/state';
 import { entryArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
-import { host, itemAt, labelsFor, repoConfigOf, watcher } from '../plugin.mts';
+import { host, itemAt, labelsFor, watcher } from '../plugin.mts';
 import { labelled } from '../pulls.mts';
-import { cedarloomFile, type Listed, ownerRepositories, PUSH, watched } from '../repositories.mts';
+import { startIn } from '../repositories.mts';
 import { jobsNow, jobsOn } from '../task-views.mts';
 import { printable, same } from '../values.mts';
 import { wake } from '../wake.mts';
@@ -40,33 +40,22 @@ function alone(issue: string, fn: () => Promise<void>) {
 async function ready(issue: string, refine: boolean, json: boolean) {
   const { home, n, repo } = await itemAt(issue), outside = !same(home, repo);
   if (outside && refine) throw new Error(`${issue}: --refine takes an issue of the repository's own tracker`);
-  const owner = repo.split('/')[0] ?? '';
-  const [file, item, permission] = await Promise.all([
-    cedarloomFile(repo),
-    view(home, n),
-    outside ? null : host<string>('repository', 'viewerPermission', repo, repo),
-  ]);
-  const cfg = await repoConfigOf(repo, file);
-  // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
-  const listing = Object.keys(cfg.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
-  const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
+  const [{ cfg, name: at, refusals }, item] = await Promise.all([startIn(repo, outside ? null : 'implement'), view(home, n)]);
   const { ready: label, refine: refineLabel, session, needsHuman } = cfg.labels;
   const failed = [
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !outside && !cfg.flow.triggers.implement.enabled && `the default trigger implement is off for ${r.nameWithOwner}: cedarloom triggers enable implement`,
-    !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
-    !outside && !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+    ...refusals,
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: ${outside ? 'not queued' : 'no label added'}:\n${failed.join('\n')}`);
-  const mode = modeOf(cfg, r.nameWithOwner);
-  const waits = () => { if (mode !== 'build') console.log(`${r.nameWithOwner} is in work mode ${mode}: the issue waits until cedarloom mode ${r.nameWithOwner} build`); };
+  const mode = modeOf(cfg, at);
+  const waits = () => { if (mode !== 'build') console.log(`${at} is in work mode ${mode}: the issue waits until cedarloom mode ${at} build`); };
   if (outside) {
     watcher('queue', 'add', issue);
     if (json) console.log(JSON.stringify({ added: [], queued: issue }));
     else {
-      console.log(`${issue}: queued for ${r.nameWithOwner}`);
+      console.log(`${issue}: queued for ${at}`);
       waits();
     }
     return wake(json ? console.error : console.log);
@@ -74,7 +63,7 @@ async function ready(issue: string, refine: boolean, json: boolean) {
   // The refine label first: the ready label alone would start the work without it.
   const added = [...(refine ? [refineLabel] : []), label].filter((name) => !labelled(item, name));
   try {
-    for (const name of added) await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, n, name);
+    for (const name of added) await host('issues', 'addLabel', at, at, n, name);
   } catch (e) {
     // All or none: a refine label left alone would start a refinement. Read anew, as a write whose answer was lost may have landed.
     try { await takeOff(repo, n, await view(repo, n), added.toReversed()); } catch (left) {
@@ -84,12 +73,12 @@ async function ready(issue: string, refine: boolean, json: boolean) {
   }
   if (json) console.log(JSON.stringify({ added }));
   else {
-    console.log(`${r.nameWithOwner}#${n}: ${added.length ? `labelled ${added.join(', ')}` : `already has ${label}`}`);
+    console.log(`${at}#${n}: ${added.length ? `labelled ${added.join(', ')}` : `already has ${label}`}`);
     waits();
   }
   // The label is on by now, so a failed read is no failure. On stderr, as --json has no field for it.
-  const left = await notTaken(r.nameWithOwner, n).catch((e: Error) => `not read whether your watcher takes it: ${e.message}`);
-  if (left !== null) console.error(`warning: ${r.nameWithOwner}#${n}: ${printable(left)}`);
+  const left = await notTaken(at, n).catch((e: Error) => `not read whether your watcher takes it: ${e.message}`);
+  if (left !== null) console.error(`warning: ${at}#${n}: ${printable(left)}`);
   wake(json ? console.error : console.log);
 }
 

@@ -6,8 +6,11 @@ import {
   isComment,
   type JsonValue,
   type ProjectSettings,
+  reviewedRisks,
+  setCells,
   type SettingField,
   settingFields,
+  type SettingOverrides,
   type SettingsRead,
 } from '@cedarloom/core';
 
@@ -95,6 +98,26 @@ export const onTriggersPage = ({ path }: SettingField): boolean =>
   path[0] === 'flow' && path[1] === 'triggers' && path.at(-1) !== 'waitHours';
 
 const idOf = ({ path }: SettingField): string => path.join('.');
+
+// The settings that pick the flow of a ticket, or of another run that may review.
+const PICKS_FLOW = /^flow\.(?:default$|select|batch\.flow|triggers\..+\.flow$)/;
+
+/**
+ * The risk levels no flow with a review can run for by the configs `read` holds, so their gates change no ticket; none once one of
+ * `others`, whose values this page does not know, picks a flow itself.
+ */
+export const unreviewedRisks = (
+  { values: { project, local, owner, user } }: Pick<SettingsRead, 'values'>,
+  others: SettingOverrides['overrides'],
+): string[] => {
+  if (others.some(({ key }) => PICKS_FLOW.test(key))) return [];
+  const reviewed = reviewedRisks(project['flow'], ...[local, owner, user].map(({ flow }) => flow));
+  return ChoiceRisk.options.filter((risk) => !reviewed.includes(risk));
+};
+
+/** Whether the setting `key` is a gate of one of the risk levels `risks`. */
+export const isGateOf = (risks: readonly string[], key: string): boolean =>
+  risks.some((risk) => key.startsWith(`flow.gates.${risk}.`));
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
 const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[]): JsonValue => {
@@ -227,18 +250,17 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-// An action's answers with those of a more specific layer over them; one answer stands for every risk.
-const answers = (under: JsonValue | undefined, over: JsonValue): JsonValue =>
-  under === undefined || !isObject(over)
-    ? over
-    : { ...(isObject(under) ? under : Object.fromEntries(ChoiceRisk.options.map((risk) => [risk, under]))), ...over };
+// An action's answers with those of a more specific layer over them.
+const answers = (action: string, under: JsonValue | undefined, over: JsonValue): JsonValue =>
+  under === undefined || !isObject(over) ? over : { ...setCells(action, under), ...over };
 
 // The actions the user config and then each of `held` set, the later ones over the earlier, action by action and risk by risk.
 const actionsOf = (read: SettingsRead, held: readonly (JsonValue | undefined)[]): JsonValue | undefined => {
   const set = [valueAt(read.values.user, ['autonomy', 'actions']), ...held].filter(isObject);
   if (set.length === 0) return undefined;
   const all: Record<string, JsonValue> = {};
-  for (const layer of set) for (const [action, over] of Object.entries(layer)) all[action] = answers(all[action], over);
+  for (const layer of set)
+    for (const [action, over] of Object.entries(layer)) all[action] = answers(action, all[action], over);
   return all;
 };
 

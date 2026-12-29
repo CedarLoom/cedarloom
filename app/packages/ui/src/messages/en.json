@@ -305,6 +305,10 @@
     "ui.attention.show-resolved": ["Show resolved (", ["count"], ")"],
     "ui.autonomy.action": ["Action"],
     "ui.autonomy.answer": [["answer", "select", { "ask": ["Ask"], "notify": ["Tell"], "other": ["Do"] }]],
+    "ui.autonomy.answer.name": [
+      ["action"],
+      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
+    ],
     "ui.autonomy.answers.about": [
       "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. ",
       [
@@ -319,7 +323,7 @@
           ]
         }
       ],
-      " A dashed cell is never read: that action always counts as the risk under its name."
+      " An action with a risk under its name always counts as that risk and has one answer."
     ],
     "ui.autonomy.back": [["action", "select", { "none": ["Use level"], "other": ["Use level: ", ["action"]] }]],
     "ui.autonomy.cell": [
@@ -441,10 +445,6 @@
         }
       ]
     ],
-    "ui.autonomy.merges.name": [
-      ["action"],
-      ["own", "select", { "true": [", your own answer"], "here": [", set here"], "other": [] }]
-    ],
     "ui.autonomy.moved": ["No Undo: this changed elsewhere since."],
     "ui.autonomy.narrowed": [
       [
@@ -548,7 +548,7 @@
           "cell": [["action"], " at ", ["risk"], ": ", ["answer"], "."],
           "cellLevel": [["action"], " at ", ["risk"], " follows the level."],
           "cellUnder": [["action"], " at ", ["risk"], " is no longer set here."],
-          "merges": [["action"], ": ", ["answer"], "."],
+          "answer": [["action"], ": ", ["answer"], "."],
           "row": [["action"], " has its own answers."],
           "rowLevel": [["action"], " follows the level."],
           "rowUnder": [["action"], " is no longer set here."],
@@ -4956,6 +4956,11 @@
     ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.first-match": ["The first row that matches wins."],
+    "ui.settings.gates.idle": [
+      "The review settings of a risk level (flow.gates) show only where a flow with a review can run for its tickets. Not shown now: ",
+      ["risks"],
+      ". The workflow skill in your own session follows them all the same."
+    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
@@ -5070,6 +5075,43 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.reviews": ["Second agent reviews"],
+    "ui.settings.reviews.about": [
+      "Which tickets a second agent reviews before their pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
+    ],
+    "ui.settings.reviews.choice": [
+      [
+        "choice",
+        "select",
+        { "none": ["No ticket"], "high": ["High and critical"], "all": ["All tickets"], "other": ["Custom"] }
+      ]
+    ],
+    "ui.settings.reviews.hint": [
+      [
+        "custom",
+        "select",
+        {
+          "true": [
+            "Your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
+          ],
+          "other": ["A choice asks first, then sets flow.default and flow.select."]
+        }
+      ]
+    ],
+    "ui.settings.reviews.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
+        }
+      ],
+      "Second agent reviews: ",
+      ["choice"],
+      ".",
+      ["said", "select", { "asked": [" It changes which tickets get a review before they merge."], "other": [] }]
+    ],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
     "ui.settings.row-down": ["Move down row ", ["n"], " of ", ["key"]],
