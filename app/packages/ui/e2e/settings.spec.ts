@@ -1000,14 +1000,14 @@ const dragTo = async (page: Page, from: Locator, to: Locator): Promise<void> => 
 };
 
 for (const [way, change] of Object.entries({
-  drag: async (page: Page, from: Locator, to: Locator) => {
+  'a drag': async (page: Page, from: Locator, to: Locator) => {
     await dragTo(page, from, to);
     await page.mouse.up();
   },
-  tap: (_page: Page, _from: Locator, to: Locator) => to.click(),
-  'arrow key': (_page: Page, from: Locator) => from.press('ArrowLeft'),
+  'a tap': (_page: Page, _from: Locator, to: Locator) => to.click(),
+  'an arrow key': (_page: Page, from: Locator) => from.press('ArrowLeft'),
 }))
-  test(`autonomy: a ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
+  test(`autonomy: ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
     const { sent } = await autonomyWith(page, { level: 'medium' });
     const row = actionRow(page, 'questions');
     await unmoved(
