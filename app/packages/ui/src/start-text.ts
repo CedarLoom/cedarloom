@@ -2,7 +2,7 @@ import type { WatcherRuns } from '@cedarloom/core';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { QueueRow } from './queue-table.ts';
-import { useWatcherLight, watcherWord } from './use-watcher.ts';
+import { stoppedWord, useWatcherLight, watcherWord } from './use-watcher.ts';
 import { modeIn, type WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 
@@ -22,7 +22,7 @@ export const useStartText = (watched: WatchedRepos): ((row: QueueRow) => StartTe
   const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
   const light = useWatcherLight(watched, useNow());
   return (row) => {
-    if (runs?.running === false) return { status: 'off', words: text('ui.free.stopped') };
+    if (runs?.running === false) return { status: 'off', words: stoppedWord(runs) };
     const mode = modeIn(watched, row.repo);
     if (row.ticket && mode !== null && mode !== 'build') return { status: 'off', words: stateText('off') };
     if (row.state !== 'started' || mode !== 'build') return { status: row.state, words: stateText(row.state) };

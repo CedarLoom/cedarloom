@@ -25,7 +25,7 @@ export const lasting = (node: string) => node.replace(/\/Cellar\/([^/]+)\/[^/]+\
 
 type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };
 
-// The watcher's runs of the 7 days before now in the log text, oldest first: each from its started line to its first end line, its
+// The watcher's runs of the 7 days before now in the log text, and the last one whatever its age, oldest first: each from its started line to its first end line, its
 // own ended line or the supervisor's watcher ended line, with that end's cause and whether it was planned. End, cause and planned are
 // null while it runs (running: the last run); a run whose end no line holds (a SIGKILL of both, a power loss) has end and cause null,
 // planned false, and the window takes it as ended at its last line.
@@ -49,7 +49,7 @@ export function runsOf(text: string, now: number, running: boolean): WatcherRun[
     if (run && run.end === null && !(running && i === runs.length - 1)) run.planned = false;
   }
   const until = (i: number) => (runs[i]?.end ?? (running && i === runs.length - 1 ? null : last[i])) ?? new Date(now).toISOString();
-  return runs.filter((_, i) => Date.parse(until(i)) >= now - 7 * 24 * 60 * MINUTE);
+  return runs.filter((_, i) => i === runs.length - 1 || Date.parse(until(i)) >= now - 7 * 24 * 60 * MINUTE);
 }
 
 // Runs file with args and returns stop, which ends the child with SIGTERM and restarts nothing after it, and done, which resolves once

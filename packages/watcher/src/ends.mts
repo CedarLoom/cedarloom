@@ -25,6 +25,7 @@ import { conflictHeld } from './merge/conflicts.mts';
 import { capStopped } from './watch.mts';
 import { type Text } from './records/pull-request.mts';
 import { isTaken, addLabel, append, CAPS, CHOICES, committedConfig, QUEUE, type Config, DIR, dropLabel, edited, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { closeCompleted, tellNotClosed } from './not-closed.mts';
 import { loginAt } from './branch-rules.mts';
 import { issueTrust } from './issue-trust.mts';
 import { hostedCandidates, type AnyCandidate } from './model-servers.mts';
@@ -150,16 +151,16 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
   return true;
 }
 // The outside tracker's issue of a flow run whose pull request (url) merged: no closing reference of the repository reaches
-// it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
-// throws, so the next poll tries again.
+// it, so the watcher closes it as completed with the link, or gives it to the owner (closeCompleted), then drops cl:session, which holds
+// its queue entry until then. A failed call throws, so the next poll tries again.
 export function closeOutside(tracker: string, issue: number, url: string) {
-  if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
+  if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') closeCompleted(tracker, issue, `Its CedarLoom worker's pull request merged: ${url}`);
   dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
 // Where the closes row does not ask at critical, the issue of a flow run whose step's worker reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // text trusted (issue-trust.mts). The
-// close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
+// close's log line, or null where the issue goes to the owner: nothing changed, or told and labelled where no step of its tracker closes it. No done check runs here: a reopen undoes it.
 // Undefined, nothing decided, where a bot wrote or edited it while the App bot login is unread: the next poll decides.
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
@@ -175,11 +176,17 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   dropLabel(job.repo, job.issue, 'issue', labelsOf(job.repo).session);
   dropLabel(job.repo, job.issue, 'issue', job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
-  const n = job.issue;
-  defaulted({ repo: job.repo, n, issue: true, kind: 'close', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
-    trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
-    return item.url;
-  });
+  const n = job.issue, passes = `its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing.`;
+  try {
+    defaulted({ repo: job.repo, n, issue: true, kind: 'close', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
+      trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue: ${passes} If one does not, reopen the issue.`) });
+      return item.url;
+    });
+  } catch (e) {
+    tellNotClosed(trackerOf(job.repo), job.repo, n, e, `I${passes.slice(1)}`);
+    label(job.repo, n, 'issue');
+    return null;
+  }
   return `closed as completed at ${sha.slice(0, 7)} by autonomy.actions.closes`;
 }
 // The heading of the comment with which the watcher retries a flow run's issue once (where the questions row does not ask), and the words

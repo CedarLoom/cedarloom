@@ -15,7 +15,7 @@ import {
   userRow,
 } from '@cedarloom/config/action-rows';
 import { type Answer, ANSWERS, AUTONOMY, type Risk } from '@cedarloom/shared/ranks';
-import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
+import { type ActionRow, objectOf, rowObject, rowsOf } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
@@ -117,15 +117,14 @@ const projectTable = (
     rows: rowsOf(actions, (action) => {
       const { row, scope } = applies(action);
       const most = strictest(row, floor);
-      const held = rowOver(ANYTHING, own?.[action]);
-      // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
-      const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
+      // What counts, also where cedarloom.json holds a looser answer.
+      const counts = strictest(most, rowOver(ANYTHING, own?.[action]));
       const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
       const added = lists.block.filter(
         (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
       );
       const shown = {
-        row: isHeld ? held : strictest(most, held),
+        row: counts,
         scope: { allow: scope.allow, block: [...scope.block, ...added] },
       };
       return { ...guardedAt(watched, action, shown), most };
