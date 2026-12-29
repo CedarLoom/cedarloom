@@ -12,6 +12,7 @@ const REVIEWED: readonly string[] = ['high', 'critical'] satisfies Risk[];
 const objectOf = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const onlyKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
+const uncommented = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')));
 
 // Whether rule is the one the choice high writes; any other, one with a comment too, is the owner's own.
 function isChoiceRule(rule: unknown): boolean {
@@ -42,16 +43,30 @@ export function reviewWrites(flow: unknown, choice: ReviewChoice): { key: 'defau
 // Whether a run of the flow or chain id may review: of the shipped ones the two that do, and any other, whose file is not read here.
 export const mayReview = (id: unknown): boolean => typeof id === 'string' && (!id.startsWith('builtin/') || id === REVIEW_FLOW || id === 'builtin/full');
 
-// The risk classes for which the sections flow of the configs that hold together, the most specific first, may start a flow with a review:
-// by a rule of flow.select or flow.default, a batch's flow or a trigger's. The gates of any other class change no run.
-export function reviewedRisks(...flows: unknown[]): Risk[] {
-  const sections = flows.map(objectOf);
+type Rule = { when: Record<string, unknown>; template?: unknown; step?: unknown };
+// The rules of a section's flow.select, without their comments.
+const rulesOf = ({ select }: Record<string, unknown>) => listOf(select).map((rule): Rule => { const own = uncommented(objectOf(rule)); return { ...own, when: uncommented(objectOf(own['when'])) }; });
+// Whether a project's rule can pick a run: mergeSelectRules (flow-select.mts), which loads Node, drops one with a key it does not know.
+const isKnown = (rule: Rule) => onlyKeys(rule, ['when', 'template', 'step']) && onlyKeys(rule.when, ['risk', 'repo', 'paths', 'labels']);
+
+// The risk classes for which the sections flow of the configs that hold together, the project's and then the owner's, the most specific first,
+// may start a flow with a review: by a rule of flow.select or flow.default, a batch's flow while batches are on, or the flow a trigger sets.
+// The gates of any other class change no run.
+export function reviewedRisks(project: unknown, ...owners: unknown[]): Risk[] {
+  const sections = [project, ...owners].map(objectOf);
   if (sections.some(({ triggers }) => Object.values(objectOf(triggers)).some((trigger) => mayReview(objectOf(trigger)['flow'])))) return [...RISKS];
-  const rules = sections.flatMap(({ select }) => listOf(select)).map((rule) => ({ template: objectOf(rule)['template'], when: objectOf(objectOf(rule)['when']) }));
+  const own = sections.slice(1), ownRules = own.flatMap(rulesOf), rules = [...rulesOf(objectOf(project)).filter(isKnown), ...ownRules];
   const picked = sections.map((section) => section['default']).find((id) => id !== undefined);
+  const batches = own.map(({ batch }) => objectOf(batch)), isBatching = batches.map(({ enabled }) => enabled).find((on) => on !== undefined) === true;
+  const implement = own.map(({ triggers }) => objectOf(objectOf(triggers)['implement'])['flow']).find((id) => id !== undefined);
+  const takes = ({ when }: Rule, risk: Risk) => when['risk'] === undefined || listOf(when['risk']).includes(risk);
+  // The flow of a batch, as batchOf (settings-flow.mts) picks it: no rule of the project's or with a step counts.
+  const batchFlow = (risk: Risk) => batches.map(({ flow }) => (typeof flow === 'string' ? flow : objectOf(flow)[risk])).find((id) => id !== undefined)
+    ?? implement ?? ownRules.find((rule) => rule.step === undefined && onlyKeys(rule.when, ['risk']) && takes(rule, risk))?.template ?? picked;
   return RISKS.filter((risk) => {
-    if (sections.some(({ batch }) => { const own = objectOf(batch)['flow']; return mayReview(typeof own === 'string' ? own : objectOf(own)[risk]); })) return true;
-    const matching = rules.filter(({ when }) => when['risk'] === undefined || listOf(when['risk']).includes(risk));
+    // No batch holds a critical ticket.
+    if (isBatching && risk !== 'critical' && mayReview(batchFlow(risk))) return true;
+    const matching = rules.filter((rule) => takes(rule, risk));
     // The first rule that asks for nothing but the class takes every run left.
     const last = matching.findIndex(({ when }) => onlyKeys(when, ['risk']));
     return (last < 0 ? [...matching.map(({ template }) => template), picked] : matching.slice(0, last + 1).map(({ template }) => template)).some(mayReview);

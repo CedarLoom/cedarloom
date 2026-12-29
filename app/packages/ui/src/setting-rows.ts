@@ -110,7 +110,7 @@ export const unreviewedRisks = (
   others: SettingOverrides['overrides'],
 ): string[] => {
   if (others.some(({ key }) => PICKS_FLOW.test(key))) return [];
-  const reviewed = reviewedRisks(...[project, local, owner, user].map(({ flow }) => flow));
+  const reviewed = reviewedRisks(project['flow'], ...[local, owner, user].map(({ flow }) => flow));
   return ChoiceRisk.options.filter((risk) => !reviewed.includes(risk));
 };
 

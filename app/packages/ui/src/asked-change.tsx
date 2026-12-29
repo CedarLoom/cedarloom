@@ -11,11 +11,11 @@ import { RefusedLine, SavedLine } from './said.tsx';
 import { useFocusBack, useSettingChange } from './setting-change.tsx';
 import { changedBy } from './settings-form.tsx';
 
-/** Where a setting that is asked about is kept: what a new read holds of it, in `clone` where one is named, and its write, which gives the refusal or null. */
+/** Where a setting that is asked about is kept: what a new read holds of it, in `clone` where one is named, and its write, which gets the values just read and gives the refusal or null. */
 export interface Kept {
   clone?: string | undefined;
   heldIn: (values: SettingsRead['values']) => JsonValue | undefined;
-  write: (over: JsonValue | undefined, value: JsonValue) => Promise<string | null>;
+  write: (over: JsonValue | undefined, value: JsonValue, values: SettingsRead['values']) => Promise<string | null>;
 }
 
 /**
@@ -36,7 +36,7 @@ export const useAskedChange = (client: Api, field: SettingField, { clone, heldIn
         void queries.invalidateQueries({ queryKey: ['settings'] });
         return text('ui.autonomy.stale');
       }
-      return write(now, value);
+      return write(now, value, data.values);
     },
     () => undefined,
   );
