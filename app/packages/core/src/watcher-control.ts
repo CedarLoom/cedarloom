@@ -116,9 +116,32 @@ export type EntryChange = z.infer<typeof EntryChange>;
 const projectSetting = <T extends z.ZodType>(value: T) =>
   z.object({ value, layer: ConfigLayer, key: z.array(z.string()) });
 
+// Who does a step of a ticket: an agent's model, a command (agent null) or nobody (model null); key: the setting behind it.
+const actor = { agent: z.string().nullable(), model: z.string().nullable(), key: z.string() };
+// Whether a step happens without the owner; key: the setting behind it.
+const alone = z.object({ auto: z.boolean(), key: z.string() });
+
+// What CedarLoom does alone with a ready ticket per risk class, and what holds one back.
+const Acts = z.object({
+  holds: z.array(
+    z.object({ code: z.enum(['mode', 'off', 'hours', 'held']), value: z.string(), key: z.string().nullable() }),
+  ),
+  rows: z.array(
+    z.object({
+      risk: ChoiceRisk,
+      start: alone,
+      build: z.object(actor),
+      // varies: a rule by paths or labels, or a flow of one's own, may decide otherwise for a ticket.
+      review: z.object({ ...actor, varies: z.boolean() }),
+      merge: alone,
+    }),
+  ),
+});
+
 /** `cedarloom project <owner/repo> --json`. */
 export const ProjectSettings = z.object({
   repo: RepoName,
+  acts: Acts,
   settings: z.object({
     workMode: projectSetting(WorkMode),
     onlyMine: projectSetting(z.boolean()),

@@ -49,6 +49,23 @@
         }
       ]
     ],
+    "ui.acts.hold": [
+      [
+        "code",
+        "select",
+        {
+          "mode": ["Arbeitsmodus ", ["value"], ": Ein bereites Ticket startet nicht von selbst."],
+          "off": ["Der Auslöser implement ist aus, daher startet ein bereites Ticket nicht von selbst."],
+          "hours": ["Der Auslöser implement ist außerhalb seiner aktiven Zeiten, ", ["value"], "."],
+          "other": ["Bei der letzten Prüfung: ", ["value"]]
+        }
+      ]
+    ],
+    "ui.acts.merge": [["auto", "select", { "true": ["CedarLoom"], "other": ["Sie"] }]],
+    "ui.acts.nobody": ["Niemand"],
+    "ui.acts.start": [["auto", "select", { "true": ["Von selbst"], "other": ["Sie starten es"] }]],
+    "ui.acts.title": ["Wer handelt"],
+    "ui.acts.varies": ["Kann je Ticket abweichen"],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],

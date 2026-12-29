@@ -9254,6 +9254,37 @@ export interface components {
     };
     ProjectSettingsInput: {
       repo: string;
+      acts: {
+        holds: {
+          /** @enum {string} */
+          code: 'mode' | 'off' | 'hours' | 'held';
+          value: string;
+          key: string | null;
+        }[];
+        rows: {
+          /** @enum {string} */
+          risk: 'low' | 'medium' | 'high' | 'critical';
+          start: {
+            auto: boolean;
+            key: string;
+          };
+          build: {
+            agent: string | null;
+            model: string | null;
+            key: string;
+          };
+          review: {
+            agent: string | null;
+            model: string | null;
+            key: string;
+            varies: boolean;
+          };
+          merge: {
+            auto: boolean;
+            key: string;
+          };
+        }[];
+      };
       settings: {
         workMode: {
           /** @enum {string} */
@@ -15268,6 +15299,37 @@ export interface components {
     };
     ProjectSettings: {
       repo: string;
+      acts: {
+        holds: {
+          /** @enum {string} */
+          code: 'mode' | 'off' | 'hours' | 'held';
+          value: string;
+          key: string | null;
+        }[];
+        rows: {
+          /** @enum {string} */
+          risk: 'low' | 'medium' | 'high' | 'critical';
+          start: {
+            auto: boolean;
+            key: string;
+          };
+          build: {
+            agent: string | null;
+            model: string | null;
+            key: string;
+          };
+          review: {
+            agent: string | null;
+            model: string | null;
+            key: string;
+            varies: boolean;
+          };
+          merge: {
+            auto: boolean;
+            key: string;
+          };
+        }[];
+      };
       settings: {
         workMode: {
           /** @enum {string} */
