@@ -1393,7 +1393,7 @@ void test('config: a model route\'s key is named by a file or a program, an own 
   for (const json of [[], ['--json']]) {
     const out = spawnSync(process.execPath, [script, set.project, ...json], { env: { ...process.env, ...set.env }, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
-    assert.ok(out.stdout.includes('https://llm.example.com:8443/v1'));
+    assert.match(out.stdout, /https:\/\/llm\.example\.com:8443\/v1/);
     assert.equal(out.stdout.includes('op://v/mistral'), false);
   }
 });
