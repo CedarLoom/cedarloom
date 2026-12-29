@@ -4760,6 +4760,30 @@ msgid "ui.settings.guards-link"
 msgstr "Guard-Regeln im Tab „Guards“ bearbeiten"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.reviews"
+msgstr "Review durch einen zweiten Agenten"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.about"
+msgstr "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.choice"
+msgstr "{choice, select, none {Kein Ticket} high {Hoch und kritisch} all {Alle Tickets} other {Eigene Regeln}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.hint"
+msgstr "{custom, select, true {Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus.} other {Eine Wahl fragt zuerst und setzt dann flow.default und flow.select.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.said"
+msgstr "{undo, select, true {{said, select, asked {Zurücknehmen: } other {Zurückgenommen. }}} other {{said, select, asked {} other {Gespeichert. }}}}Review durch einen zweiten Agenten: {choice}.{said, select, asked { Es ändert, welche Tickets vor dem Mergen ein Review bekommen.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.gates.idle"
+msgstr "Die Review-Einstellungen einer Risikostufe (flow.gates) erscheinen nur, wo für ihre Tickets ein Flow mit Review laufen kann. Jetzt ausgeblendet: {risks}. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"
 msgstr "Auslöser auf der Seite „Auslöser“ bearbeiten"
 

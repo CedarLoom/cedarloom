@@ -1,10 +1,11 @@
 // The repositories the watcher works in, from the user config and the host.
 import { REPO_NAME } from '@cedarloom/contracts/names';
 import { entryOf, modeOf } from '@cedarloom/shared/order';
-import { entryNames, host, type Resolved } from './plugin.mts';
+import { configsOf, entryNames, host, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { storedEach } from './stored.mts';
-import { same, warn } from './values.mts';
+import { userDoc } from './user-config.mts';
+import { isObject, same, warn } from './values.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -71,4 +72,20 @@ export async function cedarloomFile(repo: string): Promise<string | null> {
   const file = (await cedarloomFiles([repo])).get(repo) ?? null;
   if (file instanceof Error) throw file;
   return file;
+}
+// The repositories the user config holds a repos section for.
+export function repoSections(): string[] {
+  const { repos } = userDoc();
+  return Object.keys(isObject(repos) ? repos : {});
+}
+// The repositories the user config names that the watcher polls: a watch entry, or a section of a watched owner's repository. The rest of
+// watch.owners need discovery.
+export const namedRepos = (cfg: Resolved): string[] => [...new Set([
+  ...entryNames(cfg),
+  ...repoSections().filter((repo) => Object.keys(cfg.watch.owners).some((login) => same(login, repo.split('/')[0] ?? '')) && modeOf(cfg.watch, repo) !== 'off'),
+].filter((repo) => !repo.startsWith('//')))];
+// Each of repos with its config as the watcher reads it, by the cedarloom.json of its default branch, or why it is not read.
+export async function repoConfigs(repos: string[]): Promise<{ repo: string; config: Resolved | Error }[]> {
+  const files = await cedarloomFiles(repos), configs = await configsOf(new Map([...files].flatMap(([repo, file]) => (file instanceof Error ? [] : [[repo, file] as const]))));
+  return repos.map((repo) => { const file = files.get(repo); return { repo, config: file instanceof Error ? file : configs.get(repo) ?? new Error(`${repo}: no config printed`) }; });
 }

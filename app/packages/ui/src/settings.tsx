@@ -16,6 +16,7 @@ import { WithFindings } from './findings.tsx';
 import { Answers, type Asked, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import { OverridesContext } from './overridden.tsx';
+import { ReviewSetting } from './review-setting.tsx';
 import { SettingsForm } from './settings-form.tsx';
 import { OneUndo } from './said.tsx';
 import type { GuardsSearch, SettingsSearch } from './view-search.ts';
@@ -56,6 +57,7 @@ const AllSettings = ({ client, overrides, field }: ConfigTabProps & { field: str
           read={read}
           field={field}
           blocks={{ autonomy: <AutonomyBlock client={client} read={read} /> }}
+          choices={{ flow: <ReviewSetting client={client} read={read} /> }}
           actionsOf={(one) => <EntryActions client={client} read={read} field={one} />}
         />
       )}

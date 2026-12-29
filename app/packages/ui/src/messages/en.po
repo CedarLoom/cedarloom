@@ -4760,6 +4760,30 @@ msgid "ui.settings.guards-link"
 msgstr "Edit guard rules in the Guards tab"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.reviews"
+msgstr "Second agent reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.about"
+msgstr "Which tickets a second agent reviews before their pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.choice"
+msgstr "{choice, select, none {No ticket} high {High and critical} all {All tickets} other {Custom}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.hint"
+msgstr "{custom, select, true {Your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement.} other {A choice asks first, then sets flow.default and flow.select.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.reviews.said"
+msgstr "{undo, select, true {{said, select, asked {Take back: } other {Taken back. }}} other {{said, select, asked {} other {Saved. }}}}Second agent reviews: {choice}.{said, select, asked { It changes which tickets get a review before they merge.} other {}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.gates.idle"
+msgstr "The review settings of a risk level (flow.gates) show only where a flow with a review can run for its tickets. Not shown now: {risks}. The workflow skill in your own session follows them all the same."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"
 msgstr "Edit triggers on the Triggers page"
 
