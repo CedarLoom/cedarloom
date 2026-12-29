@@ -13,7 +13,8 @@ import { REPO_NAME } from '@cedarloom/contracts/names';
 import { posting, standalone } from '@cedarloom/providers/registry';
 import { ready } from '@cedarloom/shared/issue-text';
 import { RISKS, type Risk } from '@cedarloom/shared/ranks';
-import { message, tellNotClosed } from './common.mts';
+import { message } from './common.mts';
+import { tellNotClosed } from './not-closed.mts';
 import { appBotOf, type IssueTrust, issueTrust, NO_LABELER } from './issue-trust.mts';
 import { PLAN_TITLE } from './watch.mts';
 

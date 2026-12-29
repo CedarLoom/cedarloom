@@ -5,7 +5,7 @@ import { beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '@cedarloom/providers/registry';
 import { accountIds } from '../src/accounts.mts';
-import { NoClosingStep } from '@cedarloom/contracts/tracker';
+import { NoClosingStep } from '@cedarloom/contracts/no-closing-step';
 import { adfToMarkdown, markdownToAdf } from '../src/adf.mts';
 import { jiraIssues } from '../src/issues.mts';
 

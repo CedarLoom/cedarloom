@@ -12,7 +12,7 @@ import { type Notice, notice } from '@cedarloom/contracts/notify';
 import type { Agent } from '@cedarloom/hosts/registry';
 import type { Lines } from '@cedarloom/hosts/agent/contract';
 import type { SessionLink } from '@cedarloom/contracts/session';
-import { type Check, type CheckState, type HostAnswers, type IssueProvider, NoClosingStep, type OwnedRepository, type StoppedJob } from '@cedarloom/contracts/tracker';
+import type { Check, CheckState, HostAnswers, OwnedRepository, StoppedJob } from '@cedarloom/contracts/tracker';
 import type { OwnBranchRules } from '@cedarloom/contracts/tracker-rules';
 import { execFree } from '@cedarloom/shared/free-loop';
 import { hookFreeGit } from '@cedarloom/shared/git';
@@ -28,7 +28,7 @@ import { checkKey, ownChecks, superseded } from '@cedarloom/config/merge';
 import { BRANCH, keep } from '@cedarloom/config/policy';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from '@cedarloom/shared/log';
-import { agentPost, byAgent } from '@cedarloom/shared/thread';
+import { agentPost } from '@cedarloom/shared/thread';
 import { ASKS_ALL, Refused, resolveConfig, type Answers, type DecisionTarget, type ReviewFindings, type OwnerPaths, type ActionScope, type Scoped, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '@cedarloom/config/config';
 import type { DiskUse } from './disk-use.mts';
 import type { Pull } from './events.mts';
@@ -404,23 +404,6 @@ export const runFailed = (runId: string, repo: string, n: number | null, on: Ite
   queueNotice(`run failed ${runId}`, 'run failed', `CedarLoom run failed: ${repo}${n === null ? ` flow run ${runId}` : `#${n}`}`, repo, n, on);
 // The REST call creates the label when the repository has none of that name.
 export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
-const NOT_CLOSED = 'CedarLoom could not close this issue, so it waits for you:';
-// Tells the owner on issue n of repo, unless its last comment does, that its close failed with e as no step its tracker offers fits: which
-// steps there are, and said, the close's own comment. Any other e is thrown on.
-export function tellNotClosed(tracker: IssueProvider, repo: string, n: number, e: unknown, said: string) {
-  if (!(e instanceof NoClosingStep)) throw e;
-  const last = tracker.lastComment(repo, n);
-  if (!byAgent(last) || !last.startsWith(NOT_CLOSED)) tracker.comment(repo, n, agentPost(`${NOT_CLOSED} ${e.message}. Close it by the step you want.\n\n${said}`));
-}
-// Closes issue n of repo as completed with the comment said. False where no step its tracker offers fits: it stays open and goes to the owner.
-export function closeCompleted(repo: string, n: number, said: string): boolean {
-  try { trackerOf(repo).close(repo, n, { reason: 'completed', comment: agentPost(said) }); } catch (e) {
-    tellNotClosed(trackerOf(repo), repo, n, e, said);
-    label(repo, n, 'issue');
-    return false;
-  }
-  return true;
-}
 // Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null; gate: the head whose owner gate asks all the label waits for, so its approval takes the label off.
 type Owned = { reason: string; cap: Metric | null; gate?: string };
