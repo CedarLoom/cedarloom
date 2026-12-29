@@ -136,6 +136,7 @@ import {
   Tickets,
   HoldDone,
   TicketAdded,
+  TicketIdea,
   TicketReady,
   TicketUnready,
 } from '@cedarloom/core';
@@ -225,6 +226,7 @@ export const BODIES = {
   held: HoldDone.meta({ id: 'HoldDone' }),
   tickets: Tickets.extend({ findings: z.array(Finding) }).meta({ id: 'TicketList' }),
   ticket: IssueView.meta({ id: 'IssueView' }),
+  ticketIdea: TicketIdea.meta({ id: 'TicketIdea' }),
   ticketReady: TicketReady.meta({ id: 'TicketReady' }),
   ticketAdded: TicketAdded.meta({ id: 'TicketAdded' }),
   ticketUnready: TicketUnready.meta({ id: 'TicketUnready' }),

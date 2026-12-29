@@ -6100,6 +6100,30 @@ msgid "ui.tickets.empty"
 msgstr "Kein Ticket passt."
 
 #. js-lingui-explicit-id
+msgid "ui.idea.text"
+msgstr "Idee"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.about"
+msgstr "Wird sofort als Ticket angelegt. Lesen können es alle, die das Projekt sehen, bei einem öffentlichen Projekt also jeder."
+
+#. js-lingui-explicit-id
+msgid "ui.idea.pick"
+msgstr "Projekt wählen"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.action"
+msgstr "{plan, select, true {Planen lassen} other {So anlegen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.filed"
+msgstr "Angelegt:"
+
+#. js-lingui-explicit-id
+msgid "ui.idea.lost"
+msgstr "Keine Antwort: Das Ticket ist vielleicht schon angelegt. Sehen Sie zuerst unter Tickets nach."
+
+#. js-lingui-explicit-id
 msgid "ui.history.all-tasks"
 msgstr "Alle Aufgaben"
 

@@ -2860,6 +2860,51 @@ describe('the note route', () => {
   });
 });
 
+describe('the idea route', () => {
+  const idea = { repo: 'acme/site', text: '--plan is what I want\nmaybe', plan: false };
+
+  it('gives cedarloom issue new the text after a space, so one that starts with dashes is no flag, and refuses a bad project and an empty text', async () => {
+    const lines = [
+      'cedarloom issue new acme/site --idea  --plan is what I want\nmaybe',
+      'cedarloom issue new acme/site --idea  --plan is what I want\nmaybe --plan',
+    ];
+    const { send, ran } = await served(Object.fromEntries(lines.map((command) => [command, 'filed\n'])));
+    expect(await send('POST', '/api/tickets/idea', idea)).toEqual([200, { output: 'filed\n' }]);
+    expect(await send('POST', '/api/tickets/idea', { ...idea, plan: true })).toEqual([200, { output: 'filed\n' }]);
+    const bad = [
+      { ...idea, repo: '--plan' },
+      { ...idea, repo: 'site' },
+      { ...idea, text: '' },
+      { ...idea, text: ' \n' },
+      { ...idea, text: 'a'.repeat(10_001) },
+    ];
+    const answers = await Promise.all(bad.map((body) => send('POST', '/api/tickets/idea', body)));
+    expect(answers.map(([status]) => status)).toEqual([400, 400, 400, 400, 400]);
+    expect(ran.filter((line) => line.startsWith('cedarloom issue'))).toEqual(lines);
+  });
+
+  it('refuses with the reason and without the text', async () => {
+    const { send } = await served({
+      'cedarloom issue new acme/site --idea  --plan is what I want\nmaybe --plan': {
+        exitCode: 1,
+        stdout: '',
+        stderr: 'acme/site is in work mode watch\n',
+      },
+    });
+    expect(await send('POST', '/api/tickets/idea', { ...idea, plan: true })).toEqual([
+      502,
+      {
+        code: 'command.failed',
+        params: {
+          command: 'cedarloom issue new acme/site --idea … --plan',
+          exitCode: 1,
+          message: 'acme/site is in work mode watch',
+        },
+      },
+    ]);
+  });
+});
+
 describe('the retry route', () => {
   it('gives cedarloom retry the note as the value of --note, also one that starts with a dash, and --fresh only when lines', async () => {
     const lines = ['cedarloom retry acme/site#12 --note --fresh is wrong', 'cedarloom retry acme/site#12 --fresh'];

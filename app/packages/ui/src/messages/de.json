@@ -3363,6 +3363,14 @@
     "ui.home.task": ["Aufgabe"],
     "ui.home.tokens": [["used"], " von ", ["limit", "select", { "none": ["ohne Grenze"], "other": [["limit"]] }]],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
+    "ui.idea.about": [
+      "Wird sofort als Ticket angelegt. Lesen können es alle, die das Projekt sehen, bei einem öffentlichen Projekt also jeder."
+    ],
+    "ui.idea.action": [["plan", "select", { "true": ["Planen lassen"], "other": ["So anlegen"] }]],
+    "ui.idea.filed": ["Angelegt:"],
+    "ui.idea.lost": ["Keine Antwort: Das Ticket ist vielleicht schon angelegt. Sehen Sie zuerst unter Tickets nach."],
+    "ui.idea.pick": ["Projekt wählen"],
+    "ui.idea.text": ["Idee"],
     "ui.inbox.all": ["Alles"],
     "ui.inbox.answer": [
       [

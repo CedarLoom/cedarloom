@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { HoldChange, TicketReady, Tickets } from '@cedarloom/core';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import { accessibleInBoth, fitsEverywhere, machine, target, unmoved, viewWith } from './fixtures.ts';
 
@@ -137,6 +137,37 @@ test('a refusal midway shows why and keeps Undo for the tickets done before it',
     .poll(() => sent.at(-1))
     .toEqual(['/api/tickets/unready', { issue: 'acme/site#41', labels: ['cl:ready-for-agent'] }]);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('an idea is filed once per press: a refusal and a lost answer keep the text, a filed one clears it', async ({
+  page,
+}) => {
+  const { sent } = await open(page);
+  const answers: ((route: Route) => Promise<void>)[] = [
+    (route) => route.fulfill({ status: 502, json: { code: 'command.missing', params: { command: 'cedarloom' } } }),
+    (route) => route.abort(),
+    (route) => route.fulfill({ json: { output: 'https://github.com/acme/site/issues/52\n' } }),
+  ];
+  await page.route('**/api/tickets/idea', (route) => answers.shift()?.(route));
+  const field = page.getByRole('textbox', { name: 'Idea' });
+  await field.fill('Sort the widgets');
+  await unmoved(page, async () => {
+    await press(page, 'Plan it');
+    await expect(page.getByRole('status')).toContainText('cedarloom');
+  });
+  await expect(field).toHaveValue('Sort the widgets');
+  await press(page, 'File as it is');
+  await expect(page.getByRole('status')).toContainText('Check Tickets first');
+  await expect(field).toHaveValue('Sort the widgets');
+  await press(page, 'Plan it');
+  await expect(page.getByRole('link', { name: 'https://github.com/acme/site/issues/52' })).toBeVisible();
+  await expect(field).toHaveValue('');
+  const idea = { repo: 'acme/site', text: 'Sort the widgets' };
+  expect(sent).toEqual([
+    ['/api/tickets/idea', { ...idea, plan: true }],
+    ['/api/tickets/idea', { ...idea, plan: false }],
+    ['/api/tickets/idea', { ...idea, plan: true }],
+  ]);
 });
 
 test('fits from 320 to 1440 px, moves nothing on a tick and passes axe', async ({ page }) => {
