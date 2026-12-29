@@ -43,7 +43,7 @@ export function codexTables(): Map<string, Record<string, string>> {
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
 // trust written in another TOML form fails closed, and hooksOn refuses a CedarLoom hook's state in another form.
-export function tomlTables(text: string): Map<string, Record<string, string>> {
+function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
   // The quotes that close a multi-line string an earlier line opened: its lines are no keys or headers.
