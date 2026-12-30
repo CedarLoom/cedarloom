@@ -250,6 +250,15 @@ test('the review topic of Settings shows each automatic run under its feature an
   ]);
 });
 
+test('settings: the review choice is in sight as its topic opens, and a saved secret says so', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await featuresTab(page, featuresOf(false, 'default'), [], '/settings/review');
+  await expect(page.getByRole('group', { name: 'Second agent reviews from', exact: true })).toBeInViewport();
+  await page.goto(new URL('/settings/computer', target.url).href);
+  const secret = page.getByRole('group', { name: 'notify.ntfy', exact: true });
+  await expect(secret).toContainText('Saved, not shown');
+});
+
 test('a topic of Settings asks at the row before it turns a protection off', async ({ page }) => {
   const before = featuresOf(false, 'default');
   const after = {

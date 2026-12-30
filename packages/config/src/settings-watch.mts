@@ -34,14 +34,14 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export type WatchSettings = Watched & {
   // The usage metrics whose caps stop a watcher's job (packages/shared/src/metrics.mts), each switched on or off, waits, the hours of waits
-  // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
+  // after which the watcher sets a job aside (Off: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
-  // The host's tokens in any 7 days, weighed by price, at which no new work starts; false: no limit.
+  // The host's tokens in any 7 days, weighed by price, at which no new work starts; Off: no limit.
   maxTokensPerWeek: number | false;
-  // The window a pull request of merge grade medium merges in; false: at any hour.
+  // The window a pull request of merge grade medium merges in; Off: at any hour.
   mergeHours: string | false;
   sessionHours: number;
   app: AppThresholds;
@@ -156,7 +156,7 @@ export function resolveWatch({ user, repo, repoFile }: Layers): { settings: Watc
 }
 
 const workersForm = (description: string) => ruled(`must be "auto" or a whole number from 1 to ${MAX_WORKERS}`, { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: 'auto', description });
-const weekForm = (where: string) => named('Weekly token limit', ruled('must be false or a whole number of tokens of 1 or more', { anyOf: [{ const: false }, whole(RANGE.positive, 'Tokens')], default: false, description: `The tokens used ${where} in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. false: no limit.` }));
+const weekForm = (where: string) => named('Weekly token limit', ruled('must be false or a whole number of tokens of 1 or more', { anyOf: [{ const: false }, whole(RANGE.positive, 'Tokens')], default: false, description: `The tokens used ${where} in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit.` }));
 const LIMIT_FORMS = { maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once there. auto: no limit of its own, this machine\'s decides.')), maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build; without it, this machine\'s maxOpenPullRequests holds.')) };
 const AREA_LIMITS = fields(LIMIT_FORMS, 'The watcher\'s limits of an area.');
 // The project config's: numbers alone, as it only lowers a limit.
@@ -187,15 +187,15 @@ const CAP_TITLES: Record<Metric, string> = { tokens: 'Stop at token cap', output
 export function watchForms(d: WatchSettings): Record<string, Schema> {
   return {
     caps: named('Usage caps per job', fields({
-      ...Object.fromEntries(METRICS.map((m) => [m, named(CAP_TITLES[m], bool(`true stops a job at its ${m} cap.`, d.caps[m]))])),
-      waits: named('Longest wait per job', ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' })),
-      progress: named('Stop stalled workers', bool('true stops a worker that makes no progress.', d.caps.progress)),
+      ...Object.fromEntries(METRICS.map((m) => [m, named(CAP_TITLES[m], bool(`On stops a job at its ${m} cap.`, d.caps[m]))])),
+      waits: named('Longest wait per job', ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; Off: never.' })),
+      progress: named('Stop stalled workers', bool('On stops a worker that makes no progress.', d.caps.progress)),
     }, 'The usage caps that stop a job.')),
     maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once on this machine.')),
     maxOpenPullRequests: named('Most open pull requests', whole([1, MAX_OPEN], 'The most open pull requests on this machine at which the watcher still starts a build.', d.maxOpenPullRequests)),
     maxNeedsOwner: named('Most waiting on you', whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner)),
     maxTokensPerWeek: weekForm('on this machine'),
-    mergeHours: named('Hours for merging', ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. false: at any hour.' })),
+    mergeHours: named('Hours for merging', ruled(WINDOW, { anyOf: [{ const: false }, pattern(HOURS, 'The window, HH:MM-HH:MM.')], default: d.mergeHours, description: 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. Off: at any hour.' })),
     sessionHours: named('Hours before releasing claims', whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours)),
     watch: named('Watcher and its logs', fields({
       cleanupTime: named('Daily cleanup time', ruled('must be a time of day as HH:MM, 00:00 to 23:59', { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime })),

@@ -4796,6 +4796,10 @@ msgid "ui.history.none"
 msgstr "In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."
 
 #. js-lingui-explicit-id
+msgid "ui.settings.secret-saved"
+msgstr "Gespeichert, wird nicht angezeigt"
+
+#. js-lingui-explicit-id
 msgid "ui.history.redacted"
 msgstr "Der Wert ist ein Geheimnis und wird nicht angezeigt."
 

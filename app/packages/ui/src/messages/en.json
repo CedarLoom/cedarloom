@@ -5447,6 +5447,7 @@
     ],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Name, key or a common word"],
+    "ui.settings.secret-saved": ["Saved, not shown"],
     "ui.settings.section-count": [
       [
         "set",

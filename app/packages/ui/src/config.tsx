@@ -3,6 +3,7 @@ import { type Finding, type JsonValue, sameSaved } from '@cedarloom/core';
 import { Button, Code, Group, NativeSelect, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
+import { valueText } from './back-link.tsx';
 import { StatusBadge } from './badge.tsx';
 import {
   type AgentConfigTab,
@@ -29,7 +30,7 @@ import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from '.
 import { draftOf, draftValue } from './setting-draft.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { Ask, ChangedUnder, holdsFrom, useFocusBack } from './setting-change.tsx';
-import type { Loosening } from './setting-rank.ts';
+import { type Loosening, warningsOf } from './setting-rank.ts';
 
 interface PendingWrite {
   target: ConfigWriteTarget;
@@ -49,6 +50,7 @@ const isCommand = (fix: string): boolean => PROGRAMS.has(fix.split(' ', 1)[0] ??
 
 const shown = (value: JsonValue | undefined): string => {
   if (value === undefined) return '';
+  if (typeof value === 'boolean') return valueText(value);
   return typeof value === 'string' ? value : JSON.stringify(value);
 };
 
@@ -408,12 +410,15 @@ const useRowWrite = (model: ConfigRowModel, writer: ConfigWriter) => {
   };
 };
 
+// Whether the row of a setting that affects security says so.
+const warns = (key: string): boolean => warningsOf({ path: key.split('.'), effects: ['security'] }).length > 0;
+
 const ConfigName = ({ id, model: { row, security } }: { id: string; model: ConfigRowModel }): ReactNode => (
   <Group gap="xs" wrap="wrap" align="center">
     <Code fw={600} fz="sm" id={id}>
       {row.key}
     </Code>
-    {security && (
+    {security && warns(row.key) && (
       <StatusBadge kind="feature" status="security">
         {text('ui.settings.effect', { effect: 'security' })}
       </StatusBadge>
@@ -531,7 +536,7 @@ const SetAllList = ({ changes }: { changes: RecommendedChange[] }): ReactNode =>
           <Text component="span" size="xs">
             {text('ui.config.change-line', { actual: shown(actual), suggested: shown(suggested) })}
           </Text>
-          {security && (
+          {security && warns(key) && (
             <StatusBadge kind="feature" status="security">
               {text('ui.settings.effect', { effect: 'security' })}
             </StatusBadge>

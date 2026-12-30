@@ -288,7 +288,11 @@ export const settingFields = (read: SettingsRead, scope: SettingScope): SettingF
         node: node.items === undefined ? node : { ...node, items: resolved(schema, node.items) },
         value,
         hidden: hidden.includes(key),
-        effects,
+        // An owners or repos entry takes the effects of every key it can hold; its setting affects what its own key does.
+        effects:
+          (path[0] === 'owners' || path[0] === 'repos') && path.length > 2
+            ? (own(schema.properties, path[2] ?? '')?.['x-effect'] ?? [])
+            : effects,
         // The user config has keys of the same name.
         resolved: scope === 'host' ? undefined : unsetValue(read, key),
       });

@@ -75,15 +75,15 @@ export const mergeForms = (d: MergeSettings): Record<string, Schema> => ({
   }, 'Opt-in decision records for spec steps, critical runs and issue groups.')),
   sensitivePaths: named('Paths only you merge', paths('Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers.', d.sensitivePaths)),
   ownerPaths: named('Protected path lists', fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, named(KIND_TITLES[kind], fields({
-    allow: named('Paths no longer held', paths(`Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.`, d.ownerPaths[kind].allow)),
-    block: named('More paths to hold', paths(`Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.`, d.ownerPaths[kind].block)),
+    allow: named(`${KIND_TITLES[kind]}: no longer held`, paths(`Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.`, d.ownerPaths[kind].allow)),
+    block: named(`${KIND_TITLES[kind]}: more to hold`, paths(`Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.`, d.ownerPaths[kind].block)),
   }, `The built-in owner-only list of the ${kind} kind (${OWNER_KINDS[kind].paths.length} paths, ${OWNER_KINDS[kind].names.length} names): the row autonomy.actions.${kind} decides it.`))])), 'The allow and block lists of each kind of the built-in owner-only list.')),
   generated: named('Files tools generate', ruled('must be a list of path globs from the repository root, such as **/*-snapshots/*.png, without a leading / or ./, a trailing / or . or .. segments', { type: 'array', items: pattern(GLOB, 'A path glob from the repository root: * and ? within a segment, ** across segments.'), default: d.generated, description: 'Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers.' })),
   trustedAuthors: named('Authors you trust', logins('Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.', d.trustedAuthors)),
   reviewBots: named('Review bots to follow', fields({
     logins: named('Bot account names', logins('The review bots whose threads and texts the watcher\'s follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot.', d.reviewBots.logins)),
   }, 'The review bots whose findings follow-ups fix.')),
-  resumeOnReply: named('Resume when you reply', bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply)),
-  stacks: named('Stack pull requests', bool('false keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks)),
+  resumeOnReply: named('Resume when you reply', bool('On lets your reply to a worker\'s question resume it.', d.resumeOnReply)),
+  stacks: named('Stack pull requests', bool('Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch.', d.stacks)),
   daysKept: named('Days to keep worktrees', whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept)),
 });

@@ -316,6 +316,12 @@ export const looserAnswers = (
   return cells.length === 0 ? null : { why, critical: cells.some(({ risk }) => risk === 'critical'), cells };
 };
 
+/** What a setting's row warns of: what its section affects, nothing where no value of it is looser than another. */
+export const warningsOf = ({ path, effects }: Pick<SettingField, 'path' | 'effects'>): SettingField['effects'] => {
+  const key = plainKey(path);
+  return ruleOf(key) === undefined && NEUTRAL.test(key) ? [] : effects;
+};
+
 const ruleFor = (key: string, effects: SettingField['effects']) =>
   ruleOf(key) ?? (NEUTRAL.test(key) || effects.length === 0 ? undefined : UNKNOWN);
 

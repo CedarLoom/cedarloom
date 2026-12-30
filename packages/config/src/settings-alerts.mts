@@ -24,7 +24,7 @@ export function resolveAlerts({ found }: Layers): AlertSettings {
 
 export const alertForms = (d: AlertSettings): Record<string, Schema> => ({
   alerts: named('Security alerts', fields({
-    enabled: named('Read security alerts', bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled)),
+    enabled: named('Read security alerts', bool('Off keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled)),
   }, 'The watcher\'s security alerts; flow.triggers.alerts starts their fixes.')),
   notify: named('Where notifications go', fields({
     ntfy: named('Notify through ntfy', secretSchema('The https URL of an ntfy topic, which is a secret: a file that holds it or a command that prints it.')),

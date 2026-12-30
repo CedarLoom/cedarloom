@@ -10,10 +10,10 @@ import { expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
-import { isRated } from './setting-rank.ts';
+import { isRated, warningsOf } from './setting-rank.ts';
 import { onTriggersPage } from './setting-rows.ts';
 import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
-import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
+import { initialDraft, isActions, isOfGuardRules, titleOf } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
 
@@ -87,6 +87,29 @@ it('every feature says so too', () => {
   const features = Object.keys(schema.properties?.['features']?.properties ?? {});
   expect(features).toContain('guard');
   expect(features.filter((feature) => !isRated(['features', feature]))).toEqual([]);
+});
+
+it.each([['user', 'host'], ['owner'], ['local'], ['project']] as const)(
+  'no two rows of a topic share a name: %s',
+  (...scopes) => {
+    const names = scopes
+      .flatMap((scope) => settingFields(read, scope))
+      .filter((field) => !isElsewhere(field) && !['autonomy', 'features'].includes(field.path[0] ?? ''))
+      .map((field) => `${topicOf(field.path.join('.'))?.topic ?? ''}: ${titleOf(field) ?? ''}`);
+    expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
+  },
+);
+
+it('a harmless setting warns of nothing, and an entry only of what its own key affects', () => {
+  const fields = settingFields(read, 'user');
+  const warned = (key: string): string[] | undefined => {
+    const field = fields.find(({ path }) => path.join('.') === key);
+    return field && warningsOf(field);
+  };
+  expect(warned('maxWorkers')).toEqual([]);
+  expect(warned('repos.acme/site.maxWorkers')).toEqual([]);
+  expect(warned('workerPermissionMode')).toEqual(['security']);
+  expect(warned('repos.acme/site.workMode')).toEqual(warned('owners.acme.workMode'));
 });
 
 const found = schemaSettings(read);

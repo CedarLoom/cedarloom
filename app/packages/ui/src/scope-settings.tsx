@@ -29,7 +29,7 @@ import { holdsEntries, type settingWrite, settingWrites } from './setting-map.ts
 import { JumpContext } from './setting-jump.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
-import { OriginText, TurnedOff } from './setting-origin.tsx';
+import { OriginText, SavedSecret, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
 import { Ask, inOrder, Outcome, type Save, whileHeld } from './setting-change.tsx';
 import {
@@ -308,6 +308,7 @@ const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { r
           {text('ui.settings.owner-limit', { owner, value: limit })}
         </Text>
       )}
+      {field?.hidden === true && <SavedSecret />}
       <TurnedOff settingKey={id} read={read} held={(key) => read.inEffect[key]} />
       {copy !== undefined && (
         <Text size="xs" c="dimmed">
@@ -331,7 +332,7 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
         wide={field !== null && isWide(initialDraft(field))}
         name={
           <SettingName id={nameId} title={title} settingKey={id}>
-            <Effects effects={field?.effects ?? []} />
+            {field !== null && <Effects path={field.path} effects={field.effects} />}
           </SettingName>
         }
         about={description}
@@ -545,8 +546,8 @@ const Rare = ({
     startOpen={false}
     keptOpen={false}
   >
-    {switches}
     <Ruled rows={rows} repos={repos} {...panel} />
+    {switches}
   </RareRows>
 );
 
@@ -606,7 +607,6 @@ export const ScopeTopic = ({ rows, clone, repos, reviewed, topic, only, ...panel
   return (
     <Stack gap="md">
       {topic === 'models' && <Roles client={client} read={read} place={place} clone={clone} only={only} />}
-      {switchRows(false)}
       {steps.size > 0 && (
         <Steps
           {...panel}
@@ -617,6 +617,7 @@ export const ScopeTopic = ({ rows, clone, repos, reviewed, topic, only, ...panel
         />
       )}
       <Ruled rows={lines.filter((row) => !rare.includes(row))} repos={repos} {...panel} />
+      {switchRows(false)}
       <Rare clone={clone} features={rareFeatures} rows={rare} repos={repos} switches={switchRows(true)} {...panel} />
       {topic === 'review' && only === undefined && <TriggersLink />}
     </Stack>

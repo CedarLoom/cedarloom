@@ -177,14 +177,18 @@ type InfoProps = {
   children: ReactNode;
 };
 // Whether a feature uses a model, and what it affects.
-const Badges = ({ model, effects }: Pick<FeatureRow, 'model' | 'effects'>): ReactNode => (
+const Badges = ({
+  settingKey,
+  model,
+  effects,
+}: Pick<FeatureRow, 'model' | 'effects'> & { settingKey: string | null }): ReactNode => (
   <>
     {model && (
       <StatusBadge kind="feature" status="model">
         {text('ui.settings.model')}
       </StatusBadge>
     )}
-    <Effects effects={effects} />
+    <Effects path={settingKey?.split('.') ?? []} effects={effects} />
   </>
 );
 
@@ -206,7 +210,7 @@ const RowInfo = ({
     <SettingParts
       name={
         <SettingName id={id} title={title} settingKey={settingKey}>
-          <Badges {...row} />
+          <Badges {...row} settingKey={settingKey} />
         </SettingName>
       }
       about={
