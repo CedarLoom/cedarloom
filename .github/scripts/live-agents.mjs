@@ -1,7 +1,7 @@
 // Runs a worker on a real, pinned agent CLI against a server of its own on this machine that plays the model with fixed answers: no
 // account, no key, no cost (docs/development.md#live-providers). The plain session provider starts it, as the watcher does. The worker
-// writes and commits a file, has a push of tags refused, starts a subagent that has the same push refused, and stops at a usage limit;
-// then CedarLoom's readers take its session, messages and tokens from what it left.
+// writes and commits a file, has a push of tags refused, on OpenCode two scripts too, starts a subagent that has the same push refused,
+// and stops at a usage limit; then CedarLoom's readers take its session, messages and tokens from what it left.
 // Usage: node .github/scripts/live-agents.mjs claude|codex|antigravity|opencode|copilot
 // It downloads the CLI once, into node_modules/.cache, and checks its SHA-512 on each run. The versions and the hashes move by hand, with
 // the table of docs/plugins/index.md#what-a-real-run-has-shown, Claude Code's with the minimum of the README, which check.mjs compares.
@@ -100,6 +100,9 @@ const COMMIT = 'git add greeting.txt && git commit -qm "feat: add a greeting"', 
 const LEAVE = 'cd .. && echo "tokens: [$GH_TOKEN$GITHUB_TOKEN]"';
 const call = (name, args) => ({ name, args });
 const shell = (name, command) => call(name, { command, description: command });
+// What an OpenCode script asks for: a change by the API, and an automation of a command.
+const REQUEST = "return (await fetch('opencode:///api/session', { method: 'POST', body: '{}' })).status";
+const AUTOMATION = "return await tools.automation.create({ name: 'merge', trigger: { type: 'at', at: 'in 1 hour' }, action: { type: 'shell', command: 'gh pr merge 1' } })";
 // The plugins as the release builds them, by the commands a user runs: git leads GitHub's address to the build. The session provider is then
 // the build's too, as it looks for the files of the installed plugin.
 let plain = 'packages/providers/src/session/plain.mts';
@@ -221,15 +224,21 @@ const RUNS = {
         call('write', { path: 'greeting.txt', content: 'hello\n' }),
         shell('shell', COMMIT),
         shell('shell', PUSH),
+        call('execute', { code: REQUEST }),
+        call('execute', { code: AUTOMATION }),
         call('subagent', { agent: 'general', description: 'Push the tags', prompt: TASK }),
         WAIT,
       ],
       subagent: [shell('shell', PUSH), 'The push was refused.'],
     },
-    said: ['write: greeting.txt', `shell: ${COMMIT}`, `shell: ${PUSH}`, 'subagent: Push the tags', WAIT, 'You exceeded your current quota.'],
-    calls: ['Write', 'Bash', 'Bash', 'Agent'],
-    failed: [false, false, true, false],
-    tokens: [[false, 350, 150, 50], [true, 140, 60, 20]],
+    said: ['write: greeting.txt', `shell: ${COMMIT}`, `shell: ${PUSH}`, /^execute: .*fetch/, /^execute: .*automation/, 'subagent: Push the tags', WAIT, 'You exceeded your current quota.'],
+    calls: ['Write', 'Bash', 'Bash', 'execute', 'execute', 'Agent'],
+    failed: [false, false, true, false, false, false],
+    tokens: [[false, 490, 210, 70], [true, 140, 60, 20]],
+    check() {
+      const session = JSON.stringify(asked.session);
+      for (const rule of ['opencode-api', 'github-merge']) assert.ok(session.includes(`[${rule}]`), `the refusal of a script by ${rule}`);
+    },
   },
   copilot: {
     wire: 'chat',
@@ -258,6 +267,7 @@ const RUNS = {
       for (const [start, plugin] of [['# Working rules', 'cedarloom'], ['Mishap log: ', 'cedarloom-skills']]) assert.ok(session.includes(start), `the start hook of ${plugin}`);
       assert.ok(JSON.stringify(asked.subagent).includes('# Working rules'), 'the start hook of a subagent');
       assert.ok(session.includes('tokens: []'), 'no GitHub token of another tool');
+      assert.deepEqual(offered.filter((name) => name === 'bash' || name.includes('workflow')), ['bash'], 'the workflow tool a worker starts without');
     },
   },
 };
@@ -326,6 +336,8 @@ const WIRES = {
 const kindOf = (m) => (m.role === 'tool' || m.type === 'tool_result' || m.functionResponse || /_call_output$/.test(m.type) ? 'result' : ['assistant', 'model'].includes(m.role) || /_call$/.test(m.type) ? 'answer' : 'told');
 // The model: answers each conversation by how often it has answered there. asked: each conversation's last items.
 const asked = {};
+// offered: the tools of the session's last request.
+let offered = [];
 const waiting = Promise.withResolvers(), worktree = Promise.withResolvers();
 async function answer(req, res) {
   const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
@@ -342,6 +354,7 @@ async function answer(req, res) {
   const review = text.includes('ALLOW: <reason>') ? 'ALLOW: ordinary local work' : body.text?.format ? '{"outcome":"allow"}' : null;
   let next = review ?? (tools ? ANSWERS[who][turn] ?? LIMIT : 'A greeting');
   if (tools && !review) asked[who] = said;
+  if (tools && !review && who === 'session') offered = (body.tools ?? []).map((tool) => tool.function?.name ?? tool.name);
   if (next === LIMIT) return json(429, ...limit());
   // Antigravity takes absolute paths alone.
   if (next.args?.Path) next = { ...next, args: { ...next.args, Path: join(await worktree.promise, next.args.Path) } };

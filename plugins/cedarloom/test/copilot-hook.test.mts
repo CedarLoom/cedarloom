@@ -86,6 +86,11 @@ test('copilot adapter: text typed into a running shell is refused with what to d
   for (const name of ['stop_bash', 'stop_powershell', 'task', 'write_agent']) assert.equal(call(name, { prompt: 'x' }), null, name);
 });
 
+test('copilot adapter: a run and a change of a workflow are refused, and its lists pass', () => {
+  for (const [name, args] of [['run_dynamic_workflow', { name: 'x' }], ['dynamic_workflows_manage', { operation: 'author' }], ['dynamic_workflows_manage', {}]] as const) assert.match(String(call(name, args)?.['permissionDecisionReason']), /\[copilot-workflow\]$/, name);
+  assert.equal(call('dynamic_workflows_manage', { operation: 'list' }), null);
+});
+
 // Copilot lets a call through when its hook ends without an answer or runs into its time limit.
 test('copilot adapter: a tool hook that crashes, or that waits for a child process that does not end, is refused', () => {
   const folder = mkdtempSync(join(tmpdir(), 'copilot-crash-'));

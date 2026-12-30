@@ -18,10 +18,13 @@ type Plugin = { hooks: { SessionStart: Script[]; PreToolUse: Record<string, Scri
 type Output = { systemMessage?: string; hookSpecificOutput?: { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string } };
 // The parts of OpenCode's plugin context this file uses (https://opencode.ai/docs/build/plugins/server).
 type Skill = { id: string; name: string; description: string; path: string; content: string };
+// A permission check, whose effect and message the hook may set. source names the call of the model it belongs to.
+type Permission = { action: string; resources: string[]; metadata?: Record<string, unknown>; sessionID: string; source?: { id: string }; effect: string; message?: string };
 type Context = {
   location: { directory: string };
   skill: { transform(fn: (editor: { add(skill: Skill): void; update(id: string, fn: (skill: { autoinvoke: boolean }) => void): void }) => void): Promise<void> };
-  tool: { hook(name: 'execute.before', fn: (event: { tool: string; input: unknown; sessionID?: string }) => Promise<void>): Promise<void> };
+  tool: { hook(name: 'execute.before' | 'execute.after', fn: (event: { tool: string; input: unknown; sessionID?: string; id: string }) => Promise<void>): Promise<void> };
+  permission: { hook(name: 'evaluate', fn: (event: Permission) => Promise<void>): Promise<void> };
   mcp: { list(): Promise<unknown> };
   session: { hook(name: 'context', fn: (event: { sessionID: string; system: { type: 'text'; text: string }[] }) => Promise<void>): Promise<void> };
 };
@@ -91,6 +94,15 @@ async function mcpName(tool: string, list: () => Promise<unknown>): Promise<stri
   return server === undefined ? null : `mcp__${server}__${tool.slice(server.length + 1)}`;
 }
 
+// The calls the guard judges of a permission check: a request to OpenCode's API as the command that sends it (packages/guard/src/opencode-api.mts),
+// with self for the session's own ID, the command of an automation, and the files a call writes that is none of judged, the calls of the file tools.
+function permissionCalls({ action, resources, metadata, sessionID, source }: Permission, judged: Set<string>): ['shell' | 'write', object][] {
+  if (action === 'opencode_api') return resources.map((request) => ['shell', { command: `opencode api ${request.replace(`/api/session/${sessionID}/`, '/api/session/self/').split(' ').map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(' ')}` }]);
+  if (action === 'shell' && metadata && 'automation' in metadata) return [['shell', { command: metadata['command'] }]];
+  if (action === 'edit' && !(source && judged.has(source.id))) return resources.map((path) => ['write', { path }]);
+  return [];
+}
+
 export default {
   id: 'cedarloom',
   async setup(ctx: Context) {
@@ -144,13 +156,13 @@ export default {
       const context = [await startContext(starts.filter(live), event.sessionID, folder, runLive), await once].filter(Boolean).join('\n');
       if (context) event.system.push({ type: 'text', text: context });
     });
-    await ctx.tool.hook('execute.before', async (event) => {
-      const own = plugin.hooks.PreToolUse[event.tool], mcp = own ? null : await mcpName(event.tool, () => ctx.mcp.list());
-      for (const { args, block } of own ?? (mcp === null ? [] : plugin.hooks.PreToolUse[MCP] ?? [])) {
+    // Throws where one of the scripts refuses the call.
+    const judge = async (scripts: Script[], tool: string, input: unknown, sessionID: string | undefined) => {
+      for (const { args, block } of scripts) {
         let out: Output;
         try {
           // No event field tells an unattended run apart, so the question switch reads every session as one a person answers in.
-          out = await runScript(args, { hook_event_name: 'PreToolUse', session_id: event.sessionID, cwd: folder, tool_name: mcp ?? event.tool, tool_input: event.input, permission_mode: 'default' }, folder);
+          out = await runScript(args, { hook_event_name: 'PreToolUse', session_id: sessionID, cwd: folder, tool_name: tool, tool_input: input, permission_mode: 'default' }, folder);
         } catch (error) {
           const message = `cedarloom: the OpenCode hook ${args[0]} failed (${(error as Error).message})`;
           if (block) throw new Error(`${message}, so the call is refused.`);
@@ -159,6 +171,23 @@ export default {
         }
         const hook = out.hookSpecificOutput;
         if (hook?.permissionDecision === 'deny') throw new Error(hook.permissionDecisionReason);
+      }
+    };
+    // The calls of a file tool the guard judged and that still run.
+    const files = new Set<string>();
+    await ctx.tool.hook('execute.before', async (event) => {
+      const own = plugin.hooks.PreToolUse[event.tool], mcp = own ? null : await mcpName(event.tool, () => ctx.mcp.list());
+      await judge(own ?? (mcp === null ? [] : plugin.hooks.PreToolUse[MCP] ?? []), mcp ?? event.tool, event.input, event.sessionID);
+      if (own && event.tool !== 'shell') files.add(event.id);
+    });
+    await ctx.tool.hook('execute.after', async (event) => { files.delete(event.id); });
+    await ctx.permission.hook('evaluate', async (event) => {
+      if (event.effect === 'deny') return;
+      try {
+        for (const [tool, input] of permissionCalls(event, files)) await judge(plugin.hooks.PreToolUse[tool]!, tool, input, event.sessionID);
+      } catch (error) {
+        event.effect = 'deny';
+        event.message = (error as Error).message;
       }
     });
   },

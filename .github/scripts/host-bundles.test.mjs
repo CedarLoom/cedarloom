@@ -42,7 +42,7 @@ test('each host bundle holds its own manifest, hooks and agents and none of anot
 test('the Copilot bundle runs the guard on each tool the host file names', () => {
   const { hooks } = JSON.parse(readFileSync(join(out, 'plugins/copilot/copilot/hooks.json'), 'utf8'));
   assert.deepEqual(hooks.preToolUse.filter((h) => h.bash.includes('hooks/guard/guard.')).map((h) => h.matcher).sort(), [
-    '^.+-.+$', '^apply_patch$', '^bash$', '^create$', '^edit$', '^powershell$', '^stop_bash$', '^stop_powershell$', '^str_replace_editor$', '^task$', '^write_agent$', '^write_bash$', '^write_powershell$',
+    '^.+-.+$', '^apply_patch$', '^bash$', '^create$', '^dynamic_workflows_manage$', '^edit$', '^powershell$', '^run_dynamic_workflow$', '^stop_bash$', '^stop_powershell$', '^str_replace_editor$', '^task$', '^write_agent$', '^write_bash$', '^write_powershell$',
   ]);
 });
 

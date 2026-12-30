@@ -10,6 +10,9 @@ export const COPILOT_EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#tool-availability-values).
 export const COPILOT_READS = ['list_bash', 'list_powershell', 'read_bash', 'read_powershell', 'view', 'list_agents', 'read_agent'];
 
+// The tools that write and run workflows, which a worker starts without.
+export const WORKFLOW_TOOLS = ['run_dynamic_workflow', 'dynamic_workflows_manage'];
+
 // The facts are from https://docs.github.com/en/copilot/reference/copilot-cli-reference; what a real run has shown: docs/plugins/copilot.md.
 const copilotFolder = (env: NodeJS.ProcessEnv) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot');
 
@@ -44,7 +47,7 @@ export const copilot = {
     },
     tools: {
       // With the tools that act on a running shell or a subagent, which Claude Code's hooks have no group for.
-      'hooks/guard/guard.mts Bash|Monitor|PowerShell': ['bash', 'powershell', 'write_bash', 'write_powershell', 'stop_bash', 'stop_powershell', 'task', 'write_agent'],
+      'hooks/guard/guard.mts Bash|Monitor|PowerShell': ['bash', 'powershell', 'write_bash', 'write_powershell', 'stop_bash', 'stop_powershell', 'task', 'write_agent', ...WORKFLOW_TOOLS],
       // Some models write files with apply_patch instead of create and edit.
       'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': ['create', 'edit', 'str_replace_editor', 'apply_patch'],
       // <server>-<tool>; no tool of its own has a hyphen (https://docs.github.com/en/copilot/reference/hooks-reference).

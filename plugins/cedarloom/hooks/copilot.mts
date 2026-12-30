@@ -37,6 +37,7 @@ function toolCall(name: unknown, given: unknown): { tool_name: string; tool_inpu
     }
     // GitHub documents no argument of these, so the guard judges them by name (packages/guard/src/guard-core.mts).
     case 'write_bash': case 'write_powershell': case 'stop_bash': case 'stop_powershell': case 'task': case 'write_agent': return { tool_name: name, tool_input: {} };
+    case 'run_dynamic_workflow': case 'dynamic_workflows_manage': return { tool_name: name, tool_input: fields };
     case 'ask_user': return { tool_name: 'AskUserQuestion', tool_input: fields };
     default:
       // An MCP tool is <server>-<tool>, and its server's name may hold a hyphen too.
