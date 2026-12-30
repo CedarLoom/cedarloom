@@ -18,7 +18,7 @@ import { HOSTS, type Project } from '../../providers/test/live-hosts.mts';
 import { testFolder } from '../../shared/test/temp.mts';
 
 // GitLab answers slower and closes an issue in the background.
-const POLL_MS = 3_000, limitMs = (name: string) => (name === 'gitlab' ? 15 : 5) * 60_000;
+const POLL_MS = 3_000, limitMs = (name: string) => (name === 'gitlab' ? 4 : 5) * 60_000;
 const LOOP = new URL('../src/poll/loop.mts', import.meta.url).href;
 const SKILLS = fileURLToPath(new URL('../../../plugins/cedarloom-skills', import.meta.url));
 const RISK = ['Alignment: low - as asked.', 'Impact: low - one file.', 'Verification: low - a test.', 'Door: two-way - a revert.', 'Error detection: low - the test.'];
@@ -102,7 +102,27 @@ async function loop(name: string, begin: (place: Place) => Work | Promise<Work>)
     });
     for (const stream of [watcher.stdout!, watcher.stderr!]) stream.on('data', (chunk: Buffer) => { output += chunk.toString(); });
     const judged = new Set<string>();
+    type Line = { id: number; name: string; status: string; ref: string; source: string };
+    const raw = async <T,>(path: string) => (await (await fetch(`${url}/api/v4/projects/${encodeURIComponent(repo)}${path}`, { headers: { 'PRIVATE-TOKEN': token } })).json()) as T;
+    const seen = new Map<number, string>();
+    const show = async (n: number, note = '') => {
+      const mr = await raw<{ id: number; state: string; detailed_merge_status: string; sha: string; prepared_at: string; head_pipeline: Line | null }>(`/merge_requests/${n}`);
+      const pipelines = await raw<Line[]>(`/pipelines?sha=${mr.sha}`), statuses = await raw<Line[]>(`/repository/commits/${mr.sha}/statuses?all=true`);
+      const line = (l: Line) => [l.id, l.name, l.status, l.ref, l.source].join(' ');
+      const now = JSON.stringify({ id: mr.id, state: mr.state, merge: mr.detailed_merge_status, sha: mr.sha, prepared: mr.prepared_at, head: mr.head_pipeline && line(mr.head_pipeline), pipelines: pipelines.map(line), statuses: statuses.map(line) });
+      if (note || seen.get(n) !== now) console.log(`DIAG ${new Date().toISOString()} ${repo}!${n} ${note} ${now}`);
+      seen.set(n, now);
+    };
+    const heal = async () => {
+      for (const { number, headRefOid } of on.pullRequests(repo, { state: 'open' })) {
+        await show(number, 'stuck');
+        await project.forge!.check(headRefOid, 'build', 'success');
+        await sleep(15_000);
+        await show(number, 'after a second success');
+      }
+    };
     for (const end = Date.now() + limitMs(name); !work.closed();) {
+      if (Date.now() >= end) await heal();
       assert.ok(Date.now() < end, 'the tickets did not end in time');
       assert.equal(watcher.exitCode ?? watcher.signalCode, null, 'the watcher ended');
       assert.ok(!/flow run \S+ ended failed/.test(output), 'a flow run failed');
@@ -110,8 +130,11 @@ async function loop(name: string, begin: (place: Place) => Work | Promise<Work>)
         if (judged.has(head)) continue;
         judged.add(head);
         await work.review?.(number, head);
+        const from = new Date().toISOString();
         await project.forge!.check(head, 'build', 'success');
+        await show(number, `check posted from ${from}`);
       }
+      for (const n of seen.keys()) await show(n);
       await sleep(500);
     }
     work.check();
@@ -124,7 +147,7 @@ async function loop(name: string, begin: (place: Place) => Work | Promise<Work>)
 }
 
 for (const name of NAMES) {
-  test(`${name}: the watcher takes a plain ticket, one to refine and one with a colleague's change request from pick to merged and closed`, { skip: missing(name) }, () => loop(name, ({ project: { repo, forge }, on, issues, asked: steps }) => {
+  for (const round of [1, 2, 3, 4, 5, 6, 7, 8]) test(`${round} ${name}: the watcher takes a plain ticket, one to refine and one with a colleague's change request from pick to merged and closed`, { skip: missing(name) }, () => loop(name, ({ project: { repo, forge }, on, issues, asked: steps }) => {
     const ticket = (title: string, labels: string[]) => numberOf(issues.create(repo, title, ['cl:ready-for-agent', ...labels], 'Goal: add one file.'));
     const plain = ticket('Plain', ['cl:risk:low']), refined = ticket('Thin', ['cl:refine']), changed = ticket('Changed', ['cl:risk:low']);
     const tickets = [plain, refined, changed];

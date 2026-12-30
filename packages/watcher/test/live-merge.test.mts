@@ -37,7 +37,7 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
   const url = process.env[`${vars}_HOST`]?.replace(/\/+$/, '') ?? '', token = process.env[`${vars}_TOKEN`] ?? '';
   // Medium work: low asks before its merge, and none merges nothing.
   for (const [level, asks] of [['none', false], ['low', true], ['medium', false], ['high', false], ['full', false]] as const) {
-    test(`${name}: at autonomy ${level} the watcher ${level === 'none' ? 'leaves the merge of a green pull request to its owner' : `merges a pull request${name === 'gitlab' ? ' and one behind its base' : ', one behind its base and one that needs an approval'}`}`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
+    for (const round of [1, 2, 3, 4]) test(`${round} ${name}: at autonomy ${level} the watcher ${level === 'none' ? 'leaves the merge of a green pull request to its owner' : `merges a pull request${name === 'gitlab' ? ' and one behind its base' : ', one behind its base and one that needs an approval'}`}`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
       const { env } = ISSUE_PROVIDERS[name]!;
       process.env[env.host] = url;
       process.env[env.token(url)] = token;
