@@ -50,12 +50,15 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 - It counts once. A second tap, also after a crash, does nothing.
 - The ticket is read again before the answer is posted. Where the question was answered, closed or asked anew meanwhile, or the option reads otherwise, nothing is posted and the bot says why.
 - Where the host does not answer, the bot says so and the buttons stay for another try.
+- Where the action ends without a result, as at its time limit of two minutes, the answer may already be posted: the bot asks you to check your tickets first, and the buttons stay. The watcher's log has the cause, without your text.
 - Buttons count for 30 days.
 - [`cedarloom history`](../cli/history.md) lists each answer and idea with the service as the actor, `telegram`, `discord` or `slack`, also a refused one.
 
 ## An idea
 
 `/idea owner/repo Show the weather on each trail` files the ticket in that repository. It has to be one the watcher watches, by itself or through its owner. While it watches a single repository and no owner, leave its name out.
+
+Where the bot says that no result came back, the ticket may already be filed: check your tickets before you send the idea again.
 
 The ticket has no label and ends with the [outside line](../plugins/github.md#outside-text): no work starts on it until you remove that line.
 
