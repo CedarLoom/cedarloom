@@ -12,7 +12,7 @@ Sets what the watcher does in a watched owner's repositories or in one repositor
 Takes the repository's own `workMode` out of its `repos` entry, so its owner's holds again, or the default `maintain` where its owner sets none.
 
 - The entry keeps its other keys, and goes where none is left.
-- A repository that only its `workMode` has the watcher poll is refused: [`cedarloom watch remove`](watch.md) stops watching it.
+- A repository that only its `workMode` has the watcher poll, such as a fork of a watched owner, is refused: [`cedarloom watch remove`](watch.md) stops watching it.
 
 ## `cedarloom mode <owner> <off|maintain|active> --follow <owner/repo>`
 

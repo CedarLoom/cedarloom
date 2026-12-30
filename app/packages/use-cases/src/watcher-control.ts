@@ -363,8 +363,11 @@ const undoOf = ({ repos, owners }: WatchedClones, change: ModeChange): ModeChang
  */
 export const setMode = async (exec: Exec, change: ModeChange): Promise<Opened<ModeChanged>> => {
   // A list that cannot be read leaves the change without its way back, never undone: `off` must still work.
-  const listed = await watchedRepos(exec);
-  const before = listed.ok ? undoOf(listed.value, change) : null;
+  const listed = await watchedRepos(exec).catch((error: unknown) => {
+    if (stoppedEarly(error)) return null;
+    throw error;
+  });
+  const before = listed?.ok ? undoOf(listed.value, change) : null;
   const run = (args: readonly string[]) => printed(exec, 'cedarloom', ['mode', ...args]);
   let output = '';
   for (const { repo, workMode } of 'owner' in change ? (change.own ?? []) : []) {

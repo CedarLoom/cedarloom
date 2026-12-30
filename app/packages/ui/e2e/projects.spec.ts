@@ -198,7 +198,7 @@ test('project: a change of the mode on its own page says so with Undo, and the p
   await maintain.click();
   await page.getByRole('menuitemradio', { name: /^Off/ }).click();
   await expect(page.getByRole('button', { name: 'Off: work mode of acme/app' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'acme/app', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
   await expect(maintain).toBeVisible();
   expect(held.workMode).toBe('maintain');
