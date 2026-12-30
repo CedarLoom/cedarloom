@@ -1,7 +1,7 @@
 // Slack as a chat service, through its own packages: Socket Mode (https://docs.slack.dev/apis/events-api/using-socket-mode), in which the
 // machine opens the connection and so needs no public address, and the Web API. No error holds a token, a message or the connection's address.
 import { createRequire } from 'node:module';
-import type { ChatButton, ChatEvent, ChatService } from '@cedarloom/contracts/chat';
+import { CHAT_TITLES, type ChatButton, type ChatEvent, type ChatService } from '@cedarloom/contracts/chat';
 import type { SocketModeOptions } from '@slack/socket-mode';
 
 // Loaded at the first call: a watcher without Slack never needs them.
@@ -116,7 +116,7 @@ const APP = {
 
 export const slack: ChatService = {
   name: 'slack',
-  title: 'Slack',
+  title: CHAT_TITLES.slack,
   app: JSON.stringify(APP, null, 2),
   async bot(secret) { return { name: `@${(await call<{ user: string }>(secret, 'auth.test')).user}` }; },
   // The cursor is the keys of the last events, so one that Slack delivers again, also on another connection or after a restart, is dropped.
