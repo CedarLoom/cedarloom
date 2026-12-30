@@ -16,7 +16,7 @@ import {
   viewWith,
 } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
-import { settingsRead } from './view-fixtures.ts';
+import { agentsRead, extensionFixture, featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -468,38 +468,41 @@ test('Guards: a switch off limits under a lock, or kept on by a project, says wh
   await expect(kept.getByRole('link', { name: 'acme/app' })).toBeVisible();
 });
 
+// The answers of the guards at a place, one rule decided by the organization; `asked` takes what the list was asked for.
+const placedAnswers = (asked: string[]): Answers => {
+  const list = GuardList.parse(recordedRead('guard-list.json'));
+  const rules = list.rules.map((one) => (one.id === 'shell-unread' ? Object.assign({}, one, { layer: 'owner' }) : one));
+  const repos = [
+    { repo: 'acme/app', workMode: 'build', clone: '/work/app' },
+    { repo: 'acme/site', workMode: 'watch', clone: null },
+  ];
+  return {
+    ...answers,
+    'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
+    'GET /api/guard': (request) => {
+      asked.push(new URL(request.url()).search);
+      return [200, { ...list, rules }];
+    },
+    'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/projects/settings': () => [200, extensionFixture('project.json')],
+    'GET /api/features': () => [200, featuresOf(false, 'default')],
+    'GET /api/agents': () => [200, agentsRead],
+  };
+};
+
 test('Guards: a project and an organization show the rules that hold there without a switch, with the way to your own', async ({
   page,
 }) => {
   /* oxlint-disable no-await-in-loop -- one page takes the cases in turn */
-  for (const [path, query, tested] of [
-    ['/projects/acme/app', '?clone=acme%2Fapp', 1],
-    ['/projects/acme/site', '?repo=acme%2Fsite', 0],
-    ['/projects/acme', '?owner=acme', 0],
+  for (const [place, query, tested] of [
+    ['acme/app', '?clone=acme%2Fapp', 1],
+    ['acme/site', '?repo=acme%2Fsite', 0],
+    ['acme', '?owner=acme', 0],
   ] as const) {
     // Away first, so the page before asks nothing of this one's answers.
     await page.goto('about:blank');
-    const list = GuardList.parse(recordedRead('guard-list.json'));
-    const byOwner = list.rules.map((one) =>
-      one.id === 'shell-unread' ? Object.assign({}, one, { layer: 'owner' }) : one,
-    );
-    const repos = [
-      { repo: 'acme/app', workMode: 'build', clone: '/work/app' },
-      { repo: 'acme/site', workMode: 'watch', clone: null },
-    ];
     const asked: string[] = [];
-    await viewWith(
-      page,
-      {
-        ...answers,
-        'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
-        'GET /api/guard': (request) => {
-          asked.push(new URL(request.url()).search);
-          return [200, { ...list, rules: byOwner }];
-        },
-      },
-      `${path}?tab=guards`,
-    );
+    await viewWith(page, placedAnswers(asked), `/settings/guards?place=${encodeURIComponent(place)}`);
     const rules = rulesOf(page);
     const open = sidePane(page, 'shell-unread');
     for (const name of ['General', 'GitHub', 'Protects the guard itself']) await openGroup(page, name);
@@ -507,12 +510,15 @@ test('Guards: a project and an organization show the rules that hold there witho
     // The router may name the parameters in another order.
     await expect(page).toHaveURL(
       ({ pathname, searchParams }) =>
-        pathname === path && searchParams.get('tab') === 'guards' && searchParams.get('rule') === 'shell-unread',
+        pathname === '/settings/guards' &&
+        searchParams.get('place') === place &&
+        searchParams.get('rule') === 'shell-unread',
     );
     await expect(rules.getByRole('row', { name: /shell-unread/ })).toContainText('Organization');
     const own = open.getByRole('link', { name: 'Open it there' });
     await expect(own).toHaveAttribute('href', '/settings/guards?rule=shell-unread');
-    await expect(page.getByRole('switch')).toHaveCount(0);
+    await expect(rules.getByRole('switch')).toHaveCount(0);
+    await expect(open.getByRole('switch')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Test a command or a path' })).toHaveCount(tested);
     expect(new Set(asked)).toEqual(new Set([query]));
     await expect(rules.getByRole('row', { name: /github-merge/ })).toContainText('On');

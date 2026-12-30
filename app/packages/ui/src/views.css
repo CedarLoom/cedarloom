@@ -96,6 +96,7 @@ html {
 }
 
 .nav a,
+.settings-nav a,
 .side-link,
 .side-whats-new,
 .side-action {
@@ -121,6 +122,8 @@ html {
 }
 
 .nav a:hover,
+.settings-nav a:hover,
+.settings-nav a[aria-current="page"],
 .nav a[aria-current="page"],
 .side-link:hover,
 .side-whats-new:hover,
@@ -129,7 +132,8 @@ html {
   color: var(--cl-ink);
 }
 
-.nav a[aria-current="page"] {
+.nav a[aria-current="page"],
+.settings-nav a[aria-current="page"] {
   box-shadow: inset 2px 0 0 var(--cl-accent);
 }
 
@@ -138,11 +142,13 @@ html {
 }
 
 @media (forced-colors: active) {
-  .nav a {
+  .nav a,
+  .settings-nav a {
     border-left: 2px solid transparent;
   }
 
-  .nav a[aria-current="page"] {
+  .nav a[aria-current="page"],
+  .settings-nav a[aria-current="page"] {
     border-left-color: Highlight;
   }
 }

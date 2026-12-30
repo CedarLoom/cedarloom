@@ -15,50 +15,8 @@ import {
   type SettingsRead,
 } from '@cedarloom/core';
 
-/** Where a change on a project's or an organization's page is saved, as `cedarloom config set --scope` names it. */
+/** Where a change for an organization or a project is saved, as `cedarloom config set --scope` names it. */
 export type Place = 'owner' | 'local' | 'project';
-
-/** The groups of a project's settings, in the order they show. */
-export const SETTING_GROUPS = ['work', 'merging', 'flows', 'models', 'features', 'other'] as const;
-export type SettingGroup = (typeof SETTING_GROUPS)[number];
-
-// The group of a setting by its first key; a key not named here, such as a new one, is in `other`.
-const GROUP_OF: Partial<Record<string, SettingGroup>> = {
-  workMode: 'work',
-  whoseWork: 'work',
-  priority: 'work',
-  maxWorkers: 'work',
-  maxOpenPullRequests: 'work',
-  maxTokensPerWeek: 'work',
-  session: 'work',
-  areas: 'work',
-  limits: 'work',
-  mode: 'work',
-  autonomy: 'merging',
-  branchRules: 'merging',
-  sensitivePaths: 'merging',
-  generated: 'merging',
-  ownerPaths: 'merging',
-  trustedAuthors: 'merging',
-  reviewBots: 'merging',
-  reviewSpecs: 'merging',
-  reviewFindings: 'merging',
-  stacks: 'merging',
-  resumeOnReply: 'merging',
-  gate: 'merging',
-  flow: 'flows',
-  alerts: 'flows',
-  decisions: 'flows',
-  dispatchWorkflows: 'flows',
-  models: 'models',
-  features: 'features',
-};
-
-/** The group a dotted key of the config, or a setting the watcher reads of an entry, shows in. */
-const groupOf = (id: string): SettingGroup => {
-  const key = id.split('.')[0] ?? '';
-  return (Object.hasOwn(GROUP_OF, key) ? GROUP_OF[key] : undefined) ?? 'other';
-};
 
 /** The value that applies once a config no longer sets a setting, undefined where only cedarloom knows it, and the layer it comes from. */
 export interface Back {
@@ -70,7 +28,6 @@ export interface Back {
 export interface SettingRow {
   id: string;
   title: string | undefined;
-  group: SettingGroup;
   /** The setting as the picked place holds it; null where that place cannot hold it. */
   field: SettingField | null;
   description: string | undefined;
@@ -81,6 +38,8 @@ export interface SettingRow {
   /** The value cedarloom.json of the local copy sets, where another one is in effect. */
   copy?: JsonValue | undefined;
   back: Back;
+  /** The organization's tighter limit, which is the value in force. */
+  limit?: number;
 }
 
 /** Whether a value is an object of keys, so neither null nor a list. */
@@ -227,11 +186,10 @@ const scopeRows = (
     .toSorted(([, a], [, b]) => rank(a) - rank(b))
     .map(([id, any]) => {
       const { value, origin } = inEffect(read, layers, any);
-      const group = groupOf(id);
       const back = backFrom(read, place, any.path, any.node.default);
       const field = held.get(id) ?? null;
       const { title, description } = any.node;
-      return { id, title, group, field, description, entry: null, value, origin, back };
+      return { id, title, field, description, entry: null, value, origin, back };
     });
 };
 
@@ -343,6 +301,38 @@ const entryBack = (
   return { value, origin };
 };
 
+// The limits of an organization that count all its repositories together.
+const SHARED_LIMITS: ReadonlySet<string> = new Set(['maxWorkers', 'maxOpenPullRequests', 'maxTokensPerWeek']);
+
+// A repository's limit as it counts: its organization's where that is tighter.
+const underLimit = (
+  read: SettingsRead,
+  [, repo = '']: readonly string[],
+  name: EntrySetting,
+  held: Pick<SettingRow, 'value' | 'origin'>,
+): Pick<SettingRow, 'value' | 'origin' | 'limit'> => {
+  const at = SHARED_LIMITS.has(name) ? ownerAt(read, repo.split('/')[0] ?? '') : undefined;
+  const limit = at === undefined ? undefined : valueAt(read.values.user, [...at, name]);
+  return typeof limit === 'number' && (typeof held.value !== 'number' || limit < held.value)
+    ? { value: limit, origin: 'owner', limit }
+    : held;
+};
+
+/** Whether an organization or a project sets the row `id` itself: in its `entry` of the user config or in one of its `layers`. */
+export const setHere = (
+  read: SettingsRead,
+  entry: readonly string[] | null,
+  layers: readonly Place[],
+  id: string,
+): boolean => {
+  const name = EntrySetting.safeParse(id);
+  const inConfig = (name.success ? IN_PROJECT[name.data] : undefined) ?? id;
+  return (
+    (entry !== null && valueAt(read.values.user, [...entry, ...id.split('.')]) !== undefined) ||
+    layers.some((layer) => valueAt(read.values[layer], inConfig.split('.')) !== undefined)
+  );
+};
+
 /**
  * Every setting of the watched repository `project` reads, as a change at `place` finds it. `read` is of its clone, or of
  * the user config alone without one, which leaves only the settings the watcher reads.
@@ -357,7 +347,7 @@ export const projectRows = (read: SettingsRead, project: ProjectSettings, place:
     const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
     const back = entryBack(read, entry, { name, node: field.node, place });
     const { title, description } = field.node;
-    const shown = { id: name, title, group: groupOf(name), description, value, origin, back };
+    const shown = { id: name, title, description, back, ...underLimit(read, entry, name, { value, origin }) };
     if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
     const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
     return Object.assign(shown, { field: held, entry: null, copy: copy === value ? undefined : copy });
@@ -391,7 +381,6 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
     return {
       id: name,
       title: field.node.title,
-      group: groupOf(name),
       field,
       description: field.node.description,
       entry: name,
@@ -402,10 +391,4 @@ export const ownerRows = (read: SettingsRead, owner: string): SettingRow[] => {
   });
   const only = { places: ['owner'], layers: ['owner'], place: 'owner' } as const;
   return read.repo === null ? entries : [...entries, ...scopeRows(read, only)];
-};
-
-/** Whether a setting's key, title or description holds every character of `query` in a row, in any case. */
-export const matches = (query: string, ...texts: (string | undefined)[]): boolean => {
-  const needle = query.trim().toLowerCase();
-  return needle === '' || texts.some((text) => text?.toLowerCase().includes(needle) === true);
 };
