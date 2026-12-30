@@ -222,7 +222,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     'merge_requests?state=opened': [mr(4, { state: 'opened', sha: 'h4', has_conflicts: true, updated_at: NEW }), mr(5, { state: 'opened', sha: 'h5', has_conflicts: false, updated_at: NEW })],
     'repository/branches/release%2F1': { name: 'release/1', commit: { id: 's9' } },
     'repository/commits/s9': { id: 's9', message: 'm', committed_date: OLD, author_email: null, parent_ids: [] },
-    'merge_requests?': [mr(1, { labels: ['ship'], created_at: NEW }), mr(2, { merged_at: NEW }), mr(3, { closed_at: NEW, target_branch: 'dev' })],
+    'merge_requests?': [mr(1, { labels: [{ name: 'ship' }], created_at: NEW }), mr(2, { merged_at: NEW }), mr(3, { closed_at: NEW, target_branch: 'dev' })],
     'releases?': [{ tag_name: 'v2', name: '', released_at: NEW, _links: { self: 'r2' } }, { tag_name: 'v3', name: 'Next', released_at: NEW, upcoming_release: true }],
     'pipelines?': [{ id: 11, iid: 4, status: 'failed', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p11', created_at: NEW, updated_at: NEW }, { id: 12, iid: 5, status: 'success', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p12', created_at: NEW, updated_at: NEW },
       { id: 13, iid: 6, status: 'failed', source: 'merge_request_event', ref: 'refs/merge-requests/6/head', sha: 's', name: null, web_url: 'p13', created_at: NEW, updated_at: NEW },
