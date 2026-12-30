@@ -273,6 +273,9 @@ const pageAnswers = (level?: string): { answers: Answers; sent: unknown[] } => {
   };
 };
 
+// A step of acme/app, so what needs the owner has a row.
+const appStep = { kind: 'needs-human', target: 'acme/app#9', reason: 'review threads', command: ['gh'] };
+
 test('project: the overview holds its mode, facts, cost and open work, and one not watched says so', async ({
   page,
 }) => {
@@ -284,6 +287,7 @@ test('project: the overview holds its mode, facts, cost and open work, and one n
     page,
     {
       ...pageAnswers().answers,
+      'GET /api/todo': () => [200, { steps: [appStep], findings: [] }],
       'GET /api/cost': () => [
         200,
         { weeks: [{ ...week, sizes: { all: units, small: units, large: units } }], repos: ['acme/app'] },
