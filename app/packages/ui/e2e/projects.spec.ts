@@ -393,12 +393,13 @@ const allowed = (scope: 'local' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
     .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
     .map(({ path }) => path.join('.'));
-// The keys of the entry at `path` in the user config, but the local copy's folder.
+// The keys of the entry at `path` in the user config, but the local copy's folder and `watched`, whose false takes the project off
+// every page.
 const entryKeys = (path: readonly string[]): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
     field.path.length === path.length + 1 &&
     path.every((key, at) => field.path[at] === key) &&
-    field.path.at(-1) !== 'path'
+    !['path', 'watched'].includes(field.path.at(-1) ?? '')
       ? [field.path.at(-1) ?? '']
       : [],
   );
