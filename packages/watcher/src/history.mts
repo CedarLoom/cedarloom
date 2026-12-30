@@ -11,7 +11,7 @@ import { refusedCalls } from '@cedarloom/guard/action-log';
 import { escaped } from '@cedarloom/shared/child';
 import { redact } from '@cedarloom/shared/redact';
 import { ACTIONS, append } from './common.mts';
-import { byline } from './byline.mts';
+import { byline, bylineOf } from './byline.mts';
 import { choicesFile, readChoices } from './choices.mts';
 import { ENTRY } from './queue.mts';
 import { isTakeRun } from './run-journal.mts';
@@ -123,7 +123,8 @@ function main(args: string[]) {
   if (args[0] === 'record') {
     const row = recorded(args[1] ?? '');
     mkdirSync(dirname(ACTIONS), { recursive: true, mode: 0o700 });
-    return append(ACTIONS, { ...row, ...byline(row.repo) });
+    // A refused setup may not know its clone's host yet: the user config's provider would be asked in its place.
+    return append(ACTIONS, { ...row, ...(row.command === 'setup' && row.outcome === 'refused' ? bylineOf() : byline(row.repo)) });
   }
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' }, repo: { type: 'string' }, actor: { type: 'string' }, task: { type: 'string' } } });
   if (values.actor !== undefined && !ACTORS.some((a) => a === values.actor)) throw new Error(`--actor: one of ${ACTORS.join(', ')}`);

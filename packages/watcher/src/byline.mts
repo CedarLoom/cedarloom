@@ -37,7 +37,8 @@ function accountOf(repo: string | null, author?: string) {
   } catch { return undefined; }
 }
 
-const bylineOf = (account: Byline['account']): Byline => {
+// The byline of account, none where nobody is known.
+export const bylineOf = (account?: Byline['account']): Byline => {
   const computer = computerId();
   return { ...(account ? { account } : {}), ...(computer === undefined ? {} : { computer }) };
 };
