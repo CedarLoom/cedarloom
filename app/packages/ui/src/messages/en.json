@@ -5001,6 +5001,1165 @@
     "ui.runs.verdict": [
       ["verdict", "select", { "pass": ["Pass"], "fail": ["Fail"], "void": ["Void"], "other": [["verdict"]] }]
     ],
+    "ui.schema.agents": ["Agents for graded roles"],
+    "ui.schema.agents.2": ["The agents a graded role runs on, in order; each needs a grades row."],
+    "ui.schema.alerts.enabled": ["Read security alerts"],
+    "ui.schema.alerts.enabled.2": ["Off keeps the watcher from reading the repository's security alerts."],
+    "ui.schema.alerts.enabled.3": [
+      "Off keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Switch it off where you handle the alerts yourself."
+    ],
+    "ui.schema.app.failedTaskHours": ["Hours failures stay red"],
+    "ui.schema.app.failedTaskHours.2": ["The hours within which Home marks a task that gave up red, a year at most."],
+    "ui.schema.app.stalePollMinutes": ["Minutes until watcher red"],
+    "ui.schema.app.stalePollMinutes.2": [
+      "The minutes without a sign of life from the watcher after which Home marks it red."
+    ],
+    "ui.schema.app.stuckMinutes": ["Minutes until a task is stuck"],
+    "ui.schema.app.stuckMinutes.2": [
+      "The minutes without output from its agent after which the app calls a running task stuck."
+    ],
+    "ui.schema.app.usageNearPoints": ["Warn this close to a limit"],
+    "ui.schema.app.usageNearPoints.2": ["The points below its usage line within which Home marks an account amber."],
+    "ui.schema.areas": ["Code areas"],
+    "ui.schema.areas.2": [
+      "Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }."
+    ],
+    "ui.schema.areas.3": ["An area with limits of its own."],
+    "ui.schema.areas.maxOpenPullRequests": ["Most open pull requests"],
+    "ui.schema.areas.maxOpenPullRequests.2": [
+      "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+    ],
+    "ui.schema.areas.maxWorkers": ["Most workers at once"],
+    "ui.schema.areas.maxWorkers.2": [
+      "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
+    ],
+    "ui.schema.areas.maxWorkers.3": ["Workers"],
+    "ui.schema.areas.paths": ["Path globs from the repository root, such as apps/web/**."],
+    "ui.schema.areas.paths.2": ["Paths"],
+    "ui.schema.autonomy.actions": ["What runs without asking"],
+    "ui.schema.autonomy.actions.10": [
+      "What CedarLoom does without you in this repository, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one."
+    ],
+    "ui.schema.autonomy.actions.2": ["Rows over its level's, per action; the repository's entry's over its owner's."],
+    "ui.schema.autonomy.actions.3": ["One answer. allow and block scope it by package."],
+    "ui.schema.autonomy.actions.4": ["One answer. allow and block scope it by key."],
+    "ui.schema.autonomy.actions.5": ["One answer. allow and block scope it by workflow."],
+    "ui.schema.autonomy.actions.6": [
+      "One answer. allow and block scope it by tag and provider and branch and label and title."
+    ],
+    "ui.schema.autonomy.actions.7": [
+      "An answer up to a risk class, and ask above it. allow and block scope it by repo and label."
+    ],
+    "ui.schema.autonomy.actions.8": ["One answer. allow and block scope it by kind."],
+    "ui.schema.autonomy.actions.9": [
+      "What CedarLoom does without you, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), over the level's rows in every repository; an owner's or a repository's entry goes over these."
+    ],
+    "ui.schema.autonomy.actions.allow": [
+      "The package dependencies may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.allow.2": [
+      "The key configEdits may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.allow.3": [
+      "The workflow dispatch may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.allow.4": [
+      "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.allow.5": [
+      "The repo and label ready may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.allow.6": [
+      "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+    ],
+    "ui.schema.autonomy.actions.answer": ["What dependencies does in scope of its lists."],
+    "ui.schema.autonomy.actions.answer.2": ["What configEdits does in scope of its lists."],
+    "ui.schema.autonomy.actions.answer.3": ["What dispatch does in scope of its lists."],
+    "ui.schema.autonomy.actions.answer.4": ["What release does in scope of its lists."],
+    "ui.schema.autonomy.actions.answer.5": ["What plans does in scope of its lists."],
+    "ui.schema.autonomy.actions.block": [
+      "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.2": [
+      "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.3": [
+      "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.4": [
+      "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.5": [
+      "The repo and label of ready that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.6": [
+      "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+    ],
+    "ui.schema.autonomy.actions.block.branch": ["A glob of the branch."],
+    "ui.schema.autonomy.actions.block.kind": ["A glob of the kind."],
+    "ui.schema.autonomy.actions.block.provider": ["A glob of the provider."],
+    "ui.schema.autonomy.actions.block.title": ["A glob of the title."],
+    "ui.schema.autonomy.actions.cappedStop": ["An answer up to a risk class, and ask above it."],
+    "ui.schema.autonomy.actions.cappedStop.2": ["Continue after a cap"],
+    "ui.schema.autonomy.actions.cappedStop.3": [
+      "The cappedStop row: ask, or the highest risk class of work that goes on after a cap that needs no answer of yours."
+    ],
+    "ui.schema.autonomy.actions.ciPaths": ["Merge CI changes"],
+    "ui.schema.autonomy.actions.ciPaths.2": ["The ciPaths row: one answer for a merge that changes workflows or CI."],
+    "ui.schema.autonomy.actions.closes": ["Close finished issues"],
+    "ui.schema.autonomy.actions.closes.2": [
+      "The closes row: one answer for an issue closed as completed on passing done checks."
+    ],
+    "ui.schema.autonomy.actions.configEdits": ["Change CedarLoom settings"],
+    "ui.schema.autonomy.actions.configEdits.2": [
+      "The configEdits row: one answer, alone or with a block list of keys."
+    ],
+    "ui.schema.autonomy.actions.configEdits.3": ["One answer, and a block list of keys."],
+    "ui.schema.autonomy.actions.configEdits.block": [
+      "The keys that are always asked. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.configEdits.block.key": ["A glob of the key."],
+    "ui.schema.autonomy.actions.dependencies": ["Add new dependencies"],
+    "ui.schema.autonomy.actions.dependencies.2": [
+      "The dependencies row: one answer, alone or with a block list of packages."
+    ],
+    "ui.schema.autonomy.actions.dependencies.3": ["One answer, and a block list of packages."],
+    "ui.schema.autonomy.actions.dependencies.block": [
+      "The packages that are always asked. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.dependencies.block.package": ["A glob of the package."],
+    "ui.schema.autonomy.actions.dispatch": ["Start other workflows"],
+    "ui.schema.autonomy.actions.dispatch.2": ["The dispatch row: one answer, alone or with a block list of workflows."],
+    "ui.schema.autonomy.actions.dispatch.3": ["One answer, and a block list of workflows."],
+    "ui.schema.autonomy.actions.dispatch.block": [
+      "The workflows that are always asked. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.dispatch.block.workflow": ["A glob of the workflow."],
+    "ui.schema.autonomy.actions.gatePaths": ["Merge gate changes"],
+    "ui.schema.autonomy.actions.gatePaths.2": [
+      "The gatePaths row: one answer for a merge that changes the merge gate or the guard."
+    ],
+    "ui.schema.autonomy.actions.hookPaths": ["Merge hook changes"],
+    "ui.schema.autonomy.actions.hookPaths.2": [
+      "The hookPaths row: one answer for a merge that changes hooks or config a host runs."
+    ],
+    "ui.schema.autonomy.actions.merge": ["Merges by itself"],
+    "ui.schema.autonomy.actions.merge.2": [
+      "The merge row: ask, or the highest risk class of a merge that needs no answer of yours."
+    ],
+    "ui.schema.autonomy.actions.plans": ["Accept proposed plans"],
+    "ui.schema.autonomy.actions.plans.2": ["The plans row: one answer, alone or with a block list of plan kinds."],
+    "ui.schema.autonomy.actions.plans.3": ["One answer, and a block list of plan kinds."],
+    "ui.schema.autonomy.actions.plans.answer": ["The one answer."],
+    "ui.schema.autonomy.actions.plans.block": [
+      "The kinds of plan that are always asked. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.plans.block.kind": ["A glob of the plan's kind: backlog or maintain."],
+    "ui.schema.autonomy.actions.providerPaths": ["Merge provider changes"],
+    "ui.schema.autonomy.actions.providerPaths.2": [
+      "The providerPaths row: one answer for a merge that changes a provider that decides trust."
+    ],
+    "ui.schema.autonomy.actions.questions": ["Decide worker questions"],
+    "ui.schema.autonomy.actions.questions.2": [
+      "The questions row: ask, or the highest risk class of a worker's question that needs no answer of yours."
+    ],
+    "ui.schema.autonomy.actions.ready": ["Mark issues ready"],
+    "ui.schema.autonomy.actions.ready.2": [
+      "The ready row: ask, or the highest risk class it is done at, with a block list of repositories and labels."
+    ],
+    "ui.schema.autonomy.actions.ready.3": ["An answer up to a risk class, and a block list of repo and label."],
+    "ui.schema.autonomy.actions.ready.answer": [
+      "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+    ],
+    "ui.schema.autonomy.actions.ready.block": [
+      "The repo and label of ready that are always asked. An entry names one or more of these fields and matches a thing that matches each. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.ready.block.label": ["A glob of the label."],
+    "ui.schema.autonomy.actions.ready.block.repo": ["A glob of the repo."],
+    "ui.schema.autonomy.actions.ready.upTo": ["The highest risk class this is done at without you; a higher one asks."],
+    "ui.schema.autonomy.actions.release": ["Publish releases and tags"],
+    "ui.schema.autonomy.actions.release.2": [
+      "The release row: one answer, alone or with a block list of tags and release pull requests."
+    ],
+    "ui.schema.autonomy.actions.release.3": ["One answer, and a block list of tags and release pull requests."],
+    "ui.schema.autonomy.actions.release.block": [
+      "The tags and release pull requests that are always asked. An entry names one or more of these fields and matches a thing that has and matches each: tag reaches a tag, the others a release pull request. They add to the block lists of your user config; allow is set there only."
+    ],
+    "ui.schema.autonomy.actions.release.block.branch": ["A glob of the release pull request's head branch."],
+    "ui.schema.autonomy.actions.release.block.label": ["A glob of one of the release pull request's labels."],
+    "ui.schema.autonomy.actions.release.block.provider": [
+      "A glob of the release provider: release-please or changesets."
+    ],
+    "ui.schema.autonomy.actions.release.block.tag": ["A glob of the tag."],
+    "ui.schema.autonomy.actions.release.block.title": ["A glob of the release pull request's title."],
+    "ui.schema.autonomy.actions.removals": ["Close, delete or trim issues"],
+    "ui.schema.autonomy.actions.removals.2": ["The removals row: one answer for the guard's removals of issues."],
+    "ui.schema.autonomy.actions.sensitivePaths": ["Merge sensitive paths"],
+    "ui.schema.autonomy.actions.sensitivePaths.2": [
+      "The sensitivePaths row: one answer for a merge that changes one of your sensitivePaths."
+    ],
+    "ui.schema.autonomy.actions.supplyChainPaths": ["Merge update bot changes"],
+    "ui.schema.autonomy.actions.supplyChainPaths.2": [
+      "The supplyChainPaths row: one answer for a merge that changes update and merge bots."
+    ],
+    "ui.schema.autonomy.actions.trustPaths": ["Merge access changes"],
+    "ui.schema.autonomy.actions.trustPaths.2": [
+      "The trustPaths row: one answer for a merge that changes repository access and trust."
+    ],
+    "ui.schema.autonomy.level": ["How much runs without you"],
+    "ui.schema.autonomy.level.2": [
+      "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
+    ],
+    "ui.schema.autonomy.level.3": ["A name of levels."],
+    "ui.schema.autonomy.level.4": [
+      "How much CedarLoom decides without you in this repository, which may only be stricter than what your user config gives: a looser value than that counts as that one. Each level is named after the highest risk it decides without you: at none every stop waits for you and nothing merges by itself, low decides low-risk work, medium up to medium risk, high up to high risk. full is set only in the user config."
+    ],
+    "ui.schema.autonomy.levels": ["Your own levels"],
+    "ui.schema.autonomy.levels.2": ["Your own levels by name: tables of what CedarLoom does without you per action."],
+    "ui.schema.bench.k": ["Runs per task"],
+    "ui.schema.bench.k.2": ["The runs per task and configuration."],
+    "ui.schema.bench.maxTokens": ["Token budget per run"],
+    "ui.schema.bench.maxTokens.2": ["The tokens one bench run may spend; no budget when unset."],
+    "ui.schema.bench.regression": ["Regression threshold"],
+    "ui.schema.bench.regression.2": [
+      "The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression."
+    ],
+    "ui.schema.bench.retainTrials": ["Run transcripts to keep"],
+    "ui.schema.bench.retainTrials.2": [
+      "The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it."
+    ],
+    "ui.schema.bench.suites": ["Test suites to run"],
+    "ui.schema.bench.suites.2": ["The suites a bench run takes."],
+    "ui.schema.bench.suites.3": ["A suite name."],
+    "ui.schema.branchRules.approvals": ["Required approvals"],
+    "ui.schema.branchRules.approvals.2": ["The approving reviews a pull request needs."],
+    "ui.schema.branchRules.approvals.3": ["The approvals."],
+    "ui.schema.branchRules.branchPattern": ["Branch name pattern"],
+    "ui.schema.branchRules.branchPattern.2": ["What the name of a pushed branch must match, or with negate must not."],
+    "ui.schema.branchRules.branchPattern.negate": ["On: no name or message may match."],
+    "ui.schema.branchRules.branchPattern.operator": ["How the pattern is read."],
+    "ui.schema.branchRules.branchPattern.pattern": ["The text, or for regex an RE2 pattern as GitHub reads one."],
+    "ui.schema.branchRules.codeOwners": ["Code owner review"],
+    "ui.schema.branchRules.codeOwners.2": ["Off: a missing code owner review is not named."],
+    "ui.schema.branchRules.commitPattern": ["Commit message pattern"],
+    "ui.schema.branchRules.commitPattern.2": [
+      "What each commit message must match, or with negate must not. A regex is RE2, as GitHub reads it."
+    ],
+    "ui.schema.branchRules.commitPattern.3": ["What each commit message must match, or with negate must not."],
+    "ui.schema.branchRules.lastPushApproval": ["Approval after last push"],
+    "ui.schema.branchRules.lastPushApproval.2": ["Off: a missing approval after the last push is not named."],
+    "ui.schema.branchRules.linearHistory": ["Forbid merge commits"],
+    "ui.schema.branchRules.linearHistory.2": ["No merge commit lands on the branch."],
+    "ui.schema.branchRules.linearHistory.3": [
+      "No merge commit lands on the branch. On checks it also where the host has no such rule. A project config may not turn a check off."
+    ],
+    "ui.schema.branchRules.mergeMethods": ["Allowed merge methods"],
+    "ui.schema.branchRules.mergeMethods.2": [
+      "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
+    ],
+    "ui.schema.branchRules.pathLimits": ["File and path limits"],
+    "ui.schema.branchRules.pathLimits.2": [
+      "Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes."
+    ],
+    "ui.schema.branchRules.pathLimits.extensions": ["Blocked file extensions"],
+    "ui.schema.branchRules.pathLimits.extensions.2": ["File extensions no commit may add or change."],
+    "ui.schema.branchRules.pathLimits.maxFileSize": ["Bytes."],
+    "ui.schema.branchRules.pathLimits.maxFileSize.2": ["Largest file size"],
+    "ui.schema.branchRules.pathLimits.maxFileSize.3": ["The largest file, in bytes."],
+    "ui.schema.branchRules.pathLimits.maxPathLength": ["Characters."],
+    "ui.schema.branchRules.pathLimits.maxPathLength.2": ["Longest file path"],
+    "ui.schema.branchRules.pathLimits.maxPathLength.3": ["The longest path, in characters."],
+    "ui.schema.branchRules.pathLimits.paths": ["Paths no commit changes"],
+    "ui.schema.branchRules.pathLimits.paths.2": ["Globs of paths no commit may change."],
+    "ui.schema.branchRules.requiredChecks": ["Required green checks"],
+    "ui.schema.branchRules.requiredChecks.2": ["Checks that must be green, by name."],
+    "ui.schema.branchRules.requiredChecks.3": ["The names of checks that must be green."],
+    "ui.schema.branchRules.requiredReviewers": ["Required team reviews"],
+    "ui.schema.branchRules.requiredReviewers.2": [
+      "Off: a missing review of a team the host requires by path is not named."
+    ],
+    "ui.schema.branchRules.resolvedThreads": ["Require resolved review threads"],
+    "ui.schema.branchRules.resolvedThreads.2": ["Every review thread must be resolved."],
+    "ui.schema.branchRules.resolvedThreads.3": [
+      "Every review thread must be resolved. On checks it also where the host has no such rule. A project config may not turn a check off."
+    ],
+    "ui.schema.branchRules.signedCommits": ["Require signed commits"],
+    "ui.schema.branchRules.signedCommits.2": ["Each commit needs a verified signature. Its worker re-signs."],
+    "ui.schema.branchRules.signedCommits.3": [
+      "Each commit of a pull request needs a verified signature. On checks it also where the host has no such rule. A project config may not turn a check off."
+    ],
+    "ui.schema.branchRules.upToDate": ["Require up-to-date branch"],
+    "ui.schema.branchRules.upToDate.2": ["The head must hold the tip of the branch it merges into."],
+    "ui.schema.branchRules.upToDate.3": [
+      "The head must hold the tip of the branch it merges into. On checks it also where the host has no such rule. A project config may not turn a check off."
+    ],
+    "ui.schema.caps.minutes": ["Stop at time cap"],
+    "ui.schema.caps.minutes.2": ["On stops a job at its minutes cap."],
+    "ui.schema.caps.outputTokens": ["Stop at output cap"],
+    "ui.schema.caps.outputTokens.2": ["On stops a job at its outputTokens cap."],
+    "ui.schema.caps.progress": ["Stop stalled workers"],
+    "ui.schema.caps.progress.2": ["On stops a worker that makes no progress."],
+    "ui.schema.caps.tokens": ["Stop at token cap"],
+    "ui.schema.caps.tokens.2": ["On stops a job at its tokens cap."],
+    "ui.schema.caps.waits": ["Longest wait per job"],
+    "ui.schema.caps.waits.2": ["The hours of waits after which the watcher sets a job aside; off: never."],
+    "ui.schema.caps.waits.3": ["Hours"],
+    "ui.schema.containerEngine": ["Container engine to check"],
+    "ui.schema.containerEngine.2": [
+      "The container engine whose failure holds the watcher's starts; with sandbox podman or docker, that same one."
+    ],
+    "ui.schema.daysKept": ["Days to keep worktrees"],
+    "ui.schema.daysKept.2": ["The days the watcher keeps finished worktrees and their logs."],
+    "ui.schema.extensions": ["Extensions this repository wants"],
+    "ui.schema.extensions.2": [
+      "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL and full commit id. CedarLoom never turns on, installs, updates or approves them; doctor and setup report those that are off, missing, not approved or installed at another commit, the outside ones with their Directory ratings."
+    ],
+    "ui.schema.extensions.3": ["Built-in extension"],
+    "ui.schema.extensions.commit": ["Commit"],
+    "ui.schema.extensions.commit.2": [
+      "The full id of the commit this repository asks for, in lowercase. A branch or tag of the source must hold it."
+    ],
+    "ui.schema.extensions.source": ["Git URL"],
+    "ui.schema.extensions.source.2": ["The git URL of the extension's repository, each repository once."],
+    "ui.schema.features.away": ["Away mode"],
+    "ui.schema.features.away.2": ["The away feature."],
+    "ui.schema.features.bench": ["Model benchmarks"],
+    "ui.schema.features.bench.2": ["The bench feature."],
+    "ui.schema.features.guard": ["Command guard"],
+    "ui.schema.features.guard.2": ["The guard feature."],
+    "ui.schema.features.judge": ["Grade finished jobs"],
+    "ui.schema.features.judge.2": ["The judge feature."],
+    "ui.schema.features.kaizen": ["Kaizen improvements"],
+    "ui.schema.features.kaizen.2": ["The kaizen feature."],
+    "ui.schema.features.scores": ["Score each task"],
+    "ui.schema.features.scores.2": ["The scores feature."],
+    "ui.schema.flow.default": ["Flow used by default"],
+    "ui.schema.flow.default.2": [
+      "The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it."
+    ],
+    "ui.schema.flow.followUps": ["Follow-ups per pull request"],
+    "ui.schema.flow.followUps.2": ["The follow-ups a pull request gets before the watcher hands it to you."],
+    "ui.schema.flow.followUps.3": [
+      "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it."
+    ],
+    "ui.schema.flow.gates.criticalFixRounds": ["Fix rounds for critical risk"],
+    "ui.schema.flow.gates.criticalFixRounds.2": [
+      "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
+    ],
+    "ui.schema.flow.gates.criticalFixRounds.3": [
+      "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request. Here only more than the layers before it."
+    ],
+    "ui.schema.flow.gates.fixRounds": ["Fix rounds after review"],
+    "ui.schema.flow.gates.fixRounds.2": [
+      "The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
+    ],
+    "ui.schema.flow.gates.recheck.below": ["Recheck fixes below that risk"],
+    "ui.schema.flow.gates.recheck.below.2": [
+      "When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment)."
+    ],
+    "ui.schema.flow.gates.recheck.below.3": [
+      "When a fix round below that class is reviewed again: never, or blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment). Here only blocking over a never before it."
+    ],
+    "ui.schema.flow.gates.recheck.from": ["Recheck every fix from risk"],
+    "ui.schema.flow.gates.recheck.from.2": [
+      "The risk class every fix round is reviewed again from, and every higher one."
+    ],
+    "ui.schema.flow.gates.recheck.from.3": [
+      "The risk class every fix round's diff is reviewed again from, and every higher one. Here only an earlier value in that order than the layers before it."
+    ],
+    "ui.schema.flow.gates.securityReview": ["Add a security review from risk"],
+    "ui.schema.flow.gates.securityReview.2": [
+      "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request."
+    ],
+    "ui.schema.flow.gates.securityReview.3": [
+      "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it."
+    ],
+    "ui.schema.flow.gates.spec": ["Write a spec first from risk"],
+    "ui.schema.flow.gates.spec.2": [
+      "The risk class a spec with an acceptance table comes first from, and every higher one."
+    ],
+    "ui.schema.flow.gates.spec.3": [
+      "The risk class a spec with an acceptance table comes first from, and every higher one. Here only an earlier value in that order than the layers before it."
+    ],
+    "ui.schema.flow.triggers.*.waitHours": ["Hours to wait first"],
+    "ui.schema.flow.triggers.*.waitHours.2": [
+      "For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none."
+    ],
+    "ui.schema.grades.claude.fast.effort": ["Claude, fast grade: effort"],
+    "ui.schema.grades.claude.fast.model": ["Claude, fast grade: model"],
+    "ui.schema.grades.claude.frontier.effort": ["Claude, frontier grade: effort"],
+    "ui.schema.grades.claude.frontier.model": ["Claude, frontier grade: model"],
+    "ui.schema.grades.claude.standard.effort": ["Claude, standard grade: effort"],
+    "ui.schema.grades.claude.standard.model": ["Claude, standard grade: model"],
+    "ui.schema.grades.codex.fast.effort": ["Codex, fast grade: effort"],
+    "ui.schema.grades.codex.fast.model": ["Codex, fast grade: model"],
+    "ui.schema.grades.codex.frontier.effort": ["Codex, frontier grade: effort"],
+    "ui.schema.grades.codex.frontier.model": ["Codex, frontier grade: model"],
+    "ui.schema.grades.codex.standard.effort": ["Codex, standard grade: effort"],
+    "ui.schema.grades.codex.standard.model": ["Codex, standard grade: model"],
+    "ui.schema.guard.rules": ["Guard rules by id"],
+    "ui.schema.guard.rules.2": [
+      "What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry."
+    ],
+    "ui.schema.guard.rules.3": [
+      "What this repository makes stricter of the guard rules, by id, and the rules it adds, as custom-<name>. A locked rule takes no entry."
+    ],
+    "ui.schema.kaizen.auto.actions": ["Work it does"],
+    "ui.schema.kaizen.auto.actions.2": [
+      "What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project's failures (with features.kaizen on)."
+    ],
+    "ui.schema.kaizen.auto.hours": ["Hours it runs in"],
+    "ui.schema.kaizen.auto.hours.2": [
+      "The hours it runs in, as HH:MM-HH:MM of this machine's time; any time when unset."
+    ],
+    "ui.schema.kaizen.auto.repos": ["Repositories it works on"],
+    "ui.schema.kaizen.auto.repos.2": ["The repositories it works on; all when unset."],
+    "ui.schema.kaizen.auto.repos.3": ["A repository as owner/repo."],
+    "ui.schema.kaizen.auto.tokensPerWeek": ["The tokens Kaizen may spend by itself in any 7 days; it stops there."],
+    "ui.schema.kaizen.unusedFenceDays": ["Days until removal proposed"],
+    "ui.schema.kaizen.unusedFenceDays.2": [
+      "The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal."
+    ],
+    "ui.schema.limits": ["Watcher limits"],
+    "ui.schema.limits.maxOpenPullRequests": [
+      "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's entry in repos, else this machine's own limit."
+    ],
+    "ui.schema.limits.maxWorkers": [
+      "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's entry in repos, else this machine's own limit."
+    ],
+    "ui.schema.maxNeedsOwner": ["Most waiting on you"],
+    "ui.schema.maxNeedsOwner.2": [
+      "The open pull requests of the watcher's workers with the needs-human label at which no ready issue starts."
+    ],
+    "ui.schema.maxOpenPullRequests": [
+      "The most open pull requests on this machine at which the watcher still starts a build."
+    ],
+    "ui.schema.maxTokensPerWeek": ["Weekly token limit"],
+    "ui.schema.maxTokensPerWeek.2": [
+      "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
+    ],
+    "ui.schema.maxTokensPerWeek.3": ["Tokens"],
+    "ui.schema.maxTokensPerWeek.4": [
+      "The tokens used on this machine in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
+    ],
+    "ui.schema.maxWorkers": ["The most workers the watcher runs at once on this machine."],
+    "ui.schema.mergeHours": ["Hours for merging"],
+    "ui.schema.mergeHours.2": [
+      "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. Off: at any hour."
+    ],
+    "ui.schema.mergeHours.3": ["The window, HH:MM-HH:MM."],
+    "ui.schema.mode": ["How sessions start"],
+    "ui.schema.mode.2": ["How a session starts: here (you answer its questions) or away."],
+    "ui.schema.models.analyze": ["Model for weekly analysis"],
+    "ui.schema.models.build": ["Models that build"],
+    "ui.schema.models.build.2": [
+      "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (low, medium, high, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model."
+    ],
+    "ui.schema.models.build.critical": ["Build model candidates for critical-risk jobs."],
+    "ui.schema.models.build.high": ["Build model candidates for high-risk jobs."],
+    "ui.schema.models.build.low": ["Build model candidates for low-risk jobs."],
+    "ui.schema.models.build.medium": ["Build model candidates for medium-risk jobs."],
+    "ui.schema.models.fableFallback": ["When Fable is full"],
+    "ui.schema.models.fableFallback.2": [
+      "What runs when every account's Fable bucket is full: \"wait\" (default) or a candidate of the same risk level."
+    ],
+    "ui.schema.models.improve": ["Model for Kaizen"],
+    "ui.schema.models.judge": ["Model that grades jobs"],
+    "ui.schema.models.light": ["Model for light tasks"],
+    "ui.schema.models.light.2": ["Research: a grade, or candidates first one first."],
+    "ui.schema.models.review": ["Models that review"],
+    "ui.schema.models.review.2": [
+      "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers, without one the first that runs a model, also runs the critical flow's recheck unless models.verify sets one."
+    ],
+    "ui.schema.models.review.critical": ["A command reviewer."],
+    "ui.schema.models.review.critical.2": ["Reviewers for critical-risk changes."],
+    "ui.schema.models.review.critical.command": ["A command line that reads the brief on stdin."],
+    "ui.schema.models.review.high": ["Reviewers for high-risk changes."],
+    "ui.schema.models.review.low": ["Reviewers for low-risk changes."],
+    "ui.schema.models.review.medium": ["Reviewers for medium-risk changes."],
+    "ui.schema.models.triage": [
+      "a grade (fast, standard, frontier), or { grade, effort } with one effort or a range [low, high] a step starts at the low end of"
+    ],
+    "ui.schema.models.triage.2": ["Model that sorts issues"],
+    "ui.schema.models.verify": ["One entry per risk level (low, medium, high, critical)."],
+    "ui.schema.models.verify.2": ["Models that verify"],
+    "ui.schema.models.verify.3": [
+      "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review."
+    ],
+    "ui.schema.models.verify.critical": ["Verifier model candidates for critical-risk changes."],
+    "ui.schema.models.verify.high": ["Verifier model candidates for high-risk changes."],
+    "ui.schema.models.verify.low": ["Verifier model candidates for low-risk changes."],
+    "ui.schema.models.verify.medium": ["Verifier model candidates for medium-risk changes."],
+    "ui.schema.notify.chat": ["Chats to notify"],
+    "ui.schema.notify.chat.2": [
+      "Chats that get every notification, each by its service and the https URL of its incoming webhook, which is a secret: a file that holds it or a command that prints it."
+    ],
+    "ui.schema.notify.chat.service": ["The chat service."],
+    "ui.schema.notify.command": ["The absolute path of the program."],
+    "ui.schema.notify.command.2": ["Program to notify with"],
+    "ui.schema.notify.command.3": [
+      "A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin."
+    ],
+    "ui.schema.notify.heartbeat": ["Heartbeat check address"],
+    "ui.schema.notify.heartbeat.2": [
+      "The https ping URL of a heartbeat check, which is a secret: a file that holds it or a command that prints it."
+    ],
+    "ui.schema.notify.heartbeat.command": ["A program and its arguments, run with no shell, that prints the secret."],
+    "ui.schema.notify.heartbeat.file": ["The absolute path of a file only you can read."],
+    "ui.schema.notify.ntfy": ["Notify through ntfy"],
+    "ui.schema.notify.ntfy.2": [
+      "The https URL of an ntfy topic, which is a secret: a file that holds it or a command that prints it."
+    ],
+    "ui.schema.notify.providers": ["Extensions to notify with"],
+    "ui.schema.notify.providers.2": ["Notify providers of approved extensions, each of which gets every notification."],
+    "ui.schema.notify.providers.3": ["A notify provider of an approved extension, as <extension id>/<provider>."],
+    "ui.schema.owners": ["Settings per owner"],
+    "ui.schema.owners.2": [
+      "The owner config: settings each repository of an owner takes, by login, under its repos entry."
+    ],
+    "ui.schema.owners.3": ["An owner's settings, for each of its repositories."],
+    "ui.schema.path": ["Local clone folder"],
+    "ui.schema.path.2": ["The absolute path of the repository's clone, which has the watcher poll it too."],
+    "ui.schema.priority": ["Start priority"],
+    "ui.schema.priority.2": ["Its priority in the watcher's start order."],
+    "ui.schema.priority.3": [
+      "The repository priority in the watcher's start order, which may only lower what the repository's entry in your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories."
+    ],
+    "ui.schema.providers.issueMap": ["Outside issue trackers"],
+    "ui.schema.providers.issueMap.2": [
+      "Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once."
+    ],
+    "ui.schema.providers.issueMap.3": ["An outside tracker."],
+    "ui.schema.providers.issueMap.issues": ["Tracker service"],
+    "ui.schema.providers.issueMap.issues.2": ["The issue provider that serves the tracker."],
+    "ui.schema.providers.issueMap.repo": ["Repository that builds them"],
+    "ui.schema.providers.issueMap.repo.2": ["The watched repository its issues build in, as owner/repo."],
+    "ui.schema.providers.issues": ["Issue tracker"],
+    "ui.schema.providers.issues.2": ["The issues provider."],
+    "ui.schema.providers.repository": ["Code host"],
+    "ui.schema.providers.repository.2": ["The repository provider."],
+    "ui.schema.repos": ["Settings per repository"],
+    "ui.schema.repos.2": ["The local config: each repository's settings, by owner/repo."],
+    "ui.schema.repos.3": ["A repository's settings."],
+    "ui.schema.repos.alerts": ["Security alerts"],
+    "ui.schema.repos.alerts.2": ["The watcher's security alerts; flow.triggers.alerts starts their fixes."],
+    "ui.schema.repos.autonomy": ["What runs without you"],
+    "ui.schema.repos.autonomy.2": ["What CedarLoom does there without you, over the user config's autonomy."],
+    "ui.schema.repos.bench": ["Benchmark runs"],
+    "ui.schema.repos.bench.2": ["What a bench run takes."],
+    "ui.schema.repos.branchRules": ["Branch rule checks"],
+    "ui.schema.repos.branchRules.2": [
+      "The checks of the host's branch rules. Unset, a rule is checked where the host has it; off turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
+    ],
+    "ui.schema.repos.decisions": ["Decision records"],
+    "ui.schema.repos.decisions.2": ["Opt-in decision records for spec steps, critical runs and issue groups."],
+    "ui.schema.repos.decisions.target": ["Where records go"],
+    "ui.schema.repos.decisions.target.2": [
+      "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+    ],
+    "ui.schema.repos.dispatchWorkflows": ["Workflows sessions may start"],
+    "ui.schema.repos.dispatchWorkflows.2": [
+      "The workflows the guard lets a session dispatch; they add up over the layers."
+    ],
+    "ui.schema.repos.dispatchWorkflows.3": ["A workflow file name, as snapshots.yml."],
+    "ui.schema.repos.features": ["Hooks and features"],
+    "ui.schema.repos.features.2": ["The hooks and features, each on or off."],
+    "ui.schema.repos.features.cswap": ["Switch Claude accounts"],
+    "ui.schema.repos.features.cswap.2": ["The cswap feature."],
+    "ui.schema.repos.features.ponytail": ["Ponytail (less code)"],
+    "ui.schema.repos.features.ponytail.2": ["The ponytail feature."],
+    "ui.schema.repos.features.rules": ["Working rules in sessions"],
+    "ui.schema.repos.features.rules.2": ["The rules feature."],
+    "ui.schema.repos.flow": ["Review and run flow"],
+    "ui.schema.repos.flow.2": [
+      "The review gates, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
+    ],
+    "ui.schema.repos.flow.batch": ["Building issues together"],
+    "ui.schema.repos.flow.batch.2": ["Batches of related ready issues; the user, owner and local configs set it."],
+    "ui.schema.repos.flow.batch.enabled": ["Build related issues together"],
+    "ui.schema.repos.flow.batch.enabled.2": [
+      "On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+    ],
+    "ui.schema.repos.flow.batch.flow": ["Flow for batches"],
+    "ui.schema.repos.flow.batch.flow.2": [
+      "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
+    ],
+    "ui.schema.repos.flow.batch.flow.3": [
+      "The flow template or chain id every batch follows, as builtin/implement-review."
+    ],
+    "ui.schema.repos.flow.batch.flow.4": [
+      "A flow id per class of the batch, its highest; a critical issue never batches."
+    ],
+    "ui.schema.repos.flow.batch.flow.high": ["The flow template or chain id a batch of high issues follows."],
+    "ui.schema.repos.flow.batch.flow.low": ["The flow template or chain id a batch of low issues follows."],
+    "ui.schema.repos.flow.batch.flow.medium": ["The flow template or chain id a batch of medium issues follows."],
+    "ui.schema.repos.flow.batch.hardFiles": ["Most files per batch"],
+    "ui.schema.repos.flow.batch.hardFiles.2": [
+      "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+    ],
+    "ui.schema.repos.flow.batch.issues": ["Most issues per batch"],
+    "ui.schema.repos.flow.batch.issues.2": ["The most issues in one batch."],
+    "ui.schema.repos.flow.batch.softFiles": ["Files that fill a batch"],
+    "ui.schema.repos.flow.batch.softFiles.2": [
+      "The files the issues of a batch name together before it takes no more issues."
+    ],
+    "ui.schema.repos.flow.gates": ["Review gates"],
+    "ui.schema.repos.flow.gates.2": ["The review gates, each with the risk class it starts from."],
+    "ui.schema.repos.flow.gates.recheck": ["Review again after fixes"],
+    "ui.schema.repos.flow.gates.recheck.2": [
+      "When a fix round is reviewed again: always from one risk class up, and what holds below it."
+    ],
+    "ui.schema.repos.flow.gates.review": ["Review from risk"],
+    "ui.schema.repos.flow.gates.review.2": [
+      "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it."
+    ],
+    "ui.schema.repos.flow.growth": ["Growth per fix round"],
+    "ui.schema.repos.flow.growth.2": [
+      "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count."
+    ],
+    "ui.schema.repos.flow.growth.lines": ["Growth in lines"],
+    "ui.schema.repos.flow.growth.lines.2": [
+      "A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it."
+    ],
+    "ui.schema.repos.flow.growth.percent": ["Growth in percent"],
+    "ui.schema.repos.flow.growth.percent.2": [
+      "A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it."
+    ],
+    "ui.schema.repos.flow.points": ["Extra steps in flows"],
+    "ui.schema.repos.flow.points.2": [
+      "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
+    ],
+    "ui.schema.repos.flow.points.followUp": ["Around follow-ups"],
+    "ui.schema.repos.flow.points.followUp.2": ["The follow-up step's points; conflict is the project config's alone."],
+    "ui.schema.repos.flow.points.followUp.conflictFix": ["A run step."],
+    "ui.schema.repos.flow.points.followUp.conflictFix.2": ["Commands that solve a conflict"],
+    "ui.schema.repos.flow.points.followUp.conflictFix.3": [
+      "Commands the watcher runs before the agent where a merge conflicts only in generated files, on the default branch's side of each. Where each exits 0 and changed only those files, it pushes the merge, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+    ],
+    "ui.schema.repos.flow.points.followUp.conflictFix.run": [
+      "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCi": ["Checks on red CI"],
+    "ui.schema.repos.flow.points.followUp.redCi.2": [
+      "Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCi.run": [
+      "The program and its arguments, which reads the red checks as JSON on stdin and prints its verdict."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCiFix": ["Commands that fix red CI"],
+    "ui.schema.repos.flow.points.followUp.redCiFix.2": [
+      "Commands the watcher runs before the agent where red checks are the only reason for a follow-up. Where each exits 0 and files changed, it commits and pushes them, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+    ],
+    "ui.schema.repos.flow.points.gate": ["Around the gate"],
+    "ui.schema.repos.flow.points.gate.2": ["The gate step's points."],
+    "ui.schema.repos.flow.points.gate.before": ["Checks before the gate"],
+    "ui.schema.repos.flow.points.gate.before.2": [
+      "Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after 5 minutes and a failure fails the gate."
+    ],
+    "ui.schema.repos.flow.points.gate.before.files": [
+      "Git pathspecs of the changed files the step takes; all without it."
+    ],
+    "ui.schema.repos.flow.points.gate.before.run": ["The program and its arguments; the changed files follow."],
+    "ui.schema.repos.flow.points.merge": ["Around merging"],
+    "ui.schema.repos.flow.points.merge.2": ["The merge step's points."],
+    "ui.schema.repos.flow.points.merge.before": ["Checks before merging"],
+    "ui.schema.repos.flow.points.merge.before.2": [
+      "Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds and a failure holds the merge."
+    ],
+    "ui.schema.repos.flow.points.merge.before.atNever": [
+      "Where the merge row does not ask at critical risk: hold keeps the pull request open on its hold; merge merges past it and names the step."
+    ],
+    "ui.schema.repos.flow.points.merge.before.run": [
+      "The program and its arguments, which reads the merge as JSON on stdin and prints its verdict."
+    ],
+    "ui.schema.repos.flow.points.pr": ["Around pull requests"],
+    "ui.schema.repos.flow.points.pr.2": ["The pull request step's points."],
+    "ui.schema.repos.flow.points.pr.before": ["A run or ext step."],
+    "ui.schema.repos.flow.points.pr.before.2": ["Checks before pull requests"],
+    "ui.schema.repos.flow.points.pr.before.3": [
+      "Checks gate.mts runs after the gate passed, on the committed head; each stops after 5 minutes. One that does not pass fails the gate, so the session opens no pull request."
+    ],
+    "ui.schema.repos.flow.points.pr.before.ext": ["An approved extension's check, <extension id>/<check>."],
+    "ui.schema.repos.flow.points.pr.before.run": ["A program's name on PATH."],
+    "ui.schema.repos.flow.points.pr.before.run.2": [
+      "The program and its arguments, which reads the branch as JSON on stdin and prints its verdict."
+    ],
+    "ui.schema.repos.flow.points.ready": ["Before work starts"],
+    "ui.schema.repos.flow.points.ready.2": ["The ready step's points."],
+    "ui.schema.repos.flow.points.ready.before": ["Checks on ready issues"],
+    "ui.schema.repos.flow.points.ready.before.2": [
+      "Checks the watcher runs before a ready issue's worker starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds, and one that does not pass holds the start."
+    ],
+    "ui.schema.repos.flow.points.ready.before.run": [
+      "The program and its arguments, which reads the issue as JSON on stdin and prints its verdict."
+    ],
+    "ui.schema.repos.flow.points.review": ["Around reviews"],
+    "ui.schema.repos.flow.points.review.2": ["The review step's points."],
+    "ui.schema.repos.flow.points.review.before": ["Checks before reviews"],
+    "ui.schema.repos.flow.points.review.before.2": [
+      "Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after 5 minutes. One that fails is a warning, and stops the review of a critical change."
+    ],
+    "ui.schema.repos.flow.points.review.findings": ["Checks on review findings"],
+    "ui.schema.repos.flow.points.review.findings.2": [
+      "Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after 5 minutes. One that fails is a warning, and fails the call for a critical change."
+    ],
+    "ui.schema.repos.flow.points.review.findings.run": [
+      "The program and its arguments, which reads the review as JSON on stdin and prints its verdict."
+    ],
+    "ui.schema.repos.flow.recheckShare": ["Largest change to recheck"],
+    "ui.schema.repos.flow.recheckShare.2": [
+      "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+    ],
+    "ui.schema.repos.flow.reviewCommand": ["Review with the agent's own command"],
+    "ui.schema.repos.flow.reviewCommand.2": [
+      "On: a review or security review step uses its agent's own review command where the agent has one; off: CedarLoom's skill makes the review. A step's own reviewCommand wins."
+    ],
+    "ui.schema.repos.flow.select": ["Rules that pick flows"],
+    "ui.schema.repos.flow.select.2": [
+      "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step and no extension's flow."
+    ],
+    "ui.schema.repos.flow.select.3": ["One rule."],
+    "ui.schema.repos.flow.select.step": ["The step of the template the run starts at; not in the project config."],
+    "ui.schema.repos.flow.select.template": ["The flow template the run follows."],
+    "ui.schema.repos.flow.select.when": [
+      "What a run must match, each list by any of its values; none matches every run."
+    ],
+    "ui.schema.repos.flow.select.when.labels": [
+      "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
+    ],
+    "ui.schema.repos.flow.select.when.paths": [
+      "Path globs from the repository root: the rule picks for a change to a path one matches."
+    ],
+    "ui.schema.repos.flow.select.when.repo": [
+      "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+    ],
+    "ui.schema.repos.flow.select.when.risk": ["The risk classes the rule picks for."],
+    "ui.schema.repos.flow.triggers": ["What starts flows"],
+    "ui.schema.repos.flow.triggers.2": [
+      "Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
+    ],
+    "ui.schema.repos.flow.triggers.3": ["Definition of one declarative flow trigger."],
+    "ui.schema.repos.flow.triggers.activeHours": ["Hours it may run"],
+    "ui.schema.repos.flow.triggers.activeHours.2": ["Time window as HH:MM-HH:MM, in timezone."],
+    "ui.schema.repos.flow.triggers.at": ["When it runs"],
+    "ui.schema.repos.flow.triggers.at.2": [
+      "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
+    ],
+    "ui.schema.repos.flow.triggers.count": ["Merges before it fires"],
+    "ui.schema.repos.flow.triggers.count.2": [
+      "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
+    ],
+    "ui.schema.repos.flow.triggers.enabled": ["Trigger is on"],
+    "ui.schema.repos.flow.triggers.enabled.2": [
+      "On switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+    ],
+    "ui.schema.repos.flow.triggers.filter": ["Which events count"],
+    "ui.schema.repos.flow.triggers.filter.2": [
+      "Event filters: only the fields the event declares in the event catalog."
+    ],
+    "ui.schema.repos.flow.triggers.filter.assignees": ["Matching assignees"],
+    "ui.schema.repos.flow.triggers.filter.assignees.2": [
+      "Names that narrow the events of issue.assigned (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.authors": ["Matching authors"],
+    "ui.schema.repos.flow.triggers.filter.authors.2": [
+      "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.branches": ["Matching branches"],
+    "ui.schema.repos.flow.triggers.filter.branches.2": [
+      "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.conclusions": [
+      "Names that narrow the events of workflow.completed (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.conclusions.2": ["Matching run results"],
+    "ui.schema.repos.flow.triggers.filter.labels": ["Matching labels"],
+    "ui.schema.repos.flow.triggers.filter.labels.2": [
+      "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.outcomes": ["Names that narrow the events of run.ended (the event catalog)."],
+    "ui.schema.repos.flow.triggers.filter.outcomes.2": ["Matching run outcomes"],
+    "ui.schema.repos.flow.triggers.filter.query": ["Tracker search query"],
+    "ui.schema.repos.flow.triggers.filter.query.2": [
+      "Names that narrow the events of issue.matched (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.reviewers": ["Matching reviewers"],
+    "ui.schema.repos.flow.triggers.filter.reviewers.2": [
+      "Names that narrow the events of pr.review-requested (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.states": ["Matching review states"],
+    "ui.schema.repos.flow.triggers.filter.states.2": [
+      "Names that narrow the events of pr.reviewed (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.statuses": ["Matching statuses"],
+    "ui.schema.repos.flow.triggers.filter.statuses.2": [
+      "Names that narrow the events of issue.status-changed (the event catalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.templates": ["Matching flows"],
+    "ui.schema.repos.flow.triggers.filter.workflows": ["Matching workflows"],
+    "ui.schema.repos.flow.triggers.flow": ["Flow it starts"],
+    "ui.schema.repos.flow.triggers.flow.2": ["The id of the flow to run, as builtin/implement-review."],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow": ["Limit on its runs"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.2": [
+      "Rate limit for how many runs this trigger may start within a rolling window."
+    ],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes": ["Within this many minutes"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2": ["Rolling window length in minutes."],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs": ["Most runs"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2": ["Maximum runs allowed in the window."],
+    "ui.schema.repos.flow.triggers.models": ["Models for its runs"],
+    "ui.schema.repos.flow.triggers.models.2": [
+      "The candidates its runs' build steps run on, as a model override: each { agent, model, effort }, as models.build takes them."
+    ],
+    "ui.schema.repos.flow.triggers.precheck": ["Command that checks first"],
+    "ui.schema.repos.flow.triggers.precheck.2": [
+      "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+    ],
+    "ui.schema.repos.flow.triggers.step": ["Step to start at"],
+    "ui.schema.repos.flow.triggers.step.2": ["Optional step id to start at."],
+    "ui.schema.repos.flow.triggers.timezone": ["Time zone"],
+    "ui.schema.repos.flow.triggers.timezone.2": [
+      "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
+    ],
+    "ui.schema.repos.flow.triggers.trigger": ["Event that starts it"],
+    "ui.schema.repos.flow.triggers.trigger.2": ["The event kind that fires this trigger."],
+    "ui.schema.repos.gate": ["Gate commands"],
+    "ui.schema.repos.gate.2": ["The workflow's gate commands."],
+    "ui.schema.repos.gate.minutes": ["Time limit per command"],
+    "ui.schema.repos.gate.minutes.2": ["The minutes one gate command of the workflow may run before it is ended."],
+    "ui.schema.repos.generated": ["Files tools generate"],
+    "ui.schema.repos.generated.2": [
+      "Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers."
+    ],
+    "ui.schema.repos.generated.3": [
+      "A path glob from the repository root: * and ? within a segment, ** across segments."
+    ],
+    "ui.schema.repos.guard": ["Guard rules"],
+    "ui.schema.repos.guard.2": ["What the guard refuses or asks about; features.guard switches the whole guard."],
+    "ui.schema.repos.guard.rules": ["A guard rule by its id, as cedarloom guard list prints it."],
+    "ui.schema.repos.guard.rules.2": ["A rule of your own, by an id that starts with custom-."],
+    "ui.schema.repos.guard.rules.action": ["What the rule does"],
+    "ui.schema.repos.guard.rules.action.2": [
+      "What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here."
+    ],
+    "ui.schema.repos.guard.rules.action.3": [
+      "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+    ],
+    "ui.schema.repos.guard.rules.description": ["What it is about"],
+    "ui.schema.repos.guard.rules.description.2": [
+      "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+    ],
+    "ui.schema.repos.guard.rules.enabled": ["Rule is on"],
+    "ui.schema.repos.guard.rules.enabled.2": [
+      "Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off."
+    ],
+    "ui.schema.repos.guard.rules.enabled.3": [
+      "A rule that is off refuses nothing. Only the top level of the user config switches it off."
+    ],
+    "ui.schema.repos.guard.rules.examples": ["Examples"],
+    "ui.schema.repos.guard.rules.examples.2": [
+      "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused."
+    ],
+    "ui.schema.repos.guard.rules.examples.passes": ["A shell command."],
+    "ui.schema.repos.guard.rules.examples.passes.2": ["A write of a file."],
+    "ui.schema.repos.guard.rules.examples.passes.3": ["Calls it lets pass"],
+    "ui.schema.repos.guard.rules.examples.passes.4": ["Calls close to these that the rule does not match."],
+    "ui.schema.repos.guard.rules.examples.passes.path": ["File"],
+    "ui.schema.repos.guard.rules.examples.passes.path.2": ["The file a session writes."],
+    "ui.schema.repos.guard.rules.examples.refused": ["Calls it refuses"],
+    "ui.schema.repos.guard.rules.examples.refused.2": [
+      "Calls the rule matches: a shell command, or {\"path\": \"<file>\"} for a write of a file."
+    ],
+    "ui.schema.repos.guard.rules.match": ["What it matches"],
+    "ui.schema.repos.guard.rules.match.2": ["What the rule matches: a call that fits one of the entries."],
+    "ui.schema.repos.guard.rules.match.3": ["A call matches where it fits every field the entry names."],
+    "ui.schema.repos.guard.rules.match.command": ["Command"],
+    "ui.schema.repos.guard.rules.match.command.2": [
+      "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+    ],
+    "ui.schema.repos.guard.rules.match.option": ["Option"],
+    "ui.schema.repos.guard.rules.match.option.2": [
+      "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+    ],
+    "ui.schema.repos.guard.rules.match.path": [
+      "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+    ],
+    "ui.schema.repos.guard.rules.reason": ["Your reason"],
+    "ui.schema.repos.guard.rules.reason.2": [
+      "What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it."
+    ],
+    "ui.schema.repos.guard.rules.reason.3": ["What the agent reads on a refusal: what to do instead."],
+    "ui.schema.repos.guard.tools": ["MCP tools by name"],
+    "ui.schema.repos.guard.tools.2": [
+      "The MCP tools you tell the guard of, by the name of the tool or <server>/<tool>. Entries add up over the layers and with the built-in table, so none takes an input out of the guard's sight."
+    ],
+    "ui.schema.repos.guard.tools.3": ["An MCP tool: the inputs the guard judges, or that it only reads."],
+    "ui.schema.repos.guard.tools.command": ["Command inputs"],
+    "ui.schema.repos.guard.tools.command.2": [
+      "The inputs that hold a shell command, judged as one of the shell tool. Several make up one command line, in their order."
+    ],
+    "ui.schema.repos.guard.tools.folder": ["Folder inputs"],
+    "ui.schema.repos.guard.tools.folder.2": [
+      "The inputs that hold the folder the command runs in. The first absolute one counts."
+    ],
+    "ui.schema.repos.guard.tools.path": ["The name of an input, a . before a field inside it: \"files.path\"."],
+    "ui.schema.repos.guard.tools.path.2": ["File inputs"],
+    "ui.schema.repos.guard.tools.path.3": [
+      "The inputs that hold a file or folder the tool writes, moves or removes, judged as a write of the file tool."
+    ],
+    "ui.schema.repos.guard.tools.reads": ["It only reads"],
+    "ui.schema.repos.guard.tools.reads.2": [
+      "On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
+    ],
+    "ui.schema.repos.labels": ["Issue label names"],
+    "ui.schema.repos.labels.2": [
+      "The name of each label role, each unique, case aside; the user and local configs set them."
+    ],
+    "ui.schema.repos.labels.decision": ["Question for you"],
+    "ui.schema.repos.labels.decision.2": ["The name of the decision label."],
+    "ui.schema.repos.labels.deferred": ["Parked for later"],
+    "ui.schema.repos.labels.deferred.2": ["The name of the deferred label."],
+    "ui.schema.repos.labels.effort": ["Effort override prefix"],
+    "ui.schema.repos.labels.effort.2": ["The name of the effort label."],
+    "ui.schema.repos.labels.followUp": ["Found during other work"],
+    "ui.schema.repos.labels.followUp.2": ["The name of the followUp label."],
+    "ui.schema.repos.labels.fromBacklog": ["Planned from backlog"],
+    "ui.schema.repos.labels.fromBacklog.2": ["The name of the fromBacklog label."],
+    "ui.schema.repos.labels.fromImprove": ["Planned from Kaizen"],
+    "ui.schema.repos.labels.fromImprove.2": ["The name of the fromImprove label."],
+    "ui.schema.repos.labels.fromMaintain": ["Planned from maintenance"],
+    "ui.schema.repos.labels.fromMaintain.2": ["The name of the fromMaintain label."],
+    "ui.schema.repos.labels.model": ["Model override prefix"],
+    "ui.schema.repos.labels.model.2": ["The name of the model label."],
+    "ui.schema.repos.labels.needsHuman": ["Waiting for you"],
+    "ui.schema.repos.labels.needsHuman.2": ["The name of the needsHuman label."],
+    "ui.schema.repos.labels.plan": ["Plan without starting"],
+    "ui.schema.repos.labels.plan.2": ["The name of the plan label."],
+    "ui.schema.repos.labels.planAccepted": ["Plan you accepted"],
+    "ui.schema.repos.labels.planAccepted.2": ["The name of the planAccepted label."],
+    "ui.schema.repos.labels.ready": ["Ready for an agent"],
+    "ui.schema.repos.labels.ready.2": ["The name of the ready label."],
+    "ui.schema.repos.labels.refine": ["Text may be rewritten"],
+    "ui.schema.repos.labels.refine.2": ["The name of the refine label."],
+    "ui.schema.repos.labels.removalOk": ["Removal allowed"],
+    "ui.schema.repos.labels.removalOk.2": ["The name of the removalOk label."],
+    "ui.schema.repos.labels.risk": ["Risk level prefix"],
+    "ui.schema.repos.labels.risk.2": ["The name of the risk label."],
+    "ui.schema.repos.labels.session": ["A worker is on it"],
+    "ui.schema.repos.labels.session.2": ["The name of the session label."],
+    "ui.schema.repos.labels.shape": ["Needs shaping"],
+    "ui.schema.repos.labels.shape.2": ["The name of the shape label."],
+    "ui.schema.repos.labels.triage": ["Needs sorting"],
+    "ui.schema.repos.labels.triage.2": ["The name of the triage label."],
+    "ui.schema.repos.labels.uncapped": ["No usage caps"],
+    "ui.schema.repos.labels.uncapped.2": ["The name of the uncapped label."],
+    "ui.schema.repos.labels.vendor": ["Vendor override prefix"],
+    "ui.schema.repos.labels.vendor.2": ["The name of the vendor label."],
+    "ui.schema.repos.models": ["Models by role"],
+    "ui.schema.repos.models.2": [
+      "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
+    ],
+    "ui.schema.repos.ownerPaths": ["Protected path lists"],
+    "ui.schema.repos.ownerPaths.2": ["The allow and block lists of each kind of the built-in owner-only list."],
+    "ui.schema.repos.ownerPaths.ciPaths": ["CI files"],
+    "ui.schema.repos.ownerPaths.ciPaths.2": [
+      "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row autonomy.actions.ciPaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.ciPaths.allow": ["CI files: no longer held"],
+    "ui.schema.repos.ownerPaths.ciPaths.allow.2": [
+      "Built-in ciPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.ciPaths.block": ["CI files: more to hold"],
+    "ui.schema.repos.ownerPaths.ciPaths.block.2": [
+      "Paths held as ciPaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths": ["Merge gate and guard"],
+    "ui.schema.repos.ownerPaths.gatePaths.2": [
+      "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row autonomy.actions.gatePaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths.allow": ["Merge gate and guard: no longer held"],
+    "ui.schema.repos.ownerPaths.gatePaths.allow.2": [
+      "Built-in gatePaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths.block": ["Merge gate and guard: more to hold"],
+    "ui.schema.repos.ownerPaths.gatePaths.block.2": [
+      "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths": ["Hooks and agent settings"],
+    "ui.schema.repos.ownerPaths.hookPaths.2": [
+      "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row autonomy.actions.hookPaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths.allow": ["Hooks and agent settings: no longer held"],
+    "ui.schema.repos.ownerPaths.hookPaths.allow.2": [
+      "Built-in hookPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths.block": ["Hooks and agent settings: more to hold"],
+    "ui.schema.repos.ownerPaths.hookPaths.block.2": [
+      "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths": ["Files that decide who is trusted"],
+    "ui.schema.repos.ownerPaths.providerPaths.2": [
+      "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row autonomy.actions.providerPaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.allow": ["Files that decide who is trusted: no longer held"],
+    "ui.schema.repos.ownerPaths.providerPaths.allow.2": [
+      "Built-in providerPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.block": ["Files that decide who is trusted: more to hold"],
+    "ui.schema.repos.ownerPaths.providerPaths.block.2": [
+      "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths": ["Update and release files"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.2": [
+      "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row autonomy.actions.supplyChainPaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.allow": ["Update and release files: no longer held"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.allow.2": [
+      "Built-in supplyChainPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.block": ["Update and release files: more to hold"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.block.2": [
+      "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths": ["Access and config files"],
+    "ui.schema.repos.ownerPaths.trustPaths.2": [
+      "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row autonomy.actions.trustPaths decides it."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths.allow": ["Access and config files: no longer held"],
+    "ui.schema.repos.ownerPaths.trustPaths.allow.2": [
+      "Built-in trustPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths.block": ["Access and config files: more to hold"],
+    "ui.schema.repos.ownerPaths.trustPaths.block.2": [
+      "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
+    ],
+    "ui.schema.repos.providers": ["Code and issue hosts"],
+    "ui.schema.repos.providers.2": [
+      "The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover."
+    ],
+    "ui.schema.repos.reviewBots": ["Review bots to follow"],
+    "ui.schema.repos.reviewBots.2": ["The review bots whose findings follow-ups fix."],
+    "ui.schema.repos.reviewFindings": ["Detail in posted findings"],
+    "ui.schema.repos.reviewFindings.2": [
+      "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
+    ],
+    "ui.schema.repos.reviewSpecs": ["Behavior specs folder"],
+    "ui.schema.repos.reviewSpecs.2": ["Folder of intended behavior specs for review."],
+    "ui.schema.repos.rules": ["Extra rules"],
+    "ui.schema.repos.rules.2": ["The organization's or a repository's local rules."],
+    "ui.schema.repos.rules.extra": ["Rules file to add"],
+    "ui.schema.repos.rules.extra.2": [
+      "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+    ],
+    "ui.schema.repos.scoring": ["Job grading"],
+    "ui.schema.repos.scoring.2": ["The judge's grading."],
+    "ui.schema.resumeOnReply": ["Resume when you reply"],
+    "ui.schema.resumeOnReply.2": ["On lets your reply to a worker's question resume it."],
+    "ui.schema.resumeOnReply.3": [
+      "Off leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Switch it off where you answer workers' questions by hand."
+    ],
+    "ui.schema.reviewBots.logins": ["Bot account names"],
+    "ui.schema.reviewBots.logins.2": [
+      "The review bots whose threads and texts the watcher's follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot."
+    ],
+    "ui.schema.reviewBots.logins.3": [
+      "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings. The merge waits for no review of a bot. Unset, coderabbitai[bot] is the one; a set list replaces it, the lists of the config layers add up, and an empty one alone switches the bots off."
+    ],
+    "ui.schema.sandbox": ["Worker sandbox"],
+    "ui.schema.sandbox.2": [
+      "What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository's shared dev container image (Claude, Codex or experimental Antigravity workers)."
+    ],
+    "ui.schema.sandboxDomains": ["Hosts sandbox may reach"],
+    "ui.schema.sandboxDomains.2": ["The only hosts a worker with sandbox srt reaches; unset, its network stays open."],
+    "ui.schema.sandboxDomains.3": ["A host name, as api.example.com or *.example.com."],
+    "ui.schema.sandboxNetwork": ["Container network"],
+    "ui.schema.sandboxNetwork.2": [
+      "The engine network a worker in a container sandbox joins, as none; unset, the engine's own, which is open."
+    ],
+    "ui.schema.sandboxRuntime": ["Container runtime"],
+    "ui.schema.sandboxRuntime.2": [
+      "The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor, experimental but for runsc on Docker; unset, the engine's default."
+    ],
+    "ui.schema.scoring.off": ["Scorers switched off"],
+    "ui.schema.scoring.off.2": ["The scorers that grade no job, by name. Only the user config sets it."],
+    "ui.schema.scoring.sample": ["Share of jobs graded"],
+    "ui.schema.scoring.sample.2": ["The percent of finished jobs the judge grades."],
+    "ui.schema.scoring.scorers": ["Scorers to run"],
+    "ui.schema.scoring.scorers.2": ["The rubric scorers the judge runs, by name; all of them when unset."],
+    "ui.schema.scoring.scorers.3": [
+      "The rubric scorers the judge runs on this repository's jobs, by name, among those your user or local config selects: a scorer of the plugin, yours or this repository's .cedarloom/scorers/. It only narrows your selection."
+    ],
+    "ui.schema.sensitivePaths": ["Paths only you merge"],
+    "ui.schema.sensitivePaths.2": [
+      "Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers."
+    ],
+    "ui.schema.sensitivePaths.3": ["A path from the repository root."],
+    "ui.schema.sensitivePaths.4": [
+      "Files or folders from the repository root, each covering everything below it, whose changes the watcher leaves to you by default, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs."
+    ],
+    "ui.schema.session": ["Where sessions run"],
+    "ui.schema.session.2": ["Where the watcher runs a worker's session."],
+    "ui.schema.session.3": ["A session provider of an approved extension, <extension id>/<provider>."],
+    "ui.schema.sessionHours": ["Hours before releasing claims"],
+    "ui.schema.sessionHours.2": [
+      "The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label."
+    ],
+    "ui.schema.stacks": ["Stack pull requests"],
+    "ui.schema.stacks.2": [
+      "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
+    ],
+    "ui.schema.stacks.3": [
+      "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Switch it off in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests."
+    ],
+    "ui.schema.terminalCommand": ["Command opening a terminal"],
+    "ui.schema.terminalCommand.2": [
+      "The command that opens a terminal, the program first; the platform default when unset."
+    ],
+    "ui.schema.trustedAuthors": ["Authors you trust"],
+    "ui.schema.trustedAuthors.2": [
+      "Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers."
+    ],
+    "ui.schema.trustedAuthors.3": [
+      "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers."
+    ],
+    "ui.schema.try": ["Commands to try a pull request"],
+    "ui.schema.try.2": [
+      "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers."
+    ],
+    "ui.schema.try.3": ["A program and its arguments, run without a shell."],
+    "ui.schema.usage.lines.claude.fiveHour": ["Claude: Five-hour window"],
+    "ui.schema.usage.lines.claude.weekly": ["Claude: Weekly window"],
+    "ui.schema.usage.lines.codex.fiveHour": [
+      "The used percent of the fiveHour window at which the watcher starts no more workers."
+    ],
+    "ui.schema.usage.lines.codex.fiveHour.2": ["Codex: Five-hour window"],
+    "ui.schema.usage.lines.codex.weekly": [
+      "The used percent of the weekly window at which the watcher starts no more workers."
+    ],
+    "ui.schema.usage.lines.codex.weekly.2": ["Codex: Weekly window"],
+    "ui.schema.watch.cleanupTime": ["Daily cleanup time"],
+    "ui.schema.watch.cleanupTime.2": ["The daily cleanup's time, HH:MM."],
+    "ui.schema.watch.logDays": ["Days to keep logs"],
+    "ui.schema.watch.logDays.2": ["The days the watcher keeps its log and task records."],
+    "ui.schema.watch.logLevel": ["Log detail"],
+    "ui.schema.watch.logLevel.2": ["The watcher's log level."],
+    "ui.schema.watched": ["Watched"],
+    "ui.schema.watched.2": [
+      "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it."
+    ],
+    "ui.schema.whoseWork": ["Whose work it takes"],
+    "ui.schema.whoseWork.2": [
+      "Whose work the watcher takes there, and your lists show: all, everyone's; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository's own beats its owner's; all where neither sets one."
+    ],
+    "ui.schema.workMode": ["What the watcher does"],
+    "ui.schema.workMode.2": [
+      "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
+    ],
+    "ui.schema.workerPermissionMode": ["Claude worker permissions"],
+    "ui.schema.workerPermissionMode.2": ["The permission mode a Claude worker runs in."],
+    "ui.schema.worktreesBesideClone": ["Worktrees beside the clone"],
+    "ui.schema.worktreesBesideClone.2": ["On puts worker worktrees beside the clone."],
+    "ui.schema.x-host": ["The limits of this machine, in host.json in the watcher's state folder."],
     "ui.score.cancel": ["Cancel"],
     "ui.score.confirm": ["Run score"],
     "ui.score.empty": ["Nothing to grade for ", ["task"], ": no due job needs scoring."],

@@ -29,6 +29,7 @@ import {
 } from './asked-change.tsx';
 import { AnswerCount } from './autonomy-replay.tsx';
 import { text } from './message.ts';
+import { shownName } from './schema-text.ts';
 import type { Rate } from './setting-change.tsx';
 import { looserAnswers } from './setting-rank.ts';
 
@@ -44,7 +45,8 @@ export const actionWords = (ofLevel: boolean, said: Said, level = 'none'): strin
   if (count > 1) return saidText(said, { to: 'several', level, count });
   const change = actionChange(said.before, said.value);
   if (change === null) return '';
-  const { title, answer, isSlid, isList, isLifted } = change;
+  const { answer, isSlid, isList, isLifted } = change;
+  const title = shownName(change.title);
   if (isList) return saidText(said, { to: isLifted ? 'lifted' : 'list', level, action: title });
   if (answer === null) return saidText(said, { to: ofLevel ? 'rowLevel' : 'rowUnder', level, action: title });
   const answers = isSlid
@@ -154,7 +156,7 @@ const rowLists = ({
         return schema === undefined ? null : (
           <ActionListEditor
             key={list}
-            title={text('ui.autonomy.list', { list, action: title })}
+            title={text('ui.autonomy.list', { list, action: shownName(title) })}
             keyName={`${keyName}.${action}.${list}`}
             node={schema}
             held={listOf(held, action, list)}

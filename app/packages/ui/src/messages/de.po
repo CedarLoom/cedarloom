@@ -361,7 +361,7 @@ msgstr "{role, select, build {Bauen} review {Review} verify {Verifizieren} light
 
 #. js-lingui-explicit-id
 msgid "ui.agents.role-about"
-msgstr "{role, select, build {Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von dir gestartete Sitzung läuft mit deinem Modell.} review {Reviewer einer Änderung. Deine Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu.} verify {Nachprüfungen und Verifizierer. Ohne Wert folgt es dem Review.} light {Rechercheaufgaben.} judge {Bewertet Aufträge mit den Rubrik-Bewertern.} improve {Der Verbesserungsschritt des Kaizen-Skills.} analyze {Die wöchentliche Analyse des Watchers.} triage {Schlägt die Risiko- und Prioritätslabels vor, die einem Ticket fehlen.} fableFallback {Was läuft, wenn das Fable-Kontingent jedes Kontos voll ist.} other {{role}}}"
+msgstr "{role, select, build {Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von Ihnen gestartete Sitzung läuft mit Ihrem Modell.} review {Reviewer einer Änderung. Ihre Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu.} verify {Nachprüfungen und Verifizierer. Ohne Wert folgt es dem Review.} light {Rechercheaufgaben.} judge {Bewertet Aufträge mit den Rubrik-Bewertern.} improve {Der Verbesserungsschritt des Kaizen-Skills.} analyze {Die wöchentliche Analyse des Watchers.} triage {Schlägt die Risiko- und Prioritätslabels vor, die einem Ticket fehlen.} fableFallback {Was läuft, wenn das Fable-Kontingent jedes Kontos voll ist.} other {{role}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.risk"
@@ -557,7 +557,7 @@ msgstr "{key, select, queued {Wartet} running {In Arbeit} owner {Braucht Sie} me
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, model {Modell} status {Status} period {Zeitraum} sort {Sortierung} window {Zeitfenster} search {Suche} created_by {Erstellt von} built_by {Gebaut von} work_done {Erledigte Arbeit} problem {Problem} agent {Agent} risk {Risiko} priority {Priorität} flow {Flow} other {{filter}}}"
+msgstr "{filter, select, model {Modell} status {Status} period {Zeitraum} sort {Sortierung} window {Zeitraum} search {Suche} created_by {Erstellt von} built_by {Gebaut von} work_done {Erledigte Arbeit} problem {Problem} agent {Agent} risk {Risiko} priority {Priorität} flow {Flow} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
@@ -813,11 +813,11 @@ msgstr "An der Grenze bis {until}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.legend"
-msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis {end} weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis {end} weiter. Zeigen Sie auf einen Balken oder fokussieren Sie ihn für seine Grenze."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.why"
-msgstr "{why, select, active {Bereits das aktive Konto.} off {Dieses Konto ist aus: Schalte es zuerst ein.} other {Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes.}}"
+msgstr "{why, select, active {Bereits das aktive Konto.} off {Dieses Konto ist aus: Schalten Sie es zuerst ein.} other {Das aktive Konto lässt sich nicht entfernen: Nutzen Sie zuerst ein anderes.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.switch"
@@ -1881,7 +1881,7 @@ msgstr "Problem"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem"
-msgstr "{code, select, watcher_stopped {Watcher gestoppt} poll_stale {Watcher-Abfrage überfällig} task_gave_up {Aufgabe aufgegeben} agent_stuck {Agent hängt} check_failed {Einrichtungsprüfung fehlgeschlagen} choices_critical {Kritische Entscheidungen für dich} other {Problem}}"
+msgstr "{code, select, watcher_stopped {Watcher gestoppt} poll_stale {Watcher-Abfrage überfällig} task_gave_up {Aufgabe aufgegeben} agent_stuck {Agent hängt} check_failed {Einrichtungsprüfung fehlgeschlagen} choices_critical {Kritische Entscheidungen für Sie} other {Problem}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.check"
@@ -1897,7 +1897,7 @@ msgstr "Entscheidungen ansehen"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.group"
-msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für dich} owner_issue {Tickets für dich} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für dich getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} bench_regression {Bench-Regressionen} other {Wartet}}"
+msgstr "{kind, select, merge {Bereit zum Mergen} pull_needs_owner {Pull Requests für Sie} owner_issue {Tickets für Sie} owner_step {Andere Schritte} check_warned {Prüfungswarnungen} health {Gesundheitswarnungen} job_capped {Jobs am Nutzungslimit} job_set_aside {Zurückgestellte Jobs} usage_near {Nutzung nahe Grenze} watcher_restarted {Watcher-Neustarts} choices_made {Für Sie getroffene Entscheidungen} kaizen_waits {Wartet auf Kaizen} bench_regression {Bench-Regressionen} other {Wartet}}"
 
 #. js-lingui-explicit-id
 msgid "ui.attention.pill"
@@ -2317,7 +2317,7 @@ msgstr "{owner} erlaubt {value} über alle seine Projekte zusammen, und das gilt
 
 #. js-lingui-explicit-id
 msgid "ui.settings.changed"
-msgstr "Von dir geändert"
+msgstr "Von Ihnen geändert"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.changed-count"
@@ -3541,7 +3541,7 @@ msgstr "Kette löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.chain.delete-confirm"
-msgstr "Die Kette {id} aus deinem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
+msgstr "Die Kette {id} aus Ihrem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.uses.reading"
@@ -3617,7 +3617,7 @@ msgstr "Enden"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line"
-msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {du entscheidest} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# parallel}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
+msgstr "{step, select, script {Skript} agent {Agent} writer {Agent, schreibt Code} gate_owner {Sie entscheiden} gate_checks {wartet auf die Checks} gate_merged {wartet auf den Merge} gate_review {wartet auf das Review} gate_spec {wartet auf die Spec} parallel {{count, plural, one {# Zweig} other {# parallel}}} fanOut {{count, plural, one {# Modell} other {# Modelle an einer Aufgabe}}} merge {ein Ergebnis aus mehreren} end {beendet den Lauf} other {{step}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.step-line-when"
@@ -3709,7 +3709,7 @@ msgstr "Flow löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.delete-confirm"
-msgstr "{scope, select, user {Den Flow {id} aus deinem Benutzerordner löschen?} other {Den Flow {id} aus dem Projektordner dieses Repositorys löschen?}} Das lässt sich nicht rückgängig machen."
+msgstr "{scope, select, user {Den Flow {id} aus Ihrem Benutzerordner löschen?} other {Den Flow {id} aus dem Projektordner dieses Repositorys löschen?}} Das lässt sich nicht rückgängig machen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.preview"
@@ -4049,7 +4049,7 @@ msgstr "Unverändert"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.checking"
-msgstr "Prüfe…"
+msgstr "Wird geprüft…"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.check.valid"
@@ -4273,7 +4273,7 @@ msgstr "Vorprüfung"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.precheck-hint"
-msgstr "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in deiner Benutzerkonfiguration."
+msgstr "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in Ihrer Benutzerkonfiguration."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
@@ -4797,7 +4797,7 @@ msgstr "Live-Ausgabe des Schritts {step}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-waiting"
-msgstr "Warte auf Ausgabe."
+msgstr "Warten auf Ausgabe."
 
 #. js-lingui-explicit-id
 msgid "ui.runs.live-log-none"
@@ -6562,6 +6562,2906 @@ msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
 #. js-lingui-explicit-id
 msgid "ui.answer.output"
 msgstr "Ausgabe des Befehls"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.agents"
+msgstr "Agenten für Rollen mit Stufen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.agents.2"
+msgstr "Die Agenten, auf denen eine Rolle mit Stufe läuft, in dieser Reihenfolge; jeder braucht eine Zeile in grades."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled"
+msgstr "Sicherheitswarnungen lesen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled.2"
+msgstr "Aus: Der Watcher liest die Sicherheitswarnungen des Repositorys nicht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled.3"
+msgstr "Aus: Der Watcher liest die Warnungen von Dependabot, Code Scanning und Secret Scanning dieses Repositorys nicht, startet also keinen Flow zur Behebung und öffnet kein Warnungs-Ticket, auch nicht erneut. Schalten Sie es aus, wo Sie die Warnungen selbst bearbeiten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.failedTaskHours"
+msgstr "Stunden, die Fehlschläge rot bleiben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.failedTaskHours.2"
+msgstr "So viele Stunden markiert die Startseite eine aufgegebene Aufgabe rot, höchstens ein Jahr."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stalePollMinutes"
+msgstr "Minuten, bis der Watcher rot wird"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stalePollMinutes.2"
+msgstr "Nach so vielen Minuten ohne Lebenszeichen des Watchers markiert ihn die Startseite rot."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stuckMinutes"
+msgstr "Minuten, bis eine Aufgabe hängt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stuckMinutes.2"
+msgstr "Nach so vielen Minuten ohne Ausgabe ihres Agenten nennt die App eine laufende Aufgabe hängengeblieben."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.usageNearPoints"
+msgstr "So nah vor einem Limit warnen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.usageNearPoints.2"
+msgstr "So viele Punkte unter seiner Nutzungslinie markiert die Startseite ein Konto gelb."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas"
+msgstr "Codebereiche"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.2"
+msgstr "Bereiche des Repositorys, jeder eine Liste von Pfadmustern oder '{' paths, maxWorkers, maxOpenPullRequests '}'."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.3"
+msgstr "Ein Bereich mit eigenen Limits."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxOpenPullRequests"
+msgstr "Höchstzahl offener Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxOpenPullRequests.2"
+msgstr "Bis zu so vielen offenen Pull Requests dort startet der Watcher noch einen Build; ohne Angabe gilt maxOpenPullRequests dieses Rechners."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers"
+msgstr "Höchstzahl gleichzeitiger Worker"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers.2"
+msgstr "So viele Worker lässt der Watcher dort höchstens gleichzeitig laufen. auto: kein eigenes Limit, das dieses Rechners entscheidet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers.3"
+msgstr "Worker"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.paths"
+msgstr "Pfadmuster ab der Wurzel des Repositorys, etwa apps/web/**."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.paths.2"
+msgstr "Pfade"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions"
+msgstr "Was ohne Rückfrage läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.2"
+msgstr "Zeilen über denen der Stufe, je Aktion; der Eintrag des Repositorys geht über den seines Inhabers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.3"
+msgstr "Eine Antwort. allow und block grenzen sie nach package ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.4"
+msgstr "Eine Antwort. allow und block grenzen sie nach key ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.5"
+msgstr "Eine Antwort. allow und block grenzen sie nach workflow ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.6"
+msgstr "Eine Antwort. allow und block grenzen sie nach tag, provider, branch, label und title ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.7"
+msgstr "Eine Antwort bis zu einer Risikoklasse, darüber wird gefragt. allow und block grenzen sie nach repo und label ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.8"
+msgstr "Eine Antwort. allow und block grenzen sie nach kind ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.9"
+msgstr "Was CedarLoom ohne Sie tut, je Aktion: ask, notify oder allow; bei questions, merge, cappedStop und ready ask oder die höchste Risikoklasse, bis zu der es geschieht (upTo). Gilt in jedem Repository über den Zeilen der Stufe; der Eintrag eines Inhabers oder Repositorys geht darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.10"
+msgstr "Was CedarLoom in diesem Repository ohne Sie tut, je Aktion: ask, notify oder allow; bei questions, merge, cappedStop und ready ask oder die höchste Risikoklasse, bis zu der es geschieht (upTo), mit einer Sperrliste für dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label und title), ready (repo und label) und plans (kind). Es darf nur strenger machen, was Ihre Benutzerkonfiguration erlaubt: Eine lockerere Antwort zählt wie diese."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow"
+msgstr "Die package, die dependencies ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.2"
+msgstr "Die key, die configEdits ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.3"
+msgstr "Die workflow, die dispatch ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.4"
+msgstr "Die tag, provider, branch, label und title, die release ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.5"
+msgstr "Die repo und label, die ready ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.6"
+msgstr "Die kind, die plans ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer"
+msgstr "Was dependencies im Bereich seiner Listen tut."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.2"
+msgstr "Was configEdits im Bereich seiner Listen tut."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.3"
+msgstr "Was dispatch im Bereich seiner Listen tut."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.4"
+msgstr "Was release im Bereich seiner Listen tut."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.5"
+msgstr "Was plans im Bereich seiner Listen tut."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block"
+msgstr "Die package von dependencies, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.2"
+msgstr "Die key von configEdits, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.3"
+msgstr "Die workflow von dispatch, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.4"
+msgstr "Die tag, provider, branch, label und title von release, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.5"
+msgstr "Die repo und label von ready, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.6"
+msgstr "Die kind von plans, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.branch"
+msgstr "Ein Muster des Branches."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.kind"
+msgstr "Ein Muster der Art."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.provider"
+msgstr "Ein Muster des Providers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.title"
+msgstr "Ein Muster des Titels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop"
+msgstr "Eine Antwort bis zu einer Risikoklasse, darüber wird gefragt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop.2"
+msgstr "Nach einer Obergrenze fortfahren"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop.3"
+msgstr "Die Zeile cappedStop: ask oder die höchste Risikoklasse der Arbeit, die nach einer Obergrenze weiterläuft, ohne dass Sie antworten müssen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ciPaths"
+msgstr "CI-Änderungen mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ciPaths.2"
+msgstr "Die Zeile ciPaths: eine Antwort für einen Merge, der Workflows oder CI ändert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.closes"
+msgstr "Erledigte Tickets schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.closes.2"
+msgstr "Die Zeile closes: eine Antwort für ein Ticket, das bei bestandenen Fertig-Prüfungen als erledigt geschlossen wird."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits"
+msgstr "CedarLoom-Einstellungen ändern"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.2"
+msgstr "Die Zeile configEdits: eine Antwort, allein oder mit einer Sperrliste von Schlüsseln."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.3"
+msgstr "Eine Antwort und eine Sperrliste von Schlüsseln."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.block"
+msgstr "Die Schlüssel, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.block.key"
+msgstr "Ein Muster des Schlüssels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies"
+msgstr "Neue Abhängigkeiten hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.2"
+msgstr "Die Zeile dependencies: eine Antwort, allein oder mit einer Sperrliste von Paketen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.3"
+msgstr "Eine Antwort und eine Sperrliste von Paketen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.block"
+msgstr "Die Pakete, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.block.package"
+msgstr "Ein Muster des Pakets."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch"
+msgstr "Andere Workflows starten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.2"
+msgstr "Die Zeile dispatch: eine Antwort, allein oder mit einer Sperrliste von Workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.3"
+msgstr "Eine Antwort und eine Sperrliste von Workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.block"
+msgstr "Die Workflows, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.block.workflow"
+msgstr "Ein Muster des Workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.gatePaths"
+msgstr "Änderungen am Merge-Gate mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.gatePaths.2"
+msgstr "Die Zeile gatePaths: eine Antwort für einen Merge, der das Merge-Gate oder den Guard ändert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.hookPaths"
+msgstr "Hook-Änderungen mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.hookPaths.2"
+msgstr "Die Zeile hookPaths: eine Antwort für einen Merge, der Hooks oder Konfiguration ändert, die ein Host ausführt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.merge"
+msgstr "Mergt von selbst"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.merge.2"
+msgstr "Die Zeile merge: ask oder die höchste Risikoklasse eines Merges, auf den Sie nicht antworten müssen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans"
+msgstr "Vorgeschlagene Pläne annehmen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.2"
+msgstr "Die Zeile plans: eine Antwort, allein oder mit einer Sperrliste von Planarten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.3"
+msgstr "Eine Antwort und eine Sperrliste von Planarten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.answer"
+msgstr "Die eine Antwort."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.block"
+msgstr "Die Planarten, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.block.kind"
+msgstr "Ein Muster der Planart: backlog oder maintain."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.providerPaths"
+msgstr "Provider-Änderungen mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.providerPaths.2"
+msgstr "Die Zeile providerPaths: eine Antwort für einen Merge, der einen Provider ändert, der über Vertrauen entscheidet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.questions"
+msgstr "Fragen der Worker entscheiden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.questions.2"
+msgstr "Die Zeile questions: ask oder die höchste Risikoklasse einer Frage eines Workers, auf die Sie nicht antworten müssen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready"
+msgstr "Tickets als bereit markieren"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.2"
+msgstr "Die Zeile ready: ask oder die höchste Risikoklasse, bis zu der es geschieht, mit einer Sperrliste von Repositorys und Labels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.3"
+msgstr "Eine Antwort bis zu einer Risikoklasse und eine Sperrliste nach repo und label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.answer"
+msgstr "Was bis zu dieser Klasse geschieht, ohne Angabe notify; ask ohne upTo gilt bis zu keiner."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block"
+msgstr "Die repo und label von ready, bei denen immer gefragt wird. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block.label"
+msgstr "Ein Muster des Labels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block.repo"
+msgstr "Ein Muster des Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.upTo"
+msgstr "Die höchste Risikoklasse, bis zu der dies ohne Sie geschieht; bei einer höheren wird gefragt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release"
+msgstr "Releases und Tags veröffentlichen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.2"
+msgstr "Die Zeile release: eine Antwort, allein oder mit einer Sperrliste von Tags und Release-Pull-Requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.3"
+msgstr "Eine Antwort und eine Sperrliste von Tags und Release-Pull-Requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block"
+msgstr "Die Tags und Release-Pull-Requests, bei denen immer gefragt wird. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was jedes hat und zu jedem passt: tag erreicht einen Tag, die anderen einen Release-Pull-Request. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.branch"
+msgstr "Ein Muster des Head-Branches des Release-Pull-Requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.label"
+msgstr "Ein Muster eines Labels des Release-Pull-Requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.provider"
+msgstr "Ein Muster des Release-Providers: release-please oder changesets."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.tag"
+msgstr "Ein Muster des Tags."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.title"
+msgstr "Ein Muster des Titels des Release-Pull-Requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.removals"
+msgstr "Tickets schließen, löschen oder kürzen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.removals.2"
+msgstr "Die Zeile removals: eine Antwort für das Entfernen von Tickets, das der Guard prüft."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.sensitivePaths"
+msgstr "Sensible Pfade mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.sensitivePaths.2"
+msgstr "Die Zeile sensitivePaths: eine Antwort für einen Merge, der einen Ihrer sensitivePaths ändert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.supplyChainPaths"
+msgstr "Änderungen an Update-Bots mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.supplyChainPaths.2"
+msgstr "Die Zeile supplyChainPaths: eine Antwort für einen Merge, der Update- und Merge-Bots ändert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.trustPaths"
+msgstr "Zugriffsänderungen mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.trustPaths.2"
+msgstr "Die Zeile trustPaths: eine Antwort für einen Merge, der Zugriff und Vertrauen des Repositorys ändert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level"
+msgstr "Wie viel ohne Sie läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.2"
+msgstr "Das höchste Risiko, das CedarLoom ohne Sie entscheidet: none, low, medium, high oder full für jedes Risiko; oder eine Stufe aus levels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.3"
+msgstr "Ein Name aus levels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.4"
+msgstr "Wie viel CedarLoom in diesem Repository ohne Sie entscheidet. Es darf nur strenger sein als das, was Ihre Benutzerkonfiguration erlaubt: Ein lockererer Wert zählt wie dieser. Jede Stufe heißt nach dem höchsten Risiko, das sie ohne Sie entscheidet: Bei none wartet jeder Halt auf Sie und nichts wird von selbst gemergt, low entscheidet Arbeit mit niedrigem Risiko, medium bis zu mittlerem, high bis zu hohem. full wird nur in der Benutzerkonfiguration gesetzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.k"
+msgstr "Läufe je Aufgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.k.2"
+msgstr "Die Läufe je Aufgabe und Konfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.maxTokens"
+msgstr "Tokenbudget je Lauf"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.maxTokens.2"
+msgstr "Die Tokens, die ein Bench-Lauf verbrauchen darf; ohne Angabe kein Budget."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.regression"
+msgstr "Schwelle für Verschlechterungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.regression.2"
+msgstr "Um so viel Prozent darf ein Bench-Lauf die Tokens oder Kosten je gelöster Aufgabe gegenüber dem vorigen Lauf erhöhen, bevor es eine Verschlechterung ist."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.retainTrials"
+msgstr "Aufbewahrte Laufprotokolle"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.retainTrials.2"
+msgstr "Die neuesten Läufe je Suite, deren Diff, Prüfausgabe und um Geheimnisse bereinigtes Protokoll Bench zur Diagnose und für cedarloom bench rescore aufbewahrt; 0 bewahrt keine auf. Nur die Benutzerkonfiguration setzt es."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites"
+msgstr "Auszuführende Testsuiten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites.2"
+msgstr "Die Suiten, die ein Bench-Lauf nimmt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites.3"
+msgstr "Der Name einer Suite."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals"
+msgstr "Erforderliche Freigaben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals.2"
+msgstr "So viele zustimmende Reviews braucht ein Pull Request."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals.3"
+msgstr "Die Freigaben."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern"
+msgstr "Muster für Branchnamen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.2"
+msgstr "Dem muss der Name eines gepushten Branches entsprechen, oder mit negate darf er es nicht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.negate"
+msgstr "An: Kein Name und keine Nachricht darf passen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.operator"
+msgstr "So wird das Muster gelesen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.pattern"
+msgstr "Der Text, oder bei regex ein RE2-Muster, wie GitHub es liest."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.codeOwners"
+msgstr "Review durch Code Owner"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.codeOwners.2"
+msgstr "Aus: Ein fehlendes Review eines Code Owners wird nicht genannt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern"
+msgstr "Muster für Commit-Nachrichten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern.2"
+msgstr "Dem muss jede Commit-Nachricht entsprechen, oder mit negate darf sie es nicht. Eine Regex ist RE2, wie GitHub sie liest."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern.3"
+msgstr "Dem muss jede Commit-Nachricht entsprechen, oder mit negate darf sie es nicht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.lastPushApproval"
+msgstr "Freigabe nach dem letzten Push"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.lastPushApproval.2"
+msgstr "Aus: Eine fehlende Freigabe nach dem letzten Push wird nicht genannt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory"
+msgstr "Merge-Commits verbieten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory.2"
+msgstr "Kein Merge-Commit landet auf dem Branch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory.3"
+msgstr "Kein Merge-Commit landet auf dem Branch. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.mergeMethods"
+msgstr "Erlaubte Merge-Methoden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.mergeMethods.2"
+msgstr "Die erlaubten Merge-Methoden, darunter squash, da CedarLoom nur per Squash mergt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits"
+msgstr "Limits für Dateien und Pfade"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.2"
+msgstr "Pfadmuster und Endungen, die kein Commit ändern darf, der längste Pfad in Zeichen und die größte Datei in Bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.extensions"
+msgstr "Gesperrte Dateiendungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.extensions.2"
+msgstr "Dateiendungen, die kein Commit hinzufügen oder ändern darf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize"
+msgstr "Bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize.2"
+msgstr "Größte Dateigröße"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize.3"
+msgstr "Die größte Datei, in Bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength"
+msgstr "Zeichen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength.2"
+msgstr "Längster Dateipfad"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength.3"
+msgstr "Der längste Pfad, in Zeichen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.paths"
+msgstr "Pfade, die kein Commit ändert"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.paths.2"
+msgstr "Muster der Pfade, die kein Commit ändern darf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks"
+msgstr "Erforderliche grüne Prüfungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks.2"
+msgstr "Prüfungen, die grün sein müssen, nach Namen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks.3"
+msgstr "Die Namen der Prüfungen, die grün sein müssen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredReviewers"
+msgstr "Erforderliche Team-Reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredReviewers.2"
+msgstr "Aus: Ein fehlendes Review eines Teams, das der Host je Pfad verlangt, wird nicht genannt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads"
+msgstr "Gelöste Review-Threads verlangen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads.2"
+msgstr "Jeder Review-Thread muss gelöst sein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads.3"
+msgstr "Jeder Review-Thread muss gelöst sein. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits"
+msgstr "Signierte Commits verlangen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits.2"
+msgstr "Jeder Commit braucht eine verifizierte Signatur. Sein Worker signiert neu."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits.3"
+msgstr "Jeder Commit eines Pull Requests braucht eine verifizierte Signatur. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate"
+msgstr "Aktuellen Branch verlangen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate.2"
+msgstr "Der Head muss die Spitze des Branches enthalten, in den er gemergt wird."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate.3"
+msgstr "Der Head muss die Spitze des Branches enthalten, in den er gemergt wird. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.minutes"
+msgstr "Bei Zeitobergrenze anhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.minutes.2"
+msgstr "An: Ein Job hält an seiner Obergrenze minutes an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.outputTokens"
+msgstr "Bei Ausgabeobergrenze anhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.outputTokens.2"
+msgstr "An: Ein Job hält an seiner Obergrenze outputTokens an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.progress"
+msgstr "Hängende Worker anhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.progress.2"
+msgstr "An: Ein Worker ohne Fortschritt wird angehalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.tokens"
+msgstr "Bei Tokenobergrenze anhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.tokens.2"
+msgstr "An: Ein Job hält an seiner Obergrenze tokens an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits"
+msgstr "Längstes Warten je Job"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits.2"
+msgstr "Nach so vielen Stunden Warten stellt der Watcher einen Job zurück; aus: nie."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits.3"
+msgstr "Stunden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.containerEngine"
+msgstr "Zu prüfende Container-Engine"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.containerEngine.2"
+msgstr "Die Container-Engine, deren Ausfall die Starts des Watchers anhält; bei sandbox podman oder docker dieselbe."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.daysKept"
+msgstr "Tage, die Worktrees bleiben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.daysKept.2"
+msgstr "So viele Tage behält der Watcher beendete Worktrees und ihre Protokolle."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions"
+msgstr "Gewünschte Erweiterungen des Repositorys"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.2"
+msgstr "Erweiterungen, die dieses Repository verlangt, jede mit CedarLoom ausgelieferte nach ihrer ID (cswap, ponytail), jede andere nach Git-URL und voller Commit-ID. CedarLoom schaltet sie nie ein, installiert, aktualisiert oder genehmigt sie nie; doctor und setup melden die, die aus sind, fehlen, nicht genehmigt oder in einem anderen Commit installiert sind, die fremden mit ihren Directory-Bewertungen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.3"
+msgstr "Mitgelieferte Erweiterung"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.commit"
+msgstr "Commit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.commit.2"
+msgstr "Die volle ID des Commits, den dieses Repository verlangt, in Kleinbuchstaben. Ein Branch oder Tag der Quelle muss ihn enthalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.source"
+msgstr "Git-URL"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.source.2"
+msgstr "Die Git-URL des Repositorys der Erweiterung, jedes Repository einmal."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.away"
+msgstr "Abwesenheitsmodus"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.away.2"
+msgstr "Die Funktion away."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.bench"
+msgstr "Modell-Benchmarks"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.bench.2"
+msgstr "Die Funktion bench."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.guard"
+msgstr "Befehlswächter"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.guard.2"
+msgstr "Die Funktion guard."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.judge"
+msgstr "Beendete Jobs bewerten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.judge.2"
+msgstr "Die Funktion judge."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.kaizen"
+msgstr "Kaizen-Verbesserungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.kaizen.2"
+msgstr "Die Funktion kaizen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.scores"
+msgstr "Jede Aufgabe bewerten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.scores.2"
+msgstr "Die Funktion scores."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.default"
+msgstr "Standard-Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.default.2"
+msgstr "Die Flow-Vorlage, der ein Lauf folgt, wenn weder sein Auslöser noch eine Regel eine nennt; Benutzer- und lokale Konfiguration setzen sie."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps"
+msgstr "Nacharbeiten je Pull Request"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps.2"
+msgstr "So viele Nacharbeiten bekommt ein Pull Request, bevor der Watcher ihn Ihnen übergibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps.3"
+msgstr "So viele Nacharbeiten bekommt ein Pull Request, bevor der Watcher ihn Ihnen übergibt. Hier nur weniger als in den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds"
+msgstr "Korrekturrunden bei kritischem Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds.2"
+msgstr "Die Korrekturrunden nach dem Review einer kritischen Änderung: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds.3"
+msgstr "Die Korrekturrunden nach dem Review einer kritischen Änderung: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet. Hier nur mehr als in den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.fixRounds"
+msgstr "Korrekturrunden nach dem Review"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.fixRounds.2"
+msgstr "Die Korrekturrunden nach dem Review einer Änderung mit niedrigem, mittlerem oder hohem Risiko: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below"
+msgstr "Korrekturen unterhalb dieses Risikos erneut prüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below.2"
+msgstr "Wann eine Korrekturrunde unter dieser Klasse erneut geprüft wird: never (nie) oder blocking (nur wenn sie einen blockierenden Befund behoben oder einen Befund oder Kommentar eines Review-Bots zurückgewiesen hat)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below.3"
+msgstr "Wann eine Korrekturrunde unter dieser Klasse erneut geprüft wird: never (nie) oder blocking (nur wenn die Runde einen blockierenden Befund behoben oder einen Befund oder Kommentar eines Review-Bots zurückgewiesen hat). Hier nur blocking über einem never davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from"
+msgstr "Jede Korrektur erneut prüfen ab Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from.2"
+msgstr "Ab dieser Risikoklasse und jeder höheren wird jede Korrekturrunde erneut geprüft."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from.3"
+msgstr "Ab dieser Risikoklasse und jeder höheren wird der Diff jeder Korrekturrunde erneut geprüft. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview"
+msgstr "Sicherheits-Review ab Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview.2"
+msgstr "Ab dieser Risikoklasse und jeder höheren bekommt eine Änderung auch ein Sicherheits-Review, keine unter der Klasse, ab der das Review beginnt. Das gilt im Workflow-Skill, in einem Flow mit Sicherheits-Review-Schritt und im Review, das der Watcher an einem offenen Pull Request startet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview.3"
+msgstr "Ab dieser Risikoklasse und jeder höheren bekommt eine Änderung auch ein Sicherheits-Review, keine unter der Klasse, ab der das Review beginnt. Das gilt im Workflow-Skill, in einem Flow mit Sicherheits-Review-Schritt und im Review, das der Watcher an einem offenen Pull Request startet. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec"
+msgstr "Erst Spezifikation ab Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec.2"
+msgstr "Ab dieser Risikoklasse und jeder höheren kommt zuerst eine Spezifikation mit Abnahmetabelle."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec.3"
+msgstr "Ab dieser Risikoklasse und jeder höheren kommt zuerst eine Spezifikation mit Abnahmetabelle. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.triggers.*.waitHours"
+msgstr "Stunden Wartezeit vorab"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.triggers.*.waitHours.2"
+msgstr "Für den Auslöser alerts: so viele Stunden nach einer Warnung kann Dependabot seinen eigenen Korrektur-Pull-Request öffnen, bevor ein Korrekturlauf startet; 0 wartet nicht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.fast.effort"
+msgstr "Claude, Stufe fast: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.fast.model"
+msgstr "Claude, Stufe fast: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.frontier.effort"
+msgstr "Claude, Stufe frontier: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.frontier.model"
+msgstr "Claude, Stufe frontier: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.standard.effort"
+msgstr "Claude, Stufe standard: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.standard.model"
+msgstr "Claude, Stufe standard: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.fast.effort"
+msgstr "Codex, Stufe fast: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.fast.model"
+msgstr "Codex, Stufe fast: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.frontier.effort"
+msgstr "Codex, Stufe frontier: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.frontier.model"
+msgstr "Codex, Stufe frontier: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.standard.effort"
+msgstr "Codex, Stufe standard: Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.standard.model"
+msgstr "Codex, Stufe standard: Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules"
+msgstr "Guard-Regeln nach ID"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules.2"
+msgstr "Was Sie an den eingebauten Guard-Regeln ändern, nach ID, und die Regeln, die Sie als custom-<name> hinzufügen. Eine gesperrte Regel nimmt keinen Eintrag an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules.3"
+msgstr "Was dieses Repository an den Guard-Regeln verschärft, nach ID, und die Regeln, die es als custom-<name> hinzufügt. Eine gesperrte Regel nimmt keinen Eintrag an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.actions"
+msgstr "Arbeit, die es erledigt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.actions.2"
+msgstr "Was es tut: score bewertet beendete Aufgaben (mit eingeschaltetem features.judge), causes findet die Ursachen der Fehlschläge eines Projekts (mit features.kaizen)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.hours"
+msgstr "Stunden, in denen es läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.hours.2"
+msgstr "Die Stunden, in denen es läuft, als HH:MM-HH:MM in der Zeit dieses Rechners; ohne Angabe jederzeit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos"
+msgstr "Repositorys, an denen es arbeitet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos.2"
+msgstr "Die Repositorys, an denen es arbeitet; ohne Angabe alle."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos.3"
+msgstr "Ein Repository als owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.tokensPerWeek"
+msgstr "Die Tokens, die Kaizen in 7 Tagen von selbst verbrauchen darf; dann hört es auf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.unusedFenceDays"
+msgstr "Tage bis zum Entfernungsvorschlag"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.unusedFenceDays.2"
+msgstr "So viele Tage läuft ein Schritt eines Flow-Punkts, ohne etwas anzuhalten, bevor kaizen.mts --propose vorschlägt, ihn zu entfernen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits"
+msgstr "Limits des Watchers"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits.maxOpenPullRequests"
+msgstr "Solange so viele Pull Requests, die seine Worker geöffnet haben, ohne cl:needs-human offen sind (Worker ohne Pull Request zählen mit), startet hier kein neues bereites Ticket. Ein Wert hier zählt nur, wenn er unter dem Ihrer Benutzerkonfiguration liegt: dem Eintrag des Repositorys in repos, sonst dem Limit dieses Rechners."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits.maxWorkers"
+msgstr "So viele Worker lässt der Watcher höchstens gleichzeitig in diesem Repository laufen. Ein Wert hier zählt nur, wenn er unter dem Ihrer Benutzerkonfiguration liegt: dem Eintrag des Repositorys in repos, sonst dem Limit dieses Rechners."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxNeedsOwner"
+msgstr "Höchstzahl, die auf Sie wartet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxNeedsOwner.2"
+msgstr "Sind so viele offene Pull Requests der Worker des Watchers mit dem Label needs-human versehen, startet kein bereites Ticket."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxOpenPullRequests"
+msgstr "Bis zu so vielen offenen Pull Requests auf diesem Rechner startet der Watcher noch einen Build."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek"
+msgstr "Wöchentliches Tokenlimit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.2"
+msgstr "So viele in 7 Tagen dort verbrauchte Tokens, nach Preis gewichtet, stoppen dort den Start neuer Arbeit; ein roter Standardbranch und Sicherheitswarnungen werden weiterhin behoben. Aus: kein Limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.3"
+msgstr "Tokens"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.4"
+msgstr "So viele in 7 Tagen auf diesem Rechner verbrauchte Tokens, nach Preis gewichtet, stoppen den Start neuer Arbeit; ein roter Standardbranch und Sicherheitswarnungen werden weiterhin behoben. Aus: kein Limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxWorkers"
+msgstr "So viele Worker lässt der Watcher höchstens gleichzeitig auf diesem Rechner laufen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours"
+msgstr "Stunden zum Mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours.2"
+msgstr "Das tägliche Zeitfenster in Ortszeit, HH:MM-HH:MM, in dem ein Pull Request mit Merge-Stufe medium gemergt wird; liegt das Ende vor dem Beginn, geht es über Mitternacht. Aus: jederzeit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours.3"
+msgstr "Das Zeitfenster, HH:MM-HH:MM."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mode"
+msgstr "Wie Sitzungen starten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mode.2"
+msgstr "Wie eine Sitzung startet: here (Sie beantworten ihre Fragen) oder away."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.analyze"
+msgstr "Modell für die Wochenanalyse"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build"
+msgstr "Modelle zum Bauen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.2"
+msgstr "Eine Sitzung, die CedarLoom zum Bauen startet, etwa ein Worker: eine Modellstufe, Kandidaten (der erste zuerst) oder eine Zuordnung je Risikostufe (low, medium, high, critical). Ein Kandidat mit Größe und dem Bench-Lauf, der ihn gewählt hat, baut die Tickets dieser Größe; jedes andere Ticket beginnt bei den Kandidaten ohne Größe. Eine Sitzung, die Sie starten, läuft auf Ihrem Modell."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.critical"
+msgstr "Modellkandidaten zum Bauen für Jobs mit kritischem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.high"
+msgstr "Modellkandidaten zum Bauen für Jobs mit hohem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.low"
+msgstr "Modellkandidaten zum Bauen für Jobs mit niedrigem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.medium"
+msgstr "Modellkandidaten zum Bauen für Jobs mit mittlerem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.fableFallback"
+msgstr "Wenn Fable ausgeschöpft ist"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.fableFallback.2"
+msgstr "Was läuft, wenn das Fable-Kontingent jedes Kontos ausgeschöpft ist: \"wait\" (Standard) oder ein Kandidat derselben Risikostufe."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.improve"
+msgstr "Modell für Kaizen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.judge"
+msgstr "Modell zum Bewerten von Jobs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.light"
+msgstr "Modell für leichte Aufgaben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.light.2"
+msgstr "Recherche: eine Modellstufe oder Kandidaten, der erste zuerst."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review"
+msgstr "Modelle zum Prüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.2"
+msgstr "Die Reviewer einer Änderung: eine Modellstufe, eine Liste von Reviewern oder eine Zuordnung je Risikostufe (low, medium, high, critical); jeder Reviewer prüft denselben Diff, der Docs-Durchlauf führt sie als seine Analysten aus. Eine Projektkonfiguration fügt denen Ihrer Benutzerkonfiguration Reviewer hinzu und entfernt nie einen. Der stärkste Claude-Kandidat der Reviewer, ohne einen der erste, der ein Modell ausführt, macht auch die erneute Prüfung des kritischen Flows, sofern models.verify keinen setzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical"
+msgstr "Ein Befehl als Reviewer."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical.2"
+msgstr "Reviewer für Änderungen mit kritischem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical.command"
+msgstr "Eine Befehlszeile, die den Auftrag von stdin liest."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.high"
+msgstr "Reviewer für Änderungen mit hohem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.low"
+msgstr "Reviewer für Änderungen mit niedrigem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.medium"
+msgstr "Reviewer für Änderungen mit mittlerem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.triage"
+msgstr "eine Modellstufe (fast, standard, frontier) oder '{' grade, effort '}' mit einem Aufwand oder einem Bereich [low, high], an dessen unterem Ende ein Schritt beginnt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.triage.2"
+msgstr "Modell zum Sortieren von Tickets"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify"
+msgstr "Ein Eintrag je Risikostufe (low, medium, high, critical)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.2"
+msgstr "Modelle zum Nachprüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.3"
+msgstr "Das Modell zum Nachprüfen: eine Modellstufe, Kandidaten oder eine Zuordnung je Risikostufe (low, medium, high, critical). Ohne Angabe aus models.review abgeleitet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.critical"
+msgstr "Modellkandidaten zum Nachprüfen für Änderungen mit kritischem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.high"
+msgstr "Modellkandidaten zum Nachprüfen für Änderungen mit hohem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.low"
+msgstr "Modellkandidaten zum Nachprüfen für Änderungen mit niedrigem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.medium"
+msgstr "Modellkandidaten zum Nachprüfen für Änderungen mit mittlerem Risiko."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat"
+msgstr "Zu benachrichtigende Chats"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat.2"
+msgstr "Chats, die jede Benachrichtigung bekommen, je nach Dienst und https-URL des eingehenden Webhooks; diese ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat.service"
+msgstr "Der Chatdienst."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command"
+msgstr "Der absolute Pfad des Programms."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command.2"
+msgstr "Programm zum Benachrichtigen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command.3"
+msgstr "Ein Programm mit Argumenten, ohne Shell ausgeführt, das jede Benachrichtigung als eine JSON-Zeile auf stdin bekommt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat"
+msgstr "Adresse für die Heartbeat-Prüfung"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.2"
+msgstr "Die https-Ping-URL einer Heartbeat-Prüfung; sie ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.command"
+msgstr "Ein Programm mit Argumenten, ohne Shell ausgeführt, das das Geheimnis ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.file"
+msgstr "Der absolute Pfad einer Datei, die nur Sie lesen können."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.ntfy"
+msgstr "Über ntfy benachrichtigen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.ntfy.2"
+msgstr "Die https-URL eines ntfy-Themas; sie ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers"
+msgstr "Erweiterungen zum Benachrichtigen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers.2"
+msgstr "Benachrichtigungs-Provider genehmigter Erweiterungen; jeder bekommt jede Benachrichtigung."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers.3"
+msgstr "Ein Benachrichtigungs-Provider einer genehmigten Erweiterung, als <extension id>/<provider>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners"
+msgstr "Einstellungen je Inhaber"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners.2"
+msgstr "Die Inhaberkonfiguration: Einstellungen, die jedes Repository eines Inhabers übernimmt, nach Login, unter dessen repos-Eintrag."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners.3"
+msgstr "Die Einstellungen eines Inhabers für jedes seiner Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.path"
+msgstr "Ordner des lokalen Klons"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.path.2"
+msgstr "Der absolute Pfad des Klons des Repositorys; damit fragt der Watcher es auch ab."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority"
+msgstr "Startpriorität"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority.2"
+msgstr "Seine Priorität in der Startreihenfolge des Watchers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority.3"
+msgstr "Die Priorität des Repositorys in der Startreihenfolge des Watchers; sie darf nur senken, was der Eintrag des Repositorys in Ihrer Benutzerkonfiguration vorgibt: Ein höherer Wert zählt wie der des Eintrags. Setzen Sie low für ein Repository, dessen Arbeit hinter Ihren anderen Repositorys warten darf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap"
+msgstr "Externe Ticketsysteme"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.2"
+msgstr "Jeder Schlüssel eines externen Systems (ein Team- oder Projektschlüssel wie ENG oder ein Tracker-Pfad) mit seinem Ticket-Provider und dem beobachteten Repository, in dem seine Tickets gebaut werden, jedes Repository einmal."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.3"
+msgstr "Ein externes System."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.issues"
+msgstr "Ticketdienst"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.issues.2"
+msgstr "Der Ticket-Provider, der das System bedient."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.repo"
+msgstr "Repository, das sie baut"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.repo.2"
+msgstr "Das beobachtete Repository, in dem seine Tickets gebaut werden, als owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issues"
+msgstr "Ticketsystem"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issues.2"
+msgstr "Der Ticket-Provider."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.repository"
+msgstr "Code-Host"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.repository.2"
+msgstr "Der Repository-Provider."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos"
+msgstr "Einstellungen je Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.2"
+msgstr "Die lokale Konfiguration: die Einstellungen jedes Repositorys, nach owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.3"
+msgstr "Die Einstellungen eines Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.alerts"
+msgstr "Sicherheitswarnungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.alerts.2"
+msgstr "Die Sicherheitswarnungen des Watchers; flow.triggers.alerts startet ihre Behebung."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.autonomy"
+msgstr "Was ohne Sie läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.autonomy.2"
+msgstr "Was CedarLoom dort ohne Sie tut, über dem autonomy der Benutzerkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.bench"
+msgstr "Benchmark-Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.bench.2"
+msgstr "Was ein Bench-Lauf nimmt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.branchRules"
+msgstr "Prüfungen der Branch-Regeln"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.branchRules.2"
+msgstr "Die Prüfungen der Branch-Regeln des Hosts. Ohne Angabe wird eine Regel geprüft, wo der Host sie hat; off schaltet ihre Prüfung aus; jeder andere Wert wird neben dem des Hosts geprüft, und der strengere gilt. Eine Projektkonfiguration fügt nur hinzu."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions"
+msgstr "Entscheidungsprotokolle"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.2"
+msgstr "Entscheidungsprotokolle auf Wunsch für Spezifikationsschritte, kritische Läufe und Ticketgruppen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.target"
+msgstr "Ablageort der Protokolle"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.target.2"
+msgstr "Wohin Flow-Läufe nummerierte Entscheidungsprotokolle schreiben: \"off\" (Standard) oder \"repo\" (docs/decisions/)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows"
+msgstr "Workflows, die Sitzungen starten dürfen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows.2"
+msgstr "Die Workflows, die der Guard eine Sitzung starten lässt; sie addieren sich über die Ebenen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows.3"
+msgstr "Ein Dateiname eines Workflows, etwa snapshots.yml."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features"
+msgstr "Hooks und Funktionen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.2"
+msgstr "Die Hooks und Funktionen, jede an oder aus."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.cswap"
+msgstr "Claude-Konten wechseln"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.cswap.2"
+msgstr "Die Funktion cswap."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.ponytail"
+msgstr "Ponytail (weniger Code)"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.ponytail.2"
+msgstr "Die Funktion ponytail."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.rules"
+msgstr "Arbeitsregeln in Sitzungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.rules.2"
+msgstr "Die Funktion rules."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow"
+msgstr "Review- und Lauf-Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.2"
+msgstr "Die Review-Gates, die Obergrenze für Nacharbeiten und die Schritte der Hook-Punkte; eine Projektkonfiguration darf die Gates nur verschärfen und Schritte hinzufügen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch"
+msgstr "Tickets zusammen bauen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.2"
+msgstr "Bündel verwandter bereiter Tickets; Benutzer-, Inhaber- und lokale Konfiguration setzen sie."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.enabled"
+msgstr "Verwandte Tickets zusammen bauen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.enabled.2"
+msgstr "An: Der Watcher baut verwandte bereite Tickets als einen Flow-Lauf und einen Pull Request, der jedes schließt; ein kritisches Ticket behält seinen eigenen Lauf. Tickets werden zuerst nach einem Label cl:batch:<name> oder Meilenstein gebündelt, sonst nach dem Bereich, den ihr Text nennt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow"
+msgstr "Flow für Bündel"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.2"
+msgstr "Die ID der Flow-Vorlage oder -Kette, der ein Bündel folgt, eine für alle Klassen oder eine je Klasse (low, medium, high); eine Klasse ohne Angabe folgt dem Flow des Auslösers implement, sonst Ihrer ersten flow.select-Regel für diese Klasse allein, sonst flow.default."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.3"
+msgstr "Die ID der Flow-Vorlage oder -Kette, der jedes Bündel folgt, etwa builtin/implement-review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.4"
+msgstr "Eine Flow-ID je Klasse des Bündels, also seiner höchsten; ein kritisches Ticket wird nie gebündelt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.high"
+msgstr "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit hohem Risiko folgt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.low"
+msgstr "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit niedrigem Risiko folgt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.medium"
+msgstr "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit mittlerem Risiko folgt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.hardFiles"
+msgstr "Höchstzahl Dateien je Bündel"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.hardFiles.2"
+msgstr "So viele Dateien darf ein Bündel höchstens ändern: Ein Lauf darüber öffnet keinen Pull Request und gibt seine Tickets zurück."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.issues"
+msgstr "Höchstzahl Tickets je Bündel"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.issues.2"
+msgstr "So viele Tickets hat ein Bündel höchstens."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.softFiles"
+msgstr "Dateien, die ein Bündel füllen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.softFiles.2"
+msgstr "Nennen die Tickets eines Bündels zusammen so viele Dateien, nimmt es keine weiteren Tickets auf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates"
+msgstr "Review-Gates"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.2"
+msgstr "Die Review-Gates, jedes mit der Risikoklasse, ab der es gilt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.recheck"
+msgstr "Nach Korrekturen erneut prüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.recheck.2"
+msgstr "Wann eine Korrekturrunde erneut geprüft wird: ab einer Risikoklasse immer, und was darunter gilt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.review"
+msgstr "Review ab Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.review.2"
+msgstr "Ab dieser Risikoklasse und jeder höheren wird eine Änderung geprüft: low prüft jede Änderung, never keine, was auch die Korrekturrunden überspringt. Das gilt im Workflow-Skill, in einem Flow mit Review-Schritt und für das Review, das der Watcher am offenen Pull Request eines solchen Flows startet, bevor er ihn mergt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth"
+msgstr "Wachstum je Korrekturrunde"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.2"
+msgstr "Wie viel eine Korrekturrunde einer Änderung hinzufügen darf, bevor sie anhält und fragt. Beide Grenzen müssen überschritten sein; erzeugte Dateien und Lockfiles zählen nicht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.lines"
+msgstr "Wachstum in Zeilen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.lines.2"
+msgstr "Eine Korrekturrunde, die der Änderung mehr geänderte Zeilen als diese und mehr als den Prozentsatz darüber hinzufügt, hält an und fragt, ob man sie behält, teilt oder kürzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.percent"
+msgstr "Wachstum in Prozent"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.percent.2"
+msgstr "Eine Korrekturrunde, die die Änderung um mehr als diesen Prozentsatz und um mehr als die Zeilen darunter vergrößert, hält an und fragt, ob man sie behält, teilt oder kürzt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points"
+msgstr "Zusätzliche Schritte in Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.2"
+msgstr "Schritte an den Hook-Punkten des Flows (packages/config/src/flow.mts POINTS); followUp.conflict gehört allein der Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp"
+msgstr "Rund um Nacharbeiten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.2"
+msgstr "Die Punkte des Nacharbeitsschritts; conflict gehört allein der Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix"
+msgstr "Ein run-Schritt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.2"
+msgstr "Befehle, die einen Konflikt lösen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.3"
+msgstr "Befehle, die der Watcher vor dem Agenten ausführt, wo ein Merge nur in erzeugten Dateien einen Konflikt hat, je auf dem Stand des Standardbranches. Enden alle mit 0 und haben nur diese Dateien geändert, pusht er den Merge und kein Agent startet; sonst startet der Agent und erfährt den Grund. Sie laufen auf diesem Rechner unter Ihrem Benutzer, außerhalb jeder Sandbox und auf den Dateien des Pull Requests; jeder endet nach 10 Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.run"
+msgstr "Das Programm mit Argumenten, im Worktree des Pull Requests ausgeführt, das den Pull Request als JSON auf stdin liest."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi"
+msgstr "Prüfungen bei roter CI"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi.2"
+msgstr "Prüfungen, die der Watcher ausführt, bevor eine Nacharbeit zu roten Prüfungen startet, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden. Der Text jeder bestandenen geht in den Auftrag der Nacharbeit; eine nicht bestandene wird protokolliert."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi.run"
+msgstr "Das Programm mit Argumenten, das die roten Prüfungen als JSON auf stdin liest und sein Urteil ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCiFix"
+msgstr "Befehle, die rote CI beheben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCiFix.2"
+msgstr "Befehle, die der Watcher vor dem Agenten ausführt, wo rote Prüfungen der einzige Grund für eine Nacharbeit sind. Enden alle mit 0 und wurden Dateien geändert, committet und pusht er sie und kein Agent startet; sonst startet der Agent und erfährt den Grund. Sie laufen auf diesem Rechner unter Ihrem Benutzer, außerhalb jeder Sandbox und auf den Dateien des Pull Requests; jeder endet nach 10 Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate"
+msgstr "Rund um das Gate"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.2"
+msgstr "Die Punkte des Gate-Schritts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before"
+msgstr "Prüfungen vor dem Gate"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.2"
+msgstr "Prüfungen, die gate.mts vor dem Gate der Reihe nach auf den geänderten Dateien ausführt, die der Projektkonfiguration danach; jede endet nach 5 Minuten, und ein Fehlschlag lässt das Gate scheitern."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.files"
+msgstr "Git-Pathspecs der geänderten Dateien, die der Schritt nimmt; ohne Angabe alle."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.run"
+msgstr "Das Programm mit Argumenten; die geänderten Dateien folgen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge"
+msgstr "Rund um das Mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.2"
+msgstr "Die Punkte des Merge-Schritts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before"
+msgstr "Prüfungen vor dem Mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.2"
+msgstr "Prüfungen, die der Watcher nach seinen eingebauten Merge-Prüfungen ausführt, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden, und ein Fehlschlag hält den Merge an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.atNever"
+msgstr "Wo die Zeile merge bei kritischem Risiko nicht fragt: hold lässt den Pull Request angehalten offen; merge mergt darüber hinweg und nennt den Schritt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.run"
+msgstr "Das Programm mit Argumenten, das den Merge als JSON auf stdin liest und sein Urteil ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr"
+msgstr "Rund um Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.2"
+msgstr "Die Punkte des Pull-Request-Schritts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before"
+msgstr "Ein run- oder ext-Schritt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.2"
+msgstr "Prüfungen vor Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.3"
+msgstr "Prüfungen, die gate.mts nach bestandenem Gate auf dem committeten Head ausführt; jede endet nach 5 Minuten. Eine nicht bestandene lässt das Gate scheitern, sodass die Sitzung keinen Pull Request öffnet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.ext"
+msgstr "Die Prüfung einer genehmigten Erweiterung, <extension id>/<check>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.run"
+msgstr "Der Name eines Programms im PATH."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.run.2"
+msgstr "Das Programm mit Argumenten, das den Branch als JSON auf stdin liest und sein Urteil ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready"
+msgstr "Bevor die Arbeit beginnt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.2"
+msgstr "Die Punkte des Bereit-Schritts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before"
+msgstr "Prüfungen bereiter Tickets"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before.2"
+msgstr "Prüfungen, die der Watcher ausführt, bevor der Worker eines bereiten Tickets startet, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden, und eine nicht bestandene hält den Start an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before.run"
+msgstr "Das Programm mit Argumenten, das das Ticket als JSON auf stdin liest und sein Urteil ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review"
+msgstr "Rund um Reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.2"
+msgstr "Die Punkte des Review-Schritts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.before"
+msgstr "Prüfungen vor Reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.before.2"
+msgstr "Prüfungen, die review.mts before vor den Reviewern ausführt und deren Text ihnen als Kontext dient; jede endet nach 5 Minuten. Eine fehlgeschlagene ist eine Warnung und hält das Review einer kritischen Änderung an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings"
+msgstr "Prüfungen der Review-Befunde"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings.2"
+msgstr "Prüfungen, die review.mts findings nach den Reviewern ausführt und die einen Befund auf Important oder Blocking heraufstufen, nie herabstufen dürfen; jede endet nach 5 Minuten. Eine fehlgeschlagene ist eine Warnung und lässt den Aufruf bei einer kritischen Änderung scheitern."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings.run"
+msgstr "Das Programm mit Argumenten, das das Review als JSON auf stdin liest und sein Urteil ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.recheckShare"
+msgstr "Größte Änderung für erneute Prüfung"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.recheckShare.2"
+msgstr "So viel der geänderten Zeilen eines Pull Requests, ohne Lockfiles, darf ein neuer Head höchstens bewegen und bekommt noch eine erneute Prüfung der bewegten Dateien statt eines vollen Reviews."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.reviewCommand"
+msgstr "Review mit dem Befehl des Agenten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.reviewCommand.2"
+msgstr "An: Ein Schritt Review oder Sicherheits-Review nutzt den eigenen Review-Befehl seines Agenten, wo es einen gibt; aus: Das Skill von CedarLoom macht das Review. Das reviewCommand eines Schritts geht vor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select"
+msgstr "Regeln zur Wahl der Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.2"
+msgstr "Regeln, die die Flow-Vorlage eines Laufs wählen; die erste passende gewinnt, die jeder Ebene vor denen der Ebenen davor. Eine Projektregel darf nur eine Vorlage wählen, die dieselben oder strengere Gates und nicht mehr Nacharbeiten als die Wahl des Inhabers hat, und nennt keinen Schritt und keinen Flow einer Erweiterung."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.3"
+msgstr "Eine Regel."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.step"
+msgstr "Der Schritt der Vorlage, bei dem der Lauf beginnt; nicht in der Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.template"
+msgstr "Die Flow-Vorlage, der der Lauf folgt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when"
+msgstr "Wozu ein Lauf passen muss, jede Liste über einen beliebigen ihrer Werte; keine Angabe passt zu jedem Lauf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.labels"
+msgstr "Labels: Die Regel wählt für ein Ticket oder einen Pull Request mit einem davon, verglichen in Kleinbuchstaben."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.paths"
+msgstr "Pfadmuster ab der Wurzel des Repositorys: Die Regel wählt für eine Änderung an einem passenden Pfad."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.repo"
+msgstr "Die Repositorys, für die die Regel wählt, als owner/repo oder für Azure DevOps org/project/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.risk"
+msgstr "Die Risikoklassen, für die die Regel wählt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers"
+msgstr "Was Flows startet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.2"
+msgstr "Benannte deklarative Flow-Auslöser; die Standardauslöser implement, refine, red-main und pull-requests sind an, die anderen aus, zusammengeführt über Benutzer-, Inhaber-, lokale und Projektebene: Die spezifischste von Benutzer, Inhaber und lokal setzt Schalter und Flow, die Projektkonfiguration schränkt nur ein und schaltet ab."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.3"
+msgstr "Definition eines deklarativen Flow-Auslösers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.activeHours"
+msgstr "Stunden, in denen er laufen darf"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.activeHours.2"
+msgstr "Zeitfenster als HH:MM-HH:MM, in timezone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.at"
+msgstr "Wann er läuft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.at.2"
+msgstr "Zeitplan (alle N Stunden ab Mitternacht als \"every 4h\" (1, 2, 3, 4, 6, 8, 12 oder 24), jeden Tag als \"daily 04:00\", Montag bis Freitag als \"weekdays 09:00\", ein Wochentag als \"Mon 04:00\", alle 2 Wochen als \"2w Tue 04:00\" oder ein Tag des Monats vom 1. bis 28. als \"1st 04:00\", Uhrzeit 00:00 bis 23:59), in timezone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.count"
+msgstr "Merges, bis er auslöst"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.count.2"
+msgstr "Für einen merges-Auslöser: So viele Merges in den Standardbranch seit dem letzten Auslösen lösen ihn aus, Merges von Bots nicht mitgezählt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.enabled"
+msgstr "Auslöser ist an"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.enabled.2"
+msgstr "An schaltet den Auslöser ein: Benutzer-, Inhaber- und lokale Konfiguration überschreiben je die davor; eine Projektkonfiguration darf ihn nur ausschalten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter"
+msgstr "Welche Ereignisse zählen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.2"
+msgstr "Ereignisfilter: nur die Felder, die das Ereignis im Ereigniskatalog angibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.assignees"
+msgstr "Passende Zugewiesene"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.assignees.2"
+msgstr "Namen, die die Ereignisse von issue.assigned einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.authors"
+msgstr "Passende Autoren"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.authors.2"
+msgstr "Namen, die die Ereignisse von issue.opened, issue.commented, pr.opened einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.branches"
+msgstr "Passende Branches"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.branches.2"
+msgstr "Namen, die die Ereignisse von pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.conclusions"
+msgstr "Namen, die die Ereignisse von workflow.completed einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.conclusions.2"
+msgstr "Passende Laufergebnisse"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.labels"
+msgstr "Passende Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.labels.2"
+msgstr "Namen, die die Ereignisse von issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.outcomes"
+msgstr "Namen, die die Ereignisse von run.ended einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.outcomes.2"
+msgstr "Passende Ausgänge von Läufen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.query"
+msgstr "Suchanfrage im Ticketsystem"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.query.2"
+msgstr "Namen, die die Ereignisse von issue.matched einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.reviewers"
+msgstr "Passende Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.reviewers.2"
+msgstr "Namen, die die Ereignisse von pr.review-requested einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.states"
+msgstr "Passende Review-Zustände"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.states.2"
+msgstr "Namen, die die Ereignisse von pr.reviewed einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.statuses"
+msgstr "Passende Status"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.statuses.2"
+msgstr "Namen, die die Ereignisse von issue.status-changed einschränken (der Ereigniskatalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.templates"
+msgstr "Passende Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.workflows"
+msgstr "Passende Workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.flow"
+msgstr "Flow, den er startet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.flow.2"
+msgstr "Die ID des auszuführenden Flows, etwa builtin/implement-review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow"
+msgstr "Limit für seine Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.2"
+msgstr "Begrenzt, wie viele Läufe dieser Auslöser in einem gleitenden Zeitfenster starten darf."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes"
+msgstr "Innerhalb so vieler Minuten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2"
+msgstr "Länge des gleitenden Zeitfensters in Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs"
+msgstr "Höchstzahl Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2"
+msgstr "So viele Läufe sind im Zeitfenster höchstens erlaubt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.models"
+msgstr "Modelle für seine Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.models.2"
+msgstr "Die Kandidaten, auf denen die Build-Schritte seiner Läufe laufen, als Modellüberschreibung: je '{' agent, model, effort '}', wie models.build sie nimmt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.precheck"
+msgstr "Befehl, der zuerst prüft"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.precheck.2"
+msgstr "Nur Benutzerkonfiguration: ein Programm im PATH mit Argumenten, das der Watcher vor dem Start eines Laufs im Klon des Repositorys ausführt. Exit 0 startet den Lauf, Exit 1 überspringt ihn, jedes andere Ende startet ihn."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.step"
+msgstr "Schritt zum Beginnen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.step.2"
+msgstr "Optionale ID des Schritts, bei dem begonnen wird."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.timezone"
+msgstr "Zeitzone"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.timezone.2"
+msgstr "IANA-Zeitzone von at und activeHours, etwa Europe/Berlin; ohne Angabe die Ortszeit des Watcher-Rechners."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.trigger"
+msgstr "Ereignis, das ihn startet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.trigger.2"
+msgstr "Die Ereignisart, die diesen Auslöser auslöst."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate"
+msgstr "Gate-Befehle"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.2"
+msgstr "Die Gate-Befehle des Workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.minutes"
+msgstr "Zeitlimit je Befehl"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.minutes.2"
+msgstr "So viele Minuten darf ein Gate-Befehl des Workflows laufen, bevor er beendet wird."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated"
+msgstr "Von Werkzeugen erzeugte Dateien"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated.2"
+msgstr "Pfadmuster erzeugter Dateien, neben den eingebauten Lockfiles, *.generated.*-Dateien und Screenshot-Ordnern: Ein Konflikt allein in diesen Dateien startet statt eines Workers einen Job, der sie neu erzeugt; sie addieren sich über die Ebenen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated.3"
+msgstr "Ein Pfadmuster ab der Wurzel des Repositorys: * und ? innerhalb eines Segments, ** über Segmente hinweg."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard"
+msgstr "Guard-Regeln"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.2"
+msgstr "Was der Guard ablehnt oder erfragt; features.guard schaltet den ganzen Guard."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules"
+msgstr "Eine Guard-Regel nach ihrer ID, wie cedarloom guard list sie ausgibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.2"
+msgstr "Eine eigene Regel, mit einer ID, die mit custom- beginnt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action"
+msgstr "Was die Regel tut"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action.2"
+msgstr "Was der Guard mit einem Aufruf tut, auf den diese Regel passt. refuse: Der Aufruf läuft nicht. ask: Claude Code fragt Sie in seiner Berechtigungsabfrage; eine Sitzung, die Sie nicht fragen kann, und jeder andere Agent lehnen den Aufruf ab. allow: Der Aufruf läuft, und das Aktionsprotokoll nennt die Regel. Nur die oberste Ebene der Benutzerkonfiguration setzt allow. Danach zählt eine strengere Aktion, eine lockerere ändert nichts. Eine Regel, über die eine Zeile von autonomy.actions entscheidet, nimmt hier keine Aktion an."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action.3"
+msgstr "refuse: Der Aufruf läuft nicht. ask: Claude Code fragt Sie in seiner Berechtigungsabfrage; eine Sitzung, die Sie nicht fragen kann, und jeder andere Agent lehnen den Aufruf ab."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.description"
+msgstr "Worum es geht"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.description.2"
+msgstr "Worum es in der Regel geht, wie eine Ablehnung es nennt: \"a shell on the production database\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled"
+msgstr "Regel ist an"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled.2"
+msgstr "Aus: Der Guard lehnt nicht mehr ab, worauf diese Regel passt. Nur die oberste Ebene der Benutzerkonfiguration schaltet sie aus."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled.3"
+msgstr "Eine ausgeschaltete Regel lehnt nichts ab. Nur die oberste Ebene der Benutzerkonfiguration schaltet sie aus."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples"
+msgstr "Beispiele"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.2"
+msgstr "Aufrufe, an denen die Regel beim Lesen der Konfiguration erprobt wird. Eine Konfiguration, deren Regel einen falsch behandelt, wird abgelehnt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes"
+msgstr "Ein Shell-Befehl."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.2"
+msgstr "Das Schreiben einer Datei."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.3"
+msgstr "Aufrufe, die sie durchlässt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.4"
+msgstr "Ähnliche Aufrufe, auf die die Regel nicht passt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.path"
+msgstr "Datei"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.path.2"
+msgstr "Die Datei, die eine Sitzung schreibt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.refused"
+msgstr "Aufrufe, die sie ablehnt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.refused.2"
+msgstr "Aufrufe, auf die die Regel passt: ein Shell-Befehl oder '{'\"path\": \"<file>\"'}' für das Schreiben einer Datei."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match"
+msgstr "Worauf sie passt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.2"
+msgstr "Worauf die Regel passt: ein Aufruf, der zu einem der Einträge passt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.3"
+msgstr "Ein Aufruf passt, wenn er zu jedem Feld passt, das der Eintrag nennt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.command"
+msgstr "Befehl"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.command.2"
+msgstr "Das Programm und seine ersten Wörter, je ein Muster: \"terraform destroy\". Weitere Wörter dürfen folgen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.option"
+msgstr "Option"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.option.2"
+msgstr "Eine Option, mit einem Muster für ihren Wert: \"--force\", \"--host=*.prod.example.com\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.path"
+msgstr "Eine Datei, die ein Werkzeug oder Befehl schreibt, als Muster: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Ohne führendes / oder ~/ beginnt es an der Wurzel des Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason"
+msgstr "Ihre Begründung"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason.2"
+msgstr "Was eine Ablehnung durch diese Regel dem Agenten als Ihre Begründung sagt, anstelle der Begründung der Regel. Nur die Benutzerkonfiguration setzt sie."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason.3"
+msgstr "Was der Agent bei einer Ablehnung liest: was stattdessen zu tun ist."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools"
+msgstr "MCP-Werkzeuge nach Namen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.2"
+msgstr "Die MCP-Werkzeuge, von denen Sie dem Guard sagen, nach Name des Werkzeugs oder <server>/<tool>. Einträge addieren sich über die Ebenen und mit der eingebauten Tabelle, sodass keiner eine Eingabe dem Blick des Guards entzieht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.3"
+msgstr "Ein MCP-Werkzeug: die Eingaben, die der Guard beurteilt, oder dass es nur liest."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.command"
+msgstr "Eingaben mit Befehlen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.command.2"
+msgstr "Die Eingaben, die einen Shell-Befehl enthalten, beurteilt wie einer des Shell-Werkzeugs. Mehrere bilden in ihrer Reihenfolge eine Befehlszeile."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.folder"
+msgstr "Eingaben mit Ordnern"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.folder.2"
+msgstr "Die Eingaben, die den Ordner enthalten, in dem der Befehl läuft. Die erste absolute zählt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path"
+msgstr "Der Name einer Eingabe, ein . vor einem Feld darin: \"files.path\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path.2"
+msgstr "Eingaben mit Dateien"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path.3"
+msgstr "Die Eingaben, die eine Datei oder einen Ordner enthalten, die das Werkzeug schreibt, verschiebt oder entfernt, beurteilt wie ein Schreiben des Datei-Werkzeugs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.reads"
+msgstr "Es liest nur"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.reads.2"
+msgstr "An: Das Werkzeug ändert nichts, seine Aufrufe gehen also durch. Nur die oberste Ebene der Benutzerkonfiguration setzt es."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels"
+msgstr "Namen der Ticket-Labels"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.2"
+msgstr "Der Name jeder Label-Rolle, jeder einmalig, ohne Rücksicht auf Groß- und Kleinschreibung; Benutzer- und lokale Konfiguration setzen sie."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.decision"
+msgstr "Frage an Sie"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.decision.2"
+msgstr "Der Name des Labels decision."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.deferred"
+msgstr "Für später zurückgestellt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.deferred.2"
+msgstr "Der Name des Labels deferred."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.effort"
+msgstr "Präfix für Aufwandsvorgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.effort.2"
+msgstr "Der Name des Labels effort."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.followUp"
+msgstr "Bei anderer Arbeit gefunden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.followUp.2"
+msgstr "Der Name des Labels followUp."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromBacklog"
+msgstr "Aus dem Backlog geplant"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromBacklog.2"
+msgstr "Der Name des Labels fromBacklog."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromImprove"
+msgstr "Aus Kaizen geplant"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromImprove.2"
+msgstr "Der Name des Labels fromImprove."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromMaintain"
+msgstr "Aus der Wartung geplant"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromMaintain.2"
+msgstr "Der Name des Labels fromMaintain."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.model"
+msgstr "Präfix für Modellvorgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.model.2"
+msgstr "Der Name des Labels model."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.needsHuman"
+msgstr "Wartet auf Sie"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.needsHuman.2"
+msgstr "Der Name des Labels needsHuman."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.plan"
+msgstr "Planen ohne zu starten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.plan.2"
+msgstr "Der Name des Labels plan."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.planAccepted"
+msgstr "Von Ihnen angenommener Plan"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.planAccepted.2"
+msgstr "Der Name des Labels planAccepted."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.ready"
+msgstr "Bereit für einen Agenten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.ready.2"
+msgstr "Der Name des Labels ready."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.refine"
+msgstr "Text darf neu geschrieben werden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.refine.2"
+msgstr "Der Name des Labels refine."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.removalOk"
+msgstr "Entfernen erlaubt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.removalOk.2"
+msgstr "Der Name des Labels removalOk."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.risk"
+msgstr "Präfix für Risikostufe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.risk.2"
+msgstr "Der Name des Labels risk."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.session"
+msgstr "Ein Worker arbeitet daran"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.session.2"
+msgstr "Der Name des Labels session."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.shape"
+msgstr "Muss noch ausgearbeitet werden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.shape.2"
+msgstr "Der Name des Labels shape."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.triage"
+msgstr "Muss noch sortiert werden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.triage.2"
+msgstr "Der Name des Labels triage."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.uncapped"
+msgstr "Ohne Nutzungsobergrenzen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.uncapped.2"
+msgstr "Der Name des Labels uncapped."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.vendor"
+msgstr "Präfix für Anbietervorgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.vendor.2"
+msgstr "Der Name des Labels vendor."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.models"
+msgstr "Modelle nach Rolle"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.models.2"
+msgstr "Das Modell jeder Rolle: eine Modellstufe, Kandidaten '{' agent, model, effort '}' oder eine Zuordnung je Risikostufe für build, review und verify; ein Reviewer kann auch ein Befehl sein. Beim Laden werden Modell und Aufwand je Agent geprüft."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths"
+msgstr "Listen geschützter Pfade"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.2"
+msgstr "Die Listen allow und block je Art der eingebauten Liste, die nur dem Inhaber vorbehalten ist."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths"
+msgstr "CI-Dateien"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.2"
+msgstr "Die eingebaute Liste der Art ciPaths, die nur dem Inhaber vorbehalten ist (12 Pfade, 0 Namen): Die Zeile autonomy.actions.ciPaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.allow"
+msgstr "CI-Dateien: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.allow.2"
+msgstr "Eingebaute ciPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.block"
+msgstr "CI-Dateien: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.block.2"
+msgstr "Pfade, die neben den eingebauten als ciPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths"
+msgstr "Merge-Gate und Guard"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.2"
+msgstr "Die eingebaute Liste der Art gatePaths, die nur dem Inhaber vorbehalten ist (0 Pfade, 0 Namen): Die Zeile autonomy.actions.gatePaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.allow"
+msgstr "Merge-Gate und Guard: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.allow.2"
+msgstr "Eingebaute gatePaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.block"
+msgstr "Merge-Gate und Guard: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.block.2"
+msgstr "Pfade, die neben den eingebauten als gatePaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths"
+msgstr "Hooks und Agenteneinstellungen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.2"
+msgstr "Die eingebaute Liste der Art hookPaths, die nur dem Inhaber vorbehalten ist (7 Pfade, 16 Namen): Die Zeile autonomy.actions.hookPaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.allow"
+msgstr "Hooks und Agenteneinstellungen: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.allow.2"
+msgstr "Eingebaute hookPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.block"
+msgstr "Hooks und Agenteneinstellungen: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.block.2"
+msgstr "Pfade, die neben den eingebauten als hookPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths"
+msgstr "Dateien, die über Vertrauen entscheiden"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.2"
+msgstr "Die eingebaute Liste der Art providerPaths, die nur dem Inhaber vorbehalten ist (0 Pfade, 0 Namen): Die Zeile autonomy.actions.providerPaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.allow"
+msgstr "Dateien, die über Vertrauen entscheiden: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.allow.2"
+msgstr "Eingebaute providerPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.block"
+msgstr "Dateien, die über Vertrauen entscheiden: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.block.2"
+msgstr "Pfade, die neben den eingebauten als providerPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths"
+msgstr "Update- und Release-Dateien"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.2"
+msgstr "Die eingebaute Liste der Art supplyChainPaths, die nur dem Inhaber vorbehalten ist (18 Pfade, 0 Namen): Die Zeile autonomy.actions.supplyChainPaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.allow"
+msgstr "Update- und Release-Dateien: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.allow.2"
+msgstr "Eingebaute supplyChainPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.block"
+msgstr "Update- und Release-Dateien: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.block.2"
+msgstr "Pfade, die neben den eingebauten als supplyChainPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths"
+msgstr "Zugriffs- und Konfigurationsdateien"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.2"
+msgstr "Die eingebaute Liste der Art trustPaths, die nur dem Inhaber vorbehalten ist (9 Pfade, 1 Name): Die Zeile autonomy.actions.trustPaths entscheidet darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.allow"
+msgstr "Zugriffs- und Konfigurationsdateien: nicht mehr zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.allow.2"
+msgstr "Eingebaute trustPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.block"
+msgstr "Zugriffs- und Konfigurationsdateien: zusätzlich zurückhalten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.block.2"
+msgstr "Pfade, die neben den eingebauten als trustPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.providers"
+msgstr "Code- und Ticket-Hosts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.providers.2"
+msgstr "Die Repository- und Ticket-Provider des Repositorys; der Watcher startet keinen Worker auf einem, den der Guard nicht abdeckt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewBots"
+msgstr "Review-Bots, denen gefolgt wird"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewBots.2"
+msgstr "Die Review-Bots, deren Befunde Nacharbeiten beheben."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewFindings"
+msgstr "Detailgrad veröffentlichter Befunde"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewFindings.2"
+msgstr "Wie der Watcher die Befunde seiner Review-Nacharbeiten veröffentlicht: \"full\" oder \"summary\", das die Details von Sicherheitsbefunden weglässt. Ohne Angabe: summary bei einem öffentlichen, full bei einem privaten Repository."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewSpecs"
+msgstr "Ordner für Verhaltensspezifikationen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewSpecs.2"
+msgstr "Ordner mit Spezifikationen des beabsichtigten Verhaltens für das Review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules"
+msgstr "Zusätzliche Regeln"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.2"
+msgstr "Die lokalen Regeln der Organisation oder eines Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.extra"
+msgstr "Zusätzliche Regeldatei"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.extra.2"
+msgstr "Der absolute Pfad einer Regeldatei im Ordner rules des CedarLoom-Konfigurationsordners: in der Benutzerkonfiguration die der Organisation, jeder Sitzung hinzugefügt; in einem repos-Abschnitt die lokale dieses Repositorys, nur seinen Sitzungen hinzugefügt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.scoring"
+msgstr "Bewertung der Jobs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.scoring.2"
+msgstr "Die Bewertung durch den Judge."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply"
+msgstr "Bei Ihrer Antwort fortsetzen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply.2"
+msgstr "An: Ihre Antwort auf die Frage eines Workers setzt ihn fort."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply.3"
+msgstr "Aus: Die Frage eines Workers an einem Pull Request mit cl:needs-human bleibt, bis Sie sie von Hand aufnehmen: Ihre Antwort hebt cl:needs-human nicht mehr auf und startet den Nacharbeits-Worker mit Ihrer Antwort nicht. Schalten Sie es aus, wo Sie Fragen der Worker von Hand beantworten."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins"
+msgstr "Namen der Bot-Konten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins.2"
+msgstr "Die Review-Bots, deren Threads und Texte die Nacharbeiten des Watchers beheben; die Listen der Ebenen addieren sich anstelle des Standards, und eine leere allein nennt keinen Bot."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins.3"
+msgstr "Die Review-Bots, auf deren Review-Threads und Texte der Watcher reagiert: Eine Nacharbeit behebt ihre Befunde. Der Merge wartet auf kein Review eines Bots. Ohne Angabe ist es coderabbitai[bot]; eine gesetzte Liste ersetzt ihn, die Listen der Konfigurationsebenen addieren sich, und eine leere allein schaltet die Bots aus."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandbox"
+msgstr "Sandbox für Worker"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandbox.2"
+msgstr "Worin ein gewöhnlicher Sitzungs-Worker läuft: none, srt (macOS und Linux, nur Claude-Worker) oder podman bzw. docker, ein Container des gemeinsamen Dev-Container-Images des Repositorys (Claude-, Codex- oder experimentelle Antigravity-Worker)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains"
+msgstr "Hosts, die die Sandbox erreicht"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains.2"
+msgstr "Die einzigen Hosts, die ein Worker mit Sandbox srt erreicht; ohne Angabe bleibt sein Netz offen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains.3"
+msgstr "Ein Hostname, etwa api.example.com oder *.example.com."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxNetwork"
+msgstr "Container-Netzwerk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxNetwork.2"
+msgstr "Das Netzwerk der Engine, dem ein Worker in einer Container-Sandbox beitritt, etwa none; ohne Angabe das der Engine, das offen ist."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxRuntime"
+msgstr "Container-Laufzeit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxRuntime.2"
+msgstr "Die OCI-Laufzeit, unter der ein Worker in einer Container-Sandbox läuft, etwa runsc für gVisor, experimentell außer runsc auf Docker; ohne Angabe die Standardlaufzeit der Engine."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.off"
+msgstr "Ausgeschaltete Scorer"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.off.2"
+msgstr "Die Scorer, die keinen Job bewerten, nach Namen. Nur die Benutzerkonfiguration setzt es."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.sample"
+msgstr "Anteil bewerteter Jobs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.sample.2"
+msgstr "So viel Prozent der beendeten Jobs bewertet der Judge."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers"
+msgstr "Auszuführende Scorer"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers.2"
+msgstr "Die Rubrik-Scorer, die der Judge ausführt, nach Namen; ohne Angabe alle."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers.3"
+msgstr "Die Rubrik-Scorer, die der Judge auf den Jobs dieses Repositorys ausführt, nach Namen, unter denen, die Ihre Benutzer- oder lokale Konfiguration wählt: ein Scorer des Plugins, Ihr eigener oder einer aus .cedarloom/scorers/ dieses Repositorys. Er engt Ihre Auswahl nur ein."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths"
+msgstr "Pfade, die nur Sie mergen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.2"
+msgstr "Pfade, deren Änderungen der Watcher standardmäßig Ihnen überlässt, neben seiner eingebauten Liste; sie addieren sich über die Ebenen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.3"
+msgstr "Ein Pfad ab der Wurzel des Repositorys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.4"
+msgstr "Dateien oder Ordner ab der Wurzel des Repositorys, je mit allem darunter, deren Änderungen der Watcher standardmäßig Ihnen überlässt, neben seiner eingebauten Liste. Einträge addieren sich über die Konfigurationsebenen; keine Platzhalter. Fügen Sie die Pfade hinzu, deren Änderungen Sie selbst prüfen, etwa die Deploy-Konfiguration oder ein Skript, das ein Workflow mit Geheimnissen ausführt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session"
+msgstr "Wo Sitzungen laufen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session.2"
+msgstr "Wo der Watcher die Sitzung eines Workers ausführt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session.3"
+msgstr "Ein Sitzungs-Provider einer genehmigten Erweiterung, <extension id>/<provider>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sessionHours"
+msgstr "Stunden bis zur Freigabe von Ansprüchen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sessionHours.2"
+msgstr "So viele Stunden behält ein Pull Request mit cl:session ohne Worker oder ein Ticketanspruch ohne Heartbeat das Label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks"
+msgstr "Pull Requests stapeln"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks.2"
+msgstr "Aus: Der Watcher stapelt hier keine Pull Requests: Ein Ticket hinter einem mit offenem Pull Request wartet, bis dieser gemergt ist, und jeder Pull Request zielt auf den Standardbranch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks.3"
+msgstr "Aus: Der Watcher stapelt hier keine Pull Requests: Ein Ticket hinter einem mit offenem Pull Request wartet, bis dieser gemergt ist, und jeder Pull Request zielt auf den Standardbranch. Schalten Sie es in einem Repository aus, dessen Pull Requests Sie einzeln prüfen oder dessen Host keine gestapelten Pull Requests hat."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.terminalCommand"
+msgstr "Befehl zum Öffnen eines Terminals"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.terminalCommand.2"
+msgstr "Der Befehl, der ein Terminal öffnet, das Programm zuerst; ohne Angabe der Standard der Plattform."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors"
+msgstr "Autoren, denen Sie vertrauen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors.2"
+msgstr "Logins, auf deren Review-Text der Watcher reagiert und deren Pull Requests er mergen darf; sie addieren sich über die Ebenen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors.3"
+msgstr "Logins, auf deren Review- und Kommentartext der Watcher reagiert und deren Pull Requests er nacharbeitet und mergen darf, neben Ihnen und den Mitgliedern und Mitwirkenden mit Schreibzugriff. Review-Bots gehören in reviewBots. Einträge addieren sich über die Konfigurationsebenen."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try"
+msgstr "Befehle zum Ausprobieren eines Pull Requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try.2"
+msgstr "Die Befehle, mit denen cedarloom try einen Pull Request auf diesem Rechner ausführt, in ihrer Reihenfolge, außerhalb jeder Sandbox; der letzte darf weiterlaufen. '{'port'}' wird ein freier Port, dessen Seite sich öffnet, sobald er antwortet."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try.3"
+msgstr "Ein Programm mit Argumenten, ohne Shell ausgeführt."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.claude.fiveHour"
+msgstr "Claude: Fünf-Stunden-Fenster"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.claude.weekly"
+msgstr "Claude: Wochenfenster"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.fiveHour"
+msgstr "Ab diesem verbrauchten Prozentsatz des Fensters fiveHour startet der Watcher keine Worker mehr."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.fiveHour.2"
+msgstr "Codex: Fünf-Stunden-Fenster"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.weekly"
+msgstr "Ab diesem verbrauchten Prozentsatz des Fensters weekly startet der Watcher keine Worker mehr."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.weekly.2"
+msgstr "Codex: Wochenfenster"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.cleanupTime"
+msgstr "Uhrzeit des täglichen Aufräumens"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.cleanupTime.2"
+msgstr "Die Uhrzeit des täglichen Aufräumens, HH:MM."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logDays"
+msgstr "Tage, die Protokolle bleiben"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logDays.2"
+msgstr "So viele Tage behält der Watcher sein Protokoll und die Aufgabendatensätze."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logLevel"
+msgstr "Ausführlichkeit des Protokolls"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logLevel.2"
+msgstr "Die Protokollstufe des Watchers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watched"
+msgstr "Beobachtet"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watched.2"
+msgstr "false lässt das Repository in Ruhe, was auch der Eintrag seines Inhabers sagt: Der Watcher fragt es nicht ab, und keine Liste zeigt es."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.whoseWork"
+msgstr "Wessen Arbeit er nimmt"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.whoseWork.2"
+msgstr "Wessen Arbeit der Watcher dort nimmt und Ihre Listen zeigen: all, die aller; mine, die seinem Login zugewiesenen Tickets und die Pull Requests seines Logins oder seiner GitHub-App; mine-and-shared, außerdem die niemandem zugewiesenen bereiten Tickets und die Arbeit für das ganze Repository, etwa ein roter Standardbranch. Die Angabe eines Repositorys geht vor der seines Inhabers; all, wo keines eine macht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workMode"
+msgstr "Was der Watcher tut"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workMode.2"
+msgstr "Gesetzt, fragt der Watcher es ab, bei einem Inhaber mit jedem seiner Repositorys. Was er dort tut: off, es wird angezeigt, nichts startet oder wird gemergt, und ein laufender Agent beendet seine Aufgabe; maintain, nur offene Pull Requests und ein roter Standardbranch werden bearbeitet, gemergt, wo die Autonomiestufe es erlaubt, Sicherheitswarnungen nur mit dem Auslöser alerts behoben und Tickets mit dem Label refine überarbeitet; active, alles, auch neue Tickets. Die Angabe eines Repositorys geht vor der seines Inhabers; maintain, wo keines eine macht."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workerPermissionMode"
+msgstr "Berechtigungen für Claude-Worker"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workerPermissionMode.2"
+msgstr "Der Berechtigungsmodus, in dem ein Claude-Worker läuft."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.worktreesBesideClone"
+msgstr "Worktrees neben dem Klon"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.worktreesBesideClone.2"
+msgstr "An legt die Worktrees der Worker neben den Klon."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.x-host"
+msgstr "Die Limits dieses Rechners, in host.json im Zustandsordner des Watchers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.levels"
+msgstr "Eigene Stufen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.levels.2"
+msgstr "Eigene Stufen nach Namen: Tabellen, was CedarLoom je Aktion ohne Sie tut."
 
 #. js-lingui-explicit-id
 msgid "ui.health.empty"

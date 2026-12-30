@@ -15,6 +15,7 @@ import { type ReactNode, useId, useState } from 'react';
 import { BackLink } from './back-link.tsx';
 import { FoldSection } from './fold-section.tsx';
 import { text } from './message.ts';
+import { shownName } from './schema-text.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { OriginText } from './setting-origin.tsx';
@@ -223,7 +224,7 @@ const About = ({
           variant="default"
           mt={4}
           aria-expanded={more.open}
-          aria-label={text('ui.autonomy.more', { open: String(more.open), action: row.title })}
+          aria-label={text('ui.autonomy.more', { open: String(more.open), action: shownName(row.title) })}
           onClick={more.toggle}
         >
           {text('ui.autonomy.more', { open: String(more.open), action: 'none' })}
@@ -297,7 +298,7 @@ const ActionLine = ({ atLevels, note, ...line }: LineProps): ReactNode => {
   return (
     <SettingLine label={key}>
       <SettingParts
-        name={<SettingName id={id} title={row.title} settingKey={key} />}
+        name={<SettingName id={id} title={shownName(row.title)} settingKey={key} />}
         about={<About {...{ id, row, atLevels, without }} more={hasMore(row, lists) ? more : null} />}
         {...wayBack({ ...line, start: startOther })}
         question={question?.inMore === false && question.shown}

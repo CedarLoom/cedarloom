@@ -1,5 +1,5 @@
 import type { ChoiceRisk, SettingField } from '@cedarloom/core';
-import { text } from './message.ts';
+import { otherText, text } from './message.ts';
 import {
   type Cells,
   type From,
@@ -51,8 +51,10 @@ export const aboutStep = (step: ReviewStep, from: From): { shown: string; all: s
     ? { shown: about(step, ''), all: [] }
     : { shown: about(step, whomText(from)), all: STARTS.map((one) => about(step, whomText(one))) };
 
-/** A setting of a step under the name its row has, so the search finds it by that; any other as it is. */
-export const namedStep = <T extends Pick<SettingField, 'path' | 'node'>>(field: T): T => {
+/** A setting of a step under the name its row has, so the search finds it by that in either language; any other as it is. */
+export const namedStep = <T extends Pick<SettingField, 'path' | 'node'>>(field: T): T & { alias?: string } => {
   const step = stepOf(field.path.join('.'));
-  return step === null ? field : { ...field, node: { ...field.node, title: stepName(step) } };
+  if (step === null) return field;
+  const node = { ...field.node, title: stepName(step) };
+  return { ...field, node, alias: otherText('ui.settings.steps.name', { step }) };
 };

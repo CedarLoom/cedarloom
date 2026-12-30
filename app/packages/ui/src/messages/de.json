@@ -6,7 +6,7 @@
     "ui.accounts.legend": [
       "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis ",
       ["end"],
-      " weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+      " weiter. Zeigen Sie auf einen Balken oder fokussieren Sie ihn für seine Grenze."
     ],
     "ui.accounts.limit-from": [
       ["from", "select", { "account": ["Für dieses Konto festgelegt"], "other": ["Wie die Grenzen oben"] }]
@@ -49,8 +49,8 @@
         "select",
         {
           "active": ["Bereits das aktive Konto."],
-          "off": ["Dieses Konto ist aus: Schalte es zuerst ein."],
-          "other": ["Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes."]
+          "off": ["Dieses Konto ist aus: Schalten Sie es zuerst ein."],
+          "other": ["Das aktive Konto lässt sich nicht entfernen: Nutzen Sie zuerst ein anderes."]
         }
       ]
     ],
@@ -123,10 +123,10 @@
         "select",
         {
           "build": [
-            "Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von dir gestartete Sitzung läuft mit deinem Modell."
+            "Sitzungen, die CedarLoom zum Bauen startet, etwa Worker. Eine von Ihnen gestartete Sitzung läuft mit Ihrem Modell."
           ],
           "review": [
-            "Reviewer einer Änderung. Deine Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu."
+            "Reviewer einer Änderung. Ihre Benutzerkonfiguration ersetzt den Standard; die anderen Ebenen fügen Reviewer hinzu."
           ],
           "verify": ["Nachprüfungen und Verifizierer. Ohne Wert folgt es dem Review."],
           "light": ["Rechercheaufgaben."],
@@ -174,8 +174,8 @@
         "select",
         {
           "merge": ["Bereit zum Mergen"],
-          "pull_needs_owner": ["Pull Requests für dich"],
-          "owner_issue": ["Tickets für dich"],
+          "pull_needs_owner": ["Pull Requests für Sie"],
+          "owner_issue": ["Tickets für Sie"],
           "owner_step": ["Andere Schritte"],
           "check_warned": ["Prüfungswarnungen"],
           "health": ["Gesundheitswarnungen"],
@@ -183,7 +183,7 @@
           "job_set_aside": ["Zurückgestellte Jobs"],
           "usage_near": ["Nutzung nahe Grenze"],
           "watcher_restarted": ["Watcher-Neustarts"],
-          "choices_made": ["Für dich getroffene Entscheidungen"],
+          "choices_made": ["Für Sie getroffene Entscheidungen"],
           "kaizen_waits": ["Wartet auf Kaizen"],
           "bench_regression": ["Bench-Regressionen"],
           "other": ["Wartet"]
@@ -320,7 +320,7 @@
           "task_gave_up": ["Aufgabe aufgegeben"],
           "agent_stuck": ["Agent hängt"],
           "check_failed": ["Einrichtungsprüfung fehlgeschlagen"],
-          "choices_critical": ["Kritische Entscheidungen für dich"],
+          "choices_critical": ["Kritische Entscheidungen für Sie"],
           "other": ["Problem"]
         }
       ]
@@ -2645,7 +2645,7 @@
     "ui.flows.chain.delete-confirm": [
       "Die Kette ",
       ["id"],
-      " aus deinem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
+      " aus Ihrem Benutzerordner löschen? Ihre Flows bleiben. Das lässt sich nicht rückgängig machen."
     ],
     "ui.flows.chain.delete-title": ["Kette löschen"],
     "ui.flows.chain.flows": [["count", "plural", { "one": ["#", " Flow"], "other": ["#", " Flows"] }]],
@@ -2659,7 +2659,7 @@
     "ui.flows.chain.settings": ["Ketteneinstellungen"],
     "ui.flows.chain.stages": ["Phasen von ", ["flow"], " der Reihe nach"],
     "ui.flows.chains-label": ["Ketten"],
-    "ui.flows.check.checking": ["Prüfe…"],
+    "ui.flows.check.checking": ["Wird geprüft…"],
     "ui.flows.check.idle": ["Unverändert"],
     "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
     "ui.flows.check.valid": ["Gültig"],
@@ -2695,7 +2695,7 @@
         "scope",
         "select",
         {
-          "user": ["Den Flow ", ["id"], " aus deinem Benutzerordner löschen?"],
+          "user": ["Den Flow ", ["id"], " aus Ihrem Benutzerordner löschen?"],
           "other": ["Den Flow ", ["id"], " aus dem Projektordner dieses Repositorys löschen?"]
         }
       ],
@@ -2908,7 +2908,7 @@
           "script": ["Skript"],
           "agent": ["Agent"],
           "writer": ["Agent, schreibt Code"],
-          "gate_owner": ["du entscheidest"],
+          "gate_owner": ["Sie entscheiden"],
           "gate_checks": ["wartet auf die Checks"],
           "gate_merged": ["wartet auf den Merge"],
           "gate_review": ["wartet auf das Review"],
@@ -5275,7 +5275,7 @@
     "ui.runs.live-log-none": ["Dieser Agent läuft in einem eigenen Fenster, das keine Ausgabe hierher sendet."],
     "ui.runs.live-log-stopped": ["Neue Ausgabe wird nicht verfolgt. Zum Folgen ans Ende scrollen."],
     "ui.runs.live-log-title": ["Live-Ausgabe: ", ["step"]],
-    "ui.runs.live-log-waiting": ["Warte auf Ausgabe."],
+    "ui.runs.live-log-waiting": ["Warten auf Ausgabe."],
     "ui.runs.output-failed": ["Die Ausgabe konnte nicht gelesen werden."],
     "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
     "ui.runs.running": ["Läuft: ", ["step"]],
@@ -5301,6 +5301,1235 @@
         { "pass": ["Bestanden"], "fail": ["Nicht bestanden"], "void": ["Ungültig"], "other": [["verdict"]] }
       ]
     ],
+    "ui.schema.agents": ["Agenten für Rollen mit Stufen"],
+    "ui.schema.agents.2": [
+      "Die Agenten, auf denen eine Rolle mit Stufe läuft, in dieser Reihenfolge; jeder braucht eine Zeile in grades."
+    ],
+    "ui.schema.alerts.enabled": ["Sicherheitswarnungen lesen"],
+    "ui.schema.alerts.enabled.2": ["Aus: Der Watcher liest die Sicherheitswarnungen des Repositorys nicht."],
+    "ui.schema.alerts.enabled.3": [
+      "Aus: Der Watcher liest die Warnungen von Dependabot, Code Scanning und Secret Scanning dieses Repositorys nicht, startet also keinen Flow zur Behebung und öffnet kein Warnungs-Ticket, auch nicht erneut. Schalten Sie es aus, wo Sie die Warnungen selbst bearbeiten."
+    ],
+    "ui.schema.app.failedTaskHours": ["Stunden, die Fehlschläge rot bleiben"],
+    "ui.schema.app.failedTaskHours.2": [
+      "So viele Stunden markiert die Startseite eine aufgegebene Aufgabe rot, höchstens ein Jahr."
+    ],
+    "ui.schema.app.stalePollMinutes": ["Minuten, bis der Watcher rot wird"],
+    "ui.schema.app.stalePollMinutes.2": [
+      "Nach so vielen Minuten ohne Lebenszeichen des Watchers markiert ihn die Startseite rot."
+    ],
+    "ui.schema.app.stuckMinutes": ["Minuten, bis eine Aufgabe hängt"],
+    "ui.schema.app.stuckMinutes.2": [
+      "Nach so vielen Minuten ohne Ausgabe ihres Agenten nennt die App eine laufende Aufgabe hängengeblieben."
+    ],
+    "ui.schema.app.usageNearPoints": ["So nah vor einem Limit warnen"],
+    "ui.schema.app.usageNearPoints.2": [
+      "So viele Punkte unter seiner Nutzungslinie markiert die Startseite ein Konto gelb."
+    ],
+    "ui.schema.areas": ["Codebereiche"],
+    "ui.schema.areas.2": [
+      "Bereiche des Repositorys, jeder eine Liste von Pfadmustern oder { paths, maxWorkers, maxOpenPullRequests }."
+    ],
+    "ui.schema.areas.3": ["Ein Bereich mit eigenen Limits."],
+    "ui.schema.areas.maxOpenPullRequests": ["Höchstzahl offener Pull Requests"],
+    "ui.schema.areas.maxOpenPullRequests.2": [
+      "Bis zu so vielen offenen Pull Requests dort startet der Watcher noch einen Build; ohne Angabe gilt maxOpenPullRequests dieses Rechners."
+    ],
+    "ui.schema.areas.maxWorkers": ["Höchstzahl gleichzeitiger Worker"],
+    "ui.schema.areas.maxWorkers.2": [
+      "So viele Worker lässt der Watcher dort höchstens gleichzeitig laufen. auto: kein eigenes Limit, das dieses Rechners entscheidet."
+    ],
+    "ui.schema.areas.maxWorkers.3": ["Worker"],
+    "ui.schema.areas.paths": ["Pfadmuster ab der Wurzel des Repositorys, etwa apps/web/**."],
+    "ui.schema.areas.paths.2": ["Pfade"],
+    "ui.schema.autonomy.actions": ["Was ohne Rückfrage läuft"],
+    "ui.schema.autonomy.actions.10": [
+      "Was CedarLoom in diesem Repository ohne Sie tut, je Aktion: ask, notify oder allow; bei questions, merge, cappedStop und ready ask oder die höchste Risikoklasse, bis zu der es geschieht (upTo), mit einer Sperrliste für dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label und title), ready (repo und label) und plans (kind). Es darf nur strenger machen, was Ihre Benutzerkonfiguration erlaubt: Eine lockerere Antwort zählt wie diese."
+    ],
+    "ui.schema.autonomy.actions.2": [
+      "Zeilen über denen der Stufe, je Aktion; der Eintrag des Repositorys geht über den seines Inhabers."
+    ],
+    "ui.schema.autonomy.actions.3": ["Eine Antwort. allow und block grenzen sie nach package ein."],
+    "ui.schema.autonomy.actions.4": ["Eine Antwort. allow und block grenzen sie nach key ein."],
+    "ui.schema.autonomy.actions.5": ["Eine Antwort. allow und block grenzen sie nach workflow ein."],
+    "ui.schema.autonomy.actions.6": [
+      "Eine Antwort. allow und block grenzen sie nach tag, provider, branch, label und title ein."
+    ],
+    "ui.schema.autonomy.actions.7": [
+      "Eine Antwort bis zu einer Risikoklasse, darüber wird gefragt. allow und block grenzen sie nach repo und label ein."
+    ],
+    "ui.schema.autonomy.actions.8": ["Eine Antwort. allow und block grenzen sie nach kind ein."],
+    "ui.schema.autonomy.actions.9": [
+      "Was CedarLoom ohne Sie tut, je Aktion: ask, notify oder allow; bei questions, merge, cappedStop und ready ask oder die höchste Risikoklasse, bis zu der es geschieht (upTo). Gilt in jedem Repository über den Zeilen der Stufe; der Eintrag eines Inhabers oder Repositorys geht darüber."
+    ],
+    "ui.schema.autonomy.actions.allow": [
+      "Die package, die dependencies ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.allow.2": [
+      "Die key, die configEdits ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.allow.3": [
+      "Die workflow, die dispatch ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.allow.4": [
+      "Die tag, provider, branch, label und title, die release ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.allow.5": [
+      "Die repo und label, die ready ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.allow.6": [
+      "Die kind, die plans ohne den Inhaber nehmen darf; bei allen anderen wird gefragt. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Die Liste der nächsten Ebene ersetzt die anderen; eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.autonomy.actions.answer": ["Was dependencies im Bereich seiner Listen tut."],
+    "ui.schema.autonomy.actions.answer.2": ["Was configEdits im Bereich seiner Listen tut."],
+    "ui.schema.autonomy.actions.answer.3": ["Was dispatch im Bereich seiner Listen tut."],
+    "ui.schema.autonomy.actions.answer.4": ["Was release im Bereich seiner Listen tut."],
+    "ui.schema.autonomy.actions.answer.5": ["Was plans im Bereich seiner Listen tut."],
+    "ui.schema.autonomy.actions.block": [
+      "Die package von dependencies, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.2": [
+      "Die key von configEdits, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.3": [
+      "Die workflow von dispatch, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.4": [
+      "Die tag, provider, branch, label und title von release, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.5": [
+      "Die repo und label von ready, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.6": [
+      "Die kind von plans, bei denen immer gefragt wird; block geht vor allow. Die Listen addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.autonomy.actions.block.branch": ["Ein Muster des Branches."],
+    "ui.schema.autonomy.actions.block.kind": ["Ein Muster der Art."],
+    "ui.schema.autonomy.actions.block.provider": ["Ein Muster des Providers."],
+    "ui.schema.autonomy.actions.block.title": ["Ein Muster des Titels."],
+    "ui.schema.autonomy.actions.cappedStop": ["Eine Antwort bis zu einer Risikoklasse, darüber wird gefragt."],
+    "ui.schema.autonomy.actions.cappedStop.2": ["Nach einer Obergrenze fortfahren"],
+    "ui.schema.autonomy.actions.cappedStop.3": [
+      "Die Zeile cappedStop: ask oder die höchste Risikoklasse der Arbeit, die nach einer Obergrenze weiterläuft, ohne dass Sie antworten müssen."
+    ],
+    "ui.schema.autonomy.actions.ciPaths": ["CI-Änderungen mergen"],
+    "ui.schema.autonomy.actions.ciPaths.2": [
+      "Die Zeile ciPaths: eine Antwort für einen Merge, der Workflows oder CI ändert."
+    ],
+    "ui.schema.autonomy.actions.closes": ["Erledigte Tickets schließen"],
+    "ui.schema.autonomy.actions.closes.2": [
+      "Die Zeile closes: eine Antwort für ein Ticket, das bei bestandenen Fertig-Prüfungen als erledigt geschlossen wird."
+    ],
+    "ui.schema.autonomy.actions.configEdits": ["CedarLoom-Einstellungen ändern"],
+    "ui.schema.autonomy.actions.configEdits.2": [
+      "Die Zeile configEdits: eine Antwort, allein oder mit einer Sperrliste von Schlüsseln."
+    ],
+    "ui.schema.autonomy.actions.configEdits.3": ["Eine Antwort und eine Sperrliste von Schlüsseln."],
+    "ui.schema.autonomy.actions.configEdits.block": [
+      "Die Schlüssel, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.configEdits.block.key": ["Ein Muster des Schlüssels."],
+    "ui.schema.autonomy.actions.dependencies": ["Neue Abhängigkeiten hinzufügen"],
+    "ui.schema.autonomy.actions.dependencies.2": [
+      "Die Zeile dependencies: eine Antwort, allein oder mit einer Sperrliste von Paketen."
+    ],
+    "ui.schema.autonomy.actions.dependencies.3": ["Eine Antwort und eine Sperrliste von Paketen."],
+    "ui.schema.autonomy.actions.dependencies.block": [
+      "Die Pakete, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.dependencies.block.package": ["Ein Muster des Pakets."],
+    "ui.schema.autonomy.actions.dispatch": ["Andere Workflows starten"],
+    "ui.schema.autonomy.actions.dispatch.2": [
+      "Die Zeile dispatch: eine Antwort, allein oder mit einer Sperrliste von Workflows."
+    ],
+    "ui.schema.autonomy.actions.dispatch.3": ["Eine Antwort und eine Sperrliste von Workflows."],
+    "ui.schema.autonomy.actions.dispatch.block": [
+      "Die Workflows, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.dispatch.block.workflow": ["Ein Muster des Workflows."],
+    "ui.schema.autonomy.actions.gatePaths": ["Änderungen am Merge-Gate mergen"],
+    "ui.schema.autonomy.actions.gatePaths.2": [
+      "Die Zeile gatePaths: eine Antwort für einen Merge, der das Merge-Gate oder den Guard ändert."
+    ],
+    "ui.schema.autonomy.actions.hookPaths": ["Hook-Änderungen mergen"],
+    "ui.schema.autonomy.actions.hookPaths.2": [
+      "Die Zeile hookPaths: eine Antwort für einen Merge, der Hooks oder Konfiguration ändert, die ein Host ausführt."
+    ],
+    "ui.schema.autonomy.actions.merge": ["Mergt von selbst"],
+    "ui.schema.autonomy.actions.merge.2": [
+      "Die Zeile merge: ask oder die höchste Risikoklasse eines Merges, auf den Sie nicht antworten müssen."
+    ],
+    "ui.schema.autonomy.actions.plans": ["Vorgeschlagene Pläne annehmen"],
+    "ui.schema.autonomy.actions.plans.2": [
+      "Die Zeile plans: eine Antwort, allein oder mit einer Sperrliste von Planarten."
+    ],
+    "ui.schema.autonomy.actions.plans.3": ["Eine Antwort und eine Sperrliste von Planarten."],
+    "ui.schema.autonomy.actions.plans.answer": ["Die eine Antwort."],
+    "ui.schema.autonomy.actions.plans.block": [
+      "Die Planarten, bei denen immer gefragt wird. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.plans.block.kind": ["Ein Muster der Planart: backlog oder maintain."],
+    "ui.schema.autonomy.actions.providerPaths": ["Provider-Änderungen mergen"],
+    "ui.schema.autonomy.actions.providerPaths.2": [
+      "Die Zeile providerPaths: eine Antwort für einen Merge, der einen Provider ändert, der über Vertrauen entscheidet."
+    ],
+    "ui.schema.autonomy.actions.questions": ["Fragen der Worker entscheiden"],
+    "ui.schema.autonomy.actions.questions.2": [
+      "Die Zeile questions: ask oder die höchste Risikoklasse einer Frage eines Workers, auf die Sie nicht antworten müssen."
+    ],
+    "ui.schema.autonomy.actions.ready": ["Tickets als bereit markieren"],
+    "ui.schema.autonomy.actions.ready.2": [
+      "Die Zeile ready: ask oder die höchste Risikoklasse, bis zu der es geschieht, mit einer Sperrliste von Repositorys und Labels."
+    ],
+    "ui.schema.autonomy.actions.ready.3": [
+      "Eine Antwort bis zu einer Risikoklasse und eine Sperrliste nach repo und label."
+    ],
+    "ui.schema.autonomy.actions.ready.answer": [
+      "Was bis zu dieser Klasse geschieht, ohne Angabe notify; ask ohne upTo gilt bis zu keiner."
+    ],
+    "ui.schema.autonomy.actions.ready.block": [
+      "Die repo und label von ready, bei denen immer gefragt wird. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was zu jedem passt. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.ready.block.label": ["Ein Muster des Labels."],
+    "ui.schema.autonomy.actions.ready.block.repo": ["Ein Muster des Repositorys."],
+    "ui.schema.autonomy.actions.ready.upTo": [
+      "Die höchste Risikoklasse, bis zu der dies ohne Sie geschieht; bei einer höheren wird gefragt."
+    ],
+    "ui.schema.autonomy.actions.release": ["Releases und Tags veröffentlichen"],
+    "ui.schema.autonomy.actions.release.2": [
+      "Die Zeile release: eine Antwort, allein oder mit einer Sperrliste von Tags und Release-Pull-Requests."
+    ],
+    "ui.schema.autonomy.actions.release.3": ["Eine Antwort und eine Sperrliste von Tags und Release-Pull-Requests."],
+    "ui.schema.autonomy.actions.release.block": [
+      "Die Tags und Release-Pull-Requests, bei denen immer gefragt wird. Ein Eintrag nennt eines oder mehrere dieser Felder und trifft, was jedes hat und zu jedem passt: tag erreicht einen Tag, die anderen einen Release-Pull-Request. Sie kommen zu den Sperrlisten Ihrer Benutzerkonfiguration hinzu; allow wird nur dort gesetzt."
+    ],
+    "ui.schema.autonomy.actions.release.block.branch": ["Ein Muster des Head-Branches des Release-Pull-Requests."],
+    "ui.schema.autonomy.actions.release.block.label": ["Ein Muster eines Labels des Release-Pull-Requests."],
+    "ui.schema.autonomy.actions.release.block.provider": [
+      "Ein Muster des Release-Providers: release-please oder changesets."
+    ],
+    "ui.schema.autonomy.actions.release.block.tag": ["Ein Muster des Tags."],
+    "ui.schema.autonomy.actions.release.block.title": ["Ein Muster des Titels des Release-Pull-Requests."],
+    "ui.schema.autonomy.actions.removals": ["Tickets schließen, löschen oder kürzen"],
+    "ui.schema.autonomy.actions.removals.2": [
+      "Die Zeile removals: eine Antwort für das Entfernen von Tickets, das der Guard prüft."
+    ],
+    "ui.schema.autonomy.actions.sensitivePaths": ["Sensible Pfade mergen"],
+    "ui.schema.autonomy.actions.sensitivePaths.2": [
+      "Die Zeile sensitivePaths: eine Antwort für einen Merge, der einen Ihrer sensitivePaths ändert."
+    ],
+    "ui.schema.autonomy.actions.supplyChainPaths": ["Änderungen an Update-Bots mergen"],
+    "ui.schema.autonomy.actions.supplyChainPaths.2": [
+      "Die Zeile supplyChainPaths: eine Antwort für einen Merge, der Update- und Merge-Bots ändert."
+    ],
+    "ui.schema.autonomy.actions.trustPaths": ["Zugriffsänderungen mergen"],
+    "ui.schema.autonomy.actions.trustPaths.2": [
+      "Die Zeile trustPaths: eine Antwort für einen Merge, der Zugriff und Vertrauen des Repositorys ändert."
+    ],
+    "ui.schema.autonomy.level": ["Wie viel ohne Sie läuft"],
+    "ui.schema.autonomy.level.2": [
+      "Das höchste Risiko, das CedarLoom ohne Sie entscheidet: none, low, medium, high oder full für jedes Risiko; oder eine Stufe aus levels."
+    ],
+    "ui.schema.autonomy.level.3": ["Ein Name aus levels."],
+    "ui.schema.autonomy.level.4": [
+      "Wie viel CedarLoom in diesem Repository ohne Sie entscheidet. Es darf nur strenger sein als das, was Ihre Benutzerkonfiguration erlaubt: Ein lockererer Wert zählt wie dieser. Jede Stufe heißt nach dem höchsten Risiko, das sie ohne Sie entscheidet: Bei none wartet jeder Halt auf Sie und nichts wird von selbst gemergt, low entscheidet Arbeit mit niedrigem Risiko, medium bis zu mittlerem, high bis zu hohem. full wird nur in der Benutzerkonfiguration gesetzt."
+    ],
+    "ui.schema.autonomy.levels": ["Eigene Stufen"],
+    "ui.schema.autonomy.levels.2": ["Eigene Stufen nach Namen: Tabellen, was CedarLoom je Aktion ohne Sie tut."],
+    "ui.schema.bench.k": ["Läufe je Aufgabe"],
+    "ui.schema.bench.k.2": ["Die Läufe je Aufgabe und Konfiguration."],
+    "ui.schema.bench.maxTokens": ["Tokenbudget je Lauf"],
+    "ui.schema.bench.maxTokens.2": ["Die Tokens, die ein Bench-Lauf verbrauchen darf; ohne Angabe kein Budget."],
+    "ui.schema.bench.regression": ["Schwelle für Verschlechterungen"],
+    "ui.schema.bench.regression.2": [
+      "Um so viel Prozent darf ein Bench-Lauf die Tokens oder Kosten je gelöster Aufgabe gegenüber dem vorigen Lauf erhöhen, bevor es eine Verschlechterung ist."
+    ],
+    "ui.schema.bench.retainTrials": ["Aufbewahrte Laufprotokolle"],
+    "ui.schema.bench.retainTrials.2": [
+      "Die neuesten Läufe je Suite, deren Diff, Prüfausgabe und um Geheimnisse bereinigtes Protokoll Bench zur Diagnose und für cedarloom bench rescore aufbewahrt; 0 bewahrt keine auf. Nur die Benutzerkonfiguration setzt es."
+    ],
+    "ui.schema.bench.suites": ["Auszuführende Testsuiten"],
+    "ui.schema.bench.suites.2": ["Die Suiten, die ein Bench-Lauf nimmt."],
+    "ui.schema.bench.suites.3": ["Der Name einer Suite."],
+    "ui.schema.branchRules.approvals": ["Erforderliche Freigaben"],
+    "ui.schema.branchRules.approvals.2": ["So viele zustimmende Reviews braucht ein Pull Request."],
+    "ui.schema.branchRules.approvals.3": ["Die Freigaben."],
+    "ui.schema.branchRules.branchPattern": ["Muster für Branchnamen"],
+    "ui.schema.branchRules.branchPattern.2": [
+      "Dem muss der Name eines gepushten Branches entsprechen, oder mit negate darf er es nicht."
+    ],
+    "ui.schema.branchRules.branchPattern.negate": ["An: Kein Name und keine Nachricht darf passen."],
+    "ui.schema.branchRules.branchPattern.operator": ["So wird das Muster gelesen."],
+    "ui.schema.branchRules.branchPattern.pattern": ["Der Text, oder bei regex ein RE2-Muster, wie GitHub es liest."],
+    "ui.schema.branchRules.codeOwners": ["Review durch Code Owner"],
+    "ui.schema.branchRules.codeOwners.2": ["Aus: Ein fehlendes Review eines Code Owners wird nicht genannt."],
+    "ui.schema.branchRules.commitPattern": ["Muster für Commit-Nachrichten"],
+    "ui.schema.branchRules.commitPattern.2": [
+      "Dem muss jede Commit-Nachricht entsprechen, oder mit negate darf sie es nicht. Eine Regex ist RE2, wie GitHub sie liest."
+    ],
+    "ui.schema.branchRules.commitPattern.3": [
+      "Dem muss jede Commit-Nachricht entsprechen, oder mit negate darf sie es nicht."
+    ],
+    "ui.schema.branchRules.lastPushApproval": ["Freigabe nach dem letzten Push"],
+    "ui.schema.branchRules.lastPushApproval.2": [
+      "Aus: Eine fehlende Freigabe nach dem letzten Push wird nicht genannt."
+    ],
+    "ui.schema.branchRules.linearHistory": ["Merge-Commits verbieten"],
+    "ui.schema.branchRules.linearHistory.2": ["Kein Merge-Commit landet auf dem Branch."],
+    "ui.schema.branchRules.linearHistory.3": [
+      "Kein Merge-Commit landet auf dem Branch. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+    ],
+    "ui.schema.branchRules.mergeMethods": ["Erlaubte Merge-Methoden"],
+    "ui.schema.branchRules.mergeMethods.2": [
+      "Die erlaubten Merge-Methoden, darunter squash, da CedarLoom nur per Squash mergt."
+    ],
+    "ui.schema.branchRules.pathLimits": ["Limits für Dateien und Pfade"],
+    "ui.schema.branchRules.pathLimits.2": [
+      "Pfadmuster und Endungen, die kein Commit ändern darf, der längste Pfad in Zeichen und die größte Datei in Bytes."
+    ],
+    "ui.schema.branchRules.pathLimits.extensions": ["Gesperrte Dateiendungen"],
+    "ui.schema.branchRules.pathLimits.extensions.2": ["Dateiendungen, die kein Commit hinzufügen oder ändern darf."],
+    "ui.schema.branchRules.pathLimits.maxFileSize": ["Bytes."],
+    "ui.schema.branchRules.pathLimits.maxFileSize.2": ["Größte Dateigröße"],
+    "ui.schema.branchRules.pathLimits.maxFileSize.3": ["Die größte Datei, in Bytes."],
+    "ui.schema.branchRules.pathLimits.maxPathLength": ["Zeichen."],
+    "ui.schema.branchRules.pathLimits.maxPathLength.2": ["Längster Dateipfad"],
+    "ui.schema.branchRules.pathLimits.maxPathLength.3": ["Der längste Pfad, in Zeichen."],
+    "ui.schema.branchRules.pathLimits.paths": ["Pfade, die kein Commit ändert"],
+    "ui.schema.branchRules.pathLimits.paths.2": ["Muster der Pfade, die kein Commit ändern darf."],
+    "ui.schema.branchRules.requiredChecks": ["Erforderliche grüne Prüfungen"],
+    "ui.schema.branchRules.requiredChecks.2": ["Prüfungen, die grün sein müssen, nach Namen."],
+    "ui.schema.branchRules.requiredChecks.3": ["Die Namen der Prüfungen, die grün sein müssen."],
+    "ui.schema.branchRules.requiredReviewers": ["Erforderliche Team-Reviews"],
+    "ui.schema.branchRules.requiredReviewers.2": [
+      "Aus: Ein fehlendes Review eines Teams, das der Host je Pfad verlangt, wird nicht genannt."
+    ],
+    "ui.schema.branchRules.resolvedThreads": ["Gelöste Review-Threads verlangen"],
+    "ui.schema.branchRules.resolvedThreads.2": ["Jeder Review-Thread muss gelöst sein."],
+    "ui.schema.branchRules.resolvedThreads.3": [
+      "Jeder Review-Thread muss gelöst sein. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+    ],
+    "ui.schema.branchRules.signedCommits": ["Signierte Commits verlangen"],
+    "ui.schema.branchRules.signedCommits.2": [
+      "Jeder Commit braucht eine verifizierte Signatur. Sein Worker signiert neu."
+    ],
+    "ui.schema.branchRules.signedCommits.3": [
+      "Jeder Commit eines Pull Requests braucht eine verifizierte Signatur. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+    ],
+    "ui.schema.branchRules.upToDate": ["Aktuellen Branch verlangen"],
+    "ui.schema.branchRules.upToDate.2": ["Der Head muss die Spitze des Branches enthalten, in den er gemergt wird."],
+    "ui.schema.branchRules.upToDate.3": [
+      "Der Head muss die Spitze des Branches enthalten, in den er gemergt wird. An prüft es auch, wo der Host keine solche Regel hat. Eine Projektkonfiguration darf keine Prüfung ausschalten."
+    ],
+    "ui.schema.caps.minutes": ["Bei Zeitobergrenze anhalten"],
+    "ui.schema.caps.minutes.2": ["An: Ein Job hält an seiner Obergrenze minutes an."],
+    "ui.schema.caps.outputTokens": ["Bei Ausgabeobergrenze anhalten"],
+    "ui.schema.caps.outputTokens.2": ["An: Ein Job hält an seiner Obergrenze outputTokens an."],
+    "ui.schema.caps.progress": ["Hängende Worker anhalten"],
+    "ui.schema.caps.progress.2": ["An: Ein Worker ohne Fortschritt wird angehalten."],
+    "ui.schema.caps.tokens": ["Bei Tokenobergrenze anhalten"],
+    "ui.schema.caps.tokens.2": ["An: Ein Job hält an seiner Obergrenze tokens an."],
+    "ui.schema.caps.waits": ["Längstes Warten je Job"],
+    "ui.schema.caps.waits.2": ["Nach so vielen Stunden Warten stellt der Watcher einen Job zurück; aus: nie."],
+    "ui.schema.caps.waits.3": ["Stunden"],
+    "ui.schema.containerEngine": ["Zu prüfende Container-Engine"],
+    "ui.schema.containerEngine.2": [
+      "Die Container-Engine, deren Ausfall die Starts des Watchers anhält; bei sandbox podman oder docker dieselbe."
+    ],
+    "ui.schema.daysKept": ["Tage, die Worktrees bleiben"],
+    "ui.schema.daysKept.2": ["So viele Tage behält der Watcher beendete Worktrees und ihre Protokolle."],
+    "ui.schema.extensions": ["Gewünschte Erweiterungen des Repositorys"],
+    "ui.schema.extensions.2": [
+      "Erweiterungen, die dieses Repository verlangt, jede mit CedarLoom ausgelieferte nach ihrer ID (cswap, ponytail), jede andere nach Git-URL und voller Commit-ID. CedarLoom schaltet sie nie ein, installiert, aktualisiert oder genehmigt sie nie; doctor und setup melden die, die aus sind, fehlen, nicht genehmigt oder in einem anderen Commit installiert sind, die fremden mit ihren Directory-Bewertungen."
+    ],
+    "ui.schema.extensions.3": ["Mitgelieferte Erweiterung"],
+    "ui.schema.extensions.commit": ["Commit"],
+    "ui.schema.extensions.commit.2": [
+      "Die volle ID des Commits, den dieses Repository verlangt, in Kleinbuchstaben. Ein Branch oder Tag der Quelle muss ihn enthalten."
+    ],
+    "ui.schema.extensions.source": ["Git-URL"],
+    "ui.schema.extensions.source.2": ["Die Git-URL des Repositorys der Erweiterung, jedes Repository einmal."],
+    "ui.schema.features.away": ["Abwesenheitsmodus"],
+    "ui.schema.features.away.2": ["Die Funktion away."],
+    "ui.schema.features.bench": ["Modell-Benchmarks"],
+    "ui.schema.features.bench.2": ["Die Funktion bench."],
+    "ui.schema.features.guard": ["Befehlswächter"],
+    "ui.schema.features.guard.2": ["Die Funktion guard."],
+    "ui.schema.features.judge": ["Beendete Jobs bewerten"],
+    "ui.schema.features.judge.2": ["Die Funktion judge."],
+    "ui.schema.features.kaizen": ["Kaizen-Verbesserungen"],
+    "ui.schema.features.kaizen.2": ["Die Funktion kaizen."],
+    "ui.schema.features.scores": ["Jede Aufgabe bewerten"],
+    "ui.schema.features.scores.2": ["Die Funktion scores."],
+    "ui.schema.flow.default": ["Standard-Flow"],
+    "ui.schema.flow.default.2": [
+      "Die Flow-Vorlage, der ein Lauf folgt, wenn weder sein Auslöser noch eine Regel eine nennt; Benutzer- und lokale Konfiguration setzen sie."
+    ],
+    "ui.schema.flow.followUps": ["Nacharbeiten je Pull Request"],
+    "ui.schema.flow.followUps.2": [
+      "So viele Nacharbeiten bekommt ein Pull Request, bevor der Watcher ihn Ihnen übergibt."
+    ],
+    "ui.schema.flow.followUps.3": [
+      "So viele Nacharbeiten bekommt ein Pull Request, bevor der Watcher ihn Ihnen übergibt. Hier nur weniger als in den Ebenen davor."
+    ],
+    "ui.schema.flow.gates.criticalFixRounds": ["Korrekturrunden bei kritischem Risiko"],
+    "ui.schema.flow.gates.criticalFixRounds.2": [
+      "Die Korrekturrunden nach dem Review einer kritischen Änderung: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet."
+    ],
+    "ui.schema.flow.gates.criticalFixRounds.3": [
+      "Die Korrekturrunden nach dem Review einer kritischen Änderung: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet. Hier nur mehr als in den Ebenen davor."
+    ],
+    "ui.schema.flow.gates.fixRounds": ["Korrekturrunden nach dem Review"],
+    "ui.schema.flow.gates.fixRounds.2": [
+      "Die Korrekturrunden nach dem Review einer Änderung mit niedrigem, mittlerem oder hohem Risiko: im Workflow-Skill, in einem Flow mit Korrekturschritt und nach dem Review, das der Watcher an einem offenen Pull Request startet."
+    ],
+    "ui.schema.flow.gates.recheck.below": ["Korrekturen unterhalb dieses Risikos erneut prüfen"],
+    "ui.schema.flow.gates.recheck.below.2": [
+      "Wann eine Korrekturrunde unter dieser Klasse erneut geprüft wird: never (nie) oder blocking (nur wenn sie einen blockierenden Befund behoben oder einen Befund oder Kommentar eines Review-Bots zurückgewiesen hat)."
+    ],
+    "ui.schema.flow.gates.recheck.below.3": [
+      "Wann eine Korrekturrunde unter dieser Klasse erneut geprüft wird: never (nie) oder blocking (nur wenn die Runde einen blockierenden Befund behoben oder einen Befund oder Kommentar eines Review-Bots zurückgewiesen hat). Hier nur blocking über einem never davor."
+    ],
+    "ui.schema.flow.gates.recheck.from": ["Jede Korrektur erneut prüfen ab Risiko"],
+    "ui.schema.flow.gates.recheck.from.2": [
+      "Ab dieser Risikoklasse und jeder höheren wird jede Korrekturrunde erneut geprüft."
+    ],
+    "ui.schema.flow.gates.recheck.from.3": [
+      "Ab dieser Risikoklasse und jeder höheren wird der Diff jeder Korrekturrunde erneut geprüft. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+    ],
+    "ui.schema.flow.gates.securityReview": ["Sicherheits-Review ab Risiko"],
+    "ui.schema.flow.gates.securityReview.2": [
+      "Ab dieser Risikoklasse und jeder höheren bekommt eine Änderung auch ein Sicherheits-Review, keine unter der Klasse, ab der das Review beginnt. Das gilt im Workflow-Skill, in einem Flow mit Sicherheits-Review-Schritt und im Review, das der Watcher an einem offenen Pull Request startet."
+    ],
+    "ui.schema.flow.gates.securityReview.3": [
+      "Ab dieser Risikoklasse und jeder höheren bekommt eine Änderung auch ein Sicherheits-Review, keine unter der Klasse, ab der das Review beginnt. Das gilt im Workflow-Skill, in einem Flow mit Sicherheits-Review-Schritt und im Review, das der Watcher an einem offenen Pull Request startet. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+    ],
+    "ui.schema.flow.gates.spec": ["Erst Spezifikation ab Risiko"],
+    "ui.schema.flow.gates.spec.2": [
+      "Ab dieser Risikoklasse und jeder höheren kommt zuerst eine Spezifikation mit Abnahmetabelle."
+    ],
+    "ui.schema.flow.gates.spec.3": [
+      "Ab dieser Risikoklasse und jeder höheren kommt zuerst eine Spezifikation mit Abnahmetabelle. Hier nur ein in dieser Reihenfolge früherer Wert als in den Ebenen davor."
+    ],
+    "ui.schema.flow.triggers.*.waitHours": ["Stunden Wartezeit vorab"],
+    "ui.schema.flow.triggers.*.waitHours.2": [
+      "Für den Auslöser alerts: so viele Stunden nach einer Warnung kann Dependabot seinen eigenen Korrektur-Pull-Request öffnen, bevor ein Korrekturlauf startet; 0 wartet nicht."
+    ],
+    "ui.schema.grades.claude.fast.effort": ["Claude, Stufe fast: Aufwand"],
+    "ui.schema.grades.claude.fast.model": ["Claude, Stufe fast: Modell"],
+    "ui.schema.grades.claude.frontier.effort": ["Claude, Stufe frontier: Aufwand"],
+    "ui.schema.grades.claude.frontier.model": ["Claude, Stufe frontier: Modell"],
+    "ui.schema.grades.claude.standard.effort": ["Claude, Stufe standard: Aufwand"],
+    "ui.schema.grades.claude.standard.model": ["Claude, Stufe standard: Modell"],
+    "ui.schema.grades.codex.fast.effort": ["Codex, Stufe fast: Aufwand"],
+    "ui.schema.grades.codex.fast.model": ["Codex, Stufe fast: Modell"],
+    "ui.schema.grades.codex.frontier.effort": ["Codex, Stufe frontier: Aufwand"],
+    "ui.schema.grades.codex.frontier.model": ["Codex, Stufe frontier: Modell"],
+    "ui.schema.grades.codex.standard.effort": ["Codex, Stufe standard: Aufwand"],
+    "ui.schema.grades.codex.standard.model": ["Codex, Stufe standard: Modell"],
+    "ui.schema.guard.rules": ["Guard-Regeln nach ID"],
+    "ui.schema.guard.rules.2": [
+      "Was Sie an den eingebauten Guard-Regeln ändern, nach ID, und die Regeln, die Sie als custom-<name> hinzufügen. Eine gesperrte Regel nimmt keinen Eintrag an."
+    ],
+    "ui.schema.guard.rules.3": [
+      "Was dieses Repository an den Guard-Regeln verschärft, nach ID, und die Regeln, die es als custom-<name> hinzufügt. Eine gesperrte Regel nimmt keinen Eintrag an."
+    ],
+    "ui.schema.kaizen.auto.actions": ["Arbeit, die es erledigt"],
+    "ui.schema.kaizen.auto.actions.2": [
+      "Was es tut: score bewertet beendete Aufgaben (mit eingeschaltetem features.judge), causes findet die Ursachen der Fehlschläge eines Projekts (mit features.kaizen)."
+    ],
+    "ui.schema.kaizen.auto.hours": ["Stunden, in denen es läuft"],
+    "ui.schema.kaizen.auto.hours.2": [
+      "Die Stunden, in denen es läuft, als HH:MM-HH:MM in der Zeit dieses Rechners; ohne Angabe jederzeit."
+    ],
+    "ui.schema.kaizen.auto.repos": ["Repositorys, an denen es arbeitet"],
+    "ui.schema.kaizen.auto.repos.2": ["Die Repositorys, an denen es arbeitet; ohne Angabe alle."],
+    "ui.schema.kaizen.auto.repos.3": ["Ein Repository als owner/repo."],
+    "ui.schema.kaizen.auto.tokensPerWeek": [
+      "Die Tokens, die Kaizen in 7 Tagen von selbst verbrauchen darf; dann hört es auf."
+    ],
+    "ui.schema.kaizen.unusedFenceDays": ["Tage bis zum Entfernungsvorschlag"],
+    "ui.schema.kaizen.unusedFenceDays.2": [
+      "So viele Tage läuft ein Schritt eines Flow-Punkts, ohne etwas anzuhalten, bevor kaizen.mts --propose vorschlägt, ihn zu entfernen."
+    ],
+    "ui.schema.limits": ["Limits des Watchers"],
+    "ui.schema.limits.maxOpenPullRequests": [
+      "Solange so viele Pull Requests, die seine Worker geöffnet haben, ohne cl:needs-human offen sind (Worker ohne Pull Request zählen mit), startet hier kein neues bereites Ticket. Ein Wert hier zählt nur, wenn er unter dem Ihrer Benutzerkonfiguration liegt: dem Eintrag des Repositorys in repos, sonst dem Limit dieses Rechners."
+    ],
+    "ui.schema.limits.maxWorkers": [
+      "So viele Worker lässt der Watcher höchstens gleichzeitig in diesem Repository laufen. Ein Wert hier zählt nur, wenn er unter dem Ihrer Benutzerkonfiguration liegt: dem Eintrag des Repositorys in repos, sonst dem Limit dieses Rechners."
+    ],
+    "ui.schema.maxNeedsOwner": ["Höchstzahl, die auf Sie wartet"],
+    "ui.schema.maxNeedsOwner.2": [
+      "Sind so viele offene Pull Requests der Worker des Watchers mit dem Label needs-human versehen, startet kein bereites Ticket."
+    ],
+    "ui.schema.maxOpenPullRequests": [
+      "Bis zu so vielen offenen Pull Requests auf diesem Rechner startet der Watcher noch einen Build."
+    ],
+    "ui.schema.maxTokensPerWeek": ["Wöchentliches Tokenlimit"],
+    "ui.schema.maxTokensPerWeek.2": [
+      "So viele in 7 Tagen dort verbrauchte Tokens, nach Preis gewichtet, stoppen dort den Start neuer Arbeit; ein roter Standardbranch und Sicherheitswarnungen werden weiterhin behoben. Aus: kein Limit."
+    ],
+    "ui.schema.maxTokensPerWeek.3": ["Tokens"],
+    "ui.schema.maxTokensPerWeek.4": [
+      "So viele in 7 Tagen auf diesem Rechner verbrauchte Tokens, nach Preis gewichtet, stoppen den Start neuer Arbeit; ein roter Standardbranch und Sicherheitswarnungen werden weiterhin behoben. Aus: kein Limit."
+    ],
+    "ui.schema.maxWorkers": ["So viele Worker lässt der Watcher höchstens gleichzeitig auf diesem Rechner laufen."],
+    "ui.schema.mergeHours": ["Stunden zum Mergen"],
+    "ui.schema.mergeHours.2": [
+      "Das tägliche Zeitfenster in Ortszeit, HH:MM-HH:MM, in dem ein Pull Request mit Merge-Stufe medium gemergt wird; liegt das Ende vor dem Beginn, geht es über Mitternacht. Aus: jederzeit."
+    ],
+    "ui.schema.mergeHours.3": ["Das Zeitfenster, HH:MM-HH:MM."],
+    "ui.schema.mode": ["Wie Sitzungen starten"],
+    "ui.schema.mode.2": ["Wie eine Sitzung startet: here (Sie beantworten ihre Fragen) oder away."],
+    "ui.schema.models.analyze": ["Modell für die Wochenanalyse"],
+    "ui.schema.models.build": ["Modelle zum Bauen"],
+    "ui.schema.models.build.2": [
+      "Eine Sitzung, die CedarLoom zum Bauen startet, etwa ein Worker: eine Modellstufe, Kandidaten (der erste zuerst) oder eine Zuordnung je Risikostufe (low, medium, high, critical). Ein Kandidat mit Größe und dem Bench-Lauf, der ihn gewählt hat, baut die Tickets dieser Größe; jedes andere Ticket beginnt bei den Kandidaten ohne Größe. Eine Sitzung, die Sie starten, läuft auf Ihrem Modell."
+    ],
+    "ui.schema.models.build.critical": ["Modellkandidaten zum Bauen für Jobs mit kritischem Risiko."],
+    "ui.schema.models.build.high": ["Modellkandidaten zum Bauen für Jobs mit hohem Risiko."],
+    "ui.schema.models.build.low": ["Modellkandidaten zum Bauen für Jobs mit niedrigem Risiko."],
+    "ui.schema.models.build.medium": ["Modellkandidaten zum Bauen für Jobs mit mittlerem Risiko."],
+    "ui.schema.models.fableFallback": ["Wenn Fable ausgeschöpft ist"],
+    "ui.schema.models.fableFallback.2": [
+      "Was läuft, wenn das Fable-Kontingent jedes Kontos ausgeschöpft ist: \"wait\" (Standard) oder ein Kandidat derselben Risikostufe."
+    ],
+    "ui.schema.models.improve": ["Modell für Kaizen"],
+    "ui.schema.models.judge": ["Modell zum Bewerten von Jobs"],
+    "ui.schema.models.light": ["Modell für leichte Aufgaben"],
+    "ui.schema.models.light.2": ["Recherche: eine Modellstufe oder Kandidaten, der erste zuerst."],
+    "ui.schema.models.review": ["Modelle zum Prüfen"],
+    "ui.schema.models.review.2": [
+      "Die Reviewer einer Änderung: eine Modellstufe, eine Liste von Reviewern oder eine Zuordnung je Risikostufe (low, medium, high, critical); jeder Reviewer prüft denselben Diff, der Docs-Durchlauf führt sie als seine Analysten aus. Eine Projektkonfiguration fügt denen Ihrer Benutzerkonfiguration Reviewer hinzu und entfernt nie einen. Der stärkste Claude-Kandidat der Reviewer, ohne einen der erste, der ein Modell ausführt, macht auch die erneute Prüfung des kritischen Flows, sofern models.verify keinen setzt."
+    ],
+    "ui.schema.models.review.critical": ["Ein Befehl als Reviewer."],
+    "ui.schema.models.review.critical.2": ["Reviewer für Änderungen mit kritischem Risiko."],
+    "ui.schema.models.review.critical.command": ["Eine Befehlszeile, die den Auftrag von stdin liest."],
+    "ui.schema.models.review.high": ["Reviewer für Änderungen mit hohem Risiko."],
+    "ui.schema.models.review.low": ["Reviewer für Änderungen mit niedrigem Risiko."],
+    "ui.schema.models.review.medium": ["Reviewer für Änderungen mit mittlerem Risiko."],
+    "ui.schema.models.triage": [
+      "eine Modellstufe (fast, standard, frontier) oder { grade, effort } mit einem Aufwand oder einem Bereich [low, high], an dessen unterem Ende ein Schritt beginnt"
+    ],
+    "ui.schema.models.triage.2": ["Modell zum Sortieren von Tickets"],
+    "ui.schema.models.verify": ["Ein Eintrag je Risikostufe (low, medium, high, critical)."],
+    "ui.schema.models.verify.2": ["Modelle zum Nachprüfen"],
+    "ui.schema.models.verify.3": [
+      "Das Modell zum Nachprüfen: eine Modellstufe, Kandidaten oder eine Zuordnung je Risikostufe (low, medium, high, critical). Ohne Angabe aus models.review abgeleitet."
+    ],
+    "ui.schema.models.verify.critical": ["Modellkandidaten zum Nachprüfen für Änderungen mit kritischem Risiko."],
+    "ui.schema.models.verify.high": ["Modellkandidaten zum Nachprüfen für Änderungen mit hohem Risiko."],
+    "ui.schema.models.verify.low": ["Modellkandidaten zum Nachprüfen für Änderungen mit niedrigem Risiko."],
+    "ui.schema.models.verify.medium": ["Modellkandidaten zum Nachprüfen für Änderungen mit mittlerem Risiko."],
+    "ui.schema.notify.chat": ["Zu benachrichtigende Chats"],
+    "ui.schema.notify.chat.2": [
+      "Chats, die jede Benachrichtigung bekommen, je nach Dienst und https-URL des eingehenden Webhooks; diese ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+    ],
+    "ui.schema.notify.chat.service": ["Der Chatdienst."],
+    "ui.schema.notify.command": ["Der absolute Pfad des Programms."],
+    "ui.schema.notify.command.2": ["Programm zum Benachrichtigen"],
+    "ui.schema.notify.command.3": [
+      "Ein Programm mit Argumenten, ohne Shell ausgeführt, das jede Benachrichtigung als eine JSON-Zeile auf stdin bekommt."
+    ],
+    "ui.schema.notify.heartbeat": ["Adresse für die Heartbeat-Prüfung"],
+    "ui.schema.notify.heartbeat.2": [
+      "Die https-Ping-URL einer Heartbeat-Prüfung; sie ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+    ],
+    "ui.schema.notify.heartbeat.command": [
+      "Ein Programm mit Argumenten, ohne Shell ausgeführt, das das Geheimnis ausgibt."
+    ],
+    "ui.schema.notify.heartbeat.file": ["Der absolute Pfad einer Datei, die nur Sie lesen können."],
+    "ui.schema.notify.ntfy": ["Über ntfy benachrichtigen"],
+    "ui.schema.notify.ntfy.2": [
+      "Die https-URL eines ntfy-Themas; sie ist geheim: eine Datei, die sie enthält, oder ein Befehl, der sie ausgibt."
+    ],
+    "ui.schema.notify.providers": ["Erweiterungen zum Benachrichtigen"],
+    "ui.schema.notify.providers.2": [
+      "Benachrichtigungs-Provider genehmigter Erweiterungen; jeder bekommt jede Benachrichtigung."
+    ],
+    "ui.schema.notify.providers.3": [
+      "Ein Benachrichtigungs-Provider einer genehmigten Erweiterung, als <extension id>/<provider>."
+    ],
+    "ui.schema.owners": ["Einstellungen je Inhaber"],
+    "ui.schema.owners.2": [
+      "Die Inhaberkonfiguration: Einstellungen, die jedes Repository eines Inhabers übernimmt, nach Login, unter dessen repos-Eintrag."
+    ],
+    "ui.schema.owners.3": ["Die Einstellungen eines Inhabers für jedes seiner Repositorys."],
+    "ui.schema.path": ["Ordner des lokalen Klons"],
+    "ui.schema.path.2": ["Der absolute Pfad des Klons des Repositorys; damit fragt der Watcher es auch ab."],
+    "ui.schema.priority": ["Startpriorität"],
+    "ui.schema.priority.2": ["Seine Priorität in der Startreihenfolge des Watchers."],
+    "ui.schema.priority.3": [
+      "Die Priorität des Repositorys in der Startreihenfolge des Watchers; sie darf nur senken, was der Eintrag des Repositorys in Ihrer Benutzerkonfiguration vorgibt: Ein höherer Wert zählt wie der des Eintrags. Setzen Sie low für ein Repository, dessen Arbeit hinter Ihren anderen Repositorys warten darf."
+    ],
+    "ui.schema.providers.issueMap": ["Externe Ticketsysteme"],
+    "ui.schema.providers.issueMap.2": [
+      "Jeder Schlüssel eines externen Systems (ein Team- oder Projektschlüssel wie ENG oder ein Tracker-Pfad) mit seinem Ticket-Provider und dem beobachteten Repository, in dem seine Tickets gebaut werden, jedes Repository einmal."
+    ],
+    "ui.schema.providers.issueMap.3": ["Ein externes System."],
+    "ui.schema.providers.issueMap.issues": ["Ticketdienst"],
+    "ui.schema.providers.issueMap.issues.2": ["Der Ticket-Provider, der das System bedient."],
+    "ui.schema.providers.issueMap.repo": ["Repository, das sie baut"],
+    "ui.schema.providers.issueMap.repo.2": [
+      "Das beobachtete Repository, in dem seine Tickets gebaut werden, als owner/repo."
+    ],
+    "ui.schema.providers.issues": ["Ticketsystem"],
+    "ui.schema.providers.issues.2": ["Der Ticket-Provider."],
+    "ui.schema.providers.repository": ["Code-Host"],
+    "ui.schema.providers.repository.2": ["Der Repository-Provider."],
+    "ui.schema.repos": ["Einstellungen je Repository"],
+    "ui.schema.repos.2": ["Die lokale Konfiguration: die Einstellungen jedes Repositorys, nach owner/repo."],
+    "ui.schema.repos.3": ["Die Einstellungen eines Repositorys."],
+    "ui.schema.repos.alerts": ["Sicherheitswarnungen"],
+    "ui.schema.repos.alerts.2": ["Die Sicherheitswarnungen des Watchers; flow.triggers.alerts startet ihre Behebung."],
+    "ui.schema.repos.autonomy": ["Was ohne Sie läuft"],
+    "ui.schema.repos.autonomy.2": ["Was CedarLoom dort ohne Sie tut, über dem autonomy der Benutzerkonfiguration."],
+    "ui.schema.repos.bench": ["Benchmark-Läufe"],
+    "ui.schema.repos.bench.2": ["Was ein Bench-Lauf nimmt."],
+    "ui.schema.repos.branchRules": ["Prüfungen der Branch-Regeln"],
+    "ui.schema.repos.branchRules.2": [
+      "Die Prüfungen der Branch-Regeln des Hosts. Ohne Angabe wird eine Regel geprüft, wo der Host sie hat; off schaltet ihre Prüfung aus; jeder andere Wert wird neben dem des Hosts geprüft, und der strengere gilt. Eine Projektkonfiguration fügt nur hinzu."
+    ],
+    "ui.schema.repos.decisions": ["Entscheidungsprotokolle"],
+    "ui.schema.repos.decisions.2": [
+      "Entscheidungsprotokolle auf Wunsch für Spezifikationsschritte, kritische Läufe und Ticketgruppen."
+    ],
+    "ui.schema.repos.decisions.target": ["Ablageort der Protokolle"],
+    "ui.schema.repos.decisions.target.2": [
+      "Wohin Flow-Läufe nummerierte Entscheidungsprotokolle schreiben: \"off\" (Standard) oder \"repo\" (docs/decisions/)."
+    ],
+    "ui.schema.repos.dispatchWorkflows": ["Workflows, die Sitzungen starten dürfen"],
+    "ui.schema.repos.dispatchWorkflows.2": [
+      "Die Workflows, die der Guard eine Sitzung starten lässt; sie addieren sich über die Ebenen."
+    ],
+    "ui.schema.repos.dispatchWorkflows.3": ["Ein Dateiname eines Workflows, etwa snapshots.yml."],
+    "ui.schema.repos.features": ["Hooks und Funktionen"],
+    "ui.schema.repos.features.2": ["Die Hooks und Funktionen, jede an oder aus."],
+    "ui.schema.repos.features.cswap": ["Claude-Konten wechseln"],
+    "ui.schema.repos.features.cswap.2": ["Die Funktion cswap."],
+    "ui.schema.repos.features.ponytail": ["Ponytail (weniger Code)"],
+    "ui.schema.repos.features.ponytail.2": ["Die Funktion ponytail."],
+    "ui.schema.repos.features.rules": ["Arbeitsregeln in Sitzungen"],
+    "ui.schema.repos.features.rules.2": ["Die Funktion rules."],
+    "ui.schema.repos.flow": ["Review- und Lauf-Flow"],
+    "ui.schema.repos.flow.2": [
+      "Die Review-Gates, die Obergrenze für Nacharbeiten und die Schritte der Hook-Punkte; eine Projektkonfiguration darf die Gates nur verschärfen und Schritte hinzufügen."
+    ],
+    "ui.schema.repos.flow.batch": ["Tickets zusammen bauen"],
+    "ui.schema.repos.flow.batch.2": [
+      "Bündel verwandter bereiter Tickets; Benutzer-, Inhaber- und lokale Konfiguration setzen sie."
+    ],
+    "ui.schema.repos.flow.batch.enabled": ["Verwandte Tickets zusammen bauen"],
+    "ui.schema.repos.flow.batch.enabled.2": [
+      "An: Der Watcher baut verwandte bereite Tickets als einen Flow-Lauf und einen Pull Request, der jedes schließt; ein kritisches Ticket behält seinen eigenen Lauf. Tickets werden zuerst nach einem Label cl:batch:<name> oder Meilenstein gebündelt, sonst nach dem Bereich, den ihr Text nennt."
+    ],
+    "ui.schema.repos.flow.batch.flow": ["Flow für Bündel"],
+    "ui.schema.repos.flow.batch.flow.2": [
+      "Die ID der Flow-Vorlage oder -Kette, der ein Bündel folgt, eine für alle Klassen oder eine je Klasse (low, medium, high); eine Klasse ohne Angabe folgt dem Flow des Auslösers implement, sonst Ihrer ersten flow.select-Regel für diese Klasse allein, sonst flow.default."
+    ],
+    "ui.schema.repos.flow.batch.flow.3": [
+      "Die ID der Flow-Vorlage oder -Kette, der jedes Bündel folgt, etwa builtin/implement-review."
+    ],
+    "ui.schema.repos.flow.batch.flow.4": [
+      "Eine Flow-ID je Klasse des Bündels, also seiner höchsten; ein kritisches Ticket wird nie gebündelt."
+    ],
+    "ui.schema.repos.flow.batch.flow.high": [
+      "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit hohem Risiko folgt."
+    ],
+    "ui.schema.repos.flow.batch.flow.low": [
+      "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit niedrigem Risiko folgt."
+    ],
+    "ui.schema.repos.flow.batch.flow.medium": [
+      "Die ID der Flow-Vorlage oder -Kette, der ein Bündel von Tickets mit mittlerem Risiko folgt."
+    ],
+    "ui.schema.repos.flow.batch.hardFiles": ["Höchstzahl Dateien je Bündel"],
+    "ui.schema.repos.flow.batch.hardFiles.2": [
+      "So viele Dateien darf ein Bündel höchstens ändern: Ein Lauf darüber öffnet keinen Pull Request und gibt seine Tickets zurück."
+    ],
+    "ui.schema.repos.flow.batch.issues": ["Höchstzahl Tickets je Bündel"],
+    "ui.schema.repos.flow.batch.issues.2": ["So viele Tickets hat ein Bündel höchstens."],
+    "ui.schema.repos.flow.batch.softFiles": ["Dateien, die ein Bündel füllen"],
+    "ui.schema.repos.flow.batch.softFiles.2": [
+      "Nennen die Tickets eines Bündels zusammen so viele Dateien, nimmt es keine weiteren Tickets auf."
+    ],
+    "ui.schema.repos.flow.gates": ["Review-Gates"],
+    "ui.schema.repos.flow.gates.2": ["Die Review-Gates, jedes mit der Risikoklasse, ab der es gilt."],
+    "ui.schema.repos.flow.gates.recheck": ["Nach Korrekturen erneut prüfen"],
+    "ui.schema.repos.flow.gates.recheck.2": [
+      "Wann eine Korrekturrunde erneut geprüft wird: ab einer Risikoklasse immer, und was darunter gilt."
+    ],
+    "ui.schema.repos.flow.gates.review": ["Review ab Risiko"],
+    "ui.schema.repos.flow.gates.review.2": [
+      "Ab dieser Risikoklasse und jeder höheren wird eine Änderung geprüft: low prüft jede Änderung, never keine, was auch die Korrekturrunden überspringt. Das gilt im Workflow-Skill, in einem Flow mit Review-Schritt und für das Review, das der Watcher am offenen Pull Request eines solchen Flows startet, bevor er ihn mergt."
+    ],
+    "ui.schema.repos.flow.growth": ["Wachstum je Korrekturrunde"],
+    "ui.schema.repos.flow.growth.2": [
+      "Wie viel eine Korrekturrunde einer Änderung hinzufügen darf, bevor sie anhält und fragt. Beide Grenzen müssen überschritten sein; erzeugte Dateien und Lockfiles zählen nicht."
+    ],
+    "ui.schema.repos.flow.growth.lines": ["Wachstum in Zeilen"],
+    "ui.schema.repos.flow.growth.lines.2": [
+      "Eine Korrekturrunde, die der Änderung mehr geänderte Zeilen als diese und mehr als den Prozentsatz darüber hinzufügt, hält an und fragt, ob man sie behält, teilt oder kürzt."
+    ],
+    "ui.schema.repos.flow.growth.percent": ["Wachstum in Prozent"],
+    "ui.schema.repos.flow.growth.percent.2": [
+      "Eine Korrekturrunde, die die Änderung um mehr als diesen Prozentsatz und um mehr als die Zeilen darunter vergrößert, hält an und fragt, ob man sie behält, teilt oder kürzt."
+    ],
+    "ui.schema.repos.flow.points": ["Zusätzliche Schritte in Flows"],
+    "ui.schema.repos.flow.points.2": [
+      "Schritte an den Hook-Punkten des Flows (packages/config/src/flow.mts POINTS); followUp.conflict gehört allein der Projektkonfiguration."
+    ],
+    "ui.schema.repos.flow.points.followUp": ["Rund um Nacharbeiten"],
+    "ui.schema.repos.flow.points.followUp.2": [
+      "Die Punkte des Nacharbeitsschritts; conflict gehört allein der Projektkonfiguration."
+    ],
+    "ui.schema.repos.flow.points.followUp.conflictFix": ["Ein run-Schritt."],
+    "ui.schema.repos.flow.points.followUp.conflictFix.2": ["Befehle, die einen Konflikt lösen"],
+    "ui.schema.repos.flow.points.followUp.conflictFix.3": [
+      "Befehle, die der Watcher vor dem Agenten ausführt, wo ein Merge nur in erzeugten Dateien einen Konflikt hat, je auf dem Stand des Standardbranches. Enden alle mit 0 und haben nur diese Dateien geändert, pusht er den Merge und kein Agent startet; sonst startet der Agent und erfährt den Grund. Sie laufen auf diesem Rechner unter Ihrem Benutzer, außerhalb jeder Sandbox und auf den Dateien des Pull Requests; jeder endet nach 10 Minuten."
+    ],
+    "ui.schema.repos.flow.points.followUp.conflictFix.run": [
+      "Das Programm mit Argumenten, im Worktree des Pull Requests ausgeführt, das den Pull Request als JSON auf stdin liest."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCi": ["Prüfungen bei roter CI"],
+    "ui.schema.repos.flow.points.followUp.redCi.2": [
+      "Prüfungen, die der Watcher ausführt, bevor eine Nacharbeit zu roten Prüfungen startet, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden. Der Text jeder bestandenen geht in den Auftrag der Nacharbeit; eine nicht bestandene wird protokolliert."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCi.run": [
+      "Das Programm mit Argumenten, das die roten Prüfungen als JSON auf stdin liest und sein Urteil ausgibt."
+    ],
+    "ui.schema.repos.flow.points.followUp.redCiFix": ["Befehle, die rote CI beheben"],
+    "ui.schema.repos.flow.points.followUp.redCiFix.2": [
+      "Befehle, die der Watcher vor dem Agenten ausführt, wo rote Prüfungen der einzige Grund für eine Nacharbeit sind. Enden alle mit 0 und wurden Dateien geändert, committet und pusht er sie und kein Agent startet; sonst startet der Agent und erfährt den Grund. Sie laufen auf diesem Rechner unter Ihrem Benutzer, außerhalb jeder Sandbox und auf den Dateien des Pull Requests; jeder endet nach 10 Minuten."
+    ],
+    "ui.schema.repos.flow.points.gate": ["Rund um das Gate"],
+    "ui.schema.repos.flow.points.gate.2": ["Die Punkte des Gate-Schritts."],
+    "ui.schema.repos.flow.points.gate.before": ["Prüfungen vor dem Gate"],
+    "ui.schema.repos.flow.points.gate.before.2": [
+      "Prüfungen, die gate.mts vor dem Gate der Reihe nach auf den geänderten Dateien ausführt, die der Projektkonfiguration danach; jede endet nach 5 Minuten, und ein Fehlschlag lässt das Gate scheitern."
+    ],
+    "ui.schema.repos.flow.points.gate.before.files": [
+      "Git-Pathspecs der geänderten Dateien, die der Schritt nimmt; ohne Angabe alle."
+    ],
+    "ui.schema.repos.flow.points.gate.before.run": ["Das Programm mit Argumenten; die geänderten Dateien folgen."],
+    "ui.schema.repos.flow.points.merge": ["Rund um das Mergen"],
+    "ui.schema.repos.flow.points.merge.2": ["Die Punkte des Merge-Schritts."],
+    "ui.schema.repos.flow.points.merge.before": ["Prüfungen vor dem Mergen"],
+    "ui.schema.repos.flow.points.merge.before.2": [
+      "Prüfungen, die der Watcher nach seinen eingebauten Merge-Prüfungen ausführt, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden, und ein Fehlschlag hält den Merge an."
+    ],
+    "ui.schema.repos.flow.points.merge.before.atNever": [
+      "Wo die Zeile merge bei kritischem Risiko nicht fragt: hold lässt den Pull Request angehalten offen; merge mergt darüber hinweg und nennt den Schritt."
+    ],
+    "ui.schema.repos.flow.points.merge.before.run": [
+      "Das Programm mit Argumenten, das den Merge als JSON auf stdin liest und sein Urteil ausgibt."
+    ],
+    "ui.schema.repos.flow.points.pr": ["Rund um Pull Requests"],
+    "ui.schema.repos.flow.points.pr.2": ["Die Punkte des Pull-Request-Schritts."],
+    "ui.schema.repos.flow.points.pr.before": ["Ein run- oder ext-Schritt."],
+    "ui.schema.repos.flow.points.pr.before.2": ["Prüfungen vor Pull Requests"],
+    "ui.schema.repos.flow.points.pr.before.3": [
+      "Prüfungen, die gate.mts nach bestandenem Gate auf dem committeten Head ausführt; jede endet nach 5 Minuten. Eine nicht bestandene lässt das Gate scheitern, sodass die Sitzung keinen Pull Request öffnet."
+    ],
+    "ui.schema.repos.flow.points.pr.before.ext": ["Die Prüfung einer genehmigten Erweiterung, <extension id>/<check>."],
+    "ui.schema.repos.flow.points.pr.before.run": ["Der Name eines Programms im PATH."],
+    "ui.schema.repos.flow.points.pr.before.run.2": [
+      "Das Programm mit Argumenten, das den Branch als JSON auf stdin liest und sein Urteil ausgibt."
+    ],
+    "ui.schema.repos.flow.points.ready": ["Bevor die Arbeit beginnt"],
+    "ui.schema.repos.flow.points.ready.2": ["Die Punkte des Bereit-Schritts."],
+    "ui.schema.repos.flow.points.ready.before": ["Prüfungen bereiter Tickets"],
+    "ui.schema.repos.flow.points.ready.before.2": [
+      "Prüfungen, die der Watcher ausführt, bevor der Worker eines bereiten Tickets startet, die der lokalen Konfiguration nach denen der Benutzerkonfiguration und die ext-Schritte der Projektkonfiguration zuletzt; jede endet nach 30 Sekunden, und eine nicht bestandene hält den Start an."
+    ],
+    "ui.schema.repos.flow.points.ready.before.run": [
+      "Das Programm mit Argumenten, das das Ticket als JSON auf stdin liest und sein Urteil ausgibt."
+    ],
+    "ui.schema.repos.flow.points.review": ["Rund um Reviews"],
+    "ui.schema.repos.flow.points.review.2": ["Die Punkte des Review-Schritts."],
+    "ui.schema.repos.flow.points.review.before": ["Prüfungen vor Reviews"],
+    "ui.schema.repos.flow.points.review.before.2": [
+      "Prüfungen, die review.mts before vor den Reviewern ausführt und deren Text ihnen als Kontext dient; jede endet nach 5 Minuten. Eine fehlgeschlagene ist eine Warnung und hält das Review einer kritischen Änderung an."
+    ],
+    "ui.schema.repos.flow.points.review.findings": ["Prüfungen der Review-Befunde"],
+    "ui.schema.repos.flow.points.review.findings.2": [
+      "Prüfungen, die review.mts findings nach den Reviewern ausführt und die einen Befund auf Important oder Blocking heraufstufen, nie herabstufen dürfen; jede endet nach 5 Minuten. Eine fehlgeschlagene ist eine Warnung und lässt den Aufruf bei einer kritischen Änderung scheitern."
+    ],
+    "ui.schema.repos.flow.points.review.findings.run": [
+      "Das Programm mit Argumenten, das das Review als JSON auf stdin liest und sein Urteil ausgibt."
+    ],
+    "ui.schema.repos.flow.recheckShare": ["Größte Änderung für erneute Prüfung"],
+    "ui.schema.repos.flow.recheckShare.2": [
+      "So viel der geänderten Zeilen eines Pull Requests, ohne Lockfiles, darf ein neuer Head höchstens bewegen und bekommt noch eine erneute Prüfung der bewegten Dateien statt eines vollen Reviews."
+    ],
+    "ui.schema.repos.flow.reviewCommand": ["Review mit dem Befehl des Agenten"],
+    "ui.schema.repos.flow.reviewCommand.2": [
+      "An: Ein Schritt Review oder Sicherheits-Review nutzt den eigenen Review-Befehl seines Agenten, wo es einen gibt; aus: Das Skill von CedarLoom macht das Review. Das reviewCommand eines Schritts geht vor."
+    ],
+    "ui.schema.repos.flow.select": ["Regeln zur Wahl der Flows"],
+    "ui.schema.repos.flow.select.2": [
+      "Regeln, die die Flow-Vorlage eines Laufs wählen; die erste passende gewinnt, die jeder Ebene vor denen der Ebenen davor. Eine Projektregel darf nur eine Vorlage wählen, die dieselben oder strengere Gates und nicht mehr Nacharbeiten als die Wahl des Inhabers hat, und nennt keinen Schritt und keinen Flow einer Erweiterung."
+    ],
+    "ui.schema.repos.flow.select.3": ["Eine Regel."],
+    "ui.schema.repos.flow.select.step": [
+      "Der Schritt der Vorlage, bei dem der Lauf beginnt; nicht in der Projektkonfiguration."
+    ],
+    "ui.schema.repos.flow.select.template": ["Die Flow-Vorlage, der der Lauf folgt."],
+    "ui.schema.repos.flow.select.when": [
+      "Wozu ein Lauf passen muss, jede Liste über einen beliebigen ihrer Werte; keine Angabe passt zu jedem Lauf."
+    ],
+    "ui.schema.repos.flow.select.when.labels": [
+      "Labels: Die Regel wählt für ein Ticket oder einen Pull Request mit einem davon, verglichen in Kleinbuchstaben."
+    ],
+    "ui.schema.repos.flow.select.when.paths": [
+      "Pfadmuster ab der Wurzel des Repositorys: Die Regel wählt für eine Änderung an einem passenden Pfad."
+    ],
+    "ui.schema.repos.flow.select.when.repo": [
+      "Die Repositorys, für die die Regel wählt, als owner/repo oder für Azure DevOps org/project/repo."
+    ],
+    "ui.schema.repos.flow.select.when.risk": ["Die Risikoklassen, für die die Regel wählt."],
+    "ui.schema.repos.flow.triggers": ["Was Flows startet"],
+    "ui.schema.repos.flow.triggers.2": [
+      "Benannte deklarative Flow-Auslöser; die Standardauslöser implement, refine, red-main und pull-requests sind an, die anderen aus, zusammengeführt über Benutzer-, Inhaber-, lokale und Projektebene: Die spezifischste von Benutzer, Inhaber und lokal setzt Schalter und Flow, die Projektkonfiguration schränkt nur ein und schaltet ab."
+    ],
+    "ui.schema.repos.flow.triggers.3": ["Definition eines deklarativen Flow-Auslösers."],
+    "ui.schema.repos.flow.triggers.activeHours": ["Stunden, in denen er laufen darf"],
+    "ui.schema.repos.flow.triggers.activeHours.2": ["Zeitfenster als HH:MM-HH:MM, in timezone."],
+    "ui.schema.repos.flow.triggers.at": ["Wann er läuft"],
+    "ui.schema.repos.flow.triggers.at.2": [
+      "Zeitplan (alle N Stunden ab Mitternacht als \"every 4h\" (1, 2, 3, 4, 6, 8, 12 oder 24), jeden Tag als \"daily 04:00\", Montag bis Freitag als \"weekdays 09:00\", ein Wochentag als \"Mon 04:00\", alle 2 Wochen als \"2w Tue 04:00\" oder ein Tag des Monats vom 1. bis 28. als \"1st 04:00\", Uhrzeit 00:00 bis 23:59), in timezone."
+    ],
+    "ui.schema.repos.flow.triggers.count": ["Merges, bis er auslöst"],
+    "ui.schema.repos.flow.triggers.count.2": [
+      "Für einen merges-Auslöser: So viele Merges in den Standardbranch seit dem letzten Auslösen lösen ihn aus, Merges von Bots nicht mitgezählt."
+    ],
+    "ui.schema.repos.flow.triggers.enabled": ["Auslöser ist an"],
+    "ui.schema.repos.flow.triggers.enabled.2": [
+      "An schaltet den Auslöser ein: Benutzer-, Inhaber- und lokale Konfiguration überschreiben je die davor; eine Projektkonfiguration darf ihn nur ausschalten."
+    ],
+    "ui.schema.repos.flow.triggers.filter": ["Welche Ereignisse zählen"],
+    "ui.schema.repos.flow.triggers.filter.2": [
+      "Ereignisfilter: nur die Felder, die das Ereignis im Ereigniskatalog angibt."
+    ],
+    "ui.schema.repos.flow.triggers.filter.assignees": ["Passende Zugewiesene"],
+    "ui.schema.repos.flow.triggers.filter.assignees.2": [
+      "Namen, die die Ereignisse von issue.assigned einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.authors": ["Passende Autoren"],
+    "ui.schema.repos.flow.triggers.filter.authors.2": [
+      "Namen, die die Ereignisse von issue.opened, issue.commented, pr.opened einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.branches": ["Passende Branches"],
+    "ui.schema.repos.flow.triggers.filter.branches.2": [
+      "Namen, die die Ereignisse von pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.conclusions": [
+      "Namen, die die Ereignisse von workflow.completed einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.conclusions.2": ["Passende Laufergebnisse"],
+    "ui.schema.repos.flow.triggers.filter.labels": ["Passende Labels"],
+    "ui.schema.repos.flow.triggers.filter.labels.2": [
+      "Namen, die die Ereignisse von issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.outcomes": [
+      "Namen, die die Ereignisse von run.ended einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.outcomes.2": ["Passende Ausgänge von Läufen"],
+    "ui.schema.repos.flow.triggers.filter.query": ["Suchanfrage im Ticketsystem"],
+    "ui.schema.repos.flow.triggers.filter.query.2": [
+      "Namen, die die Ereignisse von issue.matched einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.reviewers": ["Passende Reviewer"],
+    "ui.schema.repos.flow.triggers.filter.reviewers.2": [
+      "Namen, die die Ereignisse von pr.review-requested einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.states": ["Passende Review-Zustände"],
+    "ui.schema.repos.flow.triggers.filter.states.2": [
+      "Namen, die die Ereignisse von pr.reviewed einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.statuses": ["Passende Status"],
+    "ui.schema.repos.flow.triggers.filter.statuses.2": [
+      "Namen, die die Ereignisse von issue.status-changed einschränken (der Ereigniskatalog)."
+    ],
+    "ui.schema.repos.flow.triggers.filter.templates": ["Passende Flows"],
+    "ui.schema.repos.flow.triggers.filter.workflows": ["Passende Workflows"],
+    "ui.schema.repos.flow.triggers.flow": ["Flow, den er startet"],
+    "ui.schema.repos.flow.triggers.flow.2": ["Die ID des auszuführenden Flows, etwa builtin/implement-review."],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow": ["Limit für seine Läufe"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.2": [
+      "Begrenzt, wie viele Läufe dieser Auslöser in einem gleitenden Zeitfenster starten darf."
+    ],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes": ["Innerhalb so vieler Minuten"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2": ["Länge des gleitenden Zeitfensters in Minuten."],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs": ["Höchstzahl Läufe"],
+    "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2": ["So viele Läufe sind im Zeitfenster höchstens erlaubt."],
+    "ui.schema.repos.flow.triggers.models": ["Modelle für seine Läufe"],
+    "ui.schema.repos.flow.triggers.models.2": [
+      "Die Kandidaten, auf denen die Build-Schritte seiner Läufe laufen, als Modellüberschreibung: je { agent, model, effort }, wie models.build sie nimmt."
+    ],
+    "ui.schema.repos.flow.triggers.precheck": ["Befehl, der zuerst prüft"],
+    "ui.schema.repos.flow.triggers.precheck.2": [
+      "Nur Benutzerkonfiguration: ein Programm im PATH mit Argumenten, das der Watcher vor dem Start eines Laufs im Klon des Repositorys ausführt. Exit 0 startet den Lauf, Exit 1 überspringt ihn, jedes andere Ende startet ihn."
+    ],
+    "ui.schema.repos.flow.triggers.step": ["Schritt zum Beginnen"],
+    "ui.schema.repos.flow.triggers.step.2": ["Optionale ID des Schritts, bei dem begonnen wird."],
+    "ui.schema.repos.flow.triggers.timezone": ["Zeitzone"],
+    "ui.schema.repos.flow.triggers.timezone.2": [
+      "IANA-Zeitzone von at und activeHours, etwa Europe/Berlin; ohne Angabe die Ortszeit des Watcher-Rechners."
+    ],
+    "ui.schema.repos.flow.triggers.trigger": ["Ereignis, das ihn startet"],
+    "ui.schema.repos.flow.triggers.trigger.2": ["Die Ereignisart, die diesen Auslöser auslöst."],
+    "ui.schema.repos.gate": ["Gate-Befehle"],
+    "ui.schema.repos.gate.2": ["Die Gate-Befehle des Workflows."],
+    "ui.schema.repos.gate.minutes": ["Zeitlimit je Befehl"],
+    "ui.schema.repos.gate.minutes.2": [
+      "So viele Minuten darf ein Gate-Befehl des Workflows laufen, bevor er beendet wird."
+    ],
+    "ui.schema.repos.generated": ["Von Werkzeugen erzeugte Dateien"],
+    "ui.schema.repos.generated.2": [
+      "Pfadmuster erzeugter Dateien, neben den eingebauten Lockfiles, *.generated.*-Dateien und Screenshot-Ordnern: Ein Konflikt allein in diesen Dateien startet statt eines Workers einen Job, der sie neu erzeugt; sie addieren sich über die Ebenen."
+    ],
+    "ui.schema.repos.generated.3": [
+      "Ein Pfadmuster ab der Wurzel des Repositorys: * und ? innerhalb eines Segments, ** über Segmente hinweg."
+    ],
+    "ui.schema.repos.guard": ["Guard-Regeln"],
+    "ui.schema.repos.guard.2": ["Was der Guard ablehnt oder erfragt; features.guard schaltet den ganzen Guard."],
+    "ui.schema.repos.guard.rules": ["Eine Guard-Regel nach ihrer ID, wie cedarloom guard list sie ausgibt."],
+    "ui.schema.repos.guard.rules.2": ["Eine eigene Regel, mit einer ID, die mit custom- beginnt."],
+    "ui.schema.repos.guard.rules.action": ["Was die Regel tut"],
+    "ui.schema.repos.guard.rules.action.2": [
+      "Was der Guard mit einem Aufruf tut, auf den diese Regel passt. refuse: Der Aufruf läuft nicht. ask: Claude Code fragt Sie in seiner Berechtigungsabfrage; eine Sitzung, die Sie nicht fragen kann, und jeder andere Agent lehnen den Aufruf ab. allow: Der Aufruf läuft, und das Aktionsprotokoll nennt die Regel. Nur die oberste Ebene der Benutzerkonfiguration setzt allow. Danach zählt eine strengere Aktion, eine lockerere ändert nichts. Eine Regel, über die eine Zeile von autonomy.actions entscheidet, nimmt hier keine Aktion an."
+    ],
+    "ui.schema.repos.guard.rules.action.3": [
+      "refuse: Der Aufruf läuft nicht. ask: Claude Code fragt Sie in seiner Berechtigungsabfrage; eine Sitzung, die Sie nicht fragen kann, und jeder andere Agent lehnen den Aufruf ab."
+    ],
+    "ui.schema.repos.guard.rules.description": ["Worum es geht"],
+    "ui.schema.repos.guard.rules.description.2": [
+      "Worum es in der Regel geht, wie eine Ablehnung es nennt: \"a shell on the production database\"."
+    ],
+    "ui.schema.repos.guard.rules.enabled": ["Regel ist an"],
+    "ui.schema.repos.guard.rules.enabled.2": [
+      "Aus: Der Guard lehnt nicht mehr ab, worauf diese Regel passt. Nur die oberste Ebene der Benutzerkonfiguration schaltet sie aus."
+    ],
+    "ui.schema.repos.guard.rules.enabled.3": [
+      "Eine ausgeschaltete Regel lehnt nichts ab. Nur die oberste Ebene der Benutzerkonfiguration schaltet sie aus."
+    ],
+    "ui.schema.repos.guard.rules.examples": ["Beispiele"],
+    "ui.schema.repos.guard.rules.examples.2": [
+      "Aufrufe, an denen die Regel beim Lesen der Konfiguration erprobt wird. Eine Konfiguration, deren Regel einen falsch behandelt, wird abgelehnt."
+    ],
+    "ui.schema.repos.guard.rules.examples.passes": ["Ein Shell-Befehl."],
+    "ui.schema.repos.guard.rules.examples.passes.2": ["Das Schreiben einer Datei."],
+    "ui.schema.repos.guard.rules.examples.passes.3": ["Aufrufe, die sie durchlässt"],
+    "ui.schema.repos.guard.rules.examples.passes.4": ["Ähnliche Aufrufe, auf die die Regel nicht passt."],
+    "ui.schema.repos.guard.rules.examples.passes.path": ["Datei"],
+    "ui.schema.repos.guard.rules.examples.passes.path.2": ["Die Datei, die eine Sitzung schreibt."],
+    "ui.schema.repos.guard.rules.examples.refused": ["Aufrufe, die sie ablehnt"],
+    "ui.schema.repos.guard.rules.examples.refused.2": [
+      "Aufrufe, auf die die Regel passt: ein Shell-Befehl oder {\"path\": \"<file>\"} für das Schreiben einer Datei."
+    ],
+    "ui.schema.repos.guard.rules.match": ["Worauf sie passt"],
+    "ui.schema.repos.guard.rules.match.2": ["Worauf die Regel passt: ein Aufruf, der zu einem der Einträge passt."],
+    "ui.schema.repos.guard.rules.match.3": ["Ein Aufruf passt, wenn er zu jedem Feld passt, das der Eintrag nennt."],
+    "ui.schema.repos.guard.rules.match.command": ["Befehl"],
+    "ui.schema.repos.guard.rules.match.command.2": [
+      "Das Programm und seine ersten Wörter, je ein Muster: \"terraform destroy\". Weitere Wörter dürfen folgen."
+    ],
+    "ui.schema.repos.guard.rules.match.option": ["Option"],
+    "ui.schema.repos.guard.rules.match.option.2": [
+      "Eine Option, mit einem Muster für ihren Wert: \"--force\", \"--host=*.prod.example.com\"."
+    ],
+    "ui.schema.repos.guard.rules.match.path": [
+      "Eine Datei, die ein Werkzeug oder Befehl schreibt, als Muster: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Ohne führendes / oder ~/ beginnt es an der Wurzel des Repositorys."
+    ],
+    "ui.schema.repos.guard.rules.reason": ["Ihre Begründung"],
+    "ui.schema.repos.guard.rules.reason.2": [
+      "Was eine Ablehnung durch diese Regel dem Agenten als Ihre Begründung sagt, anstelle der Begründung der Regel. Nur die Benutzerkonfiguration setzt sie."
+    ],
+    "ui.schema.repos.guard.rules.reason.3": ["Was der Agent bei einer Ablehnung liest: was stattdessen zu tun ist."],
+    "ui.schema.repos.guard.tools": ["MCP-Werkzeuge nach Namen"],
+    "ui.schema.repos.guard.tools.2": [
+      "Die MCP-Werkzeuge, von denen Sie dem Guard sagen, nach Name des Werkzeugs oder <server>/<tool>. Einträge addieren sich über die Ebenen und mit der eingebauten Tabelle, sodass keiner eine Eingabe dem Blick des Guards entzieht."
+    ],
+    "ui.schema.repos.guard.tools.3": [
+      "Ein MCP-Werkzeug: die Eingaben, die der Guard beurteilt, oder dass es nur liest."
+    ],
+    "ui.schema.repos.guard.tools.command": ["Eingaben mit Befehlen"],
+    "ui.schema.repos.guard.tools.command.2": [
+      "Die Eingaben, die einen Shell-Befehl enthalten, beurteilt wie einer des Shell-Werkzeugs. Mehrere bilden in ihrer Reihenfolge eine Befehlszeile."
+    ],
+    "ui.schema.repos.guard.tools.folder": ["Eingaben mit Ordnern"],
+    "ui.schema.repos.guard.tools.folder.2": [
+      "Die Eingaben, die den Ordner enthalten, in dem der Befehl läuft. Die erste absolute zählt."
+    ],
+    "ui.schema.repos.guard.tools.path": ["Der Name einer Eingabe, ein . vor einem Feld darin: \"files.path\"."],
+    "ui.schema.repos.guard.tools.path.2": ["Eingaben mit Dateien"],
+    "ui.schema.repos.guard.tools.path.3": [
+      "Die Eingaben, die eine Datei oder einen Ordner enthalten, die das Werkzeug schreibt, verschiebt oder entfernt, beurteilt wie ein Schreiben des Datei-Werkzeugs."
+    ],
+    "ui.schema.repos.guard.tools.reads": ["Es liest nur"],
+    "ui.schema.repos.guard.tools.reads.2": [
+      "An: Das Werkzeug ändert nichts, seine Aufrufe gehen also durch. Nur die oberste Ebene der Benutzerkonfiguration setzt es."
+    ],
+    "ui.schema.repos.labels": ["Namen der Ticket-Labels"],
+    "ui.schema.repos.labels.2": [
+      "Der Name jeder Label-Rolle, jeder einmalig, ohne Rücksicht auf Groß- und Kleinschreibung; Benutzer- und lokale Konfiguration setzen sie."
+    ],
+    "ui.schema.repos.labels.decision": ["Frage an Sie"],
+    "ui.schema.repos.labels.decision.2": ["Der Name des Labels decision."],
+    "ui.schema.repos.labels.deferred": ["Für später zurückgestellt"],
+    "ui.schema.repos.labels.deferred.2": ["Der Name des Labels deferred."],
+    "ui.schema.repos.labels.effort": ["Präfix für Aufwandsvorgabe"],
+    "ui.schema.repos.labels.effort.2": ["Der Name des Labels effort."],
+    "ui.schema.repos.labels.followUp": ["Bei anderer Arbeit gefunden"],
+    "ui.schema.repos.labels.followUp.2": ["Der Name des Labels followUp."],
+    "ui.schema.repos.labels.fromBacklog": ["Aus dem Backlog geplant"],
+    "ui.schema.repos.labels.fromBacklog.2": ["Der Name des Labels fromBacklog."],
+    "ui.schema.repos.labels.fromImprove": ["Aus Kaizen geplant"],
+    "ui.schema.repos.labels.fromImprove.2": ["Der Name des Labels fromImprove."],
+    "ui.schema.repos.labels.fromMaintain": ["Aus der Wartung geplant"],
+    "ui.schema.repos.labels.fromMaintain.2": ["Der Name des Labels fromMaintain."],
+    "ui.schema.repos.labels.model": ["Präfix für Modellvorgabe"],
+    "ui.schema.repos.labels.model.2": ["Der Name des Labels model."],
+    "ui.schema.repos.labels.needsHuman": ["Wartet auf Sie"],
+    "ui.schema.repos.labels.needsHuman.2": ["Der Name des Labels needsHuman."],
+    "ui.schema.repos.labels.plan": ["Planen ohne zu starten"],
+    "ui.schema.repos.labels.plan.2": ["Der Name des Labels plan."],
+    "ui.schema.repos.labels.planAccepted": ["Von Ihnen angenommener Plan"],
+    "ui.schema.repos.labels.planAccepted.2": ["Der Name des Labels planAccepted."],
+    "ui.schema.repos.labels.ready": ["Bereit für einen Agenten"],
+    "ui.schema.repos.labels.ready.2": ["Der Name des Labels ready."],
+    "ui.schema.repos.labels.refine": ["Text darf neu geschrieben werden"],
+    "ui.schema.repos.labels.refine.2": ["Der Name des Labels refine."],
+    "ui.schema.repos.labels.removalOk": ["Entfernen erlaubt"],
+    "ui.schema.repos.labels.removalOk.2": ["Der Name des Labels removalOk."],
+    "ui.schema.repos.labels.risk": ["Präfix für Risikostufe"],
+    "ui.schema.repos.labels.risk.2": ["Der Name des Labels risk."],
+    "ui.schema.repos.labels.session": ["Ein Worker arbeitet daran"],
+    "ui.schema.repos.labels.session.2": ["Der Name des Labels session."],
+    "ui.schema.repos.labels.shape": ["Muss noch ausgearbeitet werden"],
+    "ui.schema.repos.labels.shape.2": ["Der Name des Labels shape."],
+    "ui.schema.repos.labels.triage": ["Muss noch sortiert werden"],
+    "ui.schema.repos.labels.triage.2": ["Der Name des Labels triage."],
+    "ui.schema.repos.labels.uncapped": ["Ohne Nutzungsobergrenzen"],
+    "ui.schema.repos.labels.uncapped.2": ["Der Name des Labels uncapped."],
+    "ui.schema.repos.labels.vendor": ["Präfix für Anbietervorgabe"],
+    "ui.schema.repos.labels.vendor.2": ["Der Name des Labels vendor."],
+    "ui.schema.repos.models": ["Modelle nach Rolle"],
+    "ui.schema.repos.models.2": [
+      "Das Modell jeder Rolle: eine Modellstufe, Kandidaten { agent, model, effort } oder eine Zuordnung je Risikostufe für build, review und verify; ein Reviewer kann auch ein Befehl sein. Beim Laden werden Modell und Aufwand je Agent geprüft."
+    ],
+    "ui.schema.repos.ownerPaths": ["Listen geschützter Pfade"],
+    "ui.schema.repos.ownerPaths.2": [
+      "Die Listen allow und block je Art der eingebauten Liste, die nur dem Inhaber vorbehalten ist."
+    ],
+    "ui.schema.repos.ownerPaths.ciPaths": ["CI-Dateien"],
+    "ui.schema.repos.ownerPaths.ciPaths.2": [
+      "Die eingebaute Liste der Art ciPaths, die nur dem Inhaber vorbehalten ist (12 Pfade, 0 Namen): Die Zeile autonomy.actions.ciPaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.ciPaths.allow": ["CI-Dateien: nicht mehr zurückhalten"],
+    "ui.schema.repos.ownerPaths.ciPaths.allow.2": [
+      "Eingebaute ciPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.ciPaths.block": ["CI-Dateien: zusätzlich zurückhalten"],
+    "ui.schema.repos.ownerPaths.ciPaths.block.2": [
+      "Pfade, die neben den eingebauten als ciPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths": ["Merge-Gate und Guard"],
+    "ui.schema.repos.ownerPaths.gatePaths.2": [
+      "Die eingebaute Liste der Art gatePaths, die nur dem Inhaber vorbehalten ist (0 Pfade, 0 Namen): Die Zeile autonomy.actions.gatePaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths.allow": ["Merge-Gate und Guard: nicht mehr zurückhalten"],
+    "ui.schema.repos.ownerPaths.gatePaths.allow.2": [
+      "Eingebaute gatePaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.gatePaths.block": ["Merge-Gate und Guard: zusätzlich zurückhalten"],
+    "ui.schema.repos.ownerPaths.gatePaths.block.2": [
+      "Pfade, die neben den eingebauten als gatePaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths": ["Hooks und Agenteneinstellungen"],
+    "ui.schema.repos.ownerPaths.hookPaths.2": [
+      "Die eingebaute Liste der Art hookPaths, die nur dem Inhaber vorbehalten ist (7 Pfade, 16 Namen): Die Zeile autonomy.actions.hookPaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths.allow": ["Hooks und Agenteneinstellungen: nicht mehr zurückhalten"],
+    "ui.schema.repos.ownerPaths.hookPaths.allow.2": [
+      "Eingebaute hookPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.hookPaths.block": ["Hooks und Agenteneinstellungen: zusätzlich zurückhalten"],
+    "ui.schema.repos.ownerPaths.hookPaths.block.2": [
+      "Pfade, die neben den eingebauten als hookPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths": ["Dateien, die über Vertrauen entscheiden"],
+    "ui.schema.repos.ownerPaths.providerPaths.2": [
+      "Die eingebaute Liste der Art providerPaths, die nur dem Inhaber vorbehalten ist (0 Pfade, 0 Namen): Die Zeile autonomy.actions.providerPaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.allow": [
+      "Dateien, die über Vertrauen entscheiden: nicht mehr zurückhalten"
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.allow.2": [
+      "Eingebaute providerPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.block": [
+      "Dateien, die über Vertrauen entscheiden: zusätzlich zurückhalten"
+    ],
+    "ui.schema.repos.ownerPaths.providerPaths.block.2": [
+      "Pfade, die neben den eingebauten als providerPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths": ["Update- und Release-Dateien"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.2": [
+      "Die eingebaute Liste der Art supplyChainPaths, die nur dem Inhaber vorbehalten ist (18 Pfade, 0 Namen): Die Zeile autonomy.actions.supplyChainPaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.allow": ["Update- und Release-Dateien: nicht mehr zurückhalten"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.allow.2": [
+      "Eingebaute supplyChainPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.block": ["Update- und Release-Dateien: zusätzlich zurückhalten"],
+    "ui.schema.repos.ownerPaths.supplyChainPaths.block.2": [
+      "Pfade, die neben den eingebauten als supplyChainPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths": ["Zugriffs- und Konfigurationsdateien"],
+    "ui.schema.repos.ownerPaths.trustPaths.2": [
+      "Die eingebaute Liste der Art trustPaths, die nur dem Inhaber vorbehalten ist (9 Pfade, 1 Name): Die Zeile autonomy.actions.trustPaths entscheidet darüber."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths.allow": ["Zugriffs- und Konfigurationsdateien: nicht mehr zurückhalten"],
+    "ui.schema.repos.ownerPaths.trustPaths.allow.2": [
+      "Eingebaute trustPaths-Einträge, die der Watcher nicht mehr zurückhält, an oder unter jedem Pfad; sie addieren sich über die Ebenen. Eine Projektkonfiguration darf sie nicht setzen."
+    ],
+    "ui.schema.repos.ownerPaths.trustPaths.block": ["Zugriffs- und Konfigurationsdateien: zusätzlich zurückhalten"],
+    "ui.schema.repos.ownerPaths.trustPaths.block.2": [
+      "Pfade, die neben den eingebauten als trustPaths zurückgehalten werden; sie addieren sich über die Ebenen, auch die einer Projektkonfiguration."
+    ],
+    "ui.schema.repos.providers": ["Code- und Ticket-Hosts"],
+    "ui.schema.repos.providers.2": [
+      "Die Repository- und Ticket-Provider des Repositorys; der Watcher startet keinen Worker auf einem, den der Guard nicht abdeckt."
+    ],
+    "ui.schema.repos.reviewBots": ["Review-Bots, denen gefolgt wird"],
+    "ui.schema.repos.reviewBots.2": ["Die Review-Bots, deren Befunde Nacharbeiten beheben."],
+    "ui.schema.repos.reviewFindings": ["Detailgrad veröffentlichter Befunde"],
+    "ui.schema.repos.reviewFindings.2": [
+      "Wie der Watcher die Befunde seiner Review-Nacharbeiten veröffentlicht: \"full\" oder \"summary\", das die Details von Sicherheitsbefunden weglässt. Ohne Angabe: summary bei einem öffentlichen, full bei einem privaten Repository."
+    ],
+    "ui.schema.repos.reviewSpecs": ["Ordner für Verhaltensspezifikationen"],
+    "ui.schema.repos.reviewSpecs.2": ["Ordner mit Spezifikationen des beabsichtigten Verhaltens für das Review."],
+    "ui.schema.repos.rules": ["Zusätzliche Regeln"],
+    "ui.schema.repos.rules.2": ["Die lokalen Regeln der Organisation oder eines Repositorys."],
+    "ui.schema.repos.rules.extra": ["Zusätzliche Regeldatei"],
+    "ui.schema.repos.rules.extra.2": [
+      "Der absolute Pfad einer Regeldatei im Ordner rules des CedarLoom-Konfigurationsordners: in der Benutzerkonfiguration die der Organisation, jeder Sitzung hinzugefügt; in einem repos-Abschnitt die lokale dieses Repositorys, nur seinen Sitzungen hinzugefügt."
+    ],
+    "ui.schema.repos.scoring": ["Bewertung der Jobs"],
+    "ui.schema.repos.scoring.2": ["Die Bewertung durch den Judge."],
+    "ui.schema.resumeOnReply": ["Bei Ihrer Antwort fortsetzen"],
+    "ui.schema.resumeOnReply.2": ["An: Ihre Antwort auf die Frage eines Workers setzt ihn fort."],
+    "ui.schema.resumeOnReply.3": [
+      "Aus: Die Frage eines Workers an einem Pull Request mit cl:needs-human bleibt, bis Sie sie von Hand aufnehmen: Ihre Antwort hebt cl:needs-human nicht mehr auf und startet den Nacharbeits-Worker mit Ihrer Antwort nicht. Schalten Sie es aus, wo Sie Fragen der Worker von Hand beantworten."
+    ],
+    "ui.schema.reviewBots.logins": ["Namen der Bot-Konten"],
+    "ui.schema.reviewBots.logins.2": [
+      "Die Review-Bots, deren Threads und Texte die Nacharbeiten des Watchers beheben; die Listen der Ebenen addieren sich anstelle des Standards, und eine leere allein nennt keinen Bot."
+    ],
+    "ui.schema.reviewBots.logins.3": [
+      "Die Review-Bots, auf deren Review-Threads und Texte der Watcher reagiert: Eine Nacharbeit behebt ihre Befunde. Der Merge wartet auf kein Review eines Bots. Ohne Angabe ist es coderabbitai[bot]; eine gesetzte Liste ersetzt ihn, die Listen der Konfigurationsebenen addieren sich, und eine leere allein schaltet die Bots aus."
+    ],
+    "ui.schema.sandbox": ["Sandbox für Worker"],
+    "ui.schema.sandbox.2": [
+      "Worin ein gewöhnlicher Sitzungs-Worker läuft: none, srt (macOS und Linux, nur Claude-Worker) oder podman bzw. docker, ein Container des gemeinsamen Dev-Container-Images des Repositorys (Claude-, Codex- oder experimentelle Antigravity-Worker)."
+    ],
+    "ui.schema.sandboxDomains": ["Hosts, die die Sandbox erreicht"],
+    "ui.schema.sandboxDomains.2": [
+      "Die einzigen Hosts, die ein Worker mit Sandbox srt erreicht; ohne Angabe bleibt sein Netz offen."
+    ],
+    "ui.schema.sandboxDomains.3": ["Ein Hostname, etwa api.example.com oder *.example.com."],
+    "ui.schema.sandboxNetwork": ["Container-Netzwerk"],
+    "ui.schema.sandboxNetwork.2": [
+      "Das Netzwerk der Engine, dem ein Worker in einer Container-Sandbox beitritt, etwa none; ohne Angabe das der Engine, das offen ist."
+    ],
+    "ui.schema.sandboxRuntime": ["Container-Laufzeit"],
+    "ui.schema.sandboxRuntime.2": [
+      "Die OCI-Laufzeit, unter der ein Worker in einer Container-Sandbox läuft, etwa runsc für gVisor, experimentell außer runsc auf Docker; ohne Angabe die Standardlaufzeit der Engine."
+    ],
+    "ui.schema.scoring.off": ["Ausgeschaltete Scorer"],
+    "ui.schema.scoring.off.2": [
+      "Die Scorer, die keinen Job bewerten, nach Namen. Nur die Benutzerkonfiguration setzt es."
+    ],
+    "ui.schema.scoring.sample": ["Anteil bewerteter Jobs"],
+    "ui.schema.scoring.sample.2": ["So viel Prozent der beendeten Jobs bewertet der Judge."],
+    "ui.schema.scoring.scorers": ["Auszuführende Scorer"],
+    "ui.schema.scoring.scorers.2": ["Die Rubrik-Scorer, die der Judge ausführt, nach Namen; ohne Angabe alle."],
+    "ui.schema.scoring.scorers.3": [
+      "Die Rubrik-Scorer, die der Judge auf den Jobs dieses Repositorys ausführt, nach Namen, unter denen, die Ihre Benutzer- oder lokale Konfiguration wählt: ein Scorer des Plugins, Ihr eigener oder einer aus .cedarloom/scorers/ dieses Repositorys. Er engt Ihre Auswahl nur ein."
+    ],
+    "ui.schema.sensitivePaths": ["Pfade, die nur Sie mergen"],
+    "ui.schema.sensitivePaths.2": [
+      "Pfade, deren Änderungen der Watcher standardmäßig Ihnen überlässt, neben seiner eingebauten Liste; sie addieren sich über die Ebenen."
+    ],
+    "ui.schema.sensitivePaths.3": ["Ein Pfad ab der Wurzel des Repositorys."],
+    "ui.schema.sensitivePaths.4": [
+      "Dateien oder Ordner ab der Wurzel des Repositorys, je mit allem darunter, deren Änderungen der Watcher standardmäßig Ihnen überlässt, neben seiner eingebauten Liste. Einträge addieren sich über die Konfigurationsebenen; keine Platzhalter. Fügen Sie die Pfade hinzu, deren Änderungen Sie selbst prüfen, etwa die Deploy-Konfiguration oder ein Skript, das ein Workflow mit Geheimnissen ausführt."
+    ],
+    "ui.schema.session": ["Wo Sitzungen laufen"],
+    "ui.schema.session.2": ["Wo der Watcher die Sitzung eines Workers ausführt."],
+    "ui.schema.session.3": ["Ein Sitzungs-Provider einer genehmigten Erweiterung, <extension id>/<provider>."],
+    "ui.schema.sessionHours": ["Stunden bis zur Freigabe von Ansprüchen"],
+    "ui.schema.sessionHours.2": [
+      "So viele Stunden behält ein Pull Request mit cl:session ohne Worker oder ein Ticketanspruch ohne Heartbeat das Label."
+    ],
+    "ui.schema.stacks": ["Pull Requests stapeln"],
+    "ui.schema.stacks.2": [
+      "Aus: Der Watcher stapelt hier keine Pull Requests: Ein Ticket hinter einem mit offenem Pull Request wartet, bis dieser gemergt ist, und jeder Pull Request zielt auf den Standardbranch."
+    ],
+    "ui.schema.stacks.3": [
+      "Aus: Der Watcher stapelt hier keine Pull Requests: Ein Ticket hinter einem mit offenem Pull Request wartet, bis dieser gemergt ist, und jeder Pull Request zielt auf den Standardbranch. Schalten Sie es in einem Repository aus, dessen Pull Requests Sie einzeln prüfen oder dessen Host keine gestapelten Pull Requests hat."
+    ],
+    "ui.schema.terminalCommand": ["Befehl zum Öffnen eines Terminals"],
+    "ui.schema.terminalCommand.2": [
+      "Der Befehl, der ein Terminal öffnet, das Programm zuerst; ohne Angabe der Standard der Plattform."
+    ],
+    "ui.schema.trustedAuthors": ["Autoren, denen Sie vertrauen"],
+    "ui.schema.trustedAuthors.2": [
+      "Logins, auf deren Review-Text der Watcher reagiert und deren Pull Requests er mergen darf; sie addieren sich über die Ebenen."
+    ],
+    "ui.schema.trustedAuthors.3": [
+      "Logins, auf deren Review- und Kommentartext der Watcher reagiert und deren Pull Requests er nacharbeitet und mergen darf, neben Ihnen und den Mitgliedern und Mitwirkenden mit Schreibzugriff. Review-Bots gehören in reviewBots. Einträge addieren sich über die Konfigurationsebenen."
+    ],
+    "ui.schema.try": ["Befehle zum Ausprobieren eines Pull Requests"],
+    "ui.schema.try.2": [
+      "Die Befehle, mit denen cedarloom try einen Pull Request auf diesem Rechner ausführt, in ihrer Reihenfolge, außerhalb jeder Sandbox; der letzte darf weiterlaufen. {port} wird ein freier Port, dessen Seite sich öffnet, sobald er antwortet."
+    ],
+    "ui.schema.try.3": ["Ein Programm mit Argumenten, ohne Shell ausgeführt."],
+    "ui.schema.usage.lines.claude.fiveHour": ["Claude: Fünf-Stunden-Fenster"],
+    "ui.schema.usage.lines.claude.weekly": ["Claude: Wochenfenster"],
+    "ui.schema.usage.lines.codex.fiveHour": [
+      "Ab diesem verbrauchten Prozentsatz des Fensters fiveHour startet der Watcher keine Worker mehr."
+    ],
+    "ui.schema.usage.lines.codex.fiveHour.2": ["Codex: Fünf-Stunden-Fenster"],
+    "ui.schema.usage.lines.codex.weekly": [
+      "Ab diesem verbrauchten Prozentsatz des Fensters weekly startet der Watcher keine Worker mehr."
+    ],
+    "ui.schema.usage.lines.codex.weekly.2": ["Codex: Wochenfenster"],
+    "ui.schema.watch.cleanupTime": ["Uhrzeit des täglichen Aufräumens"],
+    "ui.schema.watch.cleanupTime.2": ["Die Uhrzeit des täglichen Aufräumens, HH:MM."],
+    "ui.schema.watch.logDays": ["Tage, die Protokolle bleiben"],
+    "ui.schema.watch.logDays.2": ["So viele Tage behält der Watcher sein Protokoll und die Aufgabendatensätze."],
+    "ui.schema.watch.logLevel": ["Ausführlichkeit des Protokolls"],
+    "ui.schema.watch.logLevel.2": ["Die Protokollstufe des Watchers."],
+    "ui.schema.watched": ["Beobachtet"],
+    "ui.schema.watched.2": [
+      "false lässt das Repository in Ruhe, was auch der Eintrag seines Inhabers sagt: Der Watcher fragt es nicht ab, und keine Liste zeigt es."
+    ],
+    "ui.schema.whoseWork": ["Wessen Arbeit er nimmt"],
+    "ui.schema.whoseWork.2": [
+      "Wessen Arbeit der Watcher dort nimmt und Ihre Listen zeigen: all, die aller; mine, die seinem Login zugewiesenen Tickets und die Pull Requests seines Logins oder seiner GitHub-App; mine-and-shared, außerdem die niemandem zugewiesenen bereiten Tickets und die Arbeit für das ganze Repository, etwa ein roter Standardbranch. Die Angabe eines Repositorys geht vor der seines Inhabers; all, wo keines eine macht."
+    ],
+    "ui.schema.workMode": ["Was der Watcher tut"],
+    "ui.schema.workMode.2": [
+      "Gesetzt, fragt der Watcher es ab, bei einem Inhaber mit jedem seiner Repositorys. Was er dort tut: off, es wird angezeigt, nichts startet oder wird gemergt, und ein laufender Agent beendet seine Aufgabe; maintain, nur offene Pull Requests und ein roter Standardbranch werden bearbeitet, gemergt, wo die Autonomiestufe es erlaubt, Sicherheitswarnungen nur mit dem Auslöser alerts behoben und Tickets mit dem Label refine überarbeitet; active, alles, auch neue Tickets. Die Angabe eines Repositorys geht vor der seines Inhabers; maintain, wo keines eine macht."
+    ],
+    "ui.schema.workerPermissionMode": ["Berechtigungen für Claude-Worker"],
+    "ui.schema.workerPermissionMode.2": ["Der Berechtigungsmodus, in dem ein Claude-Worker läuft."],
+    "ui.schema.worktreesBesideClone": ["Worktrees neben dem Klon"],
+    "ui.schema.worktreesBesideClone.2": ["An legt die Worktrees der Worker neben den Klon."],
+    "ui.schema.x-host": ["Die Limits dieses Rechners, in host.json im Zustandsordner des Watchers."],
     "ui.score.cancel": ["Abbrechen"],
     "ui.score.confirm": ["Bewertung starten"],
     "ui.score.empty": ["Nichts zu bewerten für ", ["task"], ": kein fälliger Job steht zur Bewertung an."],
@@ -5561,7 +6790,7 @@
       ],
       "?"
     ],
-    "ui.settings.changed": ["Von dir geändert"],
+    "ui.settings.changed": ["Von Ihnen geändert"],
     "ui.settings.changed-count": [
       [
         "count",
@@ -6285,7 +7514,7 @@
           "status": ["Status"],
           "period": ["Zeitraum"],
           "sort": ["Sortierung"],
-          "window": ["Zeitfenster"],
+          "window": ["Zeitraum"],
           "search": ["Suche"],
           "created_by": ["Erstellt von"],
           "built_by": ["Gebaut von"],
@@ -6756,7 +7985,7 @@
     "ui.triggers.field.outcomes": ["Ausgänge"],
     "ui.triggers.field.precheck": ["Vorprüfung"],
     "ui.triggers.field.precheck-hint": [
-      "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in deiner Benutzerkonfiguration."
+      "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in Ihrer Benutzerkonfiguration."
     ],
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
