@@ -94,18 +94,35 @@ export const useLost = (): boolean => use(LostContext);
 const CONTROLS = 'a[href], button, input, select, textarea, label, [tabindex="0"]';
 const BARS = '.listing-bar, .inbox-bulk[data-ticked], .bench-plan-foot, .flows-saved[data-note]';
 
-// Raises the messages above the control in use and the bars they would lie over.
+// The close button and the padding around it: a message is never lower.
+const LOWEST = 56;
+
+// Raises the messages above the control in use and the bars they would lie over. Where no room between them holds the
+// whole message, it takes the largest one and scrolls there.
 const keepClear = (messages: HTMLElement, used: Element | null): void => {
+  // Lifting the height limit for the measure loses the place a reader scrolled to.
+  const scrolled = messages.scrollTop;
   messages.style.bottom = '';
+  messages.style.maxHeight = '';
   const over = messages.getBoundingClientRect();
   // A wider screen has no box here, so it is 0 high.
   if (over.height === 0) return;
   const kept = [...document.querySelectorAll(BARS), ...(used?.isConnected === true ? [used] : [])];
   let end = over.bottom;
-  // From the lowest up, as moving above one can put the messages over the next.
-  for (const at of kept.map((one) => one.getBoundingClientRect()).toSorted((a, b) => b.bottom - a.bottom))
-    if (at.top < end && at.bottom > end - over.height) end = at.top - 4;
-  if (end !== over.bottom) messages.style.bottom = `${Math.min(innerHeight - end, innerHeight - over.height)}px`;
+  let largest = { end, room: 0 };
+  // From the lowest up, as moving above one can put the messages over the next; the top of the window closes the last gap.
+  const boxes = kept.map((one) => one.getBoundingClientRect()).toSorted((a, b) => b.bottom - a.bottom);
+  for (const at of [...boxes, { top: -4, bottom: -4 }]) {
+    const room = end - at.bottom - 4;
+    if (room > largest.room) largest = { end, room };
+    if (room >= over.height) break;
+    end = Math.min(end, at.top - 4);
+  }
+  const height = Math.min(Math.max(largest.room, LOWEST), over.height);
+  if (height < over.height) messages.style.maxHeight = `${height}px`;
+  if (largest.end !== over.bottom)
+    messages.style.bottom = `${Math.min(innerHeight - largest.end, innerHeight - height)}px`;
+  messages.scrollTop = scrolled;
 };
 
 // On a phone the messages lie over the page: they keep above those, and the end of the page and a focused
@@ -157,7 +174,8 @@ const useClear = (box: RefObject<HTMLDivElement | null>): RefObject<Element | nu
   return used;
 };
 
-// Whether the messages were closed, until one is new or says something else. The age of a read only counts on.
+// Whether the messages were closed, until one is new or says something else. The age of a read only counts on, so only
+// another failure beside it is news.
 const useClosed = (box: RefObject<HTMLDivElement | null>): [boolean, () => void] => {
   const [closed, setClosed] = useState(false);
   useEffect(() => {
@@ -165,11 +183,17 @@ const useClosed = (box: RefObject<HTMLDivElement | null>): [boolean, () => void]
     const news = new MutationObserver((changes) => {
       const isNew = changes.some(({ type, target, addedNodes }) => {
         const at = target instanceof Element ? target : target.parentElement;
+        if (type === 'attributes') return true;
         return (type === 'characterData' || addedNodes.length > 0) && at?.closest('.page-age') === null;
       });
       if (isNew) setClosed(false);
     });
-    news.observe(box.current, { subtree: true, childList: true, characterData: true });
+    news.observe(box.current, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['data-failure'],
+    });
     return () => news.disconnect();
   }, [box]);
   return [closed, () => setClosed(true)];

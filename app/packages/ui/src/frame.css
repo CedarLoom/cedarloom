@@ -337,7 +337,7 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
     min-height: 2.75rem;
   }
 
-  /* Closed, it is still read out, and its buttons take no focus. */
+  /* Closed, it is still read out, and its buttons and links take no focus. */
   .page-box.page-box[data-closed] {
     height: 1px;
     padding: 0;
@@ -346,7 +346,7 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
     clip-path: inset(50%);
   }
 
-  .page-box[data-closed] button {
+  .page-box[data-closed] :is(a, button, input, select, textarea, [tabindex]) {
     visibility: hidden;
   }
 
