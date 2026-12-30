@@ -403,7 +403,7 @@ const EXT_LIST = 'cedarloom ext list --json';
 const extensionOf = (listed: string, view: string, out: string) =>
   fake({ [EXT_LIST]: printed(listed), [`cedarloom ext view cswap ${view} --json`]: printed(out) });
 const cswapViews = (views: object[]) =>
-  JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions: [], settings: [] }]);
+  JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions: [], settings: [], themes: [] }]);
 
 describe('extension view kinds', () => {
   it.each([
@@ -454,7 +454,9 @@ describe('extension view refuses', () => {
   it('a view whose command an action shares its name with, without running it', async () => {
     const views = [{ name: 'accounts', kind: 'table', command: 'switch' }];
     const actions = [{ name: 'switch', description: 'Switch accounts.', view: 'accounts' }];
-    const listed = JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions, settings: [] }]);
+    const listed = JSON.stringify([
+      { id: 'cswap', version: '1.0.0', approved: true, views, actions, settings: [], themes: [] },
+    ]);
     const { exec, ran } = extensionOf(listed, 'accounts', '{}');
     expect(await extensionView(exec, { id: 'cswap', view: 'accounts' })).toEqual({
       ok: false,
@@ -492,6 +494,7 @@ const extStub = (id: string, approved: boolean, source: string) => ({
   views: [],
   actions: [],
   settings: [],
+  themes: [],
 });
 
 describe('plugins page add from url use-cases', () => {
@@ -531,6 +534,7 @@ describe('plugins page fetched update', () => {
       views: [],
       actions: [],
       settings: [],
+      themes: [],
     };
     const { exec } = fake({
       [EXT_LIST]: printed(JSON.stringify([{ ...row, update: { version: '2.0.0', commit: next } }])),

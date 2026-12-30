@@ -18,6 +18,21 @@ const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.fin
 const REPO_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MAX_WHEN_VALUES = 16;
 
+// The color tokens a theme may change: the --cl-* colors of @cedarloom/brand.
+const COLOR_TOKENS = [
+  'page', 'surface', 'raised', 'line', 'control-line', 'ink', 'ink-2', 'accent', 'accent-hover', 'accent-soft', 'on-accent',
+  'accent-node', 'focus', 'danger', 'danger-text', 'danger-fill', 'warn-fill', 'warn-line', 'warn-text', 'success',
+  'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5', 'chart-6',
+] as const;
+const SCHEMES = ['light', 'dark'] as const;
+// A color value and nothing else: hex, or rgb(), hsl(), oklab() or oklch() with plain numbers, so no var(), url() or other CSS.
+const NUMBER = String.raw`-?(?:\d*\.)?\d+`;
+const PART = `${NUMBER}%?`;
+const HUE = `${NUMBER}(?:deg)?`;
+const inside = (...parts: string[]) => String.raw`\( *${parts.join(' +')}(?: */ *${PART})? *\)`;
+const COLOR = new RegExp(`^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgb${inside(PART, PART, PART)}|hsl${inside(HUE, `${NUMBER}%`, `${NUMBER}%`)}|oklab${inside(PART, PART, PART)}|oklch${inside(PART, PART, HUE)})$`);
+const COLOR_RULE = 'must be a color and nothing else: #rgb, #rrggbb (each with or without alpha), or rgb(), hsl(), oklab() or oklch() with plain numbers separated by spaces';
+
 type WhenKey = 'provider' | 'agent' | 'vendor' | 'repo' | 'risk' | 'status';
 
 type SlotSpec = {
@@ -109,6 +124,7 @@ const POINTS = {
   agentPlugins: ['path'],
   checks: ['points', 'argv', 'output'],
   flows: [],
+  themes: ['title', 'scheme', 'colors'],
 } as const;
 
 // The interval a view's refresh may set, in minutes: the watcher polls every 3 minutes, and refreshes a view at most once a day.
@@ -174,6 +190,9 @@ const RULES: Record<string, [Rule, string]> = {
   capability: [(v) => typeof v === 'string' && (PROVIDER_CAPABILITIES as readonly string[]).includes(v), `must be one of ${PROVIDER_CAPABILITIES.join(', ')}`],
   path: [inFolder, 'must be a folder in the extension folder (a relative path with no . or .. segment)'],
   points: [pointsRule, `must be a non-empty list of unique flow point names (${FLOW_POINTS.join(', ')})`],
+  title: [descriptionRule, 'must be one non-blank line of 1 to 300 characters with no control or format characters'],
+  scheme: [(v) => (SCHEMES as readonly unknown[]).includes(v), `must be ${SCHEMES.join(' or ')}`],
+  colors: [isObject, 'must be a JSON object of color tokens and their colors'],
   row: [(v, m, e) => descriptionRule(v) && tableViews(m).has(own(e, 'view') as string), 'must name a column of a table view: the action\'s view must be of kind table, and the column 1 to 300 characters with no control or format characters'],
 };
 
@@ -210,6 +229,9 @@ export const CONTRACT = {
   flowPoints: FLOW_POINTS,
   refreshMinutes: REFRESH_MINUTES,
   timeoutSeconds: ACTION_TIMEOUT_SECONDS,
+  schemes: SCHEMES,
+  colorTokens: COLOR_TOKENS,
+  color: COLOR,
   version: VERSION,
   repo: REPO_SLUG,
 };
@@ -300,6 +322,12 @@ export function manifestErrors(manifest: unknown): string[] {
         } else if (point === 'settings' && key === 'schema') {
           if (hasSecretSchema(value)) errors.push(`${at}schema: secret settings are not allowed: tokens stay out of extensions`);
           else for (const err of schemaErrors(value)) errors.push(`${at}schema: ${err}`);
+        } else if (key === 'colors') {
+          for (const [token, color] of Object.entries(value as Record<string, unknown>)) {
+            if (token.startsWith('//')) continue;
+            if (!(COLOR_TOKENS as readonly string[]).includes(token)) errors.push(`${at}colors.${shown(token)}: not a color token (${COLOR_TOKENS.join(', ')})`);
+            else if (typeof color !== 'string' || !COLOR.test(color)) errors.push(`${at}colors.${token}: ${COLOR_RULE}`);
+          }
         } else if (key === 'output' && hasSecretSchema(value)) {
           errors.push(`${at}output: ${SECRET_ONLY_IN_REPLY}`);
         }

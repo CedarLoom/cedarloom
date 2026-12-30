@@ -178,6 +178,7 @@ const accountsAnswers: Answers = {
             value: 95,
           },
         ],
+        themes: [],
       },
     ],
   ],

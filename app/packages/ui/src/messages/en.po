@@ -997,7 +997,7 @@ msgstr "Built in"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.fact"
-msgstr "{fact, select, version {Version} source {From} commit {Commit} views {Views} actions {Actions} settings {Settings} other {{fact}}}"
+msgstr "{fact, select, version {Version} source {From} commit {Commit} views {Views} actions {Actions} settings {Settings} themes {Themes} other {{fact}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.none"
@@ -9686,6 +9686,10 @@ msgstr "{list, select, running {No agent works on this project now.} queued {No 
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {No run of the filtered projects in this period.} ended {No flow run has ended in this period.} other {No flow has run in this period.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.theme.hard"
+msgstr "{name} (hard to read)"
 
 #. js-lingui-explicit-id
 msgid "ui.theme.name"

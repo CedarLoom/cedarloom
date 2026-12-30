@@ -2688,7 +2688,7 @@ describe('POST /api/fix', () => {
 describe('the extension routes', () => {
   it('refuse an id or view the manifest rules refuse before any command runs, and an unapproved extension before ext run', async () => {
     const views = [{ name: 'notes', kind: 'list', command: 'notes' }];
-    const listed = [{ id: 'standup', version: '0.2.0', approved: false, views, actions: [], settings: [] }];
+    const listed = [{ id: 'standup', version: '0.2.0', approved: false, views, actions: [], settings: [], themes: [] }];
     const { get, ran } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
     expect((await get('/api/extensions/--help/views/notes')).slice(0, 2)).toEqual([
       400,
@@ -2717,7 +2717,9 @@ describe('extension runs', () => {
       },
       { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' },
     ];
-    const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
+    const listed = [
+      { id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [], themes: [] },
+    ];
     const { send } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
       409,
@@ -2782,6 +2784,7 @@ const switchListed = (granted: boolean) =>
       views: [],
       actions: switchNext(granted),
       settings: [],
+      themes: [],
     },
   ]);
 
@@ -2849,7 +2852,9 @@ describe('extension row action', () => {
       { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
       { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
     ];
-    const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
+    const listed = [
+      { id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [], themes: [] },
+    ];
     const use = `cedarloom ext run cswap use --commit ${sha} --confirm --row "2" --json`;
     const set = `cedarloom ext run cswap set-limit --commit ${sha} --confirm --row "2" --input 85.5 --json`;
     const { send } = await served({
@@ -2891,6 +2896,7 @@ describe('extension settings form', () => {
         views: [],
         actions: [],
         settings: [{ name: 'account-thresholds', description: 'Limits.', schema, value }, flags],
+        themes: [],
       },
     ];
     const set = 'cedarloom ext set cswap account-thresholds {"2":85,"4":75}';
@@ -2913,6 +2919,7 @@ const PLUGIN_BASE = {
   views: [],
   actions: [],
   settings: [],
+  themes: [],
 };
 // What ext add --json prints, as far as the app reads it.
 const ADDED = `${JSON.stringify({ commit: PLUGIN_BASE.commit })}\n`;

@@ -13,6 +13,7 @@ const extension = (id: string, description: string, parts: Partial<ExtensionList
   views: [],
   actions: [],
   settings: [],
+  themes: [],
   ...parts,
 });
 

@@ -1,15 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
-/** A preference of this browser, one of `values`, the first by default, in localStorage under `key`. */
+/**
+ * A preference of this browser, one of `values`, the first by default, in localStorage under `key`; `alsoKept` takes a
+ * value beyond them, one that only the reader can check.
+ */
 export const browserChoice = <T extends string>(
   key: string,
   values: readonly [T, ...T[]],
+  alsoKept: (kept: string) => kept is T = (_kept): _kept is T => false,
 ): { use: () => T; choose: (value: T) => void } => {
   const changed = new Set<() => void>();
   // The choice a full or blocked storage did not keep, which holds until the page reloads.
   let unkept: T | null = null;
   const read = (): T => {
     const kept = unkept ?? localStorage.getItem(key);
+    if (kept !== null && alsoKept(kept)) return kept;
     return values.find((value) => value === kept) ?? values[0];
   };
   // `storage` tells of a change in another tab, `changed` of one in this tab.

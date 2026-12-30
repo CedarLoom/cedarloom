@@ -31,6 +31,7 @@ const cswapGranting = (granted: boolean, more: { approved?: boolean; replaces?: 
       { name: 'login', description: 'Sign in.', view: 'accounts', granted: false },
     ],
     settings: [],
+    themes: [],
     ...more,
   },
 ];
@@ -135,6 +136,7 @@ test('plugins page installed: an approved extension with a fetched update shows 
     views: [],
     actions: [],
     settings: [],
+    themes: [],
   };
   await viewWith(
     page,
@@ -197,6 +199,7 @@ test('plugins page add from url: installs under the typed id, then asks whether 
       views: [],
       actions: [],
       settings: [],
+      themes: [],
     },
   ];
   await viewWith(

@@ -10744,9 +10744,26 @@
                 },
                 "required": ["name", "description", "schema"]
               }
+            },
+            "themes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "title": { "type": "string" },
+                  "scheme": { "type": "string", "enum": ["light", "dark"] },
+                  "colors": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "type": "string" }
+                  }
+                },
+                "required": ["name", "title", "scheme", "colors"]
+              }
             }
           },
-          "required": ["id", "version", "approved", "views", "actions", "settings"]
+          "required": ["id", "version", "approved", "views", "actions", "settings", "themes"]
         }
       },
       "ExtensionViewDataInput": {
@@ -23988,9 +24005,27 @@
                 "required": ["name", "description", "schema"],
                 "additionalProperties": false
               }
+            },
+            "themes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "title": { "type": "string" },
+                  "scheme": { "type": "string", "enum": ["light", "dark"] },
+                  "colors": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": { "type": "string" }
+                  }
+                },
+                "required": ["name", "title", "scheme", "colors"],
+                "additionalProperties": false
+              }
             }
           },
-          "required": ["id", "version", "approved", "views", "actions", "settings"],
+          "required": ["id", "version", "approved", "views", "actions", "settings", "themes"],
           "additionalProperties": false
         }
       },

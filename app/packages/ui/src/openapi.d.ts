@@ -14358,6 +14358,15 @@ export interface components {
           | 'settings.section';
         value?: components['schemas']['JsonValueInput'];
       }[];
+      themes: {
+        name: string;
+        title: string;
+        /** @enum {string} */
+        scheme: 'light' | 'dark';
+        colors: {
+          [key: string]: string;
+        };
+      }[];
     }[];
     ExtensionViewDataInput:
       | {
@@ -20677,6 +20686,15 @@ export interface components {
           | 'task.detail'
           | 'settings.section';
         value?: components['schemas']['JsonValue'];
+      }[];
+      themes: {
+        name: string;
+        title: string;
+        /** @enum {string} */
+        scheme: 'light' | 'dark';
+        colors: {
+          [key: string]: string;
+        };
       }[];
     }[];
     ExtensionViewData:

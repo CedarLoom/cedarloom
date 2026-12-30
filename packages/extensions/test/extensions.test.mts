@@ -265,6 +265,15 @@ test('ext add pins and validates', async (t) => {
   assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
 });
 
+test('a theme holds color values only, and a refusal names the token', () => {
+  const themed = (colors: Record<string, unknown>) => manifestErrors(validManifest({ themes: [{ name: 'night', title: 'Night', scheme: 'dark', colors }] }));
+  assert.deepEqual(themed({ page: '#000', ink: 'oklch(90% 0.01 250 / 0.9)', accent: 'rgb(140 196 173)', focus: 'hsl(48 100% 65%)' }), []);
+  for (const value of ['red; } body { display: none', 'url(https://example.com/a.png)', 'var(--cl-ink)', '#12345', 'rgb(1)', 7]) {
+    assert.match(themed({ 'ink-2': value }).join('\n'), /^themes\[0\]\.colors\.ink-2: must be a color/, String(value));
+  }
+  assert.match(themed({ css: '#000' }).join('\n'), /^themes\[0\]\.colors\.css: not a color token/);
+});
+
 test('ext add follows an insteadOf rewrite between https and ssh, and refuses one to another transport', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-insteadof-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));

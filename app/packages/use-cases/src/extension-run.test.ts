@@ -22,6 +22,7 @@ const LIST = JSON.stringify([
       { name: 'refresh', description: 'Refresh.', slot: 'accounts.header' },
     ],
     settings: [],
+    themes: [],
   },
 ]);
 const exec: Exec = async (command, args) => {

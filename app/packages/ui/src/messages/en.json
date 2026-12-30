@@ -4567,6 +4567,7 @@
           "views": ["Views"],
           "actions": ["Actions"],
           "settings": ["Settings"],
+          "themes": ["Themes"],
           "other": [["fact"]]
         }
       ]
@@ -7551,6 +7552,7 @@
     "ui.tell.confirm": ["Stop and send"],
     "ui.tell.note": ["Your note"],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.theme.hard": [["name"], " (hard to read)"],
     "ui.theme.name": [
       [
         "theme",

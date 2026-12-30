@@ -281,7 +281,7 @@ const GrantedActions = ({
 
 // What an extension adds, by the names its manifest gives, and where it comes from.
 const Facts = ({ extension }: { extension: InstalledExtension }): ReactNode => {
-  const { version, source, commit, views, actions, settings } = extension;
+  const { version, source, commit, views, actions, settings, themes } = extension;
   const facts = [
     ['version', version],
     ['source', source],
@@ -289,6 +289,7 @@ const Facts = ({ extension }: { extension: InstalledExtension }): ReactNode => {
     ['views', views.map(({ name }) => name).join(', ')],
     ['actions', actions.map(({ name }) => name).join(', ')],
     ['settings', settings.map(({ name }) => name).join(', ')],
+    ['themes', themes.map(({ title }) => title).join(', ')],
   ] as const;
   return (
     <dl className="plugins-facts">
@@ -401,7 +402,7 @@ const BuiltInSwitch = ({ client, extension }: { client: Api; extension: Installe
 const COLUMNS = ['name', 'what', 'state'] as const;
 
 const rowOf = (client: Api, extension: InstalledExtension, open: () => void): [string, ...ReactNode[]] => {
-  const { id, version, builtIn, views, actions } = extension;
+  const { id, version, builtIn, views, actions, themes } = extension;
   return [
     id,
     <Stack key="name" gap={2}>
@@ -414,7 +415,7 @@ const rowOf = (client: Api, extension: InstalledExtension, open: () => void): [s
     </Stack>,
     builtIn === true
       ? text('ui.settings.description', { feature: id })
-      : [...new Set([...views, ...actions].map(({ name }) => name))].join(', '),
+      : [...new Set([...views, ...actions, ...themes].map(({ name }) => name))].join(', '),
     <Group key="state" gap="xs">
       {builtIn === true && <BuiltInSwitch client={client} extension={extension} />}
       <StateBadge extension={extension} />

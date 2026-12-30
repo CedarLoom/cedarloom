@@ -96,6 +96,8 @@ export {
   type ExtensionSlot,
   AccountRole,
   ExtensionList,
+  extensionThemes,
+  themeShown,
   type SlotContext,
   type Slotted,
   slotted,
