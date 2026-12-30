@@ -12,24 +12,30 @@ const NO_RULES = { signedCommits: false, linearHistory: false, mergeMethods: nul
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
 const route = (endpoint: string) => endpoint.split('?')[0]!.replace(/^projects\/[^/]+/, 'projects/:id').replace(/^groups\/[^/]+(?=\/)/, 'groups/:id').replace(/(commits|branches)\/[^/]+/, '$1/:ref').replace(/\/discussions\/[A-Za-z0-9]+(?=\/|$)/, '/discussions/:n').replace(/\/\d+(?=\/|$)/g, '/:n');
-const failed = (status: number) => Object.assign(new Error('glab failed'), { stderr: `glab: failed (HTTP ${status})` });
-const sentBy = (call: string, input?: string) => ({ call, ...(input === undefined ? {} : { body: JSON.parse(input) }) });
+// An answer of the host with an error status.
+const failed = (status: number) => ({ failed: status });
+const answer = (data: unknown, status = 200, headers: Record<string, string> = {}) => JSON.stringify({ status, headers, body: typeof data === 'string' ? data : JSON.stringify(data) });
+const sentBy = (call: string, body?: string) => ({ call, ...(body === undefined ? {} : { body: JSON.parse(body) }) });
 
-// The provider over the documented responses, changes in place of those it names (an error is thrown, a function runs with the full endpoint), and the calls it made.
+// The provider over the documented responses, changes in place of those it names (a function runs with the full endpoint and the body sent), and
+// the requests it made. A list with as many entries as a page holds links to its next page, as GitLab does.
 const provider = (changes: Record<string, unknown> = {}) => {
   const calls: ReturnType<typeof sentBy>[] = [];
   const run = (args: string[], input?: string) => {
-    const endpoint = args.at(-1)!;
-    assert.deepEqual(args.slice(0, endpoint.includes(':fullpath') ? 1 : 3), endpoint.includes(':fullpath') ? ['api'] : ['api', '--hostname', 'gitlab.example.com']);
-    const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : '';
-    const at = method + route(endpoint);
-    calls.push(sentBy(method + endpoint, input));
+    const [method, url] = args as [string, string];
+    const { headers, body } = JSON.parse(input!) as { headers: Record<string, string>; body?: string };
+    assert.equal(headers['PRIVATE-TOKEN'], 'invented');
+    const endpoint = /^https:\/\/gitlab\.example\.com\/api\/(?:v4\/)?(.+)$/.exec(url)![1]!;
+    const verb = method === 'GET' ? '' : `${method} `;
+    const at = verb + route(endpoint);
+    calls.push(sentBy(verb + endpoint, body));
     const raw = Object.hasOwn(changes, at) ? changes[at] : API[at];
-    const found = typeof raw === 'function' ? raw(endpoint) : raw;
-    if (found instanceof Error) throw found;
+    const found = typeof raw === 'function' ? raw(endpoint, body) : raw;
     if (found === undefined) throw new Error(`no response recorded for ${at}`);
-    if (typeof found === 'string') return found;
-    return args.includes('ndjson') ? (found as unknown[]).map((item) => JSON.stringify(item)).join('\n') : JSON.stringify(found);
+    if (Object.hasOwn(found, 'failed')) return answer({ message: 'failed' }, found.failed);
+    const next = new URL(url), full = Array.isArray(found) && found.length === Number(next.searchParams.get('per_page'));
+    next.searchParams.set('page', String(Number(next.searchParams.get('page') ?? 1) + 1));
+    return answer(found, 200, full ? { Link: `<${next.href}>; rel="next"` } : {});
   };
   return { calls, on: gitlab(run) };
 };
@@ -37,13 +43,10 @@ const changed = (at: string, fields: object) => ({ [at]: { ...API[at], ...fields
 const MR = 'projects/:id/merge_requests/:n';
 const SHA = '6104942438c14ec7bd21c6cd5bd995272b3faff6';
 
-const beforeHost = process.env['GITLAB_HOST'];
-const beforeSub = process.env['GITLAB_SUBFOLDER'];
-beforeEach(() => { process.env['GITLAB_HOST'] = 'gitlab.example.com'; delete process.env['GITLAB_SUBFOLDER']; });
-afterEach(() => {
-  if (beforeHost === undefined) delete process.env['GITLAB_HOST']; else process.env['GITLAB_HOST'] = beforeHost;
-  if (beforeSub === undefined) delete process.env['GITLAB_SUBFOLDER']; else process.env['GITLAB_SUBFOLDER'] = beforeSub;
-});
+const VARIABLES = ['GITLAB_HOST', 'GITLAB_SUBFOLDER', 'GITLAB_TOKEN'] as const;
+const before = VARIABLES.map((name) => [name, process.env[name]] as const);
+beforeEach(() => { Object.assign(process.env, { GITLAB_HOST: 'gitlab.example.com', GITLAB_TOKEN: 'invented' }); delete process.env['GITLAB_SUBFOLDER']; });
+afterEach(() => { for (const [name, value] of before) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
 
 test('gitlab links: a remote URL or page link names its project only on GitLab\'s own host, port and base URL', () => {
   const remotes: [string, string | undefined, string, string | undefined][] = [
@@ -311,11 +314,24 @@ test('gitlab auto-merge off: cancelled where the merge request has one, and noth
   assert.equal(one.calls.at(-1)!.call, 'POST projects/o%2Fr/merge_requests/133/cancel_auto_merge');
 });
 
-test('gitlab calls: a host with a port stays out of --hostname, which glab refuses one in', () => {
-  process.env['GITLAB_HOST'] = 'https://gitlab.example.com:8443';
-  const sent: string[][] = [];
-  gitlab((args) => { sent.push(args); return JSON.stringify(API[MR]); }).pullRequest('o/r', 133);
-  assert.deepEqual(sent, [['api', 'projects/o%2Fr/merge_requests/133']]);
+test('gitlab calls: one token serves an instance below a subpath on a port of its own, and an unchanged answer is not read again', () => {
+  Object.assign(process.env, { GITLAB_HOST: 'https://git.example.com:8443', GITLAB_SUBFOLDER: 'gitlab' });
+  const sent: unknown[][] = [];
+  const on = gitlab((args, input) => {
+    const { headers } = JSON.parse(input!);
+    sent.push([...args, headers['PRIVATE-TOKEN'], headers['If-None-Match']]);
+    if (headers['If-None-Match'] === 'W/"v1"') return answer('', 304);
+    return answer(API[args[1]!.includes('/commits') ? `${MR}/commits` : MR], 200, { ETag: 'W/"v1"' });
+  });
+  const at = 'https://git.example.com:8443/gitlab/api/v4/projects/o%2Fr/merge_requests/133';
+  for (let i = 0; i < 2; i++) {
+    assert.equal(on.pullRequest('o/r', 133).title, 'Manual job rules');
+    assert.deepEqual(on.pullRequestCommits('o/r', 133), ['6104942438c14ec7bd21c6cd5bd995272b3faff6', 'ed899a2f4b50b4370feeea94676502b42383c746']);
+  }
+  assert.deepEqual(sent, [
+    ['GET', at, 'invented', undefined], ['GET', `${at}/commits?per_page=100`, 'invented', undefined],
+    ['GET', at, 'invented', 'W/"v1"'], ['GET', `${at}/commits?per_page=100`, 'invented', 'W/"v1"'],
+  ]);
 });
 
 test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and flags', () => {
@@ -370,7 +386,7 @@ test('gitlab merge state: only a mergeable merge request is clean, and one GitLa
     assert.equal(provider(changed(MR, { detailed_merge_status: status })).on.pullRequest('o/r', 133).mergeStateStatus, state, status);
   }
   assert.equal(provider({ [`${MR}/merge_ref`]: failed(400) }).on.testMerge('o/r', 133).merge, '');
-  assert.throws(() => provider({ [`${MR}/merge_ref`]: failed(500) }).on.testMerge('o/r', 133), /glab failed/);
+  assert.throws(() => provider({ [`${MR}/merge_ref`]: failed(500) }).on.testMerge('o/r', 133), /HTTP 500/);
 });
 
 test('gitlab checks: a job counts once (deduping both /-/jobs/ and /builds/), a status that failed and then passed counts as passed, an allowed failure is neutral, and a blocking manual job needs an action', () => {
@@ -428,24 +444,25 @@ test('gitlab stoppedJobs: the failure reason of a job that never started tells a
   ]);
 });
 
-test('gitlab alerts: none below Ultimate, only open numbered findings (detected/confirmed) with it', () => {
-  const at = 'projects/:id/vulnerability_findings';
-  assert.deepEqual(provider({ [at]: failed(403) }).on.alerts('o/r', 'code-scanning'), []);
-  assert.throws(() => provider({ [at]: failed(500) }).on.alerts('o/r', 'code-scanning'), /glab failed/);
-  const { on } = provider({
-    [at]: [
-      ...API[at],
-      { ...API[at][0], id: 12, state: 'detected' },
-      { ...API[at][0], id: 13, state: 'confirmed' },
-      { ...API[at][0], id: 14, state: 'dismissed' },
-      { ...API[at][0], id: 15, state: 'resolved' },
-    ],
+test('gitlab alerts: none on Community Edition or without access, and with Ultimate the open findings of every page that the default branch still has', () => {
+  const at = 'POST graphql';
+  // Community Edition's answer: its schema has no such field.
+  const lacking = { errors: [{ message: "Field 'vulnerabilities' doesn't exist on type 'Project'", extensions: { code: 'undefinedField', typeName: 'Project', fieldName: 'vulnerabilities' } }, { message: 'Variable $after is declared by anonymous query but not used', extensions: { code: 'variableNotUsed', variableName: 'after' } }] };
+  for (const none of [lacking, { data: { project: null } }, failed(403)]) assert.deepEqual(provider({ [at]: none }).on.alerts('o/r', 'code-scanning'), []);
+  assert.throws(() => provider({ [at]: failed(500) }).on.alerts('o/r', 'code-scanning'), /HTTP 500/);
+  assert.throws(() => provider({ [at]: { errors: [{ message: 'Timeout on Project.vulnerabilities' }] } }).on.alerts('o/r', 'code-scanning'), /Timeout/);
+  const finding = (id: number, severity: string, location: object | null, resolvedOnDefaultBranch = false) => ({ id: `gid://gitlab/Vulnerability/${id}`, severity, resolvedOnDefaultBranch, location });
+  const page = (nodes: object[], endCursor: string | null) => ({ data: { project: { vulnerabilities: { pageInfo: { hasNextPage: endCursor !== null, endCursor }, nodes } } } });
+  const { on, calls } = provider({
+    [at]: (_: string, body: string) => (JSON.parse(body).variables.after === null
+      ? page([finding(12, 'HIGH', { file: 'yarn.lock', dependency: { package: { name: 'lodash' } } }), finding(13, 'HIGH', {}, true)], 'next')
+      : page([finding(14, 'UNKNOWN', null)], null)),
   });
-  assert.deepEqual(on.alerts('o/r', 'code-scanning'), [
-    { number: 12, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
-    { number: 13, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
+  assert.deepEqual(on.alerts('o/r', 'dependabot'), [
+    { number: 12, severity: 'high', ecosystem: null, package: 'lodash', manifest: 'yarn.lock', patched: null, createdAt: null },
+    { number: 14, severity: null, ecosystem: null, package: null, manifest: null, patched: null, createdAt: null },
   ]);
-  assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
+  assert.deepEqual(calls.map((c) => c.body.variables), [{ path: 'o/r', after: null }, { path: 'o/r', after: 'next' }]);
 });
 
 test('gitlab merge trains: a project with one requires the queue; a car in the train is queued, a removal note is the reason and the newest train pipeline its commit, and enqueue adds the merge request pinned by sha', () => {
@@ -547,7 +564,7 @@ test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods a
   }
 });
 
-test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {
+test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without asking GitLab', () => {
   const { on, calls } = provider({
     users: (ep: string) => (ep === 'users?username=marcel.amirault' ? [{ id: 1, username: 'marcel.amirault' }] : []),
   });
@@ -558,7 +575,7 @@ test('gitlab permission: URL-encodes valid logins, returns none for unknown user
     ['users?username=alice%2Bdev%40example.com', 'users?username=marcel.amirault'],
   );
 
-  const refusing = gitlab((args) => { throw new Error(`unexpected glab call: ${args.join(' ')}`); });
+  const refusing = gitlab((args) => { throw new Error(`unexpected request: ${args.join(' ')}`); });
   for (const bad of ['', '.', '..', '../admin', 'alice?admin=true', 'alice&x=1', 'alice\n', '-flag']) {
     assert.equal(refusing.permission('o/r', bad), 'none', JSON.stringify(bad));
   }
@@ -591,7 +608,7 @@ test('gitlab required reviewers: the code owner groups of a branch that requires
     { patterns: ['**/infra/main.tf', '**/infra/main.tf/**'], team: 13 },
   ]);
   assert.deepEqual(provider(changes(false)).on.branchRules('o/r', 'main').requiredReviewers, []);
-  assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.branchRules('o/r', 'main').requiredReviewers, /glab failed/);
+  assert.throws(() => provider({ [protectedBranch]: failed(500) }).on.branchRules('o/r', 'main').requiredReviewers, /HTTP 500/);
 });
 
 test('gitlab reviews: a change request is dated by its system note, not by when the reviewer was added', () => {
@@ -618,20 +635,21 @@ test('gitlab: a picture goes through the project uploads, and the description li
   const dir = mkdtempSync(join(tmpdir(), 'gitlab-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'body.md'), '![After](a.png)');
-  const runs: string[][] = [];
+  writeFileSync(join(dir, 'a.png'), 'pixels');
   // The example answer of https://docs.gitlab.com/api/project_markdown_uploads/.
   const upload = (url: string) => {
-    const sent: unknown[] = [];
+    const sent: unknown[] = [], uploads: string[] = [];
     const on = gitlab((args, input) => {
-      runs.push(args);
-      if (input !== undefined) sent.push(JSON.parse(input));
-      return JSON.stringify(args.includes('--form') ? { id: 5, alt: 'dk', url, full_path: `/-/project/1234${url}`, markdown: `![dk](${url})` } : {});
+      const { headers, body, base64 } = JSON.parse(input!);
+      if (base64 === undefined) sent.push(JSON.parse(body));
+      else uploads.push(args.join(' '), headers['Content-Type'].split(';')[0], Buffer.from(base64, 'base64').toString().split('\r\n').slice(1, -2).join('\n'));
+      return answer(base64 === undefined ? {} : { id: 5, alt: 'dk', url, full_path: `/-/project/1234${url}`, markdown: `![dk](${url})` });
     });
-    return { sent, send: () => on.uploadPullRequestImages('o/r', 133, join(dir, 'body.md'), [join(dir, 'a.png')]) };
+    return { sent, uploads, send: () => on.uploadPullRequestImages('o/r', 133, join(dir, 'body.md'), [join(dir, 'a.png')]) };
   };
   const good = upload('/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png');
   good.send();
-  assert.deepEqual(runs[0], ['api', '--hostname', 'gitlab.example.com', '-X', 'POST', '--form', `file=@${join(dir, 'a.png')}`, 'projects/o%2Fr/uploads']);
+  assert.deepEqual(good.uploads, ['POST https://gitlab.example.com/api/v4/projects/o%2Fr/uploads', 'multipart/form-data', 'Content-Disposition: form-data; name="file"; filename="a.png"\nContent-Type: application/octet-stream\n\npixels']);
   assert.deepEqual(good.sent, [{ description: '![After](/uploads/66dbcd21ec5d24ed6ea225176098d52b/dk.png)' }]);
   for (const url of ['//evil.example/uploads/66db/dk.png', 'https://evil.example/uploads/66db/dk.png', '/uploads/66db/../../x']) {
     const bad = upload(url);

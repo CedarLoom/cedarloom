@@ -14,7 +14,7 @@ import { help } from '@cedarloom/shared/help';
 
 // The programs setup branches on: the agents', the container tools, the sandbox runtime and the repository providers' CLIs.
 const AGENT_PROGRAMS = AGENTS.map((a) => HOSTS[a].program);
-const TOOLS = ['podman', 'docker', 'devcontainer', 'srt', 'gh', 'glab', 'tea', 'fj', 'az'] as const;
+const TOOLS = ['podman', 'docker', 'devcontainer', 'srt', 'gh', 'tea', 'fj', 'az'] as const;
 // The Node.js version managers, in the order setup prefers them: the part of a Node.js path each owns, its command to install the
 // current LTS release and make it the default, and for one that installs Node.js as a package, its command to update it (the
 // formula name follows).
@@ -104,7 +104,7 @@ export function report(f: Facts) {
     agents: Object.fromEntries(AGENTS.map((a) => [a, f.programs[HOSTS[a].program]])),
     containers: { podman: f.programs.podman, docker: f.programs.docker, devcontainerCli: f.programs.devcontainer, config: f.devcontainer },
     sandbox: 'error' in f.config ? null : { value: f.config.sandbox, srt: f.programs.srt },
-    tracker: 'error' in f.config ? null : { ...f.config.providers, cli: { gh: f.programs.gh, glab: f.programs.glab, tea: f.programs.tea, fj: f.programs.fj, az: f.programs.az } },
+    tracker: 'error' in f.config ? null : { ...f.config.providers, cli: { gh: f.programs.gh, tea: f.programs.tea, fj: f.programs.fj, az: f.programs.az } },
     reviewBots: 'error' in f.config ? null : f.config.reviewBots,
     rules: 'error' in f.config ? null : { feature: f.config.rules, extra: f.config.rulesExtra },
     repo: 'error' in f.config ? null : f.config.repo,

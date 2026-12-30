@@ -1,12 +1,8 @@
 // A GitLab API of the project o/r, and of others by name, in a process of its own, as the providers wait for each answer: it keeps the issues,
 // their blockers and the notes it is sent as they are, and logs each write, one of another project than o/r with its name before the path. me
 // added each label. It fails the writes of a path that holds refuse once, refuses every blocker with noLinks, and ends with the test's process.
-// A glab that asks it stands first in PATH meanwhile.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
 
 export type Write = { method: string; path: string; body: Record<string, string> };
 // Private without a visibility; access: me's access level in it, 40 (Maintainer) without one.
@@ -52,24 +48,15 @@ const server = createServer(async (req, res) => {
 });
 process.stdin.resume().on('end', () => process.exit());
 server.listen(0, '127.0.0.1', () => console.log(server.address().port));`;
-const GLAB = `#!${process.execPath}
-fetch(process.env.GITLAB_HOST + '/api/v4/' + process.argv.at(-1)).then(async (res) => {
-  if (res.ok) return process.argv.includes('ndjson') ? (await res.json()).forEach((item) => console.log(JSON.stringify(item))) : console.log(await res.text());
-  console.error('glab: failed (HTTP ' + res.status + ')');
-  process.exitCode = 1;
-});
-`;
 
 // Runs fn with GITLAB_HOST naming such a server that holds state; writes reads what it was sent so far.
 export async function withGitlab(state: State, fn: (writes: () => Promise<Write[]>) => unknown): Promise<void> {
   const child = spawn(process.execPath, ['-e', SERVER, JSON.stringify(state)], { stdio: ['pipe', 'pipe', 'inherit'] });
-  const kept = { GITLAB_HOST: process.env['GITLAB_HOST'], GITLAB_TOKEN: process.env['GITLAB_TOKEN'], PATH: process.env['PATH'] };
-  const bin = mkdtempSync(join(tmpdir(), 'fake-glab-'));
-  writeFileSync(join(bin, 'glab'), GLAB, { mode: 0o755 });
+  const kept = { GITLAB_HOST: process.env['GITLAB_HOST'], GITLAB_TOKEN: process.env['GITLAB_TOKEN'] };
   try {
     const [port] = await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(() => { throw new Error('the fake GitLab ended before it listened'); })]) as [Buffer];
     const host = `http://127.0.0.1:${String(port).trim()}`;
-    Object.assign(process.env, { GITLAB_HOST: host, GITLAB_TOKEN: 'test-token', PATH: `${bin}${delimiter}${kept.PATH}` });
+    Object.assign(process.env, { GITLAB_HOST: host, GITLAB_TOKEN: 'test-token' });
     await fn(async () => await (await fetch(`${host}/writes`)).json() as Write[]);
   } finally {
     child.kill();
