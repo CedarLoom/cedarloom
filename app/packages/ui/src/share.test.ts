@@ -9,6 +9,7 @@ const schema: SchemaNode = {
   properties: {
     sensitivePaths: { ...list, 'x-scopes': all },
     flow: { properties: { gates: { properties: { fixRounds: { type: 'integer' } } } }, 'x-scopes': all },
+    models: { properties: { build: {} }, 'x-scopes': all },
     limits: { properties: { maxWorkers: { type: 'integer' } }, 'x-scopes': ['project'] },
     repos: { patternProperties: { '.': entry }, 'x-scopes': ['user'] },
   },
@@ -62,7 +63,7 @@ const configOf = (values: Partial<Values>) => {
 };
 
 const shared = async (config: ShareConfig, key: string) => {
-  const answer = await share(config, [key]);
+  const answer = await share(config, [{ key, inherited: undefined }]);
   if ('refused' in answer) throw new Error(answer.refused);
   return answer.made;
 };
@@ -100,6 +101,46 @@ it('Undo leaves a file that changed since as it is', async () => {
   expect(held.project).toEqual({ flow: { gates: { fixRounds: 5 } } });
 });
 
+it('a share the second write refuses leaves the file as it was, or what of it stands for a later Undo', async () => {
+  const own = { sensitivePaths: ['billing/'], flow: { gates: { fixRounds: 4 } } };
+  const items = ['sensitivePaths', 'flow.gates.fixRounds'].map((key) => ({ key, inherited: undefined }));
+  const { held, config } = configOf({ local: own });
+  const failingFrom = (first: number, last: number): ShareConfig => {
+    let writes = 0;
+    return {
+      ...config,
+      writeFile: async (path, value) => {
+        writes += 1;
+        return writes >= first && writes <= last ? 'no' : config.writeFile(path, value);
+      },
+    };
+  };
+  expect(await share(failingFrom(2, 2), items)).toEqual({ refused: 'no', left: null });
+  expect(held.project).toEqual({});
+  const answer = await share(failingFrom(2, 3), items);
+  expect(held.project).toEqual({ sensitivePaths: ['billing/'] });
+  if (!('left' in answer) || answer.left === null) throw new Error('nothing left to take back');
+  expect(await takeBack(config, answer.left)).toBeNull();
+  expect(held).toMatchObject({ project: {}, local: own });
+});
+
+it('a value that turned looser since the question is not written', async () => {
+  const { held, config } = configOf({ user: { repos: { 'acme/site': { maxWorkers: 3 } } } });
+  expect(await share(config, [{ key: 'maxWorkers', inherited: 2 }])).toHaveProperty('refused');
+  expect(held.project).toEqual({});
+});
+
+const barOfModel = (agent: string) =>
+  barOf(readOf({ local: { models: { build: [{ agent, model: 'm' }] } } }), {
+    key: 'models.build',
+    inherited: undefined,
+  });
+
+it('the file takes a Claude model only', () => {
+  expect(barOfModel('claude')).toBeNull();
+  expect(barOfModel('codex')).toBe('never');
+});
+
 it('the file takes a stricter value only, and none of a setting it does not hold', () => {
   const user = { repos: { 'acme/site': { maxWorkers: 3, whoseWork: 'mine' } } };
   const from = readOf({ user });
@@ -121,5 +162,7 @@ it('a value stands with the user until it is in the file, which is then committe
   expect(at(paths, old)).toEqual(['unmerged', false]);
   expect(at(paths, paths)).toEqual(['file', true]);
   // Git tells of no main branch.
-  expect(at(paths, null)).toEqual(['file', false]);
+  expect(at(paths, null)).toEqual(['unknown', false]);
+  // Nor of a commit.
+  expect(at(null, null)).toEqual(['unknown', false]);
 });

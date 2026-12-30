@@ -8,7 +8,7 @@ import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from '.
 import { SettingQuestion, short } from './setting-question.tsx';
 import { inFile } from './setting-rows.ts';
 import {
-  barOf,
+  barOfAll,
   isShared,
   ownAt,
   share,
@@ -58,44 +58,56 @@ interface ShareProps {
 // Writes the user's own values into the file, or takes that back, and keeps the last change made for its Undo.
 const useShare = ({ repo, config }: Sharing, { name, items }: Omit<ShareProps, 'value'>) => {
   const { isLast, mark } = useLastChange();
-  const [last, setLast] = useState<{ change: SharedChange; isUndone: boolean; count: number } | null>(null);
+  const [last, setLast] = useState<{
+    change: SharedChange;
+    state: 'made' | 'undone' | 'partial';
+    count: number;
+  } | null>(null);
   const undo = async (change: SharedChange): Promise<string | null> => {
     const refused = await takeBack(config, change);
     if (refused === null) forgetShared(repo, change.own);
     return refused;
   };
-  const carriedOf = (change: SharedChange): Carried => ({
+  const carriedOf = (change: SharedChange, state: 'made' | 'partial'): Carried => ({
     name,
-    words: `${name}: ${text('ui.share.done')}`,
+    words: `${name}: ${text(state === 'made' ? 'ui.share.done' : 'ui.share.partial')}`,
     undo: { run: () => undo(change), ask: null },
   });
-  const carry = useCarry(last !== null && isLast && !last.isUndone ? carriedOf(last.change) : null);
-  const ended = (change: SharedChange, isUndone: boolean): void => {
+  const carry = useCarry(
+    last !== null && isLast && last.state !== 'undone' ? carriedOf(last.change, last.state) : null,
+  );
+  const ended = (change: SharedChange, state: 'made' | 'undone' | 'partial'): void => {
     mark({ path: inFile(items[0]?.key ?? ''), scope: 'project' });
-    setLast((now) => ({ change, isUndone, count: (now?.count ?? 0) + 1 }));
+    setLast((now) => ({ change, state, count: (now?.count ?? 0) + 1 }));
   };
-  const refuse = (why: string): Refused => {
-    carry({ name, words: `${name}: ${why}`, failed: true, undo: null });
+  // `left` is what of a share still stands in the file, so its Undo stays.
+  const refuse = (why: string, left: SharedChange | null): Refused => {
+    const again = left === null ? null : { run: () => undo(left), ask: null };
+    carry({ name, words: `${name}: ${why}`, failed: true, undo: again });
     return new Refused(why);
   };
   const back = async (change: SharedChange): Promise<void> => {
     const refused = await undo(change);
-    if (refused !== null) throw refuse(refused);
-    ended(change, true);
+    if (refused !== null) throw refuse(refused, change);
+    ended(change, 'undone');
   };
   const write = async (): Promise<void> => {
-    const answer = await share(
-      config,
-      items.map(({ key }) => key),
-    );
-    if ('refused' in answer) throw refuse(answer.refused);
+    // What a refused share left goes first, or the next one's Undo would keep it.
+    if (last?.state === 'partial') await back(last.change);
+    const answer = await share(config, items);
+    if ('refused' in answer) {
+      if (answer.left !== null) ended(answer.left, 'partial');
+      throw refuse(answer.refused, answer.left);
+    }
     keepShared(repo, answer.made.own);
-    carry(carriedOf(answer.made));
-    ended(answer.made, false);
+    carry(carriedOf(answer.made, 'made'));
+    ended(answer.made, 'made');
   };
   const request = useRequest((over: SharedChange | null) => (over === null ? write() : back(over)));
   return { request, last: isLast ? last : null };
 };
+
+const SAID = { made: 'ui.share.done', undone: 'ui.settings.undone-here', partial: 'ui.share.partial' } as const;
 
 const Said = ({ name, request, last }: { name: string } & ReturnType<typeof useShare>): ReactNode => {
   if (request.sending) return null;
@@ -105,10 +117,10 @@ const Said = ({ name, request, last }: { name: string } & ReturnType<typeof useS
         <SavedLine
           key={last.count}
           name={name}
-          undo={last.isUndone ? null : () => void request.send(last.change)}
+          undo={last.state === 'undone' ? null : () => void request.send(last.change)}
           focus={request.error === null}
         >
-          {text(last.isUndone ? 'ui.settings.undone-here' : 'ui.share.done')}
+          {text(SAID[last.state])}
         </SavedLine>
       )}
       {request.error !== null && <RefusedLine message={request.error} focus />}
@@ -149,9 +161,8 @@ const Way = ({
   isCancelled: boolean;
   ask: () => void;
 }): ReactNode => {
-  const bars = new Set(items.map((item) => barOf(from, item)));
-  const bar = (['never', 'looser'] as const).find((one) => bars.has(one));
-  if (bar !== undefined)
+  const bar = barOfAll(from, items);
+  if (bar !== null)
     return (
       <Text size="xs" c="dimmed" component="span">
         {text('ui.share.barred', { bar })}
@@ -184,7 +195,7 @@ const ShareSlot = ({ sharing, ...props }: ShareProps & { sharing: Sharing }): Re
   const { request, last } = useShare(sharing, props);
   const [asks, setAsks] = useState<'no' | 'yes' | 'cancelled'>('no');
   const isOpen = items.some(({ key }) => ownAt(from, key) !== undefined && !isShared(from, key));
-  const isAsking = isOpen && asks === 'yes';
+  const isAsking = isOpen && asks === 'yes' && barOfAll(from, items) === null;
   const ask = (): void => {
     request.reset();
     setAsks('yes');

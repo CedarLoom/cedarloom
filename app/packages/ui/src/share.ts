@@ -15,6 +15,7 @@ import { actionsRate } from './autonomy-actions.tsx';
 import { changedSince, inOrder } from './setting-change.tsx';
 import { settingWrites } from './setting-map.ts';
 import { loosening } from './setting-rank.ts';
+import { text } from './message.ts';
 import { backFrom, inFile, isObject, rowOver, valueAt } from './setting-rows.ts';
 
 /** Why cedarloom.json cannot take a value: it never holds the setting or such a value, or the value is looser. */
@@ -129,9 +130,18 @@ const isOver = (key: string, inherited: JsonValue | undefined, own: JsonValue): 
   return inFile(key)[0] === 'limits' && typeof inherited === 'number' && Number(own) > inherited;
 };
 
+// Whether a model value names another agent than Claude or a command, which cedarloom.json never holds.
+const isForeign = (value: JsonValue): boolean => {
+  if (Array.isArray(value)) return value.some(isForeign);
+  if (!isObject(value)) return false;
+  const { agent, command } = value;
+  return command !== undefined || (agent !== undefined && agent !== 'claude') || Object.values(value).some(isForeign);
+};
+
 // Whether cedarloom.json takes a value of this form at all.
 const isHeld = (key: string, own: JsonValue, parts: readonly Part[]): boolean => {
   if (inFile(key)[0] === 'limits') return typeof own === 'number';
+  if (key.startsWith('models.') && isForeign(own)) return false;
   if (key === 'autonomy.actions')
     return Object.values(rowObject(own)).every((row) => rowObject(row)['allow'] === undefined);
   return parts.every(({ node, value }) => typeof value === 'boolean' || node.enum?.includes(value) !== false);
@@ -159,8 +169,14 @@ export const barOf = (from: ShareRead, item: ShareItem): Bar | null => {
   return isRefused || loosens(from, item, own) ? 'looser' : null;
 };
 
-/** Where a row stands: set nowhere here, only with the user, or in cedarloom.json, not committed, not merged or, as far as Git tells, for everyone. */
-export type Standing = 'none' | 'you' | 'waits' | 'unmerged' | 'file';
+/** Whether cedarloom.json can take the values of a row's settings, by the first that it cannot. */
+export const barOfAll = (from: ShareRead, items: readonly ShareItem[]): Bar | null => {
+  const bars = new Set(items.map((item) => barOf(from, item)));
+  return (['never', 'looser'] as const).find((one) => bars.has(one)) ?? null;
+};
+
+/** Where a row stands: set nowhere here, only with the user, or in cedarloom.json, not committed, not merged, for everyone, or unknown where Git does not tell. */
+export type Standing = 'none' | 'you' | 'waits' | 'unmerged' | 'unknown' | 'file';
 
 /** Where the settings `keys` of a row stand by `git`, what is committed and merged of the file, null while it is not read. */
 export const standingOf = (from: ShareRead, keys: readonly string[], git: SharedFile | null): Standing => {
@@ -168,10 +184,13 @@ export const standingOf = (from: ShareRead, keys: readonly string[], git: Shared
   const { project } = from.read.values;
   const held = keys.map(inFile).filter((path) => valueAt(project, path) !== undefined);
   if (held.length === 0) return 'none';
-  const isAt = (file: SharedFile['merged'] | undefined): boolean =>
-    file === null || file === undefined || held.every((path) => sameSaved(valueAt(file, path), valueAt(project, path)));
-  if (!isAt(git?.committed)) return 'waits';
-  return isAt(git?.merged) ? 'file' : 'unmerged';
+  if (git === null) return 'file';
+  const { committed, merged: main } = git;
+  const isAt = (file: NonNullable<SharedFile['merged']>): boolean =>
+    held.every((path) => sameSaved(valueAt(file, path), valueAt(project, path)));
+  if (committed !== null && !isAt(committed)) return 'waits';
+  if (committed === null || main === null) return 'unknown';
+  return isAt(main) ? 'file' : 'unmerged';
 };
 
 /** Whether cedarloom.json holds the user's own value of `key` for everyone, here and on the main branch, so it can go. */
@@ -182,7 +201,8 @@ export const isForEveryone = (from: ShareRead, key: string, { merged: file }: Sh
 export interface ShareConfig {
   read: () => Promise<{ from: ShareRead } | { refused: string }>;
   writeFile: (path: string[], value: JsonValue) => Promise<string | null>;
-  writeOwn: (key: string, value: JsonValue) => Promise<string | null>;
+  /** With `when`, only where that holds once every save before it is made. */
+  writeOwn: (key: string, value: JsonValue, when?: () => Promise<boolean>) => Promise<string | null>;
 }
 
 interface FilePut {
@@ -198,23 +218,25 @@ export interface SharedChange {
   file: (FilePut & { after: JsonValue })[];
 }
 
-const putFile = ({ writeFile }: ShareConfig, read: SettingsRead, puts: readonly FilePut[]): Promise<string | null> =>
-  inOrder(
-    puts.flatMap(({ path, node, before, after }) =>
-      settingWrites(read, 'project', { path, node, value: before }, after ?? null),
-    ),
-    ({ path, value }) => writeFile(path, value),
+const putFile = ({ writeFile }: ShareConfig, read: SettingsRead, put: FilePut): Promise<string | null> =>
+  inOrder(settingWrites(read, 'project', { ...put, value: put.before }, put.after ?? null), ({ path, value }) =>
+    writeFile(path, value),
   );
 
-/** Writes the user's own values of `keys` into cedarloom.json; the user's config stays, so they hold until the file is merged. */
+/**
+ * Writes the user's own values of `items` into cedarloom.json; the user's config stays, so they hold until the file is merged.
+ * A refusal takes back what was written before it; `left` is what could not be, for `takeBack`.
+ */
 export const share = async (
   config: ShareConfig,
-  keys: readonly string[],
-): Promise<{ made: SharedChange } | { refused: string }> => {
+  items: readonly ShareItem[],
+): Promise<{ made: SharedChange } | { refused: string; left: SharedChange | null }> => {
   const now = await config.read();
-  if ('refused' in now) return now;
+  if ('refused' in now) return { ...now, left: null };
   const { from } = now;
-  const own = keys.flatMap((key) => {
+  const bar = barOfAll(from, items);
+  if (bar !== null) return { refused: text('ui.share.barred', { bar }), left: null };
+  const own = items.flatMap(({ key }) => {
     const value = ownAt(from, key);
     return value === undefined ? [] : [{ key, value }];
   });
@@ -224,23 +246,37 @@ export const share = async (
       return { path, node, before, after: withOwn(path.join('.'), before, value) };
     }),
   );
-  const refused = await putFile(config, from.read, file);
-  return refused === null ? { made: { own, file } } : { refused };
+  const written: SharedChange['file'] = [];
+  const refused = await inOrder(file, (put) => {
+    // Before its write, which may be made although its answer is lost.
+    written.push(put);
+    return putFile(config, from.read, put);
+  });
+  if (refused === null) return { made: { own, file } };
+  const left = { own, file: written };
+  return { refused, left: (await takeBack(config, left)) === null ? null : left };
 };
 
-/** Takes a share back in both places, unless the file changed since: what it held before, and the user's own values where they went. */
+/**
+ * Takes a share back in both places, unless the file changed since: what it held before, and the user's own values where they went.
+ * What a refused try took back already is passed over, so the next one ends it.
+ */
 export const takeBack = async (config: ShareConfig, { own, file }: SharedChange): Promise<string | null> => {
   const now = await config.read();
   if ('refused' in now) return now.refused;
   const { from } = now;
-  const changed = file
-    .map(({ path, after }) => changedSince(path.join('.'), valueAt(from.read.values.project, path), after))
+  const heldAt = (path: readonly string[]): JsonValue | undefined => valueAt(from.read.values.project, path);
+  const open = file.filter(({ path, before }) => !sameSaved(heldAt(path), before));
+  const changed = open
+    .map(({ path, after }) => changedSince(path.join('.'), heldAt(path), after))
     .find((why) => why !== null);
   if (changed !== undefined) return changed;
   // The user's own first, so at no moment neither holds.
   const gone = own.filter(({ key }) => ownAt(from, key) === undefined);
-  const back = file.map(({ before, after, ...part }) => ({ ...part, before: after, after: before }));
   return (
-    (await inOrder(gone, ({ key, value }) => config.writeOwn(key, value))) ?? (await putFile(config, from.read, back))
+    (await inOrder(gone, ({ key, value }) => config.writeOwn(key, value))) ??
+    (await inOrder(open.toReversed(), ({ before, after, ...part }) =>
+      putFile(config, from.read, { ...part, before: after, after: before }),
+    ))
   );
 };

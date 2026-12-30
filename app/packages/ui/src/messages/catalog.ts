@@ -1331,6 +1331,7 @@ export const MESSAGE_IDS = [
   'ui.share.done',
   'ui.share.keep',
   'ui.share.label',
+  'ui.share.partial',
   'ui.share.place',
   'ui.share.settled',
   'ui.share.title',
@@ -2977,6 +2978,7 @@ export interface MessagePlaceholders {
   'ui.share.done': never;
   'ui.share.keep': never;
   'ui.share.label': 'name';
+  'ui.share.partial': never;
   'ui.share.place': never;
   'ui.share.settled': 'count' | 'keys';
   'ui.share.title': 'known' | 'name' | 'value';

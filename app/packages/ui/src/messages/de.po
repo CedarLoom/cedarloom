@@ -6328,12 +6328,16 @@ msgid "ui.share.done"
 msgstr "Steht in cedarloom.json. Zum Teilen committen."
 
 #. js-lingui-explicit-id
+msgid "ui.share.partial"
+msgstr "Ein Teil steht vielleicht noch in cedarloom.json. „Rückgängig“ nimmt ihn heraus."
+
+#. js-lingui-explicit-id
 msgid "ui.share.settled"
 msgstr "cedarloom.json enthält {keys} jetzt für alle, daher {count, plural, one {ist Ihr eigener Wert} other {sind Ihre eigenen Werte}} herausgenommen."
 
 #. js-lingui-explicit-id
 msgid "ui.setting.origin"
-msgstr "{origin, select, here {Hier gesetzt{standing, select, you {, nur für Sie} waits { und in cedarloom.json · nicht committet} unmerged { und in cedarloom.json · noch nicht gemergt} file { und in cedarloom.json} other {}}} level {Von der Stufe} inherited {Geerbt} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json{standing, select, waits { · nicht committet} unmerged { · noch nicht gemergt} other {}}} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
+msgstr "{origin, select, here {Hier gesetzt{standing, select, you {, nur für Sie} waits { und in cedarloom.json · nicht committet} unmerged { und in cedarloom.json · noch nicht gemergt} unknown { und in cedarloom.json · unbekannt, ob gemergt} file { und in cedarloom.json} other {}}} level {Von der Stufe} inherited {Geerbt} owner {Von {owner}} user {Von allen Projekten} project {Aus cedarloom.json{standing, select, waits { · nicht committet} unmerged { · noch nicht gemergt} unknown { · unbekannt, ob gemergt} other {}}} local {Von diesem Rechner} other {Standard}}{looser, select, true { · lockerer} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.off"

@@ -4976,6 +4976,7 @@
                 "you": [", only for you"],
                 "waits": [" and in cedarloom.json · not committed"],
                 "unmerged": [" and in cedarloom.json · not merged yet"],
+                "unknown": [" and in cedarloom.json · not known if merged"],
                 "file": [" and in cedarloom.json"],
                 "other": []
               }
@@ -4987,7 +4988,16 @@
           "user": ["From all projects"],
           "project": [
             "From cedarloom.json",
-            ["standing", "select", { "waits": [" · not committed"], "unmerged": [" · not merged yet"], "other": [] }]
+            [
+              "standing",
+              "select",
+              {
+                "waits": [" · not committed"],
+                "unmerged": [" · not merged yet"],
+                "unknown": [" · not known if merged"],
+                "other": []
+              }
+            ]
           ],
           "local": ["From this machine"],
           "other": ["Default"]
@@ -5623,6 +5633,7 @@
     "ui.share.done": ["Written to cedarloom.json. Commit it to share it."],
     "ui.share.keep": ["Keep it only for me"],
     "ui.share.label": ["Share with the team: ", ["name"]],
+    "ui.share.partial": ["Part of it may still be in cedarloom.json. Undo takes it out."],
     "ui.share.place": [
       "A change here holds only for you. “Share with the team” writes it into the repository's file cedarloom.json, which can only make things stricter."
     ],

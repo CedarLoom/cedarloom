@@ -6328,12 +6328,16 @@ msgid "ui.share.done"
 msgstr "Written to cedarloom.json. Commit it to share it."
 
 #. js-lingui-explicit-id
+msgid "ui.share.partial"
+msgstr "Part of it may still be in cedarloom.json. Undo takes it out."
+
+#. js-lingui-explicit-id
 msgid "ui.share.settled"
 msgstr "cedarloom.json now holds {keys} for everyone, so your own {count, plural, one {value is} other {values are}} taken out."
 
 #. js-lingui-explicit-id
 msgid "ui.setting.origin"
-msgstr "{origin, select, here {Set here{standing, select, you {, only for you} waits { and in cedarloom.json · not committed} unmerged { and in cedarloom.json · not merged yet} file { and in cedarloom.json} other {}}} level {From the level} inherited {Inherited} owner {From {owner}} user {From all projects} project {From cedarloom.json{standing, select, waits { · not committed} unmerged { · not merged yet} other {}}} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
+msgstr "{origin, select, here {Set here{standing, select, you {, only for you} waits { and in cedarloom.json · not committed} unmerged { and in cedarloom.json · not merged yet} unknown { and in cedarloom.json · not known if merged} file { and in cedarloom.json} other {}}} level {From the level} inherited {Inherited} owner {From {owner}} user {From all projects} project {From cedarloom.json{standing, select, waits { · not committed} unmerged { · not merged yet} unknown { · not known if merged} other {}}} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.off"

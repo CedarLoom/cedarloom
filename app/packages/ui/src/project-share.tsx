@@ -17,15 +17,16 @@ import { text } from './message.ts';
 import { reread } from './project-reads.ts';
 import { errorText } from './request.ts';
 import { RefusedLine, SavedLine } from './said.tsx';
-import { inOrder, saveSetting } from './setting-change.tsx';
+import { inOrder, saveSetting, type When } from './setting-change.tsx';
 import { settingWrites } from './setting-map.ts';
 import { isForEveryone, ownAt, type ShareConfig, type ShareRead } from './share.ts';
 import { ShareContext, type Sharing } from './share-row.tsx';
 import { forgetShared, sharedKeys } from './shared-keys.ts';
 
-/** Saves a setting of a repository's own `repos` entry, then reads its settings and the user config anew. */
-export const saveEntry = (client: Api, queries: QueryClient, body: EntryChange): Promise<string | null> =>
+/** Saves a setting of a repository's own `repos` entry, then reads its settings and the user config anew; with `when`, only where that holds in its turn. */
+export const saveEntry = (client: Api, queries: QueryClient, body: EntryChange, when?: When): Promise<string | null> =>
   inTurn('settings', async () => {
+    if (when !== undefined && !(await when())) return null;
     const { data, error } = await client.POST('/api/projects/setting', { body });
     if (data === undefined) return refusalText(error);
     await reread(queries, body.repo);
@@ -37,7 +38,7 @@ export const saveInProject = async (
   client: Api,
   queries: QueryClient,
   repo: string,
-  write: { path: string[]; scope: SettingScope; value: JsonValue },
+  write: { path: string[]; scope: SettingScope; value: JsonValue; when?: When | undefined },
 ): Promise<string | null> => {
   const failed = await saveSetting(client, queries, write, repo);
   if (failed === null) await queries.invalidateQueries({ queryKey: ['project', repo] });
@@ -60,38 +61,47 @@ interface ProjectShareProps {
   features: FeatureStates | undefined;
 }
 
+// A call that got no answer is refused too, so what was written before it can be taken back.
+const refusalOf = (error: unknown): string => (error instanceof Error ? errorText(error) : refusalText(undefined));
+
 const fileKey = (repo: string): string[] => ['settings-file', repo];
 
 const useShareConfig = ({ client, repo, from, features }: ProjectShareProps): ShareConfig => {
   const queries = useQueryClient();
   const run = useFeatureSwitch(client);
   const query = cloneQuery(use(CloneContext));
-  const save = async (path: string[], scope: 'local' | 'project', value: JsonValue): Promise<string | null> => {
+  const save = async (
+    path: string[],
+    scope: 'local' | 'project',
+    value: JsonValue,
+    when?: When,
+  ): Promise<string | null> => {
     const switched = switchOf(features, path.join('.'));
     if (switched === undefined || typeof value !== 'boolean')
-      return saveInProject(client, queries, repo, { path, scope, value });
-    return run(switched.feature, scope, value, switched.part).then(
-      () => null,
-      (error: unknown) => (error instanceof Error ? errorText(error) : refusalText(undefined)),
-    );
+      return saveInProject(client, queries, repo, { path, scope, value, when }).catch(refusalOf);
+    return run(switched.feature, scope, value, switched.part).then(() => null, refusalOf);
   };
   return {
     read: async () => {
-      const { data, error } = await client.GET('/api/settings', { params: { query } });
-      return data === undefined ? { refused: refusalText(error) } : { from: { ...from, read: data } };
+      try {
+        const { data, error } = await client.GET('/api/settings', { params: { query } });
+        return data === undefined ? { refused: refusalText(error) } : { from: { ...from, read: data } };
+      } catch (error) {
+        return { refused: refusalOf(error) };
+      }
     },
     writeFile: async (path, value) => {
       const refused = await save(path, 'project', value);
       await queries.invalidateQueries({ queryKey: fileKey(repo) });
       return refused;
     },
-    writeOwn: (key, value) => {
+    writeOwn: (key, value, when) => {
       const entry = EntrySetting.safeParse(key);
-      if (entry.success) return saveEntry(client, queries, { repo, setting: entry.data, value });
+      if (entry.success) return saveEntry(client, queries, { repo, setting: entry.data, value }, when).catch(refusalOf);
       const path = key.split('.');
       const node = settingFields(from.read, 'local').find((field) => field.path.join('.') === key)?.node ?? {};
       return inOrder(settingWrites(from.read, 'local', { path, node, value: ownAt(from, key) }, value), (write) =>
-        save(write.path, 'local', write.value),
+        save(write.path, 'local', write.value, when),
       );
     },
   };
@@ -100,19 +110,30 @@ const useShareConfig = ({ client, repo, from, features }: ProjectShareProps): Sh
 // Takes out the user's own values this browser shared once cedarloom.json holds them for everyone, and says so.
 const Settled = ({ repo, from, git, config }: Sharing): ReactNode => {
   const [ended, setEnded] = useState<{ keys: string[]; refused: string | null } | null>(null);
-  const isTried = useRef(false);
+  const isSettling = useRef(false);
   const settle = useEffectEvent(async () => {
-    if (git === null || isTried.current) return;
-    const keys = sharedKeys(repo).filter((key) => isForEveryone(from, key, git));
-    if (keys.length === 0) return;
-    isTried.current = true;
-    const refused = await inOrder(keys, (key) => config.writeOwn(key, null));
-    if (refused === null)
-      forgetShared(
-        repo,
-        keys.map((key) => ({ key })),
-      );
-    setEnded({ keys, refused });
+    if (git === null || isSettling.current) return;
+    const shared = sharedKeys(repo).filter((key) => isForEveryone(from, key, git));
+    if (shared.length === 0) return;
+    isSettling.current = true;
+    const keys: string[] = [];
+    const refused = await inOrder(shared, async (key) => {
+      // Asked once, in the turn of the first write: a save made since keeps its value.
+      let held: Promise<boolean> | undefined;
+      const isHeld = async (): Promise<boolean> => {
+        const now = await config.read();
+        return 'from' in now && isForEveryone(now.from, key, git);
+      };
+      const why = await config.writeOwn(key, null, () => (held ??= isHeld()));
+      if (why === null && (await held) === true) keys.push(key);
+      return why;
+    });
+    isSettling.current = false;
+    forgetShared(
+      repo,
+      keys.map((key) => ({ key })),
+    );
+    if (refused !== null || keys.length > 0) setEnded({ keys, refused });
   });
   useEffect(() => {
     void settle();
