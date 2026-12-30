@@ -1658,19 +1658,26 @@ void test('config: --capabilities prints resolved capabilities as JSON without e
 });
 
 void test('config: project extensions only request', () => {
-  const at = setup({
-    project: { extensions: ['cswap', 'https://github.com/example/ext.git'] },
-  });
+  const source = 'https://github.com/example/ext.git', commit = 'a'.repeat(40);
+  const at = setup({ project: { extensions: ['cswap', { source, commit }] } });
   const stateHome = join(at.project, 'state');
   const resolved = resolveConfig({ ...at, env: { ...at.env, XDG_STATE_HOME: stateHome } });
-  assert.deepEqual(resolved.extensions, ['cswap', 'https://github.com/example/ext.git']);
+  assert.deepEqual(resolved.extensions, ['cswap', { source, commit }]);
   // Requesting extensions never installs anything or creates the extension store.
   assert.equal(existsSync(join(stateHome, 'cedarloom', 'extensions')), false);
 
   // Invalid entries, duplicates, and user/local extensions are refused.
-  assert.throws(() => resolveConfig(setup({ project: { extensions: ['con'] } })), /extensions\[0\]: must be cswap, ponytail or a git URL/);
-  assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be cswap, ponytail or a git URL/);
-  assert.throws(() => resolveConfig(setup({ project: { extensions: ['cswap', 'cswap'] } })), /extensions\[1\]: duplicate extension request cswap/);
+  for (const [extensions, message] of [
+    [['con'], /extensions\[0\]: must be cswap, ponytail or \{ "source": "<git url>", "commit": "<full commit id>" \}/],
+    // A plain URL is refused with the entry to write instead.
+    [[source], /extensions\[0\]: .*write \{ "source": "https:\/\/github\.com\/example\/ext\.git", "commit": "<full commit id>" \}/],
+    [[{ source: 'http://insecure.example/repo.git', commit }], /extensions\[0\]\.source: must be a git URL/],
+    [[{ source, commit: 'a'.repeat(7) }], /extensions\[0\]\.commit: must be a full commit id/],
+    [[{ source }], /extensions\[0\]\.commit: must be a full commit id/],
+    [['cswap', 'cswap'], /extensions\[1\]: duplicate extension request cswap/],
+    // Another commit and another spelling of the URL are the same source.
+    [[{ source, commit }, { source: 'git@github.com:Example/ext', commit: 'b'.repeat(40) }], /extensions\[1\]: duplicate extension request git@github\.com:Example\/ext/],
+  ] as [unknown[], RegExp][]) assert.throws(() => resolveConfig(setup({ project: { extensions } })), message);
   assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
 });
 
