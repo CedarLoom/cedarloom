@@ -33,7 +33,7 @@
 }
 
 @media (width >= 1100px) {
-  .settings-back {
+  .settings-frame .settings-back {
     display: none;
   }
 }

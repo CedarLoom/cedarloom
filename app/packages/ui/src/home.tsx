@@ -116,7 +116,7 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
           />
         )}
       </ShowMore>
-      <Anchor size="sm" renderRoot={(props) => <Link to="/tasks" {...props} />}>
+      <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/tasks" {...props} />}>
         {text('ui.home.all-tasks')}
       </Anchor>
       {open !== undefined && (

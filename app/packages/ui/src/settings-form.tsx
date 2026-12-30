@@ -509,7 +509,11 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
         <Text size="sm" c="dimmed">
           {guardRulesText(field.value)}
         </Text>
-        <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}>
+        <Anchor
+          className="lone-link"
+          size="sm"
+          renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}
+        >
           {text('ui.settings.guards-link')}
         </Anchor>
       </Stack>
@@ -521,7 +525,7 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
 export const TriggersLink = (): ReactNode => {
   const search = cloneQuery(use(CloneContext));
   return (
-    <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
+    <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
       {text('ui.settings.triggers-link')}
     </Anchor>
   );

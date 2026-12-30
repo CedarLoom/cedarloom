@@ -1,4 +1,4 @@
-/* One fixed height and fixed widths, so no state or count moves what follows. */
+/* One height and fixed widths, so no state or count moves what follows. */
 .top-bar {
   position: sticky;
   top: 0;
@@ -15,6 +15,16 @@
   font-size: var(--cl-type-caption-font-size);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  container: top-bar / inline-size;
+}
+
+.top-menu {
+  display: flex;
+  flex: none;
+}
+
+.top-menu:empty {
+  display: none;
 }
 
 /* Every entry: no border and no fill at rest, one height, padding, radius and gap. */
@@ -176,10 +186,16 @@
   outline-offset: 2px;
 }
 
-/* Up to 640 px, also a 1280 px window at 200 % zoom, the watcher, full autonomy chip, Start and palette buttons keep
-   their mark and drop their text from view: with their text they take a row more than the bar has. */
+/* Up to 640 px, also a 1280 px window at 200 % zoom, the watcher takes what the others leave, its words on several lines,
+   and the full autonomy chip, Start and palette buttons keep their mark and drop their text from view: with their text
+   they take a row more than the bar has. */
 @media (max-width: 40em) {
+  .top-bar {
+    padding: 0 var(--cl-space-sm);
+  }
+
   .top-watcher {
+    flex: 1 1 0;
     width: auto;
   }
 
@@ -193,7 +209,18 @@
     overflow-wrap: normal;
   }
 
-  .top-watcher > .top-chip,
+  .top-watcher > .top-chip {
+    flex: 0 1 auto;
+    min-width: 2.5rem;
+  }
+
+  .top-watcher > .top-chip .top-label {
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: left;
+    line-height: 1.1;
+  }
+
   .top-bar > .top-chip,
   .top-start,
   .top-palette {
@@ -203,7 +230,15 @@
     min-width: 2.75rem;
   }
 
-  .top-watcher .top-label,
+  .top-bar .top-free {
+    white-space: normal;
+    width: min-content;
+    min-width: 2.75rem;
+    padding: 0 var(--cl-space-2xs);
+    line-height: 1.1;
+  }
+
+  .top-start .top-label,
   .top-bar > .top-chip .top-label,
   .top-palette .top-label {
     position: absolute;
@@ -215,14 +250,32 @@
   }
 }
 
-/* On the smallest phones the widest bar still fits its line, with targets of 40 px. */
-@media (max-width: 22.5em) {
+/* On a phone, targets of at least 40 px. */
+@media (max-width: 56.25em), (pointer: coarse) {
+  .top-chip,
+  .top-start,
+  .top-free,
+  .top-palette,
+  .top-theme,
+  .top-agents {
+    min-height: var(--cl-size-target-coarse);
+  }
+}
+
+/* On a narrow phone the widest bar still fits its line, with targets of 40 px. */
+@media (max-width: 25em) {
   .top-bar {
+    column-gap: 2px;
     padding: 0 var(--cl-space-xs);
+  }
+
+  .top-watcher {
+    gap: 2px;
   }
 
   .top-watcher > .top-chip,
   .top-bar > .top-chip,
+  .top-bar .top-free,
   .top-start,
   .top-palette,
   .top-theme {
@@ -230,10 +283,41 @@
   }
 }
 
+/* On the smallest phones the watcher is its mark. */
+@media (max-width: 22.5em) {
+  .top-watcher > .top-chip .top-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* The column beside the page says the same there. */
-@media (min-width: 80em) and (max-width: 89.9375em) {
+@media (min-width: 85.375em) and (max-width: 89.9375em) {
   .top-agents {
     display: none;
+  }
+}
+
+/* Room for the number of agents beside the four ways, on one line. */
+@media (min-width: 80em) and (max-width: 85.3125em) {
+  .top-bar {
+    padding: 0 var(--cl-space-md);
+  }
+
+  .top-watcher {
+    width: 10rem;
+  }
+
+  .top-agents {
+    width: 7rem;
+  }
+
+  .way {
+    padding: 0 var(--cl-space-2xs);
   }
 }
 
@@ -252,6 +336,13 @@
 }
 
 @media (max-width: 79.9375em) {
+  /* With large text the bar grows with what it holds. */
+  .top-bar {
+    height: auto;
+    min-height: var(--top-bar);
+    padding-block: var(--cl-space-2xs);
+  }
+
   .ways {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -280,8 +371,71 @@
     justify-items: center;
     text-align: center;
   }
+}
+
+/* Large text, or a narrower box than a name of four allows: the ways stand two by two. */
+@container top-bar (max-width: 22em) {
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A phone on its side, or any low window: all on one line. The number of agents stands behind "Free now". */
+@media (max-height: 31.25em) and (min-width: 40.0625em) and (max-width: 79.9375em) {
+  :root {
+    --top-bar: 3.25rem;
+  }
+
+  .top-bar {
+    flex-wrap: nowrap;
+    padding-inline: var(--cl-space-sm);
+  }
+
+  .top-watcher {
+    width: 9rem;
+  }
+
+  .top-watcher > .top-chip .top-label {
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: left;
+    line-height: 1.1;
+  }
+
+  .top-agents {
+    display: none;
+  }
 
   .top-bar .top-free {
-    min-height: 2.25rem;
+    margin-left: 0;
+  }
+
+  .top-bar > .top-chip .top-label,
+  .top-palette .top-label,
+  .top-start .top-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .ways {
+    flex: 1;
+    order: 0;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+/* At a large text size a bar that stays on screen would take most of a phone, so it scrolls away. */
+@media (max-width: 18em) {
+  .top-bar {
+    position: static;
+  }
+
+  html {
+    scroll-padding-top: var(--cl-space-sm);
   }
 }
