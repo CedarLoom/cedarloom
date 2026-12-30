@@ -1,0 +1,41 @@
+name: Extension example
+
+# Fails when CedarLoom/extension-example, the template people copy, differs from its original in site/extension-example/
+# (docs/development.md#site). Not a job of ci.yml: the copy follows after a merge, so a pull request cannot fix it.
+on:
+  schedule:
+    - cron: '27 6 * * *' # daily 06:27
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # LICENSE is the copy's own: here the root license covers the folder.
+      - name: Compare the copy with its original
+        run: |
+          git clone --quiet --depth 1 https://github.com/CedarLoom/extension-example "$RUNNER_TEMP/copy"
+          diff -r --exclude=.git --exclude=LICENSE "$RUNNER_TEMP/copy" site/extension-example ||
+            { echo "::error::Update CedarLoom/extension-example from site/extension-example/ (docs/development.md#site)."; exit 1; }
+
+  failure-issue:
+    needs: compare
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions: { issues: write }
+    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
+    with:
+      failed: ${{ needs.compare.result == 'failure' }}
