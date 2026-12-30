@@ -676,9 +676,11 @@ const Content = ({
   const [note, setNote] = useState<HTMLElement | null>(null);
   const [undo, setUndo] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ note, undo }), [note, undo]);
+  // A flow's drawing keeps the window's width.
+  const drawing = useLocation({ select: ({ pathname }) => pathname === '/flows' });
   return (
     <FrameSlots value={slots}>
-      <main id="main" tabIndex={-1} ref={main}>
+      <main id="main" tabIndex={-1} ref={main} data-drawing={drawing || undefined}>
         {title !== null && <PageHeader title={title} toolbar={toolbar} />}
         <PageNote since={lost} ref={setNote} />
         <OfferContext value={offer}>

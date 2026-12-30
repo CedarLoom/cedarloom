@@ -226,6 +226,9 @@ interface CellProps {
   'data-wide'?: true;
 }
 
+// Times and durations, which never break in two.
+const WHOLE: ReadonlySet<Column> = new Set(['time', 'started', 'duration']);
+
 // In a narrow box a row is two columns: its name first over both, long texts over both, and no label where the value
 // speaks for itself.
 const NAMES: readonly Column[] = ['task', 'title', 'name', 'what', 'issue'];
@@ -234,6 +237,19 @@ const FULL: ReadonlySet<Column> = new Set(['detail', 'reason', 'note', 'why', 'l
 const NEVER_NAMES: ReadonlySet<Column> = new Set(['pick', 'state', 'status', 'time', 'started']);
 const nameOf = (columns: readonly Column[]): Column | undefined =>
   NAMES.find((name) => columns.includes(name)) ?? columns.find((column) => !NEVER_NAMES.has(column));
+
+// What a cell of `column` is to the styles. The label heads it where a narrow screen shows a row as two columns.
+const marksOf = (column: Column | undefined, columns: readonly Column[]) => {
+  if (column === undefined) return {};
+  const name = column === nameOf(columns);
+  return {
+    'data-label': text('ui.column', { column }),
+    'data-name': name || undefined,
+    'data-bare': name || BARE.has(column) || undefined,
+    'data-full': FULL.has(column) || undefined,
+    'data-whole': WHOLE.has(column) || undefined,
+  };
+};
 
 // One row's cells, each under its column and aligned as `align` gives it.
 const Row = ({
@@ -252,16 +268,7 @@ const Row = ({
     {cells.map((cell, index) => {
       const column = columns[index];
       return (
-        // The label heads the cell where a narrow screen shows a row as two columns.
-        <Table.Td
-          role="cell"
-          key={column}
-          data-label={column === undefined ? undefined : text('ui.column', { column })}
-          data-name={column === nameOf(columns) || undefined}
-          data-bare={(column !== undefined && (BARE.has(column) || column === nameOf(columns))) || undefined}
-          data-full={(column !== undefined && FULL.has(column)) || undefined}
-          {...align(column)}
-        >
+        <Table.Td role="cell" key={column} {...marksOf(column, columns)} {...align(column)}>
           {blank(cell) ? <None /> : cell}
         </Table.Td>
       );

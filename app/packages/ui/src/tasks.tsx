@@ -139,7 +139,7 @@ const TaskList = ({
     const acted = actedOn(task);
     if (acted === null) return null;
     return (
-      <Group gap="xs">
+      <Group gap="xs" wrap="nowrap">
         <OwnerScoreMenu client={client} task={acted.task} scores={scores} size="xs" />
         <TaskMenu client={client} {...acted} />
       </Group>

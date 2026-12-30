@@ -255,7 +255,7 @@ a.bench-cell:hover {
 }
 
 /* Narrower, six facts in a row would cut the dates off. */
-@media (max-width: 78em), (min-width: 85.375em) and (max-width: 99.75em) {
+@media (max-width: 78em) {
   .bench-facts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

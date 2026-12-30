@@ -58,6 +58,15 @@ tr[data-row]:has([data-opens]):hover {
   white-space: normal;
 }
 
+.listing td[data-whole] {
+  white-space: nowrap;
+}
+
+/* A badge that holds a long text, such as why a start is held, wraps before the table scrolls. */
+.listing td[data-full] .badge {
+  white-space: normal;
+}
+
 /* A table is laid out by its own box, not the window: the sidebar and the side column take their part of it. */
 .listing-scroll {
   container: listing / inline-size;
@@ -177,6 +186,12 @@ html:has(.listing-bar) {
   .listing td > * {
     min-width: 0;
     max-width: 100%;
+  }
+
+  /* Half a row may be narrower than a badge or a time: there they break. */
+  .listing td[data-whole],
+  .listing td :is(.badge, time) {
+    white-space: normal;
   }
 
   .listing td::before {

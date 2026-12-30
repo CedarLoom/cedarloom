@@ -1,5 +1,5 @@
 import { TASK_FILTERS, type TaskFilter } from '@cedarloom/core';
-import { Button, Group, NativeSelect, Popover, SimpleGrid, Text, TextInput } from '@mantine/core';
+import { Button, Group, NativeSelect, Popover, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { Choice } from './choice.tsx';
 import { FilterChips } from './filter-chips.tsx';
@@ -131,7 +131,7 @@ export const TaskFilters = ({ shown, now, ...props }: Props & { shown: number; n
   // The address follows the field, which keeps what is typed.
   const [typed, setTyped] = useState(search.search ?? '');
   return (
-    <>
+    <Stack maw="48rem">
       <Group align="flex-end" gap="sm">
         <TextInput
           type="search"
@@ -175,6 +175,6 @@ export const TaskFilters = ({ shown, now, ...props }: Props & { shown: number; n
       <Text aria-live="polite" size="sm" c="dimmed">
         {text('ui.tasks.shown', { shown, all: tasks.length })}
       </Text>
-    </>
+    </Stack>
   );
 };

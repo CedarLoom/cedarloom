@@ -205,6 +205,10 @@ test('running agents open with the stuck one first, move no line later, and open
   await list.getByRole('button', { name: 'All 10' }).click();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
+  // On a laptop the list has no room for agent and model.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(list.getByRole('columnheader', { name: 'Tokens' })).toBeVisible();
+  await expect(list.getByRole('columnheader', { name: /^(Agent|Model)$/ })).toHaveCount(0);
   // On a phone a running agent is short and leads with its title.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(rows).toHaveCount(10);

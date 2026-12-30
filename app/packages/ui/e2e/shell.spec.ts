@@ -122,11 +122,11 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(again.getByRole('alert')).toContainText('Open the link that cedarloom-app printed.');
 });
 
-// The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
+// The machine at 1600 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
 const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Promise<void> => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await viewWith(
     page,
     {
@@ -280,6 +280,22 @@ test.describe('in UTC', () => {
     await expect(ready).toContainText('Not in Build');
     await expect(ready).not.toContainText('Starts now');
   });
+});
+
+test('Free now stands beside the page from 1600 px, and no page but Flows is wider than 100rem', async ({ page }) => {
+  await page.setViewportSize({ width: 1599, height: 900 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const column = page.getByRole('complementary', { name: 'Free now' });
+  await expect(page.getByRole('button', { name: 'Free now' })).toBeVisible();
+  await expect(column).toHaveCount(0);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(column).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Free now' })).toHaveCount(0);
+  await page.setViewportSize({ width: 3440, height: 1440 });
+  const main = page.getByRole('main');
+  await expect.poll(async () => (await boxOf(main)).width).toBe(1600);
+  await viewLink(page, 'Flows').click();
+  await expect.poll(async () => (await boxOf(main)).width).toBeGreaterThan(1600);
 });
 
 test('the sidebar footer stays pinned at short heights', async ({ page }) => {
