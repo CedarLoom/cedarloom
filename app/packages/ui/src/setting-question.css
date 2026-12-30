@@ -48,8 +48,7 @@
   border-color: var(--cl-danger-text);
 }
 
-[data-asked] :is(select, input:not([type="checkbox"], [type="radio"]), .mantine-Switch-track),
-.mantine-Radio-body:has([data-asked]) {
+[data-asked] :is(select, input:not([type="checkbox"], [type="radio"]), .mantine-Switch-track) {
   outline: 2px dashed var(--cl-warn-line);
   outline-offset: 2px;
 }
@@ -59,7 +58,7 @@
   position: relative;
 }
 
-:is(.setting-line, .autonomy-table-box):has(.setting-question) {
+.setting-line:has(.setting-question) {
   position: relative;
   z-index: 2;
 }

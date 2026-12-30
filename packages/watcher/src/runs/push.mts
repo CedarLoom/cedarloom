@@ -11,12 +11,12 @@ import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { redactShapes } from '@cedarloom/shared/redact';
-import { agentPost } from '@cedarloom/shared/thread';
+import { AGENT_LINE, agentPost } from '@cedarloom/shared/thread';
 import { type Job, loader, log, message, repoConfig, repositoryOf, uncut } from '../common.mts';
 import { ownerOnly, unsafe } from '../merge-checks.mts';
 import { learnPush } from '../push-refusal.mts';
 import { isOwnAuthor } from '../records/pull-request.mts';
-import { ownChanges } from './changes.mts';
+import { acceptedVerdicts, ownChanges } from './changes.mts';
 import { ensureDecisionRecord } from './decisions.mts';
 import { closingOf, flowWorktree, issuesOf, lastPush, ownFrom, read, runSandbox, runStart, Unread } from './facts.mts';
 import { type Pictures, takesPictures, uploadPictures, without } from './pictures.mts';
@@ -26,7 +26,7 @@ const { pullRequestFields: PR_FIELDS, flowDraft: FLOW_DRAFT } = workerTools;
 // The kind of the title and body the watcher fills from the fields a build or fix step's worker writes (PR_FIELDS, pullRequestText),
 // which the run's pull request opens with or takes at its next push.
 export const PR_TEXT = 'pull-request';
-// The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID.
+// The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID, then the surfaceOf it carries.
 const PR_POSTED = 'pull-request-posted';
 // The kind of the record that the upload of a PR_TEXT's pictures began, which holds that artifact's ID.
 const PR_UPLOADING = 'pull-request-uploading';
@@ -81,7 +81,7 @@ export function pushPullRequest(runId: string, state: RunState) {
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
       if (into === baseBranch) link(pr);
-      if (text && !pictures) posted(runId, text);
+      if (text && !pictures) posted(runId, text, PR_POSTED, surfaceOf(state));
       appendEvent(runId, { event: 'pr.pushed', pr, headSha: nextHead });
       if (pictures) postText(runId, state, pr);
       return;
@@ -240,9 +240,17 @@ export function dropHandOff(state: RunState, branch: string): boolean {
   }
 }
 
+// The section of the pull request that says what new public surface each reviewer's latest verdict declared, '' where none declared, as in a
+// repository without reviewSpecs. Cut so that a body of BODY_MAX (step-ends.mts) with it stays below GitHub's 65,536 characters.
+const MAX_SURFACE_TEXT = 4000;
+function surfaceOf(state: RunState): string {
+  const code = (text: string) => `\`${text.replaceAll('`', "'")}\``;
+  const lines = acceptedVerdicts(state, { branchPath: [] }).flatMap((v) => (v.surface ? [`- ${code(v.reviewer)}: ${v.surface.map(code).join(', ') || 'none'}`] : [])).join('\n');
+  return lines && redactShapes(`\n\n## New public surface\n\nWhat each review declared:\n\n${lines.length > MAX_SURFACE_TEXT ? `${lines.slice(0, MAX_SURFACE_TEXT)}…` : lines}`);
+}
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
 // with a run's issue's closing line first where the body's first line is not that line: there no block of the body hides it, as a block
-// anywhere else could;
+// anywhere else could, and the surface its reviews declared last (surfaceOf);
 // text: the PR_TEXT artifact's ID, if any; pictures: those the body names, null where it names none or the host takes none, which the body then says. The artifact is the watcher's own record: one that cannot be read fails the step.
 function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null; pictures: Pictures | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
@@ -251,25 +259,39 @@ function textOf(runId: string, state: RunState, head: string): { title: string; 
   const body = pictures === null || uploads ? named : without(named, () => 'the upload to this host is not built');
   const closings = issuesOf(state).map((n) => closingOf(state, n));
   const first = body.split(/\r\n?|\n/).filter((l) => l.trim() !== '').slice(0, closings.length).map((l) => l.trimEnd());
-  return { title: redactShapes(title), body: agentPost(!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
+  return { title: redactShapes(title), body: agentPost(`${!closings.length || closings.every((c) => first.includes(c)) ? body : `${closings.join('\n')}\n\n${body}`}${surfaceOf(state)}`), text: text?.id ?? null, pictures: uploads ? pictures : null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED), or that the upload of its pictures began.
-function posted(runId: string, id: string, kind = PR_POSTED) {
+function posted(runId: string, id: string, kind = PR_POSTED, surface = '') {
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
   try {
-    writeFileSync(join(tmp, 'posted'), id);
+    writeFileSync(join(tmp, 'posted'), `${id}${surface}`);
     recordArtifact(runId, { sourcePath: join(tmp, 'posted'), name: `${kind}-${id}`, kind });
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 // Puts the run's newest text on its pull request pr as its body where the run has not posted it yet (PR_POSTED): a fix step's worker
-// may have changed it. A failed edit throws Unread, and the next poll tries again.
+// may have changed it. Where only the declared surface changed since, as by a recheck, that section alone is replaced, so the rest of the
+// body and its pictures stay. A failed edit throws Unread, and the next poll tries again.
 function postText(runId: string, state: RunState, pr: number) {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const last = state.artifacts.findLast((a) => a.kind === PR_POSTED);
-  if (!text || (last && readArtifact(runId, last.id).toString('utf8') === text.id)) return;
-  const { body, pictures } = textOf(runId, state, lastPush(runId)?.headSha ?? ''), repo = state.repo ?? '';
+  const surface = surfaceOf(state), carried = last ? readArtifact(runId, last.id).toString('utf8') : '';
+  if (!text || carried === `${text.id}${surface}`) return;
+  const repo = state.repo ?? '';
+  if (carried.startsWith(text.id)) {
+    try {
+      const provider = repositoryOf(repo);
+      // The new section too, which a call cut off before its record may have written.
+      const rest = (provider.pullRequest(repo, pr).body ?? '').replace(/\r\n?/g, '\n').replace(carried.slice(text.id.length), '').replace(surface, '');
+      const end = rest.includes(AGENT_LINE) ? rest.lastIndexOf(AGENT_LINE) : rest.length;
+      provider.editPullRequestBody(repo, pr, `${rest.slice(0, end).trimEnd()}${surface}\n\n${rest.slice(end)}`.trimEnd());
+    } catch (e) { throw new Unread(`the declared surface of pull request #${pr} not updated: ${message(e)}`); }
+    posted(runId, text.id, PR_POSTED, surface);
+    return;
+  }
+  const { body, pictures } = textOf(runId, state, lastPush(runId)?.headSha ?? '');
   const tried = state.artifacts.some((a) => a.kind === PR_UPLOADING && a.name === `${PR_UPLOADING}-${text.id}`);
   if (pictures && !tried) posted(runId, text.id, PR_UPLOADING);
   try { if (pictures) uploadPictures(runId, repo, pr, body, pictures, tried); else repositoryOf(repo).editPullRequestBody(repo, pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
-  posted(runId, text.id);
+  posted(runId, text.id, PR_POSTED, surface);
 }

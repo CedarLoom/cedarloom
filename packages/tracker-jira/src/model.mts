@@ -35,7 +35,7 @@ export type JiraIssue = {
   changelog?: { total?: number; histories: JiraHistory[] };
 };
 export type JiraComment = { id: string; author?: JiraUser; updateAuthor?: JiraUser; body?: unknown; created: string; updated?: string };
-export type JiraTransition = { id: string; name: string; to: { name: string; statusCategory?: { key?: string } }; fields?: Record<string, unknown> };
+export type JiraTransition = { id: string; name: string; to: { name: string; statusCategory?: { key?: string } }; fields?: Record<string, { required?: boolean; allowedValues?: { name?: string }[] }> };
 export type JiraRemoteLink = { id?: number; relationship?: string; object?: { url?: string; title?: string; summary?: string; status?: { resolved?: boolean; icon?: { title?: string } } } };
 
 const KEY_RE = /^([A-Z][A-Z0-9_]*)-(\d+)$/i;
@@ -47,13 +47,43 @@ export const parseKey = (key: string): { repo: string; number: number } | null =
   return m?.[1] && m[2] ? { repo: m[1], number: Number(m[2]) } : null;
 };
 export const stateOf = (status?: JiraStatus | null) => (status?.statusCategory?.key === 'done' ? 'CLOSED' : 'OPEN');
-// A link's outward issue is the one this issue duplicates; where the workflow offers no resolution, the link alone gives the reason.
+// How work ends by the name of a status, a step into one or a resolution, the first that matches; CLOSED says no more than that it does.
+// shortcut: English names alone, so a ticket of a workflow in another language goes to the owner; let the config name the steps once one is used.
+const ENDS = [
+  ['DUPLICATE', /\bduplicate/i],
+  ['NOT_PLANNED', /\b(?:won['’]?t|not planned|declined?|reject(?:ed)?|cancel(?:l?ed)?|abandon(?:ed)?|obsolete|discard(?:ed)?|dismiss(?:ed)?|withdrawn|out of scope)\b/i],
+  ['UNSOLVED', /\b(?:cannot|can['’]t|not|incomplete|invalid)\b/i],
+  ['COMPLETED', /\b(?:done|completed?|finish(?:ed)?|fix(?:ed)?|resolved?|released?|shipped|deployed|delivered|implemented|merged|published|accepted|approved|verified|live)\b/i],
+  ['CLOSED', /\bclosed?\b/i],
+] as const;
+const endOf = (name = '') => ENDS.find(([, names]) => names.test(name))?.[0];
+export type Reason = 'COMPLETED' | 'NOT_PLANNED' | 'DUPLICATE';
+// The resolution each reason takes where Jira offers it, before another that means the same.
+const RESOLUTION: Record<Reason, string> = { COMPLETED: 'Done', NOT_PLANNED: "Won't Do", DUPLICATE: 'Duplicate' };
+
+// The step that closes an issue for reason, with the resolution to send where the step takes one; undefined where none fits. A step whose
+// name says the reason goes first, then one that says only that the work ends. One that ends as something else, or whose name says nothing, never fits.
+export function closingStep(transitions: JiraTransition[], reason: Reason): { id: string; resolution?: string } | undefined {
+  const done = transitions.filter((t) => t.to.statusCategory?.key === 'done').map((t) => ({ ...t, end: endOf(`${t.name} / ${t.to.name}`) }));
+  for (const end of new Set([reason, 'CLOSED', 'COMPLETED'])) {
+    for (const t of done.filter((d) => d.end === end)) {
+      const field = t.fields?.['resolution'];
+      const names = (field?.allowedValues ?? []).flatMap((v) => v.name ?? []);
+      const resolution = names.find((name) => name === RESOLUTION[reason]) ?? names.find((name) => endOf(name) === reason);
+      if (resolution !== undefined) return { id: t.id, resolution };
+      // Without a resolution a duplicate is told by its link, but work that is not planned only by the step itself.
+      if (!field?.required && (end === reason || reason !== 'NOT_PLANNED')) return { id: t.id };
+    }
+  }
+  return undefined;
+}
+
+// A link's outward issue is the one this issue duplicates; where the workflow offers no resolution, the link or the status gives the reason.
 export const reasonOf = ({ status, resolution, issuelinks = [] }: JiraIssue['fields']): string | null => {
   if (stateOf(status) !== 'CLOSED') return null;
-  const name = resolution?.name ?? '';
-  if (/duplicate/i.test(name) || issuelinks.some((l) => l.outwardIssue && (l.type.name.toLowerCase() === 'duplicate' || /^duplicates$/i.test(l.type.outward ?? '')))) return 'DUPLICATE';
-  if (/won'?t|cannot|declined/i.test(name)) return 'NOT_PLANNED';
-  return 'COMPLETED';
+  const end = endOf(resolution?.name ?? status?.name);
+  if (end === 'DUPLICATE' || issuelinks.some((l) => l.outwardIssue && (l.type.name.toLowerCase() === 'duplicate' || /^duplicates$/i.test(l.type.outward ?? '')))) return 'DUPLICATE';
+  return end === 'NOT_PLANNED' || end === 'UNSOLVED' ? 'NOT_PLANNED' : 'COMPLETED';
 };
 // Cloud names an account by its id alone, as it shows an email only where the person's privacy settings let it; Data Center gives no id but a username.
 export const userLogin = (user?: JiraUser): string | null => user?.accountId || user?.name || null;

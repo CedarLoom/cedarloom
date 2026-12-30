@@ -90,7 +90,7 @@ export default command({
   help: { order: 20, text: `  stop | status [--json] [--refresh | --local]
                                    stop or check the watcher (stop also stops its workers); status also counts running jobs, owner steps and your attention marks and names the next start,
                                    with a stopped watcher as last counted, unless --refresh counts again; --local leaves out what CedarLoom uses and counts nothing;
-                                   --json adds when the watcher and its supervisor started and its runs of the last 7 days` },
+                                   --json adds when the watcher and its supervisor started and its runs of the last 7 days and the last one` },
   parse(args) {
     const usage = 'status [--json] [--refresh | --local]', given = scan(args, { json: {}, refresh: {}, local: {} }, usage);
     if (given.has('refresh') && given.has('local')) throw new Usage(usage);

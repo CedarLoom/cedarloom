@@ -1,7 +1,7 @@
 // The checks of a journal event, on every write and every read.
 import { TEMPLATE_ID, TRANSITION_OUTCOMES } from '@cedarloom/config/flow';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS } from '@cedarloom/config/model-override';
-import { FINDING_ID, isFindingList, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import { FINDING_ID, isFindingList, isSurface, REVIEWER, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
 import { REPO_NAME, TRACKER_KEY } from '@cedarloom/contracts/names';
 import { TRIGGER_EVENTS } from '@cedarloom/contracts/trigger-events';
 import { rankOf, type Risk, RISKS } from '@cedarloom/shared/ranks';
@@ -393,6 +393,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       }
       if (raw['items'] !== undefined && !isFindingList(raw['items'])) throw new Error('verdict.recorded.items is no list of findings');
       if (raw['cut'] !== undefined && !isNonNegInt(raw['cut'])) throw new Error('verdict.recorded.cut must be a non-negative integer');
+      if (raw['surface'] !== undefined && !isSurface(raw['surface'])) throw new Error('verdict.recorded.surface is no list of files');
       return raw as JournalEvent;
     }
     case 'gate.opened': {
