@@ -1,5 +1,6 @@
 import { type SettingsRead, settingFields } from '@cedarloom/core';
 import { namedStep } from './review-text.ts';
+import { otherName } from './schema-text.ts';
 
 /** The topics of Settings, in the order they show; each is a page of its own, `/settings/<topic>`. */
 export const TOPICS = [
@@ -122,6 +123,8 @@ export interface Found {
   key: string;
   title: string | undefined;
   description: string | undefined;
+  /** Its name in the other language, where `title` does not tell it. */
+  alias?: string | undefined;
 }
 
 /** Every setting of the config schema: of the user config, of host.json, the feature switches, and those only Projects sets. */
@@ -129,10 +132,11 @@ export const schemaSettings = (read: SettingsRead): Found[] => {
   const fields = (scope: 'user' | 'host'): Found[] =>
     settingFields(read, scope)
       .map(namedStep)
-      .map(({ path, node: { title, description } }) => ({
+      .map(({ path, node: { title, description }, alias }) => ({
         key: path.join('.'),
         title,
         description,
+        alias,
       }));
   const { features, ...top } = read.schema.properties ?? {};
   const named = [
@@ -151,11 +155,13 @@ export const searchSettings = <T extends Found>(all: readonly T[], query: string
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const holds = (text: string): boolean => words.every((word) => text.toLowerCase().includes(word));
-  const rank = ({ key, title = '' }: Found): number => (holds(`${title} ${key}`) ? 0 : 1);
+  const namesOf = ({ title = '', alias }: Found): string => `${title} ${alias ?? otherName(title) ?? ''}`;
+  const rank = (one: Found): number => (holds(`${namesOf(one)} ${one.key}`) ? 0 : 1);
   return all
-    .filter(({ key, title = '', description = '' }) => {
+    .filter((one) => {
+      const { key, description = '' } = one;
       const common = WORDS.filter(([pattern]) => pattern.test(key)).map(([, more]) => more);
-      return holds([key, title, description, ...common].join(' '));
+      return holds([key, namesOf(one), description, ...common].join(' '));
     })
     .toSorted((a, b) => rank(a) - rank(b));
 };

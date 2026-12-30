@@ -2,6 +2,7 @@ import { actionTitles, isComment, type JsonValue } from '@cedarloom/core';
 import { Anchor, Tooltip } from '@mantine/core';
 import type { ReactNode, Ref } from 'react';
 import { text } from './message.ts';
+import { shownName } from './schema-text.ts';
 import type { Back } from './setting-rows.ts';
 import { FOCUS_TOO } from './usage-lines.tsx';
 
@@ -23,7 +24,7 @@ export const guardRulesText = (value: JsonValue | undefined): string => {
 
 /** The value of the setting `name`: a worker cap of auto in words, actions by the names of those it sets, guard rules by their number, any other as valueText reads it. */
 export const settingText = (name: string, value: JsonValue): string => {
-  if (`.${name}`.endsWith('.autonomy.actions')) return valueText(actionTitles(value));
+  if (`.${name}`.endsWith('.autonomy.actions')) return valueText(actionTitles(value).map(shownName));
   if (name === 'guard.rules') return guardRulesText(value);
   return value === 'auto' && name.split('.').at(-1) === 'maxWorkers' ? text('ui.project.automatic') : valueText(value);
 };

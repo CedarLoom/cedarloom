@@ -1,6 +1,8 @@
 import { Refusal } from '@cedarloom/core';
 import createClient, { type Client, type Middleware } from 'openapi-fetch';
 import type { paths } from './openapi.d.ts';
+import { language } from './message.ts';
+import { inGerman } from './schema-text.ts';
 import { keyHeader } from './session-key.ts';
 
 /** A client of the app's server, typed by its OpenAPI document. */
@@ -15,7 +17,17 @@ export const api = (headers: Readonly<Record<string, string>> = {}): Api => {
       return request;
     },
   });
+  if (language === 'de') client.use(germanSettings);
   return client;
+};
+
+// The config schema of the settings carries its own English texts, which a German page shows in German.
+const germanSettings: Middleware = {
+  onResponse: async ({ response, schemaPath }) => {
+    if (schemaPath !== '/api/settings' || !response.ok) return undefined;
+    const { schema, ...read } = (await response.json()) as { schema: unknown };
+    return Response.json({ ...read, schema: inGerman(schema) }, response);
+  },
 };
 
 /** Sends no change while `lost` says that the server does not answer: what the page shows may be old by then. The caller
