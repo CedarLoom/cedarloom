@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/scorer.json",
+  "title": "CedarLoom scorer front matter",
+  "description": "The front matter of <slug>/scorer.md, as the JSON of its YAML. The loader also checks what this schema cannot state: label values differ, one score is at or above passingScore and one below it, and the rubric after the front matter is not empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The version of this form."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The scorer's name."
+    },
+    "description": {
+      "type": ["string", "null"],
+      "description": "One line the judge reads beside the name."
+    },
+    "scopeMode": {
+      "type": "string",
+      "pattern": "^task\\n*$",
+      "description": "task: the scorer grades a whole finished job."
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": ["string", "number", "boolean"],
+            "pattern": "\\S",
+            "description": "The label's name, which the judge answers with."
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "What the label is worth."
+          },
+          "description": {
+            "type": ["string", "number", "boolean", "null"],
+            "description": "What a job of this label looks like."
+          }
+        },
+        "required": ["value", "score"],
+        "patternProperties": {
+          "^x-": {
+            "type": ["string", "number", "boolean", "null"]
+          }
+        }
+      },
+      "minItems": 2,
+      "description": "The grades the judge picks from."
+    },
+    "passingScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "A grade passes when its label's score is at or above it."
+    },
+    "samplingRate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "The percent of the picked jobs this scorer grades.",
+      "default": 100
+    }
+  },
+  "required": ["schemaVersion", "name", "scopeMode", "labels", "passingScore"],
+  "patternProperties": {
+    "^x-": {}
+  }
+}

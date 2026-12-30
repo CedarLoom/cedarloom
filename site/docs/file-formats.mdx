@@ -1,0 +1,214 @@
+---
+slug: /file-formats
+title: File formats
+description: Each kind of file you write for CedarLoom, with its folder, its version, its schema and a complete example.
+toc_max_heading_level: 2
+---
+
+# File formats
+
+You can write each of these files by hand. A JSON Schema lets your editor complete the keys and mark a mistake.
+
+| Kind | File | Version | Schema |
+|---|---|---|---|
+| [Project config](#project-config) | `cedarloom.json` at the root of the repository | 1 | [cedarloom.json](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) |
+| [User config](#user-config) | `~/.config/cedarloom/cedarloom.json` | 1 | [user-config.json](https://cedarloom.github.io/cedarloom/schema/user-config.json) |
+| [Limits of a computer](#limits-of-a-computer) | `~/.local/state/cedarloom/watcher/host.json` | 1 | [host.json](https://cedarloom.github.io/cedarloom/schema/host.json) |
+| [Flow template](#flow-template) | `<name>.flow.json` in `~/.config/cedarloom/flows/`, in `.cedarloom/flows/` of a repository or in `flows/` of an extension | 1 | [flow-template.json](https://cedarloom.github.io/cedarloom/schema/flow-template.json) |
+| [Flow chain](#flow-chain) | `<name>.chain.json` in `~/.config/cedarloom/flows/` | 1 | [flow-chain.json](https://cedarloom.github.io/cedarloom/schema/flow-chain.json) |
+| [Extension manifest](#extension-manifest) | `cedarloom-extension.json` at the root of the extension's repository | 1 | [extension-manifest.json](https://cedarloom.github.io/cedarloom/schema/extension-manifest.json) |
+| [Bench suite](#bench-suite) | `<name>.json` in `~/.config/cedarloom/bench/` or in `.cedarloom/bench/` of a repository | 1 | [bench-suite.json](https://cedarloom.github.io/cedarloom/schema/bench-suite.json) |
+| [Scorer](#scorer) | `<slug>/scorer.md` in `~/.config/cedarloom/scorers/` or in `.cedarloom/scorers/` of a repository | 1 | [scorer.json](https://cedarloom.github.io/cedarloom/schema/scorer.json) |
+
+`~/.config` is `$XDG_CONFIG_HOME`, and `~/.local/state` is `$XDG_STATE_HOME`, where you set them.
+
+## Versions
+
+- Within a version, only optional fields are added. Anything else needs a new version, and its schema gets a new address.
+- A file with `schemaVersion` names its version there. The project config, the user config and `host.json` hold no version key: they are at version 1.
+
+## Use a schema
+
+The project config, the user config, a flow template and a flow chain take the address in the key `$schema`, as the examples show. The other files refuse that key. For them, name the schema in your editor's settings. In VS Code, for example:
+
+```json title=".vscode/settings.json"
+{
+  "json.schemas": [
+    {
+      "fileMatch": ["cedarloom-extension.json"],
+      "url": "https://cedarloom.github.io/cedarloom/schema/extension-manifest.json"
+    },
+    {
+      "fileMatch": [".cedarloom/bench/*.json"],
+      "url": "https://cedarloom.github.io/cedarloom/schema/bench-suite.json"
+    }
+  ]
+}
+```
+
+A schema cannot state every rule, such as that a name exists or is used only once. CedarLoom checks those when it reads the file, and the schema's description names them.
+
+## Project config
+
+Every key: [Settings](/settings).
+
+```json title="cedarloom.json"
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
+  "sensitivePaths": ["src/billing"],
+  "autonomy": { "level": "medium" },
+  "limits": { "maxWorkers": 2 }
+}
+```
+
+## User config
+
+Every key: [Config](../../docs/watcher/config.md#keys).
+
+```json title="~/.config/cedarloom/cedarloom.json"
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/user-config.json",
+  "autonomy": { "level": "medium" },
+  "maxWorkers": 4,
+  "repos": {
+    "acme/app": { "features": { "judge": true } }
+  }
+}
+```
+
+## Limits of a computer
+
+Every key: [Settings](/settings#hostjson).
+
+```json title="host.json"
+{
+  "memory": { "reservePct": 20 },
+  "cpu": { "holdPct": 80, "hardPct": 95 },
+  "containers": { "idleMinutes": 30 }
+}
+```
+
+## Flow template
+
+How a flow runs: [Workflow](../../docs/workflow.md).
+
+```json title="label-tickets.flow.json"
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/flow-template.json",
+  "schemaVersion": 1,
+  "id": "label-tickets",
+  "name": "Label tickets",
+  "description": "Gives each open ticket without a risk or priority label the missing one.",
+  "entry": "triage",
+  "steps": [
+    {
+      "id": "triage",
+      "kind": "script",
+      "writeAccess": "read-only",
+      "script": "triage",
+      "transitions": { "ok": "done", "fail": "failed" }
+    },
+    { "id": "done", "kind": "end", "writeAccess": "read-only", "outcome": "done" },
+    { "id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed" }
+  ]
+}
+```
+
+## Flow chain
+
+How a chain runs: [Flow chains](../../docs/workflow.md#flow-chains).
+
+```json title="plan-and-build.chain.json"
+{
+  "$schema": "https://cedarloom.github.io/cedarloom/schema/flow-chain.json",
+  "schemaVersion": 1,
+  "id": "plan-and-build",
+  "name": "Plan and build",
+  "description": "Plans the ticket, then builds it with a review.",
+  "chain": ["builtin/shape", "builtin/implement-review"]
+}
+```
+
+## Extension manifest
+
+Every key: [Extension reference](/extensions/reference).
+
+```json title="cedarloom-extension.json"
+{
+  "schemaVersion": 1,
+  "id": "open-tickets",
+  "version": "1.0.0",
+  "description": "Shows on Home how many tickets are open.",
+  "commands": [
+    {
+      "name": "count",
+      "description": "Print the number of open tickets.",
+      "argv": ["bin/count.mjs"],
+      "output": {
+        "type": "object",
+        "required": ["stats"],
+        "properties": {
+          "stats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "value"],
+              "properties": { "label": { "type": "string" }, "value": { "type": "number" } }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "views": [{ "name": "open", "kind": "stat", "command": "count", "slot": "home.widgets" }]
+}
+```
+
+## Bench suite
+
+Every field: [Bench suite files](../../docs/plugins/suites.md).
+
+```json title="default.json"
+{
+  "schemaVersion": 1,
+  "name": "default",
+  "configurations": [
+    { "agent": "claude", "model": "opus", "effort": "high" },
+    { "agent": "claude", "model": "opus", "effort": "high", "variant": "no-review" }
+  ],
+  "tasks": [
+    {
+      "title": "acme/app#42",
+      "prompt": "Make the importer skip empty rows.",
+      "successCriteria": ["node --test test/import.test.mjs"],
+      "startingRepoRefs": ["3f2c1e0d9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e"],
+      "mergeRef": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+      "referencePaths": ["test/import.test.mjs"],
+      "tags": ["split:dev", "risk:medium"]
+    }
+  ]
+}
+```
+
+## Scorer
+
+Every key: [Scorer files](../../docs/plugins/scorers.md). The schema is for the front matter, the part between the two `---` lines.
+
+```markdown title="short-answers/scorer.md"
+---
+schemaVersion: 1
+name: short-answers
+description: "Whether the agent's messages are as short as their content allows."
+scopeMode: task
+labels:
+  - value: short
+    score: 1
+    description: "Messages open with the result and hold no recap."
+  - value: long
+    score: 0
+    description: "Long recaps, or text several times longer than its content."
+passingScore: 0.5
+samplingRate: 100
+---
+Grade the messages the agent wrote to people.
+```
