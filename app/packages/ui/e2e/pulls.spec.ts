@@ -18,7 +18,7 @@ import {
   fitsEverywhere,
   unmoved,
 } from './fixtures.ts';
-import { TRIED_ADDRESS, TRIED_COMMIT, triedPosts, triedPull } from './tried-pull.ts';
+import { fitsNarrow, TRIED_ADDRESS, TRIED_COMMIT, triedPosts, triedPull } from './tried-pull.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -249,7 +249,7 @@ test('a tried pull request waits for Start, goes on as the page changes and stop
   await expect(pane.getByRole('group', { name: 'What runs' })).toContainText(
     `by samCommit ${TRIED_COMMIT}Commands:["pnpm","install"]["pnpm","dev","--port","{port}"]`,
   );
-  await fitsEverywhere(page);
+  await fitsNarrow(page);
   await accessibleInBoth(page);
   const foot = await boxOf(start);
   const lines = pane.getByRole('log');

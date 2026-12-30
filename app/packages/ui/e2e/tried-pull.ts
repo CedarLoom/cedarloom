@@ -1,4 +1,5 @@
-import { type Answers, type Reply } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+import { type Answers, fits, type Reply } from './fixtures.ts';
 
 const RUN = '7c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
 /** The commit the question of a tried pull request shows. */
@@ -43,3 +44,11 @@ export const triedPosts = (target: string): unknown[] => [
   [`/api/extension-runs/${RUN}/reply`, { value: TRIED_COMMIT, ask: 0 }],
   [`/api/extension-runs/${RUN}/stop`, null],
 ];
+
+/** The page with its open column fits the smallest phone, without the reload of `fitsEverywhere`, which would end the try. */
+export const fitsNarrow = async (page: Page): Promise<void> => {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await fits(page);
+  if (before !== null) await page.setViewportSize(before);
+};

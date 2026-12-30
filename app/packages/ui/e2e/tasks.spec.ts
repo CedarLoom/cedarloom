@@ -24,7 +24,7 @@ import {
   fitsEverywhere,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
-import { triedPosts, triedPull } from './tried-pull.ts';
+import { fitsNarrow, triedPosts, triedPull } from './tried-pull.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -689,7 +689,7 @@ test('a task tries its open pull request and shows the line that sets the comman
     await panel.getByRole('button', { name: 'Try this change' }).click();
     await expect(pane.getByRole('alert')).toContainText(line);
   });
-  await fitsEverywhere(page);
+  await fitsNarrow(page);
   set = true;
   await pane.getByRole('button', { name: 'Try again' }).click();
   // Closed before Start, it waits for nothing any more.
@@ -709,7 +709,7 @@ test('a merged task and an app that only reads try no pull request', async ({ pa
     // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
     const panel = await runningView(page, answers, path);
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+    await expect(panel.getByRole('tab', { name: 'Timeline' })).toBeVisible();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(panel.getByRole('button', { name: 'Try this change' })).toHaveCount(0);
   }
