@@ -28,6 +28,7 @@ import {
   RubricScores,
   RunListResult,
   SettingsRead,
+  SharedFile,
   HealthReport,
   SetupChecks,
   WatchedRepos,
@@ -267,6 +268,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     efforts: { claude: ['medium', 'high', 'xhigh', 'max'], codex: ['medium', 'high', 'xhigh'] },
     k: 2,
+    prices: [],
   }),
   'GET /api/bench/suggested': BenchSuggested.parse([
     {
@@ -701,6 +703,8 @@ export const PROJECT: Record<string, unknown> = {
       },
     },
   },
+  // Its cedarloom.json is committed and merged as it stands.
+  'GET /api/settings/file': SharedFile.parse({ committed: settings.values.project, merged: settings.values.project }),
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
     acts: {

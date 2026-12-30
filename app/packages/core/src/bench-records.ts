@@ -195,7 +195,7 @@ const BenchPart = z.object({
 export type BenchPart = z.infer<typeof BenchPart>;
 
 /**
- * `cedarloom bench show <run> --json`: a bench run with its advice, its setups, its tasks with a cell per setup, their measures over all its tasks and per risk class, size and
+ * `cedarloom bench show <run> --json`: a bench run with its advice, its setups with their marks and where each stands, up to which effort more effort paid off, its tasks with a cell per setup, their measures over all its tasks and per risk class, size and
  * language, how often the judge's scores are the owner's, and its tries.
  */
 export const BenchShow = z.object({
@@ -211,10 +211,20 @@ export const BenchShow = z.object({
       clear: z.boolean(),
     }),
   ),
+  // Per setups that differ in their effort alone, the effort past which more did not pay off, and the setup that ran it.
+  efforts: z.array(z.object({ agent: z.string(), model: z.string(), upTo: z.string(), setup: z.string() })),
   setups: z.array(
     z.object({
       setup: z.string(),
       configuration: BenchConfiguration,
+      // Ended once its tries are recorded, the run is over or starts no further one of it.
+      state: z.enum(['waiting', 'working', 'ended']),
+      // Its recorded tries, and what those left would likely take, null without an earlier run to tell.
+      tries: Count,
+      msLeft: Amount.nullable(),
+      // No other setup beats it in quality and cost per solved task; worse: beaten so and clearly worse than the best.
+      unbeaten: z.boolean(),
+      worse: z.boolean(),
       // Whether the owner's config starts such tasks on it now.
       today: z.boolean(),
       models: z.array(z.string()),

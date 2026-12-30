@@ -142,6 +142,10 @@ export const SettingsRead = z.strictObject({
 });
 export type SettingsRead = z.infer<typeof SettingsRead>;
 
+/** A clone's cedarloom.json as its last commit holds it, and as the main branch did at the last fetch: empty without the file, null where Git cannot tell. */
+export const SharedFile = z.strictObject({ committed: SettingValues.nullable(), merged: SettingValues.nullable() });
+export type SharedFile = z.infer<typeof SharedFile>;
+
 /** A setting's path, its key's segments, without control characters; an owner/repo segment keeps its dots. */
 const SettingPath = z
   .array(

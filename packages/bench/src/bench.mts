@@ -9,7 +9,7 @@
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. add refuses a task whose prompt does not
 // state what its reference tests check, and screen lists such tasks of a suite. report gives each measure of each configuration, its solve
 // rate with its 95% interval, and paired differences, per risk class from bench.jsonl. runs lists the bench runs, show gives one of them or one of
-// its tries in full, use names the settings that make a run's winners the ones tasks are built in, today the configuration a suite's tasks run in now, export writes one as a file that may be shared, compare shows such files side by side, diff what changed between two runs, report --by splits the runs by what was active, and stop ends the running one and keeps its finished tries. --ccusage names the script that prices the runs.
+// its tries in full, use names the settings that make a run's winners the ones tasks are built in, today the configuration a suite's tasks run in now and what a try of a model took before, export writes one as a file that may be shared, compare shows such files side by side, diff what changed between two runs, report --by splits the runs by what was active, and stop ends the running one and keeps its finished tries. --ccusage names the script that prices the runs.
 // Usage: node bench.mts init
 //        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier]
 //          [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]...
@@ -53,7 +53,7 @@ import { clean, gapLines, rescore } from './grade.mts';
 import { planned, recordedRun, runsLines, runsOf, showLines, showRun, showTry, stop, tryLines } from './records.mts';
 import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, shown, stepReport } from './report.mts';
 import { readied, runSuite, userDoc } from './run.mts';
-import { configOf, todayFor, todayOf, useLines, useOf } from './today.mts';
+import { configOf, todayFor, todayLines, todayOf, useLines, useOf } from './today.mts';
 import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestions, suggestLines, suites, withPicks } from './suite.mts';
 
 const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--ccusage <file>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] [--json], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], today [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], use <run> [--json], export <run> [--with-titles] [--dry-run], compare <file or run>... [--json], diff <started A> <started B> [--json], stop [<run>], clean or report [<suite>] [--since <time>] [--latest] [--by plugin|skill|mcp|model|account|inventory]';
@@ -115,9 +115,9 @@ async function main() {
     return;
   }
   if (command === 'today') {
-    const config = resolveConfig({ project: git(process.cwd(), 'rev-parse', '--show-toplevel') });
-    const now = todayFor(config, suiteAt(given, config).suite);
-    console.log(values.json ? JSON.stringify(now, null, 2) : `${escaped(now.suite)}: ${now.today === null ? 'the build role names no candidate' : labelOf(now.today)}`);
+    const top = git(process.cwd(), 'rev-parse', '--show-toplevel'), config = resolveConfig({ project: top });
+    const now = todayFor(config, suiteAt(given, config).suite, benchLines(process.env), originRepo(top) ?? null);
+    console.log(values.json ? JSON.stringify(now, null, 2) : todayLines(now).join('\n'));
     return;
   }
   if (command === 'export') {

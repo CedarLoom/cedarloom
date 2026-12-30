@@ -43,6 +43,7 @@ import { OriginText } from './setting-origin.tsx';
 import { AskedValues } from './setting-question.tsx';
 import { isLooser } from './setting-rank.ts';
 import { valueAt } from './setting-rows.ts';
+import { Share, useStanding } from './share-row.tsx';
 import { type Stop, StopButtons, StopSlider } from './stop-slider.tsx';
 
 /** Where the gates are set: the config a change is written to and read again before, and its write, which gives the refusal or null. */
@@ -51,6 +52,8 @@ export interface GatePlace {
   clone?: string | undefined;
   owner?: string;
   save: (write: { path: string[]; value: JsonValue }) => Promise<string | null>;
+  /** What applies of a gate of a project without the user's own value and without cedarloom.json. */
+  withoutFile?: (gate: Gate) => JsonValue | undefined;
 }
 
 interface StepsProps {
@@ -118,12 +121,6 @@ interface ControlProps {
   asked: Cells | null;
 }
 
-// Why the place cannot take `cells`, as a repository's own file only checks more than the settings before it.
-const refusedIn = (gates: readonly Gate[], cells: Cells): string | null =>
-  gates[0]?.field?.scope === 'project' && looserCells(gates, {}, cells) !== null
-    ? text('ui.settings.steps.refused')
-    : null;
-
 // Starts the change to `cells`, or takes the question back where the control already shows them.
 const pickOf =
   ({ step, change }: Pick<ControlProps, 'step' | 'change'>) =>
@@ -137,12 +134,8 @@ const Rounds = ({ id, step, gates, change, values, asked }: ControlProps): React
   const { minimum = 0, maximum = 5 } = gates[0]?.field?.node ?? {};
   const now = roundsOf(step, values);
   const stops = Array.from({ length: maximum - minimum + 1 }, (_, at): Stop => {
-    const rounds = minimum + at;
-    return {
-      value: String(rounds),
-      label: String(rounds),
-      refused: rounds === now ? null : refusedIn(gates, cellsFor(gates, { [step]: rounds })),
-    };
+    const rounds = String(minimum + at);
+    return { value: rounds, label: rounds };
   });
   return (
     <div className="review-rounds">
@@ -192,11 +185,9 @@ const Below = ({
 const Starts = ({ id, step, gates, floor, change, values, asked }: ControlProps): ReactNode => {
   const start = startOf(step, values, floor);
   const cellsAt = (from: From): Cells => cellsFor(gates, { ...values, [startKey(step)]: from });
-  const refused = (from: From): string | null => {
-    if (from === start.from) return null;
-    // The line above the control says this one.
-    return floor !== undefined && STARTS.indexOf(from) < STARTS.indexOf(floor) ? '' : refusedIn(gates, cellsAt(from));
-  };
+  // The line above the control says why.
+  const refused = (from: From): boolean =>
+    from !== start.from && floor !== undefined && STARTS.indexOf(from) < STARTS.indexOf(floor);
   return (
     <>
       <StopSlider
@@ -230,7 +221,7 @@ const About = ({
   elsewhere,
 }: Pick<ControlProps, 'id' | 'step' | 'values' | 'floor'> & {
   idle: Idle;
-  elsewhere: SettingScope | null;
+  elsewhere: boolean;
 }): ReactNode => (
   <>
     <SteadyLine id={`${id}-about`} {...aboutStep(step, startOf(step, values, floor).from)} />
@@ -240,7 +231,7 @@ const About = ({
         all={['', 'flow', 'review'].map((why) => (why === '' ? '' : text('ui.settings.steps.idle', { why })))}
       />
     </strong>
-    {elsewhere !== null && text('ui.project.elsewhere', { place: elsewhere })}
+    {elsewhere && text('ui.project.elsewhere')}
   </>
 );
 
@@ -257,12 +248,14 @@ const State = ({
   const shared = origins.size > 1 ? 'inherited' : origin;
   const inForce = valueOfStep(step, Object.fromEntries(gates.map((gate) => [gate.key, gate.inForce])), floor);
   const isOther = own.length > 0 && inForce !== valueOfStep(step, valuesWith(gates, ownCells(gates)), floor);
-  const [first = '', ...others] = gates.map(keyOf);
+  const keys = gates.map(keyOf);
+  const [first = '', ...others] = keys;
   return (
     <>
       <OriginText
         from={own.length > 0 ? 'here' : shared}
         owner={owner}
+        standing={useStanding(keys)}
         looser={own.some(({ path, inherited, field }) => isLooser(path, inherited, field?.value))}
       />
       {isOther && (
@@ -282,6 +275,24 @@ const StepQuestion = ({
   ...asked
 }: Pick<Parameters<typeof AskedChangeQuestion>[0], 'change' | 'words'> & { from: string; to: string }): ReactNode => (
   <AskedChangeQuestion {...asked} values={<AskedValues from={from} to={[to]} />} staysOut />
+);
+
+// What gives the user's own values of a step in a project to the team.
+const ShareStep = ({
+  step,
+  place,
+  gates,
+  value,
+}: Pick<StepsProps, 'place' | 'gates'> & { step: ReviewStep; value: string }): ReactNode => (
+  <Share
+    name={stepName(step)}
+    value={value}
+    items={gates.map((gate) => ({
+      key: keyOf(gate),
+      inherited: place.withoutFile?.(gate),
+      effects: gate.field?.effects ?? [],
+    }))}
+  />
 );
 
 interface LineProps extends Pick<StepsProps, 'client' | 'place' | 'gates'> {
@@ -304,13 +315,9 @@ const StepLine = ({ step, floor, idle, isCurrent, ...props }: LineProps): ReactN
     <SettingLine label={key} current={isCurrent}>
       <SettingParts
         name={<SettingName id={id} title={stepName(step)} settingKey={key} />}
-        about={
-          <About
-            {...{ id, step, values, floor, idle }}
-            elsewhere={gates.some(({ field }) => field === null) ? place.scope : null}
-          />
-        }
+        about={<About {...{ id, step, values, floor, idle }} elsewhere={gates.some(({ field }) => field === null)} />}
         state={<State step={step} gates={gates} floor={floor} owner={place.owner} />}
+        share={<ShareStep step={step} place={place} gates={gates} value={nameOf(values)} />}
         back={
           gates.some(({ field }) => field?.value !== undefined) && (
             <BackLink

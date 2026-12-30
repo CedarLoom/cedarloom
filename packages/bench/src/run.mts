@@ -222,7 +222,8 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
   });
 }
 
-// The latest bench run's state in the state folder: { suite, started, pid } while it runs, its Plan once its checks passed, then also ended
+// The latest bench run's state in the state folder: { suite, started, pid } while it runs, its Plan once its checks passed, with each try
+// it starts at (its configuration's label and when) and cut (those it starts no further try of), then also ended
 // and stopped (why it stopped early, null when it ran each planned run). bench runs and bench show read it.
 export const BENCH_RUN = 'bench-run.json';
 export const BENCH_LOCK = 'bench-run.lock';
@@ -250,7 +251,7 @@ export async function runSuite(suite: Suite, options: Options): Promise<{ runs: 
   return withLockAsync(join(folder, BENCH_LOCK), async () => {
     state({});
     try {
-      const ran = await suiteRuns(suite, { ...options, now }, started, (made) => { plan = made; state({}); });
+      const ran = await suiteRuns(suite, { ...options, now }, started, (made) => { plan = { ...plan, ...made }; state({}); });
       state({ ended: now().toISOString(), stopped: ran.stopped });
       return ran;
     } catch (e) {
@@ -332,9 +333,9 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
 }
 
 // basis: what of the config decides how tasks are built, by which bench runs says what changed since.
-type Plan = Pick<Run, 'repo' | 'k' | 'cells'> & { basis: Basis };
-// The suite run of runSuite, started at started; onPlan gets what it runs before the first run.
-async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, onPlan: (plan: Plan) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+type Plan = Pick<Run, 'repo' | 'k' | 'cells'> & { basis: Basis; at?: { setup: string; since: string }; cut?: string[] };
+// The suite run of runSuite, started at started; onState gets what it runs before the first run, then each try as it starts.
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE, ccusage = '' }: Options, started: string, onState: (more: Partial<Plan>) => void): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = userDoc(config);
@@ -388,7 +389,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     if (refused.size < suite.configurations.length) for (const line of gapLines(suite, env, repo, counted)) log(line);
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
-    onPlan({ repo: origin, k, cells, basis: basisOf(config, origin) });
+    onState({ repo: origin, k, cells, basis: basisOf(config, origin) });
     const installed = new Map([...new Set(suite.configurations.map((c) => c.agent))].map((a) => [a, BENCH_HOSTS[a].installedVersion?.(env, repo) ?? null]));
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();
@@ -418,6 +419,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (done()) return { runs, stopped: stops(), refused };
           break;
         }
+        onState({ at: { setup: labelOf(c), since: now().toISOString() }, cut: suite.configurations.filter(cut).map(labelOf) });
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         // The tokens of the run's sessions so far, which a run that fails after them still counts toward maxTokens.
         let workerTokens = usageOf({}), begun: number | null = null;

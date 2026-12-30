@@ -14,8 +14,8 @@ const refused = (path: string, reason: string): { ok: false; refusal: Refusal } 
   refusal: { code: 'setting.file', params: { path, reason } },
 });
 
-// The settings of a config file's text, or null where it holds no JSON object.
-const settingsOf = (text: string): SettingValues | null => {
+/** The settings of a config file's text, or null where it holds no JSON object. */
+export const settingsOf = (text: string): SettingValues | null => {
   let json: unknown;
   try {
     json = JSON.parse(text);

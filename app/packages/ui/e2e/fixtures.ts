@@ -90,6 +90,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/settings/file': () => [200, { committed: null, merged: null }],
     'GET /api/branch-rules': () => [200, { read: null }],
     'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
     // A settings topic also reads these.
