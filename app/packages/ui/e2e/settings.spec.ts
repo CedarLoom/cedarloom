@@ -623,7 +623,8 @@ for (const width of [390, 1280])
     const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
     const input = days.getByLabel('daysKept', { exact: true });
     const back = days.getByRole('button', { name: /^Back to .*: daysKept$/ });
-    await input.scrollIntoViewIfNeeded();
+    // The refusal hangs below the row and takes the focus: centered, no scroll shows it, which would move the top bar.
+    await days.evaluate((row) => row.scrollIntoView({ block: 'center' }));
     await unmoved(page, async () => {
       await input.fill('30');
       await input.press('Enter');
@@ -968,7 +969,7 @@ test('settings: a limit is none or a number in one control, saved only with its 
   await accessible(page);
   await hours.getByRole('textbox').fill('22:00-06:00');
   await hours.getByRole('textbox').press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'mergeHours' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent).toEqual([
     { path: ['caps', 'waits'], scope: 'user', value: false },
     { path: ['caps', 'waits'], scope: 'user', value: null },

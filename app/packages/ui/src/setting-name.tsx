@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { text } from './message.ts';
 import { useJump } from './setting-jump.ts';
 
-/** Where the key of the name goes; undefined where it stays beside the title. */
+/** Where the key of the name goes; it stays beside the title until that place is there, as in a server render. */
 export const KeySlot = createContext<HTMLElement | null | undefined>(undefined);
 
 /** The ids that name a control after the heading and the key of `SettingName` with `id`. */
@@ -51,7 +51,7 @@ export const SettingName = ({
         <Title ref={heading} order={3} size="sm" id={`${id}-title`} tabIndex={-1}>
           {title ?? settingKey}
         </Title>
-        {keyAt === undefined ? label : keyAt !== null && createPortal(label, keyAt)}
+        {keyAt ? createPortal(label, keyAt) : label}
         {children}
       </div>
     </div>

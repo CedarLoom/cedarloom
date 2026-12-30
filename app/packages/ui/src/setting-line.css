@@ -170,8 +170,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* A switch alone stands beside its name. */
-  .setting-line-parts:has(> .setting-line-control [role="switch"]):not(
+  /* A switch alone stands beside its name, where nothing else takes that place. */
+  .setting-line-parts:not([data-beside]):has(> .setting-line-control [role="switch"]):not(
     :has(> .setting-line-control :is(select, textarea, input:not([role="switch"])))
   ) {
     grid-template-columns: minmax(0, 1fr) auto;
