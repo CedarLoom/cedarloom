@@ -364,6 +364,14 @@ msgid "ui.agents.risk"
 msgstr "{risk, select, low {Low} medium {Medium} high {High} critical {Critical} other {{risk}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.agents.per-risk"
+msgstr "Different per risk"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.as-review"
+msgstr "Same as Review"
+
+#. js-lingui-explicit-id
 msgid "ui.agents.form"
 msgstr "{form, select, unset {Not set} models {Models} reviewers {Reviewers} grade {Grade} classes {By risk class} wait {Wait} one {One model} other {{form}}}"
 
@@ -814,6 +822,18 @@ msgstr "Account {id} on"
 #. js-lingui-explicit-id
 msgid "ui.accounts.limit-line"
 msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-from"
+msgstr "{from, select, account {Set for this account} other {As the lines above say}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Limits of single accounts"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-link"
+msgstr "Change the limits in Settings"
 
 #. js-lingui-explicit-id
 msgid "ui.sign-in.state"
@@ -1493,7 +1513,7 @@ msgstr "{all, select, true {None of these setups has run yet, so tokens, cost an
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Add a setup to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
+msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -1513,7 +1533,19 @@ msgstr "Setup {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add"
-msgstr "Add a setup"
+msgstr "Add models"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.another"
+msgstr "Another model"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-typed"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.close"
+msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add-today"
@@ -1988,6 +2020,14 @@ msgid "ui.usage.series"
 msgstr "{agent} account {account}"
 
 #. js-lingui-explicit-id
+msgid "ui.usage.now-reading"
+msgstr "Reading the use now…"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.now-own"
+msgstr "this account has its own line"
+
+#. js-lingui-explicit-id
 msgid "ui.usage.line"
 msgstr "Line at {line}"
 
@@ -2342,6 +2382,14 @@ msgstr "{kind, select, run {Command} ext {Extension} id {Ships with CedarLoom} s
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
 msgstr "Not saved yet: fill in each row, at least the fields marked with *."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.opened"
+msgstr "Not saved yet: it needs a value."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.number"
+msgstr "{on, select, true {{kind, select, check {At least} other {At most}}} other {{kind, select, auto {Automatic} check {Not checked} other {No limit}}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.no-control"
@@ -2969,7 +3017,7 @@ msgstr "The watcher then merges {task} at this commit. It cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.refused"
-msgstr "CedarLoom takes no answer here: {why}. Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
+msgstr "CedarLoom takes no answer here, because a worker may have run without a sandbox."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.decided"
@@ -5108,6 +5156,18 @@ msgid "ui.guards.none"
 msgstr "No rule matches the search and the filters."
 
 #. js-lingui-explicit-id
+msgid "ui.guards.turned-off"
+msgstr "Turned off"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.protects"
+msgstr "Protects the guard itself"
+
+#. js-lingui-explicit-id
+msgid "ui.guards.count"
+msgstr "{count, plural, one {# rule} other {# rules}}"
+
+#. js-lingui-explicit-id
 msgid "ui.guards.uncounted"
 msgstr "How often a rule refused something is not known: {problem}."
 
@@ -6182,3 +6242,15 @@ msgstr "No effect: {key} turns it off."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "Show {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.open"
+msgstr "Open pull request"
+
+#. js-lingui-explicit-id
+msgid "ui.answer.refused"
+msgstr "CedarLoom did not take your answer."
+
+#. js-lingui-explicit-id
+msgid "ui.answer.output"
+msgstr "Command output"

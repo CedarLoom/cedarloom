@@ -32,6 +32,7 @@
     "./tracker/issue-events": "./src/tracker/issue-events.mts",
     "./tracker/question-read": "./src/tracker/question-read.mts",
     "./tracker/repository-events": "./src/tracker/repository-events.mts",
-    "./tracker/rights": "./src/tracker/rights.mts"
+    "./tracker/rights": "./src/tracker/rights.mts",
+    "./tracker/text-history": "./src/tracker/text-history.mts"
   }
 }

@@ -7,6 +7,7 @@ import { InUndo, SidePane } from './frame.tsx';
 import { type HeldAnswer, refusedText, unusedText, useHeldAnswers } from './held-answers.ts';
 import { Failed, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
+import { RefusedWhy } from './refused-why.tsx';
 import { useRequest } from './request.ts';
 
 // How soon a list with an answer on its way is read again.
@@ -153,7 +154,11 @@ const Row = ({
           drop={drop}
         />
       </div>
-      {why !== null && <Text size="sm">{why}</Text>}
+      {why !== null && (
+        <Text size="sm" component="div" className="failed">
+          <RefusedWhy refusal={now?.refusal} said={why} />
+        </Text>
+      )}
     </li>
   );
 };

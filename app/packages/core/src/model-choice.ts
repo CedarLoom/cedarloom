@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ModelGrade, type ModelRole } from './agents.ts';
 import { ChoiceRisk } from './choices.ts';
 import type { JsonValue } from './canonical-json.ts';
+import { sameSaved } from './same-saved.ts';
 
 /** A candidate as the editor holds it: effort null where the value names none. */
 export interface RoleCandidate {
@@ -182,4 +183,61 @@ export const switchedChoice = (
   if (choice.form !== 'classes') return started(role, form, start);
   const { critical, high, medium, low } = choice.classes;
   return [critical, high, medium, low].find((one) => one.form === form) ?? started(role, form, start);
+};
+
+/** Whether a `models.<role>` value names its models per risk. */
+export const isPerRisk = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  ChoiceRisk.options.some((risk) => value[risk] !== undefined);
+
+/** What a role runs at `risk` by what its layer holds, else by `inherited`, what applies without it; undefined where neither says. */
+export const modelAt = (
+  held: JsonValue | undefined,
+  inherited: JsonValue | undefined,
+  risk: ChoiceRisk,
+): JsonValue | undefined => {
+  const own = isPerRisk(held) ? held[risk] : held;
+  return own ?? (isPerRisk(inherited) ? inherited[risk] : inherited);
+};
+
+/**
+ * The `models.<role>` value once `risk` runs `value`: one model for every risk is written out for the others, and a risk that
+ * runs what applies anyway, or null, is left out. Null, which removes the setting, where no risk is left.
+ */
+export const withModelAt = (
+  held: JsonValue | undefined,
+  inherited: JsonValue | undefined,
+  risk: ChoiceRisk,
+  value: JsonValue,
+): JsonValue => {
+  const flat = held === undefined ? {} : Object.fromEntries(ChoiceRisk.options.map((one) => [one, held]));
+  const { [risk]: _, ...others } = isPerRisk(held) ? held : flat;
+  const follows = value === null || sameSaved(value, modelAt(undefined, inherited, risk));
+  const next: Record<string, JsonValue> = follows ? others : { ...others, [risk]: value };
+  return isPerRisk(next) ? next : null;
+};
+
+/**
+ * The values a role is offered at `risk`, or for every risk with null: the grades and each of `models`. One on a model server,
+ * an OpenCode provider id of `servers`, is offered only where it runs: to build at low and medium risk.
+ */
+export const modelOffers = (
+  role: ModelRole,
+  models: readonly RoleCandidate[],
+  servers: readonly string[],
+  risk: ChoiceRisk | null,
+): JsonValue[] => {
+  const servesHere = role === 'build' && (risk === 'low' || risk === 'medium');
+  const runs = ({ agent, model }: RoleCandidate): boolean =>
+    servesHere || agent !== 'opencode' || !servers.includes(model.split('/')[0] ?? '');
+  const one = (candidate: RoleCandidate): JsonValue =>
+    valueOf(
+      role,
+      role === 'review'
+        ? { form: 'reviewers', reviewers: [{ candidates: [candidate] }] }
+        : { form: 'models', candidates: [candidate] },
+    );
+  return [...(role === 'fableFallback' ? ['wait'] : ModelGrade.options), ...models.filter(runs).map(one)];
 };

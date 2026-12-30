@@ -17,9 +17,9 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 125 | 106 | 90 | 85 | 91 |
+| native | 126 | 107 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
-| host lacks | 0 | 4 | 18 | 24 | 19 |
+| host lacks | 0 | 4 | 19 | 25 | 20 |
 | not built | 0 | 5 | 7 | 4 | 5 |
 | n/a | 0 | 4 | 4 | 4 | 4 |
 
@@ -77,6 +77,7 @@ Each cell says how the provider supports the row:
 | `ownerRepositories` | native | native | native | native | native |
 | `pageReads` | native | n/a | n/a | n/a | n/a |
 | `permission` | native | native | native | native | native |
+| `previewUrl` | native | native | host lacks | host lacks | host lacks |
 | `projectFacts` | native | n/a | n/a | n/a | n/a |
 | `pullRequest` | native | native | native | native | native |
 | `pullRequestChecks` | native | native | native | native | native |
@@ -148,6 +149,8 @@ Each cell says how the provider supports the row:
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `mergeStack` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
+- `previewUrl` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no deployment API.
+- `previewUrl` on Azure DevOps: host lacks, a deployment record of an environment names no address (unverified).
 - `projectFacts` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the Projects page shows them of GitHub alone.
 - `pullRequestComments` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `pullRequestDraftedAt` on Azure DevOps: emulated, the text of the pull request's system thread (unverified).
