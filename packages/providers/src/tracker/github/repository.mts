@@ -16,7 +16,7 @@ import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
 import { visibilityOf } from '@cedarloom/contracts/names';
 import { AFTER_LIMIT, hostPauses, type Pause, type Pauses } from '../pauses.mts';
-import { firstHttps, noRules, statusDetail } from '@cedarloom/contracts/tracker';
+import { firstHttps, noRules, statusDetail, REPOSITORY_GONE } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { BranchRules, Check, CheckDetail, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
@@ -327,9 +327,9 @@ const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 // The default branch, its newest commit's check rollup state, its newest 100 commits' authors' emails and the files of paths at its
 // head (HEAD).
-const BRANCH_QUERY = (paths: string[]) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } history(first: 100) { nodes { oid author { email } } } } } } ${paths.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
+const BRANCH_QUERY = (paths: string[]) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isArchived defaultBranchRef { name target { ... on Commit { oid statusCheckRollup { state } history(first: 100) { nodes { oid author { email } } } } } } ${paths.map((path, i) => `f${i}: object(expression: ${JSON.stringify(`HEAD:${path}`)}) { ... on Blob { text isTruncated } }`).join(' ')} } }`;
 type Blob = { text?: string | null; isTruncated?: boolean } | null;
-type Branch = Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null };
+type Branch = Record<string, Blob> & { isArchived?: boolean; defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null };
 // The fields of an open pull request, and that pull request as gh pr list prints it: gh names a GitHub App author app/<slug> and an
 // empty review decision "".
 const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt changedFiles files(first: 100) { nodes { path } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
@@ -338,7 +338,9 @@ const listedPr = ({ author, labels, reviewDecision, files, commits, ...pr }: PrN
   ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '', files: files?.nodes ?? [],
   checks: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
 });
-type Heads = Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
+// Whether gh failed because GitHub finds no such repository.
+const gone = (e: unknown) => /Could not resolve to a Repository/.test(String((e as { stderr?: unknown }).stderr || (e as Error).message));
+type Heads = Record<string, { isArchived?: boolean; pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
 // What a digest compares: head, state, draft, merge conflict, reviews, the last update and the count of check runs and statuses in
 // each state, so a check that completes changes it while the rollup stays pending.
 const DIGEST = 'headRefOid state isDraft mergeable updatedAt reviews { totalCount } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }';
@@ -679,7 +681,9 @@ export const github = (run: Run): RepositoryProvider => {
 
     ownerRepositories: (owner) => parsed<OwnedRepository>(graphql(DISCOVER, { owner }, { paginate: true, jq: '.data.repositoryOwner.repositories.nodes[]' })),
     defaultBranch: (repo, paths) => {
-      const found = (JSON.parse(graphql(BRANCH_QUERY(paths), ownerName(repo))) as { data: { repository: Branch } }).data.repository;
+      let out: string;
+      try { out = graphql(BRANCH_QUERY(paths), ownerName(repo)); } catch (e) { throw gone(e) ? new Error(REPOSITORY_GONE) : e; }
+      const found = (JSON.parse(out) as { data: { repository: Branch } }).data.repository;
       const ref = found.defaultBranchRef;
       if (!ref) return null;
       const target = ref.target;
@@ -691,21 +695,24 @@ export const github = (run: Run): RepositoryProvider => {
         if (!blob || !('text' in blob)) return null;
         return typeof blob.text !== 'string' || blob.isTruncated ? false : blob.text;
       });
-      return { name: ref.name, head, files };
+      return { name: ref.name, head, files, ...(found.isArchived && { archived: true as const }) };
     },
     defaultBranchHead: (repo) => (JSON.parse(graphql(HEAD_QUERY, ownerName(repo))) as { data: { repository: { defaultBranchRef: { target: { oid?: string } | null } | null } } }).data.repository.defaultBranchRef?.target?.oid ?? null,
     openPullRequests: (asks) => {
       const query = `query { ${asks.map(({ repo, list }, j) => {
         const { owner, name } = ownerName(repo);
         const prs = list > 0 ? `pullRequests(states: OPEN, first: ${list}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { ${PR_NODE} } }` : 'pullRequests(states: OPEN) { totalCount }';
-        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prs} defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
+        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { isArchived ${prs} defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
       }).join(' ')} }`;
-      const found = (JSON.parse(graphql(query)) as { data: Heads }).data;
+      let out: string;
+      // Of several, the read fails as a whole.
+      try { out = graphql(query); } catch (e) { if (asks.length === 1 && gone(e)) return [null]; throw e; }
+      const found = (JSON.parse(out) as { data: Heads }).data;
       return asks.map(({ list }, j) => {
         const r = found[`r${j}`];
         if (!r) return null;
         const target = r.defaultBranchRef?.target;
-        return { count: typeof r.pullRequests?.totalCount === 'number' ? r.pullRequests.totalCount : null, prs: list > 0 && r.pullRequests?.nodes ? r.pullRequests.nodes.map(listedPr) : null, head: target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null } };
+        return { ...(r.isArchived && { archived: true as const }), count: typeof r.pullRequests?.totalCount === 'number' ? r.pullRequests.totalCount : null, prs: list > 0 && r.pullRequests?.nodes ? r.pullRequests.nodes.map(listedPr) : null, head: target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null } };
       });
     },
     pageReads: (asks) => pageReads(gh, asks),

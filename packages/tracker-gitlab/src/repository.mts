@@ -8,7 +8,7 @@ import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
-import { asOneComment, type Editor, firstHttps, mayBeNamed, noRules, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { asOneComment, type Editor, firstHttps, mayBeNamed, noRules, REPOSITORY_GONE, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { visibilityOf } from '@cedarloom/contracts/names';
 import { gitlabHttp } from './api.mts';
 import { gitlabRuleChanges } from './rule-changes.mts';
@@ -662,7 +662,9 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     // The projects the authenticated user is a member of, below owner and its subgroups.
     ownerRepositories: (owner) => all<Project>('projects?membership=true').filter((p) => `${p.namespace.full_path}/`.toLowerCase().startsWith(`${owner}/`.toLowerCase())).map((p) => ({ nameWithOwner: p.path_with_namespace, isArchived: p.archived, isFork: Boolean(p.forked_from_project), viewerPermission: permissionOf(level(p)) })),
     defaultBranch: (repo, paths) => {
-      const name = project(repo).default_branch;
+      const found = unless([404], null, () => project(repo));
+      if (!found) throw new Error(REPOSITORY_GONE);
+      const name = found.default_branch;
       if (!name) return null;
       const commits = all<Commit>(`${at(repo)}/repository/commits?ref_name=${encodeURIComponent(name)}`, 100);
       const oid = commits[0]?.id;
@@ -672,14 +674,14 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
         return text !== null && /[\0�]/.test(text) ? false : text;
       });
       // A project's or group's bot commits by its noreply address.
-      return { name, head: { oid, state: stateOf(commit(repo, oid).status), history: commits.map((c) => ({ oid: c.id, bot: /^(project|group)_\d+_bot/.test(c.author_email ?? '') })) }, files };
+      return { name, head: { oid, state: stateOf(commit(repo, oid).status), history: commits.map((c) => ({ oid: c.id, bot: /^(project|group)_\d+_bot/.test(c.author_email ?? '') })) }, files, ...(found.archived && { archived: true as const }) };
     },
     defaultBranchHead: (repo) => { const name = project(repo).default_branch; return name ? get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(name)}`).commit.id : null; },
     openPullRequests: (asks) => asks.map(({ repo, list }) => unless([404], null, () => {
-      const name = project(repo).default_branch;
+      const { default_branch: name, archived } = project(repo);
       const tip = name ? commit(repo, name) : null;
       const mrs = opened(repo);
-      return { count: mrs.length, prs: list > 0 ? mrs.slice(0, list).map((mr) => openOf(mr, mr.sha ? commitChecks(repo, mr.sha) : [])) : null, head: tip && { oid: tip.id, state: stateOf(tip.status) } };
+      return { ...(archived && { archived: true as const }), count: mrs.length, prs: list > 0 ? mrs.slice(0, list).map((mr) => openOf(mr, mr.sha ? commitChecks(repo, mr.sha) : [])) : null, head: tip && { oid: tip.id, state: stateOf(tip.status) } };
     })),
     commitChecks,
     checkDetails: (repo, sha) => outsideStatuses(repo, sha).map((s) => statusDetail(statusCheck(s), s.description)),

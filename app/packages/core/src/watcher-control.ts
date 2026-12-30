@@ -85,6 +85,9 @@ export const ModeFrom = z.enum(['own', 'owner', 'default']);
 /** The ready tickets that would start in the mode active, by the watcher's last read; null where it has read none. */
 export const WouldStart = z.int().nonnegative().nullable();
 
+/** Why a watched repository is of no use: the host does not find it, or nothing can change it. */
+export const RepoProblem = z.enum(['missing', 'archived']);
+
 /**
  * The repositories the watcher polls, each with its work mode and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning
@@ -98,6 +101,7 @@ export const WatchedRepos = z.strictObject({
       modeFrom: ModeFrom,
       wouldStart: WouldStart,
       clone: z.string().nullable(),
+      problem: RepoProblem.optional(),
     }),
   ),
   owners: z.array(OwnerMode),

@@ -1,6 +1,6 @@
 // The reads of a Gitea or Forgejo repository apart from its pull requests: commits, files, workflow runs and the default branch.
 import type { AlertKind } from '@cedarloom/contracts/alerts';
-import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
+import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, REPOSITORY_GONE, type RepositoryProvider, type RunJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { type GiteaApi, type GtActionJob, type GtActionRun, type GtBlob, type GtBranch, type GtCommit, type GtCompare, type GtContent, type GtForgejoRun, type GtPr, type GtPrFile, type GtTree, type GtWorkflow, isBotLogin, isConflictStatus, positiveId, repoPath, safeCompareRef, safePath, safeSegment, safeTreeRef } from './api.mts';
 import { diffFiles } from './diff.mts';
@@ -275,7 +275,8 @@ export const giteaReads = (api: GiteaApi) => {
     alertUpdates: () => ({}),
 
     defaultBranch: (repo, paths): DefaultBranch | null => {
-      const r = getRepo(repo);
+      let r: ReturnType<typeof getRepo>;
+      try { r = getRepo(repo); } catch (e) { throw isNotFound(e) ? new Error(REPOSITORY_GONE) : e; }
       const name = r.default_branch;
       if (r.empty || !name) return null;
       let commits: GtCommit[];

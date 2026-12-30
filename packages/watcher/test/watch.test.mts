@@ -2173,3 +2173,26 @@ test('watch: the labels a trusted login added last and left unchanged are the pu
   assert.deepEqual(labelsAddedBy(history, maint), [{ name: 'release' }, { name: 'Ready' }]);
   assert.deepEqual(labelsAddedBy(null, maint), []);
 });
+
+test('watcher: an archived repository is not polled, so it starts nothing and adds no owner step, and pulls.json says why', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-archived-'));
+  const state = join(root, 'state'), configHome = join(root, 'config'), bin = join(root, 'bin'), calls = join(root, 'gh-calls');
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { triggers: { implement: { enabled: true } } }, repos: { 'o/old': { workMode: 'active' } } }));
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${calls}'
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"isArchived":true,"defaultBranchRef":null}}}' ;;
+  *) echo '[]' ;;
+esac
+`, { mode: 0o755 });
+  const run = spawnSync(process.execPath, ['-e', cycles()], { encoding: 'utf8', env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env['PATH']}` } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(readFileSync(calls, 'utf8'), /(pr|issue) list|-R o\/old|repos\/o\/old/);
+  const watcher = join(state, 'cedarloom', 'watcher');
+  assert.equal(JSON.parse(readFileSync(join(watcher, 'pulls.json'), 'utf8')).repos['o/old'].archived, true);
+});

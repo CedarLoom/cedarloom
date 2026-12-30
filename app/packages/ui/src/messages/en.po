@@ -6576,6 +6576,10 @@ msgid "ui.projects.count"
 msgstr "{count, plural, one {# project} other {# projects}}"
 
 #. js-lingui-explicit-id
+msgid "ui.projects.problem"
+msgstr "{problem, select, archived {{repo} is archived, so nothing merges there. To stop watching it:} other {{repo} is not found on the host: deleted or moved, or your login cannot see it. To stop watching it:}}"
+
+#. js-lingui-explicit-id
 msgid "ui.projects.tucked"
 msgstr "{more, select, true {{count, plural, one {# more project} other {# more projects}}} other {{count, plural, one {# project} other {# projects}}}}{woke, plural, =0 { with nothing to do} other {, # of them with work now}}"
 

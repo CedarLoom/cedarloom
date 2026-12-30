@@ -9483,6 +9483,8 @@ export interface components {
         modeFrom: 'own' | 'owner' | 'default';
         wouldStart: number | null;
         clone: string | null;
+        /** @enum {string} */
+        problem?: 'missing' | 'archived';
       }[];
       owners: {
         owner: string;
@@ -15798,6 +15800,8 @@ export interface components {
         modeFrom: 'own' | 'owner' | 'default';
         wouldStart: number | null;
         clone: string | null;
+        /** @enum {string} */
+        problem?: 'missing' | 'archived';
       }[];
       owners: {
         owner: string;

@@ -315,6 +315,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       const tip = !r.empty && r.default_branch ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(r.default_branch!, 'branch')}`).data.commit.id) : null;
       const prs = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`), baseAt = baseDates(repo);
       return {
+        ...(r.archived && { archived: true as const }),
         count: prs.length,
         prs: list > 0 ? prs.slice(0, list).map((pr) => openPrShape(repo, pr, baseAt)) : null,
         head: tip ? { oid: tip, state: combinedStatus(repo, tip) } : null,

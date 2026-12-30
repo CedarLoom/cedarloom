@@ -3,6 +3,7 @@ import { realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
+import { problemLine, problems } from '../repositories.mts';
 import { byUnblocked, forMergeCommand, localSteps, openSteps, type Step, TODO_KINDS } from '../steps.mts';
 import { reads, takeStored } from '../stored.mts';
 import { quoted, warn } from '../values.mts';
@@ -52,6 +53,7 @@ async function todo(c: Todo) {
   }
   if (!c.refresh) takeStored(c.local);
   const steps = c.local ? await localSteps() : await byUnblocked(await openSteps(warn, c.refresh, TODO_KINDS, Boolean(c.json)), warn);
+  for (const { repo, problem } of problems.values()) console.error(`warning: ${problemLine(repo, problem)}`);
   if (c.json) return console.log(JSON.stringify({ steps, reads: reads() }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });

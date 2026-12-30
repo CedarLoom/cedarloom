@@ -30,6 +30,7 @@ import {
   type ModeChange,
   type ModeChanged,
   ModeFrom,
+  RepoProblem,
   OwnerMode,
   WouldStart,
   valueRefusal,
@@ -251,6 +252,7 @@ const WatchedClone = z.object({
   wouldStart: WouldStart,
   clone: z.string(),
   cloned: z.boolean(),
+  problem: RepoProblem.optional(),
 });
 export type WatchedClone = z.infer<typeof WatchedClone>;
 export const WatchList = z.object({ repos: z.array(WatchedClone), owners: z.array(OwnerMode), pages: RepoPages });

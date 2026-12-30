@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stopAfter } from '../../packages/shared/test/leftovers.mts';
-import { PLUGINS, setup, updatingClaude } from './fixtures.mts';
+import { fakeHost, type HostData, hostAnswer, openPr, PLUGINS, setup, updatingClaude } from './fixtures.mts';
 
 test('cli: status with a stopped watcher prints the last counts with their age, the jobs and the watcher step as they are now, and --refresh asks the host', () => {
   const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
@@ -89,4 +89,23 @@ test('cli: a watcher an update ended and did not start again shows in status and
   assert.equal(run('start').status, 0);
   assert.ok(!run('status').stdout.includes('an update ended the watcher'));
   assert.equal(step(), undefined);
+});
+
+test('cli: status and todo name a missing and an archived repository once each, keep the other\'s steps, and add no owner step for them', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/gone': { path: '/tmp/o-gone' }, 'o/old': { path: '/tmp/o-old' }, 'o/r': { path: '/tmp/o-r' } } }));
+  const pr = (repo: string) => [openPr(repo, 1, 'CLEAN', { headRefName: 'release-please--branches--main', checks: [] })];
+  const host = fakeHost<HostData>(home, hostAnswer, { gone: ['o/gone'], archived: ['o/old'], open: { 'o/old': pr('o/old'), 'o/r': pr('o/r') } });
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+  const named = (text: string, repo: string) => text.split('\n').filter((l) => l.includes(`cedarloom watch remove ${repo}`)).length;
+  const todo = run('todo', '--json');
+  assert.equal(todo.status, 0, todo.stderr);
+  assert.deepEqual(JSON.parse(todo.stdout).steps.filter((s: { target: string }) => s.target).map((s: { target: string }) => s.target), ['o/r#1']);
+  assert.deepEqual([named(todo.stderr, 'o/gone'), named(todo.stderr, 'o/old'), todo.stderr.split('\n').filter((l) => l.startsWith('warning:')).length], [1, 1, 2], todo.stderr);
+  assert.ok(!host.calls().some(([, operation, repo]) => operation === 'list' && repo !== 'o/r'));
+  // Counted anew, then from the stored counts.
+  for (const args of [['--refresh'], []]) {
+    const out = run('status', ...args);
+    assert.equal(out.status, 0, out.stderr);
+    assert.deepEqual([named(out.stdout, 'o/gone'), named(out.stdout, 'o/old'), out.stderr.includes('o/gone')], [1, 1, false], out.stdout + out.stderr);
+  }
 });

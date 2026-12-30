@@ -4766,6 +4766,19 @@
     "ui.projects.key": ["What the work modes do"],
     "ui.projects.none": ["The watcher watches no project yet."],
     "ui.projects.own": ["Own setting"],
+    "ui.projects.problem": [
+      [
+        "problem",
+        "select",
+        {
+          "archived": [["repo"], " is archived, so nothing merges there. To stop watching it:"],
+          "other": [
+            ["repo"],
+            " is not found on the host: deleted or moved, or your login cannot see it. To stop watching it:"
+          ]
+        }
+      ]
+    ],
     "ui.projects.switch-name": ["Work mode of ", ["owner"], ", for its projects without a setting of their own"],
     "ui.projects.sync": [
       [

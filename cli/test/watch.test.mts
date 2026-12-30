@@ -73,7 +73,7 @@ test('cli: watch list gives each repository what merges by itself there, which i
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, workMode, merges }: { repo: string; workMode: string; merges: string }) => ({ repo, workMode, merges })) }, { repos: [
     { repo: 'acme/a', workMode: 'maintain', merges: 'none' }, { repo: 'acme/b', workMode: 'maintain', merges: 'high' }, { repo: 'acme/c', workMode: 'maintain', merges: 'low' },
-    { repo: 'acme/d', workMode: 'maintain', merges: 'high' }, { repo: 'acme/site', workMode: 'off', merges: 'high' }, { repo: 'o/gone', workMode: 'maintain', merges: 'high' },
+    { repo: 'acme/d', workMode: 'maintain', merges: 'high' }, { repo: 'acme/site', workMode: 'off', merges: 'none' }, { repo: 'o/gone', workMode: 'maintain', merges: 'high' },
     { repo: 'o/r', workMode: 'maintain', merges: 'none' },
   ] });
   // A file the host does not read ends the command.
@@ -119,3 +119,16 @@ test('cli: watch list names where each mode comes from and the ready tickets tha
   assert.deepEqual([...new Set(host.calls().map(([, operation]) => operation))].sort(), ['defaultBranch', 'ownerRepositories']);
 });
 
+
+test('cli: watch list names a missing and an archived repository with the command that removes it, lists the others, and says nothing merges in work mode off', () => {
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'high' }, repos: { 'o/gone': { path: '/tmp/o-gone' }, 'o/old': { path: '/tmp/o-old' }, 'o/off': { path: '/tmp/o-off', workMode: 'off' }, 'o/r': { path: '/tmp/o-r' } } }));
+  fakeHost<HostData>(home, hostAnswer, { gone: ['o/gone'], archived: ['o/old'] });
+  const out = cli.env({ PATH: '/usr/bin:/bin' })('watch', 'list');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(out.stdout.trim().split('\n'), [
+    'o/gone: not found on the host: deleted or moved, or your login cannot see it; to stop watching it: cedarloom watch remove o/gone',
+    'o/off   off       merges nothing',
+    'o/old: archived, so nothing merges there; to stop watching it: cedarloom watch remove o/old',
+    'o/r     maintain  merges up to high risk',
+  ]);
+});

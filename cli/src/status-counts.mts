@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { pluginScript, stateFolder } from './plugin.mts';
 import { run } from './process.mts';
+import { type Problem, problems } from './repositories.mts';
 import { startOrder, whatOf } from './starts.mts';
 import { openSteps, TODO_KINDS, watcherStep } from './steps.mts';
 import { takeStored } from './stored.mts';
@@ -20,7 +21,7 @@ export const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => r
 
 // The counts: when they were read, the jobs list shows running, the owner's open steps, the next start and each red default branch
 // with the watcher's note of it (its commit, failed checks and fix).
-export type Counts = { at: string; running: number; steps: number; next: string | null; red: string[] };
+export type Counts = { at: string; running: number; steps: number; next: string | null; red: string[]; problems?: { repo: string; problem: Problem }[] };
 
 // The watcher script's status with the count of the workers that run, null when it was not read.
 export type Watched = Doc & { runningWorkers: number | null };
@@ -44,7 +45,7 @@ export async function liveCounts(print: boolean, watched: Watched): Promise<Coun
   let notRead = 0;
   const kinds = TODO_KINDS.map((k) => (k.id === 'watcher' ? { ...k, open: async () => watcherStep(watched) } : k));
   const steps = await openSteps((text) => { notRead += 1; warn(text); }, false, kinds);
-  const summary = { at: new Date().toISOString(), running, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`) };
+  const summary = { at: new Date().toISOString(), running, steps: steps.length, next: next ? whatOf(next) : null, red: [...watcherNotes().values()].filter((n) => n.hold === 'merges').map((n) => `${n.key}: ${n.text}`), problems: [...problems.values()] };
   // Counts that were not all read replace no file.
   if (!notRead) {
     mkdirSync(dirname(statusFile()), { recursive: true, mode: 0o700 });

@@ -5029,6 +5029,19 @@
     "ui.projects.key": ["Was die Arbeitsmodi tun"],
     "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
     "ui.projects.own": ["Eigene Einstellung"],
+    "ui.projects.problem": [
+      [
+        "problem",
+        "select",
+        {
+          "archived": [["repo"], " ist archiviert, dort wird nichts gemergt. So endet die Beobachtung:"],
+          "other": [
+            ["repo"],
+            " findet der Host nicht: gelöscht oder verschoben, oder Ihr Login sieht es nicht. So endet die Beobachtung:"
+          ]
+        }
+      ]
+    ],
     "ui.projects.switch-name": ["Arbeitsmodus von ", ["owner"], ", für die Projekte ohne eigene Einstellung"],
     "ui.projects.sync": [
       [

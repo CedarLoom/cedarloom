@@ -240,7 +240,7 @@ async function pass(poll: Poll, memory: Memory, listedRepos: Listed, repos: List
     readServers(p, listedRepos);
     holdRunSlots(poll, listedRepos);
     if (turns.length) await pollRepositories(poll, memory, listedRepos, turns);
-    queueSteps(poll, repos);
+    queueSteps(poll, repos.filter(([repo]) => !memory.archived?.has(repo.toLowerCase())));
     await startAll(poll);
     writeJobs(jobs);
     if (turns.length) writePulls(poll.cfg, repos, poll.pulls, memory.discovered);
@@ -303,6 +303,9 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   memory.asked = false;
   for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
   await readHeads(listedRepos, memory);
+  // An archived repository takes no change: it is not polled, and what was noted of it ends.
+  const live = (list: Listed) => list.filter(([repo]) => !memory.archived?.has(repo.toLowerCase()));
+  for (const repo of memory.archived ?? []) for (const key of notes.keys()) if (key === repo || key.startsWith(`${repo} `) || key.startsWith(`${repo}#`)) notes.delete(key);
   // Before queueDue: a model server left up has the queue read on this poll.
   const pools = readServers(p, listedRepos);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
@@ -320,39 +323,42 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   memory.undrafted ??= new Map();
   memory.stopped ??= new Map();
   memory.openBefore ??= new Map();
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(live(listedRepos), memory) : new Map(), started: {}, handled: [], pulls: new Map(), serverPools: pools };
   readRuns(poll, listedRepos);
   // The repositories whose poll failed, which the change probe keeps reading, and those of them the last poll logged no such error for.
-  const { unread, newlyFailed } = await pollRepositories(poll, memory, listedRepos, readAhead(poll, listedRepos, arrived));
+  const { unread, newlyFailed } = await pollRepositories(poll, memory, listedRepos, readAhead(poll, live(listedRepos), arrived));
   const late = new Set([...memory.late, ...memory.came.map(([repo]) => repo.toLowerCase())]);
   unread.push(...listedRepos.map(([repo]) => repo.toLowerCase()).filter((repo) => late.has(repo)));
   noteRights(memory);
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   const unlisted = new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase()));
   endUnlisted(jobs, (j) => unlisted.has(j.repo.toLowerCase()));
-  retireUnpolled(poll, repos);
-  try { dropUnpolledReady(repos.map(([repo]) => repo)); } catch (e) { note(poll, 'ready', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
+  const polled = live(repos);
+  retireUnpolled(poll, polled);
+  try { dropUnpolledReady(polled.map(([repo]) => repo)); } catch (e) { note(poll, 'ready', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   if (queueDue) try { endUnpolled(repos.map(([repo]) => repo), unread, poll); } catch (e) { note(poll, 'queued tasks', message(e), 'warn'); }
   memory.beat?.();
-  queueSteps(poll, repos);
+  queueSteps(poll, polled);
   continueLimited(poll);
   await startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
   try { fileAlerts(memory, cfg.hooks.sources, appBot); } catch (e) { note(poll, 'intake', message(e), 'error'); }
-  try { pollKaizen(poll, repos); } catch (e) { note(poll, 'kaizen run', message(e), 'error'); }
+  try { pollKaizen(poll, polled); } catch (e) { note(poll, 'kaizen run', message(e), 'error'); }
   reapServers(poll);
   writeJobs(jobs);
   delete memory.save;
   memory.beat?.();
   // After the starts, so none waits for what is only shown.
   let answers: Map<string, HostAnswers> | undefined, own: HostAnswers | undefined;
-  try { answers = pageAnswers(repos.map(([repo]) => repo), poll); own = ownAnswers(poll); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
+  try { answers = pageAnswers(polled.map(([repo]) => repo), poll); own = ownAnswers(poll); } catch (e) { note(poll, 'pages', `their data not read: ${message(e)}`, 'warn'); }
   // An entry is as old as its list, which the default branches' read before the first turn may have given.
   for (const [repo, entry] of poll.pulls) entry.polled = memory.heads?.get(repo)?.at ?? entry.polled;
+  // Its entry says why it has no pull requests, so no command reads them.
+  for (const [repo] of repos) if (memory.archived?.has(repo.toLowerCase())) poll.pulls.set(repo.toLowerCase(), { repo, polled: memory.heads?.get(repo.toLowerCase())?.at ?? new Date(poll.begun).toISOString(), prs: [], archived: true });
   writePulls(cfg, repos, poll.pulls, memory.discovered, answers, own);
-  try { fillOrigins(repos.map(([repo]) => repo).filter((repo) => !late.has(repo.toLowerCase())), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
+  try { fillOrigins(polled.map(([repo]) => repo).filter((repo) => !late.has(repo.toLowerCase())), poll); } catch (e) { note(poll, 'task origins', `not filled, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), late, scopes: scopesNow(poll), workers: workersByAgent(poll), machine: host.machine, pass: () => pass(poll, memory, listedRepos, repos) };
+  return { cfg, repos: polled, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), late, scopes: scopesNow(poll), workers: workersByAgent(poll), machine: host.machine, pass: () => pass(poll, memory, listedRepos, repos) };
 }

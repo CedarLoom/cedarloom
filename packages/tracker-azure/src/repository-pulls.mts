@@ -415,7 +415,7 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
           const headOid = self().branchHead(repo, branch);
           const head = headOid ? { oid: headOid, state: summarizeChecks(self().commitChecks(repo, headOid)) } : null;
           const active = reqJson<{ value?: AzurePr[] }>('GET', `${t.gitApi}/pullrequests?searchCriteria.status=active&$top=100&api-version=${API_VERSION}`).value ?? [];
-          return { count: active.length, prs: list > 0 ? active.slice(0, list).map((pr) => toOpenPr(repo, pr)) : null, head };
+          return { ...(meta.isDisabled && { archived: true as const }), count: active.length, prs: list > 0 ? active.slice(0, list).map((pr) => toOpenPr(repo, pr)) : null, head };
         } catch (e) {
           if (isNotFound(e)) return null;
           throw e;

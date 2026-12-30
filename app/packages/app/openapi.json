@@ -564,7 +564,8 @@
                 "wouldStart": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 },
-                "clone": { "type": ["string", "null"] }
+                "clone": { "type": ["string", "null"] },
+                "problem": { "type": "string", "enum": ["missing", "archived"] }
               },
               "required": ["repo", "workMode", "modeFrom", "wouldStart", "clone"],
               "additionalProperties": false
@@ -13413,7 +13414,8 @@
                 "wouldStart": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 },
-                "clone": { "type": ["string", "null"] }
+                "clone": { "type": ["string", "null"] },
+                "problem": { "type": "string", "enum": ["missing", "archived"] }
               },
               "required": ["repo", "workMode", "modeFrom", "wouldStart", "clone"],
               "additionalProperties": false

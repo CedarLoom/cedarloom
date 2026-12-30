@@ -79,6 +79,8 @@ const LISTED = 500;
 // those repositories red as their last read had them, and without a count or list.
 export async function readHeads(repos: [string, string | undefined][], memory: Memory) {
   const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map()), heads = (memory.heads ??= new Map());
+  // Kept where a read fails.
+  const archived = (memory.archived ??= new Set());
   const before = new Map(open);
   open.clear();
   lists.clear();
@@ -108,6 +110,14 @@ export async function readHeads(repos: [string, string | undefined][], memory: M
       const first = part[0]![0], found = await readBeside(first, `heads ${provider} ${i}`, () => repositoryOf(first).openPullRequests(part.map(([repo], j) => ({ repo, list: asked[j] ?? 0 }))));
       part.forEach(([repo], j) => {
         const got = found[j];
+        const lower = repo.toLowerCase();
+        if (got?.archived) {
+          if (!archived.has(lower)) log(`${repo}: archived, not polled; to stop watching it: cedarloom watch remove ${repo}`);
+          archived.add(lower);
+          markRed(memory.red, repo, null);
+          return;
+        }
+        archived.delete(lower);
         if (typeof got?.count === 'number') open.set(repo.toLowerCase(), got.count);
         if (got?.prs && asked[j]) lists.set(repo.toLowerCase(), { prs: got.prs, asked: asked[j] ?? 0 });
         const head = got?.head;
