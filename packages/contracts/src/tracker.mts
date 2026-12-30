@@ -17,6 +17,7 @@ import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV
 import type { HostedProvider, Support } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
 import type { Account, Identity } from './tracker-accounts.mts';
+import type { HostRule, RuleChange, RuleOffer, RuleTarget } from './tracker-rules.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -240,15 +241,6 @@ type BypassActor = { kind: string; id: number | null };
 // runs only actions pinned to a full commit; mergeNeedsPipeline: a merge waits for a passed pipeline.
 export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMergedBranches' | 'dependencyAlerts' | 'dependencyUpdates' | 'secretScanning' | 'pushProtection' | 'pinnedActions' | 'limitedEnvironments' | 'keptIssues' | 'mergeNeedsPipeline';
 export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
-
-// A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
-export type HostRule = 'pull' | 'approval' | 'checks' | 'reviewers' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
-// Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
-export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
-// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or a request for each check the owner may
-// pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
-export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
-export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
