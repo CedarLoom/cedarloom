@@ -85,3 +85,14 @@ console.log(JSON.stringify({ result: '{"label": "bad", "reason": "No."}', usage:
   assert.deepEqual(lines(printed).map((l) => [l.task, l.rows?.map((r: { passed: boolean }) => r.passed)]), [['other/x#7', undefined], ['acme/app#7', [false, false, false]]]);
   assert.equal(ctx.run('score', 'acme/app#7', '--jsonl', '--dry-run').status, 2);
 });
+
+test('cli: scorer new and edit write a rubric, also one that starts with a dash', () => {
+  const { cli, home } = scoring();
+  const rubric = () => readFileSync(join(home, 'config', 'cedarloom', 'scorers', 'small', 'scorer.md'), 'utf8').split('\n---\n')[1];
+  const made = cli('scorer', 'new', 'small', '--rubric', '--partly is fine', '--partly');
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(rubric(), 'Grade whether this holds for the run: --partly is fine\n');
+  const edited = cli('scorer', 'edit', '--rubric', '- Short.', 'small');
+  assert.equal(edited.status, 0, edited.stderr);
+  assert.equal(rubric(), '- Short.\n');
+});

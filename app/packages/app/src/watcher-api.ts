@@ -77,7 +77,7 @@ import {
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
-import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
+import { checkRoutes, kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
 const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
@@ -530,9 +530,7 @@ export const watcherRoutes = (
   const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
-  kaizenRoutes(app, machine);
-  kaizenRunRoutes(app, machine);
-  proposalRoutes(app, machine);
+  for (const add of [kaizenRoutes, kaizenRunRoutes, checkRoutes, proposalRoutes]) add(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);

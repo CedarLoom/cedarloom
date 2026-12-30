@@ -65,7 +65,7 @@ msgstr "Checks of {scorer} that passed: {passed} of {graded}."
 
 #. js-lingui-explicit-id
 msgid "ui.note.kaizen"
-msgstr "{tab, select, mishaps {What went wrong, and how often.} proposals {What CedarLoom suggests to change. You decide.} choices {What CedarLoom decided without asking you.} triage {How open tickets got their risk and their priority.} other {How good the finished tasks were.}}"
+msgstr "{tab, select, checks {What each finished task is checked for.} mishaps {What went wrong, and how often.} proposals {What CedarLoom suggests to change. You decide.} choices {What CedarLoom decided without asking you.} triage {How open tickets got their risk and their priority.} other {How good the finished tasks were.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.note.metrics"
@@ -193,7 +193,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} passed {Passed} partly {Partly} failed {Failed} change {Change} tasks {Tasks} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} place {Place} starts {Starts} why {Why here} other {{column}}}"
+msgstr "{column, select, per_task {Tokens per task} per_solved {Cost per solved try} check {Check} cost {Cost (estimate)} cache_reads {Cache reads} basis {Based on} status {Status} run {Run} action {Action} started {Started} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Project} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} work_mode {Work mode} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} round {Round} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} version {CedarLoom version} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} scorer {Scorer} passed {Passed} partly {Partly} failed {Failed} change {Change} tasks {Tasks} label {Label} cause {Cause} surface {Surface} issue {Ticket} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour window} seven_day {7-day window} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} main {Checks on main} release {Last release} links {Open} step {Step} duration {Duration} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} findings {Findings} size {Size} head {Head} bot {Review bot} threads {Threads} addressed {Addressed} actor {Actor} pick {Select} template {Flow} failure_rate {Failure rate} average {Average run time} clone {Clone} created_by {Created by} active {Active time} judge {Judge} shared_tasks {Tasks you both scored} agreement {Agrees with you} bench {Bench} setup {Setup} setups {Setups} solved {Solved} try {Try} tries {Tries} switch {On} rule {Rule} refused_7 {Refused, 7 days} queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} place {Place} starts {Starts} why {Why here} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -2621,7 +2621,7 @@ msgstr "{section, select, rates {No rubric scorer graded a run in this window. C
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
-msgstr "{tab, select, scores {Scores} mishaps {Mishaps} proposals {Proposals} choices {Choices made for you} triage {Triage} other {{tab}}}"
+msgstr "{tab, select, scores {Scores} checks {Checks} mishaps {Mishaps} proposals {Proposals} choices {Choices made for you} triage {Triage} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.kind"
@@ -6298,6 +6298,86 @@ msgstr "No effect: {key} turns it off."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "Show {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.add"
+msgstr "Add a check"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.kind"
+msgstr "{kind, select, model {Model} other {Script}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.from"
+msgstr "{from, select, builtin {CedarLoom} other {You}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.switch"
+msgstr "Switch on {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.week"
+msgstr "{known, select, yes {About {tokens} tokens a week.} other {There is no finished task to estimate the weekly tokens from.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.on"
+msgstr "Switch on"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.none"
+msgstr "No finished task was graded."
+
+#. js-lingui-explicit-id
+msgid "ui.checks.agree"
+msgstr "You agree with {agreed} of {graded} ({share})"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.wrong"
+msgstr "Wrong"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.cost"
+msgstr "{jobs, plural, one {# job} other {# jobs}} of up to ten tasks, about {tokens} input tokens. No score is saved."
+
+#. js-lingui-explicit-id
+msgid "ui.checks.try"
+msgstr "Try it"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.rubric"
+msgstr "What the model is asked"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.save"
+msgstr "Save"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.copy"
+msgstr "Copy and change"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.copy-cost"
+msgstr "{known, select, yes {A model grades by your copy, for about {tokens} tokens a week.} other {A model grades by your copy, which costs tokens.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.reset"
+msgstr "Back to the original"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.sentence"
+msgstr "What should be true of a finished task?"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.example"
+msgstr "{example, select, tested {The pull request says how it was tested} small {The change is no larger than the task needs} other {The agent did not ask what it could have found out itself}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.partly"
+msgstr "Also answer partly"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.create"
+msgstr "Add"
 
 #. js-lingui-explicit-id
 msgid "ui.factory.title"

@@ -2940,6 +2940,22 @@ describe('the idea route', () => {
   });
 });
 
+describe('the checks routes', () => {
+  it('give cedarloom scorer the text as the value of --rubric, also one that starts with a dash', async () => {
+    const lines = [
+      'cedarloom scorer new small --rubric --partly is fine --partly',
+      'cedarloom scorer edit small --rubric - Short.',
+    ];
+    const { send, ran } = await served(Object.fromEntries(lines.map((command) => [command, 'done\n'])));
+    const answers = [
+      await send('POST', '/api/checks', { name: 'small', sentence: '--partly is fine', partly: true }),
+      await send('POST', '/api/checks/edit', { name: 'small', rubric: '- Short.' }),
+    ];
+    expect(answers.map(([status]) => status)).toEqual([200, 200]);
+    expect(ran.filter((line) => line.startsWith('cedarloom scorer'))).toEqual(lines);
+  });
+});
+
 describe('the retry route', () => {
   it('gives cedarloom retry the note as the value of --note, also one that starts with a dash, and --fresh only when lines', async () => {
     const lines = ['cedarloom retry acme/site#12 --note --fresh is wrong', 'cedarloom retry acme/site#12 --fresh'];

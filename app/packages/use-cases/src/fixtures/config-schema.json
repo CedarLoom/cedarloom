@@ -6673,6 +6673,16 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
+                },
+                "off": {
+                  "title": "Scorers switched off",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "The scorers that grade no job, by name. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -11514,6 +11524,16 @@
                   "minItems": 1,
                   "uniqueItems": true,
                   "description": "The rubric scorers the judge runs, by name; all of them when unset."
+                },
+                "off": {
+                  "title": "Scorers switched off",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "The scorers that grade no job, by name. Only the user config sets it."
                 }
               },
               "description": "The judge's grading."
@@ -16951,6 +16971,16 @@
           "minItems": 1,
           "uniqueItems": true,
           "description": "The rubric scorers the judge runs, by name; all of them when unset."
+        },
+        "off": {
+          "title": "Scorers switched off",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "The scorers that grade no job, by name. Only the user config sets it."
         }
       },
       "description": "The judge's grading.",

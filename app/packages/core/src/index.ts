@@ -288,6 +288,7 @@ export {
   KaizenRunPath,
   KaizenRunState,
 } from './kaizen-runs.ts';
+export { CheckEdit, CheckNew, CheckPick, Checks, CheckTrial, CheckTrialEstimate, CheckTry } from './checks.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
   APP_RELEASES_URL,

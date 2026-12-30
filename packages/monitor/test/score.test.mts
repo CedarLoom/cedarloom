@@ -394,6 +394,26 @@ test('scorer new and try: the example command grades each job of a task once, a 
   assert.equal(existsSync(m.scores), false);
 });
 
+test('checks: a sentence\'s scorer passes only where it holds, one switched off grades no job, and reset gives a copied built-in back', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, off: ['tested'] }, models: { judge: [CLAUDE] } }, [ended('job-a', ['s-clean'])]);
+  const run = (...args: string[]) => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../src/scorer.mts', import.meta.url)), ...args], { env: m.env, cwd: m.env.HOME, encoding: 'utf8', windowsHide: true });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  const list = () => (JSON.parse(run('list', '--json')) as { scorers: { name: string; kind: string; from: string; on: boolean; replaces: boolean }[] }).scorers;
+  const of = (name: string) => { const { kind, from, on, replaces } = list().find((s) => s.name === name)!; return { kind, from, on, replaces }; };
+  run('new', 'tested', '--rubric', 'The pull request says "how": it was tested', '--partly');
+  assert.deepEqual(of('tested'), { kind: 'rubric', from: 'yours', on: false, replaces: false });
+  const rows = score({ env: m.env, since: SINCE, now, judge: (_c, prompt) => ({ text: prompt.includes('Scorer: tested') ? '{"label":"partly"}' : '{}', tokens: null }), log: () => {} });
+  assert.deepEqual(rows.filter((r) => r.scorer === 'tested'), []);
+  run('copy', 'tests-run');
+  run('edit', 'tests-run', '--rubric', 'The tests ran.');
+  assert.deepEqual(of('tests-run'), { kind: 'rubric', from: 'yours', on: true, replaces: true });
+  run('reset', 'tests-run');
+  assert.deepEqual(of('tests-run'), { kind: 'script', from: 'built-in', on: true, replaces: false });
+});
+
 test("report: a check's partial passes, tasks, grader and share passed in full in the window before", () => {
   const root = mkdtempSync(join(tmpdir(), 'score-report-'));
   const state = join(root, 'state', 'cedarloom');
