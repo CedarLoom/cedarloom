@@ -1,12 +1,29 @@
-import { type CheckEdit, type CheckNew, type CheckPick, Checks, CheckTrial, CheckTrialEstimate, type CheckTry } from '@cedarloom/core';
+import {
+  type CheckEdit,
+  type CheckNew,
+  type CheckPick,
+  Checks,
+  CheckTrial,
+  CheckTrialEstimate,
+  type CheckTry,
+} from '@cedarloom/core';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 import { printed, whole } from './command-output.ts';
 
 /** Every check with its switch and cost, from `cedarloom scorer list --json`. */
-export const checks = (exec: Exec): Promise<Opened<Checks>> => whole(exec, 'cedarloom', ['scorer', 'list', '--json'], Checks);
+export const checks = (exec: Exec): Promise<Opened<Checks>> =>
+  whole(exec, 'cedarloom', ['scorer', 'list', '--json'], Checks);
 
-const tryArgs = ({ name, repo }: CheckTry) => ['scorer', 'try', name, '--count', '10', '--json', ...(repo === undefined ? [] : ['--repo', repo])];
+const tryArgs = ({ name, repo }: CheckTry) => [
+  'scorer',
+  'try',
+  name,
+  '--count',
+  '10',
+  '--json',
+  ...(repo === undefined ? [] : ['--repo', repo]),
+];
 
 /** What a trial on ten finished tasks would grade and cost, without calling the judge. */
 export const checkEstimate = (exec: Exec, pick: CheckTry): Promise<Opened<CheckTrialEstimate>> =>

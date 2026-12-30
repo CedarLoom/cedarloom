@@ -531,10 +531,7 @@ export const watcherRoutes = (
   const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
-  kaizenRoutes(app, machine);
-  kaizenRunRoutes(app, machine);
-  checkRoutes(app, machine);
-  proposalRoutes(app, machine);
+  for (const add of [kaizenRoutes, kaizenRunRoutes, checkRoutes, proposalRoutes]) add(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);

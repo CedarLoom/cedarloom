@@ -1,5 +1,6 @@
 import { Improvements, ProposalList, RubricScores, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
+import { z } from 'zod';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -638,72 +639,68 @@ test('kaizen: a mishap and a choice open in the side column with their cases', a
 });
 
 // The Checks tab with a model's and a script's built-in check, the switches and copies kept as the server keeps them.
-const checksOn = async (page: Page) => {
-  const check = (name: string, kind: 'rubric' | 'script', tokens: number) => ({
-    name,
-    kind,
-    from: 'built-in',
-    project: null,
-    on: true,
-    locked: false,
-    replaces: false,
-    description: `Judges ${name}.`,
-    rubric: kind === 'rubric' ? 'Grade how the run wrote.' : '',
-    tokensPerTask: tokens,
-    tokensPerWeek: tokens * 10,
-  });
+const check = (name: string, kind: 'rubric' | 'script', tokens: number) => ({
+  name,
+  kind,
+  from: 'built-in',
+  project: null,
+  on: true,
+  locked: false,
+  replaces: false,
+  description: `Judges ${name}.`,
+  rubric: kind === 'rubric' ? 'Grade how the run wrote.' : '',
+  tokensPerTask: tokens,
+  tokensPerWeek: tokens * 10,
+});
+const bodyOf = (request: Request) => z.record(z.string(), z.unknown()).parse(request.postDataJSON());
+const written = (): Reply => [200, { output: '' }];
+const trialRows = [42, 45].map((issue) => ({
+  job: `job-${String(issue)}`,
+  label: 'passed',
+  passed: true,
+  reason: `The text of ${String(issue)} names the test run.`,
+  repo: 'acme/app',
+  issue,
+  pr: null,
+}));
+
+// The answers of the checks' routes over the state they change.
+const checkAnswers = (): Answers => {
   let scorers = [check('tests-run', 'script', 0), check('verbosity', 'rubric', 12_000)];
   let off: string[] = [];
   const edit = (name: string, change: object) =>
     (scorers = scorers.map((one) => (one.name === name ? { ...one, ...change } : one)));
-  const bodyOf = (request: Request): Record<string, unknown> => request.postDataJSON() as Record<string, unknown>;
-  const done = (): Reply => [200, { output: '' }];
-  const sent = postsOf(page);
-  await viewWith(
-    page,
-    {
-      ...kaizenAnswers,
-      'GET /api/checks': () => [
-        200,
-        { scorers: scorers.map((one) => ({ ...one, on: !off.includes(one.name) })), off, only: null, problems: [] },
-      ],
-      'GET /api/settings': () => [200, settingsRead],
-      'POST /api/settings': (request) => {
-        off = (bodyOf(request)['value'] as string[] | null) ?? [];
-        return [200, settingsRead];
-      },
-      'POST /api/checks': (request) => {
-        const name = String(bodyOf(request)['name']);
-        scorers = [...scorers, { ...check(name, 'rubric', 9000), from: 'yours' }];
-        return done();
-      },
-      'POST /api/checks/copy': (request) => {
-        edit(String(bodyOf(request)['name']), { from: 'yours', replaces: true });
-        return done();
-      },
-      'POST /api/checks/reset': (request) => {
-        edit(String(bodyOf(request)['name']), { from: 'built-in', replaces: false });
-        return done();
-      },
-      'GET /api/checks/trial': () => [200, { tokens: 90_000, jobs: [{ job: 'a' }, { job: 'b' }], problems: [] }],
-      'POST /api/checks/trial': () => [
-        200,
-        {
-          rows: [42, 45].map((issue) => ({
-            job: `job-${String(issue)}`,
-            label: 'passed',
-            passed: true,
-            reason: `The text of ${String(issue)} names the test run.`,
-            repo: 'acme/app',
-            issue,
-            pr: null,
-          })),
-          problems: [],
-        },
-      ],
+  return {
+    'GET /api/checks': () => [
+      200,
+      { scorers: scorers.map((one) => ({ ...one, on: !off.includes(one.name) })), off, only: null, problems: [] },
+    ],
+    'GET /api/settings': () => [200, settingsRead],
+    'POST /api/settings': (request) => {
+      off = z.array(z.string()).parse(bodyOf(request)['value'] ?? []);
+      return [200, settingsRead];
     },
-    '/kaizen?tab=checks',
-  );
+    'POST /api/checks': (request) => {
+      const name = String(bodyOf(request)['name']);
+      scorers = [...scorers, { ...check(name, 'rubric', 9000), from: 'yours' }];
+      return written();
+    },
+    'POST /api/checks/copy': (request) => {
+      edit(String(bodyOf(request)['name']), { from: 'yours', replaces: true });
+      return written();
+    },
+    'POST /api/checks/reset': (request) => {
+      edit(String(bodyOf(request)['name']), { from: 'built-in', replaces: false });
+      return written();
+    },
+    'GET /api/checks/trial': () => [200, { tokens: 90_000, jobs: [{ job: 'a' }, { job: 'b' }], problems: [] }],
+    'POST /api/checks/trial': () => [200, { rows: trialRows, problems: [] }],
+  };
+};
+
+const checksOn = async (page: Page) => {
+  const sent = postsOf(page);
+  await viewWith(page, { ...kaizenAnswers, ...checkAnswers() }, '/kaizen?tab=checks');
   return { panel: page.getByRole('main'), sent };
 };
 
@@ -754,7 +751,9 @@ test('kaizen checks: a script switches without a question, and a copied built-in
   await panel.getByRole('button', { name: 'verbosity', exact: true }).click();
   const detail = page.getByRole('dialog', { name: 'verbosity' });
   await detail.getByRole('button', { name: 'Copy and change' }).click();
-  await expect(detail.getByRole('textbox', { name: 'What the model is asked' })).toHaveValue('Grade how the run wrote.');
+  await expect(detail.getByRole('textbox', { name: 'What the model is asked' })).toHaveValue(
+    'Grade how the run wrote.',
+  );
   await detail.getByRole('button', { name: 'Back to the original' }).click();
   await expect(detail.getByRole('button', { name: 'Copy and change' })).toBeVisible();
   expect(sent.slice(2)).toEqual([

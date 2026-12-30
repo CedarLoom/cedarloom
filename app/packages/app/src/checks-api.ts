@@ -15,7 +15,9 @@ export const checkRoutes = (app: FastifyInstance, { exec, version }: Machine): v
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/checks', read(BODIES.checks), async (_req, reply) => answer(reply, await checks(exec)));
   const estimate = { schema: { querystring: CheckTry, response: { 200: BODIES.checkTrialEstimate, ...ERRORS } } };
-  routes.get('/api/checks/trial', estimate, async ({ query }, reply) => answer(reply, await checkEstimate(exec, query)));
+  routes.get('/api/checks/trial', estimate, async ({ query }, reply) =>
+    answer(reply, await checkEstimate(exec, query)),
+  );
   const trial = { schema: { body: CheckTry, response: { 200: BODIES.checkTrial, ...ERRORS } } };
   routes.post('/api/checks/trial', trial, async ({ body }, reply) => answer(reply, await checkTrial(exec, body)));
   const response = { 200: BODIES.output, ...ERRORS };

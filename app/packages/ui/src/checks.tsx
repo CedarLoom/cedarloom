@@ -1,16 +1,4 @@
-import {
-  Anchor,
-  Button,
-  Checkbox,
-  Group,
-  List,
-  Modal,
-  Stack,
-  Switch,
-  Text,
-  Textarea,
-  TextInput,
-} from '@mantine/core';
+import { Anchor, Button, Checkbox, Group, List, Modal, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -35,8 +23,10 @@ const EXAMPLES = ['tested', 'small', 'asked'] as const;
 
 const keyOf = ({ name, project }: Pick<Check, 'name' | 'project'>): string => `${project ?? ''} ${name}`;
 const pickOf = ({ name, project }: Check) => ({ name, ...(project !== null && { repo: project }) });
-const kindText = (check: Check): string => text('ui.checks.kind', { kind: check.kind === 'rubric' ? 'model' : 'script' });
-const fromText = ({ from, project }: Check): string => project ?? text('ui.checks.from', { from: from === 'built-in' ? 'builtin' : 'yours' });
+const kindText = (check: Check): string =>
+  text('ui.checks.kind', { kind: check.kind === 'rubric' ? 'model' : 'script' });
+const fromText = ({ from, project }: Check): string =>
+  project ?? text('ui.checks.from', { from: from === 'built-in' ? 'builtin' : 'yours' });
 
 // The folder name a sentence gives its check, free among `taken`.
 const nameOf = (sentence: string, taken: ReadonlySet<string>): string => {
@@ -159,16 +149,17 @@ const Grades = ({ rows }: { rows: Grade[] }): ReactNode => {
   );
 };
 
+const Lines = ({ lines }: { lines: string[] }): ReactNode =>
+  lines.map((line) => (
+    <Text size="sm" key={line}>
+      {line}
+    </Text>
+  ));
+
 // The cost first, then the trial on ten finished tasks, which saves no score.
 const Trial = ({ client, check }: { client: Api; check: Check }): ReactNode => {
   const pick = pickOf(check);
   const trial = useRequest(async () => accepted(await client.POST('/api/checks/trial', { body: pick })));
-  const problems = (list: string[]): ReactNode =>
-    list.map((line) => (
-      <Text size="sm" key={line}>
-        {line}
-      </Text>
-    ));
   return (
     <Load
       queryKey={['check-trial', check.name, check.project, check.rubric]}
@@ -179,14 +170,14 @@ const Trial = ({ client, check }: { client: Api; check: Check }): ReactNode => {
           <Text size="sm">
             {text('ui.checks.cost', { jobs: estimate.jobs.length, tokens: tokensText(estimate.tokens) })}
           </Text>
-          {problems(estimate.problems)}
+          <Lines lines={estimate.problems} />
           <Button loading={trial.sending} disabled={estimate.jobs.length === 0} onClick={() => void trial.send()}>
             {text('ui.checks.try')}
           </Button>
           <Refusal message={trial.error} />
           {trial.data !== undefined && (
             <>
-              {problems(trial.data.problems)}
+              <Lines lines={trial.data.problems} />
               <Grades key={trial.submittedAt} rows={trial.data.rows} />
             </>
           )}
@@ -197,7 +188,7 @@ const Trial = ({ client, check }: { client: Api; check: Check }): ReactNode => {
 };
 
 // What a check looks at, and what you can change of it: a built-in one is copied first, your copy goes back in one press.
-const Detail = ({ client, check }: { client: Api; check: Check }): ReactNode => {
+const Rubric = ({ client, check }: { client: Api; check: Check }): ReactNode => {
   const queries = useQueryClient();
   const [rubric, setRubric] = useState(check.rubric);
   const change = useRequest(async (to: 'copy' | 'reset' | 'edit') => {
@@ -210,9 +201,13 @@ const Detail = ({ client, check }: { client: Api; check: Check }): ReactNode => 
     await queries.invalidateQueries({ queryKey: ['checks'] });
   });
   const editable = check.from === 'yours' && check.kind === 'rubric';
+  const button = (to: 'copy' | 'reset' | 'edit', label: string, disabled = false): ReactNode => (
+    <Button variant="default" disabled={disabled || change.sending} onClick={() => void change.send(to)}>
+      {label}
+    </Button>
+  );
   return (
-    <Stack align="stretch">
-      <Text size="sm">{check.description}</Text>
+    <>
       {editable ? (
         <Textarea
           label={text('ui.checks.rubric')}
@@ -227,31 +222,38 @@ const Detail = ({ client, check }: { client: Api; check: Check }): ReactNode => 
         </Text>
       )}
       <Group>
-        {editable && (
-          <Button
-            variant="default"
-            disabled={rubric.trim() === '' || rubric === check.rubric || change.sending}
-            onClick={() => void change.send('edit')}
-          >
-            {text('ui.checks.save')}
-          </Button>
-        )}
-        {check.from === 'built-in' && (
-          <Button variant="default" disabled={change.sending} onClick={() => void change.send('copy')}>
-            {text('ui.checks.copy')}
-          </Button>
-        )}
-        {check.replaces && (
-          <Button variant="default" disabled={change.sending} onClick={() => void change.send('reset')}>
-            {text('ui.checks.reset')}
-          </Button>
-        )}
+        {editable && button('edit', text('ui.checks.save'), rubric.trim() === '' || rubric === check.rubric)}
+        {check.from === 'built-in' && button('copy', text('ui.checks.copy'))}
+        {check.replaces && button('reset', text('ui.checks.reset'))}
       </Group>
       <Refusal message={change.error} />
-      <Trial client={client} check={check} />
-    </Stack>
+    </>
   );
 };
+
+const Detail = ({ client, check }: { client: Api; check: Check }): ReactNode => (
+  <Stack align="stretch">
+    <Text size="sm">{check.description}</Text>
+    <Rubric client={client} check={check} />
+    <Trial client={client} check={check} />
+  </Stack>
+);
+
+const Examples = ({ pick }: { pick: (sentence: string) => void }): ReactNode => (
+  <Group gap="sm">
+    {EXAMPLES.map((example) => (
+      <Anchor
+        component="button"
+        type="button"
+        size="sm"
+        key={example}
+        onClick={() => pick(text('ui.checks.example', { example }))}
+      >
+        {text('ui.checks.example', { example })}
+      </Anchor>
+    ))}
+  </Group>
+);
 
 // One sentence, or an example of one: the check it adds stays off until you switch it on.
 const Add = ({
@@ -284,19 +286,7 @@ const Add = ({
         value={sentence}
         onChange={(event) => setSentence(event.currentTarget.value)}
       />
-      <Group gap="sm">
-        {EXAMPLES.map((example) => (
-          <Anchor
-            component="button"
-            type="button"
-            size="sm"
-            key={example}
-            onClick={() => setSentence(text('ui.checks.example', { example }))}
-          >
-            {text('ui.checks.example', { example })}
-          </Anchor>
-        ))}
-      </Group>
+      <Examples pick={setSentence} />
       <Checkbox
         label={text('ui.checks.partly')}
         checked={partly}
@@ -309,6 +299,31 @@ const Add = ({
     </Stack>
   );
 };
+
+const Table = ({
+  checks,
+  switches,
+  open,
+}: {
+  checks: Check[];
+  switches: Switches;
+  open: (key: string) => void;
+}): ReactNode => (
+  <Listing
+    columns={['check', 'kind', 'source', 'per_task', 'switch']}
+    numbers={['per_task']}
+    rows={checks.map((check) => [
+      keyOf(check),
+      <Anchor component="button" type="button" size="sm" onClick={() => open(keyOf(check))}>
+        {check.name}
+      </Anchor>,
+      kindText(check),
+      fromText(check),
+      check.tokensPerTask === null ? null : tokensText(check.tokensPerTask),
+      <CheckSwitch check={check} switches={switches} />,
+    ])}
+  />
+);
 
 const CheckList = ({ client, read }: { client: Api; read: Checks }): ReactNode => {
   const switches = useSwitches(client, read);
@@ -323,20 +338,7 @@ const CheckList = ({ client, read }: { client: Api; read: Checks }): ReactNode =
         <Refusal key={problem} message={problem} />
       ))}
       <Refusal message={switches.refused} />
-      <Listing
-        columns={['check', 'kind', 'source', 'per_task', 'switch']}
-        numbers={['per_task']}
-        rows={read.scorers.map((check) => [
-          keyOf(check),
-          <Anchor component="button" type="button" size="sm" onClick={() => setOpen(keyOf(check))}>
-            {check.name}
-          </Anchor>,
-          kindText(check),
-          fromText(check),
-          check.tokensPerTask === null ? null : tokensText(check.tokensPerTask),
-          <CheckSwitch check={check} switches={switches} />,
-        ])}
-      />
+      <Table checks={read.scorers} switches={switches} open={setOpen} />
       <Modal opened={adding} onClose={() => setAdding(false)} title={text('ui.checks.add')} closeButtonProps={close}>
         <Add
           client={client}
@@ -355,7 +357,9 @@ const CheckList = ({ client, read }: { client: Api; read: Checks }): ReactNode =
         title={shown?.name}
         closeButtonProps={close}
       >
-        {shown !== undefined && <Detail key={`${keyOf(shown)} ${shown.from} ${shown.rubric}`} client={client} check={shown} />}
+        {shown !== undefined && (
+          <Detail key={`${keyOf(shown)} ${shown.from} ${shown.rubric}`} client={client} check={shown} />
+        )}
       </Modal>
     </Stack>
   );
