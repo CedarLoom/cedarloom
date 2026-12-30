@@ -1,3 +1,4 @@
+import { VisuallyHidden } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type ItemKind, useLinks } from './github-page.ts';
@@ -52,11 +53,26 @@ export const ItemLink = ({
   children?: ReactNode;
 }): ReactNode => <PageLink href={useLinks().reference(item, kind)}>{children}</PageLink>;
 
-/** The columns of a start order table and a start's cells in them, at its 0-based index. */
+/** On the page of its project, a reference `owner/repo#12` as `#12`, which a screen reader hears whole; other text as it is. */
+export const ShortRef = ({ item }: { item: string }): ReactNode => {
+  const at = item.indexOf('#');
+  return at === -1 ? (
+    item
+  ) : (
+    <>
+      <span aria-hidden>{item.slice(at)}</span>
+      <VisuallyHidden>{item}</VisuallyHidden>
+    </>
+  );
+};
+
+/** The columns of a start order table and a start's cells in them, at its 0-based index; `short` on a project's page. */
 export const START_COLUMNS = ['position', 'what', 'title', 'class', 'source', 'priority', 'note'] as const;
-export const startCells = (start: Start, index: number): ReactNode[] => [
+export const startCells = (start: Start, index: number, short = false): ReactNode[] => [
   String(index + 1),
-  <ItemLink item={itemOf(start)} kind={startKind(start)} />,
+  <ItemLink item={itemOf(start)} kind={startKind(start)}>
+    {short ? <ShortRef item={itemOf(start)} /> : itemOf(start)}
+  </ItemLink>,
   start.title,
   workText(start.class),
   workText(start.source),
