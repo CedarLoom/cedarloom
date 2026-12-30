@@ -53,13 +53,15 @@ export const organizationsOf = (
 ): Organization[] => {
   const rows = new Map(matrix?.rows.map((row) => [row.repo.toLowerCase(), row.cells]));
   const projects = repos.map((one) => projectOf(one, rows.get(one.repo.toLowerCase()) ?? null, states));
-  return [...new Set(projects.map(({ repo }) => ownerOf(repo)))]
+  // The host names an owner without case, and a config may write it in another.
+  const names = new Map(projects.map(({ repo }) => [ownerOf(repo).toLowerCase(), ownerOf(repo)]));
+  return [...names.values()]
     .toSorted((a, b) => a.localeCompare(b))
     .map((owner) => ({
       owner,
       mode: owners.find((one) => one.owner.toLowerCase() === owner.toLowerCase())?.workMode ?? null,
       projects: projects
-        .filter(({ repo }) => ownerOf(repo) === owner)
+        .filter(({ repo }) => ownerOf(repo).toLowerCase() === owner.toLowerCase())
         .toSorted((a, b) => shortRepoOf(a.repo).localeCompare(shortRepoOf(b.repo))),
     }));
 };

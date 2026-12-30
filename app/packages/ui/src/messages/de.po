@@ -6577,7 +6577,7 @@ msgstr "Was die Arbeitsmodi tun"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.follows"
-msgstr "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das du selbst einstellst, behält seine Einstellung, bis du es wieder folgen lässt."
+msgstr "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das Sie selbst einstellen, behält seine Einstellung, bis Sie es wieder folgen lassen."
 
 #. js-lingui-explicit-id
 msgid "ui.projects.and-more"

@@ -194,7 +194,9 @@ const Pane = ({
   close: () => void;
 }): ReactNode => {
   const stop = useAgentStop(client);
-  const own = projects.filter((one) => (repo === null ? ownerOf(one.repo) === owner : one.repo === repo));
+  const own = projects.filter((one) =>
+    repo === null ? ownerOf(one.repo).toLowerCase() === owner.toLowerCase() : one.repo === repo,
+  );
   const name = repo === null ? owner : shortRepoOf(repo);
   return (
     <>
@@ -214,15 +216,17 @@ const Pane = ({
 // A change of an organization's mode: to Active it asks first, where a project follows.
 const useOrganizationModes = (send: Send) => {
   const [asked, setAsked] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const apply = (organization: Organization, mode: Parameters<typeof organizationMade>[1]): void =>
     send({ owner: organization.owner, workMode: mode }, (before) => organizationMade(organization, mode, before));
   const set = (organization: Organization, mode: Parameters<typeof organizationMade>[1]): void => {
     if (mode === organization.mode) return;
-    if (mode === 'active' && organization.projects.some(({ modeFrom }) => modeFrom !== 'own'))
+    if (mode === 'active' && organization.projects.some(({ modeFrom }) => modeFrom !== 'own')) {
       setAsked(organization.owner);
-    else apply(organization, mode);
+      setOpen(true);
+    } else apply(organization, mode);
   };
-  return { asked, set, apply, close: () => setAsked(null) };
+  return { asked, open, set, apply, close: () => setOpen(false) };
 };
 
 // The sections the filter keeps something of.
@@ -307,34 +311,17 @@ const Table = ({
           close={() => setPicked(null)}
         />
       )}
-      <Asked client={client} organizations={organizations} modes={modes} />
-    </>
-  );
-};
-
-// The question about the organization that was asked about, if one was.
-const Asked = ({
-  client,
-  organizations,
-  modes: { asked, apply, close },
-}: {
-  client: Api;
-  organizations: readonly Organization[];
-  modes: ReturnType<typeof useOrganizationModes>;
-}): ReactNode => {
-  const organization = organizations.find(({ owner }) => owner === asked);
-  return (
-    organization !== undefined && (
       <Question
         client={client}
-        organization={organization}
-        close={close}
-        confirm={() => {
-          apply(organization, 'active');
-          close();
+        organization={organizations.find(({ owner }) => owner === modes.asked)}
+        open={modes.open}
+        close={modes.close}
+        confirm={(organization) => {
+          modes.apply(organization, 'active');
+          modes.close();
         }}
       />
-    )
+    </>
   );
 };
 

@@ -2,7 +2,6 @@ import { ProjectSettings, SettingsRead, settingFields, type WorkMode } from '@ce
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
-  accessible,
   accessibleInBoth,
   type Answers,
   fitsEverywhere,
@@ -42,16 +41,23 @@ const organization = () => {
   };
   return { answers, sent };
 };
-const modeSwitch = (page: Page, name: string): Locator => page.getByRole('toolbar', { name: new RegExp(`of ${name}`) });
+// An organization's switch goes on after its name, and a project's name starts with the organization's.
+const modeSwitch = (page: Page, name: string): Locator =>
+  page.getByRole('toolbar', { name: new RegExp(`of ${name}(,|$)`) });
 const mode = (page: Page, name: string, to: string): Locator =>
   modeSwitch(page, name).getByRole('button', { name: to, exact: true });
 const pressed = (page: Page, name: string): Locator => modeSwitch(page, name).locator('[aria-pressed="true"]');
+// Within a day of the merge of the fixtures, which keeps acme/site from being folded away.
+const viewOrganization = async (page: Page, answers: Answers): Promise<void> => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await viewWith(page, answers, '/projects');
+};
 
 test('projects: a project, its organization, Follow and Undo change what they say, and only the organization to Active asks', async ({
   page,
 }) => {
   const { answers, sent } = organization();
-  await viewWith(page, answers, '/projects');
+  await viewOrganization(page, answers);
   const main = page.getByRole('main');
   const site = main.getByRole('row').filter({ has: page.getByRole('link', { name: 'site', exact: true }) });
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
@@ -93,6 +99,7 @@ test('projects: a project, its organization, Follow and Undo change what they sa
   await expect(asked).toContainText('app (Active)');
   await accessibleInBoth(page);
   await asked.getByRole('button', { name: 'Cancel' }).click();
+  await expect(mode(page, 'acme', 'Active')).toBeFocused();
   expect(sent).toEqual([]);
   await mode(page, 'acme', 'Active').click();
   await asked.getByRole('button', { name: 'Make 2 projects Active' }).click();
@@ -102,7 +109,7 @@ test('projects: a project, its organization, Follow and Undo change what they sa
 
 test('projects: the arrow keys move in the switch without setting a mode, and Enter sets it', async ({ page }) => {
   const { answers, sent } = organization();
-  await viewWith(page, answers, '/projects');
+  await viewOrganization(page, answers);
   await mode(page, 'acme/site', 'Maintain').focus();
   await page.keyboard.press('ArrowRight');
   await expect(mode(page, 'acme/site', 'Active')).toBeFocused();
@@ -116,19 +123,40 @@ test('projects: the arrow keys move in the switch without setting a mode, and En
   expect(sent).toEqual([{ repo: 'acme/site', workMode: 'off' }]);
 });
 
-test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide screen', async ({ page }) => {
+// 60 projects: a third has a main branch that fails, a third a pull request no agent made, and a third nothing to do.
+const sixty = (): Answers => {
   const repos = Array.from({ length: 60 }, (_, at) => ({
     repo: `acme/service-with-a-long-name-${String(at).padStart(2, '0')}`,
     workMode: 'maintain' as const,
-    modeFrom: 'owner' as const,
+    modeFrom: at === 0 ? ('own' as const) : ('owner' as const),
     wouldStart: at % 2,
     clone: null,
   }));
-  await viewWith(
-    page,
-    { ...projectAnswers, ...watchList({ owners: [{ owner: 'acme', workMode: 'maintain' }], repos }) },
-    '/projects',
-  );
+  const states = repos.map(({ repo }, at) => ({
+    repo,
+    release: null,
+    checks: at % 3 === 0 ? 'FAILURE' : 'SUCCESS',
+    defaultBranch: 'main',
+    unreleased: null,
+    clone: null,
+  }));
+  const pullRequests = repos
+    .filter((_, at) => at % 3 === 1)
+    .map(({ repo }) => ({ repo, number: 5, title: 'Fix a typo', url: `https://github.com/${repo}/pull/5` }));
+  return {
+    ...projectAnswers,
+    ...watchList({ owners: [{ owner: 'acme', workMode: 'maintain' }], repos }),
+    'GET /api/projects': () => [200, { projects: states, findings: [] }],
+    'GET /api/pulls': () => [200, { pullRequests, needsHuman: [], reads: [], findings: [] }],
+  };
+};
+
+test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide screen', async ({ page }) => {
+  test.slow();
+  await viewWith(page, sixty(), '/projects');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: '20 more projects with nothing to do' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'acme, In review: 20' })).toBeVisible();
   await fitsEverywhere(page);
   for (const language of ['de', 'en']) {
     for (const width of [390, 1440]) {
@@ -137,20 +165,25 @@ test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide
       // oxlint-disable-next-line no-await-in-loop -- as above
       await reloadIn(page, language);
       // oxlint-disable-next-line no-await-in-loop -- as above
-      await accessible(page);
+      await expect(main.getByRole('toolbar')).toHaveCount(41);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await accessibleWhole(page);
     }
   }
-  await mode(page, 'acme', 'Maintain').focus();
-  for (const width of [390, 1440]) {
+  // A follower gets a setting of its own, another one at each width.
+  for (const [at, width] of [390, 1440].entries()) {
     // oxlint-disable-next-line no-await-in-loop -- as above
     await page.setViewportSize({ width, height: 900 });
-    const first = page.getByRole('main').getByRole('toolbar').nth(1);
+    const row = main
+      .getByRole('row')
+      .filter({ has: page.getByRole('toolbar') })
+      .nth(at + 2);
     // oxlint-disable-next-line no-await-in-loop -- as above
-    await first.getByRole('button').first().focus();
+    await row.getByRole('button', { name: 'Off', exact: true }).focus();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await unmoved(page, async () => {
       await page.keyboard.press('Enter');
-      await expect(first.locator('[aria-pressed="true"]')).toHaveText('Off');
+      await expect(row).toContainText('Own setting');
     });
   }
 });

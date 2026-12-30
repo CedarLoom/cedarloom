@@ -4775,7 +4775,7 @@
     "ui.projects.follow": ["Folgen"],
     "ui.projects.follow-name": [["repo"], ": wieder ", ["owner"], " folgen"],
     "ui.projects.follows": [
-      "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das du selbst einstellst, behält seine Einstellung, bis du es wieder folgen lässt."
+      "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das Sie selbst einstellen, behält seine Einstellung, bis Sie es wieder folgen lassen."
     ],
     "ui.projects.keep": [
       ["count", "plural", { "one": ["#", " Projekt behält seine"], "other": ["#", " Projekte behalten ihre"] }],

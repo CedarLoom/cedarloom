@@ -20,8 +20,7 @@ const useTicketsText = (client: Api, followers: readonly Project[]): string => {
     : `${lead} ${text('ui.projects.ask.busy', { max: cap })}`;
 };
 
-/** The one question, before a whole organization becomes Active. */
-export const Question = ({
+const Asked = ({
   client,
   organization,
   confirm,
@@ -37,23 +36,51 @@ export const Question = ({
   const count = followers.length;
   const tickets = useTicketsText(client, followers);
   return (
-    <Modal opened onClose={close} title={text('ui.projects.ask.title', { owner: organization.owner })}>
-      <Stack gap="sm">
-        <Text size="sm">{text('ui.projects.ask.about', { count, owner: organization.owner })}</Text>
-        <Text size="sm">{tickets}</Text>
-        {keepers.length > 0 && (
-          <Text size="sm">{text('ui.projects.ask.keep', { count: keepers.length, names: namesOf(keepers) })}</Text>
-        )}
-        <Text size="xs" c="dimmed">
-          {text('ui.projects.ask.undo')}
-        </Text>
-        <Group justify="flex-end">
-          <Button variant="default" data-autofocus onClick={close}>
-            {text('ui.projects.ask.cancel')}
-          </Button>
-          <Button onClick={confirm}>{text('ui.projects.ask.confirm', { count })}</Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <Stack gap="sm">
+      <Text size="sm">{text('ui.projects.ask.about', { count, owner: organization.owner })}</Text>
+      <Text size="sm">{tickets}</Text>
+      {keepers.length > 0 && (
+        <Text size="sm">{text('ui.projects.ask.keep', { count: keepers.length, names: namesOf(keepers) })}</Text>
+      )}
+      <Text size="xs" c="dimmed">
+        {text('ui.projects.ask.undo')}
+      </Text>
+      <Group justify="flex-end">
+        <Button variant="default" data-autofocus onClick={close}>
+          {text('ui.projects.ask.cancel')}
+        </Button>
+        <Button onClick={confirm}>{text('ui.projects.ask.confirm', { count })}</Button>
+      </Group>
+    </Stack>
   );
 };
+
+/**
+ * The one question, before a whole organization becomes Active. It stays mounted while closed: a dialog mounted open does
+ * not give the focus back to the switch.
+ */
+export const Question = ({
+  client,
+  organization,
+  open,
+  confirm,
+  close,
+}: {
+  client: Api;
+  /** The last one asked about. */
+  organization: Organization | undefined;
+  open: boolean;
+  confirm: (organization: Organization) => void;
+  close: () => void;
+}): ReactNode => (
+  <Modal
+    opened={open && organization !== undefined}
+    onClose={close}
+    title={organization !== undefined && text('ui.projects.ask.title', { owner: organization.owner })}
+    closeButtonProps={{ 'aria-label': text('ui.proposals.close-dialog') }}
+  >
+    {organization !== undefined && (
+      <Asked client={client} organization={organization} close={close} confirm={() => confirm(organization)} />
+    )}
+  </Modal>
+);

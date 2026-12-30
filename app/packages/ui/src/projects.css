@@ -11,7 +11,7 @@
 }
 
 .projects :is(th, td) {
-  height: 3.25rem;
+  height: 3.5rem;
   padding: 0.375rem 0.5rem;
   border-bottom: 1px solid var(--cl-line);
   text-align: left;
@@ -32,11 +32,16 @@
 }
 
 .projects thead th:nth-child(n + 3) {
-  width: 5rem;
+  width: 4.5rem;
+}
+
+/* Room for the stuck ones beside the number. */
+.projects thead th:nth-child(4) {
+  width: 5.5rem;
 }
 
 .projects thead th:last-child {
-  width: 21rem;
+  width: 22rem;
 }
 
 .projects thead th > span {
@@ -54,7 +59,7 @@
 }
 
 .projects-organization :is(th, td) {
-  background: var(--cl-surface);
+  background: var(--cl-page);
 }
 
 .projects-fold {
@@ -216,12 +221,12 @@ button.projects-cell:hover {
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  font-size: 0.75rem;
-  line-height: 1.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }
 
 .projects-follow {
-  min-height: 1.25rem;
+  min-height: 1.5rem;
   padding: 0 0.125rem;
   border: 0;
   background: none;
@@ -269,9 +274,9 @@ button.projects-cell:hover {
   .projects thead {
     display: block;
     position: sticky;
-    top: 0;
+    top: var(--top-bar);
     z-index: 1;
-    background: var(--cl-page);
+    background: var(--cl-surface);
     border-bottom: 1px solid var(--cl-line);
   }
 
@@ -290,7 +295,12 @@ button.projects-cell:hover {
 
   .projects thead th:nth-child(n + 3):not(:last-child) {
     width: auto;
-    font-size: 0.75rem;
+    padding-inline: 0;
+  }
+
+  /* A focused control never stays under the heads. */
+  .projects tbody :is(a, button) {
+    scroll-margin-top: 5rem;
   }
 
   .projects tbody tr {
@@ -299,7 +309,7 @@ button.projects-cell:hover {
   }
 
   .projects-organization {
-    background: var(--cl-surface);
+    background: var(--cl-page);
   }
 
   .projects :is(th, td) {
