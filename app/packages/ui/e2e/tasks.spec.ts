@@ -685,6 +685,8 @@ test('a task tries its open pull request and shows the line that sets the comman
   );
   const sent = postsOf(page);
   const pane = page.getByRole('complementary', { name: 'Try acme/app#20' });
+  // The board's answer adds its actions to the header, which is not of the click.
+  await expect(panel.getByRole('button', { name: STOP })).toBeVisible();
   await unmoved(page, async () => {
     await panel.getByRole('button', { name: 'Try this change' }).click();
     await expect(pane.getByRole('alert')).toContainText(line);

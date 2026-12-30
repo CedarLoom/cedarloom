@@ -273,10 +273,12 @@ test('a tried pull request waits for Start, goes on as the page changes and stop
   await page.goBack();
   await button.click();
   await expect(address).toBeVisible();
-  await unmoved(page, async () => {
+  const end = async (): Promise<void> => {
     await stop.press('Enter');
     await expect(pane.getByRole('status')).toContainText('its folder is deleted');
-  });
+  };
+  // The longer label takes more of its button, whose own box is checked below.
+  await unmoved(page, end, '.mantine-Button-label');
   expect([await boxOf(pane.getByRole('button', { name: 'Try again' })), await boxOf(lines)]).toEqual([foot, area]);
   await expect(lines).toBeFocused();
   await accessibleInBoth(page);
