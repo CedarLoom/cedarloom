@@ -1,6 +1,6 @@
 // The watcher's security alerts (docs/watcher/scheduled.md#security-alerts), without I/O: which open alert gets a fix run and which an
 // issue for the owner, which closed owner issue reopens, the run's task and the issue's text. Alert text is GitHub's own, but only
-// checked structured fields (package, versions, severity, a link the repository provider builds) leave this file; an advisory's summary or description
+// checked structured fields (package, versions, severity, scanning tool, a link the repository provider builds) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { fileURLToPath } from 'node:url';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
@@ -10,8 +10,9 @@ import { SEVERITIES } from '@cedarloom/shared/order';
 
 type Package = { ecosystem: string; package: string; manifest: string };
 type Fix = Package & { version: string };
-// at: when the alert opened, null where the provider names no time. pkg: the package a Dependabot alert names; fix: with its patched version.
-export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; at: string | null; pkg?: Package; fix?: Fix };
+// at: when the alert opened, null where the provider names no time. pkg: the package a Dependabot alert names; fix: with its patched version. tool: the
+// tool a code scanning alert names.
+export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; at: string | null; pkg?: Package; fix?: Fix; tool?: string };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // What the watcher did per alert key (alerts.json): the fix flow run it started, the owner issue it opened or found (with job: the issue
@@ -25,6 +26,8 @@ const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
 const PACKAGE = /^[A-Za-z0-9@_][A-Za-z0-9@._/:+-]{0,213}$/;
 const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
+// A scanning tool's name, as CodeQL or Semgrep OSS.
+const TOOL = /^(?=.{1,64}$)[A-Za-z0-9][A-Za-z0-9._+()/-]*(?: [A-Za-z0-9._+()/-]+)*$/;
 // The code of an update error, as security_update_not_possible.
 const UPDATE_ERROR = /^[a-z][a-z0-9_-]{0,63}$/;
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
@@ -51,6 +54,7 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
     const manifest = field(a.manifest, MANIFEST), version = field(a.patched, VERSION);
     const pkg = kind === 'dependabot' && ecosystem && name && manifest ? { ecosystem, package: name, manifest } : null;
     const fix = pkg && version ? { ...pkg, version } : null;
+    const tool = kind === 'code-scanning' ? field(a.tool, TOOL) : null;
     return [{
       key: `${repo.toLowerCase()} ${kind}-${a.number}-${fix ? 'fix' : 'report'}`,
       kind,
@@ -60,12 +64,14 @@ export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAle
       at: a.createdAt !== null && !Number.isNaN(Date.parse(a.createdAt)) ? a.createdAt : null,
       ...(pkg ? { pkg } : {}),
       ...(fix ? { fix } : {}),
+      ...(tool ? { tool } : {}),
     }];
   }));
 }
 
-// The alerts of one ecosystem, manifest and package are one group, for a fix run and an owner issue alike; any other alert is its own.
-const groupOf = (a: Alert) => (a.pkg ? `${a.pkg.ecosystem} ${a.pkg.manifest} ${a.pkg.package}` : `${a.kind} #${a.number}`);
+// The alerts of one ecosystem, manifest and package are one group, for a fix run and an owner issue alike, and so are the code
+// scanning alerts of one tool; any other alert is its own.
+const groupOf = (a: Alert) => (a.pkg ? `${a.pkg.ecosystem} ${a.pkg.manifest} ${a.pkg.package}` : `${a.kind} ${a.tool ?? `#${a.number}`}`);
 export function grouped(alerts: Alert[]): Alert[][] {
   const groups = new Map<string, Alert[]>();
   for (const a of alerts) groups.set(groupOf(a), [...(groups.get(groupOf(a)) ?? []), a]);
@@ -195,12 +201,26 @@ export function issueText(repo: string, key: string, links: RepositoryLinks, fai
 
 // The longest title of a group: the search that finds an issue by its title takes 256 characters.
 const TITLE_MAX = 200;
-// The owner issue of alerts, all of one group: it names the package and manifest and links each alert, whose page shows what can change, as its
-// severity and patched version. links: the alerts it stands for (ends.mts ownerIssue).
+// The most alerts the issue of a tool links, as GitHub takes 65,536 characters in a body and a tool can report thousands.
+const LINKS_MAX = 300;
+// The owner issue of alerts, all of one group: it names the package and manifest, or the scanning tool alone, and links each alert, whose
+// page shows what can change, as its severity and patched version. links: the alerts it stands for (ends.mts ownerIssue).
 export function reportText(alerts: Alert[]): { title: string; body: string; links: string[] } {
   const [first] = alerts;
   if (!first) throw new Error('an owner issue needs an alert');
-  const { kind, number, pkg } = first, links = alerts.map((a) => a.url), numbered = `Security alert: ${kind} #${number}`;
+  const { kind, number, pkg, tool } = first, links = alerts.map((a) => a.url), numbered = `Security alert: ${kind} #${number}`;
+  if (tool) {
+    const more = links.length - LINKS_MAX;
+    return {
+      title: `Security alert: ${tool} (code scanning)`,
+      body: [
+        `Open code scanning alerts of \`${tool}\`:`, '',
+        ...links.slice(0, LINKS_MAX).map((l) => `- ${l}`), ...(more > 0 ? [`- and ${more} more`] : []), '',
+        'Each link shows what the tool found: fix it in the code, or dismiss the alert with a reason. The CedarLoom watcher adds the tool\'s new alerts here and closes this issue once none of its alerts is open.',
+      ].join('\n'),
+      links,
+    };
+  }
   if (!pkg) {
     const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
     return { title: numbered, body: `${first.url}\n\n${why}`, links };

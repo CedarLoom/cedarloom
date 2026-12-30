@@ -47,6 +47,8 @@ const host = () => JSON.parse(readFileSync(hostFile, 'utf8')) as Host;
 const change = (edit: (h: Host) => void) => { const h = host(); edit(h); writeFileSync(hostFile, JSON.stringify(h)); };
 const handled = () => JSON.parse(readFileSync(alertsFile, 'utf8')) as Handled;
 const lodash = (number: number, patched: string | null = null, severity = 'medium'): Dependabot => ({ number, severity, ecosystem: 'npm', package: 'lodash', manifest: 'web/package.json', patched, createdAt: '2026-12-01T00:00:00Z' });
+// A code scanning alert of tool, with a field the watcher does not read.
+const scan = (number: number, tool = 'Scorecard') => ({ number, severity: 'high', tool, rule: 'TokenPermissions' });
 const set = (alerts: Host['alerts']) => change((h) => { h.alerts = { 'code-scanning': [], 'secret-scanning': [], ...alerts }; });
 // One alert read with the trigger alerts off, as it is by default, and jobs running; returns its log.
 const poll = (jobs: string[] = []) => {
@@ -65,14 +67,40 @@ beforeEach(() => {
   writeFileSync(alertsFile, '{}');
 });
 
-test('owner issues: the alerts of one package and manifest share one, which names the package and links each alert, without what can change; code scanning and secret scanning alerts get one each', () => {
-  set({ dependabot: [lodash(1, '4.17.21', 'high'), lodash(2), { ...lodash(3), manifest: 'package.json' }], 'code-scanning': [{ number: 4, severity: 'high' }, { number: 5, severity: 'high' }], 'secret-scanning': [{ number: 6 }, { number: 7 }] });
+test('owner issues: the alerts of one package and manifest share one, which names the package and links each alert, without what can change; so do those of one scanning tool, and a secret scanning alert or one without a tool gets its own', () => {
+  set({ dependabot: [lodash(1, '4.17.21', 'high'), lodash(2), { ...lodash(3), manifest: 'package.json' }], 'code-scanning': [scan(4), scan(5), scan(8, 'CodeQL'), { number: 9, severity: 'high' }], 'secret-scanning': [{ number: 6 }, { number: 7 }] });
   poll();
-  assert.deepEqual(issues().map(([, , alerts]) => String(alerts)).toSorted((a, b) => a.localeCompare(b)), ['1,2', '3', '4', '5', '6', '7']);
+  assert.deepEqual(issues().map(([, , alerts]) => String(alerts)).toSorted((a, b) => a.localeCompare(b)), ['1,2', '3', '4,5', '6', '7', '8', '9']);
   const issue = host().issues.find((i) => i.body.includes('dependabot/1'))!;
   assert.equal(issue.title, 'Security alert: lodash (npm) in web/package.json');
   assert.match(issue.body, /^- \S+dependabot\/1\n- \S+dependabot\/2$/m);
   assert.doesNotMatch(issue.body, /4\.17\.21|high|medium/);
+  const tool = host().issues.find((i) => i.body.includes('code-scanning/4'))!;
+  assert.match(tool.title, /Scorecard/);
+  assert.doesNotMatch(`${tool.title}\n${tool.body}`, /high|TokenPermissions/);
+});
+
+test('owner issues: a new alert of a scanning tool joins its open issue, which closes with the last one', () => {
+  for (const [alerts, state, linked] of [[[1], 'OPEN', [1]], [[1, 2], 'OPEN', [1, 2]], [[2], 'OPEN', [2]], [[], 'CLOSED', []]] as const) {
+    set({ 'code-scanning': alerts.map((n) => scan(n)) });
+    poll();
+    assert.deepEqual(issues(), [[1, state, linked]]);
+  }
+  assert.deepEqual(handled(), {});
+});
+
+test('owner issues: the issues of one scanning tool\'s alerts become the oldest open one, also after a failed close, and none reopens', () => {
+  change((h) => { h.issues = [1, 2, 3, 4].map((n) => ({ number: n, title: `Security alert: code-scanning #${n}`, body: `https://github.com/o/r/security/code-scanning/${n}\n\nx`, state: 'OPEN', closedAt: null, comments: 0 })); h.refuses = 'close 3'; });
+  writeFileSync(alertsFile, JSON.stringify(Object.fromEntries([1, 2, 3, 4].map((n) => [`o/r code-scanning-${n}-report`, { issue: n }]))));
+  closeDaysAgo(1, 1);
+  set({ 'code-scanning': [1, 2, 3, 4].map((n) => scan(n)) });
+  poll();
+  assert.deepEqual(issues(), [[1, 'CLOSED', [1]], [2, 'OPEN', [1, 2, 3, 4]], [3, 'OPEN', []], [4, 'CLOSED', []]]);
+  change((h) => { delete h.refuses; });
+  poll();
+  poll();
+  assert.deepEqual(issues(), [[1, 'CLOSED', [1]], [2, 'OPEN', [1, 2, 3, 4]], [3, 'CLOSED', []], [4, 'CLOSED', []]]);
+  assert.deepEqual(handled(), Object.fromEntries([1, 2, 3, 4].map((n) => [`o/r code-scanning-${n}-report`, { issue: 2 }])));
 });
 
 test('owner issues: a new alert joins the open issue, a fixed one leaves it, the last one closes it, and one that opens again gets an issue', () => {

@@ -7,7 +7,7 @@ import { githubLinks } from '@cedarloom/providers/tracker/github/repository';
 // Every group is the watcher's to fix.
 const ours = (): Turn => ({ whose: 'watcher', why: 'x' });
 // An alert the host says nothing about but its number.
-const bare = (number: number): SecurityAlert => ({ number, severity: null, ecosystem: null, package: null, manifest: null, patched: null, createdAt: null });
+const bare = (number: number): SecurityAlert => ({ number, severity: null, ecosystem: null, package: null, manifest: null, patched: null, tool: null, createdAt: null });
 const dependabot = (number: number, patched: string | null, name = 'lodash'): SecurityAlert => ({ ...bare(number), severity: 'high', ecosystem: 'npm', package: name, manifest: 'package.json', patched: patched ?? null });
 
 test('alerts: each alert is acted on once, and again only once it gets a fix', () => {
@@ -143,6 +143,16 @@ test('alerts: an open alert reopens high or critical owner issues closed 7 days 
   assert.deepEqual(due.map((d) => [d.issue, d.alert.number]), [[11, 1], [13, 3], [16, 6]]);
   // An open issue (no closing time) reopens nothing.
   assert.deepEqual(reopen(triage('o/r', read, githubLinks), handled, () => null, now), []);
+});
+
+test('alerts: the issue of a scanning tool with more alerts than a body holds says how many it leaves out, and a name that is no tool name stays out of the issue', () => {
+  const text = (count: number, tool: string) => reportText(triage('o/r', { 'code-scanning': Array.from({ length: count }, (_, i) => ({ ...bare(i + 1), severity: 'high', tool })) }, githubLinks));
+  const { body, links } = text(1000, 'Semgrep OSS');
+  assert.equal(links.length, 1000);
+  assert.equal(body.match(/code-scanning\/\d+/g)?.length, 300);
+  assert.match(body, /^- and 700 more$/m);
+  const odd = text(1, 'x` @someone');
+  assert.doesNotMatch(`${odd.title}\n${odd.body}`, /@someone/);
 });
 
 test('alerts: a secret scanning alert gets one owner issue with its link, no secret and no fix worker', () => {

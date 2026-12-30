@@ -209,12 +209,17 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   const issuesOf = (group: Alert[]) => [...new Set(group.flatMap((a) => issueOf(a) ?? []))].toSorted((a, b) => a - b);
   const openOf = (group: Alert[]) => issuesOf(group).filter((n) => issueState(repo, n) === 'OPEN');
   // Sends fresh, alerts of group no issue stands for, to the owner: with the group's open issue, else with a new one. The alerts of its closed
-  // issues move along, so the group has one issue; those of another open issue stay there.
+  // issues move along, so the group has one issue; those of another open issue stay there, but a scanning tool's move along too.
   const send = (group: Alert[], fresh: Alert[]) => {
     const open = openOf(group);
-    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || (!open.includes(n) && !unsure.has(a.key)); });
+    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || ((a.tool !== undefined || !open.includes(n)) && !unsure.has(a.key)); });
     const issue = ownerIssue(repo, reportText(listed), false, open[0]);
-    for (const a of listed) if (!unsure.has(a.key)) handled[sentKey(a, handled) ?? a.key] = { issue };
+    for (const a of listed) if (!unsure.has(a.key)) {
+      const from = issueOf(a);
+      // The open issue a tool's alert moves from closes below (gone). The twin key is free to say so: such an alert never has a fix.
+      if (a.tool !== undefined && from !== undefined && from !== issue && open.includes(from)) handled[twin(a.key)] = { left: from };
+      handled[sentKey(a, handled) ?? a.key] = { issue };
+    }
     save();
     note(poll, nameOf(repo, listed), `owner issue #${issue}`);
   };
@@ -254,6 +259,16 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
     if (issuesLeft <= 0) { note(poll, at, 'its owner issue waits for the next alert poll'); continue; }
     issuesLeft--;
     try { send(groupWith(fresh[0]!), fresh); } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
+  }
+  // The alerts of one scanning tool that are in several issues, one of them open, move to the oldest open one.
+  for (const group of groups.filter((g) => g[0]?.tool !== undefined && issuesOf(g).length > 1)) {
+    const at = nameOf(repo, group);
+    if (issuesLeft <= 0) { note(poll, at, 'their shared owner issue waits for the next alert poll'); break; }
+    try {
+      if (!openOf(group).length) continue;
+      issuesLeft--;
+      send(group, []);
+    } catch (e) { note(poll, at, `not moved to one owner issue: ${message(e)}`, 'warn'); }
   }
   // One in an owner issue already leaves it for the failed fix's.
   for (const a of alerts) {
