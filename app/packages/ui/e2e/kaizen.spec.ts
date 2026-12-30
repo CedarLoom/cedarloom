@@ -1,5 +1,6 @@
 import { Improvements, ProposalList, RubricScores, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request, test } from '@playwright/test';
+import { z } from 'zod';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -694,4 +695,150 @@ test('kaizen: a mishap and a choice open in the side column with their cases', a
   await choice.getByRole('button', { name: 'Change the level' }).click();
   await expect.poll(() => sent).toEqual([{ path: ['autonomy', 'level'], scope: 'user', value: 'high' }]);
   await accessibleInBoth(page);
+});
+
+// The Checks tab with a model's and a script's built-in check, the switches and copies kept as the server keeps them.
+const check = (name: string, kind: 'rubric' | 'script', tokens: number) => ({
+  name,
+  kind,
+  from: 'built-in',
+  project: null,
+  on: true,
+  locked: false,
+  replaces: false,
+  description: `Judges ${name}.`,
+  rubric: kind === 'rubric' ? 'Grade how the run wrote.' : '',
+  tokensPerTask: tokens,
+  tokensPerWeek: tokens * 10,
+  copyTokensPerWeek: 120_000,
+});
+const bodyOf = (request: Request) => z.record(z.string(), z.unknown()).parse(request.postDataJSON());
+const written = (): Reply => [200, { output: '' }];
+const trialRows = [42, 45].map((issue) => ({
+  job: `job-${String(issue)}`,
+  label: 'passed',
+  passed: true,
+  reason: `The text of ${String(issue)} names the test run.`,
+  repo: 'acme/app',
+  issue,
+  pr: null,
+}));
+
+// The answers of the checks' routes over the state they change.
+const checkAnswers = (elsewhere: string[] = []): Answers => {
+  let scorers = [check('tests-run', 'script', 0), check('verbosity', 'rubric', 12_000)];
+  let off: string[] = [];
+  const settings = () => ({
+    ...settingsRead,
+    values: { ...settingsRead.values, user: { ...settingsRead.values.user, scoring: { off } } },
+  });
+  const edit = (name: string, change: object) =>
+    (scorers = scorers.map((one) => (one.name === name ? { ...one, ...change } : one)));
+  return {
+    'GET /api/checks': () => {
+      const read = {
+        scorers: scorers.map((one) => ({ ...one, on: !off.includes(one.name) })),
+        off,
+        only: null,
+        problems: [],
+      };
+      // Another window switches these off once this page has read the checks.
+      off = [...new Set([...off, ...elsewhere])];
+      return [200, read];
+    },
+    'GET /api/settings': () => [200, settings()],
+    'POST /api/settings': (request) => {
+      off = z.array(z.string()).parse(bodyOf(request)['value'] ?? []);
+      return [200, settings()];
+    },
+    'POST /api/checks': (request) => {
+      const name = String(bodyOf(request)['name']);
+      scorers = [...scorers, { ...check(name, 'rubric', 9000), from: 'yours' }];
+      return written();
+    },
+    'POST /api/checks/copy': (request) => {
+      edit(String(bodyOf(request)['name']), { from: 'yours', replaces: true });
+      return written();
+    },
+    'POST /api/checks/reset': (request) => {
+      edit(String(bodyOf(request)['name']), { from: 'built-in', replaces: false });
+      return written();
+    },
+    'GET /api/checks/trial': () => [200, { tokens: 90_000, jobs: [{ job: 'a' }, { job: 'b' }], problems: [] }],
+    'POST /api/checks/trial': () => [200, { rows: trialRows, problems: [] }],
+  };
+};
+
+const checksOn = async (page: Page, elsewhere?: string[]) => {
+  const sent = postsOf(page);
+  await viewWith(page, { ...kaizenAnswers, ...checkAnswers(elsewhere) }, '/kaizen?tab=checks');
+  return { panel: page.getByRole('main'), sent };
+};
+
+test('kaizen checks: a check is added from a sentence, shows its cost, is tried without a saved score and switched on', async ({
+  page,
+}) => {
+  const { panel, sent } = await checksOn(page);
+  await panel.getByRole('button', { name: 'Add a check' }).click();
+  await page.getByRole('button', { name: 'The pull request says how it was tested' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const name = 'the-pull-request-says-how-it-was-tested';
+  const detail = page.getByRole('dialog', { name });
+  await expect(detail).toContainText('about 90K input tokens. No score is saved.');
+  await detail.getByRole('button', { name: 'Try it' }).click();
+  await expect(detail.getByRole('status')).toHaveText('You agree with 2 of 2 (100%)');
+  await expect(detail).toContainText('The text of 42 names the test run.');
+  await detail.getByRole('checkbox', { name: 'Wrong' }).first().check();
+  await expect(detail.getByRole('status')).toHaveText('You agree with 1 of 2 (50%)');
+  await accessibleInBoth(page);
+  await page.keyboard.press('Escape');
+
+  const toggle = panel.getByRole('switch', { name: `Switch on ${name}` });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click({ force: true });
+  const ask = page.getByRole('dialog', { name: `Switch on ${name}` });
+  await expect(ask).toContainText('About 90K tokens a week.');
+  await ask.getByRole('button', { name: 'Switch on' }).click();
+  await expect(toggle).toBeChecked();
+  expect(sent).toEqual([
+    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: [name] }],
+    ['/api/checks', { name, sentence: 'The pull request says how it was tested', partly: false }],
+    ['/api/checks/trial', { name }],
+    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: null }],
+  ]);
+});
+
+test('kaizen checks: a script switches without a question, and a copied built-in check returns in one press', async ({
+  page,
+}) => {
+  const { panel, sent } = await checksOn(page);
+  const toggle = panel.getByRole('switch', { name: 'Switch on tests-run' });
+  await toggle.click({ force: true });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click({ force: true });
+  await expect(toggle).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'verbosity', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'verbosity' });
+  await detail.getByRole('button', { name: 'Copy and change' }).click();
+  await expect(detail.getByRole('textbox', { name: 'What the model is asked' })).toHaveValue(
+    'Grade how the run wrote.',
+  );
+  await detail.getByRole('button', { name: 'Back to the original' }).click();
+  await expect(detail.getByRole('button', { name: 'Copy and change' })).toBeVisible();
+  expect(sent.slice(2)).toEqual([
+    ['/api/checks/copy', { name: 'verbosity' }],
+    ['/api/checks/reset', { name: 'verbosity' }],
+  ]);
+  await fitsEverywhere(page);
+});
+
+test('kaizen checks: a switch keeps a check that another window switched off', async ({ page }) => {
+  const { panel, sent } = await checksOn(page, ['verbosity']);
+  await panel.getByRole('switch', { name: 'Switch on tests-run' }).click({ force: true });
+  await expect(panel.getByRole('switch', { name: 'Switch on verbosity' })).not.toBeChecked();
+  expect(sent).toEqual([
+    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['verbosity', 'tests-run'] }],
+  ]);
 });

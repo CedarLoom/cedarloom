@@ -1549,7 +1549,60 @@
         }
       ]
     ],
+    "ui.checks.add": ["Add a check"],
+    "ui.checks.agree": ["You agree with ", ["agreed"], " of ", ["graded"], " (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": bot, not waited on"],
+    "ui.checks.copy": ["Copy and change"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["A model grades by your copy, for about ", ["tokens"], " tokens a week."],
+          "other": ["A model grades by your copy, which costs tokens."]
+        }
+      ]
+    ],
+    "ui.checks.cost": [
+      ["jobs", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }],
+      " of up to ten tasks, about ",
+      ["tokens"],
+      " input tokens. No score is saved."
+    ],
+    "ui.checks.create": ["Add"],
+    "ui.checks.example": [
+      [
+        "example",
+        "select",
+        {
+          "tested": ["The pull request says how it was tested"],
+          "small": ["The change is no larger than the task needs"],
+          "other": ["The agent did not ask what it could have found out itself"]
+        }
+      ]
+    ],
+    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["You"] }]],
+    "ui.checks.kind": [["kind", "select", { "model": ["Model"], "other": ["Script"] }]],
+    "ui.checks.none": ["No finished task was graded."],
+    "ui.checks.on": ["Switch on"],
+    "ui.checks.partly": ["Also answer partly"],
+    "ui.checks.reset": ["Back to the original"],
+    "ui.checks.rubric": ["What the model is asked"],
+    "ui.checks.save": ["Save"],
+    "ui.checks.sentence": ["What should be true of a finished task?"],
+    "ui.checks.switch": ["Switch on ", ["name"]],
+    "ui.checks.try": ["Try it"],
+    "ui.checks.week": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["About ", ["tokens"], " tokens a week."],
+          "other": ["There is no finished task to estimate the weekly tokens from."]
+        }
+      ]
+    ],
+    "ui.checks.wrong": ["Wrong"],
     "ui.choices.ask-next": ["Ask me next time"],
     "ui.choices.ask-next-confirm": ["Change the level"],
     "ui.choices.ask-next-question": [
@@ -1611,6 +1664,7 @@
         "column",
         "select",
         {
+          "per_task": ["Tokens per task"],
           "per_solved": ["Cost per solved try"],
           "check": ["Check"],
           "cost": ["Cost (estimate)"],
@@ -3692,6 +3746,7 @@
         "select",
         {
           "scores": ["Scores"],
+          "checks": ["Checks"],
           "mishaps": ["Mishaps"],
           "proposals": ["Proposals"],
           "choices": ["Choices made for you"],
@@ -3986,6 +4041,7 @@
         "tab",
         "select",
         {
+          "checks": ["What each finished task is checked for."],
           "mishaps": ["What went wrong, and how often."],
           "proposals": ["What CedarLoom suggests to change. You decide."],
           "choices": ["What CedarLoom decided without asking you."],

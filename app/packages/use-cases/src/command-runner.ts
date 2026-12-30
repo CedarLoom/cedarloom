@@ -80,6 +80,9 @@ export const stoppedEarly = (error: unknown): boolean =>
   (('signal' in error && typeof error.signal === 'string') ||
     ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
 
+const isTrial = (command: string, args: readonly string[]): boolean =>
+  command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run');
+
 /** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (
@@ -88,6 +91,8 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     !['--dry-run', '--mine', '--wrong'].some((flag) => args.includes(flag))
   )
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
+  // A trial asks the judge once per job of ten tasks.
+  if (isTrial(command, args)) return 1_800_000;
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };
@@ -359,6 +364,7 @@ const READS = new Set([
   'run list',
   'run log',
   'run show',
+  'scorer list',
   'triggers events',
   'triggers list',
 ]);
