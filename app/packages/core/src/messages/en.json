@@ -399,6 +399,14 @@
       ["command"],
       " in a terminal, then load this page again."
     ],
+    "mode.partial": [
+      "The change failed partway. Already changed: ",
+      ["repos"],
+      ". ",
+      ["command"],
+      " failed",
+      ["message", "select", { "null": ["."], "other": [": ", ["message"]] }]
+    ],
     "node.version-unsupported": [
       "Node.js ",
       ["found"],

@@ -1023,6 +1023,68 @@
     "ui.bench.no-try": ["No try has ended yet."],
     "ui.bench.not-scored": ["not scored"],
     "ui.bench.of": [["part"], " of ", ["whole"]],
+    "ui.bench.one.add": ["Add setups to compare"],
+    "ui.bench.one.add-about": ["Each card runs it as your settings run a ticket of that risk."],
+    "ui.bench.one.adds": [
+      ["name"],
+      ": adds ",
+      ["count", "plural", { "one": ["#", " setup"], "other": ["#", " setups"] }],
+      [
+        "known",
+        "select",
+        { "yes": [", about ", ["cost"], " a try each together"], "other": [", cost not fully known"] }
+      ],
+      "."
+    ],
+    "ui.bench.one.all": ["All options"],
+    "ui.bench.one.as": [
+      "As ",
+      ["risk", "select", { "low": ["low"], "medium": ["medium"], "high": ["high"], "other": ["critical"] }],
+      " risk"
+    ],
+    "ui.bench.one.as-ran": ["As it ran"],
+    "ui.bench.one.card": [
+      [
+        "state",
+        "select",
+        { "same": ["Same as it ran"], "in": ["In this run"], "full": ["The run is full"], "other": ["Add"] }
+      ]
+    ],
+    "ui.bench.one.clear": [["undo", "select", { "true": ["Undo"], "other": ["Clear"] }]],
+    "ui.bench.one.filter": [
+      ["part", "select", { "risk": ["Risk"], "size": ["Size"], "every_risk": ["Every risk"], "other": ["Every size"] }]
+    ],
+    "ui.bench.one.full": [
+      ["name"],
+      ": ",
+      ["count", "plural", { "one": ["#", " setup does"], "other": ["#", " setups do"] }],
+      " not fit, a run holds 20."
+    ],
+    "ui.bench.one.hint": [
+      "A price adds that one setup. The name of a model, an effort or an agent adds all its setups, and a second click takes them out again."
+    ],
+    "ui.bench.one.in-run": [["count"], " of ", ["max"], " setups"],
+    "ui.bench.one.medium": ["Every model at medium"],
+    "ui.bench.one.models": ["Or add models and efforts"],
+    "ui.bench.one.no-task": ["No task picked yet"],
+    "ui.bench.one.none": ["No task fits these filters."],
+    "ui.bench.one.pick": ["Pick a finished task"],
+    "ui.bench.one.price-a-try": ["Price a try"],
+    "ui.bench.one.prices": ["A price is one try on a task of size ", ["size"], ", by earlier runs."],
+    "ui.bench.one.quick": ["One try each first"],
+    "ui.bench.one.quick-about": ["Then only the best three again."],
+    "ui.bench.one.ran": ["Ran with ", ["setup"]],
+    "ui.bench.one.same-efforts": ["Same efforts for every picked model"],
+    "ui.bench.one.search": ["Search tasks"],
+    "ui.bench.one.size": ["Size ", ["size"]],
+    "ui.bench.one.takes": [
+      ["name"],
+      ": takes out ",
+      ["count", "plural", { "one": ["#", " setup"], "other": ["#", " setups"] }],
+      "."
+    ],
+    "ui.bench.one.unpriced": ["no price"],
+    "ui.bench.one.unrecorded": ["No setup is recorded for this task."],
     "ui.bench.open-cell": [["task"], " with ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Where you are"],
     "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
@@ -1168,6 +1230,7 @@
           "model": ["A setup has no model yet."],
           "twice": ["Two setups are the same. Change or remove one."],
           "task": ["Pick at least one task."],
+          "many": ["A run holds 20 setups. Take one out."],
           "other": ["Give the tries per task, 1 to 99."]
         }
       ]

@@ -44,7 +44,7 @@ else if (line.startsWith('issue comment 7 -R acme/app ')) {
   writeFileSync(store, JSON.stringify(issue));
   console.log('https://github.com/acme/app/issues/7#issuecomment-2');
 }
-else if (line.startsWith('issue create -R acme/app ')) { post({ title: args[args.indexOf('--title') + 1], body: readFileSync(0, 'utf8'), labels: args.includes('--label') }); console.log('https://github.com/acme/app/issues/8'); }
+else if (line.startsWith('issue create -R acme/app ')) { post({ title: args[args.indexOf('--title') + 1], body: readFileSync(0, 'utf8'), labels: args.includes('--label') }); if (line.includes('--title Lose the result')) process.kill(process.ppid, 'SIGKILL'); console.log('https://github.com/acme/app/issues/8'); }
 else { console.error('unexpected call: ' + line); process.exit(1); }
 `);
 chmodSync(join(bin, 'gh'), 0o755);

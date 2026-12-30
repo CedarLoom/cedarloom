@@ -67,6 +67,9 @@ const startAnswers = () => {
   } satisfies Answers;
 };
 
+// The form for a whole suite, behind the switch.
+const allOptions = (page: Page): Promise<void> => page.getByRole('switch', { name: 'All options' }).press('Space');
+
 const RUN_FACTS = ['Start', 'End', 'Duration', 'Cost (estimate)', 'Tasks', 'Tries'];
 const NAMED = ['Best', 'Cheapest that is as good', 'Fastest that is as good'];
 
@@ -472,6 +475,7 @@ test("a run starts with today's setup beside others, once its tries, tokens, cos
   const panel = page.getByRole('main');
   await panel.getByRole('link', { name: 'Start a run' }).click();
   await expect(page).toHaveURL(/\/bench\/start$/);
+  await allOptions(page);
   const today = panel.getByRole('row', { name: "Today's setup" });
   await expect(today).toContainText('claude opus');
   await expect(today.getByLabel('Flow')).toBeDisabled();
@@ -508,6 +512,7 @@ test('models of two agents are added with one tap each and marked in the list, n
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await viewWith(page, startAnswers(), '/bench/start');
+  await allOptions(page);
   const panel = page.getByRole('main');
   const setups = panel.getByRole('table').getByRole('row', { name: /setup/i });
   await expect(setups).toHaveCount(3);
@@ -565,6 +570,7 @@ test('the suggested tasks go into the suite one by one, and one that is refused 
     },
     '/bench/start',
   );
+  await allOptions(page);
   const panel = page.getByRole('main');
   await panel.getByRole('checkbox', { name: 'feat(map): Show the tide at a tapped spot' }).check();
   await panel.getByRole('checkbox', { name: 'fix(table): Keep the header while the list scrolls' }).check();
@@ -576,6 +582,99 @@ test('the suggested tasks go into the suite one by one, and one that is refused 
     { issue: 'larkspur-studio/tidepool-api#88', suite: 'default', scope: 'user' },
     { issue: 'larkspur-studio/tidepool-api#81', suite: 'default', scope: 'user' },
   ]);
+});
+
+// The one-task form, with what it posts.
+const oneTask = async (page: Page, answers: Answers = {}): Promise<{ path: string; body: unknown }[]> => {
+  const sent: { path: string; body: unknown }[] = [];
+  await viewWith(
+    page,
+    { ...startAnswers(), 'POST /api/bench/add': () => [200, { output: 'added\n' }], ...answers },
+    '/bench/start',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
+  });
+  return sent;
+};
+const RECORDED = 'feat(map): Show the tide at a tapped spot';
+const UNRECORDED = 'fix(table): Keep the header while the list scrolls';
+
+test('a run starts from one finished task and another risk level without typing, and adds the task to the suite', async ({
+  page,
+}) => {
+  const sent = await oneTask(page);
+  const panel = page.getByRole('main');
+  // It reloads the page, so before the picks.
+  await fitsEverywhere(page);
+  await panel.getByRole('radio', { name: RECORDED }).check();
+  await expect(panel.getByRole('button', { name: /^As medium risk/ })).toBeDisabled();
+  await panel.getByRole('button', { name: /^As low risk/ }).click();
+  await accessibleInBoth(page);
+  await fitsPhone(page);
+  const plan = page.getByRole('complementary', { name: 'This run' });
+  await plan.getByRole('button', { name: 'Start', exact: true }).click();
+  await plan.getByRole('button', { name: 'Start the run' }).click();
+  await expect(panel.getByText('The suite default has been running since', { exact: false })).toBeVisible();
+  const issue = 'larkspur-studio/tidepool-api#88';
+  expect(sent).toEqual([
+    { path: '/api/bench/add', body: { issue, suite: 'default', scope: 'user' } },
+    {
+      path: '/api/bench/run',
+      body: {
+        repo: 'acme/site',
+        suite: 'default',
+        tasks: [issue],
+        configs: [
+          { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+          { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
+        ],
+        k: 2,
+      },
+    },
+  ]);
+});
+
+test('"As it ran" shows the recorded setup of the picked task, and says so when none is recorded', async ({ page }) => {
+  await oneTask(page);
+  const panel = page.getByRole('main');
+  const first = page
+    .getByRole('complementary', { name: 'This run' })
+    .getByRole('list', { name: 'Setups to compare' })
+    .getByRole('listitem')
+    .first();
+  await panel.getByRole('radio', { name: RECORDED }).check();
+  await expect(first).toContainText('claude opus (high)');
+  await panel.getByRole('radio', { name: UNRECORDED }).check();
+  await expect(first).toContainText('No setup is recorded for this task.');
+});
+
+test('four models at three efforts take seven presses of a key', async ({ page }) => {
+  const models = ['opus', 'sonnet', 'haiku', 'fable'].map((model) => ({ agent: 'claude', model }));
+  await oneTask(page, {
+    'GET /api/bench/today': () => [
+      200,
+      {
+        suite: 'default',
+        today: null,
+        levels: { low: null, medium: null, high: null, critical: null },
+        models,
+        efforts: { claude: ['low', 'medium', 'high'] },
+        k: 2,
+        prices: [],
+      },
+    ],
+  });
+  const table = page.getByRole('main').getByRole('table', { name: 'Claude' });
+  const cell = (model: string, effort: string) =>
+    table.getByRole('button', { name: new RegExp(`^claude ${model} \\(${effort}\\):`) });
+  // oxlint-disable-next-line no-await-in-loop -- one press after another
+  for (const effort of ['low', 'medium', 'high']) await cell('opus', effort).press('Enter');
+  // oxlint-disable-next-line no-await-in-loop -- one press after another
+  for (const model of ['sonnet', 'haiku', 'fable']) await cell(model, 'low').press('Enter');
+  await page.getByRole('button', { name: 'Same efforts for every picked model' }).press('Enter');
+  await expect(page.getByRole('complementary', { name: 'This run' })).toContainText('12 of 20 setups');
+  await fitsPhone(page);
 });
 
 test('Use for builds shows each setting now and then, warns where the data is thin, sets them once confirmed, says from when and undoes it', async ({

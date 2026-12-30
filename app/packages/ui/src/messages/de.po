@@ -1517,7 +1517,7 @@ msgstr "{all, select, true {Keines dieser Setups lief bisher, daher sind Tokens,
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Fügen Sie Modelle hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
+msgstr "{part, select, setup {Fügen Sie Modelle hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} many {Ein Lauf fasst 20 Setups. Entfernen Sie eines.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -6562,6 +6562,118 @@ msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
 #. js-lingui-explicit-id
 msgid "ui.answer.output"
 msgstr "Ausgabe des Befehls"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.all"
+msgstr "Alle Optionen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.pick"
+msgstr "Eine fertige Aufgabe wählen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.search"
+msgstr "Aufgaben suchen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.filter"
+msgstr "{part, select, risk {Risiko} size {Größe} every_risk {Jedes Risiko} other {Jede Größe}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.size"
+msgstr "Größe {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.ran"
+msgstr "Lief mit {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unrecorded"
+msgstr "Für diese Aufgabe ist kein Setup aufgezeichnet."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.none"
+msgstr "Keine Aufgabe passt zu diesen Filtern."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add"
+msgstr "Setups zum Vergleich hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add-about"
+msgstr "Jede Karte führt sie so aus, wie Ihre Einstellungen ein Ticket dieses Risikos ausführen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as"
+msgstr "Wie bei {risk, select, low {niedrigem} medium {mittlerem} high {hohem} other {kritischem}} Risiko"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.card"
+msgstr "{state, select, same {Wie gelaufen} in {In diesem Lauf} full {Der Lauf ist voll} other {Hinzufügen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.models"
+msgstr "Oder Modelle und Aufwände hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.prices"
+msgstr "Ein Preis ist ein Versuch an einer Aufgabe der Größe {size}, nach früheren Läufen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.hint"
+msgstr "Ein Preis fügt dieses eine Setup hinzu. Der Name eines Modells, eines Aufwands oder eines Agenten fügt alle seine Setups hinzu, ein zweiter Klick entfernt sie wieder."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.adds"
+msgstr "{name}: fügt {count, plural, one {# Setup} other {# Setups}} hinzu{known, select, yes {, zusammen etwa {cost} je Versuch} other {, Kosten nicht ganz bekannt}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.takes"
+msgstr "{name}: entfernt {count, plural, one {# Setup} other {# Setups}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.full"
+msgstr "{name}: {count, plural, one {# Setup passt} other {# Setups passen}} nicht, ein Lauf fasst 20."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.price-a-try"
+msgstr "Preis je Versuch"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.medium"
+msgstr "Jedes Modell mit medium"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.same-efforts"
+msgstr "Gleiche Aufwände für jedes gewählte Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.clear"
+msgstr "{undo, select, true {Rückgängig} other {Leeren}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.in-run"
+msgstr "{count} von {max} Setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as-ran"
+msgstr "Wie gelaufen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.no-task"
+msgstr "Noch keine Aufgabe gewählt"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick"
+msgstr "Zuerst je ein Versuch"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick-about"
+msgstr "Danach nur die besten drei erneut."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unpriced"
+msgstr "kein Preis"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.agents"

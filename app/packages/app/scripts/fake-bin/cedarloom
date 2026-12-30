@@ -139,13 +139,13 @@ const benchRun = () => {
 };
 const OPUS = { agent: 'claude', model: 'opus', effort: 'high' };
 const SONNET = { agent: 'claude', model: 'sonnet', effort: 'medium' };
-// bench today <suite> --json: Opus today, with Sonnet to pick beside it.
-const benchToday = () => JSON.stringify({ suite: args[2], today: { ...OPUS, variant: 'full' }, models: [OPUS, SONNET], efforts: { claude: ['medium', 'high', 'xhigh', 'max'] }, k: 2 });
+// bench today [<suite>] --json: Opus today, with Sonnet to pick beside it.
+const benchToday = () => JSON.stringify({ suite: args[2] === '--json' ? 'default' : args[2], today: { ...OPUS, variant: 'full' }, levels: { low: { ...SONNET, variant: 'full' }, medium: { ...OPUS, variant: 'full' }, high: { ...OPUS, variant: 'full' }, critical: null }, prices: [], models: [OPUS, SONNET], efforts: { claude: ['medium', 'high', 'xhigh', 'max'] }, k: 2 });
 // bench suggest --pick <n> --json: two finished tasks of two sizes and risk classes.
 const benchSuggest = () =>
   JSON.stringify([
-    { task: 'acme/site#31', title: 'feat(nav): Keep the menu open', kind: 'feat', size: 'M', risk: 'high', reason: 'several tries, score 62, merged 2026-12-04' },
-    { task: 'acme/site#28', title: 'fix(footer): Correct the year', kind: 'fix', size: 'S', risk: 'medium', reason: 'first try, score 96, merged 2026-12-02' },
+    { task: 'acme/site#31', title: 'feat(nav): Keep the menu open', kind: 'feat', size: 'M', risk: 'high', reason: 'several tries, score 62, merged 2026-12-04', ran: { ...OPUS, variant: 'full' } },
+    { task: 'acme/site#28', title: 'fix(footer): Correct the year', kind: 'fix', size: 'S', risk: 'medium', reason: 'first try, score 96, merged 2026-12-02', ran: null },
   ]);
 // bench use <run> --json: Sonnet for medium work, on too few tasks to be sure.
 const benchUse = () =>

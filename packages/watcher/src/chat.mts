@@ -104,9 +104,20 @@ export async function handle(event: ChatEvent, { service, token, account, act, d
 
 const SELF = fileURLToPath(new URL('./cedarloom.mts', import.meta.url));
 // An act in a process of its own: its calls to the host hold up no delivery of the intake, and it reads the config as it is now.
-const actBeside = async (act: Act): Promise<Done> => {
-  try { return JSON.parse(await execBeside(process.execPath, [SELF, 'chat', JSON.stringify(act)])) as Done; } catch (e) { return { text: `Not done: ${message(e)}`, again: true }; }
+// One that ends without a result may have posted before it: the owner is told so, and warn gets the cause.
+const actBeside = async (act: Act, warn: (line: string) => void): Promise<Done> => {
+  try { return JSON.parse(await execBeside(process.execPath, [SELF, 'chat', JSON.stringify(act)])) as Done; } catch (e) {
+    warn(`${'letter' in act ? `the answer to ${act.repo}#${act.n}` : 'an idea'} from ${act.service} ended without a result: ${causeOf(e)}`);
+    return { text: 'No result came back, so this may or may not have been done. Check your tickets before you try again.', again: true };
+  }
 };
+// Never the error's own message: it quotes the command line or the output, and so the owner's text.
+function causeOf(e: unknown): string {
+  if (e instanceof SyntaxError) return 'its output is not a result';
+  const { killed, signal, code, stderr } = e as { killed?: boolean; signal?: string | null; code?: number | string | null; stderr?: string };
+  const end = killed && signal ? `stopped at its time limit (${signal})` : signal ? `ended by ${signal}` : `ended with ${code ?? 'an unknown error'}`;
+  return stderr?.trim() ? `${end}: ${redactShapes(message({ stderr }))}` : end;
+}
 
 const FIRST_WAIT = 5_000, LONGEST_WAIT = 10 * MINUTE;
 // Follows each chat service cfg connects, until the process or signal ends. A call that fails is made again after a wait that doubles.
@@ -117,7 +128,7 @@ export function followChats(cfg: Pick<Config, 'chat'>, warn: (line: string) => v
     // One act at a time, while each tap is confirmed as it comes: Discord waits three seconds for that.
     let last: Promise<unknown> = Promise.resolve();
     const act = (what: Act) => {
-      const done = last.then(() => actBeside(what));
+      const done = last.then(() => actBeside(what, warn));
       last = done;
       return done;
     };

@@ -189,6 +189,10 @@ export type BenchRunSearch = {
 // The router writes a run's id in quotes, as its digits are more than a number holds; a typed one without them does not read.
 const runId = (value: unknown): string | undefined =>
   typeof value === 'string' && /^\d{17}$/.test(value) ? value : undefined;
+export const benchStartSearch = ({ all }: Record<string, unknown>): { all?: true | undefined } => ({
+  all: all === true ? true : undefined,
+});
+
 export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
   tab: oneOf(['tries', 'setup'] as const, search['tab']),
   x: oneOf(BENCH_AXES, search['x']),
