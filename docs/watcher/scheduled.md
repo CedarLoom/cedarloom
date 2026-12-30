@@ -17,7 +17,7 @@ The default [triggers](config.md#flowtriggers) `maintain` and `backlog` start th
 A triage run gives each open ticket without a risk or a priority label the missing one, so a ready ticket builds at once and its place in the [start order](start-order.md#start-order) is known. It suggests only: it asks nothing, changes no text, starts no work, and never replaces a label.
 
 - **Start.** Two default [triggers](config.md#flowtriggers) start the flow `builtin/triage`, both off until the user, owner or local config switches them on: `triage` every day at 05:00, and `triage-opened` when a ticket opens, on the watcher's next read of the repository's issues. A run takes every ticket that lacks a label, so a ticket that opens while one runs starts no second. By hand: `cedarloom triage [<owner/repo>]`, with `--dry-run` to set nothing.
-- **Which tickets.** A script lists the open tickets of the repository, and of each [outside tracker](start-order.md#outside-trackers-experimental) whose issues build in it; plan issues and questions to you are left out. Where none lacks a label, no model runs.
+- **Which tickets.** A script lists the open tickets of the repository, and of each [outside tracker](start-order.md#outside-trackers) whose issues build in it; plan issues and questions to you are left out. Where none lacks a label, no model runs.
 - **The call.** One call on the `triage` role, without tools, judges up to 20 tickets, by the same prompt and answer check as the [triage step](start-order.md#triage-and-refine) of a ready ticket. The watcher runs one round a poll until no ticket is left, and asks once more for a ticket whose answer was unusable; after that it has no triage until the next run.
 - **Priority.** `cl:p1`, `cl:p2` or `cl:p3` says what the ticket brings your users and your work, not how hard or risky it is; unsure, `cl:p2`. A priority changes the start order alone, never the model, the effort or the checks.
 - **Tickets of others.** A ticket whose author's text does not count ([trusted text](follow-ups.md#trusted-text)) is judged in a call of its own and gets at least `cl:risk:high` and at most `cl:p2`.
@@ -182,7 +182,7 @@ A notice goes out only: answers are given on the ticket, or in a [chat you conne
 | `body` | the text every place shows |
 | `kind` | `needs-human`, `owner merge`, `red default branch`, `step failed` or `run failed` for an [owner step](#owner-steps), else `machine incident`, `machine recovery`, `watcher ends` (it keeps ending), `polls fail` (three in a row failed), `token rights` (the host refused the watcher's token a [right](../providers/index.md#gitea-and-forgejo)), `agent held` (its workers ended without a result, or it refused their work), `guard failure`, `new action kind` or `test` |
 | `repo`, `number` | the issue or pull request, for an owner step; no `number` for a failed run of neither |
-| `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers-experimental) |
+| `url` | its link; absent for an issue of an [outside tracker](start-order.md#outside-trackers) |
 
 `cedarloom notify test` sends one notice of kind `test` to every place that is set up (the desktop notifier where installed, `notify.ntfy`, `notify.command`, each of `notify.providers` and a connected chat), prints `<place>: sent` or `<place>: not sent: <why>` for each, and exits 1 when one failed or none is set up.
 

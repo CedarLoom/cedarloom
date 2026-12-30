@@ -1,6 +1,7 @@
 // Whether the sandbox can start (its own check, which starts no container), the agents it cannot run and the secret files a start
 // would refuse, none read; the runtime of a container sandbox, while sandboxRuntime names one, the sandbox of the Antigravity worker, while its token is set, and the lack of one where the watcher approves under the owner's login.
 import { closeSync } from 'node:fs';
+import { experimentalRuntime } from '@cedarloom/contracts/sandbox';
 import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { runsAgent, sandbox } from '@cedarloom/providers/sandbox/registry';
 import { openSecret, writableFolders } from '@cedarloom/providers/session/secret-file';
@@ -36,7 +37,7 @@ export default {
     if (!r) return [];
     const open: Check[] = (r.sandbox ?? 'none') === 'none' && approvingRepos(r).length ? [{ id: 'sandbox:approval', status: 'warn', text: 'sandbox: none, so a worker has your login and can approve its own work: set sandbox to srt, podman or docker, as workers.tokens.github.app.approve needs' }] : [];
     open.push(...sandboxChecks(r));
-    const runtime = r.sandboxRuntime ? [line('sandbox:runtime', true, `sandbox: ${r.sandbox} workers under the runtime ${r.sandboxRuntime} (sandboxRuntime) (experimental)`)] : [];
+    const runtime = r.sandboxRuntime ? [line('sandbox:runtime', true, `sandbox: ${r.sandbox} workers under the runtime ${r.sandboxRuntime} (sandboxRuntime)${experimentalRuntime(r.sandbox ?? 'none', r.sandboxRuntime) ? ' (experimental)' : ''}`)] : [];
     if (!r.workers?.antigravityToken) return [...open, ...runtime];
     return [...open, ...runtime, line('sandbox:antigravity', true, `sandbox: Antigravity worker in ${r.sandbox === 'podman' || r.sandbox === 'docker' ? r.sandbox : 'a container'} (workers.antigravityToken) (experimental, untested live)`)];
   },
