@@ -1,10 +1,42 @@
-import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { NativeSelect, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useMemo } from 'react';
+import { browserChoice } from './browser-choice.ts';
 import { text } from './message.ts';
 import { singleKeys, useSingleKeys } from './single-keys.ts';
 import { KeyTip } from './top-chip.tsx';
 import { typingIn } from './typing.ts';
+
+// The themes of @cedarloom/brand by their scheme, Mantine's. The first of each is the brand's default for it.
+const THEMES = { light: ['light', 'paper'], dark: ['dark', 'midnight', 'contrast'] } as const;
+type Scheme = keyof typeof THEMES;
+type Theme = (typeof THEMES)[Scheme][number];
+const CHOICES = ['auto', 'light', 'dark', 'midnight', 'paper', 'contrast'] as const;
+export type ThemeChoice = (typeof CHOICES)[number];
+
+// The theme used last in each scheme, a preference of this browser; the scheme itself is Mantine's to keep.
+const last = {
+  light: browserChoice<Theme>('cedarloom.theme.light', THEMES.light),
+  dark: browserChoice<Theme>('cedarloom.theme.dark', THEMES.dark),
+};
+
+/** The theme picked, `auto` as the system, and the way to pick another. */
+export const useThemeChoice = (): [ThemeChoice, (choice: ThemeChoice) => void] => {
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const light = last.light.use();
+  const dark = last.dark.use();
+  const choice = colorScheme === 'auto' ? 'auto' : { light, dark }[colorScheme];
+  const choose = (next: ThemeChoice): void => {
+    if (next === 'auto') {
+      setColorScheme('auto');
+      return;
+    }
+    const scheme = THEMES.light.some((theme) => theme === next) ? 'light' : 'dark';
+    last[scheme].choose(next);
+    setColorScheme(scheme);
+  };
+  return [choice, choose];
+};
 
 /** The theme shown, the other one with its icon, and the switch to it, for Settings and the command palette. */
 export const useThemeToggle = (): {
@@ -29,10 +61,15 @@ export const useThemeToggle = (): {
 /** Shows the theme on every view and switches to the other one by the key t. */
 export const useTheme = (): void => {
   const { scheme, toggle } = useThemeToggle();
+  const [choice] = useThemeChoice();
   // Mantine's colors follow its own attribute, the brand tokens data-theme: both take the scheme Mantine computes.
+  // A named theme stands in data-cl-theme beside them; light and dark are the scheme alone.
   useEffect(() => {
-    document.documentElement.dataset['theme'] = scheme;
-  }, [scheme]);
+    const page = document.documentElement.dataset;
+    page['theme'] = scheme;
+    if (choice === 'auto' || choice === scheme) delete page['clTheme'];
+    else page['clTheme'] = choice;
+  }, [scheme, choice]);
   // @mantine/hooks is only @mantine/core's peer, so the key t is listened for here.
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     if (
@@ -55,20 +92,17 @@ export const useTheme = (): void => {
   }, []);
 };
 
-/** Switches to the other theme; until switched, the theme follows the system setting. */
-export const ThemeSwitch = (): ReactNode => {
-  const { other, icon, toggle } = useThemeToggle();
+/** The list of themes, for Settings. */
+export const ThemeSelect = (): ReactNode => {
+  const [choice, choose] = useThemeChoice();
   return (
-    <Button
-      variant="default"
+    <NativeSelect
+      aria-label={text('ui.display.theme')}
       w="fit-content"
-      leftSection={icon}
-      rightSection={<Kbd aria-hidden>t</Kbd>}
-      aria-keyshortcuts="t"
-      onClick={toggle}
-    >
-      {text('ui.theme', { scheme: other })}
-    </Button>
+      value={choice}
+      data={CHOICES.map((theme) => ({ value: theme, label: text('ui.theme.name', { theme }) }))}
+      onChange={(event) => choose(CHOICES.find((theme) => theme === event.currentTarget.value) ?? 'auto')}
+    />
   );
 };
 

@@ -6105,7 +6105,7 @@ msgstr "No output was recorded."
 
 #. js-lingui-explicit-id
 msgid "ui.display.row"
-msgstr "{row, select, theme {The key t switches it too.} usage {In the right column and on Accounts.} other {Off, if you use speech input or a screen reader.}}"
+msgstr "{row, select, theme {The key t switches between light and dark.} usage {In the right column and on Accounts.} other {Off, if you use speech input or a screen reader.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
@@ -9594,6 +9594,10 @@ msgstr "{list, select, running {No agent works on this project now.} queued {No 
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {No run of the filtered projects in this period.} ended {No flow run has ended in this period.} other {No flow has run in this period.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.theme.name"
+msgstr "{theme, select, light {Light} dark {Dark} midnight {Midnight} paper {Paper} contrast {High contrast} other {As the system}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.answer.running"

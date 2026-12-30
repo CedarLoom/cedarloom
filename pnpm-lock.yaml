@@ -13,8 +13,8 @@ catalogs:
       specifier: 2.6.12
       version: 2.6.12
     '@cedarloom/brand':
-      specifier: 2.2.0
-      version: 2.2.0
+      specifier: 2.4.0
+      version: 2.4.0
     '@dagrejs/dagre':
       specifier: 3.1.5
       version: 3.1.5
@@ -356,7 +356,7 @@ importers:
     dependencies:
       '@cedarloom/brand':
         specifier: 'catalog:'
-        version: 2.2.0
+        version: 2.4.0
       '@cedarloom/core':
         specifier: workspace:*
         version: link:../core
@@ -633,8 +633,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@cedarloom/brand@2.2.0':
-    resolution: {integrity: sha512-fVwFoc7vUvwBlOnHjwcZHOMX2r3B8TM+aOyIDjljlJzPTIDeXiEaKjF3x2H2TJgm4iBS84wjVKbXxGYsh7QPRw==}
+  '@cedarloom/brand@2.4.0':
+    resolution: {integrity: sha512-Dh0FC/76i2qV4Jz7R4PJVnzTQhL4jSa7tmbltK4rq4oYF9y1+mm840m96U1IFypa0uKKW4PWue0gErb9S5vj2w==}
 
   '@dagrejs/dagre@3.1.5':
     resolution: {integrity: sha512-KPbJ8C3/hnevW2itK2B9+xXd8lL6Z6zYqQiMWQ1syhSPSpjP//JOAGPz+jK2aJpfdc6JFAF8gAXIZEohacVJrw==}
@@ -2720,7 +2720,7 @@ snapshots:
   '@ccusage/ccusage-win32-x64@20.1.4':
     optional: true
 
-  '@cedarloom/brand@2.2.0': {}
+  '@cedarloom/brand@2.4.0': {}
 
   '@dagrejs/dagre@3.1.5':
     dependencies:

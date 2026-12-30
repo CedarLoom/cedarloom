@@ -6105,7 +6105,7 @@ msgstr "Keine Ausgabe festgehalten."
 
 #. js-lingui-explicit-id
 msgid "ui.display.row"
-msgstr "{row, select, theme {Auch die Taste t wechselt es.} usage {In der rechten Spalte und bei den Konten.} other {Aus, wenn Sie Spracheingabe oder einen Screenreader verwenden.}}"
+msgstr "{row, select, theme {Die Taste t wechselt zwischen hell und dunkel.} usage {In der rechten Spalte und bei den Konten.} other {Aus, wenn Sie Spracheingabe oder einen Screenreader verwenden.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.undo-ask"
@@ -9594,6 +9594,10 @@ msgstr "{list, select, running {Gerade arbeitet kein Agent an diesem Projekt.} q
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {Kein Lauf der gefilterten Projekte in diesem Zeitraum.} ended {In diesem Zeitraum ist kein Flow-Lauf beendet.} other {In diesem Zeitraum lief kein Flow.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.theme.name"
+msgstr "{theme, select, light {Hell} dark {Dunkel} midnight {Mitternacht} paper {Papier} contrast {Hoher Kontrast} other {Wie das System}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.answer.running"

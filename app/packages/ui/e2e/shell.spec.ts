@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -28,7 +29,11 @@ import {
 import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
-import { lateSettings, settingsRead } from './view-fixtures.ts';
+import { lateSettings, projectAnswers, settingsRead } from './view-fixtures.ts';
+
+const cost = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/measures-cost.json', import.meta.url), 'utf8'),
+) as unknown;
 
 const served = appServer();
 test.beforeAll(() => {
@@ -358,14 +363,87 @@ test('the main content takes the focus, t switches the theme and Display keeps i
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto(new URL('/settings/computer', target.url).href);
-  await page.getByRole('main').getByRole('button', { name: 'Light theme' }).click();
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('dark');
+  await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('main').getByRole('button', { name: 'Dark theme' })).toBeVisible();
   await page.getByText('% left', { exact: true }).click();
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
   await accessible(page);
   await fitsEverywhere(page);
+});
+
+// Each entry of the list with the scheme it shows in on a light system, and the data-cl-theme it sets.
+for (const [name, scheme, named] of [
+  ['Light', 'light', null],
+  ['Dark', 'dark', null],
+  ['Midnight', 'dark', 'midnight'],
+  ['Paper', 'light', 'paper'],
+  ['High contrast', 'dark', 'contrast'],
+] as const) {
+  test(`the theme ${name} is picked, survives a reload and passes axe on Home, a project and a chart`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    const answers = {
+      ...dashboards,
+      ...projectAnswers,
+      'GET /api/cost': (): Reply => [200, cost],
+      'GET /api/settings': (): Reply => [200, settingsRead],
+    };
+    await viewWith(page, answers, '/settings/computer');
+    const html = page.locator('html');
+    const list = page.getByRole('combobox', { name: 'Theme' });
+    const shows = async (): Promise<void> => {
+      await expect(html).toHaveAttribute('data-theme', scheme);
+      if (named === null) await expect(html).not.toHaveAttribute('data-cl-theme');
+      else await expect(html).toHaveAttribute('data-cl-theme', named);
+      await expect(html).toHaveCSS('color-scheme', scheme);
+    };
+    await expect(list).toHaveValue('auto');
+    await unmoved(page, async () => {
+      await list.selectOption({ label: name });
+      await shows();
+    });
+    await page.reload();
+    await expect(list.locator('option:checked')).toHaveText(name);
+    await shows();
+    for (const path of ['/', '/projects/acme/app', '/cost']) {
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      await page.goto(new URL(path, target.url).href);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await shows();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await accessible(page);
+    }
+    await expect(page.getByRole('img', { name: 'Median cost per merged pull request and week' })).toBeVisible();
+  });
+}
+
+test('the button and the key t go to the theme used last on the other side', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await viewWith(page, { ...dashboards, 'GET /api/settings': () => [200, settingsRead] }, '/settings/computer');
+  const html = page.locator('html');
+  const list = page.getByRole('combobox', { name: 'Theme' });
+  await list.selectOption('paper');
+  await list.selectOption('midnight');
+  await list.blur();
+  await page.keyboard.press('t');
+  await expect(list).toHaveValue('paper');
+  await expect(html).toHaveAttribute('data-cl-theme', 'paper');
+  await page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Dark theme' }).click();
+  await expect(list).toHaveValue('midnight');
+  // As the system follows the computer between Light and Dark, whatever was used last.
+  await list.selectOption('auto');
+  await expect(html).not.toHaveAttribute('data-cl-theme');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(html).not.toHaveAttribute('data-cl-theme');
 });
 
 test('each address of a view that is a tab opens it on its page, and a pick keeps the focus on the tabs', async ({
