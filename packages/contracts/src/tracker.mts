@@ -130,8 +130,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeMethods: { level: 'emulated', note: "a ruleset's allowed merge methods; the repository's merge settings are not read" },
   } },
   gitlab: { experimental: false, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
-    enqueuePullRequest: PAID, dequeuePullRequest: PAID, queue: PAID, alerts: PAID,
-    signedCommits: PAID, approvals: PAID, codeOwners: PAID, requiredReviewers: PAID, commitPattern: PAID, branchPattern: PAID,
+    enqueuePullRequest: PAID, dequeuePullRequest: PAID, queue: PAID, alerts: PAID, signedCommits: PAID, approvals: PAID, codeOwners: PAID, requiredReviewers: PAID, commitPattern: PAID, branchPattern: PAID,
     checkDetails: STATUS_ALONE,
     reviewPullRequest: ONE_COMMENT,
     setPullRequestDraft: { level: 'emulated', note: 'the title prefix `Draft:`', source: 'https://docs.gitlab.com/user/project/merge_requests/drafts/' },
