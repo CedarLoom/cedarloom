@@ -195,7 +195,8 @@ const KEY_RULES: Record<string, string> = {
   'settings.slot': `must be one of ${SETTING_SLOTS.join(', ')}`,
 };
 
-// The contract as data, for the reference on the docs site (.github/scripts/extension-docs.mjs): each key with its rule as the errors say it.
+// The contract as data, for the reference on the docs site (.github/scripts/extension-docs.mjs): each key with its rule as the errors say it;
+// and for the manifest's schema (.github/scripts/format-schemas.mjs): the values, ranges and patterns behind those rules.
 export const CONTRACT = {
   top: TOP_RULES,
   points: Object.fromEntries((Object.entries(POINTS) as [keyof typeof POINTS, readonly string[]][]).map(([point, keys]) => [point, [
@@ -205,6 +206,12 @@ export const CONTRACT = {
   slots: UI_SLOTS as Record<string, SlotSpec>,
   when: Object.fromEntries(Object.entries(WHEN_VALUE_RULES).map(([key, [, rule]]) => [key, rule])),
   maxWhenValues: MAX_WHEN_VALUES,
+  viewKinds: VIEW_KINDS,
+  flowPoints: FLOW_POINTS,
+  refreshMinutes: REFRESH_MINUTES,
+  timeoutSeconds: ACTION_TIMEOUT_SECONDS,
+  version: VERSION,
+  repo: REPO_SLUG,
 };
 
 const shown = (key: string) => escaped(key.length > 60 ? `${key.slice(0, 60)}...` : key);

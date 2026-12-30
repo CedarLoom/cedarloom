@@ -82,12 +82,12 @@ const bestAnswer = (loaded: GuardLoaded) => (what: string) => {
   const consent = repo ? removalOkFor(repo) : null;
   return JSON.stringify({ labels: [...risks, ...(consent === null ? [] : [consent])].map((name) => ({ name })), title: 'x', body: 'x' });
 };
-// The hooks that answer apart. Copilot CLI's shell keeps its folder between calls, as its adapter tells the guard, and its hook names no folder of
+// The hooks that answer apart. A shell of Copilot CLI may start in another folder than the session's, as its adapter tells the guard, and its hook names no folder of
 // the call, so what one of the other agents is refused, it is too.
 const HOOKS = [{ agent: DEFAULT_AGENT, kept: '' }, { agent: 'copilot', kept: 'kept' }];
 // What a question of the guard hangs on, which its answer lifts.
 const WHO_ANSWERS = 'your answer in the permission prompt, which only Claude Code shows, in its default or acceptEdits mode, outside a worker and while you are not away: any other session is refused';
-const WHICH_AGENT = "which agent runs it: the shell of Copilot CLI keeps its folder between calls, and only the hooks of Claude Code and OpenCode name the folder of a call";
+const WHICH_AGENT = "which agent runs it: a shell of Copilot CLI may start in another folder than its session's, and only the hooks of Claude Code and OpenCode name the folder of a call";
 
 // What the hook answers for one tool call, by the hook's own decision: once with every question to GitHub or a remote left unanswered, which refuses
 // what it may lift, and where that refuses, once with the best answer to each. A question of a rule that asks is one of them.

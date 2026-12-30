@@ -653,6 +653,38 @@ test('settings: the limits and accounts stay short on a phone', async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4200);
 });
 
+test.describe('in German', () => {
+  test.use({ locale: 'de' });
+
+  test('settings: limits and accounts name no setting in English and fit at 320 px, and the search takes either name', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await editedSettings(page, '/settings/limits');
+    const row = page.getByRole('group', { name: 'maxWorkers', exact: true });
+    await expect(row.getByRole('heading', { name: 'Höchstzahl gleichzeitiger Worker' })).toBeVisible();
+    // The rarely needed settings stay folded.
+    const english = JSON.stringify(settingsRead.schema).matchAll(/"title":"([^"]*)"/g);
+    const titles = new Set([...english].map(([, title]) => title));
+    const headings = await page.getByRole('main').getByRole('heading').allInnerTexts();
+    expect(headings.filter((name) => titles.has(name))).toEqual([]);
+    await fits(page);
+    for (const name of ['Höchstzahl gleichzeitiger Worker', 'Most workers at once']) {
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the searches in turn
+      await page.goto(new URL('/settings', target.url).href);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await page.getByLabel('Einstellungen suchen').fill(name);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(
+        page
+          .getByRole('main')
+          .getByRole('link', { name: /Höchstzahl gleichzeitiger Worker/ })
+          .first(),
+      ).toBeVisible();
+    }
+  });
+});
+
 test('settings: an entry of a map is added and undone, and a watched repository is added and removed', async ({
   page,
 }) => {

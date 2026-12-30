@@ -3,7 +3,7 @@ import { ChartFrame, type Place } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty } from './listing.tsx';
 import { text } from './message.ts';
-import { numberText } from './task-format.ts';
+import { dayText, numberText, shortDayText } from './task-format.ts';
 import { mondayOf } from './task-measures.ts';
 
 /** A series of counts: its name, its color and its count on each day. */
@@ -109,10 +109,10 @@ export const DayBars = ({
       summary={summary}
       label={label}
       legend={series}
-      x={{ bands: bands.map((band) => band.slice(5)) }}
+      x={{ bands: bands.map(shortDayText) }}
       y={{ ticks: ticks(Math.max(0, ...heights), whole), text: format }}
       tips={bands.map((band, index) => ({
-        title: weekly ? text('ui.chart.week', { week: band }) : band,
+        title: weekly ? text('ui.chart.week', { week: dayText(band) }) : dayText(band),
         x: index,
         y: heights[index] ?? 0,
         values: series.map(({ name, color }, place) => ({

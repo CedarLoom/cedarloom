@@ -29,7 +29,7 @@ Grade the agent's text to people: its messages, and the pull request, issue and 
 
 ## Front matter
 
-The front matter is YAML 1.2 (the `yaml` package reads it): a map of keys with no alias, no tag beyond the core schema and no key twice. A number is a YAML number from 0 up, such as `1` or `0.25`: no sign. An `x-` key may hold any YAML value.
+The front matter, which has a [JSON Schema](../../site/docs/file-formats.mdx), is YAML 1.2 (the `yaml` package reads it): a map of keys with no alias, no tag beyond the core schema and no key twice. A number is a YAML number from 0 up, such as `1` or `0.25`: no sign. An `x-` key may hold any YAML value.
 
 | Key | Required | Value |
 | --- | --- | --- |
