@@ -28,11 +28,11 @@ Support covers what the check runs, such as the tested versions of a server. Eac
 
 ## Git hosts and issue trackers
 
-GitHub, GitLab, Gitea and Forgejo are the supported hosts and trackers, all but GitHub at the [versions the live run tests](../../docs/providers/index.md#support).
+GitHub, Gitea and Forgejo are the supported hosts and trackers, Gitea and Forgejo at the [versions the live run tests](../../docs/providers/index.md#support).
 
 | Experimental | Used for | Missing check | Details |
 |---|---|---|---|
-| What only GitLab's paid plans have, such as merge trains and blockers | merge requests and issues | The suite on an edition with these features: the live run tests the free Community Edition | [GitLab](../../docs/providers/index.md#gitlab) |
+| GitLab | merge requests and issues | A live run in which every ticket goes from pick to merged, and for what only the paid plans have, such as merge trains and blockers, the suite on an edition with these features | [GitLab](../../docs/providers/index.md#gitlab) |
 | Azure DevOps | pull requests and work items | The suite and a ticket from pick to merged on a real organization or server | [Azure DevOps](../../docs/providers/index.md#azure-devops) |
 | Jira | issues | The suite on a real site, and a ticket of it built, merged and closed | [Jira](../../docs/providers/index.md#jira) |
 | Linear | issues | The suite on a real workspace, and a ticket of it built, merged and closed | [Linear](../../docs/providers/index.md#linear) |
@@ -52,6 +52,6 @@ Most model providers that serve open-weight models are experimental: OpenRouter,
 | Answers from Telegram | A repeated run in which a real Telegram account answers a question with a tap and files a ticket with `/idea` | [Answers from a chat](../../docs/watcher/chat.md) |
 | Answers from Discord | A repeated run in which a real Discord account answers a question with a tap and files a ticket with `/idea` | [Answers from a chat](../../docs/watcher/chat.md) |
 | Answers from Slack | A repeated run in which a real Slack account answers a question with a tap and files a ticket with `/idea` | [Answers from a chat](../../docs/watcher/chat.md) |
-| Outside trackers that build in a repository, unless tracker and repository are each on Gitea or Forgejo, or both on GitLab | A queued ticket of that tracker built, merged and closed in a repeated run | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers) |
+| Outside trackers that build in a repository, unless tracker and repository are both on Gitea or Forgejo | A queued ticket of that tracker built, merged and closed in a repeated run | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers) |
 | The review bot and round gate measures | A repeated run on the threads of a real review bot | [Task records](../../docs/monitor.md#task-records) |
 | The container runtime of a worker, `sandboxRuntime`, other than `runsc` (gVisor) on Docker | The container engine test in CI under that runtime and engine | [Sandbox](../../docs/providers/sandbox.md#its-runtime) |

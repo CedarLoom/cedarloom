@@ -4,7 +4,7 @@ A provider is one interchangeable integration of one capability: the agent CLI a
 
 ## Support
 
-One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. GitLab, Gitea and Forgejo are supported at the versions the [live contract suite](#live-contract-suite) runs, GitLab 19.7, Gitea 29.0 and Forgejo 17.0; on another version an operation may behave otherwise. Of GitLab that covers what its Free plan has: what only the paid plans have is [not tested](#gitlab). An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
+One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. Gitea and Forgejo are supported at the versions the [live contract suite](#live-contract-suite) runs, Gitea 29.0 and Forgejo 17.0; on another version an operation may behave otherwise. An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
 
 Repository providers (branches, pull requests with their labels and comments, checks and merges) and issue providers (issues, their labels, comments and blockers):
 
@@ -13,7 +13,7 @@ Repository providers (branches, pull requests with their labels and comments, ch
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
 | [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net` or `api.atlassian.com/ex/jira/<cloud id>`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
-| [GitLab](#gitlab) | supported (Free, 19.7) | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
+| [GitLab](#gitlab) | experimental | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
 | [Gitea and Forgejo](#gitea-and-forgejo) | supported (Gitea 29.0, Forgejo 17.0) | `gitea`, `forgejo` | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
 | [Azure DevOps](#azure-devops) | experimental | `azure` | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
@@ -104,7 +104,7 @@ cedarloom config set --scope local providers.issues jira
 
 ## GitLab
 
-The `gitlab` repository and issue providers (guarded) talk to GitLab's REST API v4 (`/api/v4`) and GraphQL API (`/api/graphql`) on `gitlab.com` or the host `GITLAB_HOST` names. One token serves both, and no other program is needed.
+The `gitlab` repository and issue providers (`experimental`, guarded) talk to GitLab's REST API v4 (`/api/v4`) and GraphQL API (`/api/graphql`) on `gitlab.com` or the host `GITLAB_HOST` names. One token serves both, and no other program is needed.
 
 1. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope of the account the watcher acts as (and name it in `workers.tokens.gitlab` for the [watcher](#the-watchers-token) and sandboxed workers), and give the account a role that may push and merge. Outside a sandbox git does not read the token: give it its own access to the project, by SSH or a credential helper.
 2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`). The base URL may have a port and a subpath (`https://example.com:8443/gitlab`); `GITLAB_SUBFOLDER=gitlab` names the subpath too, where `GITLAB_HOST` has none. The token goes out over HTTPS alone, but for an instance on this machine (`http://localhost`).
@@ -207,6 +207,6 @@ Forgejo takes `CEDARLOOM_LIVE_FORGEJO_HOST` and `CEDARLOOM_LIVE_FORGEJO_TOKEN`, 
 
 The workflow `live-providers.yml` runs the suite by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, what the host's edition lacks, and what the provider declares as not supported. A provider that passes the contract suite alone stays experimental: [the rule](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported) asks for a ticket from pick to merged too.
 
-GitLab runs as its Community Edition, which lacks what the [paid plans](#gitlab) have. No runner takes a job in the suite, so no job log is read, and no team is read either.
+GitLab stays experimental until the whole suite passes on it. It runs as its Community Edition, 19.7, which lacks what the [paid plans](#gitlab) have. No runner takes a job in the suite, so no job log is read, and no team is read either.
 
 Another provider is one more entry of `HOSTS` in `packages/providers/test/live-hosts.mts`.
