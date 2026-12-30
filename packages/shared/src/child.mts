@@ -30,13 +30,16 @@ export const childEnv = (): NodeJS.ProcessEnv => {
 // The watcher's children, gh among them: the caller's environment without the variables that point git or a provider's CLI (GH_REPO) at another repository, with git's prompts off.
 export const watcherEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !ELSEWHERE.has(k) && !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
 // Runs its first argument with the rest as arguments in a process group of its own, which it kills when told to stop. It stays in the
-// caller's group itself, so what ends that group, as `cedarloom stop` does the watcher's, ends the program too.
+// caller's group itself, so what ends that group, as `cedarloom stop` does the watcher's, ends the program too. It passes the output on
+// and ends when that closes, not when the program exits: a child the program left behind may hold it open until the time limit.
 const IN_GROUP = `const [file, ...args] = process.argv.slice(1);
 let c;
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.exit(1); });
-c = require('node:child_process').spawn(file, args, { stdio: 'inherit', detached: true, windowsHide: true });
+c = require('node:child_process').spawn(file, args, { stdio: ['inherit', 'pipe', 'pipe'], detached: true, windowsHide: true });
+c.stdout.pipe(process.stdout);
+c.stderr.pipe(process.stderr);
 c.on('error', (e) => { console.error(e.message); process.exit(1); });
-c.on('exit', (code) => process.exit(code ?? 1));`;
+c.on('close', (code) => { process.exitCode = code ?? 1; });`;
 // 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
 // encoding 'buffer' gives the output as bytes, up to 128 MiB, past the 100 MiB GitHub takes in a file; input: the program's stdin.
 // group: the timeout ends what the program started too, as git's ssh, which SIGKILL to the program alone leaves running (IN_GROUP).

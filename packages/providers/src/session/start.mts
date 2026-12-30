@@ -22,7 +22,7 @@ import { proxyThread } from '../sandbox/proxy.mts';
 import { runsAgent, sandbox } from '../sandbox/registry.mts';
 import { PROVIDER_HOSTS } from '../sandbox/srt.mts';
 import { createdSince, jobContainers, removeContainers } from './containers.mts';
-import { credentialsInput, credentialsOf, scrubbed, stageKey, type Credentials } from './credentials.mts';
+import { credentialsInput, credentialsOf, scrubbed, stageKey, workerModelKeys, type Credentials } from './credentials.mts';
 import { credentialed } from './origin.mts';
 import { mainCheckout } from './pinned-env.mts';
 import { readJob, writeJob } from './process.mts';
@@ -77,13 +77,13 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
 // Claude Code plugins and the sandbox's own program, refused before any worktree is made or moved: srt runs Claude Code workers only
 // (Codex and Antigravity start a sandbox of their own, which srt cannot nest, and OpenCode's worker is untested inside one), a container
 // sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
-// each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
-// nothing and reads no credential.
-export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; plugin: string; dirs: string[]; credentials: Credentials | null; program?: string } {
+// each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox reads
+// no credential but the keys of the open-model routes (models), for a worker that runs those.
+export function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string, bound?: string): { box: SandboxProvider; plugin: string; dirs: string[]; credentials: Credentials | null; models?: Record<string, string>; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name), host = HOSTS[worker.agent];
   // Under none, a worker on an account loads its plugin by --plugin-dir; other workers load their host's install themselves.
-  if (box.name === 'none') return { box, plugin: host.workerSettings ? workerPlugin(worker.agent) : PLUGIN, dirs: host.workerSettings ? pluginDirs(plugins) : [], credentials: null };
+  if (box.name === 'none') return { box, plugin: host.workerSettings ? workerPlugin(worker.agent) : PLUGIN, dirs: host.workerSettings ? pluginDirs(plugins) : [], credentials: null, models: workerModelKeys(worker) };
   if (!box.engine && !runsAgent(box, host)) throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${host.ownSandbox ? `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest` : `an ${host.name} worker is untested inside it`}`);
   const plugin = workerPlugin(worker.agent);
   const dirs = host.workerSettings ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
@@ -158,7 +158,7 @@ export const boxJobOf = (dir: string, worktree: string, repo: string, { plugin, 
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, plugin, dirs, credentials, models, program: boxProgram }: ReturnType<typeof sandboxOf>, account: WorkerAccount | undefined, given: string | undefined, reads: string[]) {
   const cli = agentCli(worker.agent);
   const folders = pluginFolders(plugin, dirs, account, credentials !== null);
   const note = HOSTS[worker.agent].workerSettings ? prepareClaude(worktree, join(dir, 'settings.json'), folders, account, credentials ? { name: box.name, tokens: credentials.tokens } : undefined, reads) : null;
@@ -168,7 +168,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   // Under none the runner passes the folders checked above: a lookup of its own would miss the skills plugin, which its environment names.
   const boxJob = boxJobOf(dir, worktree, repo, { plugin, dirs: credentials ? dirs : folders, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
-  const env = { ...workerEnv(), ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  const env = { ...workerEnv(), ...models, ...(account ? accountPlugins(plugin) : {}), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
   if (credentials) probe(box, boxJob, cli, credentials.tokens, boxEnv);
   // Detached: the worker outlives this call in its own process group.

@@ -5,9 +5,11 @@ import { heldStore } from './held-store.ts';
 import {
   accessibleInBoth,
   type Answers,
+  boxOf,
   dashboards,
   machine,
   placesOf,
+  postsOf,
   recordedRead,
   target,
   tasks,
@@ -15,6 +17,8 @@ import {
   viewWith,
   fitsEverywhere,
 } from './fixtures.ts';
+import { fitsNarrow, TRIED_ADDRESS, TRIED_COMMIT, triedPosts, triedPull } from './tried-pull.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -228,4 +232,55 @@ test('a merged pull request page shows its reviews, bot threads and whole timeli
   ]);
   await fitsEverywhere(page);
   await accessibleInBoth(page);
+});
+
+test('a tried pull request waits for Start, goes on as the page changes and stops, and moves nothing', async ({
+  page,
+}) => {
+  await show(page, '/pulls/acme/app/22', triedPull('acme/app#22'));
+  const sent = postsOf(page);
+  const pane = page.getByRole('complementary', { name: 'Try acme/app#22' });
+  const button = page.getByRole('main').getByRole('button', { name: 'Try this change' });
+  const start = pane.getByRole('button', { name: 'Start' });
+  await unmoved(page, async () => {
+    await button.press('Enter');
+    await expect(start).toBeEnabled();
+  });
+  await expect(pane.getByRole('group', { name: 'What runs' })).toContainText(
+    `by samCommit ${TRIED_COMMIT}Commands:["pnpm","install"]["pnpm","dev","--port","{port}"]`,
+  );
+  await fitsNarrow(page);
+  await accessibleInBoth(page);
+  const foot = await boxOf(start);
+  const lines = pane.getByRole('log');
+  const area = await boxOf(lines);
+  expect(sent).toEqual(triedPosts('acme/app#22').slice(0, 1));
+  const address = pane.getByRole('link', { name: TRIED_ADDRESS });
+  const stop = pane.getByRole('button', { name: 'Stop' });
+  await unmoved(page, async () => {
+    await start.press('Enter');
+    await expect(address).toHaveAttribute('href', TRIED_ADDRESS);
+    await expect(stop).toBeEnabled();
+  });
+  expect([await boxOf(stop), await boxOf(lines)]).toEqual([foot, area]);
+  await page.getByRole('main').getByRole('link', { name: 'All pull requests' }).click();
+  await expect(page).toHaveURL(/\/pulls$/);
+  await expect(address).toBeVisible();
+  // The page and the button that opened the column are gone.
+  await lines.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.goBack();
+  await button.click();
+  await expect(address).toBeVisible();
+  const end = async (): Promise<void> => {
+    await stop.press('Enter');
+    await expect(pane.getByRole('status')).toContainText('its folder is deleted');
+  };
+  // The longer label takes more of its button, whose own box is checked below.
+  await unmoved(page, end, '.mantine-Button-label');
+  expect([await boxOf(pane.getByRole('button', { name: 'Try again' })), await boxOf(lines)]).toEqual([foot, area]);
+  await expect(lines).toBeFocused();
+  await accessibleInBoth(page);
+  expect(sent).toEqual(triedPosts('acme/app#22'));
 });

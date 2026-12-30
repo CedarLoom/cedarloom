@@ -13,7 +13,8 @@ import type { components } from './openapi.d.ts';
 import { type FieldDraft, SettingControl } from './setting-control.tsx';
 import { currentDraftValue, initialDraft } from './settings-form.tsx';
 
-type RunState = components['schemas']['ExtensionRunState'];
+/** A run as the server answers it. */
+export type RunState = components['schemas']['ExtensionRunState'];
 type Line = RunState['lines'][number];
 // The run as the last read or request answered it, why the last read failed, when it did, and whether the server knows
 // the run no more, as after the app restarted.
@@ -91,12 +92,12 @@ const useRunRequest = (run: string | null, onRun: (run: string) => void) => {
   });
 };
 
-// The views of `refresh` read their data again once per run that ends; `refresh` is a new array at each render.
-const useRefreshOnEnd = (state: RunState | null, refresh: readonly unknown[]): void => {
+// The views of `refresh` read their data again once per run that ends, where it changes any; `refresh` is a new array at each render.
+const useRefreshOnEnd = (state: RunState | null, refresh: readonly unknown[] | undefined): void => {
   const queries = useQueryClient();
   const refreshed = useRef<string | null>(null);
   useEffect(() => {
-    if (state === null || !state.ended || refreshed.current === state.run) return;
+    if (refresh === undefined || state === null || !state.ended || refreshed.current === state.run) return;
     refreshed.current = state.run;
     void queries.invalidateQueries({ queryKey: refresh });
   }, [state, queries, refresh]);
@@ -115,36 +116,42 @@ const useStopOnLeave = (
   going: string | null,
   { left, live }: { left: RefObject<boolean>; live: RefObject<string | null> },
 ): void => {
+  // A renewed session brings another client, which leaves the run alone.
+  const sender = useRef(client);
+  useEffect(() => {
+    sender.current = client;
+  }, [client]);
   useEffect(() => {
     live.current = going;
   }, [going]);
   useEffect(() => {
     left.current = false;
     const away = (): void => {
-      if (live.current !== null) void stopRun(client, live.current, true);
+      if (live.current !== null) void stopRun(sender.current, live.current, true);
     };
     window.addEventListener('pagehide', away);
     return () => {
       window.removeEventListener('pagehide', away);
       left.current = true;
-      if (live.current !== null) void stopRun(client, live.current);
+      if (live.current !== null) void stopRun(sender.current, live.current);
     };
-  }, [client, left, live]);
+  }, [left, live]);
 };
 
 /**
- * A run of a long-running action or a sign-in, read every second until it ends: `begin` is the request that starts it, `reply` answers
+ * A run of a long-running action, a sign-in or a tried pull request, read every second until it ends: `begin` is the request that starts it, `reply` answers
  * its question and `stop` stops it. `outcome` is why a request was refused while the run goes, else its output or refusal
- * once it ends, and whether it takes the focus; the views of `refresh` read their data again when it ends, and leaving the page stops it.
+ * once it ends, and whether it takes the focus; the views of `refresh` read their data again when it ends. The run stops as
+ * the component that called this goes, or the document.
  */
-export const useExtensionRun = ({
+export const useExtensionRun = <Input = JsonValue | undefined>({
   client,
   begin,
   refresh,
 }: {
   client: Api;
-  begin: (input: JsonValue | undefined) => Promise<{ data?: RunState; error?: unknown }>;
-  refresh: readonly unknown[];
+  begin: (input: Input) => Promise<{ data?: RunState; error?: unknown }>;
+  refresh?: readonly unknown[];
 }) => {
   const [run, setRun] = useState<string | null>(null);
   const left = useRef(false);
@@ -172,7 +179,7 @@ export const useExtensionRun = ({
     // A run the server knows no more asks nothing, whatever its last read said.
     asking: going !== null && state?.asking === true,
     outcome: outcomeOf(read, request.error),
-    start: (input: JsonValue | undefined) => {
+    start: (input: Input) => {
       // A new run starts from nothing: the last one's lines and outcome go.
       setRun(null);
       return request.send(() => begin(input));
@@ -224,10 +231,13 @@ export const RunLines = ({
   action,
   lines,
   ref,
+  waiting = text('ui.extension.run-waiting'),
 }: {
   action: string;
   lines: readonly Line[];
   ref: RefObject<HTMLDivElement | null>;
+  /** What stands there before the first line. */
+  waiting?: string;
 }): ReactNode => {
   const area = ref;
   useEffect(() => {
@@ -243,7 +253,7 @@ export const RunLines = ({
     >
       {lines.length === 0 ? (
         <Text size="sm" c="dimmed">
-          {text('ui.extension.run-waiting')}
+          {waiting}
         </Text>
       ) : (
         lines.map((line, at) =>

@@ -1,6 +1,7 @@
 import { CostedTasks, RunShow, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { nothingSetUp } from './nothing-set-up.ts';
 import {
   target,
   accessible,
@@ -19,10 +20,11 @@ import {
   recordedRead,
   postsOf,
   fits,
-  unmoved,
   fitsEverywhere,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { linked } from './page-fixtures.ts';
+import { fitsNarrow, triedPosts, triedPull } from './tried-pull.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -276,6 +278,9 @@ test('the runs of a task show each round of a review loop with its findings and 
   await expect(rounds.getByRole('row').nth(1)).toContainText(/^1.*2 h2 of 3 taken–none$/);
   await expect(rounds.getByRole('row').nth(2)).toContainText(/^2.*30 min1 of 1 taken1M$/);
   await accessibleInBoth(page);
+  // A column head out of sight is 1 px wide: at 768 px the runs stand as tables.
+  await page.setViewportSize({ width: 768, height: 900 });
+  expect((await boxOf(rounds.getByRole('columnheader', { name: 'Round', exact: true }))).width).toBeGreaterThan(20);
 });
 
 test("the owner's score of a task is kept in two taps from its row, then its reasons and note", async ({ page }) => {
@@ -651,6 +656,67 @@ test('a task at work, one of an outside tracker and an app that only reads have 
   await expect(pane.getByRole('checkbox')).toHaveCount(0);
 });
 
+test('a task tries its open pull request and shows the line that sets the commands where none are set', async ({
+  page,
+}) => {
+  const line = `cedarloom config set repos.acme/app.try '[["pnpm", "dev", "--port", "{port}"]]'`;
+  const run = '8d2e3f4a-5b6c-4d7e-9f8a-1b2c3d4e5f6a';
+  const unset = {
+    run,
+    lines: [],
+    asking: false,
+    ended: true,
+    refusal: {
+      code: 'command.failed',
+      params: { command: 'cedarloom try acme/app#20 --json', exitCode: 1, message: `no commands to try: ${line}` },
+    },
+  };
+  const tried = triedPull('acme/app#20');
+  let set = false;
+  const panel = await runningView(
+    page,
+    {
+      'GET /api/tasks': () => [200, { tasks: [{ ...RUNNING, pr: 20 }] }],
+      ...tried,
+      [`GET /api/extension-runs/${run}`]: () => [200, unset],
+      'POST /api/pulls/try': (request) => (set ? (tried['POST /api/pulls/try']?.(request) ?? [500, {}]) : [200, unset]),
+    },
+    RUNNING_PATH.replace('null', '20'),
+  );
+  const sent = postsOf(page);
+  const pane = page.getByRole('complementary', { name: 'Try acme/app#20' });
+  // The board's answer adds its actions to the header, which is not of the click.
+  await expect(panel.getByRole('button', { name: STOP })).toBeVisible();
+  await unmoved(page, async () => {
+    await panel.getByRole('button', { name: 'Try this change' }).click();
+    await expect(pane.getByRole('alert')).toContainText(line);
+  });
+  await fitsNarrow(page);
+  set = true;
+  await pane.getByRole('button', { name: 'Try again' }).click();
+  // Closed before Start, it waits for nothing any more.
+  await expect(pane.getByRole('button', { name: 'Start' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  const [start, , stop] = triedPosts('acme/app#20');
+  await expect.poll(() => sent).toEqual([start, start, stop]);
+});
+
+test('a merged task and an app that only reads try no pull request', async ({ page }) => {
+  const path = RUNNING_PATH.replace('null', '20');
+  for (const answers of [
+    { ...failedView({ pr: 20, outcome: 'merged' }) },
+    { ...failedView({ pr: 20 }), 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
+  ] satisfies Answers[]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
+    const panel = await runningView(page, answers, path);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('tab', { name: 'Timeline' })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('button', { name: 'Try this change' })).toHaveCount(0);
+  }
+});
+
 test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {
   let running = true;
   const panel = await runningView(
@@ -923,6 +989,11 @@ test('targets of the list are 24 px, up to 900 px 40 px, and a narrow box makes 
   const box = tickOf(listedIn(panel), 'acme/site#7');
   const { width, height } = await boxOf(box);
   expect([width, height]).toEqual([24, 24]);
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const actions = listedIn(panel).getByRole('row', { name: /acme\/site#7/ });
+  const own = await boxOf(actions.getByRole('button', { name: /^Your score/ }));
+  const menu = await boxOf(actions.getByRole('button', { name: /^More for/ }));
+  expect(menu.x).toBeGreaterThanOrEqual(own.x + own.width);
   await page.setViewportSize({ width: 900, height: 900 });
   expect(await lowTargets(panel, 40)).toEqual([]);
   // Lines in place of columns, with each column head still in the table.
@@ -942,7 +1013,7 @@ test('targets of the list are 24 px, up to 900 px 40 px, and a narrow box makes 
   ]);
 });
 
-test('the bar for ticked rows stays where it is on a tick, covers no last row, and show more adds rows below', async ({
+test('the bar for ticked rows sticks only while a row is ticked, covers no last row, and show more adds rows below', async ({
   page,
 }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
@@ -954,12 +1025,22 @@ test('the bar for ticked rows stays where it is on a tick, covers no last row, a
   const bar = panel.getByRole('group', { name: 'Actions for the picked rows' });
   const middle = rows.nth(30).getByRole('checkbox');
   await middle.scrollIntoViewIfNeeded();
-  const before = await boxOf(bar);
+  await expect(bar).not.toBeInViewport();
+  const before = await boxOf(rows.nth(30));
   await middle.check();
-  expect(await boxOf(bar)).toEqual(before);
+  await expect(bar).toBeInViewport();
+  expect(await boxOf(rows.nth(30))).toEqual(before);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const last = await boxOf(rows.last());
   expect((await boxOf(bar)).y).toBeGreaterThanOrEqual(last.y + last.height - 1);
+});
+
+test('at 390 px a task takes at most 200 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await tasksView(page);
+  const rows = listedIn(panel).locator('tbody tr');
+  await expect(rows).toHaveCount(5);
+  for (const { height } of await Promise.all((await rows.all()).map(boxOf))) expect(height).toBeLessThanOrEqual(200);
 });
 
 test('the list of tasks holds rows of their height while it loads', async ({ page }) => {
@@ -988,10 +1069,15 @@ for (const locale of ['en-US', 'de-DE']) {
         await expect(page.locator('html')).toHaveAttribute('lang', locale.slice(0, 2));
         const box = panel.getByRole('checkbox', { name: /acme\/site#7/ });
         await box.focus();
-        await unmoved(page, async () => {
-          await page.keyboard.press('Space');
-          await expect(box).toBeChecked();
-        });
+        // The bar of the ticked rows comes into reach.
+        await unmoved(
+          page,
+          async () => {
+            await page.keyboard.press('Space');
+            await expect(box).toBeChecked();
+          },
+          '.listing-bar',
+        );
         await fits(page);
         // The whole page at once, as a bar that stays in sight can cover half of a row's button.
         await page.setViewportSize({ width, height: 8000 });
@@ -1056,3 +1142,29 @@ test('history shows the refusals and decisions of runs, and a task and its histo
   await expect(rows).toHaveCount(2);
   await accessibleInBoth(page);
 });
+
+test('with no project watched, the tasks, without filters, lead to the first steps', async ({ page }) => {
+  await viewWith(page, nothingSetUp, '/tasks');
+  const main = page.getByRole('main');
+  await expect(main.getByText('The watcher watches no project yet.')).toBeVisible();
+  await expect(main.getByRole('textbox').or(main.getByRole('combobox'))).toHaveCount(0);
+  await accessibleInBoth(page);
+  await main.getByRole('link', { name: 'Show the first steps' }).click();
+  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
+});
+
+for (const [locale, plain, filtered] of [
+  ['en-US', 'The watcher has run no task yet.', 'No task matches the filters.'],
+  ['de-DE', 'Der Watcher hat noch keine Aufgabe ausgeführt.', 'zu den Filtern.'],
+] as const) {
+  test.describe(`the empty list of tasks in ${locale}`, () => {
+    test.use({ locale });
+
+    test('blames a filter only when one hid the tasks', async ({ page }) => {
+      await viewWith(page, { ...machine, 'GET /api/tasks': () => [200, { tasks: [] }] }, '/tasks');
+      await expect(page.getByRole('main').getByText(plain).first()).toBeVisible();
+      await viewWith(page, { ...machine, 'GET /api/tasks': () => [200, { tasks }] }, '/tasks?repo=acme/none');
+      await expect(page.getByRole('main').getByText(filtered).first()).toBeVisible();
+    });
+  });
+}

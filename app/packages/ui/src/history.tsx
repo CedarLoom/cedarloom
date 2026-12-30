@@ -27,7 +27,7 @@ const FIRST = 100;
 const COLUMNS = ['time', 'actor', 'what', 'outcome'] as const;
 const WINDOWS = HistoryQuery.shape.since.options;
 const ALL = 'all';
-const ACTORS = ['cli', 'app', 'agent', 'watcher', 'owner'] as const;
+const ACTORS = ['cli', 'app', 'telegram', 'discord', 'slack', 'agent', 'watcher', 'owner'] as const;
 const KINDS = ['action', 'task', 'choice', 'refusal', 'decision'] as const;
 
 // The watcher writes while the view shows; a minute keeps it current.
@@ -201,7 +201,12 @@ const Entries = ({
     <>
       <ShowMore items={listed} count={FIRST}>
         {(first) => (
-          <Listing columns={COLUMNS} empty={text('ui.history.none')} rows={first.map((one) => rowOf(one, setOpen))} />
+          <Listing
+            columns={COLUMNS}
+            // A read with entries and none listed is the filters' doing.
+            empty={text('ui.history.none', { filtered: entries.length > 0 ? 'yes' : 'no' })}
+            rows={first.map((one) => rowOf(one, setOpen))}
+          />
         )}
       </ShowMore>
       {entry !== undefined && (

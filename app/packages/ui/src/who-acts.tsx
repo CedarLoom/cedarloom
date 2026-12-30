@@ -2,16 +2,16 @@ import { EntrySetting, type ProjectSettings } from '@cedarloom/core';
 import { Anchor, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { ownerOf, shortRepoOf } from './github-page.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
+import { settingIn } from './settings-topics.ts';
 
 type Acts = ProjectSettings['acts'];
 type Who = Acts['rows'][number]['build'];
 
-// `children` as the link to the setting `key`: a trigger's on the Triggers page, the project's own where its page lists it,
-// which without a local copy are those of its `watch` entry alone, else in Settings.
+// `children` as the link to the setting `key`: a trigger's on the Triggers page, the project's own in Settings at its place,
+// which without a local copy are those of its entry alone, else for all projects.
 const Setting = ({
   repo,
   cloned,
@@ -30,14 +30,7 @@ const Setting = ({
         return <Link to="/triggers" search={{ clone: cloned ? repo : undefined }} {...props} />;
       if (!cloned && !EntrySetting.safeParse(name).success)
         return <Link to="/settings" search={{ key: name }} {...props} />;
-      return (
-        <Link
-          to="/projects/$owner/$repo"
-          params={{ owner: ownerOf(repo), repo: shortRepoOf(repo) }}
-          search={{ tab: 'settings', key: name }}
-          {...props}
-        />
-      );
+      return <Link {...settingIn(name, repo)} {...props} />;
     }}
   >
     {children}

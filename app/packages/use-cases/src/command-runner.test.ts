@@ -46,7 +46,7 @@ describe('envFor', () => {
     expect(envFor('cedarloom', ['update'], base)).toEqual({ PATH: '/usr/bin' });
     expect(envFor('cedarloom', ['start'], { ...base, CEDARLOOM_ACTOR: 'app' })).toEqual(base);
     expect(envFor('cedarloom', ['status'], base)).toEqual({ ...base, CEDARLOOM_ACTOR: 'app' });
-    expect(envFor('git', ['update'], base)).toBeUndefined();
+    expect(envFor('git', ['cat-file'], base)).toEqual({ ...base, GIT_NO_LAZY_FETCH: '1' });
   });
 });
 

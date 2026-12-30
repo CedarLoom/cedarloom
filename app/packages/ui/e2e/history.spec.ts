@@ -131,3 +131,19 @@ for (const language of ['de', 'en']) {
     await expect(details).toBeFocused();
   });
 }
+
+for (const [locale, plain, filtered] of [
+  ['en-US', 'Nothing was recorded in this window.', 'Nothing in this window matches the actor, kind, task and project'],
+  ['de-DE', 'In diesem Zeitraum wurde nichts erfasst.', 'zu den Filtern für Akteur, Art, Aufgabe und Projekt'],
+] as const) {
+  test.describe(locale, () => {
+    test.use({ locale });
+
+    test('history blames a filter for its empty list only when one hid the entries', async ({ page }) => {
+      await viewWith(page, { 'GET /api/history': () => [200, { entries: [] }] }, '/history');
+      await expect(page.getByRole('main')).toContainText(plain);
+      await viewWith(page, answers, '/history?actor=telegram');
+      await expect(page.getByRole('main')).toContainText(filtered);
+    });
+  });
+}

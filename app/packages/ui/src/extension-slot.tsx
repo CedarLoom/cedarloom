@@ -3,7 +3,7 @@ import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { Fragment, type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { actionLabel, ExtensionActionMenu, ExtensionActions, ExtensionColumnAction } from './extension-actions.tsx';
-import { ListedSetting } from './extension-settings.tsx';
+import { ListedSetting, NamedSettings } from './extension-settings.tsx';
 import { ViewWithActions } from './extension-view.tsx';
 import { dataOf, Load, useAnswer, useFailureOf } from './load.tsx';
 import { text } from './message.ts';
@@ -49,9 +49,7 @@ const SectionPart = ({ client, part: { id, views, actions, settings } }: { clien
       <SectionView key={view.name} client={client} id={id} view={view} />
     ))}
     <ExtensionActions client={client} id={id} refresh={ON_SCREEN} actions={actions} />
-    {settings.map((setting) => (
-      <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
-    ))}
+    {settings.length > 0 && <NamedSettings client={client} id={id} settings={settings} />}
   </Stack>
 );
 

@@ -26,14 +26,14 @@ import { endHolds } from './runs/trust.mts';
 import { unsandboxed } from './run-journal.mts';
 import { issueLoginAt } from './branch-rules.mts';
 import { headOf } from './ends.mts';
-import { issueTrust, UNTRUSTED } from './issue-trust.mts';
+import { issueTrust, OUTSIDE, uncounted } from './issue-trust.mts';
 import { flowHooks } from './runs/ended.mts';
 import { taskRisk } from './select/issue-reads.mts';
 import { readyHold } from './start-points.mts';
 import { refOf } from './queue.mts';
 import { branchStem } from './ready.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
-import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
+import { advanceCursor, dropUnread, dropUnstarted, lastStart, markedDue, markEvent, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './records/pull-request.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { weekHold } from './week.mts';
@@ -75,6 +75,8 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 const NOTHING_DUE = 'nothing due';
 // The newest commits of the default branch the providers read.
 const HISTORY = 100;
+// The issues one read of the changed ones lists.
+const UPDATED = 100;
 // How long a precheck may run, and how many a trigger runs a poll.
 const PRECHECK_MS = 30_000;
 const MAX_PRECHECKS = 5;
@@ -175,6 +177,8 @@ export type TriggerIo = {
   precheck: (run: string[], cwd: string) => { status: number | null; error: string | null };
   // Whether an issue or pull request of repo other than the watcher's own plans changed since a time (schedules.mts issueChange).
   changed: (repo: string, since: string, self: string, appBot: string | null) => boolean;
+  // The numbers of the issues of repo changed since a time, null where more did than one read lists.
+  updated: (repo: string, since: string) => number[] | null;
   // Runs a background trigger's fire at its turn in the start order (starts.mts queue), after the ready issues; run gives its hold,
   // NOTHING_DUE where it had nothing to start, or null where it started a run.
   later: (poll: Poll, repo: string, title: string, run: () => string | null) => void;
@@ -197,6 +201,10 @@ const IO: TriggerIo = {
   room: (poll, role) => admitted(poll, role),
   precheck: (run, cwd) => runPrecheck(run, cwd),
   changed: (repo, since, self, appBot) => issueChange(trackerOf(repo).updatedSince(repo, since, CHANGE_PAGE), self, labelsOf(repo), appBot),
+  updated: (repo, since) => {
+    const items = trackerOf(repo).updatedSince(repo, since, UPDATED);
+    return items.length < UPDATED ? items.map((i) => i.number) : null;
+  },
   later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, (hold, idle) => {
     const line = run();
     // A hold counts in the start order; a fire that found nothing due starts nothing and holds nothing.
@@ -213,7 +221,8 @@ const IO: TriggerIo = {
 // request the watcher's login opened into base, and one of a merged or closed pull request starts as an issue's does (pastPullStart).
 // An issue or open pull request with cl:session or cl:needs-human, an issue that is gone or whose text does not count
 // (issue-trust.mts), an issue or open pull request an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
-// past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
+// past their event, though an event of the cursor's own second is judged again on the next read, and an issue event whose issue holds the
+// outside line once that line is gone (trigger-state.mts markedDue); another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on
 // cedarloom/<trigger>-<run ID>; one past MAX_CHAIN_DEPTH starts nothing. A schedule's due time and an event with no issue, pull request
@@ -290,7 +299,10 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
   for (const key of dropUnread(home, name, new Set(read.map((m) => m.key)))) note(poll, `${at} ${key}`, `no run: its start failed, and its event is past`, 'warn');
   // The cursor stays before an ended run that waits (endUnproven), so a later one's failed start is read again: its key holds back none.
   if (ended !== null) dropUnread(home, name, new Set());
-  const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  // The events of issues that held the outside line and changed since: no read gives them again, and the cursor is past them.
+  const marked = capability !== 'issues' ? [] : markedDue(home, name, spec.trigger, (from) => io.updated(home, from), now)
+    .filter((e) => !read.some((m) => m.key === e.key)).map((e): Due => ({ key: e.key, at: e.on, subject: { kind: 'issue', number: e.n, title: null, url: '' } }));
+  const matches = [...read, ...marked].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(home, name);
   const recent = startsOf();
   let last = cursor, held: string | null = null, fired = false, waits = false;
@@ -342,7 +354,14 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       : parent !== null ? { body: `Flow trigger ${name} fired on ${spec.trigger}: flow run ${parent.runId} of ${parent.template ?? ''} ended ${parent.outcome ?? ''}\n`, title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
-    if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
+    if ('skip' in found) {
+      pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info');
+      if (found.skip === OUTSIDE && subject === 'issue') markEvent(home, name, m.key, { event: spec.trigger, n: n!, on: m.at }, now);
+      continue;
+    }
+    // The owner may have taken the label off while the issue waited for its release.
+    const labels = marked.includes(m) && spec.trigger !== 'issue.unlabeled' ? spec.filter?.labels ?? [] : [];
+    if (labels.length && !labels.some((l) => found.labels.some((has) => sameLabel(has, l)))) { pass(m, where, `it has none of the labels ${labels.join(', ')} any more`, 'info'); continue; }
     const branch = found.branch ?? triggerBranch(name, n!, outside ? home : null);
     // A run of no subject has no labels, so it takes the class of an issue without a risk label.
     const risk = taskRisk(repo, found.labels);
@@ -366,13 +385,13 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       if (checked.status === 1) { dropUnstarted(home, name, m.key); passEvent(home, name, m.key); later(m); continue; }
     }
     const start: FlowStart = {
-      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), body: found.body, risk, labels: found.labels,
+      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), title: found.title, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(home, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null, ...(found.closed ? { closed: true } : {}), ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };
     let run: { started: boolean; runId: string };
     try {
-      run = startTriggered({ repo: home, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: waits ? null : m.cursor ?? m.at, runId, ...(pair === null || tip === null ? {} : { head: tip.oid }) }, (id) => {
+      run = startTriggered({ repo: home, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: waits || marked.includes(m) ? null : m.cursor ?? m.at, runId, ...(pair === null || tip === null ? {} : { head: tip.oid }) }, (id) => {
         io.start({ ...start, runId: id, trigger: { name, event: spec.trigger, dedupKey: m.key } });
       });
     } catch (e) {
@@ -413,7 +432,7 @@ function issueStart(read: () => Item, repo: string, home: string, n: number, clo
   if (claimed) return { skip: `it has ${claimed.name}` };
   const trust = issueTrust({ repo, home, cfg, appBot: poll.appBot, writes });
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
-  if (!trust.counts(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: UNTRUSTED };
+  if (!trust.counts(item)) return trust.waits(item) ? { hold: 'the GitHub App bot login was not read this poll' } : { skip: uncounted(item) };
   return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name), ...(closed ? { closed: true } : {}) };
 }
 

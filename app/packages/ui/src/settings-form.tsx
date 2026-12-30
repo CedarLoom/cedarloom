@@ -14,9 +14,11 @@ import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
+import { useHostRule } from './branch-rules.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
-import { UserWins } from './host-settings.tsx';
+import { InNote } from './frame.tsx';
+import { isLevel } from './level-slider.tsx';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
@@ -27,11 +29,12 @@ import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } 
 import { settingActions, simpleDraft, simpleValue } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, valueAt } from './setting-rows.ts';
-import { OriginText, TurnedOff } from './setting-origin.tsx';
-import { isLooser } from './setting-rank.ts';
+import { appliesWithout, titleOf, valueAt } from './setting-rows.ts';
+import { OriginText, SavedSecret, TurnedOff } from './setting-origin.tsx';
+import { isLooser, warningsOf } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { settingAt } from './settings-topics.ts';
+import { UsageNow, usageLineOf } from './usage-now.tsx';
 import { tokenDraftOf, tokenDraftValue, tokenOf } from './token-source.ts';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import {
@@ -57,7 +60,7 @@ const offOrDraft = (field: SettingField): OffOrDraft | null => {
 // The state of a token or key, null for any other setting and for a source its fields cannot hold.
 const sourceDraft = ({ node, value }: SettingField): FieldDraft | null => {
   const forms = tokenOf(node);
-  const source = tokenDraftOf(value);
+  const source = forms && tokenDraftOf(value, forms.endpoint !== null);
   return forms === null || source === null ? null : { kind: 'token', forms, source, touched: false };
 };
 
@@ -75,7 +78,7 @@ export const initialDraft = (field: SettingField): FieldDraft => {
   );
 };
 
-/** Whether a setting is the actions of autonomy of a config or a `watch` entry, which a table of their own edits. */
+/** Whether a setting is the actions of autonomy of a config or an owners or repos entry, which a table of their own edits. */
 export const isActions = ({ path }: Pick<SettingField, 'path'>): boolean =>
   path.at(-2) === 'autonomy' && path.at(-1) === 'actions';
 
@@ -107,8 +110,8 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
 };
 
 /** What a change of a setting affects, as badges. */
-export const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
-  effects.map((effect) => (
+export const Effects = (field: Pick<SettingField, 'path' | 'effects'>): ReactNode =>
+  warningsOf(field).map((effect) => (
     <StatusBadge key={effect} kind="feature" status={effect}>
       {text('ui.settings.effect', { effect })}
     </StatusBadge>
@@ -140,8 +143,9 @@ const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'sc
           valueAt(read.values.user, ['autonomy', 'levels']),
         )}
       />
+      {field.hidden && <SavedSecret />}
       <TurnedOff settingKey={key} read={read} />
-      {scope === 'user' ? <Overridden settingKey={key} /> : <UserWins read={read} field={field} />}
+      {scope === 'user' && <Overridden settingKey={key} />}
     </>
   );
 };
@@ -165,6 +169,7 @@ const SAVES = {
 // How the setting's control saves: a secret list by its Save button, as the page never gets the items it would add one to; off or a
 // value as its switch is flipped, else as the control of the value does, but a list by Save, as its items take effect together.
 const savesAs = (field: SettingField, draft: FieldDraft): 'now' | 'left' | 'button' => {
+  if (isLevel(field)) return 'now';
   if (draft.kind === 'offOr' && draft.by === 'switch') return 'now';
   if (draft.kind === 'offOr') return draft.inner.kind === 'list' ? 'button' : savesAs(field, draft.inner);
   return draft.kind === 'list' && isSecretSetting(field.path[0] ?? '') ? 'button' : SAVES[draft.kind];
@@ -283,12 +288,13 @@ export const changedBy = (
 
 // What is typed and not saved: whether it was left as no value of its kind, is rows of which one is not complete, or waits for Save.
 const typedState = (field: SettingField, typed: Typed | null, value: JsonValue | undefined) => {
-  if (typed === null) return { invalid: false, unfinished: false, waits: false };
+  if (typed === null) return { invalid: false, unfinished: false, opened: false, waits: false };
   const { kind } = typedIn(typed.draft);
   const rows = kind === 'map' || kind === 'table';
   return {
     invalid: typed.tried && value === undefined,
     unfinished: rows && value === undefined,
+    opened: isOpened(field, typed.draft),
     waits: savesAs(field, typed.draft) === 'button' && !isNoChange(field, typed.draft, value),
   };
 };
@@ -334,6 +340,8 @@ export const useSettingEdit = (
     control: {
       field: shown,
       draft,
+      levels: field.levels,
+      asked: asked?.to,
       disabled: busy,
       onChange,
       ending: { leave, drop },
@@ -348,6 +356,7 @@ export const useSettingEdit = (
 export const SavingControl = ({
   invalid,
   unfinished,
+  opened,
   save,
   under,
   ...control
@@ -368,6 +377,13 @@ export const SavingControl = ({
       <Text size="sm" c="dimmed" role="status">
         {text('ui.settings.unfinished')}
       </Text>
+    )}
+    {opened && (
+      <InNote>
+        <Text size="sm" role="status">
+          {text('ui.settings.opened')}
+        </Text>
+      </InNote>
     )}
     {under !== null && <ChangedUnder value={under.value} />}
     {save !== null && (
@@ -404,6 +420,16 @@ const saveOf =
       ),
     );
 
+// The value a control shows, what is held while it has none of its kind.
+const shownValue = ({ field, draft }: { field: SettingField; draft: FieldDraft }): JsonValue | undefined =>
+  currentDraftValue(field, draft) ?? field.value;
+
+const Name = ({ id, field }: { id: string; field: SettingField }): ReactNode => (
+  <SettingName id={id} title={titleOf(field)} settingKey={field.path.join('.')}>
+    <Effects path={field.path} effects={field.effects} />
+  </SettingName>
+);
+
 // The control of a setting and its change, with what applies without the setting.
 const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'client' | 'current'>) => {
   const queries = useQueryClient();
@@ -411,7 +437,7 @@ const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'cli
     ...field,
     inherited: holdsEntries(field) || field.hidden ? undefined : defaultOf(field),
     applies: appliesWithout(read, field),
-    title: field.node.title,
+    title: titleOf(field),
     levels: valueAt(read.values.user, ['autonomy', 'levels']),
   };
   return { changing, ...useSettingEdit(changing, shownOf(field), saveOf(client, queries, { read, field, scope })) };
@@ -424,15 +450,14 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
   const id = useId();
   const key = field.path.join('.');
   const { description, ...node } = control.field.node;
+  const beside = useHostRule(key);
+  const line = usageLineOf(field);
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
-        name={
-          <SettingName id={id} title={field.node.title} settingKey={key}>
-            <Effects effects={field.effects} />
-          </SettingName>
-        }
+        name={<Name id={id} field={field} />}
         about={description}
+        beside={beside}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
         question={
@@ -454,6 +479,7 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
           )
         }
       >
+        {line !== null && <UsageNow client={client} {...line} line={shownValue(control)} />}
         <SavingControl
           {...control}
           field={{ ...control.field, node, headedBy: namedBy(id), command: setCommand(scope, key) }}
@@ -476,7 +502,11 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
         <Text size="sm" c="dimmed">
           {guardRulesText(field.value)}
         </Text>
-        <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}>
+        <Anchor
+          className="lone-link"
+          size="sm"
+          renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}
+        >
           {text('ui.settings.guards-link')}
         </Anchor>
       </Stack>
@@ -488,7 +518,7 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
 export const TriggersLink = (): ReactNode => {
   const search = cloneQuery(use(CloneContext));
   return (
-    <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
+    <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
       {text('ui.settings.triggers-link')}
     </Anchor>
   );
@@ -497,36 +527,24 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards topic edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
-export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
-  idle.length > 0 && (
-    <Text size="sm" c="dimmed">
-      {text('ui.settings.gates.idle', { risks: idle.map((risk) => text('ui.agents.risk', { risk })).join(', ') })}
-    </Text>
-  );
-
-/** The rows of the settings `fields` of the user config, in one box; nothing where there is none and no `choice`. */
+/** The rows of the settings `fields` of the user config, in one box; nothing where there is none. */
 export const SettingRows = ({
   client,
   read,
   fields,
-  choice,
   actionsOf,
   current,
 }: {
   client: Api;
   read: SettingsRead;
   fields: readonly SettingField[];
-  /** The row before the settings, a choice that sets several of them. */
-  choice?: ReactNode;
-  /** What edits the actions of a `watch` entry. */
+  /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
   /** The key the address names. */
   current: string | undefined;
 }): ReactNode =>
-  (fields.length > 0 || choice !== undefined) && (
+  fields.length > 0 && (
     <SettingLines>
-      {choice}
       {fields.map((field) => {
         const key = field.path.join('.');
         if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;

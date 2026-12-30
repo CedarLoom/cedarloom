@@ -23,7 +23,7 @@ function setup(auto?: object, answer = '{"label":"concise","reason":"short"}') {
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
   const models = [{ agent: 'claude', model: 'sonnet', effort: 'medium' }];
-  const configure = (kaizen?: object, more: object = {}) => writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true, judge: true }, scoring: { scorers: ['verbosity'] }, models: { improve: models, judge: models }, watch: { repos: { 'acme/widget': { path: clone } } }, ...(kaizen ? { kaizen: { auto: kaizen } } : {}), ...more }));
+  const configure = (kaizen?: object, more: object = {}) => writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true, judge: true }, scoring: { scorers: ['verbosity'] }, models: { improve: models, judge: models }, repos: { 'acme/widget': { path: clone } }, ...(kaizen ? { kaizen: { auto: kaizen } } : {}), ...more }));
   configure(auto);
   const ended = (issue: number, outcome: string, sessions: string[]) => ({ event: 'ended', at: new Date(Date.now() - 3_600_000 + issue).toISOString(), repo: 'acme/widget', issue, pr: null, job: `job-${issue}`, kind: 'build', start: new Date(Date.now() - 7_200_000).toISOString(), exitAt: null, outcome, reason: null, agent: 'claude', model: 'sonnet', effort: null, sessions });
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), [ended(1, 'done', ['s-1']), ended(2, 'done', ['s-2']), ended(3, 'failed', []), ended(4, 'failed', [])].map((e) => `${JSON.stringify(e)}\n`).join(''));
@@ -37,7 +37,7 @@ console.log(JSON.stringify({ type: 'result', result: grades ? ${JSON.stringify(a
 `, { mode: 0o755 });
   const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_DATA_HOME: join(home, 'data'), CLAUDE_CONFIG_DIR: join(home, 'claude'), PATH: `${bin}:${process.env['PATH']}` };
   const run = (...args: string[]) => { const r = spawnSync(process.execPath, [AUTO, ...args], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
-  return { run, configure, state: () => { const { spent, limited, waits } = JSON.parse(run('state')); return { spent, limited, waits }; }, calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []), proposals: () => readFileSync(join(state, 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').length };
+  return { clone, run, configure, state: () => { const { spent, limited, waits } = JSON.parse(run('state')); return { spent, limited, waits }; }, calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : []), proposals: () => readFileSync(join(state, 'watcher', 'proposals.jsonl'), 'utf8').trim().split('\n').length };
 }
 
 test('kaizen by itself: off, a run calls no model and the state says what waits', () => {
@@ -88,9 +88,9 @@ test('kaizen by itself: a judge call that gives no grade counts its tokens and i
 });
 
 test('kaizen by itself: a call goes only to a model with room, by the models of the project it is for', () => {
-  const { run, configure, calls } = setup();
+  const { clone, run, configure, calls } = setup();
   const rules = { tokensPerWeek: 1_000_000 };
-  configure(rules, { repos: { 'acme/widget': { models: { improve: [{ agent: 'claude', model: 'opus', effort: 'medium' }] } } } });
+  configure(rules, { repos: { 'acme/widget': { path: clone, models: { improve: [{ agent: 'claude', model: 'opus', effort: 'medium' }] } } } });
   run('run', '--model', 'claude:haiku');
   assert.deepEqual(calls(), []);
   run('run', '--model', 'claude:sonnet');

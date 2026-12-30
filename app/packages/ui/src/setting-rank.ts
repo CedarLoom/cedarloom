@@ -7,7 +7,7 @@ import {
   sameSaved,
   type SettingField,
 } from '@cedarloom/core';
-import { isObject } from './setting-rows.ts';
+import { isInEntry, isObject } from './setting-rows.ts';
 
 /** What a looser change lets happen, as the question before it names it. */
 type Why =
@@ -190,11 +190,14 @@ const always = (): boolean => true;
 const startsLater = order('low', 'medium', 'high', 'critical', 'never');
 const isNever = (after: JsonValue): boolean => after === 'never';
 
-// What is looser for each setting, by its key without the `watch` entry it may stand in. The first that fits counts.
+// What is looser for each setting, by its key without the owners or repos entry it may stand in. The first that fits counts.
 const RULES: readonly [RegExp, Rule][] = [
   [/^workMode$/, { why: 'work', looser: order('off', 'watch', ['fix', null], 'build'), marked: true }],
   [/^whoseWork$/, { why: 'others', looser: order('mine', 'mine-and-shared', ['all', null]), marked: true }],
-  [/^watch\.(owners|repos)$/, { why: 'watched', looser: watches }],
+  [/^(owners|repos)$/, { why: 'watched', looser: watches }],
+  // The path of a clone alone has the watcher work on its repository.
+  [/^path$/, { why: 'watched', looser: (before, after) => before === null && after !== null }],
+  [/^try$/, { why: 'commands', looser: adds }],
   [/^autonomy\.(actions|levels)$/, { why: 'answers', looser: changes, critical: always }],
   [/^trustedAuthors$/, { why: 'trusted', looser: adds }],
   [/^reviewBots\.logins$/, { why: 'bots', looser: adds }],
@@ -216,7 +219,14 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^reviewFindings$/, { why: 'findings', looser: order('summary', null, 'full'), marked: true }],
   [/^monitor\.issues$/, { why: 'issues', looser: SET, marked: true }],
   [/^flow\.default$/, { why: 'review', looser: flowOrder, critical: always, marked: true }],
-  [/^flow\.reviews$/, { why: 'review', looser: order('all', 'high', 'none'), critical: (after) => after === 'none' }],
+  [
+    /^flow\.reviews$/,
+    {
+      why: 'review',
+      looser: order('low', 'medium', 'high', 'critical', 'never'),
+      critical: (after) => after === 'never',
+    },
+  ],
   [/^flow\.select$/, { why: 'review', looser: selects, critical: always }],
   [/^flow\.batch\.flow$/, { why: 'review', looser: batchFlow }],
   [/^flow\.gates\.review$/, { why: 'review', looser: startsLater, critical: isNever, marked: true }],
@@ -276,20 +286,16 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^sandboxNetwork$/, { why: 'network', looser: (before, after) => before === 'none' && after !== 'none' }],
   [/^sandboxRuntime$/, { why: 'container', looser: leaves }],
   [/^workers\./, { why: 'token', looser: gives }],
+  [/^hooks\.sources/, { why: 'other', looser: changes }],
+  [/^chat\./, { why: 'other', looser: changes }],
 ];
 
 // The settings no value of which is looser than another: what they change is seen and taken back.
 const NEUTRAL =
-  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|path|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
+  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|areas|watch\.(cleanupTime|logLevel)|containerEngine|hooks\.port|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
 
-// The key of a setting without the `watch` entry it stands in, as an owner or a repository may have dots in its name.
-const plainKey = (path: readonly string[]): string => {
-  const isEntry = path[0] === 'watch' && (path[1] === 'owners' || path[1] === 'repos') && path.length > 3;
-  if (!isEntry) return path.join('.');
-  if (path[1] === 'repos') return path.slice(3).join('.');
-  if (path[3] !== 'repos') return path.slice(3).join('.');
-  return path.length === 4 ? 'watch.repos' : path.slice(5).join('.');
-};
+// The key of a setting without the owners or repos entry it stands in, as an owner or a repository may have dots in its name.
+const plainKey = (path: readonly string[]): string => (isInEntry(path) ? path.slice(2) : path).join('.');
 
 // Any change of a setting that is not known counts as looser.
 const UNKNOWN: Rule = { why: 'other', looser: changes };
@@ -310,15 +316,24 @@ export const looserAnswers = (
   return cells.length === 0 ? null : { why, critical: cells.some(({ risk }) => risk === 'critical'), cells };
 };
 
-const ruleFor = (key: string, effects: SettingField['effects']) =>
-  ruleOf(key) ?? (NEUTRAL.test(key) || effects.length === 0 ? undefined : UNKNOWN);
+/** What a setting's row warns of: what its section affects, nothing where no value of it is looser than another. */
+export const warningsOf = ({ path, effects }: Pick<SettingField, 'path' | 'effects'>): SettingField['effects'] => {
+  const key = plainKey(path);
+  return ruleOf(key) === undefined && NEUTRAL.test(key) ? [] : effects;
+};
+
+const ruleFor = (path: readonly string[], effects: SettingField['effects']) => {
+  const key = plainKey(path);
+  const isHarmless = NEUTRAL.test(key) || (effects.length === 0 && !isInEntry(path));
+  return ruleOf(key) ?? (isHarmless ? undefined : UNKNOWN);
+};
 
 const answersAt = (level: JsonValue, levels: JsonValue) => actionRows({ autonomy: { level, levels } });
 
 /**
  * What a change of the setting at `path` from `before` to `after` loosens, null for a stricter one and for a setting without a
  * direction. `levels` are the user's own levels of autonomy. A setting it does not know, whose section affects security or
- * merging, counts as looser with any change.
+ * merging or which stands in an owners or repos entry, counts as looser with any change.
  */
 export const loosening = (
   { path, effects }: Pick<SettingField, 'path' | 'effects'>,
@@ -331,7 +346,7 @@ export const loosening = (
   // Without a level anywhere every action asks.
   if (key === 'autonomy.level')
     return looserAnswers('level', answersAt(before ?? 'none', levels), answersAt(after ?? 'none', levels));
-  const rule = ruleFor(key, effects);
+  const rule = ruleFor(path, effects);
   if (rule === undefined || !rule.looser(before, after)) return null;
   return { why: rule.why, critical: rule.critical?.(after) === true };
 };
@@ -352,11 +367,6 @@ export const isLooser = (
 // The settings another one turns off: the keys, that other setting, and whether its value in force does.
 const OFF: readonly [RegExp, (key: string) => string, (value: JsonValue | undefined) => boolean][] = [
   [/^flow\.batch\.(?!enabled$)/, () => 'flow.batch.enabled', (value) => value === false],
-  [
-    /^flow\.gates\.(fixRounds|criticalFixRounds|recheck\.\w+)$/,
-    () => 'flow.gates.review',
-    (value) => value === 'never',
-  ],
   [/^bench\./, () => 'features.bench', (value) => value === false],
   [/^(scoring\.|models\.judge$)/, () => 'features.judge', (value) => value === false],
   [/^sandboxDomains$/, () => 'sandbox', (value) => value !== undefined && value !== 'srt'],

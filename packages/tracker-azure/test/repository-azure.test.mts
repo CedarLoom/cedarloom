@@ -208,6 +208,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     // Identity, permissions, rate limits (8)
     assert.equal(call('login'), 'alice@example.com');
     assert.equal(calls[0]!.headers.Authorization, `Basic ${Buffer.from(':secret-pat').toString('base64')}`);
+    assert.deepEqual(call('account', { repo, login: 'bob@example.com' }), { host: 'dev.azure.com', id: 'user-guid-2', login: 'bob@example.com' });
     assert.equal(call('viewerPermission', repo), 'ADMIN');
     assert.equal(call('permission', repo, 'alice@example.com'), 'admin');
     assert.equal(call('permission', repo, 'bob@example.com'), 'write');
@@ -226,12 +227,13 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Repo, rules, git objects (15)
     assert.deepEqual(call('repository', repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(call('isPublic', repo), false);
+    assert.equal(call('visibility', repo), 'private');
     assert.deepEqual(call('repositorySettings', repo), {});
     assert.equal(call('rulesets', repo).length, 3);
     assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true,
       bypassed: ['the branch policies'], bypassable: ['linearHistory', 'mergeMethods', 'requiredChecks', 'approvals', 'lastPushApproval'] });
     assert.equal(call('latestRelease', repo), null);
+    assert.equal(call('previewUrl', repo, BASE_SHA), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);
     assert.deepEqual(call('commit', repo, HEAD_SHA), { message: 'feat: add widget', date: '2026-12-16T07:55:00Z' });
@@ -275,6 +277,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
     call('uploadPullRequestImages', repo, 22, fileURLToPath(import.meta.url), []);
     for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => call(op, repo, 22, 23), /no stacked pull requests/, op);
+    assert.equal(call('stackBelow', repo, 22), null);
     assert.throws(() => call('approvePullRequest', repo, 22, HEAD_SHA, ''), /approves no pull request/);
     assert.throws(() => call('dismissApprovals', repo, 22, 'me', null), /approves no pull request/);
     for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => call(op, []), /reads no p/, op);
@@ -838,6 +841,16 @@ test('azure reviews: a change request is dated by its reviewer\'s newest vote ag
     assert.deepEqual(on.reviews('acme/web/app', 22, false).map((r) => [r.author, r.state, r.at]), [['bob@example.com', 'CHANGES_REQUESTED', '2026-12-10T11:00:00Z']]);
     assert.equal(on.pullRequestDraftedAt('acme/web/app', 22), '2026-12-10T12:00:00Z');
   });
+});
+
+test('azure repository: a Microsoft Entra token goes out as a bearer, a personal access token as a password', () => {
+  const sent = (token: string) => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: token }, () => {
+    const { run, calls } = makeFakeRun(() => respond(fixture('repo-pr.json')));
+    azureRepository(run).pullRequest('acme/web/app', 22);
+    return calls[0]!.headers.Authorization;
+  });
+  assert.equal(sent('eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln'), 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3OTg1ODYwMDB9.c2ln');
+  assert.equal(sent('secret-pat'), 'Basic OnNlY3JldC1wYXQ=');
 });
 
 test('azure repository: the author filter finds a pull request beyond the first page', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {

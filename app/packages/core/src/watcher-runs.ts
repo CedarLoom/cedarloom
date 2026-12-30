@@ -56,6 +56,10 @@ export const uptimeOf = ({ running, runs }: RunHistory, now: number): Uptime => 
   };
 };
 
+/** Whether the watcher never ran: no poll ever ended and no run is on record. */
+export const neverRan = (polled: string | null, runs: RunHistory['runs']): boolean =>
+  polled === null && runs.length === 0;
+
 /** When the watcher last started after an unplanned end, null when it never did. */
 export const restartedAt = ({ runs }: RunHistory): string | null =>
   runs.findLast((_run, index) => {

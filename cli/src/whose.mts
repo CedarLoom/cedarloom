@@ -1,6 +1,6 @@
-// Whose pull requests and issues the lists show, by whoseWork in the watch entries: with all everyone's, else those the watcher here takes
+// Whose pull requests and issues the lists show, by whoseWork in the entries of owners and repos: with all everyone's, else those the watcher here takes
 // as the user's own, with mine-and-shared also the issues of nobody.
-import { whoseWork } from '@cedarloom/shared/order';
+import { type Watch, whoseWork } from '@cedarloom/shared/order';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { appOf, rightsOf } from './approving-app.mts';
 import { host, type Resolved, resolving, userConfigsOf } from './plugin.mts';
@@ -11,7 +11,7 @@ import { same } from './values.mts';
 type NotRead = (text: string) => void;
 type Login = string | null | undefined;
 
-export const listsAll = (cfg: Pick<Resolved, 'watch'>, repo: string) => whoseWork(cfg.watch, repo) === 'all';
+export const listsAll = (cfg: Watch, repo: string) => whoseWork(cfg, repo) === 'all';
 
 // The bot login under which the GitHub App of the user config opens the watcher's pull requests: the last poll's, else GitHub's answer;
 // null without an App. Read once per run.
@@ -66,7 +66,7 @@ export async function ownAuthors(repos: string[], notRead: NotRead): Promise<Map
 // Whether an issue of home, repo or the outside tracker whose issues build there, is the user's to answer: assigned to their login or, to
 // nobody, opened by their login or App, with mine-and-shared by anyone. One without a known opener counts, so no question goes unseen.
 export async function ownIssues(repo: string, home: string): Promise<(issue: { assignees?: string[]; author?: string | null }) => boolean> {
-  const cfg = await resolving(), whose = whoseWork(cfg.watch, repo);
+  const cfg = await resolving(), whose = whoseWork(cfg, repo);
   if (whose === 'all') return () => true;
   const isMine = isOneOf([await loginAt('issues', repo, home)]), bot = await appLogin().catch(() => undefined);
   // With the App's login not read, any bot may be it.
@@ -76,7 +76,7 @@ export async function ownIssues(repo: string, home: string): Promise<(issue: { a
 
 // Why the watcher here starts no work on ready issue n of repo, by whoseWork and whom it is assigned to; null where it does.
 export async function notTaken(repo: string, n: number): Promise<string | null> {
-  const whose = whoseWork((await resolving()).watch, repo), ref = `${repo}#${n}`;
+  const whose = whoseWork(await resolving(), repo), ref = `${repo}#${n}`;
   if (whose === 'all' || queuedIssues().some((entry) => same(entry, ref))) return null;
   const [login, issue] = await Promise.all([loginAt('issues', repo), host<{ assignees?: string[] } | null>('issues', 'issue', repo, repo, n)]);
   const assignees = issue?.assignees;

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { pickReviewer } from '@cedarloom/config/config';
 import { readFileSync } from 'node:fs';
-import { MODEL_PROVIDERS, routes } from '../src/model/registry.mts';
+import { MODEL_PROVIDERS, routes, routeStates } from '../src/model/registry.mts';
 import { hosted } from '../src/model/hosted.mts';
 import { openaiCompatible } from '../src/model/openai-compatible.mts';
 
@@ -21,10 +21,11 @@ async function server(paths: Record<string, [status: number, ids?: string[]]>) {
 
 test('an open model has a route only where its provider is configured, takes the credential now and serves it', async () => {
   const up = await server({ '/v1/models': [200, ['openai/gpt-oss-20b']], '/v1/key': [200] });
+  const serving = await server({ '/v1/models': [200, ['openai/gpt-oss-120b-hosted']], '/v1/key': [200] });
   const refused = await server({ '/v1/models': [401, ['openai/gpt-oss-20b']] });
   const down = await server({ '/v1/models': [502, ['openai/gpt-oss-20b']] });
   // A gateway whose model list answers without a key, while its key path refuses a bad one.
-  const badKey = await server({ '/v1/models': [200, ['openai/gpt-oss-20b']], '/v1/key': [401] });
+  const badKey = await server({ '/v1/models': [200, ['openai/gpt-oss-120b-hosted']], '/v1/key': [401] });
   const gone = await server({});
   await gone.close();
   const models = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
@@ -35,11 +36,14 @@ test('an open model has a route only where its provider is configured, takes the
     for (const at of [refused, down, gone]) assert.deepEqual(await routes(models, { OPENAI_COMPATIBLE_BASE_URL: at.baseUrl, OPENAI_COMPATIBLE_API_KEY: 'k' }, [openaiCompatible]), none);
     // A hosted route serves the models it maps, under its own ids, and is tried before the next route.
     const gateway = (baseUrl: string) => hosted('gateway', 'GATEWAY_KEY', baseUrl, { 'openai/gpt-oss-120b': 'openai/gpt-oss-120b-hosted' }, '/key');
-    assert.deepEqual(await routes(models, { GATEWAY_KEY: 'k', OPENAI_COMPATIBLE_BASE_URL: up.baseUrl }, [gateway(up.baseUrl), openaiCompatible]), { 'openai/gpt-oss-20b': 'openai-compatible/openai/gpt-oss-20b', 'openai/gpt-oss-120b': 'gateway/openai/gpt-oss-120b-hosted' });
-    assert.deepEqual(await routes(models, { OPENAI_COMPATIBLE_BASE_URL: up.baseUrl }, [gateway(up.baseUrl)]), none);
+    assert.deepEqual(await routes(models, { GATEWAY_KEY: 'k', OPENAI_COMPATIBLE_BASE_URL: up.baseUrl }, [gateway(serving.baseUrl), openaiCompatible]), { 'openai/gpt-oss-20b': 'openai-compatible/openai/gpt-oss-20b', 'openai/gpt-oss-120b': 'gateway/openai/gpt-oss-120b-hosted' });
+    // A hosted route that takes the key and no longer lists the model is left out, and says which id it lacks.
+    assert.deepEqual(await routes(models, { GATEWAY_KEY: 'k' }, [gateway(up.baseUrl)]), none);
+    assert.deepEqual(await routeStates(models, { GATEWAY_KEY: 'k' }, [gateway(up.baseUrl)]), [{ name: 'gateway', serves: [], lacks: ['openai/gpt-oss-120b-hosted'] }]);
+    assert.deepEqual(await routes(models, { OPENAI_COMPATIBLE_BASE_URL: up.baseUrl }, [gateway(serving.baseUrl)]), none);
     assert.deepEqual(await routes(models, { GATEWAY_KEY: 'bad' }, [gateway(badKey.baseUrl)]), none);
   } finally {
-    await Promise.all([up, refused, down, badKey].map((s) => s.close()));
+    await Promise.all([up, serving, refused, down, badKey].map((s) => s.close()));
   }
 });
 

@@ -1,0 +1,168 @@
+---
+slug: /guides/change-two-repositories
+title: Change two repositories in order
+description: Change a library and the app that uses it with three tickets, each of which starts only when the one before is far enough.
+---
+
+# Change two repositories in order
+
+At the end, a library has replaced one of its functions, the app that uses it has moved to the new one, and neither was broken at any time.
+
+## Before you start
+
+You need:
+
+- two repositories on GitHub that CedarLoom builds tickets in, as in [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets), both watched on the same computer
+- a library with GitHub releases, and an app that installs it
+
+This guide uses the library `trail-format` and the app `trail-notes`. The library has a function `km` in `format.mjs`, which the app calls. A new function, `distance`, is to replace it. `you` stands for your GitHub name.
+
+## Step 1: Cut the change into three parts
+
+If one ticket replaces the function, the app breaks as soon as it installs the new library. So do it in this order:
+
+| Part | Repository | What changes | Starts |
+|---|---|---|---|
+| 1. Add | `trail-format` | `distance` is there, `km` stays | at once |
+| 2. Move | `trail-notes` | the app calls `distance` | once part 1 is **released** |
+| 3. Remove | `trail-format` | `km` goes | once part 2 is **closed** |
+
+After each part, both repositories work, so you can stop at any point. If several apps use the library, each gets its own ticket for part 2.
+
+## Step 2: File the ticket that adds the new part
+
+```sh
+cat > add.md <<'END'
+**Goal:** `format.mjs` also exports `distance(trail)`, which returns the length with its unit, such as `4.1 km`. `km(trail)` stays and works as before.
+
+**Done when:**
+
+- `distance` is exported and a test covers it. Check: `grep -q "distance(" format.test.mjs && npm test`
+
+**Risk:** medium (a new function, nothing uses it yet)
+
+**Size:** S
+END
+cedarloom ready-check add.md
+gh issue create --repo you/trail-format --title "Add distance" --body-file add.md
+```
+
+The check should print nothing. The number at the end of the issue's link goes into the next ticket. This guide uses `1`.
+
+## Step 3: File the ticket that moves the app
+
+The line `**Starts after:**` makes this ticket wait:
+
+```sh
+cat > move.md <<'END'
+**Goal:** `index.mjs` prints each length with `distance` from the newest release of `trail-format`, and no longer calls `km`.
+
+**Done when:**
+
+- The app calls `distance` alone. Check: `grep -q "distance(" index.mjs && ! grep -q "km(" index.mjs && npm test`
+
+**Risk:** medium (output of one command, easy to undo)
+
+**Size:** S
+
+**Starts after:** you/trail-format#1 released
+END
+cedarloom ready-check move.md
+gh issue create --repo you/trail-notes --title "Print lengths with distance" --body-file move.md
+```
+
+- `released` waits until ticket 1 was closed as completed and the pull request that closed it is in the newest release. The app can install only what is released.
+- `closed` waits only until the ticket was closed as completed.
+
+This guide uses the number `3` for this ticket.
+
+## Step 4: File the ticket that removes the old part
+
+```sh
+cat > remove.md <<'END'
+**Goal:** `format.mjs` no longer exports `km`.
+
+**Done when:**
+
+- `km` is gone and the tests pass. Check: `! grep -q "km(" format.mjs && npm test`
+
+**Risk:** high (every user of the library that still calls `km` breaks)
+
+**Size:** S
+
+**Starts after:** you/trail-notes#3 closed
+END
+cedarloom ready-check remove.md
+gh issue create --repo you/trail-format --title "Remove km" --body-file remove.md
+```
+
+If several apps use the library, list all their tickets on the line, separated by commas. If an app reaches its users only with a release of its own, write `released` here too.
+
+## Step 5: Mark all three ready
+
+With the number of the last ticket in place of `2`:
+
+```sh
+cedarloom ready you/trail-format#1
+cedarloom ready you/trail-notes#3
+cedarloom ready you/trail-format#2
+cedarloom start
+```
+
+Only the first one starts. After about 10 minutes, `cedarloom overview` says why the others wait:
+
+```text
+starts after you/trail-format#1 released (the ticket is open)
+starts after you/trail-notes#3 closed (the ticket is open)
+```
+
+## Step 6: Merge and release the new part
+
+Read and merge the pull request of ticket 1. The reason of ticket 3 then changes to `its pull request is not in v1.0.0, the newest release`, or to `you/trail-format has no release`.
+
+CedarLoom never releases for you. Release the library as you always do, for example:
+
+```sh
+gh release create v1.1.0 --repo you/trail-format --generate-notes
+```
+
+CedarLoom looks at GitHub's releases, not at a package registry such as npm. If your app installs the library from a registry, publish the package first and create the GitHub release last.
+
+## Step 7: Merge the app, then the removal
+
+Within about 10 minutes after the release, the ticket of the app starts. Read and merge its pull request. The merge closes the ticket, and the last ticket starts by itself.
+
+Before you merge the removal, check that nothing else calls `km`. Then release the library with a new major version, such as `v2.0.0`, because the function is gone.
+
+## Or let CedarLoom cut the change
+
+Instead of writing the tickets yourself, write the idea as one ticket in the repository whose part comes first, with a line that names the repositories:
+
+```sh
+cat > idea.md <<'END'
+`distance`, which returns a length with its unit, replaces `km` in the library, and the app prints its lengths with it. `km` stays until the app has moved.
+
+**Repositories:** you/trail-format, you/trail-notes
+END
+gh issue create --repo you/trail-format --title "Lengths with their unit" --body-file idea.md --label cl:refine
+```
+
+An agent refines the idea and cuts it. Your ticket becomes the first part, and each other part is filed in its repository. It has the line `**Part of:** you/trail-format#1` and waits for the tickets it needs: as an issue that is blocked, or with a `**Starts after:**` line where the host cannot link the two. None is marked ready. Read them, and where a part needs the release, add `**Starts after:** you/trail-format#1 released` to its text. Then go on with step 5.
+
+Both repositories have to be watched, you need write access to both, and both have to be public or both private. Otherwise nothing is filed, and a comment on your ticket gives the reason ([all checks](../../../docs/watcher/start-order.md#one-idea-several-repositories)).
+
+## If it does not work
+
+| The reason says | What to do |
+|---|---|
+| `closed as not planned` or `closed as a duplicate` | The work was not done there. Name another ticket on the line, or remove the line. |
+| `no merged pull request of you/trail-format closed it` | The ticket was closed by hand, or by a pull request of another repository. Write `closed` instead of `released` once you know that the release holds the change. |
+| `you/trail-format has no release` | Create a release, or write `closed` if the library has none. |
+| `its pull request is not in v1.0.0, the newest release` | Create a release from the main branch. A draft or a pre-release does not count. |
+| `no such ticket, or the watcher cannot read it` | Check the number, and that your `gh` login can read the repository. |
+
+If `cedarloom ready-check` says `not a UTC time as …`, the line has an item in another form. It takes a time, a pull request (`you/trail-format#5`), or a ticket followed by `closed` or `released`.
+
+## Next
+
+[Decide how much gets checked](/guides/decide-how-much-gets-checked): which tickets get a review, and which files are always critical.

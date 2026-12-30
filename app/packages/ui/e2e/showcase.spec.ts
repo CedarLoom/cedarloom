@@ -36,8 +36,8 @@ const SHOTS: {
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
   { name: 'project', path: `/projects/${SHOWN.app}`, answers: PROJECT },
-  { name: 'project-settings', path: `/projects/${SHOWN.app}?tab=settings`, answers: PROJECT },
-  { name: 'organization', path: '/projects/larkspur-studio', answers: PROJECT },
+  { name: 'project-settings', path: `/settings/limits?place=${encodeURIComponent(SHOWN.app)}`, answers: PROJECT },
+  { name: 'organization', path: '/settings?place=larkspur-studio', answers: PROJECT },
   { name: 'history', path: '/history' },
   { name: 'tasks', path: '/tasks' },
   {
@@ -81,7 +81,10 @@ const SHOTS: {
     // The decisions a picked level would have taken differently, before it is saved.
     open: async (page) => {
       const main = page.getByRole('main');
-      await main.getByRole('radio', { name: 'Medium' }).click();
+      await main
+        .getByRole('radiogroup', { name: /autonomy\.level$/ })
+        .getByRole('radio', { name: 'Medium' })
+        .click();
       await main.getByRole('link', { name: `${SHOWN.app}#87` }).scrollIntoViewIfNeeded();
     },
   },

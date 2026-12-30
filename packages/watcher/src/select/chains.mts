@@ -9,13 +9,13 @@ import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { addLabel, type Config, dropLabel, key, labelsOf, log, message, note, type Poll, readJson, record, sameLabel, trackerOf, UNSETTLED } from '../common.mts';
 import { headOf, toOwner } from '../ends.mts';
-import { type IssueTrust, issueTrust, UNTRUSTED } from '../issue-trust.mts';
-import { branchOf, branchStem } from '../ready.mts';
+import { type IssueTrust, issueTrust, OUTSIDE, uncounted, UNTRUSTED } from '../issue-trust.mts';
+import { blockedBy, branchOf, branchStem } from '../ready.mts';
 import { chainGoesOn, flowHooks, unsettled } from '../runs/ended.mts';
 import { batchIssuesOf, isFlowRun, issueHome, openFlowRuns } from '../runs/facts.mts';
 import { startFlowRun } from '../runs/start.mts';
 import { readyHold } from '../start-points.mts';
-import { higher, openBlockers, taskRisk } from './issue-reads.mts';
+import { higher, holdingBlockers, taskRisk } from './issue-reads.mts';
 
 // A batch issue a chain's next run carries: as read now, with its risk class.
 type Carried = { number: number; title: string; body: string; risk: Risk };
@@ -52,7 +52,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
       if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
       if (typeof why === 'string') {
         note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn');
-        if (n === own && why === UNTRUSTED) refused.push(`#${n}: ${why}`);
+        if (n === own && [UNTRUSTED, OUTSIDE].includes(why)) refused.push(`#${n}: ${why}`);
         continue;
       }
       // A batch's chain goes on with the batch where its first issue does: its other issues are read again, and one that is gone, closed,
@@ -148,15 +148,15 @@ function linkRefusal(repo: string, n: number, own: number, since: string, labels
   const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
   if (claimed) return `it has ${claimed.name}`;
   // A bot's text while the App bot login is unread may be the App's: it waits for the next poll.
-  if (!trust.counts(item)) return trust.waits(item) ? 'wait' : UNTRUSTED;
+  if (!trust.counts(item)) return trust.waits(item) ? 'wait' : uncounted(item);
   return item;
 }
-// Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or
-// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing.
+// Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, a blocker (holdingBlockers), or
+// the owner's ready.before step; null where it may start. batch: the issues of repo its run builds with it, which block nothing while open.
 function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk, batch: number[] = []): string | null {
   if (item.labels.some((l) => sameLabel(l.name, deferred))) return `it is on hold (${deferred})`;
-  const blockers = openBlockers(repo, n).filter((b) => !batch.some((m) => b.toLowerCase() === `${repo}#${m}`.toLowerCase()));
-  if (blockers.length) return `blocked by ${blockers.join(', ')}`;
+  const blockers = holdingBlockers(repo, n).filter((b) => b.dropped !== null || !batch.some((m) => b.ref.toLowerCase() === `${repo}#${m}`.toLowerCase()));
+  if (blockers.length) return blockedBy(blockers);
   const branch = branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name));
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
 }

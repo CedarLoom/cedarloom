@@ -1,7 +1,7 @@
 {
   "//": "The setup areas and their questions (docs/decisions/0016-guided-setup.md). An area writes the config keys it names, so its scopes are those the schema's x-scopes allows for all of them, or the scopes it lists. missing: the detection fact (a path, parts joined by /) whose empty value (null, false, none, []) recommends the area. A question opens when its area, or an area its also names, is chosen and each answer its when names matches; a list of recommendations takes the first option the agents keep; options with agents need one of those agents; from: the detection fact whose value, when an option, is recommended. A note is a settled decision that a missing fact opens.",
   "areas": {
-    "cedarloom": { "title": "CedarLoom config and labels", "text": "the model roles of the agents, the repository's watch entry and the labels, by cedarloom setup", "scopes": ["user"], "recommend": true },
+    "cedarloom": { "title": "CedarLoom config and labels", "text": "the model roles of the agents, the repository's entry in the user config and the labels, by cedarloom setup", "scopes": ["user"], "recommend": true },
     "sandbox": { "title": "Worker sandbox", "text": "what the watcher's workers run inside", "keys": ["sandbox"], "missing": "sandbox/value" },
     "tracker": { "title": "Issue tracker", "text": "where the issues live", "keys": ["providers"], "scope": "local" },
     "models": { "title": "Models", "text": "the model grade of each role", "keys": ["models"], "scope": "project" },
@@ -21,7 +21,7 @@
     { "id": "sandbox.github", "area": "sandbox", "when": { "sandbox": ["srt", "podman", "docker"] }, "question": "How do sandboxed workers push to GitHub?", "context": "They never get your own login.", "recommended": "token", "reason": "A token is the shorter setup.",
       "options": { "token": { "text": "a fine-grained token for the watched repositories" }, "app": { "text": "a GitHub App of your own" } } },
     { "id": "tracker", "area": "tracker", "question": "Where do this repository's issues live?", "context": "The watcher reads its work there.", "from": "tracker/issues", "recommended": "github", "reason": "The default.",
-      "options": { "github": "GitHub", "gitlab": "GitLab (experimental)", "gitea": "Gitea (experimental)", "forgejo": "Forgejo (experimental)", "azure": "Azure DevOps (experimental)", "linear": "Linear (experimental)", "jira": "Jira (experimental)" } },
+      "options": { "github": "GitHub", "gitlab": "GitLab (experimental)", "gitea": "Gitea", "forgejo": "Forgejo", "azure": "Azure DevOps (experimental)", "linear": "Linear (experimental)", "jira": "Jira (experimental)" } },
     { "id": "jira.site", "area": "tracker", "when": { "tracker": ["jira"] }, "question": "Which Jira runs the project?", "context": "JIRA_URL names it; the sign-in differs.", "recommended": "cloud", "reason": "Most Jira sites are Cloud.",
       "options": { "cloud": { "text": "*.atlassian.net, JIRA_EMAIL and an API token with scopes" }, "datacenter": { "text": "your own host, JIRA_API_TOKEN as a Bearer token" } } },
     { "id": "jira.address", "area": "tracker", "when": { "jira.site": ["cloud"] }, "question": "What is the address of your Jira site?", "context": "The host your browser shows for Jira. Setup reads the site's cloud id there, without a login.", "recommended": "your-site.atlassian.net", "reason": "The usual form: put your site's name in." },

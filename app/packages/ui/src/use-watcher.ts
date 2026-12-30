@@ -1,4 +1,4 @@
-import type { AttentionThresholds, SetupChecks, WatcherRuns } from '@cedarloom/core';
+import { type AttentionThresholds, neverRan, type SetupChecks, type WatcherRuns } from '@cedarloom/core';
 import { stopping } from './health-measures.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -26,3 +26,7 @@ export const hostOf = (runs: WatcherRuns | null) => runs?.scopes.find(({ name })
 /** The one word for the watcher's state, on its chip and on Home's card. */
 export const watcherWord = (light: WatcherLight, runs: WatcherRuns | null): string =>
   text('ui.top.watcher', { state: chipState(light, hostOf(runs)?.workers ?? 0) });
+
+/** What a row says of a watcher that does not run: not started yet, else stopped. */
+export const stoppedWord = ({ polled, runs }: WatcherRuns): string =>
+  neverRan(polled, runs) ? text('ui.top.watcher', { state: 'unstarted' }) : text('ui.free.stopped');

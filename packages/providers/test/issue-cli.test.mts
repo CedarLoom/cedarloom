@@ -41,7 +41,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     issues: {
       view: (repo, n) => { calls.push(['view', repo, n]); return { state: 'OPEN', stateReason: null, title: 'T', body: existing.body, labels: existing.labels, milestone: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }; },
       comments: (repo, n) => { calls.push(['comments', repo, n]); return []; },
-      blockers: (repo, n) => { calls.push(['blockers', repo, n]); return [{ repo: 'ENG', number: 2, state: 'OPEN' }]; },
+      blockers: (repo, n) => { calls.push(['blockers', repo, n]); return [{ repo: 'ENG', number: 2, state: 'OPEN', stateReason: null }]; },
       edit: (...args) => { calls.push(['edit', ...args]); },
       create: (repo, title, labels, body) => { calls.push(['create', repo, title, labels, body]); return `https://linear.app/acme/issue/${repo}-${100 + calls.length}/slug`; },
       id: (repo, n) => {
@@ -85,6 +85,15 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
       assert.equal(runIssue(['edit', ref, '--body', '**Done when:**\n- A. Check: `a`\n\n**Risk:** critical\n'], { provider, guardPolicy: policy, print: () => {} }), 0, name);
       assert.equal(edited.length, 1, name);
       assert.match(edited[0][2], /Done when items gone: "B\."$/, name);
+    }
+
+    // The line that marks another service's text stays, on every tracker and with removals passed.
+    for (const [name, ref] of [['github', 'acme/site#1'], ['gitlab', 'acme/site#1'], ['jira', 'ENG-1']]) {
+      const provider = makeProvider(name, { labels: [], body: 'Old\n\n<!-- cedarloom: outside -->' }), before = calls.length;
+      const edit = (body) => runIssue(['edit', ref, '--body', body], { provider, guardPolicy: { ...guarded, passes: (action) => action === 'removals' }, print: () => {} });
+      assert.throws(() => edit('New'), /\[outside-line\]$/, name);
+      assert.equal(calls.slice(before).some(([call]) => call === 'edit'), false, name);
+      assert.equal(edit('New\n\n<!-- cedarloom: outside -->'), 0, name);
     }
 
     // GitLab quick actions refused on both edit (even with autonomy.actions.removals passing for owner labels) and split.
@@ -253,8 +262,9 @@ const tracker = (issues) => {
   return {
     at: (time) => { clock = time; },
     provider: () => ({
-      name: 'github',
+      name: 'gitea',
       session: 'cl:session',
+      claims: (post) => post.author === 'me',
       issues: {
         view: (_repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '', labels: issues[n].labels.map((name) => ({ name })), milestone: null, createdAt: clock, updatedAt: clock }),
         comments,
@@ -262,7 +272,7 @@ const tracker = (issues) => {
         list: (_repo, filter) => Object.entries(issues).filter(([, i]) => i.labels.includes(filter.label)).map(([number]) => ({ number: Number(number) })),
         addLabel: (_repo, n, name) => { issues[n].labels.push(name); issues[n].labeledAt = clock; },
         removeLabel: (_repo, n, name) => { issues[n].labels = issues[n].labels.filter((l) => l !== name); },
-        comment: (_repo, n, body) => { issues[n].comments.push({ body, at: clock, association: 'OWNER' }); return 'link'; },
+        comment: (_repo, n, body) => { issues[n].comments.push({ author: 'me', body, at: clock }); return 'link'; },
       },
     }),
   };
@@ -308,7 +318,7 @@ test('issue cli: claim release by owner removes the label from that owner\'s cla
   assert.throws(() => run(['claim', 'acme/site#1', '--owner', 'alice']), BadInput);
   run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
   assert.deepEqual(issues[1].labels, ['cl:session']);
-  issues[3].comments.push({ body: issues[2].comments[0].body.replace('bob', 'alice'), at: '2026-12-01T09:30:00Z', association: 'NONE' });
+  issues[3].comments.push({ body: issues[2].comments[0].body.replace('bob', 'alice'), at: '2026-12-01T09:30:00Z', author: 'outsider' });
   run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
   assert.deepEqual(issues[3].labels, ['cl:session']);
 });

@@ -1,4 +1,5 @@
 // Flow: the review gates, the hook points' steps, and the templates and triggers of flow runs (flow), and the gate commands (gate).
+import { isDeepStrictEqual } from 'node:util';
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
 import { rankOf, type Risk } from '@cedarloom/shared/ranks';
 import { AT_NEVER, type Batch, BATCH_RISKS, BELOW, BUILTIN_TEMPLATES, type Conflict, type FixStep, FLOW, type Flow, FLOW_RANGES, GATE_KEYS, GATES, type Gates, gatesByRisk, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, STARTS, TEMPLATE_ID } from './flow.mts';
@@ -142,14 +143,16 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
     const flow = settings['flow'], points = isObject(flow) ? flow['points'] : undefined, steps = isObject(points) ? points[step] : undefined;
     return isObject(steps) ? steps[point] : undefined;
   };
-  const before = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
-    .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer })));
+  // A step the user shared stands in the user's config and in the project's until that is merged: it runs once, in the project's place.
+  const once = <T extends { layer: PointLayer }>(all: T[]): T[] => all.filter((step) => step.layer === 'project' || !all.some((other) => other.layer === 'project' && isDeepStrictEqual({ ...other, layer: step.layer }, step)));
+  const before = once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
+    .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer }))));
   const conflict = at(found.find(({ layer }) => layer === 'project')?.settings ?? {}, 'followUp', 'conflict') as Conflict | undefined;
-  const merge = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; atNever?: MergeStep['atNever'] })[] | undefined) ?? [])
-    .map(({ run, ext, atNever }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, atNever: atNever ?? 'hold' })));
+  const merge = once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; atNever?: MergeStep['atNever'] })[] | undefined) ?? [])
+    .map(({ run, ext, atNever }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, atNever: atNever ?? 'hold' }))));
   // A run or ext step of step.point from every layer, its fields alone.
-  const steps = (step: string, point: string): PointStep[] => found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
-    .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer })));
+  const steps = (step: string, point: string): PointStep[] => once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
+    .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer }))));
   return { ready: { before: steps('ready', 'before') }, gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null, redCi: steps('followUp', 'redCi'), redCiFix: steps('followUp', 'redCiFix') as FixStep[], conflictFix: steps('followUp', 'conflictFix') as FixStep[] }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') }, pr: { before: steps('pr', 'before') } };
 }
 
@@ -275,7 +278,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     }, 'The review gates, each with the risk class it starts from.'))),
     followUps: named('Follow-ups per pull request', whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps)),
     recheckShare: named('Largest change to recheck', { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' }),
-    reviewCommand: named('Review with the agent\'s own command', bool('true: a review or security review step uses its agent\'s own review command where the agent has one; false: CedarLoom\'s skill makes the review. A step\'s own reviewCommand wins.', d.flow.reviewCommand)),
+    reviewCommand: named('Review with the agent\'s own command', bool('On: a review or security review step uses its agent\'s own review command where the agent has one; off: CedarLoom\'s skill makes the review. A step\'s own reviewCommand wins.', d.flow.reviewCommand)),
     growth: named('Growth per fix round', fields({
       percent: named('Growth in percent', whole(RANGE.growthPercent, 'A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it.', d.flow.growth.percent)),
       lines: named('Growth in lines', whole(RANGE.growthLines, 'A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it.', d.flow.growth.lines)),
@@ -297,7 +300,7 @@ export const flowForms = (d: FlowSettings): Record<string, Schema> => ({
     select: named('Rules that pick flows', inCode('mergeSelectRules checks it, by the form flow.select', SELECT_SCHEMA)),
     triggers: named('What starts flows', inCode('mergeTriggers checks each trigger, by the form flow.triggers', TRIGGERS_SCHEMA)),
     batch: named('Building issues together', fields({
-      enabled: named('Build related issues together', bool('true: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled)),
+      enabled: named('Build related issues together', bool('On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names.', d.flow.batch.enabled)),
       flow: named('Flow for batches', inCode('its text tells one id from one per class', { oneOf: [pattern(TEMPLATE_ID, 'The flow template or chain id every batch follows, as builtin/implement-review.'), fields(Object.fromEntries(BATCH_RISKS.map((r) => [r, pattern(TEMPLATE_ID, `The flow template or chain id a batch of ${r} issues follows.`)])), 'A flow id per class of the batch, its highest; a critical issue never batches.')], default: d.flow.batch.flow, description: `The flow template or chain id a batch follows, one for every class or one per class (${BATCH_RISKS.join(', ')}); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default.` })),
       issues: named('Most issues per batch', whole(RANGE.batchIssues, 'The most issues in one batch.', d.flow.batch.issues)),
       softFiles: named('Files that fill a batch', whole(RANGE.batchFiles, 'The files the issues of a batch name together before it takes no more issues.', d.flow.batch.softFiles)),

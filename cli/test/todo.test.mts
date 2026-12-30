@@ -9,7 +9,7 @@ import { fakeApp, fakeHost, type HostData, hostAnswer, openPr, ranCheck, setup, 
 const OWNED = Object.fromEntries(['ciPaths', 'hookPaths', 'gatePaths', 'trustPaths', 'providerPaths', 'supplyChainPaths'].map((kind) => [kind, { asks: true, allow: [], block: [] }]));
 
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure, goes on and leaves merges to cedarloom merge', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   // A check that failed and passed on its rerun is green; a newer failed run a fork pull request started at the same commit (run 13) does not count.
   const checks = [ranCheck('o/r', 11, 'FAILURE', '2026-01-01T00:00:00Z'), ranCheck('o/r', 12, 'SUCCESS', '2026-01-01T01:00:00Z'), ranCheck('o/r', 13, 'FAILURE', '2026-01-01T02:00:00Z')];
   // Pull request 3, from a fork without cl:needs-human, is a merge step for cedarloom merge.
@@ -87,7 +87,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
 });
 
 test('cli: todo lists owner issues: each open needs-human or decision issue of a watched repository but a deferred one, with its page', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } }));
   const issue = (repo: string, number: number, title: string, labels: string[], state = 'OPEN', createdAt = `2026-01-0${number}T00:00:00Z`) => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name: string) => ({ name })), createdAt, updatedAt: '', closedAt: null });
   fakeHost(home, hostAnswer, {
     issues: { 'o/a': { 'cl:needs-decision': [{ ...issue('o/a', 2, 'Which name?', ['cl:needs-decision']), createdAt: undefined }, issue('o/a', 3, 'Later', ['cl:needs-decision', 'cl:deferred'])] }, 'o/b': { 'cl:needs-human': [issue('o/b', 5, 'Pick a plan', ['cl:needs-human', 'bug'])] } },
@@ -104,7 +104,7 @@ test('cli: todo lists owner issues: each open needs-human or decision issue of a
 });
 
 test('cli: todo takes a pull request as mergeable where only a review bot\'s own check is not green, as the watcher merges it', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const status = (name: string, by: string, conclusion: string | null = 'FAILURE') => ({ name, workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-01-01T00:00:00Z', completedAt: '', url: '', by });
   const bot = status('CodeRabbit', 'app/coderabbitai', null), ci = ranCheck('o/r', 1), red = ranCheck('o/r', 1, 'FAILURE');
   const open = [
@@ -132,7 +132,7 @@ test('cli: todo takes a pull request as mergeable where only a review bot\'s own
 });
 
 test('cli: todo names the branch rules a blocked needs-human pull request breaks, as the check script finds them', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED'), openPr('o/r', 2, 'BLOCKED')] }, heads: { 1: 'o/r', 2: 'o/r' } });
   // The watcher's scripts, with another check script: it reads #1 and fails at #2.
   const watcher = join(home, 'host', 'packages', 'watcher'), real = realpathSync(watcher);
@@ -160,7 +160,7 @@ test('cli: todo names a host the user config\'s agents name, with its CLI, that 
 });
 
 test('cli: todo keeps each run\'s head repository in run-heads.json, so a run the host answers once still counts as the repository\'s own', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const host = fakeHost<HostData>(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: { 21: 'o/r' } });
   const merges = () => JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s: { kind: string }) => s.kind === 'merge').map((s: { target: unknown }) => s.target);
   assert.deepEqual(merges(), ['o/r#21']);
@@ -170,7 +170,7 @@ test('cli: todo keeps each run\'s head repository in run-heads.json, so a run th
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
@@ -187,7 +187,7 @@ test('cli: push-only todo lists the watcher\'s note of a failed push-only run on
 });
 
 test('cli: todo gives a used-up red fix the checks page, not a link in its worker\'s words, a pull request the trigger pull-requests leaves to you its own page, not a link in a check\'s name, as a failed step on one does, and an unread config file the page on the config', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
@@ -196,7 +196,7 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
     { at, hold, key: 'o/r main red fix', text: 'red at caf2ab7: its build worker found no cause in the code: npm is down <https://status.example.com>. Fix it yourself: https://github.com/o/r/commit/caf2ab7/checks' },
     { at, hold, key: 'o/r#7', text: 'waits for you at https://github.com/o/r/pull/7 (the trigger pull-requests is off (user)), no worker starts: CI red: https://evil.example.com' },
     { at, hold, key: 'o/r#8', text: 'step failed at https://github.com/o/r/pull/8 (HTTP 500: see https://status.example.com)' },
-    { at, hold, key: '/home/me/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>' },
+    { at, hold, key: '/home/me/cedarloom.json', text: 'some.key: must be a URL, as https://api.example.com/<path>' },
   ]));
   const { steps } = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout);
   assert.deepEqual(steps.filter((s: { kind: string }) => s.kind === 'owner').map((s: { target: string; page: string }) => [s.target, s.page]), [
@@ -208,7 +208,7 @@ test('cli: todo gives a used-up red fix the checks page, not a link in its worke
 });
 
 test('cli: todo names a hold that comes back after the label\'s removal, with the sensitive paths of the pull request', () => {
-  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, sensitivePaths: ['secret'], watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, sensitivePaths: ['secret'], repos: { 'o/r': { path: '/tmp/o-r' } } }));
   // A built-in path, a nested owner-only name and the config's sensitivePaths hold; the last of four is counted. A fork the watcher never
   // merges keeps no label coming back.
   fakeHost(home, hostAnswer, { open: { 'o/r': [
@@ -228,7 +228,7 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
 });
 
 test('cli: todo says that the changed files of a polled pull request are not read, not that it changes none', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher'), polled = new Date().toISOString();
   mkdirSync(state, { recursive: true });
   // The rows of a provider whose list of open pull requests gives no files, and one that changes none.
@@ -246,7 +246,7 @@ test('cli: todo says that the changed files of a polled pull request are not rea
 });
 
 test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a host that fails every call, and --refresh or older entries read the host', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const now = new Date().toISOString();
@@ -303,7 +303,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 });
 
 test('cli: todo --json attaches structured question metadata via question.mts open for owner-issue and green needs-human merge PRs, while plain todo skips questionRead', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const issue = { number: 5, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://github.com/o/r/issues/5', labels: [{ name: 'cl:needs-human' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
   const decision = { ...issue, number: 6, url: 'https://github.com/o/r/issues/6', labels: [{ name: 'cl:needs-decision' }] };
   const inWords = { ...issue, number: 7, url: 'https://github.com/o/r/issues/7' };
@@ -362,7 +362,7 @@ test('cli: todo --json attaches structured question metadata via question.mts op
 });
 
 test('cli: todo lists the open question of an outside tracker\'s issue with its text, by the labels of the repository providers.issueMap maps it to, and checks it again by its KEY-n', () => {
-  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ENG: { issues: 'linear', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: '/tmp/o-r' } } }, repos: { 'o/r': { labels: { needsHuman: 'wait' } } } }));
+  const { home, cli } = setup(JSON.stringify({ providers: { issueMap: { ENG: { issues: 'linear', repo: 'o/r' } } }, repos: { 'o/r': { labels: { needsHuman: 'wait' }, path: '/tmp/o-r' } } }));
   const issue = { number: 42, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://linear.app/acme/issue/ENG-42', labels: [{ name: 'wait' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
   fakeHost(home, hostAnswer, {
     issues: { ENG: { wait: [issue] } },

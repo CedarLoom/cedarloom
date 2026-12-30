@@ -8,7 +8,7 @@
 // an agent step of a flow run that runs, a ready issue's flow run, a scheduled run.
 const WORK = ['red', 'alert', 'follow-up', 'flow', 'ready', 'scheduled'] as const;
 type Work = (typeof WORK)[number];
-// A repository's priority in the user config's watch, the highest first.
+// A repository's priority in the user config, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 // What the watcher does in a repository: nothing, not even poll it; show it but start and merge nothing; only care for what exists (its
@@ -65,55 +65,59 @@ export type Limits = { maxWorkers: number | 'auto'; maxOpenPullRequests: number 
 export type WeekLimit = { maxTokensPerWeek?: number | false };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
-// A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-// autonomy: its level, one of AUTONOMY or of the user config's own, and rows over that level's (packages/config/src/settings-actions.mts answersOf).
+// autonomy: an entry's level, one of AUTONOMY or of the user config's own, and rows over that level's (packages/config/src/settings-actions.mts answersOf).
 type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
-type Entry = Partial<Limits> & WeekLimit & { path?: string; workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & WeekLimit & { workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+// What the watcher reads of an owner's entry of the user config (owners) and of a repository's (repos).
+type OwnerEntry = Partial<Limits> & WeekLimit & { workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string };
+// try: the commands cedarloom try runs a pull request with (packages/watcher/src/try.mts).
+type Entry = OwnerEntry & { path?: string; areas?: Record<string, AreaEntry>; try?: string[][] };
+export type Watch = { owners: Record<string, OwnerEntry>; repos: Record<string, Entry> };
+
+// The entries of the user config doc's owners and repos, without comment keys.
+export function entriesIn(doc: Record<string, unknown>): Watch {
+  const of = (map: unknown) => Object.fromEntries(Object.entries(map ?? {}).filter(([key, entry]) => !key.startsWith('//') && entry !== null && typeof entry === 'object'));
+  return { owners: of(doc['owners']), repos: of(doc['repos']) };
+}
+// Whether the watcher polls each repository of an owner, by the owner's entry: it sets a work mode.
+export const watchesOwner = (entry: OwnerEntry | undefined): boolean => entry?.workMode !== undefined;
+// Whether an entry has the watcher poll its repository, whether or not its owner's are: it sets a work mode or the clone's path.
+export const watchesRepo = (entry: Entry | undefined): boolean => entry?.workMode !== undefined || entry?.path !== undefined;
+// The repositories whose own entry has the watcher poll them, by the name it spells, with the entry.
+export const watchedEntries = (watch: Pick<Watch, 'repos'>): [string, Entry][] => Object.entries(watch.repos).filter(([, entry]) => watchesRepo(entry));
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
 
-// repo's priority: its own entry's, under its owner or alone, else its owner's, else normal; committed, the priority its committed
-// cedarloom.json sets, only lowers it.
+// repo's own entry, and its owner's.
+export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(watch.repos, repo);
+export const ownerOf = (watch: Watch, repo: string): OwnerEntry | undefined => named(watch.owners, repo.split('/')[0] ?? '');
+// repo's priority: its own entry's, else its owner's, else normal; committed, the priority its committed cedarloom.json sets, only lowers it.
 export function priorityOf(watch: Watch, repo: string, committed?: Priority | null): Priority {
   const own = entryValue(watch, repo, 'priority') ?? 'normal';
   return committed && PRIORITY.indexOf(committed) > PRIORITY.indexOf(own) ? committed : own;
 }
-// repo's level of autonomy: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
-export function autonomyOf(watch: Watch, repo: string): string | undefined {
-  return entryOf(watch, repo)?.autonomy?.level ?? named(watch.owners, repo.split('/')[0] ?? '')?.autonomy?.level;
-}
-// repo's actions layers, the most general first: its owner's entry's, then its own entry's, under its owner or alone.
-export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> | undefined)[] {
-  const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return [owner?.autonomy?.actions, entryOf(watch, repo)?.autonomy?.actions];
-}
-// The value the watch entries set for repo at key: its own entry's, under its owner or alone, else its owner's; undefined where neither sets one.
+// repo's level of autonomy: its own entry's, else its owner's; undefined where neither sets one.
+export const autonomyOf = (watch: Watch, repo: string): string | undefined => entryOf(watch, repo)?.autonomy?.level ?? ownerOf(watch, repo)?.autonomy?.level;
+// repo's actions layers, the most general first: its owner's entry's, then its own entry's.
+export const actionsOf = (watch: Watch, repo: string): (Record<string, unknown> | undefined)[] => [ownerOf(watch, repo)?.autonomy?.actions, entryOf(watch, repo)?.autonomy?.actions];
+// The value the entries set for repo at key: its own entry's, else its owner's; undefined where neither sets one.
 export function entryValue<K extends 'workMode' | 'whoseWork' | 'priority' | 'session'>(watch: Watch, repo: string, key: K): Entry[K] | undefined {
-  const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return named(owner?.repos, repo)?.[key] ?? named(watch.repos, repo)?.[key] ?? owner?.[key];
+  return entryOf(watch, repo)?.[key] ?? ownerOf(watch, repo)?.[key];
 }
-// repo's own entry, under its owner or alone.
-export const entryOf = (watch: Watch, repo: string): Entry | undefined => named(named(watch.owners, repo.split('/')[0] ?? '')?.repos, repo) ?? named(watch.repos, repo);
-// repo's mode: the one its watch entries set, else fix: building is the user's choice.
+// repo's mode: the one its entries set, else fix: building is the user's choice.
 export const modeOf = (watch: Watch, repo: string): Mode => entryValue(watch, repo, 'workMode') ?? 'fix';
-// Whose work the watcher takes in repo: whoseWork of its watch entries, else all.
+// Whose work the watcher takes in repo: whoseWork of its entries, else all.
 export const whoseWork = (watch: Watch, repo: string): WhoseWork => entryValue(watch, repo, 'whoseWork') ?? 'all';
-// repo's session provider: its own entry's, under its owner or alone, else its owner's, else fallback (the top-level session).
-export function sessionOf(watch: Watch, repo: string, fallback: string): string {
-  return entryValue(watch, repo, 'session') ?? fallback;
-}
+// repo's session provider: its own entry's, else its owner's, else fallback (the top-level session).
+export const sessionOf = (watch: Watch, repo: string, fallback: string): string => entryValue(watch, repo, 'session') ?? fallback;
 
 // An area of repo: its name, path globs and own limits.
 export type Area = { name: string; paths: string[]; limits: Partial<Limits> };
 // The area of the paths outside every area of a repository.
 export const SHARED = 'shared';
-// repo's areas, from its own entry, under its owner or alone; none without areas. A key that starts with // is a comment.
+// repo's areas, from its own entry; none without areas. A key that starts with // is a comment.
 export function areasOf(watch: Watch, repo: string): Area[] {
-  const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  const areas = (named(owner?.repos, repo) ?? named(watch.repos, repo))?.areas ?? {};
-  return Object.entries(areas).filter(([name]) => !name.startsWith('//')).map(([name, a]) => (Array.isArray(a) ? { name, paths: a, limits: {} }
+  return Object.entries(entryOf(watch, repo)?.areas ?? {}).filter(([name]) => !name.startsWith('//')).map(([name, a]) => (Array.isArray(a) ? { name, paths: a, limits: {} }
     : { name, paths: a.paths, limits: { ...(a.maxWorkers === undefined ? {} : { maxWorkers: a.maxWorkers }), ...(a.maxOpenPullRequests === undefined ? {} : { maxOpenPullRequests: a.maxOpenPullRequests }) } }));
 }
 
@@ -124,12 +128,12 @@ export const HOST_OPEN = 20;
 // requests (hostOpen) decide.
 export function limitsOf(watch: Watch, repo: string, hostOpen: number): { owner: Limits; repo: Limits } {
   const of = (entry: Partial<Limits> | undefined): Limits => ({ maxWorkers: entry?.maxWorkers ?? 'auto', maxOpenPullRequests: entry?.maxOpenPullRequests ?? hostOpen });
-  return { owner: of(named(watch.owners, repo.split('/')[0] ?? '')), repo: of(entryOf(watch, repo)) };
+  return { owner: of(ownerOf(watch, repo)), repo: of(entryOf(watch, repo)) };
 }
 
 // The weekly token limits of repo's owner and of repo: each entry's own; false where it sets none.
 export const weekLimitsOf = (watch: Watch, repo: string): { owner: number | false; repo: number | false } =>
-  ({ owner: named(watch.owners, repo.split('/')[0] ?? '')?.maxTokensPerWeek ?? false, repo: entryOf(watch, repo)?.maxTokensPerWeek ?? false });
+  ({ owner: ownerOf(watch, repo)?.maxTokensPerWeek ?? false, repo: entryOf(watch, repo)?.maxTokensPerWeek ?? false });
 
 // A scope's use of its weekly token limit (limit): the tokens its jobs used in the last 7 days, null where their records could not be
 // read, and while it is reached, until: when it has room again at the earliest. It then starts no new work, and neither while unread.

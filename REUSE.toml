@@ -8,6 +8,13 @@ path = "**"
 SPDX-FileCopyrightText = "2026 Eike Landin"
 SPDX-License-Identifier = "MIT"
 
+# The license text of the packages of sapphiredev/utilities, which ship none.
+[[annotations]]
+path = ".github/scripts/licenses/sapphire.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Sapphire Community and its contributors"
+SPDX-License-Identifier = "MIT"
+
 # The CedarLoom name and logos are not under the code license: LICENSES/LicenseRef-Brand.txt, the text of the
 # CedarLoom/brand repository. The CedarLoom mark the app's UI draws from cedarloom-icon.svg of @cedarloom/brand.
 [[annotations]]

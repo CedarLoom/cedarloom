@@ -9,6 +9,8 @@ import { ALERT_SOURCES, type AlertSettings, resolveAlerts } from './settings-ale
 import { BRANCH_RULE_SOURCES, type BranchRuleSettings, resolveBranchRules } from './settings-branch-rules.mts';
 import { FLOW_SOURCES, type FlowSettings, resolveFlow } from './settings-flow.mts';
 import { FEATURE_SOURCES, type GuardSettings, LABEL_SOURCES, resolveGuard } from './settings-guard.mts';
+import { type ChatSettings, resolveChat } from './settings-chat.mts';
+import { type HookSettings, resolveHooks } from './settings-hooks.mts';
 import { DECISION_SOURCES, type MergeSettings, resolveMerge, REVIEW_BOT_SOURCES } from './settings-merge.mts';
 import { type ModelSettings, resolveModels } from './settings-models.mts';
 import { BENCH_SOURCES, MONITOR_SOURCES, type MonitorSettings, resolveMonitor } from './settings-monitor.mts';
@@ -27,18 +29,18 @@ export type Resolved = {
   // The errors that leave one value out and keep the rest of its file, each named by its file and path: a flat models.build
   // below the critical class's model, which critical work keeps.
   errors: string[];
-} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
+} & RoleSettings & GuardSettings & MonitorSettings & MergeSettings & BranchRuleSettings & FlowSettings & ProviderSettings & AlertSettings & HookSettings & ChatSettings & AccountSettings & WatchSettings & SessionSettings & ModelSettings & ActionSettings;
 
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...FEATURE_SOURCES,
   ...REPO_SETTINGS.filter((k) => !['features', 'guard', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'branchRules', 'flow', 'gate', 'decisions'].includes(k)),
   ...DECISION_SOURCES, ...FLOW_SOURCES, ...PROVIDER_SOURCES, ...LABEL_SOURCES, ...REVIEW_BOT_SOURCES, ...BRANCH_RULE_SOURCES, ...BENCH_SOURCES, ...ALERT_SOURCES,
-  ...USER_ONLY, 'priority', ...MONITOR_SOURCES,
+  ...USER_ONLY, 'workMode', ...MONITOR_SOURCES,
 ];
 
 // { files, ignored, errors, agents, grades, models, verifier, features, monitor, mode, sensitivePaths, generated, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, maxTokensPerWeek, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, sessionHours, app, resumeOnReply, priority, autonomy, answers, scoring, bench, limits, owners, repos, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone where it sets none); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -50,7 +52,7 @@ const SOURCE_KEYS = [
 // only turns alerts.enabled, resumeOnReply and stacks off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, those three switches, mode, daysKept and each field of scoring and bench come from the last
-// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. autonomy.level: the user config's, its watch entry's over it where
+// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the entries' (order.mts priorityOf), else null. autonomy.level: the user config's, its owner's or its own entry's over it where
 // repo names one, made stricter by the project config's (settings-actions.mts resolveActions). ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
@@ -66,7 +68,7 @@ export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
   }
 }
 
-// The resolved config, and the top-level session, which a watch entry without its own takes.
+// The resolved config, and the top-level session, which holds where no owners or repos entry sets one.
 export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSession: string } {
   const { project = '.', repo, env = process.env, lock = lockFile() } = lookup;
   const found = layers({ ...lookup, project, env });
@@ -79,8 +81,8 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
   const guard = resolveGuard(all, lock === undefined ? undefined : lockedSettings(lock).settings);
   const flow = resolveFlow(all, guard.labels);
   const watch = resolveWatch(all);
-  const session = resolveSession(all, watch.settings.watch);
-  const actions = resolveActions(all, watch.settings.watch);
+  const session = resolveSession(all);
+  const actions = resolveActions(all);
   // The layer that decides each key, as it resolves: a list the last layer adding to it (reviewBots.logins, where none adds, the last whose empty list replaces its default), any other key the last layer that sets it (an object
   // with no field set sets nothing); else default.
   const sourceOf = (key: string): Layer => {
@@ -96,7 +98,7 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
     defaultSession: session.defaultSession,
     result: {
       files,
-      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...session.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]]))), ...guard.guard.own.flatMap(({ id, layer }): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}`, layer]]))]),
+      sources: Object.fromEntries([...SOURCE_KEYS.map((key): [string, Layer] => [key, sourceOf(key)]), ...watch.sources, ...actions.sources, ...flow.sources, ...Object.entries(guard.guard.rules).flatMap(([id, rule]) => Object.entries(rule.layers).flatMap(([key, layer]): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}.${key}`, layer]]))), ...guard.guard.own.flatMap(({ id, layer }): [string, Layer][] => (layer === 'lock' ? [] : [[`guard.rules.${id}`, layer]]))]),
       ignored: repoFile?.ignored ?? [],
       errors: roles.errors,
       ...roles.settings,
@@ -107,6 +109,8 @@ export function resolveFull(lookup: Lookup = {}): { result: Resolved; defaultSes
       ...flow.settings,
       ...resolveProviderSettings(all),
       ...resolveAlerts(all),
+      ...resolveHooks(all),
+      ...resolveChat(all),
       ...resolveAccounts(all),
       ...watch.settings,
       ...session.settings,

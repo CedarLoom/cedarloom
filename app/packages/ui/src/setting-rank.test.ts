@@ -1,6 +1,6 @@
-import type { JsonValue } from '@cedarloom/core';
+import { actionRows, type JsonValue } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { isLooser, loosening, turnedOffBy } from './setting-rank.ts';
+import { isLooser, looserAnswers, loosening, turnedOffBy } from './setting-rank.ts';
 
 const asks = (key: string, before: JsonValue, after: JsonValue): boolean =>
   loosening({ path: key.split('.'), effects: ['security'] }, before, after) !== null;
@@ -15,6 +15,7 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['workMode', 'off', 'watch'],
   ['whoseWork', 'mine', 'mine-and-shared'],
   ['whoseWork', 'mine-and-shared', 'all'],
+  ['try', null, [['pnpm', 'dev']]],
   ['autonomy.level', 'medium', 'full'],
   ['trustedAuthors', ['ada'], ['ada', 'bob']],
   ['reviewBots.logins', [], ['bot']],
@@ -36,7 +37,7 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['reviewFindings', 'summary', 'full'],
   ['monitor.issues', false, true],
   ['flow.default', 'builtin/implement-review', 'builtin/implement'],
-  ['flow.reviews', 'high', 'none'],
+  ['flow.reviews', 'high', 'critical'],
   ['flow.select', [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }], []],
   ['flow.batch.flow', { high: 'builtin/implement-review' }, 'builtin/implement'],
   ['flow.gates.review', 'low', 'high'],
@@ -72,8 +73,9 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['sandboxDomains', ['api.example.com'], null],
   ['sandboxNetwork', 'none', null],
   ['workers.tokens.github', null, { file: '/keys/token' }],
-  ['watch.repos', {}, { 'acme/site': { path: '/work/site' } }],
-  ['watch.owners.acme.repos', { 'acme/site': { workMode: 'off' } }, {}],
+  ['repos.acme/site.path', null, '/work/site'],
+  ['repos', {}, { 'acme/site': { path: '/work/site' } }],
+  ['owners', { acme: { workMode: 'off' } }, {}],
 ];
 
 describe('the looser direction of a setting', () => {
@@ -81,8 +83,8 @@ describe('the looser direction of a setting', () => {
     expect(asks(key, before, after)).toBe(true);
   });
 
-  // The entry of a repository that switches it off asks both ways: with it goes what it held back.
-  const oneWay = LOOSER.filter(([key]) => key !== 'watch.owners.acme.repos');
+  // The entry of an organization that switches it off asks both ways: with it goes what it held back.
+  const oneWay = LOOSER.filter(([key]) => key !== 'owners');
   it.each(oneWay)('%s saves at once from %j back', (key, before, after) => {
     expect(asks(key, after, before)).toBe(false);
   });
@@ -90,7 +92,7 @@ describe('the looser direction of a setting', () => {
   it.each([
     ['usage.lines.claude.weekly', 90, 99],
     ['maxWorkers', 2, 8],
-    ['watch.owners.acme.maxWorkers', 2, 8],
+    ['owners.acme.maxWorkers', 2, 8],
     ['maxTokensPerWeek', 5, 50],
     ['kaizen.auto.tokensPerWeek', 5, 50],
     ['models.build', 'fast', 'frontier'],
@@ -99,8 +101,8 @@ describe('the looser direction of a setting', () => {
     expect(asks(key, before, after)).toBe(false);
   });
 
-  it('reads the setting of a watch entry whose name holds dots', () => {
-    const entry = ['watch', 'owners', 'acme', 'repos', 'acme/site.io', 'workMode'];
+  it('reads the setting of an entry whose name holds dots', () => {
+    const entry = ['repos', 'acme/site.io', 'workMode'];
     expect(loosening({ path: entry, effects: [] }, 'fix', 'build')).not.toBeNull();
     expect(loosening({ path: entry, effects: [] }, 'build', 'fix')).toBeNull();
   });
@@ -108,6 +110,7 @@ describe('the looser direction of a setting', () => {
   it('asks about any change of a setting it does not know in a section of security', () => {
     expect(asks('later.key', 1, 2)).toBe(true);
     expect(loosening({ path: ['later', 'key'], effects: [] }, 1, 2)).toBeNull();
+    expect(loosening({ path: ['repos', 'acme/site', 'later'], effects: [] }, 1, 2)).not.toBeNull();
   });
 
   it('includes critical work only where the change reaches it', () => {
@@ -115,8 +118,8 @@ describe('the looser direction of a setting', () => {
     expect(critical('autonomy.level', 'low', 'full')).toBe(true);
     expect(critical('flow.gates.review', 'low', 'critical')).toBe(false);
     expect(critical('flow.gates.review', 'critical', 'never')).toBe(true);
-    expect(critical('flow.reviews', 'all', 'high')).toBe(false);
-    expect(critical('flow.reviews', 'high', 'none')).toBe(true);
+    expect(critical('flow.reviews', 'low', 'high')).toBe(false);
+    expect(critical('flow.reviews', 'high', 'never')).toBe(true);
     expect(critical('sandbox', 'podman', 'srt')).toBe(false);
     expect(critical('sandbox', 'srt', 'none')).toBe(true);
   });
@@ -143,7 +146,20 @@ describe('the order of a setting', () => {
   it('names the setting that turns another off', () => {
     expect(turnedOffBy('sandboxDomains', () => 'none')).toBe('sandbox');
     expect(turnedOffBy('sandboxDomains', () => 'srt')).toBeNull();
-    expect(turnedOffBy('flow.gates.fixRounds', () => 'never')).toBe('flow.gates.review');
     expect(turnedOffBy('flow.batch.enabled', () => false)).toBeNull();
   });
+});
+
+const answers = (actions: Record<string, JsonValue>) => actionRows({ autonomy: { level: 'high', actions } });
+const includesCritical = (from: Record<string, JsonValue>, to: Record<string, JsonValue>) =>
+  looserAnswers('answers', answers(from), answers(to))?.critical ?? null;
+
+it('an answer that takes in critical work never passes without a question that says so', () => {
+  expect(includesCritical({ merge: 'ask' }, {})).toBe(false);
+  for (const action of ['merge', 'questions', 'cappedStop', 'ready'])
+    expect([action, includesCritical({}, { [action]: { upTo: 'critical' } })]).toEqual([action, true]);
+  for (const action of ['closes', 'release'])
+    expect([action, includesCritical({}, { [action]: 'notify' })]).toEqual([action, true]);
+  expect(includesCritical({ closes: 'notify' }, { closes: 'allow' })).toBe(true);
+  expect(includesCritical({ closes: 'notify' }, {})).toBeNull();
 });

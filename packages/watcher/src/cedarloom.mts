@@ -1,5 +1,5 @@
 // The watcher (docs/watcher/index.md): polls the open pull requests, security alerts and, where the default trigger implement is on, ready issues of the watched repositories
-// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up workers and flow runs
+// (every repository its own entry watches and every one of a watched owner it can push to), starts follow-up workers and flow runs
 // through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
@@ -13,8 +13,9 @@ import type { LogLevel } from '@cedarloom/shared/log';
 await import('@cedarloom/shared/compile-cache').catch(() => {});
 const { loader, log, logAt, message } = await import('./common.mts');
 const { LEVELS } = await import('@cedarloom/shared/log');
-const { onRateLimit } = await import('@cedarloom/providers/registry');
+const { onHistoryCut, onRateLimit } = await import('@cedarloom/providers/registry');
 onRateLimit((line) => log(line, 'warn'));
+onHistoryCut((line) => log(line, 'warn'));
 
 const read = () => import('./commands/read.mts');
 type Command = { takes: (rest: string[]) => boolean; run: (rest: string[]) => unknown };
@@ -25,10 +26,12 @@ const any = () => true;
 const isLevel = (rest: string[]) => none(rest) || (one(rest) && (LEVELS as readonly string[]).includes(rest[0]!));
 const levelOf = ([level]: string[]) => (level as LogLevel | undefined) ?? loader().watch.logLevel;
 const since = (rest: string[]) => rest.length === 2 && rest[0] === '--since';
-// Each gives the JSON it prints; run and supervise, the watcher's own processes, print nothing.
+// Each gives the JSON it prints; run, supervise and intake, the watcher's own processes, print nothing.
 const COMMANDS: Record<string, Command> = {
   run: { takes: isLevel, run: async (rest) => (await import('./poll/loop.mts')).run(levelOf(rest)) },
   supervise: { takes: isLevel, run: async (rest) => (await import('./commands/start.mts')).superviseWatcher(levelOf(rest)) },
+  intake: { takes: isLevel, run: async (rest) => (await import('./intake.mts')).runIntake(levelOf(rest)) },
+  chat: { takes: one, run: async ([act = '']) => (await import('./chat-acts.mts')).doAct(JSON.parse(act)) },
   start: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--debug'), run: async (rest) => (await import('./commands/start.mts')).start(one(rest)) },
   stop: { takes: none, run: async () => (await import('./commands/stop.mts')).stop() },
   end: { takes: none, run: async () => (await import('./commands/stop.mts')).end() },
@@ -61,7 +64,7 @@ try {
   const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command?.takes(rest)) throw new Error((await import('./commands/usage.mts')).USAGE);
   // A log line that a full disk or a closed pipe takes no more is lost, and the watcher and its supervisor go on.
-  if (name === 'run' || name === 'supervise') process.stdout.on('error', () => {});
+  if (['run', 'supervise', 'intake'].includes(name)) process.stdout.on('error', () => {});
   // Any other command's stdout is its JSON answer.
   else logAt('info', (line) => console.error(line));
   const out = await command.run(rest);

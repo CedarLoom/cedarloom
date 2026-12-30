@@ -13,10 +13,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // acme is off but acme/api is not, beta is watched but beta/off is off, and o/off is off.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: {
-  owners: { acme: { workMode: 'off', repos: { 'acme/api': { workMode: 'build' } } }, beta: { repos: { 'beta/off': { workMode: 'off' } } } },
-  repos: { 'o/off': { workMode: 'off' }, 'o/on': {} },
-} }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ owners: { acme: { workMode: 'off' }, beta: { workMode: 'fix' } }, repos: { 'acme/api': { workMode: 'build' }, 'beta/off': { workMode: 'off' }, 'o/off': { workMode: 'off' }, 'o/on': { workMode: 'fix' } } }));
 
 // gh: o/off has no open pull request and its #7 merged, with no runs, texts or labels; every other call fails, so no polled repository gets past its login read.
 const bin = join(root, 'bin');

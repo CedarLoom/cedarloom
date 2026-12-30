@@ -58,6 +58,15 @@ tr[data-row]:has([data-opens]):hover {
   white-space: normal;
 }
 
+.listing td[data-whole] {
+  white-space: nowrap;
+}
+
+/* A badge that holds a long text, such as why a start is held, wraps before the table scrolls. */
+.listing td[data-full] .badge {
+  white-space: normal;
+}
+
 /* A table is laid out by its own box, not the window: the sidebar and the side column take their part of it. */
 .listing-scroll {
   container: listing / inline-size;
@@ -105,6 +114,10 @@ tr[data-row]:has([data-opens]):hover {
   accent-color: var(--cl-accent);
 }
 
+.listing-bar:not([data-on]) {
+  position: static;
+}
+
 .listing-bar {
   display: flex;
   flex-wrap: wrap;
@@ -129,7 +142,7 @@ html:has(.listing-bar) {
   }
 }
 
-/* In a narrow box each row becomes lines, each cell under its column's label. */
+/* In a narrow box each row is two columns, its name first over both. */
 @container listing (max-width: 42.5rem) {
   /* Out of sight, not out of the table: a screen reader still hears each column head. */
   .listing thead:not(:has(button)),
@@ -148,16 +161,22 @@ html:has(.listing-bar) {
   }
 
   .listing tbody tr {
-    display: block;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: var(--cl-space-2xs) var(--mantine-spacing-sm);
     padding: var(--mantine-spacing-xs) 0;
     border-bottom: 1px solid var(--cl-line);
   }
 
   .listing td {
-    display: grid;
-    grid-template-columns: min(9rem, 30%) minmax(0, 1fr);
-    gap: var(--mantine-spacing-xs);
-    justify-items: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    align-items: baseline;
+    column-gap: var(--cl-space-2xs);
+    min-width: 0;
+    padding: 0;
     border: 0;
     overflow-wrap: anywhere;
     /* Over a number column's alignment, which Mantine sets inline. */
@@ -165,7 +184,14 @@ html:has(.listing-bar) {
   }
 
   .listing td > * {
+    min-width: 0;
     max-width: 100%;
+  }
+
+  /* Half a row may be narrower than a badge or a time: there they break. */
+  .listing td[data-whole],
+  .listing td :is(.badge, time) {
+    white-space: normal;
   }
 
   .listing td::before {
@@ -173,23 +199,45 @@ html:has(.listing-bar) {
     color: var(--cl-ink-2);
   }
 
-  /* An opened row's detail takes the whole line. */
+  .listing td[data-bare]::before {
+    content: none;
+  }
+
+  /* Empty cells, also one whose button drew nothing. */
+  .listing td:is(:empty, :has(> .listing-none)) {
+    display: none;
+  }
+
+  /* The name, long texts, bars, buttons, a group's heading and an opened row's detail take the whole line. */
+  .listing tbody tr > th,
+  .listing td:is([data-name], [data-full], :has(.mantine-Button-root, .mantine-ActionIcon-root, [role="meter"])),
+  .listing td:not([data-label]) {
+    grid-column: 1 / -1;
+  }
+
+  .listing td[data-name] {
+    order: -1;
+  }
+
+  .listing td:has([role="meter"], .held-bar) > * {
+    flex-grow: 1;
+  }
+
   .listing td:not([data-label]) {
     display: block;
   }
 
+  /* The box stands beside its row. */
   .listing tbody tr:has(.listing-pick) {
-    display: grid;
-    grid-template-columns: var(--cl-size-target-coarse) minmax(0, 1fr);
-    align-content: start;
-  }
-
-  .listing tbody tr:has(.listing-pick) td {
-    grid-column: 2;
+    position: relative;
+    padding-inline-start: var(--cl-size-target-coarse);
   }
 
   .listing tbody tr td.listing-pick {
-    grid-column: 1;
+    position: absolute;
+    inset-inline-start: 0;
+    top: var(--mantine-spacing-xs);
+    grid-column: auto;
     width: auto;
     padding: 0;
   }

@@ -23,12 +23,12 @@ import {
   type Reply,
   resources,
   postsOf,
-  unmoved,
   recordedRead,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
-import { settingsRead } from './view-fixtures.ts';
+import { lateSettings, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -122,11 +122,11 @@ test('the token in the fragment opens the session, leaves the address and each v
   await expect(again.getByRole('alert')).toContainText('Open the link that cedarloom-app printed.');
 });
 
-// The machine at 1440 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
+// The machine at 1600 px with a ticket that can start and one the watcher holds, on a view without a card of its own.
 const freeView = async (page: Page, workMode = 'build', over: Answers = {}): Promise<void> => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await viewWith(
     page,
     {
@@ -166,13 +166,13 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
   });
   const column = page.getByRole('complementary', { name: 'Free now' });
   await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals –/);
-  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems \d/);
+  await expect(page.locator('.way[data-way="problems"]')).toHaveText(/^Problems\s*$/);
   await expect(page.locator('.way[data-way="steps"]')).toHaveText(/^Your steps –/);
   await unmoved(page, async () => {
     resolve();
     await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
     await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
-    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
+    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals\s*$/);
   });
   // The check itself: a control drawn anew in another place is named.
   const redraw = () =>
@@ -238,10 +238,10 @@ test.describe('in UTC', () => {
     await freeView(page);
     const ways = page.getByRole('group', { name: 'Waiting for you' });
     await expect(ways.getByRole('button')).toHaveText([
-      /^Questions 0/,
-      /^Approvals 0, 0\scritical/,
+      /^Questions\s*$/,
+      /^Approvals\s*$/,
       /^Your steps [1-9]/,
-      /^Problems \d/,
+      /^Problems\s*$/,
     ]);
     await page.keyboard.press('s');
     const pane = page.getByRole('complementary', { name: /^Your steps: 1 of/ });
@@ -280,6 +280,22 @@ test.describe('in UTC', () => {
     await expect(ready).toContainText('Not in Build');
     await expect(ready).not.toContainText('Starts now');
   });
+});
+
+test('Free now stands beside the page from 1600 px, and no page but Flows is wider than 100rem', async ({ page }) => {
+  await page.setViewportSize({ width: 1599, height: 900 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const column = page.getByRole('complementary', { name: 'Free now' });
+  await expect(page.getByRole('button', { name: 'Free now' })).toBeVisible();
+  await expect(column).toHaveCount(0);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(column).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Free now' })).toHaveCount(0);
+  await page.setViewportSize({ width: 3440, height: 1440 });
+  const main = page.getByRole('main');
+  await expect.poll(async () => (await boxOf(main)).width).toBe(1600);
+  await viewLink(page, 'Flows').click();
+  await expect.poll(async () => (await boxOf(main)).width).toBeGreaterThan(1600);
 });
 
 test('the sidebar footer stays pinned at short heights', async ({ page }) => {
@@ -342,9 +358,9 @@ test('the main content takes the focus, t switches the theme and Display keeps i
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto(new URL('/settings/computer', target.url).href);
-  await page.getByRole('button', { name: 'Light theme' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Dark theme' })).toBeVisible();
   await page.getByText('% left', { exact: true }).click();
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
@@ -496,6 +512,28 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   await expect(list).toBeVisible();
 });
 
+test("the bar's entries have no border at rest, and its theme button keeps the choice on a phone too", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const bar = page.getByRole('region', { name: 'Status' });
+  const problems = bar.getByRole('button', { name: /^Problems/ });
+  await expect(problems).toBeVisible();
+  const bordered = await bar
+    .locator('a, button')
+    .evaluateAll((all) =>
+      all.filter((one) => getComputedStyle(one).borderTopWidth !== '0px').map((one) => one.textContent),
+    );
+  expect(bordered).toEqual([]);
+  await bar.getByRole('button', { name: 'Dark theme' }).press('Enter');
+  await expect(bar.getByRole('button', { name: 'Light theme' })).toHaveCSS('outline-style', 'solid');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(bar.getByRole('button', { name: 'Light theme' })).toBeVisible();
+});
+
 /** What is drawn past the edges of the top bar's box, by its text. */
 const outsideTopBar = (page: Page): Promise<string[]> =>
   page.locator('.top-bar').evaluate((bar) => {
@@ -617,3 +655,96 @@ test('Escape closes "Not sent yet", opened by a click or by a key', async ({ pag
   await words.press('Enter');
   await closes();
 });
+
+test('at 390 px with large text the counts stand two by two, clear of the title, and the menu works by keyboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const ways = page.getByRole('group', { name: 'Waiting for you' }).getByRole('button');
+  await expect(ways).toHaveCount(4);
+  // Through the CSSOM, which the CSP allows, unlike a style element.
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const boxes = await Promise.all([...(await ways.all()), page.getByRole('heading', { level: 1 })].map(boxOf));
+  for (const [at, one] of boxes.entries()) {
+    for (const other of boxes.slice(at + 1)) {
+      const apart =
+        one.x + one.width <= other.x ||
+        other.x + other.width <= one.x ||
+        one.y + one.height <= other.y ||
+        other.y + other.height <= one.y;
+      expect(apart, JSON.stringify([one, other])).toBe(true);
+    }
+  }
+  expect(new Set(boxes.slice(0, 4).map(({ x }) => Math.round(x))).size).toBe(2);
+  expect(new Set(boxes.slice(0, 4).map(({ y }) => Math.round(y))).size).toBe(2);
+  // Nothing of a count spills out of its button, over a neighbor.
+  expect(await ways.evaluateAll((all) => all.filter((way) => way.scrollHeight > way.clientHeight).length)).toBe(0);
+  const menu = page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Open the views' });
+  await menu.press('Enter');
+  const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
+  await expect(drawer.getByRole('link', { name: 'Board' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
+// Leaves a settings field while it saves, for Projects at `width`; `end` ends the save, so that page says it.
+const savedOnAnotherPage = async (page: Page, width: number): Promise<{ end: () => void; sent: unknown[] }> => {
+  const left = Promise.withResolvers<void>();
+  const { answers, sent } = lateSettings(() => left.promise);
+  await viewWith(page, { ...machine, ...dashboards, ...answers }, '/settings/sessions');
+  const input = page.getByLabel('daysKept', { exact: true }).last();
+  await input.fill('30');
+  await page.locator('.side a[href="/projects"]').click();
+  await expect(input).toHaveCount(0);
+  // So low that a message lies where the page's content ends.
+  await page.setViewportSize({ width, height: 360 });
+  await expect(page.locator('.side')).toHaveCount(0);
+  return { end: left.resolve, sent };
+};
+
+// The message of that save on a phone, found by its place, as its words are the catalog's.
+const messageOnPhone = async (page: Page, width: number): Promise<void> => {
+  const { end, sent } = await savedOnAnotherPage(page, width);
+  const used = page.getByRole('main').getByRole('link', { name: 'site', exact: true });
+  // The page's last read is there, so the link stands where it stays.
+  await expect(page.getByRole('main')).toContainText('cedarloom overview --json');
+  await used.focus();
+  // Where the message comes, just above the status line.
+  await used.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().bottom - innerHeight + 60));
+  expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
+  const said = page.locator('.page-said').getByRole('status');
+  await unmoved(page, async () => {
+    end();
+    await expect(said).toBeVisible();
+  });
+  const [message, link] = [await boxOf(page.locator('.page-box')), await boxOf(used)];
+  expect(message.y + message.height).toBeLessThanOrEqual(link.y);
+  const words = await said.innerText();
+  const close = page.locator('.page-close');
+  await close.press('Enter');
+  await expect(close).toBeHidden();
+  await expect(used).toBeFocused();
+  await page.locator('.status-line .undo-slot button').press('Enter');
+  // A new message shows again, here with its question, whose second button makes the change.
+  await page.locator('.setting-question-buttons button').last().press('Enter');
+  await expect(said).not.toHaveText(words);
+  await expect(close).toBeVisible();
+  expect(sent).toEqual([30, null]);
+};
+
+for (const { locale, width } of [
+  { locale: 'en-US', width: 390 },
+  { locale: 'de-DE', width: 320 },
+]) {
+  test.describe(`on a phone in ${locale}`, () => {
+    test.use({ locale });
+
+    test('no line stands empty, and a message lies clear over the page, closes by keyboard and undoes', async ({
+      page,
+    }) => {
+      await messageOnPhone(page, width);
+    });
+  });
+}

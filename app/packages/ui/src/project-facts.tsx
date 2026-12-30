@@ -129,7 +129,7 @@ export const ProjectFacts = ({
 }): ReactNode => {
   const { checks, defaultBranch, release, unreleased, clone } = state;
   return (
-    <Group gap="xl" align="flex-start">
+    <div className="project-facts">
       <Fact name={text('ui.project.fact', { fact: 'main' })}>
         <MainChecks checks={checks} />
         {defaultBranch !== null && (
@@ -145,6 +145,6 @@ export const ProjectFacts = ({
         <Cost cost={cost} />
       </Fact>
       <LocalCopy clone={clone} defaultBranch={defaultBranch} path={path} />
-    </Group>
+    </div>
   );
 };

@@ -10,7 +10,7 @@ import {
   settingFields,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Switch, Text } from '@mantine/core';
+import { Switch } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
@@ -28,10 +28,11 @@ import { OriginText } from './setting-origin.tsx';
 import { isLooser, loosening } from './setting-rank.ts';
 import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
-import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
-import { type Back, matches } from './setting-rows.ts';
+import { SaidHere, SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
+import type { Back } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { Effects } from './settings-form.tsx';
+import { Share, useIsShared, useStanding } from './share-row.tsx';
 import { holdsFrom, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 type Findings = FeatureSwitched['findings'];
@@ -171,20 +172,25 @@ type InfoProps = {
   refusal: Refusal | null;
   /** Whether the scope's own switch is riskier than the inherited one. */
   looser?: boolean;
+  share?: ReactNode;
   /** The link that takes the switch out of the scope. */
   back?: ReactNode;
   question?: ReactNode;
   children: ReactNode;
 };
 // Whether a feature uses a model, and what it affects.
-const Badges = ({ model, effects }: Pick<FeatureRow, 'model' | 'effects'>): ReactNode => (
+const Badges = ({
+  settingKey,
+  model,
+  effects,
+}: Pick<FeatureRow, 'model' | 'effects'> & { settingKey: string | null }): ReactNode => (
   <>
     {model && (
       <StatusBadge kind="feature" status="model">
         {text('ui.settings.model')}
       </StatusBadge>
     )}
-    <Effects effects={effects} />
+    <Effects path={settingKey?.split('.') ?? []} effects={effects} />
   </>
 );
 
@@ -197,16 +203,19 @@ const RowInfo = ({
   description,
   refusal,
   looser = false,
+  share,
   back,
   question,
   children,
 }: InfoProps): ReactNode => {
   const scope = use(ScopeContext);
+  const standing = useStanding(settingKey === null ? [] : [settingKey]);
+  const isOwn = useIsShared(settingKey) || row.source === scope;
   return (
     <SettingParts
       name={
         <SettingName id={id} title={title} settingKey={settingKey}>
-          <Badges {...row} />
+          <Badges {...row} settingKey={settingKey} />
         </SettingName>
       }
       about={
@@ -218,16 +227,41 @@ const RowInfo = ({
       state={
         settingKey !== null && (
           <>
-            <OriginText from={row.source === scope ? 'here' : (row.source ?? 'default')} looser={looser} />
+            <OriginText from={isOwn ? 'here' : (row.source ?? 'default')} looser={looser} standing={standing} />
             <Overridden settingKey={settingKey} />
           </>
         )
       }
+      share={share}
       back={back}
       question={question}
     >
       {children}
     </SettingParts>
+  );
+};
+
+// What gives the user's own switch in a project to the team; `refusal` is why cedarloom.json cannot hold it.
+const ShareSwitch = ({
+  name,
+  settingKey,
+  held,
+  refusal,
+}: {
+  name: string;
+  settingKey: string;
+  held: Held;
+  refusal: (on: boolean) => Refusal | null;
+}): ReactNode => {
+  const why = typeof held === 'boolean' ? refusal(held) : null;
+  const isOneWay = why?.params['reason'] === 'on_only' || why?.params['reason'] === 'off_only';
+  const bar = isOneWay ? 'looser' : 'never';
+  return (
+    <Share
+      name={name}
+      value={typeof held === 'boolean' ? text('ui.project.switch', { on: String(held) }) : ''}
+      items={[{ key: settingKey, inherited: undefined, bar: why === null ? null : bar }]}
+    />
   );
 };
 
@@ -477,27 +511,37 @@ const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): 
   const id = `setting-${part.key.replaceAll('.', '-')}`;
   return (
     <div className="feature-part" role="group" aria-labelledby={namedBy(id)}>
-      <RowInfo
-        id={id}
-        reasonId={`${id}-reason`}
-        title={partTitle(titles, part.key)}
-        settingKey={part.key}
-        row={{ model: part.model, effects: [], source: part.source }}
-        description={text('ui.settings.part-description', { part: idPart(part.key) })}
-        refusal={refusal}
-        question={question}
-      >
-        <Switch
-          checked={part.on}
-          disabled={busy || back.asked !== null || back.saving.sending || refusal !== null}
-          aria-labelledby={namedBy(id)}
-          aria-describedby={refusal === null ? undefined : `${id}-reason`}
-          onChange={toggle}
-        />
-      </RowInfo>
-      <SwitchResult name={part.key} error={switching.error} busy={busy} changed={changed} isLast={isLast} back={back}>
-        {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
-      </SwitchResult>
+      <SaidHere>
+        <RowInfo
+          id={id}
+          reasonId={`${id}-reason`}
+          title={partTitle(titles, part.key)}
+          settingKey={part.key}
+          row={{ model: part.model, effects: [], source: part.source }}
+          description={text('ui.settings.part-description', { part: idPart(part.key) })}
+          refusal={refusal}
+          share={
+            <ShareSwitch
+              name={partTitle(titles, part.key) ?? part.key}
+              settingKey={part.key}
+              held={heldOf(part)}
+              refusal={(on) => partRefusal(states, { feature, part: part.key, scope: 'project', on })}
+            />
+          }
+          question={question}
+        >
+          <Switch
+            checked={part.on}
+            disabled={busy || back.asked !== null || back.saving.sending || refusal !== null}
+            aria-labelledby={namedBy(id)}
+            aria-describedby={refusal === null ? undefined : `${id}-reason`}
+            onChange={toggle}
+          />
+        </RowInfo>
+        <SwitchResult name={part.key} error={switching.error} busy={busy} changed={changed} isLast={isLast} back={back}>
+          {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
+        </SwitchResult>
+      </SaidHere>
     </div>
   );
 };
@@ -532,6 +576,9 @@ const useFeatureReset = (
   };
 };
 
+const featureTitle = (titles: Titles, { feature, key }: FeatureRow): string =>
+  titles.get(`features.${feature}`) ?? titles.get(key ?? '') ?? feature;
+
 // What a feature is, and its switch where it switches itself.
 const RowMain = ({
   id,
@@ -539,6 +586,7 @@ const RowMain = ({
   refusal = null,
   busy = false,
   toggle,
+  share,
   back,
   question,
   looser = false,
@@ -548,6 +596,7 @@ const RowMain = ({
   refusal?: ReturnType<typeof scopeRefusal>;
   busy?: boolean;
   toggle?: () => void;
+  share?: ReactNode;
   back?: ReactNode;
   question?: ReactNode;
   looser?: boolean;
@@ -558,11 +607,12 @@ const RowMain = ({
     <RowInfo
       id={id}
       reasonId={reasonId}
-      title={titles.get(`features.${row.feature}`) ?? titles.get(row.key ?? '') ?? row.feature}
+      title={featureTitle(titles, row)}
       settingKey={row.key}
       row={row}
       description={text('ui.settings.description', { feature: row.feature })}
       refusal={refusal}
+      share={share}
       back={back}
       question={question}
       looser={looser}
@@ -636,7 +686,7 @@ const useSwitchedFeature = ({ client, row, states, scope, back, heldOf }: Switch
 
 // The row of a feature that switches itself: its switch, the link back and the outcome of the last change.
 const SwitchedFeature = (props: SwitchedProps): ReactNode => {
-  const { row, states, scope, back } = props;
+  const { row, states, scope, back, heldOf } = props;
   const { feature, key, on } = row;
   const { switched, changed, isLast, last, question, busy, error, linkFocus, toggle, reset } =
     useSwitchedFeature(props);
@@ -648,6 +698,14 @@ const SwitchedFeature = (props: SwitchedProps): ReactNode => {
         refusal={scopeRefusal(states, feature, scope, !on)}
         busy={busy}
         toggle={toggle}
+        share={
+          <ShareSwitch
+            name={featureTitle(use(TitlesContext), row)}
+            settingKey={key}
+            held={heldOf(row)}
+            refusal={(value) => scopeRefusal(states, feature, 'project', value)}
+          />
+        }
         back={
           back !== null && (
             <BackLink
@@ -691,17 +749,6 @@ const titlesOf = (read: SettingsRead | null): Titles => {
   ]);
 };
 
-// Whether a feature's name, or the key or title of its switch or of a part, holds the search.
-const holds = (query: string, { feature, key, parts }: FeatureRow, titles: Titles): boolean =>
-  matches(
-    query,
-    feature,
-    key ?? '',
-    titles.get(`features.${feature}`),
-    titles.get(key ?? ''),
-    ...parts.flatMap((part) => [part.key, partTitle(titles, part.key)]),
-  );
-
 /** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null, and `heldOf` what `scope` holds of a switch, null for nothing, undefined where the page cannot tell, which leaves out Undo. */
 export const FeatureGroups = ({
   client,
@@ -710,7 +757,6 @@ export const FeatureGroups = ({
   scope,
   backOf,
   heldOf,
-  query = '',
 }: {
   client: Api;
   states: FeatureStates;
@@ -719,15 +765,9 @@ export const FeatureGroups = ({
   scope: ConfigScope;
   backOf: (row: FeatureRow) => Back | null;
   heldOf: HeldOf;
-  /** Only the features whose name, title, key or part holds it show. */
-  query?: string;
 }): ReactNode => {
   const titles = titlesOf(read);
-  const groups = featureGroups(states.features)
-    .map(({ area, rows }) => ({ area, rows: rows.filter((row) => holds(query, row, titles)) }))
-    .filter(({ rows }) => rows.length > 0);
-  if (groups.length === 0) return <Text c="dimmed">{text('ui.settings.no-matches')}</Text>;
-  const sections = groups.map(({ area, rows }) => (
+  const sections = featureGroups(states.features).map(({ area, rows }) => (
     <Section key={area} title={text('ui.settings.area', { area })}>
       <SettingLines>
         {rows.map((row) => (

@@ -8,14 +8,16 @@
 // the caller keeps it as it is. Each operation throws the runner's error, with gh's stderr, on a failed call.
 //
 // The issue providers: issues, their labels and comments, their events and timelines,
-// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
-// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, gitea and
+// forgejo, plus experimental linear, jira, gitlab and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
-import type { HostedProvider, Support } from './names.mts';
+import type { HostedProvider, Support, Visibility } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
+import type { Account, Identity } from './tracker-accounts.mts';
+import type { HostRule, RuleChange, RuleOffer, RuleTarget } from './tracker-rules.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -68,13 +70,15 @@ const FORGEJO_RETARGET = 'https://forgejo.org/docs/latest/admin/config-cheat-she
 const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
 // Gitea and Forgejo name no editor of a comment or review, so one is told apart by its update time, which counts seconds.
 const COMMENT_SECOND = { level: 'emulated', note: 'no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen' } as const;
-// A forge with no stack feature takes sequential pull requests: the next part starts once the one below merged.
-const STACKS = { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' } as const;
 const RULES_LATER = (note: string) => ({ level: 'unbuilt', note }) as const;
 const NO_IDENTITY = RULES_LATER("the token's rights and the account's signing keys");
 const NO_SETTINGS = { level: 'host', note: 'none of the settings doctor compares is read here' } as const;
 const STATUS_ALONE = { level: 'emulated', note: "a commit status' description and link: the host has no check with a summary, text or annotations" } as const;
 const NO_STACK_OP = (note: string, source: string) => ({ level: 'host', note, source }) as const;
+const NO_STACKS = (source: string) => ({
+  stacks: { level: 'emulated', note: 'sequential pull requests: the next part starts once the one below merged' },
+  mergeStack: NO_STACK_OP('no stack feature', source), stackBelow: NO_STACK_OP('no stack feature', source),
+}) as const;
 // A provider without the read of the pages' data: the commands that show it make each call alone.
 const NO_PAGE_READS = {
   pageReads: { level: 'none', note: 'the commands that show its data make each call alone' },
@@ -101,12 +105,13 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   queue: { level: 'host', note: 'no merge queue or train; auto-merge when checks pass is chosen per pull request, and the watcher never requests it', source: api },
   bypass: { level: 'emulated', note: "the push allowlist of a branch protection and an administrator's merge past it; an allowlist of teams counts where the login may read their members", source: api },
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
-  rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call of that process to the host fails at once until its `Retry-After` has passed, a minute without one' },
+  rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call to the host fails at once until its `Retry-After` has passed, a minute without one' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
+  previewUrl: { level: 'host', note: 'no deployment API', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
   alertUpdates: { level: 'host', note: 'no security alert API', source: api },
-  stacks: STACKS,
+  ...NO_STACKS(api),
 });
 
 const WIP_TITLE = { level: 'emulated', note: 'the title prefix `WIP:`; a server whose own prefixes lack it refuses' } as const;
@@ -146,7 +151,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     ...NO_PAGE_READS,
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of the comparison', source: GITEA_API },
     pullRequestComments: COMMENT_SECOND,
@@ -159,9 +164,8 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
-    mergeStack: NO_STACK_OP('no stack feature', GITEA_API),
   } },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff', source: FORGEJO_API },
     pullRequestComments: COMMENT_SECOND,
@@ -179,7 +183,6 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: a merge that deletes its branch retargets the pull requests on it only where the server sets `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', FORGEJO_RETARGET),
-    mergeStack: NO_STACK_OP('no stack feature', FORGEJO_API),
   } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
     checkDetails: { level: 'emulated', note: "a commit status' description and link; a status set on the pull request alone gives none" },
@@ -194,6 +197,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     ...NO_APPROVAL,
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
+    previewUrl: { level: 'host', note: 'a deployment record of an environment names no address (unverified)' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
@@ -213,10 +217,9 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
     stoppedJobs: { level: 'emulated', note: "a job's errors that name no parallel job or no matching agent (unverified); no wait for an agent that ran out, nor who cancelled a job", source: 'https://learn.microsoft.com/en-us/azure/devops/pipelines/troubleshooting/troubleshoot-start?view=azure-devops' },
     teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
-    stacks: STACKS,
+    ...NO_STACKS('https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops'),
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: the target branch of a pull request changes by hand or by the API', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/pull-requests?view=azure-devops'),
-    mergeStack: NO_STACK_OP('no stack feature', 'https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops'),
   } },
 };
 
@@ -238,19 +241,6 @@ type BypassActor = { kind: string; id: number | null };
 // runs only actions pinned to a full commit; mergeNeedsPipeline: a merge waits for a passed pipeline.
 export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMergedBranches' | 'dependencyAlerts' | 'dependencyUpdates' | 'secretScanning' | 'pushProtection' | 'pinnedActions' | 'limitedEnvironments' | 'keptIssues' | 'mergeNeedsPipeline';
 export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
-
-// A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
-export type HostRule = 'pull' | 'approval' | 'checks' | 'reviewers' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
-// Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
-export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
-// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or a request for each check the owner may
-// pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
-export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
-export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
-// Who the provider's token acts as. login: null for an app's installation token, which has no user. push: whether it may push to the
-// repository, null where the host does not tell for this kind of token. keys: the account's public keys that verify its commits, SSH ones
-// as `<type> <key>`, GPG ones by key id; null where they were not read.
-export type Identity = { login: string | null; push: boolean | null; keys: { ssh: string[]; gpg: string[] } | null };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -338,6 +328,8 @@ export type Check = { name: string; workflow: string | null; state: 'pending' | 
 // annotations, as `<path>:<line>: <message>`; a commit status has its description as title alone. Text from outside: never trusted.
 export type CheckDetail = Check & { title: string; summary: string; text: string; annotations: string[] };
 export const statusDetail = (check: Check, description: string | null | undefined): CheckDetail => ({ ...check, title: description ?? '', summary: '', text: '', annotations: [] });
+// The first https address of a commit's deployments, newest first, as previewUrl gives it; null without one.
+export const firstHttps = (urls: (string | null | undefined)[]): string | null => urls.map((url) => URL.parse(url ?? '')).find((url) => url?.protocol === 'https:')?.href ?? null;
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -424,6 +416,8 @@ export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
   viewerPermission(repo: string): string;
+  // The authenticated user's account, or that of the login of, who wrote on repo. Throws where the host names none.
+  account(of?: { repo: string; login: string }): Account;
   // A login's permission on repo, as the REST API's legacy one: admin, write (maintain reads as write), read or none.
   permission(repo: string, login: string): string;
   // The logins of repo's admins, of a team's members, and a team's slug by its id in the organization of that id.
@@ -437,8 +431,8 @@ export type RepositoryProvider = RepositoryLinks & {
 
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
-  // Whether repo is public: true unless its provider says it is private.
-  isPublic(repo: string): boolean;
+  // Who reads repo: all, the signed-in accounts of its host, enterprise or organization alone (internal), or those given access (private).
+  visibility(repo: string): Visibility;
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both. etags: the
   // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.
@@ -451,6 +445,8 @@ export type RepositoryProvider = RepositoryLinks & {
   identity(repo: string, keys: boolean): Identity | null;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
+  // The address of the newest successful deployment of commit that has an https one, null where the host lists none.
+  previewUrl(repo: string, commit: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.
   branchTip(repo: string, branch: string): string;
   branchHead(repo: string, branch: string): string | null;
@@ -503,10 +499,11 @@ export type RepositoryProvider = RepositoryLinks & {
   // Stacked pull requests: puts pull request n, whose base is pull request below's head branch, on the top of the stack that holds
   // below, or makes a stack of the two. Merges pull request n by squash, pinned to head, with the open pull requests below it in its
   // stack (GitLab merges the bottom one alone, and any other throws), or queues them where the base has a merge queue, and says what
-  // happened: merged, queued, or pending (the host works on it).
-  // A host with no stack feature throws.
+  // happened: merged, queued, or pending (the host works on it). A host with no stack feature throws. stackBelow: the open pull requests
+  // below n in its stack, bottom first (on GitLab the one right below alone), null where n is in no stack, as on a host without them.
   stackPullRequest(repo: string, below: number, n: number): void;
   mergeStack(repo: string, n: number, head: string): 'merged' | 'queued' | 'pending';
+  stackBelow(repo: string, n: number): number[] | null;
   // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
   // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
   addPullRequestLabel(repo: string, n: number, name: string): void;
@@ -644,8 +641,8 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },
@@ -757,7 +754,7 @@ export type IssueProvider = {
   create(repo: string, title: string, labels: string[], body: string): string;
   // Changes an issue's title, body, labels or milestone (null: none).
   edit(repo: string, n: number, change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null }): void;
-  // Closes an issue with a reason or as a duplicate of another, comment posted with the close; reopens one. canCloseAsDuplicate: whether
+  // Closes an issue with a reason or as a duplicate of another, comment posted with the close, or throws NoClosingStep (no-closing-step.mts); reopens one. canCloseAsDuplicate: whether
   // the close takes duplicateOf.
   close(repo: string, n: number, how: { reason?: string; duplicateOf?: number; comment?: string }): void;
   reopen(repo: string, n: number): void;
@@ -792,8 +789,8 @@ export type IssueProvider = {
   events(repo: string, n: number, cached: boolean): IssueEvent[];
   timeline(repo: string, n: number): IssueEvent[];
 
-  // The issues that block an issue, and those it blocks; a blocker added or removed by its REST id (id above).
-  blockers(repo: string, n: number, cached: boolean): Blocker[];
+  // The issues that block an issue, each with its stateReason as Issue has it, and those it blocks; a blocker added or removed by its REST id (id above).
+  blockers(repo: string, n: number, cached: boolean): (Blocker & Pick<Issue, 'stateReason'>)[];
   blocking(repo: string, n: number): Blocker[];
   addBlocker(repo: string, n: number, id: string): void;
   removeBlocker(repo: string, n: number, id: string): void;

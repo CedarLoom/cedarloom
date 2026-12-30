@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The rubric scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
-// request, with the judge, a model of the judge role, by each scorer of the plugin's, the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
+// The scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
+// request, with the judge, a model of the judge role, or a scorer's script or command, by each scorer of the plugin's, the user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
 //        node score.mts --task <owner/repo#n>... [--dry-run | --jsonl]   (each task's jobs, as JSON; --dry-run: what it would grade, no judge call; --jsonl: a line per task as it ends)
@@ -8,11 +8,12 @@
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isAgent } from '@cedarloom/hosts/registry';
-import { gitProgram } from '@cedarloom/shared/git';
+import { executable, gitProgram } from '@cedarloom/shared/git';
+import { sh } from '@cedarloom/shared/child';
 import type { Answer } from '@cedarloom/contracts/batch';
 import { batchOf } from '@cedarloom/providers/batch/registry';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '@cedarloom/config/config';
@@ -25,21 +26,19 @@ import { continued, type Event } from '@cedarloom/shared/task-record';
 import { grouped, read, since as sinceOf } from '@cedarloom/watcher/tasks';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { scorerOf, type Scorer } from './scorer-file.mts';
-import * as efficiency from './scorers/efficiency.mts';
-import * as procedureCompliance from './scorers/procedure-compliance.mts';
 import { untouched } from './scorers/redundant-tests.mts';
-import * as testsRun from './scorers/tests-run.mts';
+import { type Graded, outdated, type Script, SCRIPT_SCORERS, scoreIdOf } from './scorers/scripts.mts';
 import { transcriptOf } from './transcripts.mts';
 import { sameRepo } from '@cedarloom/shared/repository';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 // The worker kinds whose jobs are graded, as tasks.mts names them.
-const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
+export const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
-// One graded run: a watcher job (job and repo set) or a local session (both null).
-type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
+// One graded run: a watcher job (job and repo set) or a local session (both null). brief: the class a flow run's brief named, else null.
+type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; outcome: unknown; transcripts: string[]; brief: string | null };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate | null; tokens: Tokens | null; scoreId?: string };
 type Env = Record<string, string | undefined>;
 // The parts of a transcript line condense() reads.
@@ -51,17 +50,27 @@ const lineCount = (text: unknown) => (typeof text === 'string' && text ? text.sp
 const blocksOf = (content: unknown): Block[] => (Array.isArray(content) ? content.filter((b): b is Block => typeof b === 'object' && b !== null) : []);
 const textOf = (content: unknown): string => (typeof content === 'string' ? content : blocksOf(content).flatMap((b) => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n'));
 
-// The scorers of folder, none when it does not exist, each checked by scorerOf; a file with an error, or a name given
-// twice, refuses them all. A repository's folder (inRepo) refuses a link in it too: a cloned repository could point it outside itself.
-function readScorers(folder: string, inRepo: boolean): Scorer[] {
+// Each scorer folder's <slug>/scorer.md as scorerOf reads it, none when the folder does not exist. A repository's folder (inRepo)
+// refuses a link and a command: a cloned repository could point outside itself, or run its code on this machine.
+export function scorerFiles(folder: string, inRepo: boolean): ({ file: string } & ReturnType<typeof scorerOf>)[] {
   let entries;
   try { entries = readdirSync(folder, { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-  const scorers = entries.filter((d) => d.isDirectory() || d.isSymbolicLink()).sort((a, b) => (a.name < b.name ? -1 : 1)).map((d) => {
-    if (inRepo && d.isSymbolicLink()) throw new Error(`${join(folder, d.name)} is a link`);
+  return entries.filter((d) => d.isDirectory() || d.isSymbolicLink()).sort((a, b) => (a.name < b.name ? -1 : 1)).map((d) => {
     const file = join(folder, d.name, 'scorer.md');
-    const text = inRepo ? plainFile(file) : readFileSync(file, 'utf8');
-    if (text === null) throw new Error(`${file}: no such file`);
-    const { scorer, findings } = scorerOf(file, text);
+    const refused = (message: string) => ({ file, findings: [{ rule: 'scorer-file', file, line: null, message }] });
+    if (inRepo && d.isSymbolicLink()) return refused(`${join(folder, d.name)} is a link`);
+    let text: string | null;
+    try { text = inRepo ? plainFile(file) : readFileSync(file, 'utf8'); } catch (e) { return refused((e as Error).message); }
+    if (text === null) return refused('no such file');
+    const read = scorerOf(file, text);
+    if (inRepo && read.scorer?.command) return refused(`scorer ${read.scorer.name}: a repository's folder keeps rubrics alone, so it takes no command`);
+    return { file, ...read };
+  });
+}
+
+// The scorers of folder; a file with an error, or a name given twice, refuses them all.
+function readScorers(folder: string, inRepo: boolean): Scorer[] {
+  const scorers = scorerFiles(folder, inRepo).map(({ scorer, findings }) => {
     if (!scorer) throw new Error(findings.map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`).join('\n'));
     return scorer;
   });
@@ -70,34 +79,39 @@ function readScorers(folder: string, inRepo: boolean): Scorer[] {
   return scorers;
 }
 
-// The script scorers, which grade a run's transcripts with no model call: each as a Scorer with the labels passed and failed, and its
-// grade; a folder's scorer of the same name replaces it, and is a rubric scorer.
-type Graded = { label: string; score: number; reason: string };
-type Script = { name: string; version: number; description: string; passingScore: number; samplingRate: number; labels?: { value: string; score: number }[]; grade: (transcripts: string[]) => Graded };
+// The script scorers, each as a Scorer with the labels passed and failed where it names none, and its grade; a folder's scorer of the
+// same name replaces it, and is a rubric scorer.
 // A rubric scorer's grade a script gives without a judge call, for the runs it settles: null where the judge must grade.
 const SETTLED = new Map<string, (transcripts: string[]) => Graded | null>([['redundant-tests', untouched]]);
 const SCRIPTS = new WeakMap<Scorer, Script>();
-const scriptScorers = (): Scorer[] => [testsRun, efficiency, procedureCompliance].map((script: Script) => {
+const scriptScorers = (): Scorer[] => SCRIPT_SCORERS.map((script) => {
   const scorer: Scorer = { name: script.name, description: script.description, labels: (script.labels ?? [{ value: 'passed', score: 1 }, { value: 'failed', score: 0 }]).map((l) => ({ ...l, description: '' })), passingScore: script.passingScore, samplingRate: script.samplingRate, rubric: '' };
   SCRIPTS.set(scorer, script);
   return scorer;
 });
-// The deterministic id of a script scorer's grade of a run: its job (a local session's sessions), the scorer and its version.
-const scoreIdOf = (run: { job: string | null; sessions: string[] }, script: Script) => createHash('sha256').update(JSON.stringify([run.job ?? run.sessions.join(' '), script.name, script.version])).digest('hex').slice(0, 16);
 
-// The scorers of the plugin's and the user's folders and, given project, its .cedarloom/scorers, each replacing an earlier one of the same name.
-function scorersOf(env: Env, project: string | null): Scorer[] {
-  const byName = new Map<string, Scorer>(scriptScorers().map((s) => [s.name, s]));
-  const folders: [string, boolean][] = [[SCORERS, false], [join(userFolder(env), 'scorers'), false], ...(project === null ? [] : [[projectFolder(project, 'scorers'), true] as [string, boolean]])];
-  for (const [folder, inRepo] of folders) for (const s of readScorers(folder, inRepo)) byName.set(s.name, s);
+// The scorer folders, a later one replacing an earlier one's scorer of the same name: the plugin's, the user's and, given project, its
+// .cedarloom/scorers.
+export const scorerFolders = (env: Env, project: string | null) => [
+  { from: 'built-in', folder: SCORERS, inRepo: false },
+  { from: 'yours', folder: join(userFolder(env), 'scorers'), inRepo: false },
+  ...(project === null ? [] : [{ from: 'repository', folder: projectFolder(project, 'scorers'), inRepo: true }]),
+];
+
+// Each scorer by name, with the folder it comes from; the script scorers are built in.
+export function scorersOf(env: Env, project: string | null): { scorer: Scorer; from: string }[] {
+  const byName = new Map(scriptScorers().map((scorer) => [scorer.name, { scorer, from: 'built-in' }]));
+  for (const { from, folder, inRepo } of scorerFolders(env, project)) for (const scorer of readScorers(folder, inRepo)) byName.set(scorer.name, { scorer, from });
   return [...byName.values()];
 }
+export const kindOf = (scorer: Scorer) => (SCRIPTS.has(scorer) ? 'script' : scorer.command ? 'command' : 'rubric');
 
-// A Claude Code transcript as the judge reads it: the user's and the assistant's messages, each tool call with its input, each failed
-// one with its error, and last the diff stat of the edits that succeeded. Thinking, meta lines and successful tool output are left out.
-export function condense(transcript: string): string {
-  const out: string[] = [];
-  const names = new Map<unknown, string>();
+// A transcript's messages, tool calls and failed calls in their order, and the lines its successful edits changed per file.
+type Call = { kind: 'call'; name: string; input: Record<string, unknown>; error: string | null };
+type Entry = { kind: 'message'; role: 'user' | 'assistant'; text: string } | Call | { kind: 'error'; name: string; text: string };
+function entriesOf(transcript: string) {
+  const entries: Entry[] = [];
+  const calls = new Map<unknown, Call>();
   const pending = new Map<unknown, { path: string; added: number; removed: number }>();
   const stat = new Map<string, { added: number; removed: number }>();
   for (const text of transcript.split('\n')) {
@@ -105,12 +119,13 @@ export function condense(transcript: string): string {
     try { line = JSON.parse(text) as Line; } catch { continue; }
     if ((line?.type !== 'user' && line?.type !== 'assistant') || line.isMeta === true) continue;
     const said = textOf(line.message?.content).trim();
-    if (said) out.push(`${line.type}: ${cut(said)}`);
+    if (said) entries.push({ kind: 'message', role: line.type, text: said });
     for (const b of blocksOf(line.message?.content)) {
       if (b.type === 'tool_use') {
         const input = b.input ?? {};
-        names.set(b.id, String(b.name));
-        out.push(`tool ${String(b.name)}: ${cut(JSON.stringify(input), PART / 4)}`);
+        const call: Call = { kind: 'call', name: String(b.name), input, error: null };
+        calls.set(b.id, call);
+        entries.push(call);
         const path = typeof input['file_path'] === 'string' ? input['file_path'] : '';
         const cwd = typeof line.cwd === 'string' ? line.cwd : '';
         const edits = (b.name === 'MultiEdit' && Array.isArray(input['edits']) ? input['edits'] : [input]) as Record<string, unknown>[];
@@ -119,16 +134,59 @@ export function condense(transcript: string): string {
       } else if (b.type === 'tool_result') {
         const edit = pending.get(b.tool_use_id);
         pending.delete(b.tool_use_id);
-        if (b.is_error === true) out.push(`error ${names.get(b.tool_use_id) ?? 'of an unknown call'}: ${cut(textOf(b.content).trim(), PART / 2)}`);
-        else if (edit) {
+        if (b.is_error === true) {
+          const call = calls.get(b.tool_use_id), failure = textOf(b.content).trim();
+          if (call) call.error = failure;
+          entries.push({ kind: 'error', name: call?.name ?? 'of an unknown call', text: failure });
+        } else if (edit) {
           const sum = stat.get(edit.path) ?? { added: 0, removed: 0 };
           stat.set(edit.path, { added: sum.added + edit.added, removed: sum.removed + edit.removed });
         }
       }
     }
   }
+  return { entries, stat };
+}
+
+// A Claude Code transcript as the judge reads it: the user's and the assistant's messages, each tool call with its input, each failed
+// one with its error, and last the diff stat of the edits that succeeded. Thinking, meta lines and successful tool output are left out.
+export function condense(transcript: string): string {
+  const { entries, stat } = entriesOf(transcript);
+  const out = entries.map((e) => (e.kind === 'message' ? `${e.role}: ${cut(e.text)}` : e.kind === 'call' ? `tool ${e.name}: ${cut(JSON.stringify(e.input), PART / 4)}` : `error ${e.name}: ${cut(e.text, PART / 2)}`));
   out.push('diff stat:', ...(stat.size ? [...stat].map(([path, { added, removed }]) => `${path} +${added} -${removed}`) : ['no file changed']));
   return out.join('\n');
+}
+
+// The finished task as a command scorer reads it on its standard input (docs/plugins/scorers.md#command), nothing cut.
+function commandInput(run: Run): string {
+  const sessions = run.transcripts.map((t, i) => ({ session: run.sessions[i]!, ...entriesOf(t) }));
+  const changed = new Map<string, { path: string; added: number; removed: number }>();
+  for (const { stat } of sessions) for (const [path, { added, removed }] of stat) {
+    const sum = changed.get(path) ?? { path, added: 0, removed: 0 };
+    changed.set(path, { path, added: sum.added + added, removed: sum.removed + removed });
+  }
+  return JSON.stringify({
+    repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, outcome: run.outcome ?? null,
+    messages: sessions.flatMap(({ session, entries }) => entries.flatMap((e) => (e.kind === 'message' ? [{ session, role: e.role, text: e.text }] : []))),
+    toolCalls: sessions.flatMap(({ session, entries }) => entries.flatMap((e) => (e.kind === 'call' ? [{ session, name: e.name, input: e.input, error: e.error }] : []))),
+    changedFiles: [...changed.values()],
+  });
+}
+
+// The time a command scorer has for one run.
+const COMMAND_LIMIT = 60_000;
+// The program of a command: a path from the scorer's folder, else a program in PATH.
+export const commandProgram = ({ argv: [name = ''], dir }: NonNullable<Scorer['command']>) => (/[\\/]/.test(name) ? resolve(dir, name) : executable(name));
+// A command scorer's answer, run in its own folder, without a shell; what it started ends at the time limit too.
+function runCommand(command: NonNullable<Scorer['command']>, input: string): string {
+  const program = commandProgram(command);
+  if (!program) throw new Error(`${command.argv[0]} is in no absolute folder of PATH`);
+  try { return sh(command.dir, program, command.argv.slice(1), COMMAND_LIMIT, {}, 'utf8', input, process.platform !== 'win32'); } catch (e) {
+    // A command that ends well without reading all of a long input breaks the pipe; its answer counts.
+    const { code, status, stdout } = e as { code?: string; status?: number; stdout?: string };
+    if (code === 'EPIPE' && status === 0) return String(stdout);
+    throw e;
+  }
 }
 
 // The text with its middle left out past MAX characters.
@@ -153,23 +211,28 @@ const prompt = (scorer: Scorer, transcript: string) => [
   '</run>',
 ].join('\n');
 
-// The judge's label and reason from its answer: the last line holding a JSON object, from its first { to its last }, with a label of
-// scorer. The reason loses control characters.
-function verdict(answer: string, scorer: Scorer): { label: string; score: number; reason: string } {
+// The estimated input tokens of a judge prompt without its transcript.
+export const promptTokens = (scorer: Scorer) => Math.ceil(prompt(scorer, '').length / ESTIMATE);
+
+// The label and reason from a judge's or a command's answer: the last line holding a JSON object, from its first { to its last }, with a label of
+// scorer; a command's last such line counts even where it names none. The reason loses control characters.
+function verdict(answer: string, scorer: Scorer, by: 'judge' | 'command' = 'judge'): { label: string; score: number; reason: string } {
   for (const line of answer.split('\n').toReversed()) {
     let value: { label?: unknown; reason?: unknown } | null;
     try { value = JSON.parse(line.slice(line.indexOf('{'), line.lastIndexOf('}') + 1)) as typeof value; } catch { continue; }
     const label = scorer.labels.find((l) => l.value === value?.label);
     if (label) return { label: label.value, score: label.score, reason: cut(String(value?.reason ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim(), 500) };
+    if (by === 'command') break;
   }
-  throw new Error(`the judge named no label of ${scorer.name}`);
+  throw new Error(`the ${by} named no label of ${scorer.name}`);
 }
 
 // project: the root of a clone, whose files apply to the jobs of the repository its origin names. agents: the judge agents to grade
 // on, all where unset, as the watcher checks room on each (docs/watcher/scheduled.md#kaizen-by-itself); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
-// unreadable: takes the jobs whose transcript cannot be read. shared: what a run over several tasks reads once (sharedReads), in place of env and project.
+// unreadable: takes the jobs whose transcript cannot be read. only: a try, which grades task by that scorer alone, whatever was graded
+// before, and saves nothing. shared: what a run over several tasks reads once (sharedReads), in place of env and project.
 // A batch runs every prompt of a pass on one model of a batch provider (packages/contracts/src/batch.mts) and answers each in order.
 type Batch = (c: Candidate, prompts: string[]) => Answer[];
 const runBatch: Batch = (c, prompts) => {
@@ -177,7 +240,7 @@ const runBatch: Batch = (c, prompts) => {
   if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);
   return found.provider.run(found.model, prompts);
 };
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; shared?: Shared; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[] };
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agents?: string[]; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; shared?: Shared; task?: { repo: string; n: number }; plan?: Planned[]; unreadable?: string[]; only?: Scorer };
 // A run a plan would grade: its job, the scorers due, the estimated input tokens of their judge calls and the judge that takes them, where
 // one does.
 export type Planned = { job: string | null; scorers: string[]; tokens: number; judge?: string };
@@ -196,7 +259,7 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
     return configs.get(repo)!;
   };
   let everywhere: Scorer[] | undefined;
-  const scorers = () => (everywhere ??= scorersOf(env, null));
+  const scorers = () => (everywhere ??= scorersOf(env, null).map((s) => s.scorer));
   // The scorers a run of repo runs, or why they cannot be read: the owner's scoring.scorers (all where unset), for a job of
   // project's repository from its scorer folders too and narrowed by its project config's.
   const chosen = new Map<string | null, { picked: Scorer[] } | { problem: string }>();
@@ -209,11 +272,12 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
         const own = resolveConfig({ project, repo, env });
         const narrowed = own.sources['scoring'] === 'project' ? own.scoring.scorers : null;
         if (narrowed) names = names ? names.filter((n) => narrowed.includes(n)) : narrowed;
-        all = scorersOf(env, project);
+        all = scorersOf(env, project).map((s) => s.scorer);
       }
       const missing = (names ?? []).filter((n) => !all.some((s) => s.name === n));
       if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
-      found = { picked: all.filter((s) => names?.includes(s.name) ?? true) };
+      const off = configOf(repo).scoring.off;
+      found = { picked: all.filter((s) => (names?.includes(s.name) ?? true) && !off.includes(s.name)) };
     } catch (e) { found = { problem: (e as Error).message }; }
     chosen.set(repo, found);
     return found;
@@ -238,19 +302,19 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
     }
     return tasks.get(`${repo.toLowerCase()}#${n}`) ?? [];
   };
-  let size = -1, done = new Set<string>(), doneIds = new Set<string>();
+  let size = -1, done = new Set<string>(), doneIds = new Set<string>(), old: Row[] = [];
   const graded = () => {
     let fd: number;
-    try { fd = openSync(join(stateFolder(env), 'scores.jsonl'), 'r'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return { done, doneIds }; }
+    try { fd = openSync(join(stateFolder(env), 'scores.jsonl'), 'r'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; return { done, doneIds, old }; }
     try {
       const now = fstatSync(fd).size;
-      if (now === size) return { done, doneIds };
-      [size, done, doneIds] = [now, new Set(), new Set()];
+      if (now === size) return { done, doneIds, old };
+      [size, done, doneIds, old] = [now, new Set(), new Set(), []];
       for (const line of readFileSync(fd, 'utf8').split('\n')) {
-        try { const row = JSON.parse(line) as Row; if (typeof row.scoreId === 'string') doneIds.add(row.scoreId); else done.add(gradeKey(row, row.scorer)); } catch { /* a line a crash cut off */ }
+        try { const row = JSON.parse(line) as Row; if (typeof row.scoreId !== 'string') done.add(gradeKey(row, row.scorer)); else { doneIds.add(row.scoreId); if (outdated(row)) old.push(row); } } catch { /* a line a crash cut off */ }
       }
     } finally { closeSync(fd); }
-    return { done, doneIds };
+    return { done, doneIds, old };
   };
   return { env, configOf, scorers, selected, events, ended, chainOf: (e: Ended) => chains.get(`${e.repo}\0${e.first ?? e.job}`)!, jobsOf, graded };
 }
@@ -268,12 +332,12 @@ export function score({ shared, env = shared?.env ?? process.env, ...options }: 
   const folder = stateFolder(env);
   const file = join(folder, 'scores.jsonl');
   const reads = shared ?? sharedReads({ env, project: options.project ?? null });
-  if (options.plan) return scoreRows(file, reads, options);
+  if (options.plan || options.only) return scoreRows(file, reads, options);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   return withLock(`${file}.lock`, () => scoreRows(file, reads, options));
 }
 
-function scoreRows(file: string, { env, configOf, scorers, selected, ended, chainOf, jobsOf, graded }: Shared, { since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable }: Omit<Options, 'env' | 'project' | 'shared'>): Row[] {
+function scoreRows(file: string, { env, configOf, scorers, selected, ended, chainOf, jobsOf, graded }: Shared, { since, sessions = [], agents, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan, unreadable, only }: Omit<Options, 'env' | 'project' | 'shared'>): Row[] {
   const off = new Set<string | null>();
   const on = (repo: string | null) => {
     if (configOf(repo).features.judge) return true;
@@ -283,68 +347,87 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
   };
   // A scorer file of the plugin or the user that cannot be read refuses every run.
   scorers();
-  const { done, doneIds } = graded();
+  const { done, doneIds, old } = graded();
   if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
+  const briefOf = (e: Ended) => (e.step === undefined ? null : e.risk ?? 'high');
+  // The transcripts of the sessions of e's chain, by session id, as a run that continued another holds its session too: a chain can move
+  // from one agent to another.
+  const transcriptsOf = (e: Ended) => {
+    const found = new Map<string, string | undefined>();
+    for (const x of chainOf(e)) if (Array.isArray(x.sessions)) for (const id of x.sessions) if (!found.has(id)) found.set(id, isAgent(x.agent) ? transcriptOf(env, id, x.agent) : undefined);
+    return found;
+  };
+  // The transcript of a session given by id or file.
+  const localOf = (s: string) => (s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s, 'claude'));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
-      const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s, 'claude');
+      const transcript = localOf(s);
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
-      return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
+      return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', outcome: null, transcripts: [transcript], brief: null };
     })
     : (task ? jobsOf(task.repo, task.n) : ended).flatMap((e) => {
       if (continued(e.outcome) || (!task && e.at < (since ?? sinceOf('7d')))) return [];
       if (!on(e.repo)) return [];
       const chain = e.first ?? e.job;
-      // By session id, as a run that continued another holds its session too: a chain can move from one agent to another.
-      const found = new Map<string, string | undefined>();
-      for (const x of chainOf(e)) if (Array.isArray(x.sessions)) for (const id of x.sessions) if (!found.has(id)) found.set(id, isAgent(x.agent) ? transcriptOf(env, id, x.agent) : undefined);
+      const found = transcriptsOf(e);
       const ids = [...found.keys()], transcripts = [...found.values()];
       if (!Array.isArray(e.sessions) || !e.sessions.length || transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions cannot be read, not graded`); unreadable?.push(e.job); return []; }
-      return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, transcripts: transcripts as string[] }];
+      return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, outcome: e.outcome, transcripts: transcripts as string[], brief: briefOf(e) }];
     });
   const rows: Row[] = [];
   const named = (run: Run) => run.job ?? run.sessions.join(' ');
+  // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+  const keep = (row: Row) => {
+    if (!only) appendFileSync(file, `\n${JSON.stringify(row)}`);
+    rows.push(row);
+  };
   const record = (run: Run, scorer: Scorer, c: Candidate, answer: { text: string; tokens: Tokens | null }) => {
     let graded;
     try { graded = verdict(answer.text, scorer); } catch (e) { log(`${named(run)}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); return; }
     const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c, tokens: answer.tokens };
-    // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-    appendFileSync(file, `\n${JSON.stringify(row)}`);
-    rows.push(row);
+    keep(row);
   };
   // A script scorer's grade of run, a row with no judge and no tokens, its scoreId the grade's identity.
   const recordScript = (run: Run, scorer: Scorer) => {
     const script = SCRIPTS.get(scorer)!;
-    const graded = script.grade(run.transcripts);
+    const graded = script.grade(run.transcripts, run.brief);
     const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 }, scoreId: scoreIdOf(run, script) };
-    appendFileSync(file, `\n${JSON.stringify(row)}`);
-    rows.push(row);
+    keep(row);
     doneIds.add(row.scoreId!);
   };
-  // A rubric scorer's grade settled by a script: a row with no judge and no tokens, deduplicated by job and scorer as a judged one.
+  // A grade of a command, or of a rubric scorer a script settled: a row with no judge and no tokens, deduplicated by job and scorer as a judged one.
   const recordGraded = (run: Run, scorer: Scorer, graded: Graded) => {
     const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 } };
-    appendFileSync(file, `\n${JSON.stringify(row)}`);
-    rows.push(row);
+    keep(row);
   };
   // The prompts of a batch provider's judge, by its model: each model's run as one batch after the pass, so one session serves them all.
   const batched = new Map<string, { c: Candidate; asks: { run: Run; scorer: Scorer; prompt: string }[] }>();
   for (const run of runs) {
     const config = configOf(run.repo);
-    const found = selected(run.repo);
+    const found = only ? { picked: [only] } : selected(run.repo);
     if ('problem' in found) {
       if (!off.has(run.repo)) log(`${run.repo ?? 'local sessions'}: not graded: ${found.problem}`);
       off.add(run.repo);
       continue;
     }
-    const due = found.picked.filter((s) => !((SCRIPTS.has(s) && doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!))) || done.has(gradeKey(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
+    const due = only ? found.picked : found.picked.filter((s) => !((SCRIPTS.has(s) && doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!))) || done.has(gradeKey(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     // A script scorer needs no judge, so it grades where models.judge names none, and in a plan it costs no tokens.
     const scripts = due.filter((s) => SCRIPTS.has(s));
-    const settled = new Map(due.flatMap((s) => { const g = SETTLED.get(s.name)?.(run.transcripts); return g && s.labels.some((l) => l.value === g.label) ? [[s, g] as const] : []; }));
-    const judged = due.filter((s) => !SCRIPTS.has(s) && !settled.has(s));
+    const settled = new Map(due.flatMap((s) => { const g = s.command ? null : SETTLED.get(s.name)?.(run.transcripts); return g && s.labels.some((l) => l.value === g.label) ? [[s, g] as const] : []; }));
+    const judged = due.filter((s) => !SCRIPTS.has(s) && !s.command && !settled.has(s));
     if (plan && !judged.length) { plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: 0 }); continue; }
     if (!plan) { for (const s of scripts) recordScript(run, s); for (const [s, g] of settled) recordGraded(run, s, g); }
+    // A command that fails or names no label of its scorer writes no row: an error, never a failed task.
+    if (!plan) {
+      const commands = due.filter((s) => s.command);
+      const input = commands.length ? commandInput(run) : '';
+      for (const s of commands) {
+        let grade;
+        try { grade = verdict(runCommand(s.command!, input), s, 'command'); } catch (e) { log(`${named(run)}: ${s.name} not graded: ${(e as Error).message.trim().slice(0, 500).replace(/[\p{Cc}\p{Cf}]+/gu, ' ')}`); continue; }
+        recordGraded(run, s, grade);
+      }
+    }
     if (!judged.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) {
@@ -379,14 +462,34 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
       else record(run, scorer, c, answer);
     });
   }
+  // What an earlier version of a script scorer graded is graded again, at any age and without the sample, as a script costs no tokens:
+  // where its transcripts are still there. A call for tasks or sessions of its own grades those alone.
+  if (!task && !plan && !sessions.length) for (const row of old) {
+    const found = selected(row.repo);
+    const scorer = 'picked' in found ? found.picked.find((s) => SCRIPTS.has(s) && s.name === row.scorer) : undefined;
+    if (!scorer || doneIds.has(scoreIdOf(row, SCRIPTS.get(scorer)!)) || !on(row.repo)) continue;
+    const e = row.job === null ? undefined : ended.find((x) => x.job === row.job);
+    if (row.job !== null && !e) continue;
+    let transcripts: (string | undefined)[];
+    try { const kept = e && transcriptsOf(e); transcripts = row.sessions.map((s) => (kept ? kept.get(s) : localOf(s))); } catch { continue; /* a transcript file that is gone */ }
+    if (transcripts.includes(undefined)) continue;
+    recordScript({ job: row.job, repo: row.repo, issue: row.issue, pr: row.pr, sessions: row.sessions, builder: e?.agent ?? 'claude', outcome: e?.outcome ?? null, transcripts: transcripts as string[], brief: e ? briefOf(e) : null }, scorer);
+  }
   return rows;
 }
 
 // The fewest tasks a judge and the owner both scored that its agreement is told of.
 const MIN_SHARED = 10;
 
-// Each judge of rows with the tasks the owner scored too and how much of its verdicts on them, from 0 to 1, the owner shares: their
-// verdict of that check, else their score of the task, where good and usable pass. null under MIN_SHARED tasks.
+// Your verdict of a graded row of the task name: your verdict of that check, else your score of the task, where good and usable pass;
+// undefined where you did not score the task.
+export const ownPass = (owner: ReturnType<typeof ownerScores>, name: string, r: { job: string | null; scorer: string }) => {
+  const mine = owner.tasks.get(name);
+  return mine && (owner.checks.get(checkKey(r.job, r.scorer)) ?? mine.verdict !== 'bad');
+};
+
+// Each judge of rows with the tasks the owner scored too and how much of its verdicts on them, from 0 to 1, the owner shares (ownPass).
+// null under MIN_SHARED tasks.
 function agreementOf(rows: Row[], owner: ReturnType<typeof ownerScores>, nameOf: ReturnType<typeof taskNames>) {
   const judges = new Map<string, { tasks: Set<string>; checks: number; agreed: number }>();
   for (const r of rows) {
@@ -394,18 +497,20 @@ function agreementOf(rows: Row[], owner: ReturnType<typeof ownerScores>, nameOf:
     const judge = `${r.judge.agent} ${r.judge.model}`;
     const of = judges.get(judge) ?? judges.set(judge, { tasks: new Set(), checks: 0, agreed: 0 }).get(judge)!;
     const name = r.repo && nameOf(r.repo, r.issue, r.pr);
-    const mine = name ? owner.tasks.get(name) : undefined;
-    if (!name || !mine) continue;
+    const mine = name ? ownPass(owner, name, r) : undefined;
+    if (!name || mine === undefined) continue;
     of.tasks.add(name);
     of.checks++;
-    if (r.passed === (owner.checks.get(checkKey(r.job, r.scorer)) ?? mine.verdict !== 'bad')) of.agreed++;
+    if (r.passed === mine) of.agreed++;
   }
   return [...judges].sort(([a], [b]) => a.localeCompare(b)).map(([judge, { tasks, checks, agreed }]) => ({ judge, tasks: tasks.size, agreement: tasks.size < MIN_SHARED ? null : agreed / checks }));
 }
 
-// The rows of scores.jsonl graded in [since, until) whose repository inScope keeps: the judge's tokens, the kaizen group runs' tokens
-// of improvements.jsonl in [since, until), each scorer's graded and passed runs per UTC day with a row, and the failed rows, newest
-// first, each with whether the owner called the judge wrong. Of all time: the owner's score of each task and each judge's agreement
+// The rows of scores.jsonl graded in [since, until) whose repository inScope keeps, none by an earlier version of a script scorer: the
+// judge's tokens, the kaizen group runs' tokens of improvements.jsonl in [since, until), each scorer's graded, passed and partly passed
+// (a score under 1) runs per UTC day with a row, what it looks at, whether a script grades it, the tasks it graded and the share it
+// passed in full in the window of the same length before (null without a row), and the failed rows, newest first, each with whether the
+// owner called the judge wrong. Of all time: the owner's score of each task and each judge's agreement
 // with them. A line a crash cut off is left out.
 export function scoreReport({ env = process.env, since, until, inScope = () => true }: { env?: Env; since: string; until: string; inScope?: (repo: string | null) => boolean }) {
   let text = '';
@@ -413,7 +518,7 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   const all = text.split('\n').flatMap((line): Row[] => {
     try {
       const row = JSON.parse(line) as Row | null;
-      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && inScope(row.repo ?? null) ? [row] : [];
+      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && !outdated(row) && inScope(row.repo ?? null) ? [row] : [];
     } catch { return []; }
   });
   const rows = all.filter((r) => r.at >= since && r.at < until);
@@ -427,14 +532,29 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
       return row?.kind === 'group' && typeof row.at === 'string' && row.at >= since && row.at < until ? [row] : [];
     } catch { return []; }
   });
-  const days = new Map<string, Map<string, { day: string; graded: number; passed: number }>>();
+  const days = new Map<string, Map<string, { day: string; graded: number; passed: number; partly: number }>>();
   for (const r of rows.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const of = days.get(r.scorer) ?? days.set(r.scorer, new Map()).get(r.scorer)!;
     const day = r.at.slice(0, 10);
-    const count = of.get(day) ?? of.set(day, { day, graded: 0, passed: 0 }).get(day)!;
+    const count = of.get(day) ?? of.set(day, { day, graded: 0, passed: 0, partly: 0 }).get(day)!;
     count.graded++;
     if (r.passed) count.passed++;
+    if (r.passed && r.score < 1) count.partly++;
   }
+  // A scorer of a repository's own folder has no description here.
+  const described = new Map((days.size ? scorersOf(env, null) : []).map(({ scorer: s }) => [s.name, s]));
+  const previous = new Date(2 * Date.parse(since) - Date.parse(until)).toISOString();
+  const before = Map.groupBy(all.filter((r) => r.at >= previous && r.at < since), (r) => r.scorer);
+  const checkOf = (scorer: string) => {
+    const own = rows.filter((r) => r.scorer === scorer), earlier = before.get(scorer);
+    return {
+      description: described.get(scorer)?.description || null,
+      // Of the rows, only a script scorer's has a scoreId; your command is a script too.
+      script: own.some((r) => r.scoreId !== undefined) || described.get(scorer)?.command !== undefined,
+      tasks: new Set(own.map((r) => (r.repo && nameOf(r.repo, r.issue, r.pr)) || (r.job ?? String(r.sessions)))).size,
+      before: earlier ? earlier.filter((r) => r.passed && !(r.score < 1)).length / earlier.length : null,
+    };
+  };
   const tokenTotals = (list: { tokens?: Tokens | null }[]) => {
     const valid = list.map((r) => (r.tokens && typeof r.tokens.input === 'number' && typeof r.tokens.output === 'number' && typeof r.tokens.cacheWrite === 'number' ? r.tokens : null));
     const sum = (k: keyof Tokens) => valid.reduce((total, t) => total + (t?.[k] ?? 0), 0);
@@ -443,7 +563,7 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   return {
     window: { since, until },
     tokens: { judge: tokenTotals(rows), kaizen: tokenTotals(groups) },
-    scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, days: [...of.values()] })),
+    scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, ...checkOf(scorer), days: [...of.values()] })),
     // Reversed first, so of rows at one time the one written last comes first.
     failed: rows.filter((r) => !r.passed).toReversed().sort((a, b) => b.at.localeCompare(a.at))
       .map(({ at, scorer, label, score, reason, repo, issue, pr, job, judge }) => ({ at, scorer, label, score, reason, repo, issue, pr, job, judged: !!judge, wrong: owner.checks.get(checkKey(job, scorer)) === true })),
@@ -474,7 +594,7 @@ export function unscored({ env, events }: Shared, { since = sinceOf('7d'), repo 
 }
 
 // The top folder of the repository of the current folder, for its project files; null outside one.
-function projectHere(): string | null {
+export function projectHere(): string | null {
   const git = gitProgram();
   try { return git ? runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']) : null; } catch { return null; /* no repository here: no project files */ }
 }

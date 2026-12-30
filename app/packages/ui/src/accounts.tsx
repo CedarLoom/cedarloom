@@ -1,11 +1,12 @@
 import './accounts.css';
 import { type AccountRole, type Slotted, slotted, usageMeter, windowsOf } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Stack, Switch, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ActionColumn, useColumn } from './extension-actions.tsx';
-import { contextOf, rowContexts, sectionParts } from './accounts-slot.tsx';
-import { ExtensionSlotSection, ON_SCREEN, SectionControls } from './extension-slot.tsx';
+import { isLimit } from './account-limits.tsx';
+import { contextOf, rowContexts, sectionParts, useRowQuestion } from './accounts-slot.tsx';
+import { ExtensionSlotSection, SectionControls } from './extension-slot.tsx';
 import { SidePane } from './frame.tsx';
 import { Empty, Listing, ListingSkeleton } from './listing.tsx';
 import { dataOf, focusedInPlace, Shown, useAnswer } from './load.tsx';
@@ -261,14 +262,14 @@ const OnSwitch = ({ account, on, off, onOpen }: Open & { on: Found | undefined; 
   );
 };
 
-// The roles whose actions stand in the row; the others stand in the side column.
+// The roles whose actions stand in the row; the others stand in the side column, but for those of its limits, which Settings has.
 const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off'];
 
 const actionsOf = (parts: Parts) => {
   const found = parts.flatMap(({ id, actions }) => actions.map((action) => ({ id, action })));
   const [use, on, off] = INLINE.map((role) => found.find(({ action }) => action.role === role));
   const inline = new Set([use, on, off]);
-  return { use, on, off, rest: found.filter((one) => !inline.has(one)) };
+  return { use, on, off, rest: found.filter((one) => !inline.has(one) && !isLimit(one.action)) };
 };
 
 type ActionsProps = Open & { parts: Parts };
@@ -323,7 +324,7 @@ type TableProps = {
 
 const keyOf = (agent: Agent, account: Account): string => `${agent.agent} ${account.id}`;
 
-// An account in the side column: where new work stops, each window with its models' own, and the actions its row leaves out.
+// An account in the side column: each window with its models' own, and the actions its row leaves out.
 const AccountPane = ({
   ask,
   parts,
@@ -332,11 +333,10 @@ const AccountPane = ({
   account,
   close,
 }: Omit<TableProps, 'opened' | 'show'> & { account: Account; close: () => void }): ReactNode => {
-  const shows = useUsageShows();
   const { rest } = actionsOf(parts);
   const windows = [
-    ['fiveHour', 'five_hour', account.lines.fiveHour],
-    ['sevenDay', 'seven_day', account.lines.weekly],
+    ['fiveHour', 'five_hour'],
+    ['sevenDay', 'seven_day'],
   ] as const;
   return (
     <SidePane
@@ -352,13 +352,12 @@ const AccountPane = ({
           <Code fz="sm">{account.id}</Code>
           <StateLine account={account} />
         </div>
-        {windows.map(([span, column, line]) => (
+        {windows.map(([span, column]) => (
           <Stack key={span} gap={4}>
             <Title order={3} size="h6">
               {text('ui.column', { column })}
             </Title>
             <WindowCell agent={agent} account={account} buckets={bucketsOf(account)} span={span} near={near} />
-            <Text size="sm">{text('ui.accounts.limit-line', { window: span, line: usageText(line, shows, 1) })}</Text>
           </Stack>
         ))}
       </Stack>
@@ -420,10 +419,19 @@ const Reading = ({ parts, ...shown }: TableProps): ReactNode => {
         {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
       </Text>
       {metered && (
-        <Text size="xs" c="dimmed" className="account-legend">
-          <span className="account-legend-tick" aria-hidden />
-          {text('ui.accounts.legend', { end: usageText(100, shows) })}
-        </Text>
+        <>
+          <Text size="xs" c="dimmed" className="account-legend">
+            <span className="account-legend-tick" aria-hidden />
+            {text('ui.accounts.legend', { end: usageText(100, shows) })}
+          </Text>
+          <Anchor
+            className="lone-link"
+            size="sm"
+            renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: 'limits' }} {...props} />}
+          >
+            {text('ui.accounts.limits-link')}
+          </Anchor>
+        </>
       )}
       {accounts.length === 0 ? <Empty>{text('ui.accounts.none')}</Empty> : <AccountsTable parts={parts} {...shown} />}
     </>
@@ -468,34 +476,24 @@ const AgentAccounts = ({
 // What the side column holds: the opened account, and above it the page's one question, an action on an account to confirm.
 const useSideColumn = (client: Api) => {
   const [opened, setOpened] = useState<string | null>(null);
-  const [asked, setAsked] = useState<{ account: Account; found: Found } | null>(null);
-  const column = useColumn();
-  const ask = (account: Account, found: Found): void => {
-    if (column.ask()) setAsked({ account, found });
-  };
+  const { ask, leave, question } = useRowQuestion(client);
   // Another account would cover the question, so it opens only where the question can close.
   const show = (key: string | null): void => {
-    if (column.leave()) setOpened(key);
+    if (leave()) setOpened(key);
   };
-  const question = asked && (
-    <ActionColumn
-      client={client}
-      id={asked.found.id}
-      refresh={ON_SCREEN}
-      action={asked.found.action}
-      row={asked.account.id}
-      initial={asked.found.action.role === 'set-limit' ? asked.account.lines.fiveHour : undefined}
-      column={column}
-    />
-  );
-  return { opened, show, ask, question };
+  return {
+    opened,
+    show,
+    ask: (account: Account, found: Found): void => ask({ ...found, row: account.id }),
+    question,
+  };
 };
 
 /**
  * Each agent's accounts as its accounts provider last read them, with where the reading comes from: a row per account with
  * its name, opaque id and state, its use of each window against its lines (amber within `app.usageNearPoints`) and when it is
  * full again, with a meter per quota bucket of its models, and the row actions of approved extensions; an account opens in the
- * side column with its lines and its other actions. Then the `accounts.section` slot.
+ * side column with its other actions, and its limits are in Settings. Then the `accounts.section` slot.
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);

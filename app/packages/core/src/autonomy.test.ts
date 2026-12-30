@@ -1,10 +1,12 @@
+import { ACTIONS } from '@cedarloom/config/action-rows';
+import { userErrors } from '@cedarloom/config/config';
 import { expect, it } from 'vitest';
-import { actionChange, actionRows, withAnswer, withoutOwnAnswer } from './autonomy.ts';
+import { actionChange, actionRows, answerUpTo, withAnswer, withAutonomy, withoutOwnAnswer } from './autonomy.ts';
 import type { SettingValues } from './settings.ts';
 
 const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
   autonomy,
-  ...(app !== undefined && { watch: { repos: { 'acme/app': { autonomy: app } } } }),
+  ...(app !== undefined && { repos: { 'acme/app': { workMode: 'fix', autonomy: app } } }),
 });
 const ready = (answer: string) => ({ actions: { ready: { upTo: 'low', answer } } });
 const rowOf = (config: SettingValues, action: string) => actionRows(config).find((row) => row.action === action);
@@ -111,4 +113,55 @@ it('a comment added since is no change and stays', () => {
     value: null,
   });
   expect(actionChange(picked, {})).toMatchObject({ path: ['autonomy', 'actions', 'merge'], value: { '//': 'mine' } });
+});
+
+it('a stop tells as the row did', () => {
+  expect(answerUpTo({ answer: 'ask' }, 'medium')).toEqual({ answer: 'notify', upTo: 'medium' });
+  expect(answerUpTo({ answer: 'allow' }, 'high')).toEqual({ answer: 'allow', upTo: 'high' });
+  expect(answerUpTo({ answer: 'allow' }, 'none')).toEqual({ answer: 'ask', upTo: null });
+});
+
+const LEVELS = ['none', 'low', 'medium', 'high', 'full', 'careful'].map((level) =>
+  user({ level, levels: { careful: { merge: { upTo: 'low', answer: 'allow' }, ready: { upTo: 'medium' } } } }),
+);
+// Every stop of every slider, telling or not, over each level.
+const everyStop = LEVELS.flatMap((config) =>
+  actionRows(config)
+    .filter(({ risks }) => risks.length > 1)
+    .flatMap(({ action, risks }) =>
+      (['none', ...risks] as const).flatMap((reach) =>
+        (['notify', 'allow'] as const).map((answer) => {
+          const actions = withAnswer(undefined, { action, ...answerUpTo({ answer }, reach) });
+          return { action, reach, config: withAutonomy(config, { actions }) };
+        }),
+      ),
+    ),
+);
+
+it('cedarloom loads every answer a pick writes, over each level', () => {
+  const answered = LEVELS.flatMap((config) =>
+    actionRows(config)
+      .filter(({ risks }) => risks.length === 1)
+      .flatMap(({ action }) =>
+        (['ask', 'notify', 'allow'] as const).map((answer) =>
+          withAutonomy(config, { actions: withAnswer(undefined, { action, answer, upTo: null }) }),
+        ),
+      ),
+  );
+  expect([...everyStop.map(({ config }) => config), ...answered].flatMap((config) => userErrors(config))).toEqual([]);
+  expect(userErrors(user({ actions: { merge: 'notify' } }))).not.toEqual([]);
+});
+
+it('critical work asks at every stop but the last', () => {
+  expect(new Set(everyStop.map(({ action }) => action))).toEqual(
+    new Set(['merge', 'questions', 'cappedStop', 'ready']),
+  );
+  for (const { action, reach, config } of everyStop)
+    expect([action, reach, rowOf(config, action)?.upTo ?? 'none']).toEqual([action, reach, reach]);
+});
+
+it('the group of what no built-in level reaches holds each action that asks at full, and no other', () => {
+  const rows = actionRows(user({ level: 'full' }));
+  expect(rows).toHaveLength(ACTIONS.length);
+  for (const { action, group, answer } of rows) expect([action, answer === 'ask']).toEqual([action, group === 'optIn']);
 });

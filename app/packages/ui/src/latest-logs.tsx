@@ -11,7 +11,7 @@ import { useInScope } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 
 const AllLines = (): ReactNode => (
-  <Anchor renderRoot={(props) => <Link to="/health" search={{ tab: 'logs' }} {...props} />}>
+  <Anchor className="lone-link" renderRoot={(props) => <Link to="/health" search={{ tab: 'logs' }} {...props} />}>
     {text('ui.home.logs.all')}
   </Anchor>
 );

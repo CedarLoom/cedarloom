@@ -11,7 +11,7 @@ import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
 import { shownPct, type UsageShows, usageMeters } from './usage.ts';
-import { lastRestart } from './watcher-runs.ts';
+import { lastRestart, neverRan } from './watcher-runs.ts';
 
 /** The reads Home rests on, each null until it answers or when it failed. */
 export interface AttentionReads {
@@ -53,9 +53,11 @@ export const watcherSilent = (
 const watcherItems = (
   { health }: NonNullable<AttentionReads['overview']>,
   thresholds: AttentionThresholds | null,
+  runs: RunHistory | null,
   now: number,
 ): Finding[] => {
-  if (!health.running) return [red('attention.watcher-stopped')];
+  // One that never ran is no problem; until the runs are read, none on record stands for that.
+  if (!health.running) return neverRan(health.polled, runs?.runs ?? []) ? [] : [red('attention.watcher-stopped')];
   // The item names the age of the round that runs, else of the last poll, in whole minutes as its relative time.
   const since = health.began ?? health.polled;
   if (thresholds === null || since === null || !watcherSilent(health, thresholds.stalePollMinutes, now)) return [];
@@ -88,12 +90,19 @@ const stuckItems = (
         return minutes >= thresholds.stuckMinutes ? [red('attention.agent-stuck', { job, task, minutes })] : [];
       });
 
-// The watcher check and owner step repeat the overview's stopped watcher, a needs-human step a pull request it flags.
+// The watcher check and owner step repeat the overview's stopped watcher, a needs-human step a pull request it flags, and
+// the login check the login step.
 const WATCHER = 'watcher';
 
-const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolean): Finding[] =>
+const checkItems = (
+  setup: SetupChecks,
+  status: 'fail' | 'warn',
+  stopped: boolean,
+  steps: OwnerSteps | null,
+): Finding[] =>
   setup.checks
     .filter((check) => check.status === status && !(stopped && check.id === WATCHER))
+    .filter(({ id }) => !(id === 'login' && steps?.steps.some(({ kind }) => kind === id)))
     .map(({ id, text }) =>
       status === 'fail'
         ? red('attention.check-failed', { check: id, detail: text })
@@ -212,6 +221,21 @@ const kaizenItems = (kaizen: AttentionReads['kaizen'], now: number): Finding[] =
   return [amber('attention.kaizen-waits', { ...waits, week })];
 };
 
+// The watcher's item, whether it stopped, whether health's watcher checks repeat one of the two, and whether the owner step
+// does: that of a watcher that never ran repeats no item.
+const watcherPart = ({ overview, thresholds, runs }: AttentionReads, now: number) => {
+  const stopped = overview !== null && !overview.health.running;
+  const items = overview === null ? [] : watcherItems(overview, thresholds, runs, now);
+  return {
+    items,
+    stopped,
+    // Also one that never ran, which has no item.
+    aboutWatcher: stopped || saysWatcher(overview, items),
+    // Until the overview answers, the watcher's step waits: it goes again where the overview says the same.
+    stepRepeats: overview === null || (stopped && items.length > 0),
+  };
+};
+
 /**
  * The attention list from the reads that answered, red before amber: the watcher stopped or without a sign of life
  * within the threshold, tasks that gave up within the threshold, stuck agents, failed checks and health checks, critical defaults taken for the owner in the last
@@ -221,19 +245,16 @@ const kaizenItems = (kaizen: AttentionReads['kaizen'], now: number): Finding[] =
  */
 export const attentionItems = (reads: AttentionReads, now: number): Finding[] => {
   const { overview, setup, health, tasks, steps, thresholds, runs } = reads;
-  const stopped = overview !== null && !overview.health.running;
-  const watcher = overview === null ? [] : watcherItems(overview, thresholds, now);
-  const aboutWatcher = saysWatcher(overview, watcher);
+  const { items: watcher, stopped, aboutWatcher, stepRepeats } = watcherPart(reads, now);
   return [
     ...watcher,
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...stuckItems(overview, thresholds, now),
-    ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
+    ...(setup === null ? [] : checkItems(setup, 'fail', stopped, steps)),
     ...healthItems(health, 'fail', aboutWatcher),
     ...choiceItems(reads, now, true),
-    // Until the overview answers, the watcher's step waits: it goes again where the overview says the same.
-    ...ownerItems(overview, steps, overview === null || stopped),
-    ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
+    ...ownerItems(overview, steps, stepRepeats),
+    ...(setup === null ? [] : checkItems(setup, 'warn', stopped, steps)),
     ...healthItems(health, 'warn', aboutWatcher),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),

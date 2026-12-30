@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
+  reloadIn,
   target,
   accessible,
   viewLink,
@@ -35,7 +36,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/site 1 item']);
+    .toEqual(['acme 6 items, all its projects', 'acme/app 5 items', 'acme/site 1 item']);
   await accessible(page);
   await page
     .getByRole('option')
@@ -44,7 +45,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
-  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 2 items.');
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 6 items.');
   await expect(panel.getByRole('button', { name: 'All 0' })).toBeVisible();
   await accessible(page);
   await viewLink(page, 'Board').click();
@@ -65,7 +66,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/gone 0 items', 'acme/site 1 item']);
+    .toEqual(['acme 6 items, all its projects', 'acme/app 5 items', 'acme/gone 0 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(filterButton(page)).toBeFocused();
@@ -84,7 +85,7 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await expect(page.getByLabel('Search projects')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
   await page.keyboard.type('site');
-  await expect.poll(() => filterOptions(page)).toEqual(['acme 2 items, all its projects', 'acme/site 1 item']);
+  await expect.poll(() => filterOptions(page)).toEqual(['acme 6 items, all its projects', 'acme/site 1 item']);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -104,4 +105,22 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(filterButton(page)).toBeFocused();
+});
+
+test('at 320 px "Clear filter" is whole, in English and German', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await viewWith(page, withSiteTask, '/?repo=acme%2Fsite');
+  for (const [language, name] of [
+    ['de', 'Filter aufheben'],
+    ['en', 'Clear filter'],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    const label = page.getByRole('main').getByRole('button', { name }).getByText(name);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(label).toBeVisible();
+    // The label cuts its words, not the button around it.
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await label.evaluate((words) => words.scrollWidth - words.clientWidth), language).toBeLessThanOrEqual(0);
+  }
 });

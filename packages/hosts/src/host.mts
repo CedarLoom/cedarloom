@@ -95,8 +95,9 @@ export type Host = {
   workerSettings: boolean;
   // Whether the CLI starts a sandbox of its own around its commands, which does not start inside another one.
   ownSandbox: boolean;
-  // The key of the plugin's release.json that names the oldest version of the CLI a worker runs on; null: any version.
-  minimum: string | null;
+  // The oldest version of the CLI a worker runs on: its key in the plugin's release.json, and update, how to get a newer one, as the end of
+  // a start error; null: any version.
+  minimum: { key: string; update: string } | null;
   // What a worker's container gives the CLI, its paths below the worker's HOME: the folder it loads the plugin from (null: the worker's
   // options name it), a config file with its text, its variables and its first arguments; null: the host runs in no container.
   container: { plugin: string | null; config: { path: string; text: string } | null; env: (home: string) => Record<string, string>; args: string[] } | null;
@@ -105,7 +106,8 @@ export type Host = {
   // What switches the plugin and its hooks on, for the guard (packages/guard/src/host-switches.mts). settings: the user's settings files;
   // unmade: whether one counts before it is made. project: a project's settings files, as patterns of their path's end, and folders, the
   // folders that hold them. plugins: the plugin as the CLI installed it, and lists, its lists of installed plugins. vars: the variables
-  // that lead it to other settings or plugins. bare: those that start it without hooks. packages: the npm packages that run it, by last name.
+  // that lead it to other settings or plugins. bare: those that start it without hooks. packages: the npm packages that run it, by last name, or with
+  // their scope where the last name alone says too little.
   switches: {
     settings: (env: NodeJS.ProcessEnv) => string[]; unmade: boolean; project: string[]; folders: string[];
     plugins: (env: NodeJS.ProcessEnv) => string[]; lists: (env: NodeJS.ProcessEnv) => string[];

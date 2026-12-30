@@ -5,13 +5,37 @@ type Improvements = components['schemas']['Improvements'];
 
 const DAY_MS = 86_400_000;
 
-/** A scorer's graded and passed runs of the window, and its passed and failed ones per day. */
-export interface Timeline {
-  scorer: string;
+export type FailedRun = Scores['failed'][number];
+
+/** A scorer's graded, passed and partly passed runs of the window, apart from each other, and each kind per day. */
+export interface Timeline extends Omit<Scores['scorers'][number], 'days'> {
   graded: number;
   passed: number;
-  perDay: { passed: number[]; failed: number[] };
+  partly: number;
+  perDay: { passed: number[]; partly: number[]; failed: number[] };
 }
+
+/** Failed runs of one cause. */
+export interface FailureGroup {
+  /** The reason they share, with `N` for each number where theirs differ. */
+  reason: string;
+  mixed: boolean;
+  runs: FailedRun[];
+}
+
+/**
+ * A check's failed runs by reason, the most frequent first, the newest first among equals. A script writes counts into its
+ * reason, so those split no cause.
+ */
+export const failureGroups = (failed: readonly FailedRun[], script: boolean): FailureGroup[] => {
+  const groups = Map.groupBy(failed, ({ reason }) => (script ? reason.replaceAll(/\d+/g, 'N') : reason));
+  return [...groups]
+    .map(([shared, runs]) => {
+      const mixed = runs.some(({ reason }) => reason !== runs[0]?.reason);
+      return { reason: mixed ? shared : (runs[0]?.reason ?? shared), mixed, runs };
+    })
+    .toSorted((a, b) => b.runs.length - a.runs.length);
+};
 
 /** The tokens of a bucket of runs (scorer or tune) in a window: their sum, breakdown and unread run count. */
 export interface TokenFigure {
@@ -41,20 +65,30 @@ const daysOf = (since: string, until: string): string[] => {
   return Array.from({ length: count }, (_, index) => new Date(first + index * DAY_MS).toISOString().slice(0, 10));
 };
 
-/** Every UTC day the window touches, and each scorer's passed and failed runs per day over them with its totals. */
+/** Every UTC day the window touches, and each scorer's passed, partly passed and failed runs per day over them with its totals. */
 export const scoreTimelines = ({ window, scorers }: Scores): { days: string[]; timelines: Timeline[] } => {
   const days = daysOf(window.since, window.until);
   return {
     days,
-    timelines: scorers.map(({ scorer, days: graded }) => {
+    timelines: scorers.map(({ days: graded, ...scorer }) => {
       const byDay = new Map(graded.map((day) => [day.day, day]));
+      // The report counts a partly passed run as passed too.
+      const sum = (of: (day: (typeof graded)[number]) => number): number =>
+        graded.reduce((total, day) => total + of(day), 0);
+      const perDay = (of: (day: (typeof graded)[number]) => number): number[] =>
+        days.map((day) => {
+          const found = byDay.get(day);
+          return found === undefined ? 0 : of(found);
+        });
       return {
-        scorer,
-        graded: graded.reduce((sum, day) => sum + day.graded, 0),
-        passed: graded.reduce((sum, day) => sum + day.passed, 0),
+        ...scorer,
+        graded: sum((day) => day.graded),
+        passed: sum((day) => day.passed - day.partly),
+        partly: sum((day) => day.partly),
         perDay: {
-          passed: days.map((day) => byDay.get(day)?.passed ?? 0),
-          failed: days.map((day) => (byDay.get(day)?.graded ?? 0) - (byDay.get(day)?.passed ?? 0)),
+          passed: perDay((day) => day.passed - day.partly),
+          partly: perDay((day) => day.partly),
+          failed: perDay((day) => day.graded - day.passed),
         },
       };
     }),

@@ -8,11 +8,16 @@
       ["end"],
       " weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
     ],
+    "ui.accounts.limit-from": [
+      ["from", "select", { "account": ["Für dieses Konto festgelegt"], "other": ["Wie die Grenzen oben"] }]
+    ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
       ": neue Arbeit stoppt bei ",
       ["line"]
     ],
+    "ui.accounts.limits": ["Grenzen einzelner Konten"],
+    "ui.accounts.limits-link": ["Grenzen in den Einstellungen ändern"],
     "ui.accounts.lines": [
       [
         "from",
@@ -69,6 +74,7 @@
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
+    "ui.agents.as-review": ["Wie Review"],
     "ui.agents.effort": ["Aufwand"],
     "ui.agents.effort-up-to": ["(Aufwand bis ", ["effort"], ")"],
     "ui.agents.form": [
@@ -97,6 +103,7 @@
     "ui.agents.move-down": ["Nach unten"],
     "ui.agents.move-up": ["Nach oben"],
     "ui.agents.order-hint": ["Der erste Agent läuft zuerst."],
+    "ui.agents.per-risk": ["Je Risiko verschieden"],
     "ui.agents.read-only": [
       "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
     ],
@@ -152,6 +159,8 @@
     ],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
     "ui.agents.waits": ["Wartet, bis das Kontingent wieder frei ist"],
+    "ui.answer.output": ["Ausgabe des Befehls"],
+    "ui.answer.refused": ["CedarLoom hat Ihre Antwort nicht angenommen."],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -328,26 +337,20 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
-    "ui.autonomy.action": ["Aktion"],
-    "ui.autonomy.answer": [
-      ["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer.about": [
       [
-        "upTo",
+        "answer",
         "select",
         {
-          "none": [],
-          "low": [" bei niedrigem Risiko"],
-          "medium": [" bis mittleres Risiko"],
-          "high": [" bis hohes Risiko"],
-          "other": [" bei jedem Risiko"]
+          "ask": ["Fragt Sie jedes Mal."],
+          "notify": ["Erledigt es und meldet es Ihnen."],
+          "other": ["Erledigt es und protokolliert es nur."]
         }
-      ]
-    ],
-    "ui.autonomy.answer.column": ["Antwort"],
-    "ui.autonomy.answer.hint": ["Eine Wahl speichert nur diese Antwort. Lässt sie mehr ohne Sie zu, fragt sie zuerst."],
-    "ui.autonomy.answer.name": [
-      ["action"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+      ],
+      " Zählt immer als ",
+      ["risk"],
+      "."
     ],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
@@ -355,24 +358,22 @@
         "of",
         "select",
         {
-          "user": ["● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt."],
-          "level": [
-            "● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko."
-          ],
-          "entry": ["● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt."],
-          "other": [
-            "● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."
-          ]
+          "user": ["Ihre eigene Antwort gilt auf jeder Stufe."],
+          "level": ["Eine Aktion, die diese Stufe nicht nennt, fragt bei jedem Risiko."],
+          "other": ["Was hier nicht gesetzt ist, folgt dem, was ohne es gilt."]
         }
       ],
-      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
+      " Eine Änderung wird sofort gespeichert. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
     ],
-    "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.group": [
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Arbeit an Tickets"], "other": ["Tickets, Releases und Einstellungen"] }
+        {
+          "byRisk": ["Hängt vom Risiko ab"],
+          "oneRisk": ["Zählt immer als kritisch"],
+          "other": ["Nur wenn Sie es erlauben"]
+        }
       ]
     ],
     "ui.autonomy.level": [
@@ -399,7 +400,7 @@
           "medium": ["Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem."],
           "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
           "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
-          "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
+          "other": ["Ihre eigene Stufe. Die Zeilen unten zeigen, was sie entscheidet und was sie fragt."]
         }
       ]
     ],
@@ -430,7 +431,10 @@
     "ui.autonomy.list": [
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
-    "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
+    "ui.autonomy.more": [
+      ["open", "select", { "true": ["Weniger"], "other": ["Mehr"] }],
+      ["action", "select", { "none": [], "other": [": ", ["action"]] }]
+    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -462,7 +466,50 @@
         }
       ]
     ],
-    "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
+    "ui.autonomy.reach": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Nie"],
+          "low": ["Niedriges Risiko"],
+          "medium": ["Bis mittleres Risiko"],
+          "high": ["Bis hohes Risiko"],
+          "other": ["Jedes Risiko, auch kritisches"]
+        }
+      ],
+      ["tells", "select", { "false": [", ohne es Ihnen zu melden"], "other": [] }]
+    ],
+    "ui.autonomy.reach.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Fragt Sie jedes Mal."],
+          "low": [
+            "Allein bei niedrigem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "medium": [
+            "Allein bis zu mittlerem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "high": [
+            "Allein bis zu hohem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "other": [
+            "Allein bei jedem Risiko, auch kritischem",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            "."
+          ]
+        }
+      ],
+      ["stops", "select", { "few": [" Hier kommen nur mittleres und kritisches vor."], "other": [] }]
+    ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
       "Verglichen mit Ihren heutigen Einstellungen, also zählt auch eine Einstellung, die Sie seitdem geändert haben. ",
@@ -515,7 +562,6 @@
       ["count", "plural", { "one": ["#", " Entscheidung lässt"], "other": ["#", " Entscheidungen lassen"] }],
       " sich nicht vergleichen: Eine ältere Version hat zu wenig aufgezeichnet, was nach 30 Tagen herausfällt, eine Ihrer Listen oder eine cedarloom.json, die CedarLoom nicht aufbewahrt hat, könnte entschieden haben, oder die Aufzeichnung nennt kein Repository."
     ],
-    "ui.autonomy.reset": [["action", "select", { "none": ["Zurücksetzen"], "other": ["Zurücksetzen: ", ["action"]] }]],
     "ui.autonomy.said": [
       [
         "said",
@@ -549,6 +595,24 @@
       ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
     ],
     "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
+    "ui.autonomy.stop": [
+      [
+        "stop",
+        "select",
+        { "none": ["Nie"], "low": ["Niedrig"], "medium": ["Mittel"], "high": ["Hoch"], "other": ["Kritisch"] }
+      ]
+    ],
+    "ui.autonomy.tells": ["Meldet es Ihnen jedes Mal"],
+    "ui.autonomy.tells.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Ohne Wirkung: Es fragt Sie jedes Mal."],
+          "other": ["Aus: Was es allein getan hat, steht nur im Protokoll."]
+        }
+      ]
+    ],
     "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.about": [
       "Die Bench probiert Setups an denselben Aufgaben. Öffnen Sie einen Lauf, um ihn mit dem vorigen zu vergleichen."
@@ -1089,10 +1153,13 @@
         }
       ]
     ],
-    "ui.bench.setup.add": ["Setup hinzufügen"],
+    "ui.bench.setup.add": ["Modelle hinzufügen"],
     "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
+    "ui.bench.setup.add-typed": ["Hinzufügen"],
+    "ui.bench.setup.another": ["Anderes Modell"],
     "ui.bench.setup.cap": ["Token-Limit je Versuch"],
     "ui.bench.setup.checker": ["Ein anderes Modell prüft die Korrekturen"],
+    "ui.bench.setup.close": ["Schließen"],
     "ui.bench.setup.flow": ["Flow"],
     "ui.bench.setup.no-flow": ["Eine Sitzung, ohne Flow"],
     "ui.bench.setup.number": ["Setup ", ["number"]],
@@ -1145,7 +1212,7 @@
         "part",
         "select",
         {
-          "setup": ["Fügen Sie ein Setup hinzu."],
+          "setup": ["Fügen Sie Modelle hinzu."],
           "model": ["Einem Setup fehlt noch das Modell."],
           "twice": ["Zwei Setups sind gleich. Ändern oder entfernen Sie eines."],
           "task": ["Wählen Sie mindestens eine Aufgabe."],
@@ -1377,11 +1444,17 @@
     ],
     "ui.branch-rules": ["Branch-Regeln"],
     "ui.branch-rules.about": [
-      "Die Regeln des Standard-Branches beim Host, neben denen, die CedarLoom ausschaltet oder ergänzt. Regeln des Hosts werden beim Host geändert."
+      "Was der Host vor einem Merge auf dem Standard-Branch verlangt, und was CedarLoom zusätzlich prüft oder auslässt. Regeln des Hosts werden beim Host geändert."
     ],
     "ui.branch-rules.ask": ["Vom Host lesen"],
-    "ui.branch-rules.differs": [
-      ["differs", "select", { "true": ["Weicht ab"], "false": ["Gleich"], "other": ["Unbekannt"] }]
+    "ui.branch-rules.column": [
+      ["column", "select", { "rule": ["Regel"], "host": ["Der Host verlangt"], "other": ["CedarLoom prüft"] }]
+    ],
+    "ui.branch-rules.holds": [
+      "In Kraft: ",
+      ["value"],
+      ".",
+      ["differs", "select", { "true": [" CedarLoom und Host weichen ab."], "other": [] }]
     ],
     "ui.branch-rules.lacks": ["Diese Regel kennt der Host nicht"],
     "ui.branch-rules.learned": ["von einem abgelehnten Merge genannt: ", ["value"]],
@@ -1423,13 +1496,12 @@
     "ui.branch-rules.never": ["Noch nicht gelesen."],
     "ui.branch-rules.no-method": ["Keine Methode erlaubt"],
     "ui.branch-rules.none": ["Keine"],
-    "ui.branch-rules.off": ["Ausgeschaltet"],
+    "ui.branch-rules.notes": ["Hinweise zu den Regeln des Hosts"],
     "ui.branch-rules.on": ["An"],
     "ui.branch-rules.page": ["Regeln beim Host"],
     "ui.branch-rules.project": ["Projekt"],
     "ui.branch-rules.queue": ["Der Host mergt über seine Merge-Warteschlange."],
     "ui.branch-rules.read": ["Regeln von ", ["branch"], ", gelesen"],
-    "ui.branch-rules.setting": ["Eigene von CedarLoom ändern"],
     "ui.branch-rules.table": ["Branch-Regeln von ", ["repo"]],
     "ui.branch-rules.unread": ["Nicht lesbar"],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
@@ -1550,7 +1622,60 @@
         }
       ]
     ],
+    "ui.checks.add": ["Prüfung hinzufügen"],
+    "ui.checks.agree": ["Sie stimmen ", ["agreed"], " von ", ["graded"], " zu (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": Bot, nicht abgewartet"],
+    "ui.checks.copy": ["Kopieren und ändern"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["Nach Ihrer Kopie bewertet ein Modell, für etwa ", ["tokens"], " Token pro Woche."],
+          "other": ["Nach Ihrer Kopie bewertet ein Modell, was Token kostet."]
+        }
+      ]
+    ],
+    "ui.checks.cost": [
+      ["jobs", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }],
+      " aus bis zu zehn Aufgaben, etwa ",
+      ["tokens"],
+      " Eingabe-Token. Es wird keine Bewertung gespeichert."
+    ],
+    "ui.checks.create": ["Hinzufügen"],
+    "ui.checks.example": [
+      [
+        "example",
+        "select",
+        {
+          "tested": ["Der Pull Request sagt, wie er getestet wurde"],
+          "small": ["Die Änderung ist nicht größer, als die Aufgabe braucht"],
+          "other": ["Der Agent hat nichts gefragt, was er selbst hätte herausfinden können"]
+        }
+      ]
+    ],
+    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["Sie"] }]],
+    "ui.checks.kind": [["kind", "select", { "model": ["Modell"], "other": ["Skript"] }]],
+    "ui.checks.none": ["Keine fertige Aufgabe wurde bewertet."],
+    "ui.checks.on": ["Einschalten"],
+    "ui.checks.partly": ["Auch „teilweise“ antworten"],
+    "ui.checks.reset": ["Zurück zum Original"],
+    "ui.checks.rubric": ["Was das Modell gefragt wird"],
+    "ui.checks.save": ["Speichern"],
+    "ui.checks.sentence": ["Was soll auf eine fertige Aufgabe zutreffen?"],
+    "ui.checks.switch": [["name"], " einschalten"],
+    "ui.checks.try": ["Ausprobieren"],
+    "ui.checks.week": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["Etwa ", ["tokens"], " Token pro Woche."],
+          "other": ["Noch gibt es keine fertige Aufgabe, um die Token pro Woche zu schätzen."]
+        }
+      ]
+    ],
+    "ui.checks.wrong": ["Falsch"],
     "ui.choices.ask-next": ["Künftig fragen"],
     "ui.choices.ask-next-confirm": ["Stufe ändern"],
     "ui.choices.ask-next-question": [
@@ -1625,6 +1750,7 @@
         "column",
         "select",
         {
+          "per_task": ["Token pro Aufgabe"],
           "per_solved": ["Kosten je gelöstem Versuch"],
           "check": ["Prüfung"],
           "cost": ["Kosten (Schätzung)"],
@@ -1695,9 +1821,11 @@
           "open_pulls": ["Offene Pull Requests"],
           "held": ["Zurückgehaltene Starts"],
           "scorer": ["Bewerter"],
-          "graded": ["Bewertet"],
           "passed": ["Bestanden"],
-          "rate": ["Bestehensquote"],
+          "partly": ["Teilweise"],
+          "failed": ["Nicht bestanden"],
+          "change": ["Änderung"],
+          "tasks": ["Aufgaben"],
           "label": ["Urteil"],
           "cause": ["Ursache"],
           "surface": ["Fläche"],
@@ -1772,9 +1900,6 @@
           "switch": ["An"],
           "rule": ["Regel"],
           "refused_7": ["Abgelehnt, 7 Tage"],
-          "host": ["Beim Host"],
-          "cedarloom": ["CedarLoom"],
-          "in_force": ["In Kraft"],
           "queued": ["Bereit"],
           "working": ["In Arbeit"],
           "review": ["Im Review"],
@@ -2199,6 +2324,16 @@
     "ui.extension.toolbar": ["Erweiterungen"],
     "ui.extension.unapproved": [["builtIn", "select", { "true": ["Aus"], "other": ["Nicht freigegeben"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
+    "ui.factory.empty": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Aufgabe der gefilterten Projekte ist in der Fabrik."],
+          "other": ["Keine Aufgabe ist in der Fabrik: Nichts läuft, wartet oder endete kürzlich."]
+        }
+      ]
+    ],
     "ui.factory.filter": [
       [
         "filter",
@@ -2212,9 +2347,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["seit ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Fabrik-Aufgaben"],
+    "ui.factory.legend": ["Aufgabenstatus"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt, 24 h"],
+          "stuck": ["Hängt"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Aktiv"],
+    "ui.factory.open-details": ["Details öffnen"],
     "ui.factory.output-unknown": ["letzte Ausgabe unbekannt"],
+    "ui.factory.queued-for": ["wartet ", ["age"]],
+    "ui.factory.repos": ["Projekte"],
+    "ui.factory.scope-all": ["Alle Projekte. Wählen Sie eines zum Fokussieren."],
+    "ui.factory.scope-repo": ["Zeigt ", ["repo"], ". Erneut klicken für alle."],
     "ui.factory.show": ["Anzeigen"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "needs": ["Braucht Sie"],
+          "stuck": ["Stecken fest"],
+          "shipped": ["Gemergt, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Hängt, ", ["minutes"], " Min. still"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " in ",
+      ["repos", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekten"] }],
+      ", ein Zeichen pro Aufgabe"
+    ],
+    "ui.factory.title": ["Fabrik"],
     "ui.feature.cancel": ["Abbrechen"],
     "ui.feature.does": [
       [
@@ -2669,6 +2863,17 @@
       ]
     ],
     "ui.flows.running": [["count"], " laufen"],
+    "ui.flows.runs-empty": [
+      [
+        "list",
+        "select",
+        {
+          "filtered": ["Kein Lauf der gefilterten Projekte in diesem Zeitraum."],
+          "ended": ["In diesem Zeitraum ist kein Flow-Lauf beendet."],
+          "other": ["In diesem Zeitraum lief kein Flow."]
+        }
+      ]
+    ],
     "ui.flows.saved.all": ["Gespeichert. Laufende Aufgaben behalten ihren Flow."],
     "ui.flows.saved.done": [["name"], " gespeichert"],
     "ui.flows.saved.not": [
@@ -2774,16 +2979,14 @@
     "ui.gates.confirm": ["Ja, mergen"],
     "ui.gates.confirm-title": ["Diese kritische Änderung freigeben?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
-    "ui.gates.refused": [
-      "CedarLoom nimmt hier keine Antwort an: ",
-      ["why"],
-      ". Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
-    ],
+    "ui.gates.open": ["Pull Request öffnen"],
+    "ui.gates.refused": ["CedarLoom nimmt hier keine Antwort an, weil ein Worker ohne Sandbox gelaufen sein kann."],
     "ui.gates.title": ["Freigaben des Owners"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
     "ui.guards.add": ["Regel hinzufügen"],
+    "ui.guards.count": [["count", "plural", { "one": ["#", " Regel"], "other": ["#", " Regeln"] }]],
     "ui.guards.delete": ["Löschen"],
     "ui.guards.do": ["Was der Guard tut"],
     "ui.guards.do.how": [
@@ -2936,9 +3139,8 @@
       ]
     ],
     "ui.guards.parts": ["Teil der Guards"],
-    "ui.guards.parts.name": [
-      ["part", "select", { "rules": ["Regeln"], "texts": ["Regeltexte"], "other": ["Branch-Regeln"] }]
-    ],
+    "ui.guards.parts.name": [["part", "select", { "rules": ["Regeln"], "other": ["Regeltexte"] }]],
+    "ui.guards.protects": ["Schützt den Guard selbst"],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
     "ui.guards.reason.example": ["Das mache ich selbst: Sagen Sie mir, was bereit ist."],
@@ -3058,6 +3260,7 @@
       ]
     ],
     "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.turned-off": ["Ausgeschaltet"],
     "ui.guards.uncounted": ["Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: ", ["problem"], "."],
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
     "ui.guards.unsaved": ["Nichts ist gespeichert: Die rot markierten Felder sagen, warum."],
@@ -3082,11 +3285,16 @@
       " fehlgeschlagen, ",
       ["warned", "plural", { "one": ["#", " Warnung"], "other": ["#", " Warnungen"] }]
     ],
-    "ui.health.folded": [
+    "ui.health.empty": [
       [
-        "count",
-        "plural",
-        { "one": ["#", " Prüfung bestanden oder mit Hinweis"], "other": ["#", " Prüfungen bestanden oder mit Hinweis"] }
+        "list",
+        "select",
+        {
+          "limits": ["Der Watcher hat keine Grenze gemeldet."],
+          "held": ["In den letzten 7 Tagen wurde kein Start zurückgehalten."],
+          "actions": ["Der Guard hat in den letzten 14 Tagen keine Aktion protokolliert."],
+          "other": ["Keine Prüfung ist bestanden."]
+        }
       ]
     ],
     "ui.health.meter": [
@@ -3094,7 +3302,6 @@
       ": ",
       ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
     ],
-    "ui.health.none": ["Keine Prüfung schlug fehl."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Nicht gelesen."], "other": ["Gemessen: ", ["value"], "."] }],
       ["threshold", "select", { "null": [], "other": [" Grenze: ", ["threshold"], "."] }],
@@ -3110,7 +3317,7 @@
           "starts_after": ["Startet nach einem anderen Ticket"],
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
-          "rate_limit": ["GitHub-Ratenlimit"],
+          "rate_limit": ["Ratenlimit"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
@@ -3173,6 +3380,9 @@
           "all": ["Alle Akteure"],
           "cli": ["Terminal"],
           "app": ["App"],
+          "telegram": ["Telegram"],
+          "discord": ["Discord"],
+          "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Besitzer"],
@@ -3199,7 +3409,16 @@
         }
       ]
     ],
-    "ui.history.none": ["In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."],
+    "ui.history.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Nichts in diesem Zeitraum passt zu den Filtern für Akteur, Art, Aufgabe und Projekt."],
+          "other": ["In diesem Zeitraum wurde nichts erfasst."]
+        }
+      ]
+    ],
     "ui.history.open-task": [
       ["named", "select", { "yes": ["Aufgabe öffnen: ", ["task"]], "other": ["Aufgabe öffnen"] }]
     ],
@@ -3252,6 +3471,13 @@
         }
       ]
     ],
+    "ui.home.finished-empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["Keine Aufgabe der gefilterten Projekte ist beendet."], "other": ["Noch ist keine Aufgabe beendet."] }
+      ]
+    ],
     "ui.home.last-output": ["Letzte Ausgabe"],
     "ui.home.logs": ["Letzte Warnungen und Fehler"],
     "ui.home.logs.all": ["Alle Logzeilen"],
@@ -3269,7 +3495,17 @@
       ]
     ],
     "ui.home.most": ["am meisten: ", ["repo"]],
-    "ui.home.none": [["filter", "select", { "all": ["Kein Agent läuft"], "other": ["Kein Agent in diesem Zustand"] }]],
+    "ui.home.none": [
+      [
+        "filter",
+        "select",
+        {
+          "all": ["Kein Agent läuft"],
+          "scope": ["Kein Agent der gefilterten Projekte läuft"],
+          "other": ["Kein Agent in diesem Zustand"]
+        }
+      ]
+    ],
     "ui.home.open-task": ["Aufgabe öffnen"],
     "ui.home.running": ["Läuft jetzt"],
     "ui.home.show-changed": ["Zeigen"],
@@ -3291,7 +3527,13 @@
       [
         "step",
         "select",
-        { "build": ["Stellen Sie das Projekt auf Build"], "other": ["Markieren Sie ein Ticket als bereit"] }
+        {
+          "login": ["Melden Sie sich beim Repository-Host an"],
+          "add": ["Fügen Sie ein Projekt hinzu"],
+          "start": ["Starten Sie den Watcher"],
+          "build": ["Stellen Sie das Projekt auf Build"],
+          "other": ["Markieren Sie ein Ticket als bereit"]
+        }
       ]
     ],
     "ui.home.task": ["Aufgabe"],
@@ -3541,6 +3783,23 @@
     ],
     "ui.kaizen.cause-page": ["Ganze Seite dieser Ursache öffnen"],
     "ui.kaizen.chart": ["Bestandene und nicht bestandene Prüfungen von ", ["scorer"], " je Tag"],
+    "ui.kaizen.check": [
+      [
+        "key",
+        "select",
+        {
+          "tests_run": ["Tests nach der letzten Änderung gelaufen"],
+          "efficiency": ["Keine unnötigen Tool-Aufrufe"],
+          "procedure_compliance": ["Arbeitsschritte eingehalten"],
+          "redundant_tests": ["Nur nützliche Tests ergänzt"],
+          "verbosity": ["Knappe Texte"],
+          "other": [["id"]]
+        }
+      ]
+    ],
+    "ui.kaizen.check-kind": [
+      ["script", "select", { "yes": ["Ein Skript prüft das"], "other": ["Ein Modell bewertet das"] }]
+    ],
     "ui.kaizen.confirm": ["Starten"],
     "ui.kaizen.cost": [
       ["paid", "select", { "yes": ["Etwa ", ["tokens"], " Eingabe-Tokens"], "other": ["Kostenlos: kein Modell läuft"] }]
@@ -3569,7 +3828,6 @@
           "rates": [
             "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
           ],
-          "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
           "judges": ["Noch hat kein Bewertungsmodell eine Aufgabe bewertet."],
           "causes": [
             "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Ticket an."
@@ -3606,6 +3864,7 @@
       ["kind", "select", { "mishap": ["Panne"], "proposal": ["Vorschlag"], "other": ["Entscheidung"] }]
     ],
     "ui.kaizen.pick": [["task"], " auswählen"],
+    "ui.kaizen.points": [["points"], " Punkte"],
     "ui.kaizen.progress": [
       ["done"],
       " von ",
@@ -3615,7 +3874,9 @@
     "ui.kaizen.project": ["Projekt"],
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " neu)"],
     "ui.kaizen.proposals": ["Vorschläge anzeigen"],
-    "ui.kaizen.result": [["result", "select", { "passed": ["Bestanden"], "other": ["Nicht bestanden"] }]],
+    "ui.kaizen.result": [
+      ["result", "select", { "passed": ["Bestanden"], "partly": ["Teilweise"], "other": ["Nicht bestanden"] }]
+    ],
     "ui.kaizen.scored": [
       [
         "graded",
@@ -3633,8 +3894,8 @@
         "select",
         {
           "tokens": ["Tokens für Tuning und Bewertung"],
-          "rates": ["Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter"],
-          "failed": ["Nicht bestandene Läufe"],
+          "checks": ["Prüfungen"],
+          "rates": ["Prüfungen je Tag"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
@@ -3721,6 +3982,7 @@
         "select",
         {
           "scores": ["Bewertungen"],
+          "checks": ["Prüfungen"],
           "mishaps": ["Pannen"],
           "proposals": ["Vorschläge"],
           "choices": ["Für Sie getroffene Entscheidungen"],
@@ -3746,6 +4008,7 @@
         }
       ]
     ],
+    "ui.kaizen.times": [["count"], "-mal"],
     "ui.kaizen.tokens-parts": [
       ["input"],
       " Eingabe, ",
@@ -3880,7 +4143,16 @@
       ]
     ],
     "ui.logs.lines": ["Zeilen, Wiederholungen zusammengefasst"],
-    "ui.logs.none": ["Keine Logzeile passt zu Stufen, Zeitraum, Suche und Filter."],
+    "ui.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Logzeile passt zu Suche und Projektfilter."],
+          "other": ["Der Watcher hat in diesem Zeitraum keine Zeile dieser Stufen geschrieben."]
+        }
+      ]
+    ],
     "ui.logs.since": [
       [
         "since",
@@ -3932,6 +4204,7 @@
         }
       ]
     ],
+    "ui.message.close": ["Diese Meldung schließen"],
     "ui.model.class": ["Modelle der Risikoklasse"],
     "ui.model.clear": ["Entfernen"],
     "ui.model.current": [
@@ -4045,6 +4318,7 @@
         "tab",
         "select",
         {
+          "checks": ["Worauf jede fertige Aufgabe geprüft wird."],
           "mishaps": ["Was schiefging, und wie oft."],
           "proposals": ["Was CedarLoom ändern würde. Sie entscheiden."],
           "choices": ["Was CedarLoom ohne Rückfrage entschieden hat."],
@@ -4057,7 +4331,6 @@
     "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nur Ihre Antworten bleiben hier."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
-    "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
     "ui.outbox": ["Noch nicht gesendet"],
     "ui.outbox.about": [
       [
@@ -4160,7 +4433,11 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
+      [
+        "running",
+        "select",
+        { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "never": ["Nie gestartet"], "other": ["Gestoppt"] }
+      ]
     ],
     "ui.owner-score.kept": ["Gespeichert"],
     "ui.owner-score.note": ["Notiz (optional)"],
@@ -4416,13 +4693,15 @@
       ["value"],
       ". Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
     ],
-    "ui.project.elsewhere": [
+    "ui.project.elsewhere": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."],
+    "ui.project.empty": [
       [
-        "place",
+        "list",
         "select",
         {
-          "project": ["Nur für Sie auf diesem Rechner: cedarloom.json kann das nicht setzen."],
-          "other": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."]
+          "running": ["Gerade arbeitet kein Agent an diesem Projekt."],
+          "queued": ["Keine Arbeit dieses Projekts wartet auf den Start."],
+          "other": ["Kein offener Pull Request dieses Projekts wird beobachtet."]
         }
       ]
     ],
@@ -4435,21 +4714,6 @@
           "release": ["Letztes Release"],
           "cost": ["Mittlere Kosten je gemergtem Pull Request, letzte Woche mit einem"],
           "other": ["Lokale Kopie"]
-        }
-      ]
-    ],
-    "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
-    "ui.project.group": [
-      [
-        "group",
-        "select",
-        {
-          "work": ["Arbeit"],
-          "merging": ["Mergen und Autonomie"],
-          "flows": ["Flows und Auslöser"],
-          "models": ["Modelle"],
-          "features": ["Funktionen"],
-          "other": ["Alles andere"]
         }
       ]
     ],
@@ -4480,17 +4744,6 @@
     ],
     "ui.project.nothing": ["Keine"],
     "ui.project.part": [["part", "select", { "needs": ["Braucht Sie"], "other": ["In der Warteschlange"] }]],
-    "ui.project.place": [
-      [
-        "place",
-        "select",
-        { "project": ["Im Repository, für alle, die daran arbeiten"], "other": ["Für Sie auf diesem Rechner"] }
-      ]
-    ],
-    "ui.project.places": ["Änderungen speichern"],
-    "ui.project.places.about": [
-      "Für Sie auf diesem Rechner bleibt eine Änderung in Ihrer eigenen Konfiguration. Im Repository kommt sie in die cedarloom.json Ihrer lokalen Kopie und gilt für alle, sobald Sie sie committen."
-    ],
     "ui.project.settings": [
       [
         "kind",
@@ -4505,9 +4758,6 @@
     ],
     "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
-    "ui.project.tab": [
-      ["tab", "select", { "settings": ["Einstellungen"], "guards": ["Guards"], "other": ["Übersicht"] }]
-    ],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
@@ -4522,6 +4772,8 @@
       "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
+    "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
+    "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
     "ui.projects.sync": [
       [
         "sync",
@@ -5083,11 +5335,38 @@
         "origin",
         "select",
         {
-          "here": ["Hier gesetzt"],
+          "here": [
+            "Hier gesetzt",
+            [
+              "standing",
+              "select",
+              {
+                "you": [", nur für Sie"],
+                "waits": [" und in cedarloom.json · nicht committet"],
+                "unmerged": [" und in cedarloom.json · noch nicht gemergt"],
+                "unknown": [" und in cedarloom.json · unbekannt, ob gemergt"],
+                "file": [" und in cedarloom.json"],
+                "other": []
+              }
+            ]
+          ],
           "level": ["Von der Stufe"],
+          "inherited": ["Geerbt"],
           "owner": ["Von ", ["owner"]],
           "user": ["Von allen Projekten"],
-          "project": ["Aus cedarloom.json"],
+          "project": [
+            "Aus cedarloom.json",
+            [
+              "standing",
+              "select",
+              {
+                "waits": [" · nicht committet"],
+                "unmerged": [" · noch nicht gemergt"],
+                "unknown": [" · unbekannt, ob gemergt"],
+                "other": []
+              }
+            ]
+          ],
           "local": ["Von diesem Rechner"],
           "other": ["Standard"]
         }
@@ -5108,8 +5387,9 @@
       ]
     ],
     "ui.settings.all": [
-      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
+      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Wählen Sie oben eine Organisation oder ein Projekt, um zu sehen und zu setzen, was dort anders ist."
     ],
+    "ui.settings.all-projects": ["Alle Projekte"],
     "ui.settings.area": [
       [
         "area",
@@ -5338,15 +5618,22 @@
         }
       ]
     ],
+    "ui.settings.different": ["Hier anders"],
+    "ui.settings.different-count": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["In ", ["place"], " weicht nichts ab."],
+          "one": ["#", " Wert ist für ", ["place"], " gesetzt."],
+          "other": ["#", " Werte sind für ", ["place"], " gesetzt."]
+        }
+      ]
+    ],
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
-    "ui.settings.gates.idle": [
-      "Für Tickets dieser Risikostufen kann jetzt kein Flow mit Review laufen: ",
-      ["risks"],
-      ". Die Review-Einstellungen (flow.gates) ändern für sie nichts, und eine, die für keine andere Stufe zählt, erscheint nicht. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
-    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
@@ -5382,6 +5669,7 @@
       "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
     ],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
+    "ui.settings.no-place": ["Keine Organisation und kein Projekt gefunden."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.not-number": [
       ["key"],
@@ -5390,8 +5678,38 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Hier ist nichts gesetzt."],
+    "ui.settings.nothing-different": ["In ", ["place"], " weicht nichts ab."],
+    "ui.settings.number": [
+      [
+        "on",
+        "select",
+        {
+          "true": [["kind", "select", { "check": ["Mindestens"], "other": ["Höchstens"] }]],
+          "other": [
+            ["kind", "select", { "auto": ["Automatisch"], "check": ["Nicht geprüft"], "other": ["Keine Grenze"] }]
+          ]
+        }
+      ]
+    ],
+    "ui.settings.only-all": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " weitere Einstellung dieses Themas lässt sich nur für alle Projekte setzen."],
+          "other": ["#", " weitere Einstellungen dieses Themas lassen sich nur für alle Projekte setzen."]
+        }
+      ]
+    ],
+    "ui.settings.opened": ["Noch nicht gespeichert: Es fehlt ein Wert."],
     "ui.settings.overridden": ["Überschrieben in:"],
     "ui.settings.overview": ["Alle Themen"],
+    "ui.settings.owner-limit": [
+      ["owner"],
+      " erlaubt ",
+      ["value"],
+      " über alle seine Projekte zusammen, und das gilt hier."
+    ],
     "ui.settings.part-description": [
       [
         "part",
@@ -5442,21 +5760,16 @@
         }
       ]
     ],
+    "ui.settings.place": ["Einstellungen für"],
+    "ui.settings.places": [["kind", "select", { "organization": ["Organisationen"], "other": ["Projekte"] }]],
     "ui.settings.rare": ["Selten gebraucht"],
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.results": [
       ["count", "plural", { "one": ["#", " Einstellung gefunden"], "other": ["#", " Einstellungen gefunden"] }]
     ],
-    "ui.settings.reviews": ["Review durch einen zweiten Agenten"],
+    "ui.settings.reviews": ["Zweiter Agent prüft ab"],
     "ui.settings.reviews.about": [
-      "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
-    ],
-    "ui.settings.reviews.choice": [
-      [
-        "choice",
-        "select",
-        { "none": ["Kein Ticket"], "high": ["Hoch und kritisch"], "all": ["Alle Tickets"], "other": ["Eigene Regeln"] }
-      ]
+      "Ab welchem Risiko ein zweiter Agent ein Ticket vor seinem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
     ],
     "ui.settings.reviews.hint": [
       [
@@ -5464,30 +5777,32 @@
         "select",
         {
           "true": [
-            "Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
+            "Eigene Regeln: Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
           ],
-          "other": ["Eine Wahl setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst."]
+          "other": ["Eine Stufe setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst."]
         }
       ]
-    ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
-        }
-      ],
-      "Review durch einen zweiten Agenten: ",
-      ["choice"],
-      "."
     ],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
     "ui.settings.row-down": ["Zeile ", ["n"], " von ", ["key"], " nach unten"],
     "ui.settings.row-kind": ["Art"],
-    "ui.settings.row-kinds": [["kind", "select", { "run": ["Befehl"], "ext": ["Erweiterung"], "other": [["kind"]] }]],
+    "ui.settings.row-kinds": [
+      [
+        "kind",
+        "select",
+        {
+          "run": ["Befehl"],
+          "ext": ["Erweiterung"],
+          "id": ["In CedarLoom enthalten"],
+          "source": ["Git-Repository"],
+          "hmac": ["Signatur (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
+          "other": [["kind"]]
+        }
+      ]
+    ],
     "ui.settings.row-remove": ["Zeile ", ["n"], " aus ", ["key"], " entfernen"],
     "ui.settings.row-up": ["Zeile ", ["n"], " von ", ["key"], " nach oben"],
     "ui.settings.save": ["Speichern"],
@@ -5516,8 +5831,28 @@
         }
       ]
     ],
+    "ui.settings.saved-here": [
+      [
+        "scope",
+        "select",
+        {
+          "project": [
+            [
+              "removed",
+              "select",
+              { "true": ["Aus cedarloom.json entfernt."], "other": ["In cedarloom.json gespeichert."] }
+            ]
+          ],
+          "host": [
+            ["removed", "select", { "true": ["Aus host.json entfernt."], "other": ["In host.json gespeichert."] }]
+          ],
+          "other": [["removed", "select", { "true": ["Entfernt."], "other": ["Gespeichert."] }]]
+        }
+      ]
+    ],
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
+    "ui.settings.secret-saved": ["Gespeichert, wird nicht angezeigt"],
     "ui.settings.section-count": [
       [
         "set",
@@ -5525,6 +5860,114 @@
         {
           "0": [["total", "plural", { "one": ["#", " Einstellung"], "other": ["#", " Einstellungen"] }]],
           "other": [["set"], " von ", ["total"], " gesetzt"]
+        }
+      ]
+    ],
+    "ui.settings.show-all": ["Für alle Projekte zeigen"],
+    "ui.settings.steps": ["Schritte rund um das Review"],
+    "ui.settings.steps.about": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Eine Spezifikation mit Abnahmetabelle entsteht zuerst für ", ["whom"], "."],
+          "securityReview": [
+            "Ein Sicherheits-Review kommt dazu für ",
+            ["whom"],
+            ". Es kann nicht unter dem zweiten Agenten beginnen."
+          ],
+          "recheck": [
+            "Jede Korrektur wird erneut geprüft für ",
+            ["whom"],
+            ". Das kann nicht unter dem zweiten Agenten beginnen."
+          ],
+          "fixRounds": [
+            "Für niedriges, mittleres und hohes Risiko. Was nach so vielen Runden offen bleibt, geht an Sie."
+          ],
+          "criticalFixRounds": ["Dasselbe für kritisches Risiko."],
+          "other": [
+            "Das Review läuft für ",
+            ["whom"],
+            ", auch in Sitzungen, die Sie selbst starten. Ohne Review gibt es keine Korrekturrunden. Für Tickets nehmen Sie den Regler ganz oben."
+          ]
+        }
+      ]
+    ],
+    "ui.settings.steps.below": [
+      ["below", "select", { "blocking": ["Nach einem blockierenden Befund"], "other": ["Nie"] }]
+    ],
+    "ui.settings.steps.custom": ["Von Hand gesetzt"],
+    "ui.settings.steps.head": [
+      [
+        "idle",
+        "select",
+        {
+          "true": [
+            "Kein Ticket bekommt ein Review, darum ändern diese Schritte zurzeit kein Ticket. In Sitzungen, die Sie selbst starten, gelten sie trotzdem."
+          ],
+          "other": ["Jeder Schritt beginnt bei einem Risiko und gilt für jedes höhere."]
+        }
+      ]
+    ],
+    "ui.settings.steps.idle": [
+      [
+        "why",
+        "select",
+        {
+          "flow": ["Zurzeit ohne Wirkung auf Tickets: Keines dieser Risiken bekommt ein Review."],
+          "other": ["Zurzeit ohne Wirkung: Das Review-Gate überspringt das Review."]
+        }
+      ]
+    ],
+    "ui.settings.steps.in-force": ["Hier in Kraft: ", ["value"]],
+    "ui.settings.steps.name": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Erst Spezifikation ab"],
+          "securityReview": ["Sicherheits-Review ab"],
+          "recheck": ["Nach Korrekturen immer erneut prüfen ab"],
+          "fixRounds": ["Korrekturrunden nach einem Review"],
+          "criticalFixRounds": ["Korrekturrunden für kritische Tickets"],
+          "other": ["Review-Gate ab"]
+        }
+      ]
+    ],
+    "ui.settings.steps.others": ["Andere Korrekturen erneut prüfen"],
+    "ui.settings.steps.rest": [
+      [
+        "below",
+        "select",
+        { "blocking": [", andere nach einem blockierenden Befund"], "never": [", andere nie"], "other": [] }
+      ]
+    ],
+    "ui.settings.steps.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      ["name"],
+      ": ",
+      ["value"],
+      "."
+    ],
+    "ui.settings.steps.set": ["Ab hohem Risiko prüfen"],
+    "ui.settings.steps.set-for-all": ["Review für alle Projekte einstellen"],
+    "ui.settings.steps.whom": [
+      [
+        "from",
+        "select",
+        {
+          "low": ["jedes Ticket"],
+          "medium": ["Tickets ab mittlerem Risiko"],
+          "high": ["Tickets ab hohem Risiko"],
+          "critical": ["kritische Tickets"],
+          "other": ["kein Ticket"]
         }
       ]
     ],
@@ -5541,6 +5984,8 @@
           "client": ["Client-ID der App"],
           "key": ["Privater Schlüssel der App"],
           "approve": ["Pull Requests unter Ihrem Login genehmigen"],
+          "address": ["Adresse"],
+          "keyless": ["Kein Schlüssel"],
           "other": ["Programm und Argumente, je eine Zeile"]
         }
       ]
@@ -5580,15 +6025,52 @@
       ]
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
+    "ui.settings.undone-here": ["Wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
-    "ui.settings.user-wins": [
-      "Ihre Benutzerkonfiguration setzt ",
-      ["key"],
-      " auf ",
-      ["value"],
-      "; dieser Wert gilt statt des Werts hier."
-    ],
     "ui.settings.worth": ["Einen Blick wert"],
+    "ui.share.about": [
+      "CedarLoom schreibt es in die Datei cedarloom.json von ",
+      ["repo"],
+      ". Es gilt für alle, sobald Sie die Datei committen und sie gemergt ist. Bis dahin gilt es nur für Sie. Danach nimmt CedarLoom Ihren eigenen Wert heraus."
+    ],
+    "ui.share.barred": [
+      [
+        "bar",
+        "select",
+        {
+          "looser": ["cedarloom.json kann nur strenger machen."],
+          "other": ["cedarloom.json kann das nicht enthalten."]
+        }
+      ]
+    ],
+    "ui.share.button": [
+      [
+        "copy",
+        "select",
+        { "true": ["Mit dem Team teilen"], "other": ["Mit dem Team teilen: keine Kopie auf diesem Rechner"] }
+      ]
+    ],
+    "ui.share.confirm": ["In die Datei schreiben"],
+    "ui.share.done": ["Steht in cedarloom.json. Zum Teilen committen."],
+    "ui.share.keep": ["Nur für mich behalten"],
+    "ui.share.label": ["Mit dem Team teilen: ", ["name"]],
+    "ui.share.partial": ["Ein Teil steht vielleicht noch in cedarloom.json. „Rückgängig“ nimmt ihn heraus."],
+    "ui.share.place": [
+      "Eine Änderung hier gilt nur für Sie. „Mit dem Team teilen“ schreibt sie in die Datei cedarloom.json des Repositorys, die nur strenger machen kann."
+    ],
+    "ui.share.settled": [
+      "cedarloom.json enthält ",
+      ["keys"],
+      " jetzt für alle, daher ",
+      ["count", "plural", { "one": ["ist Ihr eigener Wert"], "other": ["sind Ihre eigenen Werte"] }],
+      " herausgenommen."
+    ],
+    "ui.share.title": [
+      "„",
+      ["name"],
+      ["known", "select", { "true": [": ", ["value"]], "other": [] }],
+      "“ mit dem Team teilen?"
+    ],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [
@@ -5787,6 +6269,13 @@
     ],
     "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
+    "ui.tasks.empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["Keine Aufgabe passt zu den Filtern."], "other": ["Der Watcher hat noch keine Aufgabe ausgeführt."] }
+      ]
+    ],
     "ui.tasks.filter": [
       [
         "filter",
@@ -5895,6 +6384,7 @@
           "artifacts": ["Dateien ihrer Läufe"],
           "templates": ["Läufe je Flow"],
           "step_costs": ["Kosten je Schritt"],
+          "runs": ["Neueste Läufe"],
           "other": [["section"]]
         }
       ]
@@ -6094,6 +6584,7 @@
           "waiting": ["Wartet"],
           "paused": ["Pausiert"],
           "look": ["Bitte ansehen"],
+          "unstarted": ["Nie gestartet"],
           "other": ["Gestoppt"]
         }
       ]
@@ -6104,6 +6595,7 @@
         "select",
         {
           "watching": ["CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe"],
+          "unstarted": ["CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe"],
           "stopped": ["CedarLoom ist gestoppt, daher startet keine Aufgabe"],
           "crashed": ["CedarLoom wurde unerwartet beendet"],
           "missing": ["CedarLoom ist auf diesem Computer nicht installiert"],
@@ -6495,6 +6987,32 @@
         }
       ]
     ],
+    "ui.try.action": ["Diese Änderung ausprobieren"],
+    "ui.try.ask": [
+      "Die Befehle laufen auf diesem Rechner in Ihrem Namen, außerhalb jeder Sandbox, mit Ihren Dateien, Ihren Anmeldungen und Ihrem Netzwerk."
+    ],
+    "ui.try.commands": ["Befehle:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["Beendet: Seine Prozesse sind gestoppt und sein Ordner ist gelöscht."],
+    "ui.try.facts": ["Was ausgeführt wird"],
+    "ui.try.hint": [
+      "Einmal gestartet, läuft er weiter, wenn Sie die Seite wechseln oder diese Spalte schließen, bis Sie ihn hier stoppen oder die App verlassen oder neu laden. Es läuft immer nur ein Pull Request."
+    ],
+    "ui.try.of": [["pull"], " ausprobieren"],
+    "ui.try.preview": ["Dieser Pull Request hat eine Vorschau, daher läuft hier nichts. Die Adresse steht unten."],
+    "ui.try.reading": ["Der Pull Request wird gelesen."],
+    "ui.try.step": [["step", "select", { "start": ["Starten"], "stop": ["Stoppen"], "other": ["Erneut versuchen"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nichts davon läuft, bevor Sie Starten drücken."],
+          "stop": ["Die Befehle laufen. Die Adresse erscheint hier, sobald die Seite antwortet."],
+          "other": ["Nichts davon läuft."]
+        }
+      ]
+    ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
@@ -6518,6 +7036,7 @@
     ],
     "ui.uptime.column": [["column", "select", { "from": ["Seit"], "state": ["Zustand"], "other": ["Dauer"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
+    "ui.uptime.never": ["Der Watcher lief noch nie. Starte ihn mit cedarloom start."],
     "ui.uptime.planned.heading": ["Geplante Stopps"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
     "ui.uptime.reason": [
@@ -6593,6 +7112,8 @@
     ],
     "ui.usage.none": ["Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."],
     "ui.usage.not-started": ["nicht begonnen"],
+    "ui.usage.now-own": ["dieses Konto hat eine eigene Grenze"],
+    "ui.usage.now-reading": ["Die Nutzung wird gelesen …"],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
     ],

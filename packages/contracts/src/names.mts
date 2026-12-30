@@ -59,7 +59,18 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   return null;
 }
 
-// A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
+// One text for each spelling of a git URL's repository: without a slash or .git at its end, scheme and host in lower case, and GitHub's HTTPS and SSH URLs as one.
+export function sourceKey(url: string): string {
+  let end = url.length;
+  // No regular expression: /\/+$/ takes quadratic time on many slashes.
+  while (url[end - 1] === '/') end--;
+  const s = url.slice(0, end).replace(/\.git$/, '');
+  const github = /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+)$/i.exec(s);
+  if (github) return `github:${github[1]!.toLowerCase()}`;
+  return s.replace(/^(?:[a-z]+:\/\/[^/]*|[^/:@]+@[^/:]+:)/i, (host) => host.toLowerCase());
+}
+
+// A repository or issue provider's status: experimental, without a check that supported asks for (site/docs/experimental.mdx); guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
 export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
@@ -118,3 +129,7 @@ export const originRepository = (url: string): string | undefined => originOf(ur
 export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
 export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
+
+export type Visibility = 'public' | 'internal' | 'private';
+// A host's own word for a repository's visibility; a word the contract does not know is neither public nor private.
+export const visibilityOf = (word: unknown): Visibility => (word === 'public' || word === 'private' ? word : 'internal');

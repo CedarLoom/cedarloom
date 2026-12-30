@@ -90,6 +90,8 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/settings/file': () => [200, { committed: null, merged: null }],
+    'GET /api/branch-rules': () => [200, { read: null }],
     'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
     // A settings topic also reads these.
     'GET /api/config': () => [200, { rows: [] }],
@@ -372,11 +374,11 @@ export const dashboards: Answers = {
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
   // The sidebar changes its markup some frames after a new width, so what counts is the width the page settles at.
-  // What scrolls, and with the page what reaches past its edge, by its text.
+  // What scrolls, but for the Inbox's line of filters, and with the page what reaches past its edge, by its text.
   const wide = () =>
     page.getByRole('main').evaluate((main) => {
       const { scrollWidth, clientWidth } = document.documentElement;
-      const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+      const boxes = [main, ...main.querySelectorAll('*:not(.inbox-groups ul)')].filter((box) => {
         const { display, overflowX } = getComputedStyle(box);
         // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
         const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
@@ -438,6 +440,15 @@ const smallText = (page: Page): Promise<string[]> =>
     }),
   );
 
+// The page loaded again in `language`, as by a browser that prefers it.
+export const reloadIn = async (page: Page, language: string): Promise<void> => {
+  await page.addInitScript((preferred) => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+  }, language);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+};
+
 // The page fits each width from a small phone to a wide window, in English and in German, with no text too small. It is
 // loaded again for each language and has its own width again afterwards. With `scan`, it also passes axe at 390 and
 // 1280 px in each language.
@@ -445,19 +456,13 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
   const before = page.viewportSize();
   for (const language of ['de', 'en']) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
-    await page.addInitScript((preferred) => {
-      Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
-    }, language);
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await page.reload();
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await reloadIn(page, language);
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
-    for (const width of [320, 390, 768, 1280, 1366, 1440]) {
+    for (const width of [320, 390, 768, 1280, 1440, 1600]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
       // oxlint-disable-next-line no-await-in-loop -- as above
@@ -469,89 +474,6 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
     }
   }
   if (before !== null) await page.setViewportSize(before);
-};
-
-// Where each control of the page stands, by its kind and name; names that more than one control has are left out.
-const places = (page: Page, asked: string): Promise<[string, string][]> =>
-  page.evaluate((moves) => {
-    const seen = new Map<string, string | null>();
-    for (const control of document.querySelectorAll(
-      '.shell :is(a[href], button, input, select, textarea, h1, h2, h3)',
-    )) {
-      // The status line's Undo takes the place of its idle one.
-      if (!control.checkVisibility() || control.closest('.status-line') !== null) continue;
-      if (moves !== '' && control.closest(moves) !== null) continue;
-      const name = control.getAttribute('aria-label') ?? control.textContent.trim();
-      if (name === '') continue;
-      const key = `${control.tagName} ${name}`;
-      const { x, y } = control.getBoundingClientRect();
-      // On screen, then on the page: a scroll changes one, a sticky bar keeps the first.
-      const at = [x, y, x + window.scrollX, y + window.scrollY].map((n) => String(Math.round(n))).join(',');
-      seen.set(key, seen.has(key) ? null : at);
-    }
-    return [...seen].flatMap(([key, at]) => (at === null ? [] : [[key, at] as [string, string]]));
-  }, asked);
-
-// Whether a place differs both on screen and on the page.
-const elsewhereFrom = (was: string, at: string): boolean => {
-  const [a, b] = [was.split(','), at.split(',')];
-  return (a[0] !== b[0] || a[1] !== b[1]) && (a[2] !== b[2] || a[3] !== b[3]);
-};
-
-// Nothing on the page moves while `act` runs, after a click too: no control stands elsewhere afterwards, also one drawn
-// anew, and Chromium records no layout shift. `asked` selects what `act` asks to move, as the rows it filters.
-export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''): Promise<void> => {
-  // The page answers a resize just before in its next frame, which is not of `act`.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const before = new Map(await places(page, asked));
-  const stayed = async (): Promise<void> => {
-    const elsewhere = (await places(page, asked)).flatMap(([key, at]) => {
-      const was = before.get(key);
-      return was === undefined || !elsewhereFrom(was, at) ? [] : [`${key}: ${was} to ${at}`];
-    });
-    expect(elsewhere).toEqual([]);
-  };
-  if (page.context().browser()?.browserType().name() !== 'chromium') {
-    await act();
-    await stayed();
-    return;
-  }
-  const recording = await page.evaluateHandle(() => {
-    const entries: PerformanceEntry[] = [];
-    const observer = new PerformanceObserver((list) => entries.push(...list.getEntries()));
-    observer.observe({ type: 'layout-shift' });
-    return { observer, entries };
-  });
-  await act();
-  const shifts = await recording.evaluate(async ({ observer, entries }, moves) => {
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    const all = [...entries, ...observer.takeRecords()];
-    observer.disconnect();
-    return all.flatMap((entry) => {
-      // TypeScript's DOM types hold no LayoutShift.
-      const sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] = Reflect.get(
-        entry,
-        'sources',
-      );
-      const allIn = (selector: string): boolean =>
-        sources.length > 0 &&
-        sources.every(
-          ({ node }) => (node instanceof Element ? node : node?.parentElement)?.closest(selector) instanceof Element,
-        );
-      // A switch's thumb sliding is the control answering, not the page moving; so are the status line's words, which
-      // take a second line in their box of two while a change is sent.
-      if (allIn('.mantine-Switch-thumb, .status-line .sent') || (moves !== '' && allIn(moves))) return [];
-      // The places name a box whose node the page no longer holds.
-      const moved = sources.map(({ node, previousRect, currentRect }) => ({
-        element: node instanceof Element ? node.outerHTML.slice(0, 120) : node?.textContent,
-        from: previousRect.toJSON() as unknown,
-        to: currentRect.toJSON() as unknown,
-      }));
-      return [{ value: Reflect.get(entry, 'value') as unknown, moved }];
-    });
-  }, asked);
-  expect(shifts).toEqual([]);
-  await stayed();
 };
 
 // The page in a color scheme passes axe.
@@ -583,13 +505,6 @@ export const endedOverview = {
   },
 };
 
-// The tasks of the home view: merged an hour before its clock, failed two and nine days before.
-export const homeTasks = [
-  endedTask('merged', '2026-11-19T05:10:00.000Z'),
-  endedTask('failed', '2026-11-17T06:00:00.000Z'),
-  endedTask('failed', '2026-11-10T06:00:00.000Z'),
-];
-
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.
 export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
@@ -608,16 +523,6 @@ export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
-};
-
-// Keeps the address window.open gets on the page's body, opening nothing.
-export const stubOpen = async (page: Page): Promise<void> => {
-  await page.evaluate(() => {
-    window.open = (href) => {
-      document.body.dataset['opened'] = String(href);
-      return null;
-    };
-  });
 };
 
 // The path of each POST the page sends from now on, but the session's own.

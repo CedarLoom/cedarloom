@@ -7,27 +7,21 @@ import {
   isScoped,
   MATCH_FIELDS,
   mergedRow,
-  presetRow,
-  rowOver,
   scopeOf,
   settingOf,
-  stricter,
   userRow,
 } from '@cedarloom/config/action-rows';
-import { type Answer, ANSWERS, AUTONOMY, type Risk } from '@cedarloom/shared/ranks';
-import { type ActionRow, objectOf, rowObject, rowsOf, setsAnswer } from './autonomy.ts';
+import { type Answer, ANSWERS, type Risk } from '@cedarloom/shared/ranks';
+import { type ActionRow, objectOf, rowObject, rowsOf } from './autonomy.ts';
 import type { JsonValue } from './canonical-json.ts';
 import { isComment, sameSaved } from './same-saved.ts';
 import type { SchemaNode, SettingValues } from './settings.ts';
 
 /**
- * Whose actions a table sets, under what applies without them: those of the `watch` entry at `path`, of the user config's own level
- * `name`, or of the cedarloom.json, with its `level`, of the repository whose entry is at `path`.
+ * Whose actions a table sets, under what applies without them: those of the owners or repos entry at `path`, or of the user config's own
+ * level `name`.
  */
-export type ActionsOf =
-  | { kind: 'entry'; path: readonly string[] }
-  | { kind: 'level'; name: string }
-  | { kind: 'project'; path: readonly string[]; level: JsonValue | undefined };
+export type ActionsOf = { kind: 'entry'; path: readonly string[] } | { kind: 'level'; name: string };
 
 /** What each action answers with a table's actions in place. */
 export interface ActionTable {
@@ -45,14 +39,19 @@ const withAt = (
   return next === undefined ? at : { ...at, [key]: next };
 };
 
-// The path of an entry as contextsOf names its layers: watch.owners["acme"].repos["acme/app"].
-const layerOf = (path: readonly string[]): string =>
-  `${path.map((key, at) => (at === 0 || at % 2 === 1 ? `${at === 0 ? '' : '.'}${key}` : `[${JSON.stringify(key)}]`)).join('')}.autonomy.actions`;
+// The path of an entry as contextsOf names its layers: repos["acme/app"].
+const layerOf = ([top, name]: readonly string[]): string => `${top}[${JSON.stringify(name)}].autonomy.actions`;
 
 // The level of the entry at `path` and the layers of actions that apply there, the most specific last.
 const contextAt = (user: SettingValues, path: readonly string[]) => {
-  const found = contextsOf(user).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
-  if (found === undefined) throw new RangeError(`no watch entry at ${path.join('.')}`);
+  // An entry that sets none of its own takes what applies above it.
+  const set = withAt(
+    user,
+    [...path, 'autonomy'],
+    path.reduce<SettingValues>((at, key) => objectOf(at[key]), user)['autonomy'] ?? {},
+  );
+  const found = contextsOf(set).find(([, layers]) => layers.at(-1)?.[0] === layerOf(path));
+  if (found === undefined) throw new RangeError(`no entry at ${path.join('.')}`);
   const [level, layers] = found;
   return { level, layers: layers.map(([, actions]) => actions) };
 };
@@ -87,52 +86,9 @@ const levelTable = (user: SettingValues, name: string, actions: JsonValue | unde
   return { rows: rowsOf(actions, (action) => userRow({ autonomy: { level: name, levels } }, action)) };
 };
 
-// The stricter answer of two rows at each risk.
-const strictest = (one: AnswerRow, other: AnswerRow): AnswerRow => ({
-  low: stricter(one.low, other.low),
-  medium: stricter(one.medium, other.medium),
-  high: stricter(one.high, other.high),
-  critical: stricter(one.critical, other.critical),
-});
-const ANYTHING: AnswerRow = { low: 'allow', medium: 'allow', high: 'allow', critical: 'allow' };
-
-// cedarloom.json only asks more than what applies without it, so an action it leaves out shows that, under its own level.
-const projectTable = (
-  user: SettingValues,
-  { path, level }: Extract<ActionsOf, { kind: 'project' }>,
-  actions: JsonValue | undefined,
-): ActionTable => {
-  const entry = objectOf(path.reduce<JsonValue | undefined>((at, key) => objectOf(at)[key], user));
-  const watched = withAt(user, path, entry);
-  const applies = resolvedAt(watched, path);
-  const named = AUTONOMY.find((one) => one === level);
-  const floor = named === undefined ? ANYTHING : presetRow(named);
-  const own = settingOf({ autonomy: { actions: objectOf(actions) } }).actions;
-  return {
-    rows: rowsOf(actions, (action) => {
-      const { row, scope } = applies(action);
-      const most = strictest(row, floor);
-      const held = rowOver(ANYTHING, own?.[action]);
-      // The merge answer shows what merges, also where cedarloom.json holds a looser one that does not count.
-      const isHeld = action !== 'merge' && setsAnswer(objectOf(actions)[action]);
-      const lists = isScoped(action) ? scopeOf(action, [own]) : { allow: [], block: [] };
-      const added = lists.block.filter(
-        (one) => !scope.block.some((other) => JSON.stringify(other) === JSON.stringify(one)),
-      );
-      const shown = {
-        row: isHeld ? held : strictest(most, held),
-        scope: { allow: scope.allow, block: [...scope.block, ...added] },
-      };
-      return { ...guardedAt(watched, action, shown), most };
-    }),
-  };
-};
-
 /** The table of the actions of `of`, as `actions` in place of those it holds would answer in the user config `user`. */
-export const actionTable = (user: SettingValues, of: ActionsOf, actions: JsonValue | undefined): ActionTable => {
-  if (of.kind === 'entry') return entryTable(user, of.path, actions);
-  return of.kind === 'level' ? levelTable(user, of.name, actions) : projectTable(user, of, actions);
-};
+export const actionTable = (user: SettingValues, of: ActionsOf, actions: JsonValue | undefined): ActionTable =>
+  of.kind === 'entry' ? entryTable(user, of.path, actions) : levelTable(user, of.name, actions);
 
 /** An action that answers looser at a risk than before, by its answer or by one of its lists. */
 export interface Loosened {

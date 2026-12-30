@@ -5,7 +5,7 @@ import { exactly, repoArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { write } from '../config-write.mts';
 import { takenByMerge } from '../open-pulls.mts';
-import { allowMismatch, host, labelsFor, repoConfigOf, resolved } from '../plugin.mts';
+import { host, labelsFor, repoConfigOf, resolved } from '../plugin.mts';
 import { forget, prOf } from '../pulls.mts';
 import { cedarloomFile, refuseUndiscovered } from '../repositories.mts';
 import { forMergeCommand, openSteps, TODO_KINDS } from '../steps.mts';
@@ -115,7 +115,7 @@ async function mergeSteps() {
   if (!done) process.exitCode = 1;
 }
 
-// merge on and off: writes the merge row of the repository's watch entry and says what merges there now, its cedarloom.json counted. The row
+// merge on and off: writes the merge row of the repository's entry and says what merges there now, its cedarloom.json counted. The row
 // is written by then, so a failed read is no failure.
 async function mergeRow(c: { name: 'merge'; on: boolean; target: string }) {
   // The entry it makes would have the watcher poll it.
@@ -127,33 +127,19 @@ async function mergeRow(c: { name: 'merge'; on: boolean; target: string }) {
   } catch (e) { console.error(`warning: not read what merges by itself in ${c.target}: ${(e as Error).message}`); }
 }
 
-// merge keep, also before an update: the installed plugin, still the version before, may read the key merge and print it.
-function mergeKeep(scope: 'user' | 'project') {
-  allowMismatch();
-  let unset = false;
-  if (scope === 'user') try { unset = (resolved() as { merge?: boolean }).merge === false; } catch { /* a refused config holds the key */ }
-  write({ name: 'merge keep', scope, unset });
-}
-
-type Merge = { name: 'merge'; on: boolean; target: string } | { name: 'merge keep'; scope: 'user' | 'project' } | { name: 'merge steps' };
+type Merge = { name: 'merge'; on: boolean; target: string } | { name: 'merge steps' };
 export default command({
   help: { order: 230, text: `  merge on | off <owner/repo>      let the watcher merge there by itself, as far as the level of autonomy goes, or up to medium
                                    risk where that is none; or let it merge nothing
-  merge keep [--scope project]     take the refused key merge out of the user config, or of the cedarloom.json here, and set the
-                                   merge rows that leave what merges as it was
   merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, no other
                                    with the needs-human label, the watcher's own code last; each read again first, the first failure stops it` },
   parse(args): Merge {
     const [on, repo] = args;
     if (on === undefined) return { name: 'merge steps' };
-    if (on === 'keep') {
-      if (args.length !== 1 && (args.length !== 3 || repo !== '--scope' || args[2] !== 'project')) throw new Usage('merge keep [--scope project]');
-      return { name: 'merge keep', scope: args.length === 1 ? 'user' : 'project' };
-    }
-    if (on !== 'on' && on !== 'off') throw new Usage('merge | merge on | off <owner/repo> | merge keep [--scope project]');
+    if (on !== 'on' && on !== 'off') throw new Usage('merge | merge on | off <owner/repo>');
     exactly(args, 2, 'merge');
     return { name: 'merge', on: on === 'on', target: repoArg(repo) };
   },
-  run: (c) => (c.name === 'merge' ? mergeRow(c) : c.name === 'merge keep' ? mergeKeep(c.scope) : mergeSteps()),
-  action: (c) => (c.name === 'merge' ? { command: `merge ${c.on ? 'on' : 'off'}`, target: c.target } : c.name === 'merge keep' ? { command: c.name, target: `${c.scope} config` } : undefined),
+  run: (c) => (c.name === 'merge' ? mergeRow(c) : mergeSteps()),
+  action: (c) => (c.name === 'merge' ? { command: `merge ${c.on ? 'on' : 'off'}`, target: c.target } : undefined),
 });

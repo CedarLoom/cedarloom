@@ -2,42 +2,51 @@
 // can run for at all. The app bundles this module, so it and what it imports hold no Node import.
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 
-export const REVIEW_CHOICES = ['none', 'high', 'all'] as const;
+// The risk class from which on a second agent reviews tickets, low for every ticket, or never.
+export const REVIEW_CHOICES = [...RISKS, 'never'] as const;
 export type ReviewChoice = (typeof REVIEW_CHOICES)[number];
 // The template flow.default names until a layer sets it, which reviews nothing, and the one with reviews.
 export const DEFAULT_FLOW = 'builtin/implement';
 const REVIEW_FLOW = 'builtin/implement-review';
-const REVIEWED: readonly string[] = ['high', 'critical'] satisfies Risk[];
+// The choices a rule of flow.select holds; low is flow.default.
+const BY_RULE = ['medium', 'high', 'critical'] as const satisfies Risk[];
+type ByRule = (typeof BY_RULE)[number];
+const risksFrom = (from: Risk): Risk[] => RISKS.slice(RISKS.indexOf(from));
 
 const objectOf = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const onlyKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
 const uncommented = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')));
 
-// Whether rule is the one the choice high writes; any other, one with a comment too, is the owner's own.
-function isChoiceRule(rule: unknown): boolean {
+// The choice that writes rule; undefined for any other, one with a comment too, which is the owner's own.
+function choiceOfRule(rule: unknown): ByRule | undefined {
   const { when, template } = objectOf(rule), risks = listOf(objectOf(when)['risk']);
-  return template === REVIEW_FLOW && onlyKeys(objectOf(rule), ['when', 'template']) && onlyKeys(objectOf(when), ['risk']) && risks.length === REVIEWED.length && REVIEWED.every((risk) => risks.includes(risk));
+  if (template !== REVIEW_FLOW || !onlyKeys(objectOf(rule), ['when', 'template']) || !onlyKeys(objectOf(when), ['risk'])) return undefined;
+  return BY_RULE.find((from) => risks.length === risksFrom(from).length && risksFrom(from).every((risk) => risks.includes(risk)));
+}
+// The choice the rules of flow.select hold: never without a rule, custom where they are not one a choice writes.
+function choiceOfRules(select: unknown): ByRule | 'never' | 'custom' {
+  const rules = listOf(select);
+  return rules.length === 0 ? 'never' : (rules.length === 1 && choiceOfRule(rules[0])) || 'custom';
 }
 
 // What flow, a config's section flow as its file holds it, chooses: custom where settings of the owner's own pick the flow of a ticket.
 export function reviewChoice(flow: unknown): ReviewChoice | 'custom' {
-  const { default: picked = DEFAULT_FLOW, select, triggers, batch } = objectOf(flow), rules = listOf(select);
-  if (!rules.every(isChoiceRule) || objectOf(objectOf(triggers)['implement'])['flow'] !== undefined || objectOf(batch)['flow'] !== undefined) return 'custom';
-  if (picked === REVIEW_FLOW) return 'all';
-  if (picked !== DEFAULT_FLOW) return 'custom';
-  return rules.length ? 'high' : 'none';
+  const { default: picked = DEFAULT_FLOW, select, triggers, batch } = objectOf(flow), byRule = choiceOfRules(select);
+  if (byRule === 'custom' || objectOf(objectOf(triggers)['implement'])['flow'] !== undefined || objectOf(batch)['flow'] !== undefined) return 'custom';
+  if (picked === REVIEW_FLOW) return 'low';
+  return picked === DEFAULT_FLOW ? byRule : 'custom';
 }
 
 // The settings below flow to write in turn, null to remove one, so that flow gives choice: none over settings of the owner's own. What adds
 // a review comes first, so a second write that fails takes the review of no ticket.
-export function reviewWrites(flow: unknown, choice: ReviewChoice): { key: 'default' | 'select'; value: string | { when: { risk: string[] }; template: string }[] | null }[] {
+export function reviewWrites(flow: unknown, choice: ReviewChoice): { key: 'default' | 'select'; value: string | { when: { risk: Risk[] }; template: string }[] | null }[] {
   const held = reviewChoice(flow);
   if (held === 'custom' || held === choice) return [];
-  const { default: picked, select } = objectOf(flow);
-  const all = { key: 'default' as const, value: choice === 'all' ? REVIEW_FLOW : null, change: (picked === REVIEW_FLOW) !== (choice === 'all') };
-  const rule = { key: 'select' as const, value: choice === 'high' ? [{ when: { risk: [...REVIEWED] }, template: REVIEW_FLOW }] : null, change: listOf(select).length > 0 !== (choice === 'high') };
-  return (choice === 'high' ? [rule, all] : [all, rule]).filter(({ change }) => change).map(({ key, value }) => ({ key, value }));
+  const { default: picked, select } = objectOf(flow), from = BY_RULE.find((risk) => risk === choice);
+  const all = { key: 'default' as const, value: choice === 'low' ? REVIEW_FLOW : null, change: (picked === REVIEW_FLOW) !== (choice === 'low') };
+  const rule = { key: 'select' as const, value: from === undefined ? null : [{ when: { risk: risksFrom(from) }, template: REVIEW_FLOW }], change: choiceOfRules(select) !== (from ?? 'never') };
+  return (from === undefined ? [all, rule] : [rule, all]).filter(({ change }) => change).map(({ key, value }) => ({ key, value }));
 }
 
 // Whether a run of the flow or chain id may review: of the shipped ones the two that do, and any other, whose file is not read here.

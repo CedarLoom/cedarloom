@@ -115,6 +115,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     // https://docs.gitlab.com/api/project_push_rules/#get-project-push-rules
     'projects/:id/push_rule': { id: 1, project_id: 3, commit_message_regex: 'Fixed \\d+\\..*', commit_message_negative_regex: '', branch_name_regex: '^(feat|fix)/', deny_delete_tag: false, member_check: false, prevent_secrets: false, author_email_regex: '', file_name_regex: '', max_file_size: 5, reject_unsigned_commits: true },
     'projects/:id/approval_rules': [{ id: 1, name: 'security', rule_type: 'regular', approvals_required: 3 }, { id: 2, name: 'docs', rule_type: 'regular', approvals_required: 1 }],
+    'projects/:id/deployments': [],
     'projects/:id/releases': [{ tag_name: 'v0.2', name: 'Awesome app v0.2 beta', released_at: '2019-01-03T01:56:19.539Z' }],
     'projects/:id/members/all': [...API['projects/:id/members/all'], { id: 9, username: 'owner_user', state: 'active', access_level: 50 }, { id: 10, username: 'blocked_owner', state: 'blocked', access_level: 50 }],
     'projects/:id/repository/tree': [...API['projects/:id/repository/tree'], { id: 'lnk1', name: 'link', type: 'blob', path: 'files/link', mode: '120000' }],
@@ -140,6 +141,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['parseRepository', ['https://gitlab.example.com/o/r.git'], 'o/r'],
     ['parseWebUrl', ['https://gitlab.example.com/o/r/-/issues/1'], { repo: 'o/r', kind: 'issue', number: 1 }],
     ['login', [], 'john_smith'],
+    ['account', [], { host: 'gitlab.example.com', id: '1', login: 'john_smith' }],
     ['viewerPermission', ['o/r'], 'ADMIN'],
     ['permission', ['o/r', 'raymond_smith'], 'write'],
     ['admins', ['o/r'], ['owner_user']],
@@ -148,7 +150,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['ownerAccount', ['o/r'], { type: 'Organization', id: 3 }],
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['o/r'], { admin: true, defaultBranch: 'main' }],
-    ['isPublic', ['o/r'], false],
+    ['visibility', ['o/r'], 'private'],
     ['repositorySettings', ['o/r'], { mergeNeedsPipeline: false }],
     ['rulesets', ['o/r'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
@@ -158,6 +160,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     ['branchRules', ['o/r', 'release/1/x'], { ...NO_RULES, approvals: 3, noDeletion: true, noForcePush: true, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
     ['branchRules', ['o/r', 'maintenance'], { ...NO_RULES, approvals: 3, signedCommits: true, commitPattern: [{ operator: 'regex', pattern: 'Fixed \\d+\\..*', negate: false }], branchPattern: [{ operator: 'regex', pattern: '^(feat|fix)/', negate: false }] }],
     ['latestRelease', ['o/r'], 'v0.2'],
+    ['previewUrl', ['o/r', SHA], null],
     ['branchTip', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['branchHead', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['commit', ['o/r', SHA], { message: 'Sanitize for network graph', date: '2021-09-20T09:06:12.300+03:00' }],
@@ -210,6 +213,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });
   callOp('uploadPullRequestImages', 'o/r', 133, fileURLToPath(import.meta.url), []);
   assert.equal(callOp('mergeStack', 'o/r', 133, SHA), 'merged');
+  assert.deepEqual(callOp('stackBelow', 'o/r', 133), []);
   assert.throws(() => callOp('stackPullRequest', 'o/r', 133, 134), /not on the branch of an open !133/);
   assert.throws(() => callOp('approvePullRequest', 'o/r', 133, SHA, ''), /approves no merge request/);
   assert.throws(() => callOp('dismissApprovals', 'o/r', 133, 'me', null), /approves no merge request/);
@@ -523,6 +527,20 @@ test('gitlab stack merge: only the bottom part merges, pinned to its head, by th
   assert.throws(merge({ train: true, mr: { sha: SHA } }).land, /its head was 6104942/);
 });
 
+test('gitlab stack: a merge request is in one with an open one on its branch or below it, never by a fork\'s branch of the same name or one of the default branch', () => {
+  const mr = { ...API[MR], iid: 133, source_branch: 'a', target_branch: 'main' }, fork = { source_project_id: 1 };
+  const below = (own: object, open: { iid: number; source_branch: string; target_branch: string; source_project_id?: number }[]) => provider({
+    ...changed('projects/:id', { default_branch: 'main' }), [MR]: { ...mr, ...own },
+    'projects/:id/merge_requests': (e: string) => { const [, side, name] = /&(source_branch|target_branch)=([^&]+)/.exec(e)!; return open.map((o) => ({ ...API[MR], ...o })).filter((o) => o[side as 'source_branch'] === name); },
+  }).on.stackBelow('o/r', 133);
+  const upper = { iid: 5, source_branch: 'b', target_branch: 'a' }, release = { iid: 6, source_branch: 'main', target_branch: 'release' };
+  assert.deepEqual(below({}, [upper]), []);
+  assert.deepEqual(below({ target_branch: 'low' }, [{ iid: 4, source_branch: 'low', target_branch: 'main' }]), [4]);
+  assert.equal(below({}, [release]), null);
+  assert.equal(below({ ...fork, source_branch: 'main' }, [{ iid: 133, source_branch: 'main', target_branch: 'main' }]), null);
+  assert.equal(below({ target_branch: 'low' }, [{ iid: 4, source_branch: 'low', target_branch: 'main', ...fork }]), null);
+});
+
 test('gitlab up-to-date branch: the fast-forward and semi-linear merge methods ask for one, the merge commit method does not', () => {
   for (const [method, upToDate] of [['merge', false], ['rebase_merge', true], ['ff', true]] as const) {
     assert.equal(provider({ ...changed('projects/:id', { merge_method: method }), 'projects/:id/protected_branches': [], 'projects/:id/approval_rules': [], 'projects/:id/push_rule': failed(404) }).on.branchRules('o/r', 'main').upToDate, upToDate, method);
@@ -630,4 +648,15 @@ test('gitlab branch rules: a refused read of the approval rules is named unread 
   };
   const premium = { ...free, approvals_before_merge: 0 };
   assert.deepEqual([read(premium, 403), read(premium, 404), read(free, 403)], [[0, true], [0, false], [0, false]]);
+});
+
+test('gitlab previewUrl: the newest deployment of the commit with an https address, of the successful ones alone', () => {
+  const deployment = (sha: string, external_url: string | null) => ({ sha, status: 'success', environment: { id: 9, name: 'review', external_url } });
+  const { on, calls } = provider({ 'projects/:id/deployments': [
+    deployment('a91957a858320c0e17f3a0eca7cfacbff50ea29a', 'https://other.example.com'), deployment(SHA, null), deployment(SHA, 'http://plain.example.com'),
+    deployment(SHA, 'https://new.example.com/app'), deployment(SHA, 'https://old.example.com'),
+  ] });
+  assert.equal(on.previewUrl('o/r', SHA), 'https://new.example.com/app');
+  assert.equal(on.previewUrl('o/r', 'b'.repeat(40)), null);
+  assert.match(calls[0]!.call, /\/deployments\?status=success&order_by=id&sort=desc&/);
 });

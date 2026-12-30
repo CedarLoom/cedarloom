@@ -166,6 +166,34 @@
       }
     },
     {
+      "id": "outside-line",
+      "provider": "general",
+      "description": "an edit of an issue's text without the line that marks it as another service's",
+      "kind": "check",
+      "match": [
+        {
+          "check": "An edit of a GitHub issue's text that holds the line `<!-- cedarloom: outside -->`, where the new text lacks the line or cannot be read, and such a `cedarloom issue edit` on any tracker"
+        }
+      ],
+      "action": "refuse",
+      "ships": "refuse",
+      "row": null,
+      "reason": "The text holds the line `<!-- cedarloom: outside -->`, so it starts no work until the owner read it. Keep the line in the new text and write that text so the guard can read it, such as in a file named by its absolute path (gh: `--body-file <path>`). Only the owner removes the line, on the page of the issue.",
+      "logs": null,
+      "origin": null,
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["gh issue edit 7 -R o/r --body \"New text\""],
+        "passes": ["gh issue edit 7 -R o/r --body $'New text\\n\\n<!-- cedarloom: outside -->'"],
+        "when": "issue 7 holds the line"
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
       "id": "guard-error",
       "provider": "general",
       "description": "a call it could not check",
@@ -698,6 +726,34 @@
       "examples": {
         "refused": ["cedarloom retry o/r#5"],
         "passes": ["cedarloom retry --help"],
+        "when": null
+      },
+      "refusals": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    {
+      "id": "cedarloom-try",
+      "provider": "cedarloom",
+      "description": "cedarloom try, which runs a pull request's code as the user, outside any sandbox",
+      "kind": "pattern",
+      "match": [
+        {
+          "check": "cedarloom try"
+        }
+      ],
+      "action": "refuse",
+      "ships": "refuse",
+      "row": null,
+      "reason": "The user runs `cedarloom try <owner/repo#n>` in a terminal: tell them which pull request to try and what to look at.",
+      "logs": null,
+      "origin": null,
+      "layer": "default",
+      "state": "on",
+      "examples": {
+        "refused": ["cedarloom try o/r#5"],
+        "passes": ["cedarloom try --help"],
         "when": null
       },
       "refusals": {

@@ -63,6 +63,10 @@ const waitingOf = (s: RunState, head: string | null, holds: Holds, asked: Asked)
   if (worker !== undefined && !(hold && line && worker.since !== null && Date.parse(line.at) >= Date.parse(worker.since))) return { kind: 'question', reason: `worker ${worker.job} asked a question and waits for its answer` };
   return hold;
 };
+// A run's gates, without an open owner gate of no step (run-journal.mts ownerGate) on another head than the one its pull request has
+// (head, null where unknown): no answer there merges anything.
+const gatesAt = (s: RunState, head: string | null): RunState['gates'] =>
+  Object.fromEntries(Object.entries(s.gates).filter(([, g]) => g.status !== 'open' || g.kind !== 'owner' || g.step !== undefined || head === null || g.headSha === head));
 // Why `gate approve|reject` would refuse an answer at an open gate of this run (run-journal.mts unsandboxed), null where it would not
 // or the run has none. None where jobs.json cannot be read: the command says so.
 const gateRefusalOf = (s: RunState): string | null => {
@@ -86,7 +90,7 @@ function currents(pulls: Pulls): (run: RunState) => (v: VerdictState) => boolean
   const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
   const gitOf = (repo: string) => {
     if (!gits.has(repo)) {
-      try { paths ??= watchEntries(loader().watch); } catch { paths = null; }
+      try { paths ??= watchEntries(loader()); } catch { paths = null; }
       let git: ((...args: string[]) => string) | null = null;
       try {
         const clone = paths && cloneOf(repo, paths.get(repo.toLowerCase())?.[1], false);
@@ -140,7 +144,7 @@ function summary(s: RunState): string[] {
     `started ${s.startedAt ?? 'never'}${s.endedAt === null ? '' : `, ended ${s.endedAt}`}`,
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
-    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
+    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}${v.surface ? ` (new public surface: ${v.surface.join(' ') || 'none'})` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     ...(Object.keys(s.questions).length ? [`questions: ${Object.values(s.questions).map((q) => `${q.questionId} ${q.status}${q.answer ? ` (${q.answer})` : ''}`).join(', ')}`] : []),
     ...baseCommits(s),
@@ -162,7 +166,7 @@ const runningSteps = (s: RunState): string[] => {
 // (the newest running one of an open run, else null), status, outcome, start and end, trigger, the run it follows and the flow chain it
 // is a link of with the flows still to run after it, agent, head commit, what it waits for (waitingOf), steps, claim, verdicts and gates, with
 // timestamps normalized to UTC Z for the JSON contract.
-const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null, holds: Holds, asked: Asked) => ({
+const listed = (s: RunState, current: ReturnType<typeof currents>, head: string | null, holds: Holds, asked: Asked) => ({
   runId: s.runId,
   repo: s.repo,
   tracker: s.tracker,
@@ -180,14 +184,14 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   chainOf: s.chainOf,
   next: s.next,
   agent: s.agent,
-  headSha: headSha(s),
-  waiting: waitingOf(s, headSha(s), holds, asked),
+  headSha: head,
+  waiting: waitingOf(s, head, holds, asked),
   steps: s.steps.map((t) => ({ step: t.step, kind: t.kind, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
   claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
   // A listing keeps the counts of each verdict: its findings' texts are read one run at a time.
   verdicts: judged(s, current).map((v) => ({ ...v, items: undefined, cut: undefined, recordedAt: utc(v.recordedAt) })),
-  gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
-  gateRefusal: gateRefusalOf(s),
+  gates: Object.fromEntries(Object.entries(gatesAt(s, head)).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
+  gateRefusal: gateRefusalOf({ ...s, gates: gatesAt(s, head) }),
 });
 
 function list(sinceText: string | undefined, json: boolean, out: (line: string) => void): number {
@@ -200,7 +204,7 @@ function list(sinceText: string | undefined, json: boolean, out: (line: string) 
   const current = json ? currents(pulls) : () => () => null;
   const picked = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from));
   const holds = json ? readHolds() : new Map(), asked: Asked = json ? readAsked() : new Map();
-  const shown = picked.map((r) => listed(r, current, headShaOf(pulls), holds, asked));
+  const shown = picked.map((r) => listed(r, current, headShaOf(pulls)(r), holds, asked));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
     if (!shown.length) out(`no open run${sinceText === undefined ? '' : ', and none that ended since then'}`);

@@ -231,6 +231,7 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
     { number: 1, title: 'Trusted', body: 'ok', author: { login: 'owner' }, editors: [], comments: { nodes: [{ author: { login: 'outsider' }, editors: [], body: 'evil' }, { author: { login: 'owner' }, editors: [], body: 'note' }, { author: { login: 'owner' }, editors: [{ author: 'outsider', association: 'NONE' }], body: 'changed' }] } },
     { number: 2, title: 'Untrusted', body: 'bad', author: { login: 'outsider' }, editors: [], comments: { nodes: [] } },
     { number: 3, title: 'Edited', body: 'bad', author: { login: 'owner' }, editors: [{ author: null, association: 'NONE' }], comments: { nodes: [{ author: { login: 'owner' }, editors: [], body: 'note' }] } },
+    { number: 5, title: 'Outside', body: 'bad\n\n<!-- cedarloom: outside -->', author: { login: 'owner' }, editors: [], comments: { nodes: [] } },
     // Its provider lists no editors, so it is read by itself.
     { number: 4, title: 'Listed', body: 'listed', author: { login: 'owner' }, comments: { nodes: [{ author: { login: 'owner' }, body: 'listed' }] } },
   ], issueTrust({ repo: 'acme/app', home: 'acme/app', cfg: { trustedAuthors: [], providers: { issues: 'gitlab', repository: 'gitlab' } }, writes: (login) => login === 'owner' }), {
@@ -241,7 +242,7 @@ test('packages/watcher/src/backlog.mts fetch stops on RATE_LIMIT without retry a
     const comments = i['comments'];
     assert.ok(isThread(comments));
     return [i['title'], i['body'], comments.nodes.map((c) => c.body)];
-  }), [['Trusted', 'ok', [null, 'note', null]], [null, null, []], [null, null, []], ['Read', 'read', [null]]]);
+  }), [['Trusted', 'ok', [null, 'note', null]], [null, null, []], [null, null, []], [null, null, []], ['Read', 'read', [null]]]);
 });
 
 test('packages/watcher/src/backlog.mts preview and applyPlan handle dry-run and defer (cl:deferred)', () => {

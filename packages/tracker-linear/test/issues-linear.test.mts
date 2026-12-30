@@ -252,7 +252,7 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
   {
     const { run, calls } = replay(['blockers', 'add-blocker', 'blockers', 'remove-blocker']);
     const p = linearIssues(run);
-    assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN' }]);
+    assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'OPEN', stateReason: null }]);
     p.addBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
     assert.deepEqual(calls[1]!.body.variables.input, { issueId: '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d', relatedIssueId: 'ENG-42', type: 'blocks' });
     p.removeBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
@@ -324,6 +324,18 @@ test('linear inventory and solved', () => {
     ],
   });
   assert.equal(solved.issues.has(999), false);
+});
+
+test('linear pull request links: those of GitHub, GitLab, Gitea and Forgejo count, with their repository, and no other link', () => {
+  const linked = (...urls: string[]) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { title: 'T', state: { id: 's', name: 'Todo', type: 'unstarted' }, attachments: { nodes: urls.map((url) => ({ url, metadata: { status: 'merged' } })) } } } }) });
+  const links = [
+    'https://github.com/acme/app/pull/1', 'https://gitlab.com/acme/app/-/merge_requests/2', 'https://gitlab.example.com/acme/web/app/-/merge_requests/3/diffs',
+    'https://gitea.com/acme/app/pulls/4', 'https://codeberg.org/acme/app/pulls/5#issuecomment-1', 'https://example.com/git/acme/app/pulls/6/files',
+  ];
+  const others = ['https://github.com/acme/app/issues/7', 'https://gitlab.com/acme/app/-/issues/8', 'https://gitea.com/acme/app/pulls', 'https://github.com/acme/app/blob/main/docs/pull/9', 'https://example.com/?next=/acme/app/pulls/10'];
+  const p = linearIssues(replay([linked(...links, ...others), linked(...links, ...others)]).run);
+  assert.deepEqual(p.closing('ENG', 1)!.closedBy.map((pr) => [pr.number, pr.state]), [[1, 'MERGED'], [2, 'MERGED'], [3, 'MERGED'], [4, 'MERGED'], [5, 'MERGED'], [6, 'MERGED']]);
+  assert.deepEqual(p.solved('ENG', [1]).issues.get(1)!.closedBy.map((pr) => pr.baseRepository), ['acme/app', 'acme/app', 'acme/web/app', 'acme/app', 'acme/app', 'acme/app']);
 });
 
 // A Linear issue as the read query returns it, last changed with the given history entries, or at updatedAt; a comment as the comments query returns it.
@@ -417,7 +429,7 @@ test('linear labelled: the tasks of two teams are read by number, a missing one 
   assert.deepEqual(calls[0]!.body.variables, { filter: { team: { key: { eqIgnoreCase: 'eng' } }, number: { in: [42, 999, 7] } }, first: 3 });
 });
 
-test('linear duplicate: an issue in the duplicate state is closed as a duplicate and blocks nothing, and the move to it closes', () => {
+test('linear duplicate: an issue in the duplicate state is closed as a duplicate, also as a blocker, and the move to it closes', () => {
   const state = { id: 's', name: 'Merged away', type: 'duplicate' };
   const p = linearIssues(replay([
     answer({ issue: { number: 42, title: 'T', url: 'u', createdAt: 'c', updatedAt: 'u', state } }),
@@ -426,7 +438,7 @@ test('linear duplicate: an issue in the duplicate state is closed as a duplicate
   ]).run);
   const { state: read, stateReason } = p.view('ENG', 42);
   assert.deepEqual([read, stateReason], ['CLOSED', 'DUPLICATE']);
-  assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'CLOSED' }]);
+  assert.deepEqual(p.blockers('ENG', 42, false), [{ repo: 'ENG', number: 12, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
   assert.deepEqual(p.events('ENG', 42, false).map((e) => e.event), ['moved', 'closed']);
 });
 

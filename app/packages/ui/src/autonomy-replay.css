@@ -7,7 +7,7 @@
   border-radius: var(--mantine-radius-default);
 }
 
-@media (min-width: 75em) and (max-width: 85.3125em), (min-width: 97em) {
+@media (min-width: 75em) {
   .autonomy-level .autonomy-replay {
     height: auto;
     contain: size;
@@ -29,6 +29,11 @@
 /* As high while it is read, so the buttons below it stay. */
 .autonomy-count {
   min-height: 2lh;
+}
+
+/* The question is narrow beside the topics, where the count takes a line more. */
+.setting-question .autonomy-count {
+  min-height: 3lh;
 }
 
 @media (max-width: 48em) {

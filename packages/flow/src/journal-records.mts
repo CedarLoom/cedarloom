@@ -2,6 +2,7 @@
 import type { TransitionOutcome } from '@cedarloom/config/flow';
 import type { RunModels } from '@cedarloom/config/model-override';
 import { type Finding, VERDICT_VALUES as VERDICTS } from '@cedarloom/config/verdict';
+import type { Account } from '@cedarloom/contracts/tracker-accounts';
 import type { TriggerKind } from '@cedarloom/contracts/trigger-events';
 import type { Risk } from '@cedarloom/shared/ranks';
 
@@ -30,6 +31,10 @@ export const dismissalReturns = (type: DismissType | undefined) => type === 'fix
 type FindingsCount = { blocking: number; important: number; minor: number };
 type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
 type ScoreTokens = { input: number; output: number; cacheWrite: number };
+
+// Who decided and where: the account at the code host, none where it was not read, and the random id of the computer that wrote the
+// event (packages/watcher/src/byline.mts).
+export type Byline = { account?: Account | undefined; computer?: string | undefined };
 
 export type TaskIndexEvent = {
   at: string;
@@ -116,25 +121,25 @@ export type JournalEventPayload =
       // the watcher checked each (packages/watcher/src/select/chains.mts followChains).
       filed?: number[] | undefined;
     } & StepPlace)
-  | {
+  | ({
       event: 'claim.acquired';
       holder: string;
       generation: number;
       taskKeys?: string[] | undefined;
       reason?: string | undefined;
-    }
+    } & Byline)
   | {
       event: 'claim.taken';
       generation: number;
     }
-  | {
+  | ({
       event: 'claim.released';
       generation: number;
       holder?: string | undefined;
       reason?: string | undefined;
       summary?: string | undefined;
       stage?: Stage | undefined;
-    }
+    } & Byline)
   | {
       event: 'artifact.recorded';
       id: string;
@@ -163,6 +168,8 @@ export type JournalEventPayload =
       // The findings the counts count, and how many were left out; the journal alone holds their texts.
       items?: Finding[] | undefined;
       cut?: number | undefined;
+      // The paths the reviewer declared as new public surface, [] for none.
+      surface?: string[] | undefined;
       artifactId?: string | undefined;
       // The step's run time, where a flow point step ran in the watcher (merge.before).
       durationMs?: number | undefined;
@@ -175,7 +182,7 @@ export type JournalEventPayload =
       summary?: string | undefined;
       step?: string | undefined;
     }
-  | {
+  | ({
       event: 'gate.resolved';
       gateId: string;
       decision: GateDecision;
@@ -183,7 +190,7 @@ export type JournalEventPayload =
       authenticated: true;
       headSha: string;
       reason?: string | undefined;
-    }
+    } & Byline)
   | {
       event: 'question.asked';
       questionId: string;
@@ -191,13 +198,13 @@ export type JournalEventPayload =
       options?: string[] | undefined;
       step?: string | undefined;
     }
-  | {
+  | ({
       event: 'question.answered';
       questionId: string;
       answer: string;
       actor?: string | undefined;
       text?: string | undefined;
-    }
+    } & Byline)
   | {
       event: 'proposal.created';
       id: string;
@@ -383,6 +390,7 @@ export type VerdictState = {
   raised?: FindingsCount | undefined;
   items?: Finding[] | undefined;
   cut?: number | undefined;
+  surface?: string[] | undefined;
   artifactId?: string | undefined;
   durationMs?: number | undefined;
 };

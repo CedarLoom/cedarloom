@@ -1,8 +1,9 @@
-import type { SettingField } from '@cedarloom/core';
+import { autonomyLevels, type JsonValue, type SettingField } from '@cedarloom/core';
 import type { ReactNode } from 'react';
-import { type OffOr, valueField } from './off-or-value.ts';
-import { OffOrValue } from './off-or-value.tsx';
-import type { SimpleDraft } from './setting-draft.ts';
+import { isNumber, type OffOr, valueField } from './off-or-value.ts';
+import { OffOrNumber, OffOrValue } from './off-or-value.tsx';
+import { type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
+import { isLevel, LevelSlider } from './level-slider.tsx';
 import type { MapDraft } from './setting-map.ts';
 import { MapControl } from './setting-map-control.tsx';
 import type { RiskDraft } from './setting-risk.ts';
@@ -21,7 +22,8 @@ import { TokenControl } from './token-source.tsx';
 export interface OffOrDraft {
   kind: 'offOr';
   form: OffOr;
-  on: boolean;
+  /** Null where neither the scope nor a default says so. */
+  on: boolean | null;
   inner: FieldDraft;
   by: 'switch' | 'value' | null;
 }
@@ -43,31 +45,77 @@ interface SettingControlProps {
   onChange: (next: FieldDraft, change?: RowChange) => void;
   /** Where a text or number saves as its field is left. */
   ending?: Ending | undefined;
+  /** The user's own levels of autonomy, and the value that is asked about, for a setting that is a level. */
+  levels?: JsonValue | undefined;
+  asked?: JsonValue | undefined;
 }
 
+// The level of autonomy of an owners or repos entry or a cedarloom.json, which takes no level of one's own.
+const LevelControl = ({
+  field: { node },
+  headedBy,
+  draft,
+  levels = {},
+  asked,
+  disabled,
+  onChange,
+}: Pick<SettingControlProps, 'field' | 'levels' | 'asked' | 'disabled'> & {
+  headedBy: string;
+  draft: SimpleDraft;
+  onChange: (next: SimpleDraft) => void;
+}): ReactNode => {
+  const value = simpleValue(node, draft);
+  return (
+    <LevelSlider
+      headedBy={headedBy}
+      levels={autonomyLevels({ autonomy: { levels } }).filter((level) => node.enum?.includes(level) ?? true)}
+      value={typeof value === 'string' ? value : null}
+      asked={typeof asked === 'string' ? asked : null}
+      disabled={disabled}
+      pick={(level) => level !== value && onChange(simpleDraft(node, level))}
+    />
+  );
+};
+
+// The switch or choice of a setting that is off or a value, around the control of its value.
+const OffOrControl = ({
+  draft,
+  ...control
+}: Omit<SettingControlProps, 'draft' | 'levels' | 'asked'> & { draft: OffOrDraft }): ReactNode => {
+  const { field, disabled, onChange } = control;
+  const { form, on, inner } = draft;
+  const shared = { field, on, disabled, flip: (next: boolean) => onChange({ ...draft, on: next, by: 'switch' }) };
+  const edit = (next: FieldDraft): void => onChange({ ...draft, inner: next, by: 'value' });
+  const value = valueField(field, form);
+  if (!isNumber(form))
+    return (
+      <OffOrValue {...shared}>
+        <SettingControl {...control} field={value} draft={inner} onChange={edit} />
+      </OffOrValue>
+    );
+  // The unit stands beside the input, not above it.
+  const { description: _, ...node } = value.node;
+  return (
+    <OffOrNumber {...shared} form={form}>
+      <SettingControl
+        {...control}
+        field={{ ...value, node }}
+        draft={inner}
+        disabled={disabled || on !== true}
+        onChange={edit}
+      />
+    </OffOrNumber>
+  );
+};
+
 /** Dispatches a `SettingField` to the control matching its schema kind. */
-export const SettingControl = ({ draft, ...control }: SettingControlProps): ReactNode => {
+export const SettingControl = ({ draft, levels, asked, ...control }: SettingControlProps): ReactNode => {
   if (draft.kind === 'map') return <MapControl draft={draft} {...control} />;
   if (draft.kind === 'table') return <TableControl draft={draft} {...control} />;
   if (draft.kind === 'risk') return <RiskControl draft={draft} {...control} />;
   if (draft.kind === 'fields') return <FieldsControl draft={draft} {...control} />;
   const { field, disabled, onChange } = control;
-  if (draft.kind === 'offOr')
-    return (
-      <OffOrValue
-        field={field}
-        on={draft.on}
-        disabled={disabled}
-        flip={(on) => onChange({ ...draft, on, by: 'switch' })}
-      >
-        <SettingControl
-          {...control}
-          field={valueField(field, draft.form)}
-          draft={draft.inner}
-          onChange={(inner) => onChange({ ...draft, inner, by: 'value' })}
-        />
-      </OffOrValue>
-    );
+  if (draft.kind === 'offOr') return <OffOrControl draft={draft} {...control} />;
   if (draft.kind === 'token')
     return (
       <TokenControl
@@ -79,5 +127,7 @@ export const SettingControl = ({ draft, ...control }: SettingControlProps): Reac
         edit={(source) => onChange({ ...draft, source, touched: true })}
       />
     );
+  if (isLevel(field) && field.headedBy !== undefined)
+    return <LevelControl {...{ field, draft, levels, asked, disabled, onChange }} headedBy={field.headedBy} />;
   return <SimpleControl draft={draft} {...control} />;
 };

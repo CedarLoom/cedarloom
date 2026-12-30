@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
+import { nothingSetUp } from './nothing-set-up.ts';
 import {
   target,
   viewWith,
@@ -15,8 +16,8 @@ import {
   placesOf,
   fitsEverywhere,
   type Answers,
-  unmoved,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -126,6 +127,8 @@ test('the board has one row per project, whose numbers list their tasks beside i
 // Picks the mode `next` for `repo`, which is in the mode `from`.
 const pickMode = async (page: Page, repo: string, from: string, next: string): Promise<void> => {
   await page.getByRole('button', { name: `${from}: work mode of ${repo}` }).press('Enter');
+  // The menu gives the current mode the focus after a timer: an Enter before it would land there.
+  await expect(page.getByRole('menuitemradio', { name: new RegExp(`^${from}`) })).toBeFocused();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${next}`) }).press('Enter');
 };
 
@@ -476,7 +479,7 @@ test('Hold keeps the row in its place, in the list and beside it, and Release ta
 test('no ticket of a project that is not in Build says that it starts now', async ({ page }) => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await viewWith(page, ordered().answers, '/board?tab=queue');
   const next = page.getByRole('complementary', { name: 'Free now' });
   await expect(rowOf(page, 'Draw the map')).toContainText('Starts now');
@@ -497,6 +500,16 @@ test('the start order fits every width and keeps the room a long title needs', a
   await expect(titles(page)).toHaveCount(4);
   await fitsEverywhere(page);
   // Beside the side column.
-  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   expect((await boxOf(page.getByRole('columnheader', { name: 'Ticket' }))).width).toBeGreaterThan(240);
+});
+
+test('with no project watched, the board leads to the first steps', async ({ page }) => {
+  await viewWith(page, nothingSetUp, '/board');
+  const main = page.getByRole('main');
+  await expect(main.getByText('The watcher watches no project yet.')).toBeVisible();
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await accessibleInBoth(page);
+  await main.getByRole('link', { name: 'Show the first steps' }).click();
+  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
 });

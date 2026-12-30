@@ -93,7 +93,7 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** Sets the work mode of a watched repository. */
 export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
-/** The settings of a `watch` entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
+/** The settings the watcher reads of an entry of the user config, an owner's or a repository's, by dotted key; areas and try are a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
   'whoseWork',
@@ -105,10 +105,11 @@ export const EntrySetting = z.enum([
   'maxOpenPullRequests',
   'maxTokensPerWeek',
   'areas',
+  'try',
 ]);
 export type EntrySetting = z.infer<typeof EntrySetting>;
 
-/** Sets a setting of a watched repository's own `watch` entry, or removes it with null. */
+/** Sets a setting of a watched repository's own `repos` entry, or removes it with null. */
 export const EntryChange = z.strictObject({ repo: RepoName, setting: EntrySetting, value: JsonValue });
 export type EntryChange = z.infer<typeof EntryChange>;
 
@@ -154,6 +155,8 @@ export const ProjectSettings = z.object({
     // false: no limit of its own.
     maxTokensPerWeek: projectSetting(z.union([z.int().min(1), z.literal(false)])),
     areas: projectSetting(z.record(z.string(), z.json())),
+    // []: none set.
+    try: projectSetting(z.array(z.array(z.string()))),
     'flow.default': projectSetting(z.string()),
     'flow.select': projectSetting(z.array(z.json())),
   }),
@@ -307,7 +310,7 @@ export const WatcherOverview = z.object({
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
   held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
   // Per repository, its last ready read: each issue's cl:p label, Size line, labels, risk class, Goal line and Done when items (each
-  // null where that read did not record it), open blockers (null where not read), and the open issues it blocks, as a count and as
+  // null where that read did not record it), the blockers that hold it (null where not read), and the open issues it blocks, as a count and as
   // blockers are written (null while GitHub was not read).
   ready: z.array(
     z.object({
@@ -352,7 +355,7 @@ export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) }
 /**
  * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and when the
  * round that runs now began, its newest sign of life, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
- * check found it, and its runs of the last 7 days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
+ * check found it, and its runs of the last 7 days and the last one whatever its age, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
  * planned, null while running.
  */
 export const WatcherRuns = z.object({

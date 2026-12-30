@@ -10,11 +10,13 @@ import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
 import { ready } from '@cedarloom/shared/issue-text';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fromOutside } from '@cedarloom/shared/thread';
 import { TICKET_STATES, type TicketState } from '@cedarloom/shared/ticket-states';
 import { labelRisk } from '@cedarloom/config/flow';
 import { labelsOf, logAt, message, namesOf, repositoryOf, sameLabel, trackerOf, trackersOf } from './common.mts';
-import { buildsOutside, priority, tier } from './ready.mts';
-import { LABEL_RUNS, openBlockers, takenIn } from './select/issue-reads.mts';
+import { OUTSIDE } from './issue-trust.mts';
+import { blockedBy, buildsOutside, priority, tier } from './ready.mts';
+import { holdingBlockers, LABEL_RUNS, takenIn } from './select/issue-reads.mts';
 import { lastTriage, thinStill } from './triage-open.mts';
 
 // risk: its risk label's class, null without one; held: it has the deferred label, whatever its state.
@@ -27,10 +29,10 @@ function placed(home: string, i: ListedIssue, { taken, pulls, missing }: { taken
   const names = labelsOf(home), has = (name: string) => i.labels.some((l) => sameLabel(l.name, name));
   const working = [...(has(names.session) ? [`a worker holds it (${names.session})`] : taken ? ['a flow run holds it'] : []), ...pulls.map((n) => `pull request #${n} is open`)];
   if (working.length) return { state: 'working', reasons: working };
-  const owner = [...(has(names.plan) ? [`it is a plan (${names.plan})`] : []), ...(has(names.decision) ? [`it is a question (${names.decision})`] : []), ...(has(names.needsHuman) ? [`it waits for the owner (${names.needsHuman})`] : [])];
+  const owner = [...(has(names.plan) ? [`it is a plan (${names.plan})`] : []), ...(has(names.decision) ? [`it is a question (${names.decision})`] : []), ...(has(names.needsHuman) ? [`it waits for the owner (${names.needsHuman})`] : []), ...(fromOutside(i.body) ? [OUTSIDE] : [])];
   if (owner.length) return { state: 'owner', reasons: owner };
   if (has(names.deferred)) return { state: 'deferred', reasons: [`it is on hold (${names.deferred})`] };
-  if (has(names.ready)) return { state: 'ready', reasons: openBlockers(home, i.number).map((b) => `blocked by ${b}`) };
+  if (has(names.ready)) return { state: 'ready', reasons: holdingBlockers(home, i.number).map((b) => blockedBy([b])) };
   const refine = [...LABEL_RUNS.filter((role) => has(names[role])).map((role) => `it is marked ${names[role]}`), ...missing.map((m) => `too thin at its last triage: ${m}`), ...ready(i.body).map((p) => `ready check: ${p}`)];
   return refine.length ? { state: 'refine', reasons: refine } : { state: 'unmarked', reasons: [`only the ready label is missing (${names.ready})`] };
 }

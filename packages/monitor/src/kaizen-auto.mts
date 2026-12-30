@@ -75,6 +75,8 @@ function run(models?: string[]) {
     write({ at: new Date().toISOString(), what, tokens: tokens ?? estimate, done: true });
     console.log(`${what}: ${tokens ?? `about ${estimate}`} tokens`);
   };
+  // A default pass from now grades no new run: only again what an earlier version of a script scorer graded, at no tokens.
+  if (auto.actions.includes('score')) try { score({ shared, since: new Date().toISOString() }); } catch (e) { console.error(`score: ${(e as Error).message}`); }
   if (auto.actions.includes('score')) for (const { what, tokens, of, checks } of tasks(shared, auto.repos, models)) once(what, tokens, () => {
     const rows = score(of);
     // A judge call that failed, or whose tokens were not read, leaves the estimate.

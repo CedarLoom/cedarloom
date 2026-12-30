@@ -19,7 +19,7 @@ export const TaskSquare = ({ state, stuck = false }: { state: TaskState; stuck?:
   </span>
 );
 
-/** Segmented filter bar of Home; `counts` puts each option's count beside it. */
+/** Segmented filter bar of Home; `counts` puts an option's count beside it. */
 export const FilterSegments = <F extends string>({
   options,
   value,
@@ -29,7 +29,7 @@ export const FilterSegments = <F extends string>({
 }: {
   options: readonly F[];
   value: F;
-  counts: Record<F, number>;
+  counts: Partial<Record<F, number>>;
   className: string;
   choose: (next: F) => void;
 }): ReactNode => (
@@ -42,7 +42,13 @@ export const FilterSegments = <F extends string>({
         aria-pressed={value === option}
         onClick={() => choose(option)}
       >
-        {`${text('ui.factory.filter', { filter: option })} ${String(counts[option])}`}
+        {text('ui.factory.filter', { filter: option })}
+        {counts[option] !== undefined && (
+          <>
+            {' '}
+            <span className="filter-count">{counts[option]}</span>
+          </>
+        )}
       </button>
     ))}
   </div>

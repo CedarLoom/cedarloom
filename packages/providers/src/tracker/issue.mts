@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 import { printableJson } from '@cedarloom/shared/child';
-import { claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
+import { claimAuthors, claimComment, claimOf, OWNER, releaseComment } from '@cedarloom/shared/claim';
 import { hookSettings, originRepo, ownerOnlyLabel, readyClass, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '@cedarloom/config/config';
 import { report } from '@cedarloom/shared/failure';
 import { help } from '@cedarloom/shared/help';
@@ -26,11 +26,13 @@ import { held, holding, onlyHeld, passingFor } from '@cedarloom/config/guard-nam
 import { passedBy, ruleHolds, type RuleId } from '@cedarloom/config/guard-rules';
 import type { IssueProvider } from '@cedarloom/contracts/tracker';
 import { fold } from '@cedarloom/shared/fold';
+import { writers } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { fromOutside, OUTSIDE_LINE } from '@cedarloom/shared/thread';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
-// session: the label that marks an issue claimed.
-type LoadedProvider = { name: string; issues: IssueProvider; session: string };
+// session: the label that marks an issue claimed; claims: whose claim comments count, null where the tracker does not tell who wrote one.
+type LoadedProvider = { name: string; issues: IssueProvider; session: string; claims: ReturnType<typeof claimAuthors> };
 // owners: the owner's labels (packages/config/src/config.mts hookSettings), which issue edit and split never add; null where the config was not
 // read, so they add no label. removed and edited record each one in the watcher log.
 type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; ready?: ReturnType<typeof hookSettings>['ready']; owners: OwnerLabels | null; removed?: (repo: string, number: number | null, command: string) => void; edited?: (repo: string, number: number, change: string) => void };
@@ -136,8 +138,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
   return (repo: string) => {
     const cfg = resolveConfig({ project: cwd, skipProject: true, ...(REPO_NAME.test(repo) ? { repo } : {}), env });
     const name = cfg.providers.issues;
-    const { issues } = hosted(cfg.providers, name === 'github' ? { issues: runner() } : undefined);
-    return { name, issues, session: cfg.labels.session };
+    const { issues, repository } = hosted(cfg.providers, name === 'github' ? { issues: runner() } : undefined);
+    return { name, issues, session: cfg.labels.session, claims: claimAuthors(cfg.providers, writers((login) => repository.permission(repo, login))) };
   };
 }
 
@@ -205,11 +207,12 @@ export function checkSentText(name: string, repo: string, number: number | null,
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   if (name === 'gitlab') checkGitLabBody(body, policy);
-  const allowed = policy.passes('removals');
-  if (KEEPS_TEXT.has(name)) {
-    policy.edited?.(target.repo, target.number, bodyChange(issues.view(target.repo, target.number).body, body));
-  } else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
-  else if (held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require autonomy.actions.removals to pass them in the user config [${name}-body]`);
+  const allowed = policy.passes('removals'), keeps = KEEPS_TEXT.has(name);
+  if (!keeps && !allowed && held(`${name}-body` as RuleId)) throw new Refused(`refused by guard: ${name} issue body edits require autonomy.actions.removals to pass them in the user config [${name}-body]`);
+  const was = issues.view(target.repo, target.number).body;
+  if (held('outside-line') && fromOutside(was) && !fromOutside(body)) throw new Refused(`refused by guard: the new text leaves out the line ${OUTSIDE_LINE}, which marks another service's text: only the owner removes it, on the page of the issue [outside-line]`);
+  if (keeps) policy.edited?.(target.repo, target.number, bodyChange(was, body));
+  else if (allowed) policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
 }
 
 function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {
@@ -459,11 +462,12 @@ function blockCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   return 0;
 }
 
+const NO_CLAIMS = (name: string) => `claim needs an issue provider that tells who may write to the repository, not ${name}`;
 const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 // The owner and heartbeat of n's claim since its session label was last added; null with none, or where the label's time is unread.
-function claimed(issues: IssueProvider, repo: string, n: number, session: string): { owner: string; at: string } | null {
+function claimed(issues: IssueProvider, repo: string, n: number, session: string, counts: NonNullable<LoadedProvider['claims']>): { owner: string; at: string } | null {
   const labelled = issues.events(repo, n, false).filter((e) => e.event === 'labeled' && e.label !== null && sameLabel(e.label, session)).at(-1)?.at;
-  return labelled === undefined ? null : claimOf(issues.comments(repo, n, false), labelled);
+  return labelled === undefined ? null : claimOf(issues.comments(repo, n, false), labelled, counts);
 }
 
 // claim <ref> --owner <name>: sets the session label and posts the owner's claim comment; again, it is the heartbeat. An issue another
@@ -485,12 +489,12 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   if (release) {
     const repo = named ?? here();
     if (!repo) throw new BadInput('no repository here: pass --repo');
-    const { name, issues, session } = getProvider(repo);
-    if (name !== 'github') throw new Refused(`claim needs the github issue provider, not ${name}`);
+    const { name, issues, session, claims } = getProvider(repo);
+    if (!claims) throw new Refused(NO_CLAIMS(name));
     const released: string[] = [];
     // shortcut: the newest 100 claimed issues only; run it again once a repository keeps more.
     for (const { number } of issues.list(repo, { state: 'open', label: session, limit: 100 })) {
-      if (claimed(issues, repo, number, session)?.owner !== owner) continue;
+      if (claimed(issues, repo, number, session, claims)?.owner !== owner) continue;
       issues.removeLabel(repo, number, session);
       issues.comment(repo, number, releaseComment(owner));
       released.push(formatRef(repo, number, !repo.includes('/')));
@@ -501,12 +505,12 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   }
   const target = parseRef(parsed.positionals[0]!);
   const ref = formatRef(target.repo, target.number, target.keyForm);
-  const { name, issues, session } = getProvider(target.repo);
-  if (name !== 'github') throw new Refused(`claim needs the github issue provider, not ${name}`);
+  const { name, issues, session, claims } = getProvider(target.repo);
+  if (!claims) throw new Refused(NO_CLAIMS(name));
   const issue = issues.view(target.repo, target.number);
   if (issue.state !== 'OPEN') throw new Refused(`${ref} is not open`);
   const held = issue.labels.some((l) => sameLabel(l.name, session));
-  const last = held ? claimed(issues, target.repo, target.number, session) : null;
+  const last = held ? claimed(issues, target.repo, target.number, session, claims) : null;
   if (held && last?.owner !== owner) throw new Refused(`${ref} is claimed by ${last ? safeLine(last.owner) : 'the watcher or a session without an owner'}`);
   if (!held) issues.addLabel(target.repo, target.number, session);
   const at = now();

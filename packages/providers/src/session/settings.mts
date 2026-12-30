@@ -126,13 +126,13 @@ export function refuseOldCli(cli: string, worker: Worker, dir: string, ms = 20_0
   if (host.minimum === null) return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
   const release = JSON.parse(readFileSync(join(PLUGIN, 'release.json'), 'utf8')) as Record<string, unknown>;
-  const min = version(String(release[host.minimum] ?? ''));
-  if (!min) throw new Error(`the plugin's release.json names no ${host.name} minimum in ${host.minimum}`);
+  const min = version(String(release[host.minimum.key] ?? ''));
+  if (!min) throw new Error(`the plugin's release.json names no ${host.name} minimum in ${host.minimum.key}`);
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
   const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
-  if (below) throw refusal(`refused start: ${host.program} --version prints ${have ? have.join('.') : 'no version'}, and a worker needs ${host.name} ${min.join('.')} or later: run ${host.program} update, then restart the watcher`);
+  if (below) throw refusal(`refused start: ${host.program} --version prints ${have ? have.join('.') : 'no version'}, and a worker needs ${host.name} ${min.join('.')} or later: ${host.minimum.update}, then restart the watcher`);
 }
 
 // A CLI's own sandbox does not start in a container, which holds the worker instead: there it runs without one,

@@ -17,7 +17,7 @@ function changedPath(before: unknown, after: unknown, path: string[] = []): stri
   return key === undefined ? path : changedPath(before[key], after[key], [...path, key]);
 }
 const at = (doc: unknown, path: string[]): unknown => path.reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), doc);
-const SECRET_KEY = /token|secret|key|password|credential|webhook|topic|url/i;
+const SECRET_KEY = /token|secret|key|password|credential|webhook|topic|url|ntfy|chat|heartbeat/i;
 // Whether v names a secret by its key or holds a URL with a path, as a webhook's or an ntfy topic's.
 const secretive = (v: unknown): boolean => typeof v === 'string' ? /[a-z][a-z\d+.-]*:\/\/[^/\s?]+[/?]\S|\b(?:bearer|basic) \S{8,}|authorization|:\/\/[^/\s]*@/i.test(v)
   : Array.isArray(v) ? v.some(secretive) : isObject(v) && Object.entries(v).some(([k, x]) => SECRET_KEY.test(k) || secretive(x));

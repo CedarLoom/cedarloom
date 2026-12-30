@@ -10,21 +10,23 @@ import { expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
-import { isRated } from './setting-rank.ts';
-import { onTriggersPage } from './setting-rows.ts';
+import { isRated, warningsOf } from './setting-rank.ts';
+import { onTriggersPage, titleOf } from './setting-rows.ts';
 import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
 
-// A value with one entry of each map whose entries have settings of their own, so those are listed too.
+// A value with two entries, where two names fit, of each map whose entries have settings of their own, so those are listed too.
 const sampleOf = (node: SchemaNode | undefined): Record<string, JsonValue> => {
   const entries = Object.entries(node?.patternProperties ?? {})
     .filter(([pattern, { properties }]) => pattern !== '^//' && properties !== undefined)
-    .map(([pattern, entry]): [string, JsonValue] => {
-      const key = ['acme', 'acme/site', 'custom-acme'].find((one) => compiled(pattern)?.test(one));
-      if (key === undefined) throw new Error(`no sample key for ${pattern}`);
-      return [key, sampleOf(entry)];
+    .flatMap(([pattern, entry]) => {
+      const fits = ['acme', 'globex', 'acme/site', 'acme/app', 'custom-acme', 'custom-globex'].filter((one) =>
+        compiled(pattern)?.test(one),
+      );
+      if (fits.length === 0) throw new Error(`no sample key for ${pattern}`);
+      return fits.slice(0, 2).map((key): [string, JsonValue] => [key, sampleOf(entry)]);
     });
   const held = Object.entries(node?.properties ?? {}).map(([key, one]): [string, JsonValue] => [key, sampleOf(one)]);
   return Object.fromEntries([...held, ...entries]);
@@ -61,11 +63,11 @@ const without = (scope: SettingScope): string[] =>
     .map(({ path }) => path.join('.'));
 
 it.each([
-  ['user', 'watch.owners.acme.repos.acme/site.autonomy.actions'],
+  ['user', 'repos.acme/site.autonomy.actions'],
   ['owner', 'stacks'],
   ['local', 'stacks'],
   ['project', 'autonomy.actions'],
-  ['host', 'maxWorkers'],
+  ['host', 'cpu.holdPct'],
 ] as const)('every setting of the scope %s has a control', (scope, one) => {
   expect(settingFields(read, scope).map(({ path }) => path.join('.'))).toContain(one);
   expect(without(scope)).toEqual([]);
@@ -87,6 +89,31 @@ it('every feature says so too', () => {
   const features = Object.keys(schema.properties?.['features']?.properties ?? {});
   expect(features).toContain('guard');
   expect(features.filter((feature) => !isRated(['features', feature]))).toEqual([]);
+});
+
+it.each([['user', 'host'], ['owner'], ['local'], ['project']] as const)(
+  'no two rows of a topic share a name: %s',
+  (...scopes) => {
+    const names = scopes
+      .flatMap((scope) => settingFields(read, scope))
+      .filter((field) => !isElsewhere(field))
+      .map((field) => `${topicOf(field.path.join('.'))?.topic ?? ''}: ${titleOf(field) ?? ''}`);
+    expect(names).toContain('guards: globex: Command inputs');
+    expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
+  },
+);
+
+it('a harmless setting warns of nothing, and an entry only of what its own key affects', () => {
+  const fields = settingFields(read, 'user');
+  const warned = (key: string): string[] | undefined => {
+    const field = fields.find(({ path }) => path.join('.') === key);
+    return field && warningsOf(field);
+  };
+  expect(warned('maxWorkers')).toEqual([]);
+  expect(warned('repos.acme/site.maxWorkers')).toEqual([]);
+  expect(warned('workerPermissionMode')).toEqual(['security']);
+  expect(warned('repos.acme/site.workMode')).toEqual(['security', 'merging']);
+  expect(warned('repos.acme/site.path')).toEqual(['security']);
 });
 
 const found = schemaSettings(read);

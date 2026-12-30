@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -9,7 +9,6 @@ import {
   overview,
   dashboards,
   endedTask,
-  stubOpen,
   boxOf,
   openPalette,
   fitsPhone,
@@ -19,6 +18,16 @@ import {
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 import { featuresOf, settingsRead, projectAnswers } from './view-fixtures.ts';
+
+// Keeps the address window.open gets on the page's body, opening nothing.
+const stubOpen = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    window.open = (href) => {
+      document.body.dataset['opened'] = String(href);
+      return null;
+    };
+  });
+};
 
 const served = appServer();
 test.beforeAll(() => {
@@ -158,7 +167,7 @@ test('palette: opens a watched project and a guard rule by their names', async (
   await expect(options.nth(1)).toHaveAccessibleName(/^Set the work mode of acme\/site to /);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/site', target.url).href);
-  await expect(page.getByRole('heading', { name: 'acme/site', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'acme/site', level: 1 })).toBeVisible();
 
   const answers: Answers = {
     ...dashboards,

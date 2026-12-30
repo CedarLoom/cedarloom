@@ -20,12 +20,20 @@ const user = {
   '//': 'a comment',
   stacks: false,
   workerPermissionMode: 'auto',
-  watch: {
-    owners: { acme: { priority: 'normal', repos: { 'acme/site.github.io': { priority: 'low' } } } },
-    repos: { 'acme/app': { path: '/work/acme/app', areas: { ui: ['packages/ui/**'] } } },
+  owners: { acme: { workMode: 'fix', priority: 'normal' } },
+  repos: {
+    'acme/site.github.io': { priority: 'low' },
+    'acme/app': { path: '/work/acme/app', areas: { ui: ['packages/ui/**'] } },
   },
 };
-const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 'https://ntfy.example/t' } });
+const { values: shownUser, hidden } = withoutSecrets({
+  ...user,
+  notify: {
+    ntfy: { command: ['/usr/bin/printf', 'https://ntfy.example/t'] },
+    heartbeat: { file: '/keys/ping-url' },
+    command: ['/usr/bin/curl', 'https://ntfy.example/hook'],
+  },
+});
 
 const read: SettingsRead = {
   schema,
@@ -50,10 +58,26 @@ describe('settings a scope may set', () => {
     expect(paths('local')).not.toContain('workerPermissionMode');
   });
 
-  it('never gives a secret, only that the scope sets it', () => {
+  it('never gives a secret, only that the scope sets it, and gives the path of the file that holds one', () => {
     expect(JSON.stringify(read.values)).not.toContain('ntfy.example');
-    const ntfy = settingFields(read, 'user').find(({ path }) => path.join('.') === 'notify.ntfy');
-    expect(ntfy).toMatchObject({ value: undefined, hidden: true });
+    const field = (key: string) => settingFields(read, 'user').find(({ path }) => path.join('.') === key);
+    for (const key of ['notify.ntfy', 'notify.command'])
+      expect(field(key)).toMatchObject({ value: undefined, hidden: true });
+    expect(field('notify.heartbeat')).toMatchObject({ value: { file: '/keys/ping-url' }, hidden: false });
+    // An address in place of its source, which cedarloom refuses.
+    for (const ntfy of ['https://ntfy.example/t', { file: 'https://ntfy.example/t' }])
+      expect(withoutSecrets({ notify: { ntfy } })).toEqual({ values: { notify: {} }, hidden: ['notify.ntfy'] });
+    const team = { service: 'slack', file: '/keys/team-chat' };
+    expect(withoutSecrets({ notify: { chat: [team] } })).toEqual({ values: { notify: { chat: [team] } }, hidden: [] });
+    // One chat by a command, or with an address in place of its service, hides the list.
+    for (const one of [
+      { service: 'discord', command: ['/usr/bin/printf', 'https://chat.example/t'] },
+      { service: 'https://chat.example/t', file: '/keys/team-chat' },
+    ])
+      expect(withoutSecrets({ notify: { chat: [team, one] } })).toEqual({
+        values: { notify: {} },
+        hidden: ['notify.chat'],
+      });
   });
 
   it('never gives a command that prints a credential, only that the scope sets it, and gives the path of a file', () => {
@@ -65,6 +89,8 @@ describe('settings a scope may set', () => {
     const { values, hidden: held } = withoutSecrets({ workers });
     expect(values).toEqual({ workers: { tokens: {}, signingKey: { file: '/keys/signing' } } });
     expect(held).toEqual(['workers.tokens.github', 'workers.tokens.gitlab']);
+    const hooks = { sources: { sentry: { title: 'data.event.title', secret: { command } } } };
+    expect(withoutSecrets({ hooks }).values).toEqual({ hooks: { sources: { sentry: { title: 'data.event.title' } } } });
   });
 
   it('lets every field it lists through', () => {
@@ -84,21 +110,21 @@ const set = (path: string[], value: unknown) => SettingSet.safeParse({ path, sco
 
 describe('setting refusal', () => {
   it('refuses a key the schema does not name as a field of the scope', () => {
-    for (const key of ['nothing', '__proto__', 'constructor', 'features.guard', 'repos.acme/app.merge', 'watch'])
+    for (const key of ['nothing', '__proto__', 'constructor', 'features.guard', 'repos.acme/app.stacks', 'watch'])
       expect(refusal(key)).toEqual(unknown(key));
-    expect(refusal(['watch', 'owners', 'acme', '//x'])).toEqual(unknown('watch.owners.acme.//x'));
+    expect(refusal(['owners', 'acme', '//x'])).toEqual(unknown('owners.acme.//x'));
     expect(refusal('scoring.sample', 'project')).toEqual(unknown('scoring.sample'));
   });
 
   it('refuses a key of a map entry the scope does not hold', () => {
-    expect(refusal('watch.owners.constructor.priority')).toEqual(unknown('watch.owners.constructor.priority'));
-    expect(refusal('watch.repos.acme/new.priority')).toEqual(unknown('watch.repos.acme/new.priority'));
-    expect(refusal(['watch', 'owners', 'acme', 'repos', 'acme/site.github.io', 'priority'])).toBeNull();
+    expect(refusal('owners.constructor.priority')).toEqual(unknown('owners.constructor.priority'));
+    expect(refusal('repos.acme/new.priority')).toEqual(unknown('repos.acme/new.priority'));
+    expect(refusal(['repos', 'acme/site.github.io', 'priority'])).toBeNull();
   });
 
   it('refuses a dot in a segment except an entry name right before its key', () => {
     expect(refusal(['watch', 'logLevel.x'])).toEqual(unknown('watch.logLevel.x'));
-    expect(refusal(['watch', 'repos', 'acme/app', 'areas'])).toBeNull();
+    expect(refusal(['repos', 'acme/app', 'areas'])).toBeNull();
   });
 
   it('refuses a scope the schema does not allow, and local and project without a repository', () => {
@@ -150,14 +176,12 @@ describe('a write into a map', () => {
   });
 
   it('takes a new entry of fixed keys only whole, and no key that config set would split into another one', () => {
-    expect(writes(['watch', 'repos', 'acme/new.io'], { path: '/work/new' })).toBeNull();
-    expect(writes(['watch', 'repos', 'acme/new', 'path'], '/work/new')).toEqual(unknown('watch.repos.acme/new.path'));
-    expect(writes(['watch', 'repos', 'acme/new.areas'], {})).toEqual(unknown('watch.repos.acme/new.areas'));
-    expect(writes(['watch', 'repos', 'acme/app', 'autonomy', 'level'], 'low')).toBeNull();
-    expect(writes(['watch', 'repos', 'acme/app', 'areas', 'web'], {})).toEqual(
-      unknown('watch.repos.acme/app.areas.web'),
-    );
-    expect(writes(['watch', 'repos', 'my.org/new'], { path: '/work/new' })).toEqual(unknown('watch.repos.my.org/new'));
+    expect(writes(['repos', 'acme/new.io'], { path: '/work/new' })).toBeNull();
+    expect(writes(['repos', 'acme/new', 'path'], '/work/new')).toEqual(unknown('repos.acme/new.path'));
+    expect(writes(['repos', 'acme/new.areas'], {})).toEqual(unknown('repos.acme/new.areas'));
+    expect(writes(['repos', 'acme/app', 'autonomy', 'level'], 'low')).toBeNull();
+    expect(writes(['repos', 'acme/app', 'areas', 'web'], { paths: ['web/**'] })).toBeNull();
+    expect(writes(['repos', 'my.org/new'], { path: '/work/new' })).toBeNull();
     const issues = { issues: 'jira', repo: 'acme/app' };
     expect(writes(['providers', 'issueMap', 'WEB'], issues)).toBeNull();
     expect(writes(['providers', 'issueMap', 'acme/site.io'], issues)).toEqual(
@@ -170,10 +194,10 @@ describe('a write into a map', () => {
   });
 
   it('removes an entry the scope holds, also one with entries of its own, and refuses to remove a map that holds entries', () => {
-    expect(writes(['watch', 'owners', 'acme'], null)).toBeNull();
-    expect(writes(['watch', 'owners', 'other'], null)).toEqual(unknown('watch.owners.other'));
-    expect(writes(['watch', 'repos'], null)).toEqual(unknown('watch.repos'));
-    expect(writes(['watch', 'owners'], null)).toEqual(unknown('watch.owners'));
+    expect(writes(['owners', 'acme'], null)).toBeNull();
+    expect(writes(['owners', 'other'], null)).toEqual(unknown('owners.other'));
+    expect(writes(['repos'], null)).toEqual(unknown('repos'));
+    expect(writes(['owners'], null)).toEqual(unknown('owners'));
   });
 });
 
@@ -191,7 +215,7 @@ describe('setting change', () => {
     };
     const change = { path: ['guard', 'rules', 'custom-a'], scope: 'user' as const, value: { ...rule, reason: 'c' } };
     expect(settingRefusal(held, change)).toBeNull();
-    expect(writes(['watch', 'repos', 'acme/app'], { path: '/work/other' })).toEqual(unknown('watch.repos.acme/app'));
+    expect(writes(['repos', 'acme/app'], { path: '/work/other' })).toEqual(unknown('repos.acme/app'));
   });
 
   it('takes a path of at most 12 segments', () => {

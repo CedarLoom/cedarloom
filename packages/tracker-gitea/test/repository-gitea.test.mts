@@ -179,6 +179,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['parseRepository', ['https://gitea.example.com/acme/app.git'], 'acme/app'],
     ['parseWebUrl', ['https://gitea.example.com/acme/app/pulls/12'], { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
     ['login', [], 'gitea-bot'],
+    ['account', [], { host: 'gitea.example.com', id: '1', login: 'gitea-bot' }],
     ['viewerPermission', ['acme/app'], 'ADMIN'],
     ['permission', ['acme/app', 'alice'], 'write'],
     ['admins', ['acme/app'], ['owner1']],
@@ -187,7 +188,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['ownerAccount', ['acme/app'], { type: 'Organization', id: 10 }],
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['acme/app'], { admin: true, defaultBranch: 'main' }],
-    ['isPublic', ['acme/app'], false],
+    ['visibility', ['acme/app'], 'private'],
     ['repositorySettings', ['acme/app'], {}],
     ['rulesets', ['acme/app'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
@@ -198,6 +199,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['branchRules', ['acme/app', 'release/v1'], { ...NO_RULES, noDeletion: true, noForcePush: true }],
     ['branchRules', ['acme/app', 'main'], { ...NO_RULES, signedCommits: true, approvals: 1, requiredChecks: ['ci'], upToDate: true, noDeletion: true, noForcePush: true, bypassed: ['the merge rules of main, as an administrator'], bypassable: ['requiredChecks', 'upToDate', 'approvals'] }],
     ['latestRelease', ['acme/app'], 'v1.2.0'],
+    ['previewUrl', ['acme/app', BASE_SHA], null],
     ['branchTip', ['acme/app', 'main'], BASE_SHA],
     ['branchHead', ['acme/app', 'main'], BASE_SHA],
     ['commit', ['acme/app', SHA], { message: 'feat: add cache', date: '2026-12-15T10:00:00Z' }],
@@ -253,6 +255,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.throws(() => callOp('dequeuePullRequest', 'acme/app', 12), /unsupported/);
   callOp('uploadPullRequestImages', 'acme/app', 12, fileURLToPath(import.meta.url), []);
   for (const op of ['stackPullRequest', 'mergeStack'] as const) assert.throws(() => callOp(op, 'acme/app', 12, 13), /no stacked pull requests/, op);
+  assert.equal(callOp('stackBelow', 'acme/app', 12), null);
   assert.throws(() => callOp('approvePullRequest', 'acme/app', 12, SHA, ''), /approves no pull request/);
   assert.throws(() => callOp('dismissApprovals', 'acme/app', 12, 'me', null), /approves no pull request/);
   for (const op of ['pageReads', 'projectFacts'] as const) assert.throws(() => callOp(op, []), /reads no p/, op);
@@ -313,6 +316,12 @@ test('gitea merge: pins head_commit_id with squash and never sends merge_when_ch
   assert.equal(calls[1]!.method, 'DELETE');
 });
 
+test('gitea merge: a merge the host still tests fails as a server error, which the watcher tries again, and any other refusal stays one', () => {
+  const merge = (message: string) => makeProvider({ 'POST /repos/acme/app/pulls/12/merge': { status: 405, headers: {}, body: JSON.stringify({ message }) } }).on.mergePullRequest('acme/app', 12, SHA);
+  assert.throws(() => merge('Please try again later'), { message: 'HTTP 503: the host still tests the merge, try again later' });
+  assert.throws(() => merge('Does not have enough approvals'), { status: 405 });
+});
+
 test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-failed-jobs to rerun, replies by a comment on the line of the thread, and reports unsupported on 404 resolve', () => {
   const { on, calls } = makeProvider({
     'POST /repos/acme/app/pulls/comments/201/resolve': 'not-found',
@@ -342,6 +351,25 @@ test('forgejo flavor: uses FORGEJO_HOST/FORGEJO_TOKEN, falls back from rerun-fai
   assert.deepEqual(calls.at(-1)!.body, { path: 'src/app.ts', body: 'hi', new_position: 10 });
   assert.throws(() => on.replyInThread('acme/app', 12, 999, 'hi'), /HTTP 404/);
   assert.deepEqual(on.comparedFiles('acme/app', BASE_SHA, SHA), [CHANGED]);
+});
+
+test('gitea and forgejo: a search for merged pull requests reads no page past the one that fills its limit', () => {
+  const pr = JSON.parse(load('repo-pr').body);
+  // Three full pages of closed pull requests: each page's first is merged.
+  const page = (at: number) => Array.from({ length: 50 }, (_, i) => ({ ...pr, number: at * 100 + i, state: 'closed', merged: i === 0 }));
+  for (const flavor of ['gitea', 'forgejo']) {
+    const { calls, on } = makeProvider({ 'GET /repos/acme/app/pulls': (path) => {
+      const at = Number(/[?&]page=(\d+)/.exec(path)![1]);
+      return { status: 200, headers: {}, body: JSON.stringify(at <= 3 ? page(at) : []) };
+    } }, flavor);
+    const pages = () => calls.splice(0).map((c) => Number(/[?&]page=(\d+)/.exec(c.path)![1]));
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 1 }).map((p) => p.number), [100]);
+    assert.deepEqual(pages(), [1]);
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 2 }).map((p) => p.number), [100, 200]);
+    assert.deepEqual(pages(), [1, 2]);
+    assert.deepEqual(on.pullRequests('acme/app', { state: 'merged', limit: 9 }).map((p) => p.number), [100, 200, 300]);
+    assert.deepEqual(pages(), [1, 2, 3, 4]);
+  }
 });
 
 test('gitea pagination, comparedFiles fail-closed, review normalization, and injection guards', () => {

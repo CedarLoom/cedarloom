@@ -406,7 +406,7 @@ export function clone(): { top: string; repo: string } {
 }
 
 // What bench run plans for suite: its tasks times its configurations times k runs, each capped, and its budget.
-export const plan = (suite: Suite, k: number, maxTokens: number | null) => `${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens${maxTokens === null ? '' : `, no run started past ${maxTokens} tokens in all`}`;
+export const plan = (suite: Suite, k: number, maxTokens: number | null, each = `${k} runs each`, runs = suite.tasks.length * suite.configurations.length * k) => `${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${each}: ${runs} runs, each capped at ${suite.tokenCap} tokens${maxTokens === null ? '' : `, no run started past ${maxTokens} tokens in all`}`;
 export const BENCH_OFF = 'features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true';
 // The tasks bench init picks.
 const INIT_TASKS = 12;

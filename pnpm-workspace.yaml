@@ -10,19 +10,24 @@ packages:
 catalog:
   "@biomejs/biome": 2.6.12
   "@dagrejs/dagre": 3.1.5
+  # The chat service Discord: its Gateway connection and its HTTP calls.
+  "@discordjs/rest": 2.6.3
+  "@discordjs/ws": 2.0.4
   "@fastify/helmet": 13.2.1
   "@fastify/swagger": 9.10.0
   "@axe-core/playwright": 4.14.1
   # the CedarLoom tokens and Albert Sans the UI imports (CedarLoom/brand)
-  "@cedarloom/brand": 2.0.0
-  ajv: 8.20.0
+  "@cedarloom/brand": 2.2.0
+  ajv: 8.21.0
   ajv-formats: 3.0.1
   "@lingui/format-po": 6.13.0
   "@lingui/message-utils": 6.13.0
   # @mantine/hooks comes only as core's peer, at the version core names; a direct entry lets Dependabot split the pair.
-  "@mantine/core": 9.9.1
+  "@mantine/core": 9.9.2
   "@playwright/test": 1.66.1
-  "@tanstack/react-query": 5.108.9
+  "@slack/socket-mode": 3.2.1
+  "@slack/web-api": 8.10.0
+  "@tanstack/react-query": 5.108.11
   "@tanstack/react-router": 1.172.1
   "@types/node": 26.6.12
   "@types/react": 19.3.4
@@ -47,7 +52,10 @@ catalog:
   vite: 8.4.6
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
+  # the WebSocket of @slack/socket-mode, its peer; 8 needs Node.js 22.19, above the plugin's floor
+  undici: 7.30.5
   zod: 4.6.7
+  standardwebhooks: 1.4.2
 
 # openapi-typescript builds its output with the TypeScript compiler API, which TypeScript 7 does not have, so in the app's
 # ui package it runs on the TypeScript 6 compatibility package, whose 6.x its peer range of 5.x does not name. Its binary

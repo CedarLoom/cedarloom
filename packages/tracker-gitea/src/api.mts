@@ -6,7 +6,7 @@ import { lackedRights, rightsText } from '@cedarloom/providers/tracker/rights';
 import { keep } from '@cedarloom/config/policy';
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
-export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
+export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string; visibility?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 export type GtBranch = { name: string; commit: { id: string } };
 export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; push_whitelist_usernames?: string[] | null; push_whitelist_teams?: string[] | null; enable_merge_whitelist?: boolean; merge_whitelist_usernames?: string[] | null; merge_whitelist_teams?: string[] | null; block_admin_merge_override?: boolean; apply_to_admins?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; block_on_outdated_branch?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 export type GtTagProtection = { name_pattern: string; whitelist_usernames?: string[] | null; whitelist_teams?: string[] | null };
@@ -157,9 +157,10 @@ export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
   const get = <T,>(path: string): { data: T } => http.read<T>(path);
   const send = <T,>(method: string, path: string, body?: unknown, ok: number[] = []): { data: T } => http.send<T>(method, path, { ok, ...(body === undefined ? {} : { body }) });
 
-  const all = <T,>(path: string, limit = Infinity): T[] => {
+  // The first limit entries of a list that wanted takes. It reads no page past the one that fills them.
+  const all = <T,>(path: string, limit = Infinity, wanted?: (item: T) => boolean): T[] => {
     const { api } = access();
-    const perPage = Math.min(50, limit);
+    const perPage = wanted ? 50 : Math.min(50, limit);
     let url: string | null = `${api}${path}${path.includes('?') ? '&' : '?'}limit=${perPage}&page=1`;
     const out: T[] = [];
     const seen = new Set<string>();
@@ -167,7 +168,7 @@ export const giteaApi = (run: Run, flavor: GiteaFlavor) => {
       seen.add(url);
       const res = http.send<T[]>('GET', url);
       const items = Array.isArray(res.data) ? res.data : [];
-      out.push(...items);
+      out.push(...(wanted ? items.filter(wanted) : items));
       if (out.length >= limit) break;
       const next = nextLink(res.headers['link'], url, api);
       if (next) { url = next; continue; }

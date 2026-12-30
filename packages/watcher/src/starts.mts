@@ -12,7 +12,7 @@ import { CONTAINER_SANDBOXES } from '@cedarloom/contracts/sandbox';
 import { isExtensionProvider } from '@cedarloom/contracts/names';
 import { parseCapabilities, type Capabilities, type Status } from '@cedarloom/contracts/session';
 import { approvedAgentPlugins } from '@cedarloom/extensions/plugins';
-import { budget, provider as registered } from '@cedarloom/providers/registry';
+import { provider as registered } from '@cedarloom/providers/registry';
 import { belowHigh, RISKS, type Risk } from '@cedarloom/shared/ranks';
 import { copilotSessions, lastWrite } from '@cedarloom/shared/state';
 import { heldBy, roomOf, routed, signedInOnly, unpaused, type Usage } from '@cedarloom/config/account-usage';
@@ -43,6 +43,7 @@ import { continuesCapped } from './starts/continued.mts';
 import { madeIn } from './starts/made-commits.mts';
 import { standingIn } from './starts/stand-in.mts';
 import { isTaken, type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, execBeside, type Hold, type Job, key, type Memory, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, uncut, VERSION, writeJobs, writeJson } from './common.mts';
+import { hostPause } from './host-pause.mts';
 import { weeksOf } from './week.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -226,14 +227,14 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
     return usable.slice(0, 1);
   }
 }
-// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 10 s.
+// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 20 s.
 const ROUTES_KEPT = 5 * 60_000;
 const routesFound = new Map<string, { at: number; found: Record<string, string | null> }>();
 function keptRoutes(models: string[]) {
   const key = models.join('\0');
   const kept = routesFound.get(key);
   if (kept && Date.now() - kept.at < ROUTES_KEPT) return kept.found;
-  const found = openRoutes(models);
+  const found = openRoutes(models, { references: true });
   routesFound.set(key, { at: Date.now(), found });
   return found;
 }
@@ -361,12 +362,10 @@ export function atWork({ jobs, running, waiting, claimed }: Pick<Poll, 'jobs' | 
 // The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
 function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
   const { cfg } = poll;
-  // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
-  const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   const byAgent = workersByAgent(poll);
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: slotsTaken(poll), active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
+  const decision = capacity({ folder: DIR, maxWorkers: cfg.maxWorkers, working: slotsTaken(poll), active: atWork(poll), byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, measured);
   const { limit, limitedBy, reason, other } = decision;
   poll.machine.room = { limit, limitedBy, reason, other, at: Date.now() };
   return decision;
@@ -484,7 +483,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let sessionProvider = sessionOf(poll.cfg.watch, job.repo, poll.cfg.session);
+    let sessionProvider = sessionOf(poll.cfg, job.repo, poll.cfg.session);
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
@@ -582,7 +581,7 @@ export async function startWorker(clone: string, text: string, job: Omit<Job, 'j
 // A start in a repository whose providers the guard does not cover (unguarded), or whose host has not answered (late), is held with that reason.
 export const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'> & { tier?: number; age?: string }, run: Queuing['run']) => {
   const open = poll.unguarded.get(s.repo.toLowerCase()) ?? (poll.late?.has(s.repo.toLowerCase()) ? 'held: its repository host has not answered yet' : null);
-  poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
+  poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg, s.repo, poll.committed.get(s.repo.toLowerCase())), run: open === null ? run : (hold) => hold(open) });
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label; issue: a ready
 // start's issue as the queue writes it (owner/repo#12, PROJ-12), null for any other start.
@@ -591,7 +590,7 @@ const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ 
 export const starting = new Set<Promise<void>>();
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
-// behind. The checks run one after the other, the session providers' starts beside each other, and it ends once all have. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// behind. The checks run one after the other, the session providers' starts beside each other, and it ends once all have. While the host of its repository or issue is paused, a start waits for the next poll, as it reads that host; a ready issue's read is due again then. Writes
 // the order with each start's hold to order.json, after those of an earlier call in this poll. The ready source that did not start the last ready worker (lastReady) goes first.
 export async function startAll(poll: Poll): Promise<void> {
   let before: string | undefined;
@@ -621,10 +620,10 @@ export async function startAll(poll: Poll): Promise<void> {
       held.set(s, message(e));
       note(poll, s.at, message(e), 'error');
     };
-    if (budget.paused()) {
-      if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      hold(`held: GitHub calls paused ${budget.why()}, it waits for the next poll`);
-    } else try {
+    const pause = hostPause(s.home ?? s.repo, s.home !== undefined);
+    if (pause && s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
+    if (pause) hold(`held: ${pause}, it waits for the next poll`);
+    else try {
       const going = s.run((why, notHeld) => { if (notHeld === null) hold(why, null); else hold(why); }, () => idle.add(s));
       if (going) {
         const settled = going.catch(fail).finally(() => starting.delete(settled));
@@ -663,8 +662,8 @@ const scopeCaps = ({ maxWorkers, maxOpenPullRequests }: Limits) => ({ ...(maxWor
 // repo's areas that set a limit, each a scope that counts the workers and the workers' open pull requests whose files fall in it: a
 // pull request's changed files, a flow run's without a pull request the files its issue names. named: only the areas of a ready issue's files.
 export function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area: string })[] {
-  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests).repo;
-  const areas = areasOf(poll.cfg.watch, repo);
+  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg, repo, poll.cfg.maxOpenPullRequests).repo;
+  const areas = areasOf(poll.cfg, repo);
   const mine = named && inAreas(named, areas);
   const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.runFiles.get(k) ?? [];
   return areas.filter((a) => Object.keys(a.limits).length && (!mine || mine.includes(a.name))).map((a) => {
@@ -684,7 +683,7 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[])
     for (const [k, s] of poll.scoped) if (match(k)) u.open += s.mine.filter((pr) => !hasLabel(pr, labelsOf(k).needsHuman)).length;
     return u;
   };
-  const limits = limitsOf(poll.cfg.watch, repo, poll.cfg.maxOpenPullRequests), weeks = weeksOf(poll, repo);
+  const limits = limitsOf(poll.cfg, repo, poll.cfg.maxOpenPullRequests), weeks = weeksOf(poll, repo);
   return [
     { name: 'host', ...weeks.host, maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
     { name: `owner ${owner}`, ...weeks.owner, ...scopeCaps(limits.owner), ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },

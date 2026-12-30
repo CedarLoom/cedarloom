@@ -1,5 +1,6 @@
 // What decides a merge on Gitea and Forgejo: the checks of a commit, the reviews, the branch protections, and who may do what.
 import { giteaRuleChanges } from './rule-changes.mts';
+import { giteaBase } from '@cedarloom/contracts/origins';
 import { rulePattern } from '@cedarloom/contracts/tracker-rules';
 import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset, statusDetail } from '@cedarloom/contracts/tracker';
 import { type GiteaApi, type GtBranchProtection, type GtCombinedStatus, type GtRepo, type GtReview, type GtStatus, type GtTagProtection, type GtTeam, type GtUser, isUnsupportedStatus, permOf, positiveId, repoPath, safeSegment } from './api.mts';
@@ -171,6 +172,11 @@ export const giteaRules = (api: GiteaApi) => {
 
   return {
     login,
+    account: (of) => {
+      const user = get<GtUser>(of ? `/users/${safeSegment(of.login, 'login')}` : '/user').data;
+      if (!user?.id) throw new Error('the host names no such account');
+      return { host: giteaBase(api.flavor).url.host, id: String(user.id), login: user.login };
+    },
     viewerPermission: (repo) => permOf(getRepo(repo).permissions) ?? '',
     permission: permissionOf,
     admins: (repo) => {
@@ -205,7 +211,11 @@ export const giteaRules = (api: GiteaApi) => {
     },
     repositorySettings: () => ({}),
     ...giteaRuleChanges(api, (repo) => getProtections(repo).map(nameOf)),
-    isPublic: (repo) => getRepo(repo).private !== true,
+    // A repository that is not private is read as far as its owner is: by all, or for a limited or private owner by signed-in accounts or its members.
+    visibility: (repo) => {
+      const { private: hidden, owner } = getRepo(repo);
+      return hidden ? 'private' : (owner?.visibility ?? 'public') === 'public' ? 'public' : 'internal';
+    },
     rulesets: (repo) => {
       let me: string | undefined;
       return [

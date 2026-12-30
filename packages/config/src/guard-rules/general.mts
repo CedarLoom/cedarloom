@@ -5,6 +5,7 @@ export const general = {
   'api-path-unread': { kind: 'check' },
   'graphql-unread': { kind: 'check' },
   'comment-unmarked': { kind: 'check' },
+  'outside-line': { kind: 'check' },
   'guard-error': { kind: 'check', locked: true },
   'guard-files': { kind: 'both', locked: true },
   'guard-switch': { kind: 'check', locked: true },

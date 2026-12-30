@@ -16,7 +16,7 @@ import { valueText } from './back-link.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import type { Loosening } from './setting-rank.ts';
-import { isObject } from './setting-rows.ts';
+import { isInEntry, isObject } from './setting-rows.ts';
 
 // What the bars at the window's top and bottom leave of it.
 const roomIn = (window: Window): { top: number; bottom: number } => {
@@ -46,7 +46,7 @@ interface Asked {
 const useSide = (box: RefObject<HTMLDivElement | null>): 'above' | 'below' => {
   const [side, setSide] = useState<'above' | 'below'>('below');
   useLayoutEffect(() => {
-    const at = box.current?.parentElement?.getBoundingClientRect();
+    const at = box.current?.closest('.asked-at')?.getBoundingClientRect();
     const own = box.current?.getBoundingClientRect();
     if (at === undefined || own === undefined) return;
     const { top, bottom } = roomIn(window);
@@ -187,14 +187,14 @@ const placeOf = (
   { path }: Pick<SettingField, 'path'>,
   scope: SettingScope,
 ): { place: SettingScope | 'entry'; of: string } => {
-  const isEntry = path[0] === 'watch' && (path[1] === 'owners' || path[1] === 'repos') && path.length > 3;
-  if (!isEntry) return { place: scope, of: '' };
-  return { place: 'entry', of: (path[3] === 'repos' ? path[4] : path[2]) ?? '' };
+  if (!isInEntry(path)) return { place: scope, of: '' };
+  return { place: 'entry', of: path[1] ?? '' };
 };
 
 // The longest value a button names.
 const SHORT = 24;
-const short = (value: string | undefined): string => (value === undefined || value.length > SHORT ? '' : value);
+/** A value as a button or a title names it, none for a long one. */
+export const short = (value: string | undefined): string => (value === undefined || value.length > SHORT ? '' : value);
 
 /** The words of the question before the setting `name` changes from `from` to `to` in `scope`. */
 export const askedWords = (

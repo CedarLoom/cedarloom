@@ -9,6 +9,7 @@ import { escaped } from '@cedarloom/shared/child';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { withLock } from '@cedarloom/shared/lock';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { byline } from '../byline.mts';
 import { keysOf } from '../caps.mts';
 import { cloneDir, edited, type Job, JOBS, loader, message, missingJob, readJobs, repositoryOf, watchEntries } from '../common.mts';
 import { taskKeyOf } from '../queue.mts';
@@ -30,6 +31,10 @@ const noRunning = (target: string, only?: string) => new Error(`${target}: ${onl
 export function takeCommand(target: string, only?: string, unstopped = '') {
   const key = taskKeyOf(target);
   if (!key) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
+  // Read before the lock, as the host may take seconds; a task without a running job is refused below.
+  const { jobs: listed } = readJobs();
+  const repo = listed.findLast((j) => isRunning(j) && keysOf(j, listed).includes(key))?.repo;
+  const by = repo === undefined ? undefined : byline(repo);
   // Canonical JOBS -> run-journal lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
   const took = edited(JOBS, () => {
     const { jobs } = readJobs();
@@ -51,6 +56,7 @@ export function takeCommand(target: string, only?: string, unstopped = '') {
       ...(job.pr !== undefined ? { pr: job.pr } : {}),
       branch: job.branch,
       jobId: job.job,
+      by,
     });
     return { job, generation: ev.generation };
   });
@@ -92,7 +98,7 @@ function worktreeGit(job: Job, worktree: string) {
   const linked = () => {
     try {
       // The clone's own git names its common folder: a watch path can be a linked worktree or a subfolder of a checkout.
-      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader().watch).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+      const clone = realpathSync.native(hookFreeGit(cloneDir(job.repo, watchEntries(loader()).get(job.repo.toLowerCase())?.[1]))('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
       return common === clone && dirname(dir) === join(clone, 'worktrees') && realpathSync.native(resolvePath(dir, readFileSync(join(dir, 'gitdir'), 'utf8').trim())) === own;
     } catch { return false; }
   };
@@ -154,12 +160,14 @@ function handBack(args: string[]) {
     }
     moved = { branch: job.branch, head: git('rev-parse', 'HEAD').trim() };
   }
+  // Read before the lock, as the host may take seconds.
+  const by = byline((held ?? takenRuns(target, key)).runs[0]!.repo);
   try {
     edited(JOBS, () => {
       const runs = takenRuns(target, key).runs;
       // A push, reset or stage was checked against the takes read before it: a take that changed since is not released.
       if (held && (runs.length !== held.runs.length || runs.some((r) => !held.runs.some((h) => h.runId === r.runId && h.claim.generation === r.claim.generation)))) throw new Error(`${target}: taken again while it was handed back: not released`);
-      for (const run of runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }), ...(stage === undefined ? {} : { stage }) });
+      for (const run of runs) releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'handback', ...(values.summary === undefined ? {} : { summary: values.summary }), ...(stage === undefined ? {} : { stage }), by });
     });
   } catch (e) {
     if (!moved) throw e;

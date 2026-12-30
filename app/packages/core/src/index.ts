@@ -26,6 +26,10 @@ export {
   type RoleCandidate,
   switchedChoice,
   valueOf,
+  isPerRisk,
+  modelAt,
+  modelOffers,
+  withModelAt,
 } from './model-choice.ts';
 export {
   TriggerDisabled,
@@ -44,7 +48,7 @@ export {
   TriggerTestResult,
   TriggerToggleBody,
 } from './triggers.ts';
-export { BRANCH_RULES, type BranchRule, BranchRulesRead, ProjectBranchRules } from './branch-rules.ts';
+export { type BranchRule, BranchRulesRead, ProjectBranchRules } from './branch-rules.ts';
 export { OwnRuleText, RuleTextFiles, RuleTexts } from './rule-texts.ts';
 export { GuardAnswer, GuardList, GuardRule, GuardTest } from './guard.ts';
 export { History, HistoryDocument, HistoryQuery, HistoryRevert, revertable } from './history.ts';
@@ -81,6 +85,7 @@ export {
   ExtensionActionPath,
   ExtensionActionRun,
   ExtensionAdded,
+  ExtensionRunLine,
   ExtensionRunPath,
   ExtensionRunReply,
   ExtensionRunState,
@@ -283,6 +288,7 @@ export {
   KaizenRunPath,
   KaizenRunState,
 } from './kaizen-runs.ts';
+export { CheckEdit, CheckNew, CheckPick, Checks, CheckTrial, CheckTrialEstimate, CheckTry } from './checks.ts';
 export { JsonValue } from './canonical-json.ts';
 export {
   APP_RELEASES_URL,
@@ -319,7 +325,7 @@ export {
 } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
-export { restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
+export { neverRan, restartedAt, type Uptime, uptimeOf } from './watcher-runs.ts';
 export { loginCommand } from './github-login.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
@@ -339,6 +345,8 @@ export {
   autonomyLevels,
   isBuiltInLevel,
   isLevelName,
+  answerUpTo,
+  type Reach,
   rowObject,
   setsAnswer,
   withAnswer,
@@ -372,6 +380,7 @@ export {
   VALUE_MAX,
   settingSection,
   SettingSet,
+  SharedFile,
   SettingsRead,
   SettingValues,
   isSecretSetting,

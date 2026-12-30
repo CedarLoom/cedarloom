@@ -35,9 +35,12 @@ interface BatchResult {
 
 type Batch = BatchResult & { replaced: Replaced[] | null };
 
+type ChangeOf = (held: JsonValue) => JsonValue | undefined;
+
 export interface ConfigWriter {
   writing: boolean;
-  applyOne: (target: ConfigWriteTarget, value: JsonValue) => Promise<WriteResult>;
+  /** Writes `value`, or what it makes of the value the config holds now; undefined writes nothing. */
+  applyOne: (target: ConfigWriteTarget, value: JsonValue | ChangeOf) => Promise<WriteResult>;
   applyAll: (changes: RecommendedChange[]) => Promise<Batch>;
   /** Writes back what `replaced` held, unless one of them changed since. */
   takeBack: (replaced: readonly Replaced[]) => Promise<Posted>;
@@ -125,6 +128,21 @@ const replacedBy = (
   return [...places.values()];
 };
 
+// Writes one place; a change of what it holds needs that read, so it is refused where the config cannot be read.
+const writeOne = async (
+  client: Api,
+  queries: QueryClient,
+  target: ConfigWriteTarget,
+  change: JsonValue | ChangeOf,
+): Promise<WriteResult> => {
+  const held = await heldAt(client, [target]);
+  if (typeof change === 'function' && held === null) return { ok: false, message: refusalText(undefined) };
+  const value = typeof change === 'function' ? change(held?.[0] ?? null) : change;
+  if (value === undefined) return { ok: true, findings: [], replaced: [] };
+  const result = await postWrite(client, queries, { target, value });
+  return result.ok ? { ...result, replaced: replacedBy([{ target, value }], held) } : result;
+};
+
 // Writes back what `replaced` held, in turn, unless one of them changed since.
 const writeBack = async (client: Api, queries: QueryClient, replaced: readonly Replaced[]): Promise<Posted> => {
   const now = await heldAt(
@@ -184,14 +202,13 @@ export const useConfigWrite = (client: Api): ConfigWriter => {
     }
   };
 
-  const applyOne = (target: ConfigWriteTarget, value: JsonValue): Promise<WriteResult> => {
+  const applyOne = (target: ConfigWriteTarget, change: JsonValue | ChangeOf): Promise<WriteResult> => {
     if (locked.current) return Promise.resolve({ ok: false, message: refusalText(undefined) });
     return runExclusive(async () => {
-      const held = await heldAt(client, [target]);
-      const result = await postWrite(client, queries, { target, value });
+      const result = await writeOne(client, queries, target, change);
       // Refresh even on failure: the CLI may have committed before its follow-up read failed.
       await refresh();
-      return result.ok ? { ...result, replaced: replacedBy([{ target, value }], held) } : result;
+      return result;
     });
   };
 

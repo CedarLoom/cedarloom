@@ -5,6 +5,8 @@
   "ignore": [
     "**/node_modules/**",
     "**/package.json",
+    "docs/design/bench-design.html",
+    "docs/design/projects-design.html",
     "docs/design/settings-design.html",
     "packages/app/openapi.json",
     "packages/use-cases/src/fixtures/config-schema.json",

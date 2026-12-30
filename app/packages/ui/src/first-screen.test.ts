@@ -15,13 +15,26 @@ const watched = (repos: { repo: string; workMode: 'build'; clone: null }[] | nul
   refresh: () => {},
 });
 
-const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
-  renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), []);
+const overview = {
+  health: { running: false, maxWorkers: 'auto' },
+  inProgress: [],
+  pullRequests: [],
+  merged: [],
+  held: [],
+  ready: [],
+  findings: [],
+};
 
-it('shows only the command and the two steps after it while no project is watched', async () => {
+const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
+  renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), [
+    [['todo'], okAnswer({ steps: [], findings: [] })],
+    [['overview'], okAnswer(overview)],
+  ]);
+
+it('shows only the first steps while no project is watched', async () => {
   const none = await home([]);
   expect(none).toContain('cedarloom watch add &lt;owner/repo&gt; &lt;path&gt;');
-  expect(none.match(/<li\b/g)).toHaveLength(2);
+  expect(none.match(/<li\b/g)).toHaveLength(4);
   expect(none).not.toContain('overview-facts');
   expect(await home([{ repo: 'acme/app', workMode: 'build', clone: null }])).toContain('overview-facts');
   // Neither page shows before the list is read, so none changes into the other.

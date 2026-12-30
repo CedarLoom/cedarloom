@@ -126,6 +126,8 @@ The job `devcontainer` of `ci.yml` runs, on a pull request and in the merge queu
 
 The workflow `live-providers.yml` runs the [live contract suite](providers/index.md#live-contract-suite) against Gitea, Forgejo and GitLab in containers, weekly and by hand, and is no part of `check`. Its images are pinned by digest in `.github/scripts/live-hosts.mjs`, `glab` by its SHA-256 in the workflow, and both move by hand.
 
+Its job `opencode` runs `node .github/scripts/live-agents.mjs opencode`: an OpenCode worker on the real program, against a server on the same machine that plays the model, so it needs no account, key or secret. [The OpenCode host](agents/opencode.md#workers) lists what the run proves and what it does not. The script downloads OpenCode from npm at a pinned version and checks its SHA-512; both move by hand. Run it on a Mac with Apple silicon or on x64 Linux, after the setup. A failed weekly run of any job opens the workflow's one issue.
+
 ### Token budget
 
 The files agents load are `include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured. On a pull request, the `Token budget change` step of `static` measures base and head with `.github/scripts/token-budget.mjs` (backed by `@cedarloom/skills`) and writes the change into the job summary; that step never fails the job.

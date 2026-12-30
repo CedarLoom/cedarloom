@@ -2,19 +2,24 @@
 // the thread its steps read, with only the issue text that counts (issue-trust.mts).
 import type { Post } from '@cedarloom/contracts/tracker';
 import { DEVCONTAINER_SCRIPT as SCRIPT } from '@cedarloom/providers/sandbox/registry';
-import { byAgent } from '@cedarloom/shared/thread';
-import { ready, startsAfter } from '@cedarloom/shared/issue-text';
+import { byAgent, fromOutside } from '@cedarloom/shared/thread';
+import { type AwaitedTicket, ready, startsAfter } from '@cedarloom/shared/issue-text';
 import { SHARED, sourceOf, type Area } from '@cedarloom/shared/order';
 import type { Labels } from '@cedarloom/config/config';
 import { BRANCH_CHECK } from './alerts.mts';
-import { NO_LABELER } from './issue-trust.mts';
+import { NO_LABELER, OUTSIDE } from './issue-trust.mts';
 import { fnmatch } from './merge/code-owners.mts';
 
+// An issue that holds another back: its reference, and how it was closed without its work done (dropped), null while it is open.
+export type Holding = { ref: string; dropped: string | null };
+// Why those issues hold it.
+export const blockedBy = (blockers: Holding[]) => `blocked by ${blockers.map((b) => (b.dropped === null ? b.ref : `${b.ref} (${b.dropped})`)).join(', ')}`;
+
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
-// its open blocking issues (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
+// the issues that hold it back (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
 // queued: its position in the owner's local queue, which needs no label: the owner put it there on this machine.
 // stacked: its pull request stacks on the one below it (stack.mts), so no blocker or Starts after line holds it.
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; files: string[]; body: string; queued?: number; stacked?: true };
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: Holding[]; files: string[]; body: string; queued?: number; stacked?: true };
 
 // The priority labels the watcher creates, with their descriptions. Any cl:p<number> ranks by its number, the lowest first.
 export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
@@ -59,30 +64,32 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
 // issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
-// watcher cannot read it. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
-// item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
+// watcher cannot read it; ticket(item): what a ticket item still waits for (select/issue-reads.mts ticketHold), or null. An issue whose body fails the ready check (issue-text.mts ready) waits with its problems, but one of formless, whose flow triages it instead. An issue waits for each
+// item of its Starts after line (issue-text.mts startsAfter) that still holds: a time not yet passed, a pull request not merged or a ticket not closed or released, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ticket, labels: names, areas = [], areaRoom = [], formless = () => false }: { formless?: (n: number) => boolean; trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; ticket: (item: AwaitedTicket) => string | null; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const taken = { queue: 0, label: 0 };
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
   // Why a body's Starts after line holds it, naming each item that holds, or null.
   const after = (body: string) => {
-    const { times, pulls } = startsAfter(body);
+    const { times, pulls, tickets } = startsAfter(body);
     const holding = [...times.filter((t) => t.at > now).map((t) => t.item), ...pulls.flatMap((ref) => {
       const state = pull(ref);
       return state === 'merged' ? [] : [state === 'open' ? `${ref} merges` : state === 'closed' ? `${ref}, closed without merging` : `${ref}, which the watcher cannot read (${state.unread})`];
-    })];
+    }), ...tickets.flatMap((item) => ticket(item) ?? [])];
     return holding.length ? `starts after ${holding.join(' and ')}` : null;
   };
   for (const issue of [...issues].sort((a, b) => queued(a) - queued(b) || tier(a) - tier(b) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mineAreas = inAreas(issue.files, areas).flatMap((a) => left.get(a) ?? []);
     const full = mineAreas.find((a) => a.room < 1);
-    const untrusted = issue.queued !== undefined ? null
+    // Here too, not at its start alone, where it would take a slot of room on each read.
+    const untrusted = fromOutside(issue.body) ? OUTSIDE
+      : issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, ${NO_LABELER}` : null;
     const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase()), parked = labels.includes(names.deferred.toLowerCase());
@@ -91,7 +98,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
       : owner ? `it waits for the owner (${names.needsHuman})`
       : parked ? `it is on hold (${names.deferred})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : (issue.stacked ? null : after(issue.body)) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? blockedBy(issue.blockers) : (issue.stacked ? null : after(issue.body)) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);

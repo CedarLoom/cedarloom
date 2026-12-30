@@ -748,8 +748,9 @@ S('features.ponytail', 'Ponytail (less code)', 'sw', false, 'Sessions are told t
 
 /* ---------- This computer and browser ---------- */
 set('computer', 'Notifications');
-S('notify.ntfy', 'Notify through ntfy', 'text', '', 'The address is a secret: once saved it is shown as stored, never in full.', { ph: 'No address' });
-S('notify.heartbeat', 'Heartbeat check address', 'text', '', 'CedarLoom calls this address while the watcher is alive.', { ph: 'No address' });
+S('notify.ntfy', 'Notify through ntfy', 'sel', 'none', 'Where the address of the topic is read from. CedarLoom never shows the address itself.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
+S('notify.chat', 'Chats to notify', 'list', [], 'Slack, Discord, Teams and Google Chat. CedarLoom never shows the address of a chat.', { ph: 'Service and file' });
+S('notify.heartbeat', 'Heartbeat check address', 'sel', 'none', 'Where the address is read from that CedarLoom calls while the watcher is alive.', { o: [['none', 'Not given'], ['file', 'From a file'], ['command', 'From a command']] });
 S('notify.command', 'Program to notify with', 'text', '', 'The whole command, saved as one.', { ph: 'No program' });
 S('notify.providers', 'Extensions to notify with', 'list', [], 'Extensions that pass on notifications.', { ph: 'Extension name' });
 set('computer', 'Warnings on Home');
@@ -1153,7 +1154,7 @@ const STATE = {
   sessions: () => `Sessions start ${val('mode') === 'here' ? 'here, and you answer' : 'in away mode'}; they run ${esc(say(B.session, val('session'))).toLowerCase()}. Worker sandbox: ${esc(say(B.sandbox, val('sandbox'))).toLowerCase()}.`,
   connect: () => `${esc(say(B['providers.repository'], val('providers.repository')))} for code, ${esc(say(B['providers.issues'], val('providers.issues')))} for issues. ${val('watch.owners', 'all').length} owner and ${val('watch.repos', 'all').length} repository watched.`,
   improve: () => `Scores ${esc(say(B['features.scores'], val('features.scores'))).toLowerCase()}, grading ${val('features.judge') ? 'on' : 'off'}, Kaizen ${val('features.kaizen') ? 'on' : 'off'}, Bench ${val('features.bench') ? 'on' : 'off'}.`,
-  computer: () => `Logs are kept ${esc(val('watch.logDays'))} days. ${val('notify.ntfy') || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${esc(say(B['display.theme'], val('display.theme'))).toLowerCase()}.`,
+  computer: () => `Logs are kept ${esc(val('watch.logDays'))} days. ${val('notify.ntfy') !== 'none' || val('notify.command') ? 'Notifications are sent.' : 'No notification is set up.'} Theme: ${esc(say(B['display.theme'], val('display.theme'))).toLowerCase()}.`,
 };
 function topic(t) {
   const all = A.filter((s) => s.t === t), rows = all.filter((s) => can(s));

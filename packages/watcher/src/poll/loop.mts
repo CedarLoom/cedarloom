@@ -8,7 +8,7 @@ import { refreshViews } from '@cedarloom/extensions/views';
 import { actionNotices } from '@cedarloom/guard/action-log';
 import { notice } from '@cedarloom/contracts/notify';
 import { notify } from '@cedarloom/providers/notify/registry';
-import { budget, calls } from '@cedarloom/providers/registry';
+import { calls } from '@cedarloom/providers/registry';
 import { accountsMap } from '@cedarloom/config/config';
 import { userFile } from '@cedarloom/config/files';
 import { readAccountsBeside } from '@cedarloom/config/provider-reads';
@@ -16,8 +16,10 @@ import type { Status } from '@cedarloom/contracts/session';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { startTime } from '@cedarloom/shared/lock';
 import { type LogLevel, rotate } from '@cedarloom/shared/log';
+import { chatNotify } from '../chat.mts';
 import { cleanupDue, retain } from '../cleanup.mts';
 import { CLEAN_NOW, configFileOf, DIR, HOUR, isUp, log, logAt, type Memory, message, note, ownRepository, pending, POLL_STATE, readJobs, readJson, repositoryOf, RESOURCES, STOP_REASON, UNCUT, VERSION, type Watcher, WATCHER, writeJson } from '../common.mts';
+import { holdOwn, hostPause } from '../host-pause.mts';
 import { pollUsage } from '../capacity.mts';
 import { prober, waker } from '../events.mts';
 import { advanceFlowRuns } from '../flow-runner.mts';
@@ -47,8 +49,8 @@ const ENDS_GAP = 5_000;
 const BEAT_GAP = 30_000;
 // Sends the queued notices through the notify providers, each owner step marked once it is sent.
 export async function sendNotices(userFile: string | undefined) {
-  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify); stepSent(id); }
-  for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify);
+  for (const [id, step] of unsentSteps()) { await notify(step, userFile, log, extensionNotify, chatNotify); stepSent(id); }
+  for (const queued of pending.splice(0)) await notify(queued, userFile, log, extensionNotify, chatNotify);
 }
 
 // The polls in a row that failed after which the owner gets one notice: a shorter failure, as a network that drops, passes by itself.
@@ -122,7 +124,7 @@ export async function run(level: LogLevel, poll = POLL) {
     process.exit(0);
   };
   const wake = waker();
-  const probe = prober((repo, numbers) => readBeside(repo, `probe ${repo}`, () => repositoryOf(repo).pullRequestDigest(repo, numbers)), (line) => log(line, 'warn'), budget.paused);
+  const probe = prober((repo, numbers) => readBeside(repo, `probe ${repo}`, () => repositoryOf(repo).pullRequestDigest(repo, numbers)), (line) => log(line, 'warn'), (repo) => hostPause(repo, false) !== null);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null }, pollMs: poll };
   // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
   const last = readOwn<Watcher>(WATCHER)?.polled;
@@ -219,8 +221,8 @@ export async function run(level: LogLevel, poll = POLL) {
       const { cfg, repos, handled, unread, late, scopes, workers, machine } = round;
       pass = round.pass;
       // With no repository read, as after the host's sign-in expired, the poll did nothing, though it ended. A pause for a rate limit ends by itself.
-      const none = repos.length > 0 && unread.length === repos.length && !budget.paused();
-      if (none && (silent || !late.size)) self.failed = `no repository was read: ${memory.seen.get(repos[0]![0]) ?? 'see the log'}`; else delete self.failed;
+      const failing = repos.find(([repo]) => hostPause(repo, false) === null), none = failing !== undefined && unread.length === repos.length;
+      if (none && (silent || !late.size)) self.failed = `no repository was read: ${memory.seen.get(failing[0]) ?? 'see the log'}`; else delete self.failed;
       silent = none;
       self.scopes = scopes;
       self.machine = machine;
@@ -254,7 +256,7 @@ export async function run(level: LogLevel, poll = POLL) {
       aside('heartbeat', () => heartbeat(cfg.files.user, memory.machine.incident !== null));
       // A minute for the views due; the rest run at the next poll.
       aside('extension views', () => refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000));
-      // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
+      // A budget short of its reset holds the watcher's every call to that host for the wait pace gives, for workers and the owner; the polls go on, so
       // workers are still checked and stopped, and the machine check and heartbeat run.
       const spent = { ...calls }, [first] = repos;
       if (first) aside('rate limits', async () => {
@@ -262,7 +264,8 @@ export async function run(level: LogLevel, poll = POLL) {
         if (!after) return;
         const wait = pace(budgetsOf(after, spent), Date.now(), poll);
         log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
-        if (wait > poll && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
+        const line = wait > poll ? holdOwn(Date.now() + wait) : null;
+        if (line) log(`${line} budget short: no ${line} call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
       });
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) {

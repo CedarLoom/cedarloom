@@ -16,7 +16,7 @@ export const ProposalsWaiting = ({ client }: { client: Api }): ReactNode => {
   return (
     <Anchor
       size="sm"
-      className="inbox-proposals"
+      className="inbox-proposals lone-link"
       data-none={(count === 0 && !failed) || undefined}
       renderRoot={(props) => <Link to="/kaizen" search={{ tab: 'proposals' }} {...props} />}
     >

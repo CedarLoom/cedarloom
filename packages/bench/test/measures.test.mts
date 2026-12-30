@@ -8,7 +8,7 @@ import { withLock } from '@cedarloom/shared/lock';
 import { fileURLToPath } from 'node:url';
 import type { Configuration, Run, Tokens } from '@cedarloom/watcher/bench-lines';
 import { factsOf } from '../src/facts.mts';
-import { adviceOf, namedOf } from '../src/measures.mts';
+import { adviceOf, marksOf, namedOf } from '../src/measures.mts';
 import { runsOf, showRun, showTry, stop } from '../src/records.mts';
 
 const A: Configuration = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }, B: Configuration = { ...A, model: 'sonnet' };
@@ -45,6 +45,16 @@ test('bench measures: a setup that failed in more than one try of ten is named a
   const capped = (n: number) => [...each(A, 10, 5, 3), ...each(C, 20, 1, 1, (i) => (i < n ? { solved: false, capped: true, checks: [] } : {}))];
   assert.deepEqual([2, 3].map((n) => namedOf(capped(n), nobody)[0]!.setup), [LC, LA]);
   assert.deepEqual([adviceOf(capped(2), nobody, () => false).setup, adviceOf(capped(3), nobody, () => false).kind], [LC, 'close']);
+});
+
+test('bench measures: the marks name the setups no other beats, those clearly worse and beaten, and the effort past which more did not pay off', () => {
+  const at = (effort: string, solved: number, usd: number) => Array.from({ length: 20 }, (_, i) => run(`t${i}`, { ...A, effort }, i < solved, { spend: spend(usd) }));
+  const [medium, high] = ['medium', 'high'].map((effort) => `claude/opus/${effort}/full`) as [string, string];
+  // Max solves no more than high for more money; medium is cheap and clearly worse, yet none is as cheap, so none beats it.
+  assert.deepEqual(marksOf([...at('max', 20, 9), ...at('high', 20, 3), ...at('medium', 8, 0.1)], nobody), { unbeaten: [high, medium], worse: [], efforts: [{ agent: 'claude', model: 'opus', upTo: 'high', setup: high }] });
+  assert.deepEqual(marksOf([...at('max', 20, 9), ...at('high', 20, 3), ...at('medium', 8, 4)], nobody).worse, [medium]);
+  assert.deepEqual(marksOf([...at('max', 20, 9), ...at('high', 20, 3)], nobody).unbeaten, [high]);
+  assert.deepEqual(marksOf(at('max', 0, 9), nobody), { unbeaten: [], worse: [], efforts: [] });
 });
 
 test('bench runs and show: a run\'s state and totals, a try\'s measures with null for what was not read, and its kept files with no secret', () => {

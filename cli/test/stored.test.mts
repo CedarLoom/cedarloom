@@ -10,7 +10,7 @@ const POLL = fileURLToPath(new URL('../../packages/watcher/src/poll/cycle.mts', 
 const MEMORY = fileURLToPath(new URL('../../packages/watcher/test/poll-memory.mts', import.meta.url));
 
 test('cli: after a poll of the watcher, what a page of the app loads asks GitHub for nothing', () => {
-  const { home, env, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': {} } }, monitor: { issues: false } }));
+  const { home, env, cli } = setup(JSON.stringify({ repos: { 'o/r': { workMode: 'fix' } }, monitor: { issues: false } }));
   const state = join(home, 'state', 'cedarloom', 'watcher'), bin = join(home, 'bin'), log = join(home, 'gh.log');
   // Files the fake gh looks for: GitHub answers nothing, not the page read, or gives every pull request a later update.
   const [down, broken, moved] = ['down', 'broken', 'moved'].map((name) => join(home, name)) as [string, string, string];
@@ -59,7 +59,7 @@ else if (args.startsWith('pr list') && args.includes('--state merged')) say(merg
 else if (args.startsWith('pr list') && args.includes('--state open')) say(pulls.map((p) => (existsSync(moved) ? { ...p, updatedAt: later } : p)));
 else if (args.startsWith('pr view 1 ')) say({ ...pulls[0], state: 'OPEN', autoMergeRequest: null, mergeCommit: null, closedAt: null, mergedAt: null, body: '' });
 else if (args.includes('releases/latest')) say('v0.0.0');
-else if (args.includes('.visibility')) say('false');
+else if (args.includes('.visibility')) say('"public"');
 else if (args.startsWith('issue view 8 ')) say({ number: 8, state: 'OPEN', stateReason: '', labels: [], milestone: null });
 else if (args.includes('viewerPermission')) say('ADMIN');
 else if (/^(pr|issue|label) list|--paginate/.test(args)) say('[]');

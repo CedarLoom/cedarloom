@@ -35,18 +35,23 @@ export const RemoveRow = ({
   </Button>
 );
 
-// One input of a row; a setting of its own, which the schema titles, is headed as every setting is.
+// One input of a row; a setting of its own, which the schema titles, is headed as every setting is, and one that is the whole row
+// is named by the row `of`.
 const CellInput = ({
   cell: { path, node, required },
+  of,
   ...control
 }: {
   cell: Cell;
+  of: RowName | undefined;
   draft: SimpleDraft;
   disabled: boolean;
   onChange: (next: SimpleDraft) => void;
 }): ReactNode => {
   const id = useId();
   const field = { path, node, resolved: undefined };
+  if (path.length === 0 && of !== undefined)
+    return <SimpleControl field={{ ...field, path: [of.name], headedBy: of.id }} required={required} {...control} />;
   if (node.title === undefined) return <SimpleControl field={field} required={required} {...control} />;
   return (
     <Stack gap={4}>
@@ -62,15 +67,23 @@ const CellInput = ({
   );
 };
 
+/** A row's name and the id of the element it names, which takes the focus. */
+interface RowName {
+  name: string;
+  id: string;
+}
+
 /** A row's inputs; where its shape has several kinds, the kind is picked first and decides them. */
 export const RowInputs = ({
   shape: { kinds },
   row,
+  of,
   disabled,
   edit,
 }: {
   shape: RowShape;
   row: RowDraft;
+  of?: RowName;
   disabled: boolean;
   edit: (next: RowDraft) => void;
 }): ReactNode => (
@@ -92,6 +105,7 @@ export const RowInputs = ({
       <CellInput
         key={cellKey(cell)}
         cell={cell}
+        of={of}
         draft={row.cells[cellKey(cell)] ?? simpleDraft(cell.node, undefined)}
         disabled={disabled}
         onChange={(next) => edit({ ...row, cells: { ...row.cells, [cellKey(cell)]: next } })}
@@ -116,13 +130,24 @@ export const Row = ({
   focus: boolean;
   moves?: ReactNode;
   remove: () => void;
-}): ReactNode => (
-  <Stack gap="xs" className="setting-cells-row" role="group" aria-label={name} ref={focus ? focusFirst : undefined}>
-    {heading}
-    <RowInputs {...inputs} />
-    <Group gap="xs">
-      {moves}
-      <RemoveRow label={removeLabel} disabled={inputs.disabled} onClick={remove} />
-    </Group>
-  </Stack>
-);
+}): ReactNode => {
+  const id = useId();
+  return (
+    <Stack
+      gap="xs"
+      className="setting-cells-row"
+      role="group"
+      aria-label={name}
+      id={id}
+      tabIndex={-1}
+      ref={focus ? focusFirst : undefined}
+    >
+      {heading}
+      <RowInputs of={{ name, id }} {...inputs} />
+      <Group gap="xs">
+        {moves}
+        <RemoveRow label={removeLabel} disabled={inputs.disabled} onClick={remove} />
+      </Group>
+    </Stack>
+  );
+};

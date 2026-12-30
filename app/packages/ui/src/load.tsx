@@ -1,7 +1,7 @@
 import { Refusal } from '@cedarloom/core';
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useState } from 'react';
 import { RefusalAction } from './cli-update.tsx';
 import { InNote, useLost } from './frame.tsx';
 import { text } from './message.ts';
@@ -294,8 +294,10 @@ export const refusalOf = (answered: Answered<unknown>): Refusal | null => {
  */
 export const FailedAnswer = ({ answered, again, focus = false }: Asked<unknown> & { focus?: boolean }): ReactNode => {
   const message = useFailureOf()(answered);
-  if (message === null) return null;
-  return <Failed message={message} focus={focus} again={again} refusal={refusalOf(answered)} />;
+  const said = use(LoginSaid);
+  const refusal = refusalOf(answered);
+  if (message === null || (said && refusal?.code === 'login.missing')) return null;
+  return <Failed message={message} focus={focus} again={again} refusal={refusal} />;
 };
 
 /** `children` once every read answered, one loader until then, and an alert for each failure, whose Try again asks each read it stopped. */
@@ -358,7 +360,8 @@ const Note = ({
 };
 
 // How old an answer from memory is; amber when the read after it failed.
-const Age = ({ kept }: { kept: Kept }): ReactNode => {
+const Age = ({ kept: read }: { kept: Kept }): ReactNode => {
+  const kept = unsaid(read, use(LoginSaid));
   const note = keptText(kept, useNow());
   if (kept.failure === null) {
     return (
@@ -368,7 +371,7 @@ const Age = ({ kept }: { kept: Kept }): ReactNode => {
     );
   }
   return (
-    <Alert color="yellow" role="status" mb="md" className="page-age">
+    <Alert color="yellow" role="status" mb="md" className="page-age" data-failure={kept.failure}>
       <Stack gap="xs" align="flex-start">
         {note}
         {kept.refusal !== null && <RefusalAction refusal={kept.refusal} />}
@@ -376,6 +379,13 @@ const Age = ({ kept }: { kept: Kept }): ReactNode => {
     </Alert>
   );
 };
+
+/** Whether the view already says that the login is missing, so its reads do not say it again. */
+export const LoginSaid = createContext(false);
+
+// `kept` without the missing login the view already says.
+const unsaid = (kept: Kept, said: boolean): Kept =>
+  said && kept.refusal?.code === 'login.missing' ? { ...kept, failure: null, refusal: null } : kept;
 
 // The age of an answer from memory, and the failed read after it where there was one.
 const keptText = ({ at, arrived, failure }: Kept, now: number): string => {
@@ -387,9 +397,10 @@ const keptText = ({ at, arrived, failure }: Kept, now: number): string => {
 /** The line on an answer from the server's memory: its age, and the failed read after it; null for a fresh answer. */
 export const useKeptNote = <T,>(answered: Answered<T>): string | null => {
   const now = useNow();
+  const said = use(LoginSaid);
   return answered === null || answered === 'unreachable' || answered.kept === null
     ? null
-    : keptText(answered.kept, now);
+    : keptText(unsaid(answered.kept, said), now);
 };
 
 /** Why the newest read of an answer failed and from when the data under it is; null where none failed. */
@@ -449,7 +460,7 @@ export const Failed = ({
   again,
   refusal = null,
 }: {
-  message: string;
+  message: ReactNode;
   focus: boolean;
   again?: () => void;
   refusal?: Refusal | null;

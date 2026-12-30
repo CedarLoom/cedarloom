@@ -537,20 +537,20 @@ describe('a write that changes what kept answers say', () => {
   });
 });
 
-describe("a setting of a repository's own watch entry", () => {
+describe("a setting of a repository's own entry", () => {
   const REPO = 'acme/site.github.io';
   // What cedarloom project prints for REPO of the watched owner acme.
   const recorded = () => {
     const { acts, settings } = JSON.parse(
       readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
     );
-    const entry = ['watch', 'owners', 'acme', 'repos', REPO];
+    const entry = ['repos', REPO];
     settings.workMode.key = [...entry, 'workMode'];
     return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, acts, settings }) };
   };
 
   it('writes the setting beside the key cedarloom project names, in the user config', async () => {
-    const at = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}`;
+    const at = `cedarloom config set --scope user repos.${REPO}`;
     const writes = { [`${at}.maxWorkers 3`]: 'set\n', [`${at}.autonomy.level "low"`]: 'set\n' };
     const { send, ran } = await served({ ...recorded(), ...writes });
     const workers = { repo: REPO, setting: 'maxWorkers', value: 3 };
@@ -1195,13 +1195,23 @@ it('refuses a score or verdict with a null character, which no command takes', a
   expect(ran).toEqual([]);
 });
 
+// One scorer of a `cedarloom scores` report.
+const efficiencyScores = {
+  scorer: 'efficiency',
+  description: null,
+  script: true,
+  tasks: 1,
+  before: null,
+  days: [{ day: '2026-12-08', graded: 2, passed: 1, partly: 0 }],
+};
+
 describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
     const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
       tokens: { judge: none, kaizen: none },
-      scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
+      scorers: [efficiencyScores],
       failed: [],
       mine: [],
       judges: [],
@@ -2028,7 +2038,7 @@ const shownFiles = (files: object) =>
     stacks: false,
     workers: { githubToken: { file: '/home/sam/token' } },
     maxWorkers: 'auto',
-    notify: { ntfy: NTFY },
+    notify: { ntfy: { command: ['/usr/bin/printf', NTFY] } },
     host: {
       file: '/state/host.json',
       settings: {
@@ -2043,10 +2053,13 @@ const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
   [USER]: JSON.stringify({
     stacks: false,
-    notify: { ntfy: NTFY },
-    watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
+    notify: { ntfy: { command: ['/usr/bin/printf', NTFY] } },
     owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
-    repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
+    repos: {
+      'Acme/App': { daysKept: 14 },
+      'other/repo': { daysKept: 3 },
+      'acme/site.github.io': { workMode: 'fix', priority: 'high' },
+    },
   }),
   [PROJECT]: JSON.stringify({ stacks: false }),
 };
@@ -2115,6 +2128,21 @@ describe('the limits of this computer', () => {
   });
 });
 
+// What the page sets and the command that writes it.
+const SETS: [object, string][] = [
+  [{ path: ['rules', 'extra'], scope: 'user', value: 'true' }, 'cedarloom config set --scope user rules.extra "true"'],
+  [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
+  [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
+  [
+    { path: ['repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
+    'cedarloom config set --scope user repos.acme/site.github.io.priority "low"',
+  ],
+  [
+    { path: ['notify', 'ntfy'], scope: 'user', value: { file: '/keys/ntfy-topic' } },
+    'cedarloom config set --scope user notify.ntfy {"file":"/keys/ntfy-topic"}',
+  ],
+];
+
 describe('settings apply', () => {
   it("reads each scope from the files config show names, the owner and local scopes as the user config entries of the repository's owner and of the repository, without secrets", async () => {
     const { send } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
@@ -2122,7 +2150,7 @@ describe('settings apply', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({
       values: {
-        user: { stacks: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        user: { stacks: false, repos: { 'acme/site.github.io': { workMode: 'fix', priority: 'high' } } },
         owner: { daysKept: 21 },
         local: { daysKept: 14 },
         project: { stacks: false },
@@ -2134,7 +2162,7 @@ describe('settings apply', () => {
     });
     // The value in effect of each key but the secrets and the maps only the user config sets, as workers.
     expect([Object.keys(body.values.user), body.inEffect]).toEqual([
-      ['stacks', 'watch'],
+      ['stacks', 'notify', 'owners', 'repos'],
       { stacks: false, maxWorkers: 'auto' },
     ]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
@@ -2145,27 +2173,19 @@ describe('settings apply', () => {
     expect((await send('GET', '/api/settings'))[1].values.project).toEqual({});
   });
 
-  it.each([
-    [
-      { path: ['rules', 'extra'], scope: 'user', value: 'true' },
-      'cedarloom config set --scope user rules.extra "true"',
-    ],
-    [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
-    [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
-    [
-      { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
-      'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
-    ],
-  ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
-    const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
-    // The page read the settings before, so the write uses the schema of that read.
-    await send('GET', '/api/settings?clone=acme/app');
-    ran.length = 0;
-    const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
-    expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
-    expect(JSON.stringify(body)).not.toContain(NTFY);
-    expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
-  });
+  it.each(SETS)(
+    'sets %j with config set and its value as JSON, then answers the settings read again',
+    async (payload, line) => {
+      const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+      // The page read the settings before, so the write uses the schema of that read.
+      await send('GET', '/api/settings?clone=acme/app');
+      ran.length = 0;
+      const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
+      expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
+      expect(JSON.stringify(body)).not.toContain(NTFY);
+      expect(commands(ran)).toEqual(['watch list', 'config show', 'config set', 'config show']);
+    },
+  );
 });
 
 describe('the overrides of the user config', () => {
@@ -2233,7 +2253,7 @@ describe('settings apply refusals', () => {
   it.each([
     [['features', 'guard'], 'user'],
     [['repos', 'other/repo', 'daysKept'], 'user'],
-    [['watch', 'repos', 'acme/new', 'priority'], 'user'],
+    [['repos', 'acme/new', 'priority'], 'user'],
   ])('answers 409 and runs no config set for %j, which is no field of the %s scope', async (path, scope) => {
     const { send, ran } = await served(settingsAnswers(), configs);
     expect(await send('POST', '/api/settings', { path, scope, value: false })).toEqual([
@@ -2605,6 +2625,28 @@ describe('extension runs', () => {
   });
 });
 
+describe('POST /api/pulls/try', () => {
+  it('starts cedarloom try with a checked pull request reference alone', async () => {
+    const started: string[] = [];
+    const spawn: Machine['spawn'] = (_command, args) => {
+      started.push(args.join(' '));
+      return {
+        lines: (async function* () {})(),
+        write: () => undefined,
+        stop: () => undefined,
+        exited: new Promise(() => {}),
+      };
+    };
+    const { send } = await served({}, {}, undefined, { spawn });
+    const bad = ['--json', '-x/app#1', 'acme/app', 'acme/app#0', 'acme/app#1 --json', '../app#1', ''];
+    const statuses = await Promise.all(bad.map((ref) => send('POST', '/api/pulls/try', { ref })));
+    expect(statuses.map(([status]) => status)).toEqual(bad.map(() => 400));
+    expect(started).toEqual([]);
+    expect((await send('POST', '/api/pulls/try', { ref: 'acme/app#22' }))[0]).toBe(200);
+    expect(started).toEqual(['try acme/app#22 --json']);
+  });
+});
+
 const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const switchNext = (granted: boolean) => [
   { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts', granted },
@@ -2895,6 +2937,22 @@ describe('the idea route', () => {
         },
       },
     ]);
+  });
+});
+
+describe('the checks routes', () => {
+  it('give cedarloom scorer the text as the value of --rubric, also one that starts with a dash', async () => {
+    const lines = [
+      'cedarloom scorer new small --rubric --partly is fine --partly',
+      'cedarloom scorer edit small --rubric - Short.',
+    ];
+    const { send, ran } = await served(Object.fromEntries(lines.map((command) => [command, 'done\n'])));
+    const answers = [
+      await send('POST', '/api/checks', { name: 'small', sentence: '--partly is fine', partly: true }),
+      await send('POST', '/api/checks/edit', { name: 'small', rubric: '- Short.' }),
+    ];
+    expect(answers.map(([status]) => status)).toEqual([200, 200]);
+    expect(ran.filter((line) => line.startsWith('cedarloom scorer'))).toEqual(lines);
   });
 });
 

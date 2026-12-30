@@ -5,28 +5,30 @@ import { existsSync } from 'node:fs';
 import { git } from '@cedarloom/providers/session/worker';
 import { originRepo, Refused, resolveConfig } from '@cedarloom/config/config';
 import { localRules, organizationRules } from '@cedarloom/config/hook-settings';
+import { type Agent, HOSTS } from '@cedarloom/hosts/registry';
 import { escaped } from '@cedarloom/shared/child';
 import { entryOf } from '@cedarloom/shared/order';
 import { type Risk, RISKS, SIZES } from '@cedarloom/shared/ranks';
 import { sameRepo } from '@cedarloom/shared/repository';
-import { type Configuration, counts, isObject, labelOf, modelLabel, type Run } from '@cedarloom/watcher/bench-lines';
+import { type Configuration, counts, isObject, labelOf, modelLabel, type Run, tokensOf } from '@cedarloom/watcher/bench-lines';
+import { median } from '@cedarloom/shared/task-record';
 import type { Suite } from '@cedarloom/watcher/bench-suite';
 import { BENCH_HOSTS } from './hosts.mts';
-import { failsOften } from './measures.mts';
+import { failsOften, usdOf } from './measures.mts';
 import { REGRESSION } from './regression.mts';
-import { type Compared, compareRuns, type Held, HELD, pickOf, type ModelPick, UNDECIDED } from './report.mts';
+import { type Compared, compareRuns, type Held, HELD, pickOf, type ModelPick, shown, table, UNDECIDED } from './report.mts';
 import { riskOf } from './suite.mts';
 
 type Config = ReturnType<typeof resolveConfig>;
 // The flow Implement runs without one named: a replay stands for it, as each is one worker session on the task.
 const PLAIN = 'builtin/implement';
 
-// The config of repo's clone: the current one, else the path of its watch entry. undefined without that clone, or with a refused config,
+// The config of repo's clone: the current one, else the path of its repos entry. undefined without that clone, or with a refused config,
 // so its runs still show.
 export function configOf(repo: string | null): Config | undefined {
   try {
     if (repo === null) return undefined;
-    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }).watch, repo)?.path;
+    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }), repo)?.path;
     return project === undefined || !existsSync(project) ? undefined : resolveConfig({ project });
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
@@ -61,14 +63,35 @@ export const todayOf = (config: Config | undefined): Today => (risk) => {
 };
 
 // bench today: the configuration most tasks of suite run in today, by their risk class, medium without one, the lower class on a tie; and the models a run can
-// take, those of the build role and of the grades on an agent whose tokens the bench reads; and k, the tries per task of bench.k.
-export function todayFor(config: Config, suite: Suite): { suite: string; today: Configuration | null; models: ModelPick[]; k: number } {
+// take, those of the build role and of the grades on an agent whose tokens the bench reads, with the efforts each agent takes; k, the tries per task of bench.k; and the prices (pricesOf).
+export function todayFor(config: Config, suite: Suite, runs: Run[], repo: string | null): { suite: string; today: Configuration | null; models: ModelPick[]; efforts: Partial<Record<Agent, string[]>>; k: number; prices: Price[] } {
   const own = suite.tasks.map((t) => riskOf(t, suite)), count = (risk: Risk) => own.filter((r) => (r === 'unknown' ? 'medium' : r) === risk).length;
   const risk = RISKS.reduce((best, one) => (count(one) > count(best) ? one : best));
   const models = [...RISKS.flatMap((r) => config.models.levels.build[r].candidates.map(pickOf)), ...graded(config)].filter((m) => BENCH_HOSTS[m.agent].unread === undefined);
-  return { suite: suite.name, today: todayOf(config)(risk) ?? null, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()], k: config.bench.k };
+  const efforts = Object.fromEntries(models.map(({ agent }) => [agent, HOSTS[agent].efforts ?? []]));
+  return { suite: suite.name, today: todayOf(config)(risk) ?? null, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()], efforts, k: config.bench.k, prices: pricesOf(runs, repo) };
 }
 const graded = ({ grades }: Config): ModelPick[] => Object.entries(grades).flatMap(([agent, rows]) => Object.values(rows).flat().map((row) => ({ agent: agent as ModelPick['agent'], ...row })));
+
+// What a try of a model and effort takes on a task of one size (null: a task without one): the medians over its earlier error-free,
+// uncontaminated runs in repo, of any suite, variant or flow. usd is null where one of those has no price.
+export type Price = ModelPick & { size: string | null; tries: number; usd: number | null; ms: number; tokens: number };
+export function pricesOf(runs: Run[], repo: string | null): Price[] {
+  const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && tokensOf(r) !== null && sameRepo(r.repo, repo));
+  return [...Map.groupBy(earlier, (r) => JSON.stringify([modelLabel(r.configuration), r.size ?? null])).values()].map((own) => {
+    const costs = own.map(usdOf);
+    return { ...pickOf(own[0]!.configuration), size: own[0]!.size ?? null, tries: own.length, usd: costs.includes(null) ? null : median(costs as number[]), ms: Math.round(median(own.map((r) => r.wallMs))), tokens: Math.round(median(own.map((r) => tokensOf(r)!))) };
+  });
+}
+
+export function todayLines({ suite, today, models, prices }: ReturnType<typeof todayFor>): string[] {
+  const priced = new Set(prices.map(modelLabel)), unpriced = models.map(modelLabel).filter((m) => !priced.has(m));
+  return [
+    `${escaped(suite)}: ${today === null ? 'the build role names no candidate' : labelOf(today)}`,
+    ...(prices.length ? table([['A TRY OF', 'SIZE', 'COST', 'TIME', 'TOKENS', 'RUNS'], ...prices.map((p) => [escaped(modelLabel(p)), escaped(p.size ?? '-'), shown(p.usd, 'usd'), shown(p.ms, 'ms'), shown(p.tokens, 'tokens'), String(p.tries)])]) : ['no earlier run in this repository: no price, time or tokens of a try']),
+    ...(prices.length && unpriced.length ? [`no earlier run in this repository: ${escaped(unpriced.join(', '))}`] : []),
+  ];
+}
 
 // What of the config decides how tasks are built, as a bench run keeps it: hashes of its model roles, its flows and its rules, and the
 // models it knows by name.
