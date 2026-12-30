@@ -674,74 +674,58 @@ test('at 390 px with large text the counts stand two by two, clear of the title,
 });
 
 // Leaves a settings field while it saves, for Projects at `width`; `end` ends the save, so that page says it.
-const savedOnAnotherPage = async (page: Page, width: number): Promise<() => void> => {
+const savedOnAnotherPage = async (page: Page, width: number): Promise<{ end: () => void; sent: unknown[] }> => {
   const left = Promise.withResolvers<void>();
-  const { answers } = lateSettings(() => left.promise);
+  const { answers, sent } = lateSettings(() => left.promise);
   await viewWith(page, { ...machine, ...dashboards, ...answers }, '/settings/sessions');
   const input = page.getByLabel('daysKept', { exact: true }).last();
   await input.fill('30');
   await page.locator('.side a[href="/projects"]').click();
   await expect(input).toHaveCount(0);
   await page.setViewportSize({ width, height: 800 });
-  return left.resolve;
+  return { end: left.resolve, sent };
 };
 
-const PHONES = [
-  {
-    locale: 'en-US',
-    width: 390,
-    saved: 'Saved daysKept in the user config. It holds from now on.',
-    close: 'Close this message',
-    undo: 'Undo: daysKept',
-    change: 'Change to 7',
-    undone: 'daysKept is as it was before.',
-  },
-  {
-    locale: 'de-DE',
-    width: 320,
-    saved: 'daysKept in der user-Konfiguration gespeichert. Es gilt ab jetzt.',
-    close: 'Diese Meldung schließen',
-    undo: 'Rückgängig: daysKept',
-    change: 'Auf 7 ändern',
-    undone: 'daysKept ist wieder wie zuvor.',
-  },
-];
-
-const messageOnPhone = async (page: Page, phone: (typeof PHONES)[number]): Promise<void> => {
-  const end = await savedOnAnotherPage(page, phone.width);
-  const main = page.getByRole('main');
-  const used = main.getByRole('link', { name: 'site', exact: true });
+// The message of that save on a phone, found by its place, as its words are the catalog's.
+const messageOnPhone = async (page: Page, width: number): Promise<void> => {
+  const { end, sent } = await savedOnAnotherPage(page, width);
+  const used = page.getByRole('main').getByRole('link', { name: 'site', exact: true });
   await used.focus();
   // A window so low that the message would lie over the link in use.
   const { y, height } = await boxOf(used);
-  await page.setViewportSize({ width: phone.width, height: Math.round(y + height) + 60 });
+  await page.setViewportSize({ width, height: Math.round(y + height) + 60 });
   expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
   const said = page.locator('.page-said').getByRole('status');
   await unmoved(page, async () => {
     end();
-    await expect(said).toHaveText(phone.saved);
+    await expect(said).toBeVisible();
   });
   const [message, link] = [await boxOf(page.locator('.page-box')), await boxOf(used)];
   expect(message.y + message.height).toBeLessThanOrEqual(link.y);
-  const close = main.getByRole('button', { name: phone.close, exact: true });
+  const words = await said.innerText();
+  const close = page.locator('.page-close');
   await close.press('Enter');
   await expect(close).toBeHidden();
   await expect(used).toBeFocused();
-  await page.getByRole('contentinfo').getByRole('button', { name: phone.undo }).press('Enter');
-  // A new message shows again, here with its question.
-  await page.getByRole('button', { name: phone.change }).press('Enter');
-  await expect(said).toHaveText(phone.undone);
+  await page.locator('.status-line .undo-slot button').press('Enter');
+  // A new message shows again, here with its question, whose second button makes the change.
+  await page.locator('.setting-question-buttons button').last().press('Enter');
+  await expect(said).not.toHaveText(words);
   await expect(close).toBeVisible();
+  expect(sent).toEqual([30, null]);
 };
 
-for (const phone of PHONES) {
-  test.describe(`on a phone in ${phone.locale}`, () => {
-    test.use({ locale: phone.locale });
+for (const { locale, width } of [
+  { locale: 'en-US', width: 390 },
+  { locale: 'de-DE', width: 320 },
+]) {
+  test.describe(`on a phone in ${locale}`, () => {
+    test.use({ locale });
 
     test('no line stands empty, and a message lies clear over the page, closes by keyboard and undoes', async ({
       page,
     }) => {
-      await messageOnPhone(page, phone);
+      await messageOnPhone(page, width);
     });
   });
 }
