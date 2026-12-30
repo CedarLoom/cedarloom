@@ -18,7 +18,7 @@ process.on('SIGTERM', () => {});
 createServer((_, answer) => answer.end('hello')).listen(Number(port), '127.0.0.1');
 `;
 
-// A machine whose gh gives pull request 5 of acme/site from pull.json, and whose git reads that repository from a folder with the branch
+// A machine whose gh gives pull request 5 of acme/site from pull.json and no deployment of it, and whose git reads that repository from a folder with the branch
 // topic; the user config's commands note that they ran, then start the server. open and xdg-open note the page.
 function machine(pull: object = {}, commands?: (home: string) => string[][]) {
   const { home, file, env } = setup('{}\n'), bin = join(home, 'bin'), origin = join(home, 'origin');
@@ -26,7 +26,8 @@ function machine(pull: object = {}, commands?: (home: string) => string[][]) {
   mkdirSync(bin);
   mkdirSync(origin);
   const program = (name: string, body: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  program('gh', `cat '${join(home, 'pull.json')}'`);
+  program('gh', `case "$2" in graphql) cat '${join(home, 'deployments.json')}' ;; *) cat '${join(home, 'pull.json')}' ;; esac`);
+  writeFileSync(join(home, 'deployments.json'), '{"data":{"repository":{"object":{"deployments":{"nodes":[]}}}}}');
   for (const name of ['open', 'xdg-open']) program(name, `echo "$1" >> '${opened}'`);
   program('note', `echo ran >> '${ran}'`);
   const git = (...args: string[]) => {

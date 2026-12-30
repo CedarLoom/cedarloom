@@ -153,6 +153,8 @@
     ],
     "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.waits": ["Waits for the bucket to refill"],
+    "ui.answer.output": ["Command output"],
+    "ui.answer.refused": ["CedarLoom did not take your answer."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -2760,11 +2762,8 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
-    "ui.gates.refused": [
-      "CedarLoom takes no answer here: ",
-      ["why"],
-      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
-    ],
+    "ui.gates.open": ["Open pull request"],
+    "ui.gates.refused": ["CedarLoom takes no answer here, because a worker may have run without a sandbox."],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]

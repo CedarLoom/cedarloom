@@ -218,10 +218,13 @@ export const risk = (body: string): { level: Risk | null; raw: string } | null =
 // The first line of each Done when item, without its list marker, checkbox and Check: command.
 export const doneLines = (body: string) => doneItems(body).map((item) => (item.split('\n')[0] ?? '').replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '').replace(/[ \t]*Check:.*$/, '').trim());
 
+// A ticket a Starts after line waits for: its reference, and whether its close is enough or its pull request must be released too.
+export type AwaitedTicket = { ref: string; until: 'closed' | 'released' };
 // The items of an issue body's Starts after lines (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`, also in a list or a quote)
 // and Starts after form fields (one item or more per line) outside code, split at commas, each without its backticks: a UTC time
-// (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number, any other item as bad; empty: the lines
-// and fields with no item, whose items the ready check wants written out. All empty and 0 without either.
+// (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number, a ticket as owner/repo#number closed or
+// released, any other item as bad; empty: the lines and fields with no item, whose items the ready check wants written out. All empty and
+// 0 without either.
 export const startsAfter = (body: string) => {
   const code = outsideCode(body);
   const labels = [...code.matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map((m) => m[1] ?? '');
@@ -229,19 +232,23 @@ export const startsAfter = (body: string) => {
   const fields = formFields(code, 'Starts after').filter((lines) => !lines.some((line) => /Starts after[*_]*:/i.test(line))).map((lines) => lines.join(','));
   const lines = [...labels, ...fields].map((value) => value.split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean));
   const items = lines.flat(), empty = lines.filter((l) => !l.length).length;
-  const times: { item: string; at: number }[] = [], pulls: string[] = [], bad: string[] = [];
+  const times: { item: string; at: number }[] = [], pulls: string[] = [], tickets: AwaitedTicket[] = [], bad: string[] = [];
   for (const item of items) {
     const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(item) ? Date.parse(item) : NaN;
     // A day the month lacks, as 2026-02-30, parses to another day.
     if (!Number.isNaN(at) && new Date(at).toISOString().startsWith(item.slice(0, -1))) times.push({ item, at });
-    else if (/^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/.test(item)) pulls.push(item);
-    else bad.push(item);
+    else {
+      const [, ref, until] = /^((?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9})(?:[ \t]+(closed|released))?$/.exec(item) ?? [];
+      if (ref === undefined) bad.push(item);
+      else if (until === undefined) pulls.push(ref);
+      else tickets.push({ ref, until: until as AwaitedTicket['until'] });
+    }
   }
-  return { times, pulls, bad, empty };
+  return { times, pulls, tickets, bad, empty };
 };
 
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L,
-// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time or a pull request.
+// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time, a pull request or a ticket.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
@@ -249,7 +256,7 @@ export const ready = (body: string): string[] => {
   const given = size(text);
   if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.slice(0, -1).join(', ')} or ${SIZES.at(-1)}`);
   const after = startsAfter(text);
-  for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12`);
+  for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z, a pull request as owner/repo#12 or a ticket as owner/repo#12 closed or owner/repo#12 released`);
   if (after.empty) problems.push('starts after: a line with no item (write its items on the line itself, separated by commas)');
   const count = words(text).length;
   if (count > MAX_WORDS) problems.push(`body: ${count} words, over ${MAX_WORDS}`);

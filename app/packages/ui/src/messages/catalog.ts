@@ -53,6 +53,8 @@ export const MESSAGE_IDS = [
   'ui.agents.role-name',
   'ui.agents.scopes',
   'ui.agents.waits',
+  'ui.answer.output',
+  'ui.answer.refused',
   'ui.artifacts.download',
   'ui.artifacts.open',
   'ui.artifacts.size',
@@ -714,6 +716,7 @@ export const MESSAGE_IDS = [
   'ui.gates.confirm',
   'ui.gates.confirm-title',
   'ui.gates.decided',
+  'ui.gates.open',
   'ui.gates.refused',
   'ui.gates.title',
   'ui.guards.action',
@@ -1635,6 +1638,8 @@ export interface MessagePlaceholders {
   'ui.agents.role-name': 'role';
   'ui.agents.scopes': never;
   'ui.agents.waits': never;
+  'ui.answer.output': never;
+  'ui.answer.refused': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';
@@ -2296,7 +2301,8 @@ export interface MessagePlaceholders {
   'ui.gates.confirm': never;
   'ui.gates.confirm-title': never;
   'ui.gates.decided': 'decision';
-  'ui.gates.refused': 'why';
+  'ui.gates.open': never;
+  'ui.gates.refused': never;
   'ui.gates.title': never;
   'ui.guards.action': 'action';
   'ui.guards.add': never;
