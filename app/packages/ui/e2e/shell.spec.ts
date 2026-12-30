@@ -28,7 +28,7 @@ import {
 import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
-import { settingsRead } from './view-fixtures.ts';
+import { lateSettings, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -675,25 +675,9 @@ test('at 390 px with large text the counts stand two by two, clear of the title,
 
 // Leaves a settings field while it saves, for Projects at `width`; `end` ends the save, so that page says it.
 const savedOnAnotherPage = async (page: Page, width: number): Promise<() => void> => {
-  const held = settingsRead.values.user;
-  let user: object = held;
-  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   const left = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/settings': read,
-      'POST /api/settings': async (request) => {
-        const { value }: { value: number | null } = request.postDataJSON();
-        if (value !== null) await left.promise;
-        user = value === null ? held : { ...held, daysKept: value };
-        return read();
-      },
-    },
-    '/settings/sessions',
-  );
+  const { answers } = lateSettings(() => left.promise);
+  await viewWith(page, { ...machine, ...dashboards, ...answers }, '/settings/sessions');
   const input = page.getByLabel('daysKept', { exact: true }).last();
   await input.fill('30');
   await page.locator('.side a[href="/projects"]').click();

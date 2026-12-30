@@ -256,3 +256,26 @@ export const projectAnswers: Answers = {
   'GET /api/cost': () => [200, { weeks: [], repos: [] }],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
 };
+
+// The settings of a user, whose save of a value ends only once `ends` does; `hold` changes the value behind the page's
+// back, and `sent` is what the page saved.
+export const lateSettings = (ends: () => Promise<void>) => {
+  const held = settingsRead.values.user;
+  let user: object = held;
+  const sent: unknown[] = [];
+  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+  const answers: Answers = {
+    'GET /api/settings': read,
+    'POST /api/settings': async (request) => {
+      const { value }: { value: number | null } = request.postDataJSON();
+      sent.push(value);
+      if (value !== null) await ends();
+      user = value === null ? held : { ...held, daysKept: value };
+      return read();
+    },
+  };
+  const hold = (daysKept: number): void => {
+    user = { ...held, daysKept };
+  };
+  return { answers, sent, hold };
+};
