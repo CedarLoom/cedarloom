@@ -184,6 +184,11 @@ const begun: BenchShow = {
   setups: ended.setups.map(({ setup, configuration }) => ({
     setup,
     configuration,
+    state: 'waiting',
+    tries: 0,
+    msLeft: null,
+    unbeaten: false,
+    worse: false,
     today: false,
     models: [],
     reviewModels: [],
