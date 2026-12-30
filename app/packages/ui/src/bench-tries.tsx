@@ -161,23 +161,28 @@ export const TaskGrid = ({ show, nameOf, before }: Shared & { before: BenchShow 
 const findingsOf = ({ findings }: Try): string =>
   findings === null ? text('ui.tasks.none') : String(findings.blocking + findings.important + findings.minor);
 
-const rowOf = (run: string, one: Try, setup: string): [string, ...ReactNode[]] => [
-  String(one.try),
+/** A try by its number, which opens it beside the page. */
+export const TryLink = ({ run, number }: { run: string; number: number }): ReactNode => (
   <Anchor
     inherit
     renderRoot={(props) => (
       <Link
         from="/bench/$run"
         to="/bench/$run/$try"
-        params={{ run, try: String(one.try) }}
+        params={{ run, try: String(number) }}
         search={(prev) => prev}
         resetScroll={false}
         {...props}
       />
     )}
   >
-    {text('ui.bench.try', { number: one.try })}
-  </Anchor>,
+    {text('ui.bench.try', { number })}
+  </Anchor>
+);
+
+const rowOf = (run: string, one: Try, setup: string): [string, ...ReactNode[]] => [
+  String(one.try),
+  <TryLink run={run} number={one.try} />,
   one.heading ?? one.task,
   setup,
   <TryState state={one.state} uncounted={one.uncounted} />,

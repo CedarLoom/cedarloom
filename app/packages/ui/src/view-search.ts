@@ -173,14 +173,10 @@ export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch =>
   level: oneOf(ChoiceLevel.options, search['level']),
 });
 
-/** The measures the chart of a bench run can set the score against. */
-export const BENCH_AXES = ['usdPerSolved', 'tokensPerSolved', 'time'] as const;
-export type BenchAxis = (typeof BENCH_AXES)[number];
-
-/** A bench run's tab but the first, the axis of its chart, and the task and setup whose tries it lists. */
+/** A bench run's tab but the first, the setup whose tries are open, and the task and setup whose tries its tab lists. */
 export type BenchRunSearch = {
   tab?: 'tries' | 'setup' | undefined;
-  x?: BenchAxis | undefined;
+  open?: string | undefined;
   task?: string | undefined;
   setup?: string | undefined;
   /** The run this one is read against, else the run before it. */
@@ -195,7 +191,7 @@ export const benchStartSearch = ({ all }: Record<string, unknown>): { all?: true
 
 export const benchRunSearch = (search: Record<string, unknown>): BenchRunSearch => ({
   tab: oneOf(['tries', 'setup'] as const, search['tab']),
-  x: oneOf(BENCH_AXES, search['x']),
+  open: named(search['open']),
   task: named(search['task']),
   setup: named(search['setup']),
   vs: runId(search['vs']),

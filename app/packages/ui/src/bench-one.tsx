@@ -8,9 +8,11 @@ import {
 } from '@cedarloom/core';
 import { Button, Group, NativeSelect, Radio, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
+import type { BenchPicks } from './bench-aside.tsx';
 import { Facts } from './bench-facts.tsx';
 import { setupText } from './bench-format.ts';
 import { MAX_SETUPS, PriceTables } from './bench-grid.tsx';
@@ -296,6 +298,8 @@ type Run = {
   latest: BenchRunSummary | null;
   setups: readonly BenchConfiguration[];
   change: (setups: BenchConfiguration[]) => void;
+  // The tries of each setup a next step of a run asks for, else today's.
+  tries: number | null;
 };
 
 // What the run takes of the picks: the setups beside the one the task ran in, then all with that one first.
@@ -313,14 +317,17 @@ const missingOf = (task: Finished | undefined, others: number, all: number): str
   return others === 0 ? 'setup' : null;
 };
 
+// The best three run again, which takes two tries at least.
+const kOf = (best: boolean, k: number): number => (best ? Math.max(2, k) : k);
+
 // The run the picks make, its plan, and its start, which first adds the task to the suite where it is not there yet.
-const useRun = ({ client, repo, suites, task, today, latest, setups }: Run) => {
+const useRun = ({ client, repo, suites, task, today, latest, setups, tries }: Run) => {
   const queries = useQueryClient();
   const [quick, setQuick] = useState(false);
   const { ran, others, all } = setupsOf(task, setups);
   const offered = all.length >= OFFERED;
   const best = quick && offered;
-  const k = best ? Math.max(2, today.k) : today.k;
+  const k = kOf(best, tries ?? today.k);
   const price = priceIn(today.prices, task?.size ?? 'M');
   const suite = suiteFor(suites, task?.task ?? '');
   const missing = missingOf(task, others.length, all.length);
@@ -411,19 +418,25 @@ const Setting = (run: Run): ReactNode => {
   );
 };
 
-type ReadsProps = { client: Api; repo: string; latest: BenchRunSummary | null };
+type ReadsProps = { client: Api; repo: string; latest: BenchRunSummary | null; picks: BenchPicks | undefined };
 
-const InClone = ({ client, repo, latest }: ReadsProps): ReactNode => {
+// The task and the setups picked, at first those a next step of a run filled in.
+const usePicks = (picks: BenchPicks | undefined) => {
+  const [picked, pick] = useState(picks?.task ?? '');
+  const [setups, change] = useState<BenchConfiguration[]>(picks?.setups ?? []);
+  return { picked, pick, setups, change, tries: picks?.tries ?? null };
+};
+
+const InClone = ({ client, repo, latest, picks }: ReadsProps): ReactNode => {
   const query = { params: { query: { repo } } };
   const listed = useAnswer(['bench-suites', repo], () => client.GET('/api/bench/suites', query));
   const suggested = useAnswer(['bench-suggested', repo], () => client.GET('/api/bench/suggested', query));
   const today = useAnswer(['bench-today', repo], () => client.GET('/api/bench/today', query));
-  const [picked, pick] = useState('');
-  const [setups, change] = useState<BenchConfiguration[]>([]);
+  const { picked, pick, setups, change, tries } = usePicks(picks);
   const suites = runnable(dataOf(listed.answered)?.suites ?? []);
   const tasks = finishedOf(repo, suites, dataOf(suggested.answered) ?? []);
   const task = tasks.find((one) => one.task === picked);
-  const run = { client, repo, suites, task, latest, setups, change };
+  const run = { client, repo, suites, task, latest, setups, change, tries };
   return (
     <Stack gap="xl">
       <Section title={text('ui.bench.one.pick')}>
@@ -447,13 +460,16 @@ export const OneTask = ({
   clones: readonly string[];
   latest: BenchRunSummary | null;
 }): ReactNode => {
-  const [repo, choose] = useState(clones[0] ?? '');
+  // What a next step of a run filled this page with, read once.
+  const { history } = useRouter();
+  const [picks] = useState(() => history.location.state.benchPicks);
+  const [repo, choose] = useState(clones.find((one) => one === picks?.repo) ?? clones[0] ?? '');
   return (
     <Stack gap="xl">
       <Group>
         <Choice name={text('ui.bench.start.repo')} value={repo} values={clones} label={(one) => one} choose={choose} />
       </Group>
-      <InClone key={repo} client={client} repo={repo} latest={latest} />
+      <InClone key={repo} client={client} repo={repo} latest={latest} picks={picks} />
     </Stack>
   );
 };
