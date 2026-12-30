@@ -2,7 +2,6 @@ import {
   ChoiceRisk,
   type ConfigLayer,
   type ConfigScope,
-  countsFor,
   EntrySetting,
   isComment,
   type JsonValue,
@@ -105,23 +104,16 @@ const idOf = ({ path }: SettingField): string => path.join('.');
 const PICKS_FLOW = /^flow\.(?:default$|select|batch\.flow|triggers\..+\.flow$)/;
 
 /**
- * The risk levels no flow with a review can run for by the configs `read` holds, so the gates change no ticket of theirs; none once one of
+ * The risks a flow with a review can run for by the configs `read` holds, the only ones whose gates change a ticket; all once one of
  * `others`, whose values this page does not know, picks a flow itself.
  */
-export const unreviewedRisks = (
+export const reviewedNow = (
   { values: { project, local, owner, user } }: Pick<SettingsRead, 'values'>,
   others: SettingOverrides['overrides'],
-): string[] => {
-  if (others.some(({ key }) => PICKS_FLOW.test(key))) return [];
-  const reviewed = reviewedRisks(project['flow'], ...[local, owner, user].map(({ flow }) => flow));
-  return ChoiceRisk.options.filter((risk) => !reviewed.includes(risk));
-};
-
-/** Whether the setting `key` is a gate that only counts for risk levels of `idle`. */
-export const isIdleGate = (idle: readonly string[], key: string): boolean => {
-  const gate = /^flow\.gates\.(.+)$/.exec(key)?.[1];
-  return gate !== undefined && ChoiceRisk.options.every((risk) => idle.includes(risk) || !countsFor(gate, risk));
-};
+): readonly ChoiceRisk[] =>
+  others.some(({ key }) => PICKS_FLOW.test(key))
+    ? ChoiceRisk.options
+    : reviewedRisks(project['flow'], ...[local, owner, user].map(({ flow }) => flow));
 
 // The user config with an empty entry at `path` where it has none, so its settings are listed as those of one that has.
 const withEntry = (from: JsonValue | undefined, [key, ...rest]: readonly string[]): JsonValue => {

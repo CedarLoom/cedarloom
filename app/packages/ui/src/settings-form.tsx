@@ -15,6 +15,7 @@ import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
+import { useHostRule } from './branch-rules.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { InNote } from './frame.tsx';
@@ -456,12 +457,14 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
   const id = useId();
   const key = field.path.join('.');
   const { description, ...node } = control.field.node;
+  const beside = useHostRule(key);
   const line = usageLineOf(field);
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
         name={<Name id={id} field={field} />}
         about={description}
+        beside={beside}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
         question={
@@ -527,36 +530,24 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards topic edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
-export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
-  idle.length > 0 && (
-    <Text size="sm" c="dimmed">
-      {text('ui.settings.gates.idle', { risks: idle.map((risk) => text('ui.agents.risk', { risk })).join(', ') })}
-    </Text>
-  );
-
-/** The rows of the settings `fields` of the user config, in one box; nothing where there is none and no `choice`. */
+/** The rows of the settings `fields` of the user config, in one box; nothing where there is none. */
 export const SettingRows = ({
   client,
   read,
   fields,
-  choice,
   actionsOf,
   current,
 }: {
   client: Api;
   read: SettingsRead;
   fields: readonly SettingField[];
-  /** The row before the settings, a choice that sets several of them. */
-  choice?: ReactNode;
   /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
   /** The key the address names. */
   current: string | undefined;
 }): ReactNode =>
-  (fields.length > 0 || choice !== undefined) && (
+  fields.length > 0 && (
     <SettingLines>
-      {choice}
       {fields.map((field) => {
         const key = field.path.join('.');
         if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;
