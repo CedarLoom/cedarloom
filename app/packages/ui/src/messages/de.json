@@ -3360,6 +3360,7 @@
           "cli": ["Terminal"],
           "app": ["App"],
           "telegram": ["Telegram"],
+          "discord": ["Discord"],
           "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
@@ -4147,6 +4148,7 @@
         }
       ]
     ],
+    "ui.message.close": ["Diese Meldung schließen"],
     "ui.model.class": ["Modelle der Risikoklasse"],
     "ui.model.clear": ["Entfernen"],
     "ui.model.current": [

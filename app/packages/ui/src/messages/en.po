@@ -64,6 +64,10 @@ msgid "ui.kaizen.summary"
 msgstr "Checks of {scorer} that passed: {passed} of {graded}."
 
 #. js-lingui-explicit-id
+msgid "ui.message.close"
+msgstr "Close this message"
+
+#. js-lingui-explicit-id
 msgid "ui.note.kaizen"
 msgstr "{tab, select, checks {What each finished task is checked for.} mishaps {What went wrong, and how often.} proposals {What CedarLoom suggests to change. You decide.} choices {What CedarLoom decided without asking you.} triage {How open tickets got their risk and their priority.} other {How good the finished tasks were.}}"
 
@@ -4781,7 +4785,7 @@ msgstr "{filter, select, since {Window} actor {Actor} task {Task} other {Kind}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {All actors} cli {Terminal} app {App} telegram {Telegram} slack {Slack} agent {Agent} watcher {Watcher} owner {Owner} other {{actor}}}"
+msgstr "{actor, select, all {All actors} cli {Terminal} app {App} telegram {Telegram} discord {Discord} slack {Slack} agent {Agent} watcher {Watcher} owner {Owner} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"

@@ -1,6 +1,6 @@
 // Telegram as a chat service, through its Bot API (https://core.telegram.org/bots/api). It asks for messages (getUpdates), so the machine
 // needs no public address. The token stands in each address, so no error holds an address.
-import type { ChatEvent, ChatService } from '@cedarloom/contracts/chat';
+import { CHAT_TITLES, type ChatEvent, type ChatService } from '@cedarloom/contracts/chat';
 import { escaped } from '@cedarloom/shared/child';
 
 // <bot id>:<secret>
@@ -40,10 +40,10 @@ function eventOf({ message, callback_query: tap }: Update): ChatEvent[] {
 
 export const telegram: ChatService = {
   name: 'telegram',
-  title: 'Telegram',
+  title: CHAT_TITLES.telegram,
   async bot(token) {
     const { username } = await call<{ username: string }>(token, 'getMe', {});
-    return { name: `@${username}`, link: (code) => `https://t.me/${username}?start=${code}` };
+    return { name: `@${username}`, reach: (code) => `or open https://t.me/${username}?start=${code} on the device you use Telegram on, and tap Start` };
   },
   // The cursor is <bot id>:<the next update's id>, as another bot counts its own.
   async receive(token, cursor, signal) {
