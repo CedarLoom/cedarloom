@@ -37,7 +37,7 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
   const url = process.env[`${vars}_HOST`]?.replace(/\/+$/, '') ?? '', token = process.env[`${vars}_TOKEN`] ?? '';
   // Medium work: low asks before its merge, and none merges nothing.
   for (const [level, asks] of [['none', false], ['low', true], ['medium', false], ['high', false], ['full', false]] as const) {
-    for (const round of [1, 2, 3, 4]) test(`${round} ${name}: at autonomy ${level} the watcher ${level === 'none' ? 'leaves the merge of a green pull request to its owner' : `merges a pull request${name === 'gitlab' ? ' and one behind its base' : ', one behind its base and one that needs an approval'}`}`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
+    test(`${name}: at autonomy ${level} the watcher ${level === 'none' ? 'leaves the merge of a green pull request to its owner' : `merges a pull request${name === 'gitlab' ? ' and one behind its base' : ', one behind its base and one that needs an approval'}`}`, { skip: url && token ? false : `no instance given: set ${vars}_HOST and ${vars}_TOKEN (docs/providers/index.md)` }, async () => {
       const { env } = ISSUE_PROVIDERS[name]!;
       process.env[env.host] = url;
       process.env[env.token(url)] = token;
@@ -58,8 +58,7 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
             return mergeStateStatus === 'CLEAN' && (on.compareStatus(repo, main, headRefOid, true) !== 'ahead' || on.comparedFiles(repo, main, headRefOid) !== null) ? headRefOid : null;
           };
           let head = settled();
-          // GitLab checks in a background job whether it merges, which the other suites on the same host hold up.
-          for (let left = name === 'gitlab' ? 360 : 60; head === null; left--) { assert.ok(left > 0, `${repo}#${n} did not settle: ${on.pullRequest(repo, n).mergeStateStatus}`); await sleep(500); head = settled(); }
+          for (let left = 60; head === null; left--) { assert.ok(left > 0, `${repo}#${n} did not settle: ${on.pullRequest(repo, n).mergeStateStatus}`); await sleep(500); head = settled(); }
           if (!judged.has(head)) record(runId, `head-judged-${head}`, 'head-judged', head);
           judged.add(head);
           const m = memory(), from = lines.length, log = console.log;
@@ -78,7 +77,7 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
         };
         // Opens a pull request of branch, which a flow run of medium risk built, and gives both.
         const open = (branch: string, issue: number): [number, string] => {
-          const n = numberOf(on.createPullRequest(repo, branch, 'main', `Add ${branch}`, `${on.closingLine(repo, issue)}\n\n${RISK}`)), runId = `flow-${round}-${name}-${level}-${branch}`;
+          const n = numberOf(on.createPullRequest(repo, branch, 'main', `Add ${branch}`, `${on.closingLine(repo, issue)}\n\n${RISK}`)), runId = `flow-${name}-${level}-${branch}`;
           appendEvent(runId, { event: 'run.started', repo, template: 'builtin/implement-review', risk: 'medium', issue: null, pr: null, branch, taskKeys: [] });
           record(runId, 'start.json', 'run-start', JSON.stringify({ clone: root, base: on.branchTip(repo, 'main'), review: { gates: FLOW.gates, recheckShare: FLOW.recheckShare, sensitivePaths: [] } }));
           appendEvent(runId, { event: 'pr.pushed', pr: n, headSha: on.branchTip(repo, branch) });

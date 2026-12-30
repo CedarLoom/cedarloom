@@ -86,16 +86,10 @@ const started = [];
 try {
   const env = { ...process.env };
   for (const name of named.length ? named : ['gitea', 'forgejo']) Object.assign(env, await start(name, started));
-  const suite = spawnSync(process.execPath, ['--import', new URL('./plugin-test-env.mjs', import.meta.url).href, '--test', '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts', 'packages/watcher/test/live-merge.test.mts', 'packages/watcher/test/live-loop.test.mts'], { cwd: root, env, stdio: 'inherit' });
+  // One file after another on GitLab: under the load of all three it may call a pull request in conflict that is not, and keep saying so.
+  const inTurn = named.includes('gitlab') ? ['--test-concurrency=1'] : [];
+  const suite = spawnSync(process.execPath, ['--import', new URL('./plugin-test-env.mjs', import.meta.url).href, '--test', ...inTurn, '--test-reporter=spec', 'packages/providers/test/live-contract.test.mts', 'packages/watcher/test/live-merge.test.mts', 'packages/watcher/test/live-loop.test.mts'], { cwd: root, env, stdio: 'inherit' });
   if (suite.status !== 0) process.exitCode = 1;
 } finally {
-  for (const container of started) {
-    const { stdout } = spawnSync(engine, ['exec', container, 'sh', '-c', 'cat /var/log/gitlab/sidekiq/current'], { encoding: 'utf8', maxBuffer: 2 ** 30 });
-    for (const line of (stdout ?? '').split('\n')) {
-      if (!/HeadPipeline|NewMergeRequest|PipelineCreated/.test(line)) continue;
-      const at = line.indexOf('{');
-      try { const j = JSON.parse(line.slice(at)); console.log('JOB', j.time, j.class, j.job_status, JSON.stringify(j.args), j.enqueued_at ?? '', j.deduplication_type ?? j['deduplicated.type'] ?? '', j.exception_message ?? j['exception.message'] ?? ''); } catch { /* not a job line */ }
-    }
-  }
   for (const container of started) spawnSync(engine, ['rm', '--force', '--volumes', container], { stdio: 'ignore' });
 }
