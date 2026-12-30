@@ -64,12 +64,13 @@ export const todayOf = (config: Config | undefined): Today => (risk) => {
 
 // bench today: the configuration most tasks of suite run in today, by their risk class, medium without one, the lower class on a tie; and the models a run can
 // take, those of the build role and of the grades on an agent whose tokens the bench reads, with the efforts each agent takes; k, the tries per task of bench.k; and the prices (pricesOf).
-export function todayFor(config: Config, suite: Suite, runs: Run[], repo: string | null): { suite: string; today: Configuration | null; models: ModelPick[]; efforts: Partial<Record<Agent, string[]>>; k: number; prices: Price[] } {
+export function todayFor(config: Config, suite: Pick<Suite, 'name' | 'tasks' | 'risk'>, runs: Run[], repo: string | null): { suite: string; today: Configuration | null; levels: Record<Risk, Configuration | null>; models: ModelPick[]; efforts: Partial<Record<Agent, string[]>>; k: number; prices: Price[] } {
   const own = suite.tasks.map((t) => riskOf(t, suite)), count = (risk: Risk) => own.filter((r) => (r === 'unknown' ? 'medium' : r) === risk).length;
   const risk = RISKS.reduce((best, one) => (count(one) > count(best) ? one : best));
   const models = [...RISKS.flatMap((r) => config.models.levels.build[r].candidates.map(pickOf)), ...graded(config)].filter((m) => BENCH_HOSTS[m.agent].unread === undefined);
   const efforts = Object.fromEntries(models.map(({ agent }) => [agent, HOSTS[agent].efforts ?? []]));
-  return { suite: suite.name, today: todayOf(config)(risk) ?? null, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()], efforts, k: config.bench.k, prices: pricesOf(runs, repo) };
+  const levels = Object.fromEntries(RISKS.map((r) => [r, todayOf(config)(r) ?? null])) as Record<Risk, Configuration | null>;
+  return { suite: suite.name, today: todayOf(config)(risk) ?? null, levels, models: [...new Map(models.map((m) => [modelLabel(m), m])).values()], efforts, k: config.bench.k, prices: pricesOf(runs, repo) };
 }
 const graded = ({ grades }: Config): ModelPick[] => Object.entries(grades).flatMap(([agent, rows]) => Object.values(rows).flat().map((row) => ({ agent: agent as ModelPick['agent'], ...row })));
 

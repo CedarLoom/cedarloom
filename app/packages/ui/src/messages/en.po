@@ -1505,7 +1505,7 @@ msgstr "{all, select, true {None of these setups has run yet, so tokens, cost an
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
+msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} many {A run holds 20 setups. Take one out.} other {Give the tries per task, 1 to 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -6654,6 +6654,118 @@ msgstr "Cancel"
 #. js-lingui-explicit-id
 msgid "ui.projects.ask.confirm"
 msgstr "Make {count, plural, one {# project} other {# projects}} Active"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.all"
+msgstr "All options"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.pick"
+msgstr "Pick a finished task"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.search"
+msgstr "Search tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.filter"
+msgstr "{part, select, risk {Risk} size {Size} every_risk {Every risk} other {Every size}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.ran"
+msgstr "Ran with {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unrecorded"
+msgstr "No setup is recorded for this task."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.none"
+msgstr "No task fits these filters."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add"
+msgstr "Add setups to compare"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.add-about"
+msgstr "Each card runs it as your settings run a ticket of that risk."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as"
+msgstr "As {risk, select, low {low} medium {medium} high {high} other {critical}} risk"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.card"
+msgstr "{state, select, same {Same as it ran} in {In this run} full {The run is full} other {Add}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.models"
+msgstr "Or add models and efforts"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.prices"
+msgstr "A price is one try on a task of size {size}, by earlier runs."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.hint"
+msgstr "A price adds that one setup. The name of a model, an effort or an agent adds all its setups, and a second click takes them out again."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.adds"
+msgstr "{name}: adds {count, plural, one {# setup} other {# setups}}{known, select, yes {, about {cost} a try each together} other {, cost not fully known}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.takes"
+msgstr "{name}: takes out {count, plural, one {# setup} other {# setups}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.full"
+msgstr "{name}: {count, plural, one {# setup does} other {# setups do}} not fit, a run holds 20."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.price-a-try"
+msgstr "Price a try"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.medium"
+msgstr "Every model at medium"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.same-efforts"
+msgstr "Same efforts for every picked model"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.clear"
+msgstr "{undo, select, true {Undo} other {Clear}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.in-run"
+msgstr "{count} of {max} setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.as-ran"
+msgstr "As it ran"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.no-task"
+msgstr "No task picked yet"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick"
+msgstr "One try each first"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.quick-about"
+msgstr "Then only the best three again."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.one.unpriced"
+msgstr "no price"
 
 #. js-lingui-explicit-id
 msgid "ui.schema.agents"

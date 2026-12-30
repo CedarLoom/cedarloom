@@ -1,7 +1,6 @@
 // The hosts the live contract suite (live-contract.test.mts) runs on, one entry each: a throwaway project on the host, and what a test
 // needs of the host that the provider contract has no operation for. A new provider is one more entry of HOSTS; an issue tracker alone
 // gives no forge.
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -92,10 +91,6 @@ const PREMIUM = ['issues blockers', 'issues blocking', 'issues addBlocker', 'iss
 // GitLab: a public project of the token's account, an administrator whose token has the scopes api and sudo, and a second account that
 // is a Developer there. Its default branch starts without the protection GitLab gives one, as the suite sets the rules.
 const gitlab = async ({ url, token }: Host): Promise<Project> => {
-  const { host, protocol } = new URL(url);
-  process.env['GLAB_SEND_TELEMETRY'] = 'false';
-  // glab asks a host over HTTPS unless its config, which is the test's own, says otherwise.
-  if (protocol === 'http:') execFileSync('glab', ['config', 'set', 'api_protocol', 'http', '--host', host], { stdio: 'pipe' });
   const call = caller(`${url}/api/v4`, { 'PRIVATE-TOKEN': token });
   const other = `cl-live-${randomBytes(4).toString('hex')}`;
   const { version, enterprise, plan } = await call<{ version: string; enterprise: boolean; plan?: string | null }>('GET', '/metadata');

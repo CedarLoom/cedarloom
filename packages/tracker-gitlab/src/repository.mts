@@ -1,7 +1,7 @@
-// The GitLab repository provider (packages/contracts/src/tracker.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
-// URL, else gitlab.com. A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
+// The GitLab repository provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4, and GraphQL for its security findings
+// (api.mts). A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
-// shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
+// shortcut: REST reads one merge request, pipeline or commit at a time; move the polled reads to GraphQL before GitLab leaves experimental.
 import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/origins';
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
@@ -10,9 +10,11 @@ import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
 import { asOneComment, type Editor, firstHttps, mayBeNamed, noRules, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import { visibilityOf } from '@cedarloom/contracts/names';
+import { gitlabHttp } from './api.mts';
 import { gitlabRuleChanges } from './rule-changes.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
-import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, fileForm, httpError, httpRunner, uploadImages } from '@cedarloom/providers/tracker/http';
+import { originFromCwd } from '@cedarloom/providers/tracker/origin';
 
 // GitLab's REST API names no editor of a note, and GraphQL the last one only, so one changed since it was created counts as edited by an
 // unknown account.
@@ -37,7 +39,8 @@ type Diff = { old_path: string; new_path: string; diff: string; new_file: boolea
 type Note = { id: number; type: string | null; body: string; author: User | null; created_at: string; updated_at?: string; system: boolean; resolvable: boolean; resolved?: boolean; position?: { head_sha: string; new_path: string | null; old_path: string | null; new_line: number | null; old_line: number | null } | null };
 type Discussion = { id: string; notes: Note[] };
 type Reviewer = { user: User; state: string; created_at: string };
-type Finding = { id: number | null; report_type: string; severity: string; state?: string; location?: { file?: string; dependency?: { package?: { name?: string } } } | null };
+type Finding = { id: string; severity: string | null; resolvedOnDefaultBranch: boolean; location: { file?: string | null; dependency?: { package?: { name?: string | null } | null } | null } | null };
+type Findings = { project?: { vulnerabilities?: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Finding[] } | null } | null };
 
 // A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 
@@ -73,10 +76,9 @@ const noteEvents = (mr: MergeRequest, n: Note, event: PullEventKind): PullEventI
     }
   }
 };
-const DISCUSSION_ID = /^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/;
+const DISCUSSION_ID = /^projects\/[A-Za-z0-9_.~%-]+\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/;
 
 const base = () => gitlabBase().base;
-const host = () => gitlabBase().url.host;
 
 // A text GitLab runs no quick action from: it runs a line that starts with a command (/merge, /approve, /label) from a description or
 // note with the rights of whoever posts it, so a worker's text must not carry one through the watcher's token. The backslash does not
@@ -187,37 +189,27 @@ const openOf = (mr: MergeRequest, checks: Check[]): OpenPullRequest => ({
 // A bot user GitLab made for a project or group access token; newer versions say bot.
 export const isBot = (user: Partial<User> | null) => user?.bot === true || /^(project|group)_\d+_bot/.test(user?.username ?? '');
 // The report types of each alert kind.
-const REPORTS: Record<AlertKind, string[]> = { dependabot: ['dependency_scanning', 'container_scanning'], 'code-scanning': ['sast', 'dast'], 'secret-scanning': ['secret_detection'] };
-// Whether a failed glab api call got one of these HTTP statuses, which glab prints as (HTTP 404).
-const answered = (error: unknown, ...statuses: number[]) => statuses.some((s) => String((error as { stderr?: unknown }).stderr ?? '').includes(`HTTP ${s}`));
+const REPORTS: Record<AlertKind, string> = { dependabot: 'DEPENDENCY_SCANNING, CONTAINER_SCANNING', 'code-scanning': 'SAST, DAST', 'secret-scanning': 'SECRET_DETECTION' };
+// A page of a project's open findings of a kind (https://docs.gitlab.com/api/graphql/reference/#projectvulnerabilities).
+const findingsQuery = (kind: AlertKind) => `query($path: ID!, $after: String) { project(fullPath: $path) { vulnerabilities(reportType: [${REPORTS[kind]}], state: [DETECTED, CONFIRMED], first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id severity resolvedOnDefaultBranch location { ... on VulnerabilityLocationDependencyScanning { file dependency { package { name } } } ... on VulnerabilityLocationContainerScanning { dependency { package { name } } } } } } } }`;
+// Whether a failed call got one of these HTTP statuses.
+const answered = (error: unknown, ...statuses: number[]) => statuses.some((s) => s === (error as { status?: unknown }).status);
 // A protected branch's or tag's pattern as a regular expression: * matches any text, slashes too.
 const covers = (pattern: string, name: string) => new RegExp(`^${pattern.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name);
 
-// The provider over run, a runner of glab.
 // How long a merge request's texts reuse its discussions and the members' associations: the length of one texts read.
 const TEXT_MS = 10_000;
-export const gitlab = (run: Run): RepositoryProvider => {
-  // A call below the host's API. :fullpath is the project of the current folder, whose host glab then reads from the clone. glab takes no
-  // port in --hostname, so it reads a host with one from GITLAB_HOST, which alone can name one.
-  const glab = (endpoint: string, args: string[] = [], input?: string) => {
-    if (!endpoint || endpoint.startsWith('-') || /[\0\r\n]/.test(endpoint)) throw new Error(`invalid GitLab API endpoint: ${endpoint}`);
-    return run(['api', ...(endpoint.includes(':fullpath') || host().includes(':') ? [] : ['--hostname', host()]), ...args, endpoint], input);
-  };
-  const get = <T,>(endpoint: string) => JSON.parse(glab(endpoint)) as T;
+// The answers of the reads, apart from the issues' own, so neither provider's reads push out the other's.
+const etags: EtagCache = new Map();
+// The provider over run, a runner of HTTP requests.
+export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
+  const http = gitlabHttp(run, etags);
+  // Each read is conditional: GitLab makes the ETag from the whole answer, so a 304 is never out of date.
+  const get = <T,>(endpoint: string) => http.get<T>(`/${endpoint}`, { cached: true });
+  const text = (endpoint: string) => http.text(`/${endpoint}`);
   // Every page of a list, or its first limit items.
-  const all = <T,>(endpoint: string, limit = Infinity): T[] => {
-    const perPage = Math.min(100, limit);
-    const at = (page: string) => `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${perPage}${page}`;
-    if (limit === Infinity) return glab(at(''), ['--paginate', '--output', 'ndjson']).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
-    const out: T[] = [];
-    for (let page = 1; out.length < limit; page++) {
-      const items = get<T[]>(at(`&page=${page}`));
-      out.push(...items);
-      if (items.length < perPage) break;
-    }
-    return out.slice(0, limit);
-  };
-  const send = <T,>(method: string, endpoint: string, body: Record<string, unknown>) => JSON.parse(glab(endpoint, ['-X', method, '--input', '-'], JSON.stringify(body))) as T;
+  const all = <T,>(endpoint: string, limit = Infinity) => http.pages<T>(`/${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${Math.min(100, limit)}`, limit, true);
+  const send = <T,>(method: string, endpoint: string, body?: unknown) => http.send<T>(method, `/${endpoint}`, { body }).data;
   // What read gives, or other where GitLab answers one of statuses.
   const unless = <T, O>(statuses: number[], other: O, read: () => T): T | O => {
     try { return read(); } catch (e) {
@@ -225,24 +217,24 @@ export const gitlab = (run: Run): RepositoryProvider => {
       throw e;
     }
   };
-  const at = (repo: string | null) => `projects/${repo === null ? ':fullpath' : encodeURIComponent(repo)}`;
+  const at = (repo: string) => `projects/${encodeURIComponent(repo)}`;
   const mrNumber = (n: number | string) => {
     const num = String(n);
     if (!MR_NUMBER.test(num)) throw new Error(`invalid merge request number: ${num}`);
     return num;
   };
-  const mrAt = (repo: string | null, n: number | string) => {
+  const mrAt = (repo: string, n: number | string) => {
     return `${at(repo)}/merge_requests/${mrNumber(n)}`;
   };
   const commitAt = (repo: string, ref: string) => `${at(repo)}/repository/commits/${encodeURIComponent(ref)}`;
   const project = (repo: string) => get<Project>(at(repo));
-  const mergeRequest = (repo: string | null, n: number | string) => get<MergeRequest>(mrAt(repo, n));
+  const mergeRequest = (repo: string, n: number | string) => get<MergeRequest>(mrAt(repo, n));
   const commit = (repo: string, ref: string) => get<Commit>(commitAt(repo, ref));
   const userOf = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0] : undefined);
   const userId = (login: string) => userOf(login)?.id;
   // Every entry of a commit's tree.
   const treeOf = (repo: string, sha: string) => all<{ id: string; path: string; type: string; mode: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(sha)}`);
-  const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
+  const fileText = (repo: string, name: string, ref: string) => text(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
   const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean; code_owner_approval_required?: boolean }>(`${at(repo)}/protected_branches`);
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.
   const rulesOf = (b: ReturnType<typeof protectedBranches>[number]) => [...(b.push_access_levels.every((l) => l.access_level === 0) ? ['pull_request'] : []), ...(b.allow_force_push ? [] : ['non_fast_forward']), 'deletion'];
@@ -270,6 +262,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
   // Has GitLab delete mr's source branch as it merges, by a merge or a train: only then does it retarget the merge requests on that branch
   // (https://docs.gitlab.com/user/project/merge_requests/#update-merge-requests-when-target-branch-merges). Returns mr as it is after.
   const removesBranch = (repo: string, mr: MergeRequest) => (mr.force_remove_source_branch === true ? mr : send<MergeRequest>('PUT', mrAt(repo, mr.iid), { remove_source_branch: true }));
+  // The open findings of kind from the page after on; none on Community Edition, whose schema lacks the field.
+  const findings = (repo: string, kind: AlertKind, after: string | null = null): Finding[] => {
+    const { data, errors } = http.graphql<Findings>(findingsQuery(kind), { path: repo, after });
+    if (errors?.some((e) => e.extensions?.fieldName === 'vulnerabilities')) return [];
+    if (errors?.length) throw new Error(`GitLab's GraphQL API: ${errors[0]!.message}`);
+    const page = data?.project?.vulnerabilities, next = page?.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    return [...page?.nodes ?? [], ...(next ? findings(repo, kind, next) : [])];
+  };
   const diffs = (repo: string, n: number, limit?: number) => all<Diff>(`${mrAt(repo, n)}/diffs`, limit);
 
   // The repository whose commit a pipeline ran: a merge request's pipeline runs in the target project, also for a fork's head.
@@ -300,9 +300,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     for (const m of all<Member>(`${at(repo)}/members/all`)) if (m.state === 'active') levels.set(m.username, Math.max(levels.get(m.username) ?? 0, m.access_level));
     return (login: string | undefined) => { const n = levels.get(login ?? '') ?? 0; return n >= OWNER ? 'OWNER' : n >= 10 ? 'MEMBER' : 'NONE'; };
   };
-  const discussions = (repo: string | null, n: number | string) => all<Discussion>(`${mrAt(repo, n)}/discussions`);
+  const discussions = (repo: string, n: number | string) => all<Discussion>(`${mrAt(repo, n)}/discussions`);
   // A merge request's discussions and the members' associations as a cached texts read takes them: comments, then review comments, in a row.
-  // shortcut: kept TEXT_MS without a conditional request, as glab sends none; read them with an ETag once GitLab's reads count toward a budget.
   const kept = new Map<string, { at: number; value: unknown }>();
   const recent = <T,>(key: string, read: () => T): T => {
     const now = Date.now();
@@ -323,7 +322,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     account: (of) => {
       const user = of ? userOf(of.login) : get<User>('user');
       if (!user) throw new Error('GitLab names no such account');
-      return { host: host(), id: String(user.id), login: user.username };
+      return { host: gitlabBase().url.host, id: String(user.id), login: user.username };
     },
     viewerPermission: (repo) => permissionOf(level(project(repo))) ?? '',
     permission: (repo, login) => {
@@ -417,7 +416,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     treeFiles: (repo, ref) => all<{ type: string; path: string }>(`${at(repo)}/repository/tree?recursive=true&pagination=keyset&ref=${encodeURIComponent(ref)}`).filter((f) => f.type === 'blob').map((f) => f.path),
     treeLinks: (repo, sha) => ({ truncated: false, links: treeOf(repo, sha).filter((f) => f.mode === '120000').map((f): [string, string] => [f.path, f.id]) }),
     treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((f) => f.type === 'blob' && f.mode !== '120000' && mayBeNamed(f.path, name)).map((f): [string, string] => [f.path, f.id]) }),
-    blobText: (repo, sha) => glab(`${at(repo)}/repository/blobs/${encodeURIComponent(sha)}/raw`),
+    blobText: (repo, sha) => text(`${at(repo)}/repository/blobs/${encodeURIComponent(sha)}/raw`),
     folderFiles: (repo, folder) => all<{ type: string; name: string }>(`${at(repo)}/repository/tree?pagination=keyset&path=${encodeURIComponent(folder)}`).filter((f) => f.type === 'blob').map((f) => f.name),
     rawFile: (repo, name) => fileText(repo, name, 'HEAD'),
 
@@ -483,7 +482,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); },
     // https://docs.gitlab.com/api/project_markdown_uploads/: the answered url is a path of the project, so it names no host.
     uploadPullRequestImages: (repo, n, bodyFile, files) => uploadImages(bodyFile, files, (file) => {
-      const { url } = JSON.parse(glab(`${at(repo)}/uploads`, ['-X', 'POST', '--form', `file=@${file}`])) as { url?: unknown };
+      const { url } = http.send<{ url?: unknown }>('POST', `/${at(repo)}/uploads`, fileForm('file', file)).data;
       if (typeof url !== 'string' || !/^\/uploads\/[0-9a-f]+\/[\w.-]+$/.test(url)) throw new Error('the address of the upload is no upload of the project');
       return url;
     }, (body) => { send('PUT', mrAt(repo, n), { description: inert(body) }); }),
@@ -540,14 +539,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
     // The car is read after the add, as GitLab's response shape is not relied on: no active car gives no entry.
     enqueuePullRequest: (repo, n, head) => {
       const car = `${at(repo)}/merge_trains/merge_requests/${mrNumber(n)}`;
-      glab(car, ['-X', 'POST', '--input', '-'], JSON.stringify({ sha: head, squash: true }));
+      send('POST', car, { sha: head, squash: true });
       const now = unless([404], null, () => get<{ status: string }>(car));
       return now !== null && CAR_ACTIVE.includes(now.status) ? mergeRequest(repo, n).sha ?? null : null;
     },
     // The merge trains API has no removal: cancelling the merge request's auto merge takes it out.
-    dequeuePullRequest: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
+    dequeuePullRequest: (repo, n) => { send('POST', `${mrAt(repo, n)}/cancel_auto_merge`); },
     // GitLab answers 409 for a merge request without one.
-    disableAutoMerge: (repo, n) => { if (provider.pullRequest(repo, n).autoMerge) glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
+    disableAutoMerge: (repo, n) => { if (provider.pullRequest(repo, n).autoMerge) send('POST', `${mrAt(repo, n)}/cancel_auto_merge`); },
     // A merge request's iid is no issue's number: its labels and notes are its own.
     addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },
     removePullRequestLabel: (repo, n, name) => {
@@ -563,9 +562,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     },
     pullRequestDraftedAt: (repo, n) => all<Note>(`${mrAt(repo, n)}/notes?sort=desc&order_by=created_at`, 100).find((x) => x.system && x.body.startsWith('marked this merge request as **draft**'))?.created_at ?? null,
     pullRequestChecks: (n, repo) => {
-      const mr = mergeRequest(repo ?? null, n);
-      const own = repo ?? gitlabLinks.parseWebUrl(mr.web_url)?.repo;
-      if (own === undefined) throw new Error(`merge request ${n} is in no project this provider reads`);
+      const own = repo ?? originFromCwd(gitlabLinks);
+      const mr = mergeRequest(own, n);
       return mr.sha ? commitChecks(own, mr.sha) : [];
     },
 
@@ -611,7 +609,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     pullRequestLabelEvents: (repo, n) => all<{ created_at: string; action: string; label?: { name: string } | null; user?: { username?: string } | null }>(`${mrAt(repo, n)}/resource_label_events`)
       .flatMap((e) => (e.label?.name && (e.action === 'add' || e.action === 'remove') ? [{ event: e.action === 'add' ? 'labeled' as const : 'unlabeled' as const, label: e.label.name, at: e.created_at, by: e.user?.username ?? null }] : []))
       .sort((a, b) => a.at.localeCompare(b.at)),
-    unresolvedThreads: (repo, n) => {
+    unresolvedThreads: (named, n) => {
+      const repo = named ?? originFromCwd(gitlabLinks);
       const open = discussions(repo, n).filter((d) => d.notes.some((c) => c.resolvable && !c.resolved));
       if (!open.length) return [];
       const mr = mergeRequest(repo, n);
@@ -628,7 +627,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     approvePullRequest: () => { throw new Error('the watcher approves no merge request of GitLab'); },
     dismissApprovals: () => { throw new Error('the watcher approves no merge request of GitLab'); },
     reviewPullRequest(repo, n, _head, body, comments) { this.commentPullRequest(repo, n, asOneComment(body, comments)); },
-    replyInThread: (repo, n, comment, body) => {
+    replyInThread: (named, n, comment, body) => {
+      const repo = named ?? originFromCwd(gitlabLinks);
       const thread = discussions(repo, n).find((d) => d.notes.some((c) => String(c.id) === String(comment)));
       if (!thread) throw new Error(`merge request ${n} has no thread with comment ${comment}`);
       return `${mergeRequest(repo, n).web_url}#note_${send<Note>('POST', `${mrAt(repo, n)}/discussions/${encodeURIComponent(thread.id)}/notes`, { body: inert(body) }).id}`;
@@ -644,12 +644,15 @@ export const gitlab = (run: Run): RepositoryProvider => {
     completedRuns: (repo, branch) => all<Pipeline>(`${at(repo)}/pipelines?ref=${encodeURIComponent(branch)}&scope=finished`, 100).map((p) => runOf(repo, p, 1)),
     activeWorkflows: () => [WORKFLOW],
     runJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).map((j) => ({ id: j.id, name: j.name, conclusion: ended(j.status, j.allow_failure)?.toLowerCase() ?? null, startedAt: j.started_at, completedAt: j.finished_at, steps: scriptStep(j) })),
-    jobLog: (repo, id) => glab(`${at(repo)}/jobs/${encodeURIComponent(String(id))}/trace`),
+    jobLog: (repo, id) => text(`${at(repo)}/jobs/${encodeURIComponent(String(id))}/trace`),
     stoppedJobs: (repo, id) => all<Job>(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/jobs`).flatMap(stoppedOf),
-    rerunFailed: (repo, id) => { glab(`${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`, ['-X', 'POST']); },
-    // Below Ultimate GitLab answers 403 or 404. A finding without an id has no page.
-    // shortcut: vulnerability_findings REST is deprecated in favor of GraphQL project.vulnerabilities; move with the polled reads before GitLab leaves experimental.
-    alerts: (repo, kind) => unless([403, 404], [], () => all<Finding>(`${at(repo)}/vulnerability_findings`)).filter((f) => f.id !== null && (f.state === undefined || ['detected', 'confirmed'].includes(f.state)) && REPORTS[kind].includes(f.report_type)).map((f) => ({ number: f.id!, severity: (SEVERITIES as readonly string[]).includes(f.severity) ? f.severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: kind === 'dependabot' ? f.location?.file ?? null : null, patched: null, createdAt: null })),
+    rerunFailed: (repo, id) => { send('POST', `${at(repo)}/pipelines/${encodeURIComponent(String(id))}/retry`); },
+    // Below Ultimate GitLab lists none or refuses. A finding the newest scan of the default branch no longer has stays in the state
+    // detected until a person resolves it, so it is left out here.
+    alerts: (repo, kind) => unless([403, 404], [], () => findings(repo, kind)).filter((f) => !f.resolvedOnDefaultBranch).map((f) => {
+      const severity = f.severity?.toLowerCase() ?? '';
+      return { number: Number(/\d+$/.exec(f.id)?.[0]), severity: (SEVERITIES as readonly string[]).includes(severity) ? severity : null, ecosystem: null, package: f.location?.dependency?.package?.name ?? null, manifest: f.location?.file ?? null, patched: null, createdAt: null };
+    }),
     // GitLab names no patched version, so nothing asks which fix it brings itself.
     alertTool: () => 'none',
     alertUpdates: () => ({}),

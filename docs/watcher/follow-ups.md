@@ -355,7 +355,7 @@ A flow run's worker saves the pictures of its change as PNG or JPEG files in `.c
 - It takes the first 10 files the text names, regular files of at most 5 MB each, follows no link, and refuses a file whose content is not the image its name says. A refused file shows as `N/A` with the reason, and the step goes on.
 - It uploads without a browser or a commit, with the access it edits the pull request with:
   - GitHub: `gh pr edit --attach`, which needs a `gh` with the flag. GitHub Enterprise Server takes no upload.
-  - GitLab: the [project's uploads](https://docs.gitlab.com/api/project_markdown_uploads/), which need `glab` 1.91.0 or later.
+  - GitLab: the [project's uploads](https://docs.gitlab.com/api/project_markdown_uploads/).
   - Gitea and Forgejo: attachments of the pull request.
   - Azure DevOps: [attachments of the pull request](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-attachments/create). Its description holds 4000 characters, links included.
 - It tries an upload once: where it fails, the pictures left out show as `N/A` and `watcher.log` names the reason. An answered address that is not below the configured host counts as failed.

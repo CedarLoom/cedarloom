@@ -55,7 +55,7 @@ import { planned, recordedRun, runsLines, runsOf, showLines, showRun, showTry, s
 import { type Current, details, estimateOf, heldRuns, keptLines, matrix, promote, promoteLines, reportLines, type Role, shown, stepReport } from './report.mts';
 import { readied, runSuite, userDoc } from './run.mts';
 import { configOf, todayFor, todayLines, todayOf, useLines, useOf } from './today.mts';
-import { addTask, BENCH_OFF, clone, compared, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, suggestions, suggestLines, suites, withPicks } from './suite.mts';
+import { addTask, BENCH_OFF, clone, compared, hasSuite, init, listSuites, namedSuite, ofRisk, plan, removeTask, type Scope, SCOPES, suggest, recordedSetups, suggestions, suggestLines, suites, withPicks } from './suite.mts';
 
 const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>] | <JSON>]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--mode replay|flow] [--flow <id>] [--review <agent>:<model>[:<effort>]] [--set <key>=<JSON>]... [--k <n>] [--split dev|heldout|all] [--risk low|medium|high|critical] [--compare <version>] [--best <n>] [--ccusage <file>] [--dry-run --json], run --more <run> [--config <agent>:<model>[:<effort>] | <JSON>]... [--k <n>] [--dry-run --json], run --again <run> [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] [--json], rescore [<suite> | --run <run>] [--missing] [--scorer checks|findings|judge], screen [<suite name or file>], promote [<suite name or file>] [--json], today [<suite name or file>] [--json], runs [--json], show <run> [<try>] [--json], use <run> [--json], export <run> [--with-titles] [--dry-run], compare <file or run>... [--json], diff <started A> <started B> [--json], stop [<run>], clean or report [<suite>] [--since <time>] [--latest] [--by plugin|skill|mcp|model|account|inventory]';
 // The options each command takes.
@@ -130,7 +130,10 @@ async function main() {
   }
   if (command === 'today') {
     const top = git(process.cwd(), 'rev-parse', '--show-toplevel'), config = resolveConfig({ project: top });
-    const now = todayFor(config, suiteAt(given, config).suite, benchLines(process.env), originRepo(top) ?? null);
+    // Without a name and before the first suite exists, the config still gives its setups and models.
+    const first = config.bench.suites[0]!;
+    const suite = given === undefined && !hasSuite(first) ? { name: first, tasks: [] } : suiteAt(given, config).suite;
+    const now = todayFor(config, suite, benchLines(process.env), originRepo(top) ?? null);
     console.log(values.json ? JSON.stringify(now, null, 2) : todayLines(now).join('\n'));
     return;
   }
@@ -246,7 +249,8 @@ async function main() {
     if (given !== undefined) throw new Error(USAGE);
     if (values.json) {
       const listed = suites();
-      console.log(JSON.stringify(listed.map((l) => ('suite' in l ? { scope: l.scope, file: l.file, ...l.suite } : l)), null, 2));
+      const ran = recordedSetups();
+      console.log(JSON.stringify(listed.map((l) => ('suite' in l ? { scope: l.scope, file: l.file, ...l.suite, tasks: l.suite.tasks.map((t) => ({ ...t, ran: ran.get(t.title.toLowerCase()) ?? null })) } : l)), null, 2));
       if (listed.some((l) => 'error' in l)) process.exitCode = 1;
       return;
     }

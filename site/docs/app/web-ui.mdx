@@ -379,9 +379,15 @@ Below the list, Compare runs and files puts 2 to 20 of your ended runs and of su
 
 Below that, What changed sets the newest ended run against the one before it of the same suite and project, from `cedarloom bench diff`: what changed in each setup, and how each measure moved on the tasks both ran, with its likely range.
 
-Start a run has its own page, `/bench/start`, for a watched project with a clone and a suite of it or of yours:
+Start a run has its own page, `/bench/start`, for a watched project with a clone. It starts from one finished task:
 
-![Start a run: today's setup beside two others, the tasks by risk class, and the tries, tokens, cost and time they take.](../../../app/docs/screenshots/bench-start-light.png#gh-light-mode-only)![Start a run: today's setup beside two others, the tasks by risk class, and the tries, tokens, cost and time they take.](../../../app/docs/screenshots/bench-start-dark.png#gh-dark-mode-only)
+- Pick a finished task: those of your suites and those `cedarloom bench suggest` suggests, searched and filtered by risk and size, each with the setup it ran in (As it ran), which every run compares. A task without a recorded setup says so.
+- A card per risk level adds the setup your settings give a ticket of that risk. A table per agent has a price a try for each model and effort, by earlier runs on tasks of that size; the name of a model, an effort or the agent adds all its setups, and a second click takes them out.
+- This run, in the side column, lists the setups with the tries, time, tokens and cost, at most 20 setups. From six setups on it offers one try each first, then only the best three again (`bench run --best 3`). Start asks with the cost first, adds the task to a suite where none holds it, then runs `cedarloom bench run` in the clone.
+
+All options switches to the form for a whole suite:
+
+![Start a run: the finished tasks to pick from, the setups to add, and This run with its sums.](../../../app/docs/screenshots/bench-start-light.png#gh-light-mode-only)![Start a run: the finished tasks to pick from, the setups to add, and This run with its sums.](../../../app/docs/screenshots/bench-start-dark.png#gh-dark-mode-only)
 
 - One row per setup, with its model, effort and flow. The first is today's setup, what most of the suite's tasks run in now by your settings (`cedarloom bench today`); the others are compared with it. Add models lists the known models by agent, each with the efforts it takes: one tap adds a model at an effort, a second takes it out, and a model not listed is typed at the end. Remove takes a row out. Other settings of a row sets another reviewer, the model that checks the fixes, the fix rounds, a file with your rule texts and a token limit.
 - The suite's tasks by risk class, each with a box and one for the whole class, and the tries per task.

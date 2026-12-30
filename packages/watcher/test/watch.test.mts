@@ -1212,7 +1212,7 @@ test('watcher rate gate: a pause of its host stops every GitHub call until its t
   const call = rateGate((name) => {
     if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
     return 'ok';
-  }, () => {}, () => clock, 'GitHub', () => 'github.com', pauses);
+  }, () => {}, () => clock, () => 'github.com', pauses);
   pauses.set('github.com', { until: clock + 600_000, why: 'to keep the GitHub budget' });
   assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
   clock += 600_000;

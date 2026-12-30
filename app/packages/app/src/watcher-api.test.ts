@@ -1677,7 +1677,15 @@ describe('the bench add routes', () => {
   });
 
   it('suggests tasks from the last read until one is added to a suite', async () => {
-    const task = { task: 'acme/app#7', title: 'Fix it', kind: 'fix', size: 'S', risk: 'low', reason: 'merged at once' };
+    const task = {
+      task: 'acme/app#7',
+      title: 'Fix it',
+      kind: 'fix',
+      size: 'S',
+      risk: 'low',
+      reason: 'merged at once',
+      ran: null,
+    };
     const { send, ran } = await served({
       ...IN_APP,
       'cedarloom bench suggest --pick 12 --json': [JSON.stringify([task]), '[]'],

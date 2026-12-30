@@ -17,6 +17,7 @@ import { isTopic } from './settings-topics.ts';
 import {
   benchRunSearch,
   benchSearch,
+  benchStartSearch,
   type ChoicesSearch,
   choicesSearch,
   costSearch,
@@ -306,7 +307,7 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench/start' }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/bench/start', validateSearch: benchStartSearch }).lazy(() =>
     import('./bench-start.tsx').then(({ BenchStart }) =>
       createLazyRoute('/bench/start')({
         component: () => <BenchStart client={useClient()} watched={useWatched()} />,

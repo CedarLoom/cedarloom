@@ -52,6 +52,8 @@ export const BenchRunPicks = z.strictObject({
     .min(1)
     .max(20),
   k: z.int().min(1).max(99),
+  // One try of each first, then only this many of the best again until they have k.
+  best: z.int().min(1).max(20).optional(),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
 
@@ -76,10 +78,17 @@ export const BenchPlan = z.object({
 });
 export type BenchPlan = z.infer<typeof BenchPlan>;
 
-/** `cedarloom bench today <suite> --json`: the configuration most tasks of a suite run in now, the models a run can take, the efforts each of their agents takes (none: the model's name holds it), the tries per task (k) the config sets, and what a try took before: per model, effort and task size (null: a task without one) the medians over the earlier runs in the repository, empty without one. */
+/** `cedarloom bench today [<suite>] --json`: the configuration most tasks of a suite run in now, the models a run can take, the efforts each of their agents takes (none: the model's name holds it), the tries per task (k) the config sets, and what a try took before: per model, effort and task size (null: a task without one) the medians over the earlier runs in the repository, empty without one. */
 export const BenchToday = z.object({
   suite: z.string(),
   today: BenchConfiguration.nullable(),
+  // The setup the config gives a task of each risk class; null where the build role names no candidate.
+  levels: z.object({
+    low: BenchConfiguration.nullable(),
+    medium: BenchConfiguration.nullable(),
+    high: BenchConfiguration.nullable(),
+    critical: BenchConfiguration.nullable(),
+  }),
   models: z.array(z.object(Model)),
   efforts: z.record(z.string(), z.array(z.string())),
   k: z.int().positive(),
@@ -106,6 +115,7 @@ export const BenchSuggested = z.array(
     size: z.string().nullable(),
     risk: ChoiceRisk.nullable(),
     reason: z.string(),
+    ran: BenchConfiguration.nullable(),
   }),
 );
 export type BenchSuggested = z.infer<typeof BenchSuggested>;
@@ -183,6 +193,8 @@ export const BenchSuites = z.strictObject({
           heading: z.string().nullable(),
           risk: ChoiceRisk.nullable(),
           size: z.string().nullable(),
+          // The setup the task was built in, by its record.
+          ran: BenchConfiguration.nullable(),
         }),
       ),
       configurations: z.array(BenchConfiguration),

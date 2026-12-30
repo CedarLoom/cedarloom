@@ -63,7 +63,7 @@ const below = (url: string, base: () => URL, isName: (name: string) => boolean):
 
 // A project directly in its group.
 export const GITLAB_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
-// GitLab's base URL, without a slash at its end, and its host as glab takes it. GITLAB_SUBFOLDER supplies a subpath when GITLAB_HOST has none.
+// GitLab's base URL, without a slash at its end. GITLAB_SUBFOLDER supplies a subpath when GITLAB_HOST has none.
 export const gitlabBase = () => {
   const named = process.env['GITLAB_HOST'] || 'gitlab.com';
   const url = new URL((/^https?:\/\//i.test(named) ? named : `https://${named}`).replace(/\/+$/, ''));
