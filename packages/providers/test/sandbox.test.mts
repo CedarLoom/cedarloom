@@ -1144,7 +1144,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   writeUser(config, credentials(root).sources);
   const env = { PATH: [bin, dirname(SRT ?? ''), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config };
   const plain = (...args: string[]) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
-  // --repo names a subfolder of the clone, as a watch entry's path may.
+  // --repo names a subfolder of the clone, as an entry's path may.
   mkdirSync(join(clone, 'sub'));
   const started = plain('start', '--sandbox', 'srt', '--agent', 'claude', '--repo', join(clone, 'sub'), '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);

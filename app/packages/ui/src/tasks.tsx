@@ -13,7 +13,9 @@ import { useRecentRubricFailures } from './score-breakdown.tsx';
 import { matchingRubricFailures } from './score-parts.ts';
 import { ShowMore } from './show-more.tsx';
 import { itemOf } from './starts.tsx';
+import { NoProject } from './no-project.tsx';
 import { TaskFilters } from './task-filters.tsx';
+import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { statusText, TaskDetail } from './task.tsx';
 import { TaskPane } from './task-pane.tsx';
 import { type OpenedRead, openedRead } from './task-reads.ts';
@@ -193,7 +195,7 @@ const useOpens = () => {
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
 // trends of the listed tasks follow it.
-const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode => {
+const Dashboard = ({ client, tasks, none }: { client: Api; tasks: Task[]; none: boolean }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
@@ -205,26 +207,31 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
   const [left, setLeft] = useState(back);
   const { select, open } = useOpens();
   const selected = taskOf(tasks, sel);
-  const listed = sorted(filtered(tasks, picks, period, now), order);
+  // While no project is watched the page has no filters, so none of the address hides a task.
+  const listed = sorted(none ? tasks : filtered(tasks, picks, period, now), order);
   return (
     <Stack>
-      {/* Another visit of the page starts from its address, not from what was typed. */}
-      <TaskFilters
-        key={visit}
-        tasks={tasks}
-        shown={listed.length}
-        now={now}
-        search={search}
-        show={(change) => {
-          // A filter that hides and shows the task again must not take the focus from the select.
-          setLeft(null);
-          void navigate({
-            to: '/tasks',
-            search: (prev: ListSearch) => ({ ...prev, ...change }),
-            replace: true,
-          });
-        }}
-      />
+      {none ? (
+        <NoProject link />
+      ) : (
+        // Another visit of the page starts from its address, not from what was typed.
+        <TaskFilters
+          key={visit}
+          tasks={tasks}
+          shown={listed.length}
+          now={now}
+          search={search}
+          show={(change) => {
+            // A filter that hides and shows the task again must not take the focus from the select.
+            setLeft(null);
+            void navigate({
+              to: '/tasks',
+              search: (prev: ListSearch) => ({ ...prev, ...change }),
+              replace: true,
+            });
+          }}
+        />
+      )}
       <TaskList client={client} listed={listed} opens={{ select: (key) => void select(key), open }} left={left} />
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed, tasks)} />
@@ -246,19 +253,26 @@ const Dashboard = ({ client, tasks }: { client: Api; tasks: Task[] }): ReactNode
  * The watcher's tasks of all time from one read of `cedarloom tasks --json`, which reads only local files: the key numbers and weekly trends
  * of the shown tasks, their filters and order work on that read, without another request.
  */
-export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load
-    queryKey={['tasks']}
-    request={() => client.GET('/api/tasks', { params: { query: {} } })}
-    pending={<ListingSkeleton columns={COLUMNS} lines={2} />}
-  >
-    {({ tasks }) => (
-      <Scoped refs={tasks.map(({ repo }) => repo)}>
-        {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} />}
-      </Scoped>
-    )}
-  </Load>
-);
+export const Tasks = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const none = watchesNone(watched);
+  const pending = <ListingSkeleton columns={COLUMNS} lines={2} />;
+  // Whether a project is watched decides whether filters show, so the page waits for that list.
+  if (watched.answered === null) return pending;
+  return (
+    <Load queryKey={['tasks']} request={() => client.GET('/api/tasks', { params: { query: {} } })} pending={pending}>
+      {({ tasks }) =>
+        // Tasks of a project watched before stay listed below the way to the first steps.
+        none && tasks.length === 0 ? (
+          <NoProject link />
+        ) : (
+          <Scoped refs={tasks.map(({ repo }) => repo)}>
+            {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} none={none} />}
+          </Scoped>
+        )
+      }
+    </Load>
+  );
+};
 
 // One task, or the way back to the list for a task that is there no more or out of the filter.
 const Opened = ({ opened, read, client }: { opened: TaskOpened | null; read?: OpenedRead; client: Api }): ReactNode => {

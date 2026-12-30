@@ -39,7 +39,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
   },
-  connect: { main: 'providers watch.owners watch.repos owners repos extensions', rare: 'labels hooks chat' },
+  connect: { main: 'providers owners repos workMode whoseWork areas path try extensions', rare: 'labels hooks chat' },
   improve: {
     main: 'features.scores features.judge scoring features.kaizen kaizen features.bench bench',
     rare: 'monitor features.monitor features.ponytail',
@@ -72,15 +72,15 @@ export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefine
 };
 
 // The keys whose rows are on the page of a project or an organization.
-const OF_PROJECTS = /^(?:priority|extensions|limits|owners|repos)(?:\.|$)/;
+const OF_PROJECTS = /^(?:priority|extensions|limits|workMode|whoseWork|areas|path|try)(?:\.|$)/;
 /** Whether the setting `key` has its row in Projects, as Settings writes what counts for every project. */
 export const isOfProjects = (key: string): boolean => OF_PROJECTS.test(key);
 
 /**
- * The link to the row of the setting `key`, on its topic's page or the page that edits it, `of` the host where the key is
- * one of host.json; the entry page for a key no topic names. A row scrolls to itself, so the page must not go to its top.
+ * The link to the row of the setting `key`, on its topic's page or the page that edits it; the entry
+ * page for a key no topic names. A row scrolls to itself, so the page must not go to its top.
  */
-export const settingAt = (key: string, of?: 'host') => {
+export const settingAt = (key: string) => {
   const topic = topicOf(key)?.topic;
   if (topic === undefined) return { to: '/settings' } as const;
   if (isOfProjects(key)) return { to: '/projects' } as const;
@@ -88,7 +88,7 @@ export const settingAt = (key: string, of?: 'host') => {
   if (/^flow\.triggers(?!.*\.waitHours$)/.test(key)) return { to: '/triggers' } as const;
   // A rule of the guard opens in the side column.
   const rule = /^guard\.rules\.([^.]+)/.exec(key)?.[1];
-  const search = rule === undefined ? { key, of } : { rule };
+  const search = rule === undefined ? { key } : { rule };
   const resetScroll = key.startsWith('guard.rules');
   return { to: '/settings/$topic', params: { topic }, search, resetScroll } as const;
 };
@@ -114,8 +114,6 @@ export interface Found {
   key: string;
   title: string | undefined;
   description: string | undefined;
-  /** Set for one of host.json, as the user config can have a key of the same name. */
-  of?: 'host' | undefined;
 }
 
 /** Every setting of the config schema: of the user config, of host.json, the feature switches, and those only Projects sets. */
@@ -125,7 +123,6 @@ export const schemaSettings = (read: SettingsRead): Found[] => {
       key: path.join('.'),
       title,
       description,
-      of: scope === 'host' ? scope : undefined,
     }));
   const { features, ...top } = read.schema.properties ?? {};
   const named = [

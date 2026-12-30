@@ -44,7 +44,7 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
   : args[0] === 'continue' ? { job: 'n-' + args[1], worktree, branch: 'feat/7-x' } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
-const config = (over: object = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
+const config = (over: object = {}) => writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', repos: {}, ...over }));
 config();
 const { cycle, unwatched } = await import('../src/poll/cycle.mts');
 const { outcomeOf, polledStatus } = await import('../src/poll/jobs.mts');

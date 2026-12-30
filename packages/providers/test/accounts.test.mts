@@ -376,7 +376,7 @@ if (args[0] === 'start') { console.log(JSON.stringify({ job: 'job-' + args[args.
 if (args[0] === 'continue') { console.log(JSON.stringify({ job: 'cont-1', worktree: '/w/cont-1', branch: 'feat/7-x' })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
 `, { id: 'accounts-test', provider: 'fake', env: { ...process.env, XDG_STATE_HOME: wState } });
-    writeFileSync(join(wState, 'cedarloom', 'watcher', 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 } }));
+    writeFileSync(join(wState, 'cedarloom', 'watcher', 'host.json'), JSON.stringify({ memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 } }));
     // Seed 5 small memory samples so Linux runners with low os.freemem() do not hold the second start under the 3 GiB default seed.
     const nowMs = Date.now();
     writeFileSync(join(wState, 'cedarloom', 'watcher', 'worker-memory.json'), JSON.stringify({
@@ -394,7 +394,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       workerPermissionMode: 'bypassPermissions',
       flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-      watch: { repos: { 'o/r': { workMode: 'build', path: wRepo } } },
+      repos: { 'o/r': { workMode: 'build', path: wRepo } },
       ...extraCfg,
     }));
     // Ready issues start flow runs, whose build steps start a cycle later.
@@ -446,7 +446,7 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       limited: true,
       role: { build: { candidates: [{ agent: 'codex', model: 'gpt-6.2-sol' }] } },
     }],
-    extraCfg: { watch: { repos: {} } },
+    extraCfg: { repos: {} },
   });
   const [contCall] = contPoll.calls.filter((c) => c[0] === 'continue');
   assert.ok(contCall, `expected continue call, got ${JSON.stringify(contPoll.calls)}`);

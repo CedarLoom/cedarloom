@@ -46,7 +46,7 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 
 ## An idea
 
-`/idea owner/repo Show the weather on each trail` files the ticket in that repository. It has to be one the watcher watches, by itself or through its owner. While `watch` names a single repository and no owner, leave its name out.
+`/idea owner/repo Show the weather on each trail` files the ticket in that repository. It has to be one the watcher watches, by itself or through its owner. While it watches a single repository and no owner, leave its name out.
 
 The ticket has no label and ends with the [outside line](../plugins/github.md#outside-text): no work starts on it until you remove that line.
 

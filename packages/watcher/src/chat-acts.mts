@@ -30,7 +30,7 @@ function answer({ repo, n, question, letter, label }: Answer): string {
 
 const TITLE = 80;
 // The repository an idea names as its first word, where the watcher watches it or its owner, else the only one watched; and its text.
-function placeOf(idea: string, watch: Config['watch']): { repo: string; text: string } {
+function placeOf(idea: string, watch: Pick<Config, 'owners' | 'repos'>): { repo: string; text: string } {
   const [, first = '', rest = ''] = /^(\S+)\s+([^]+)$/.exec(idea) ?? [], entries = [...watchEntries(watch).values()].map(([repo]) => repo), owners = Object.keys(watch.owners);
   const named = REPO_NAME.test(first) ? entries.find((repo) => sameRepo(repo, first)) ?? (owners.some((o) => o.toLowerCase() === first.split('/')[0]!.toLowerCase()) ? first : undefined) : undefined;
   if (named !== undefined) return { repo: named, text: rest };
@@ -54,7 +54,7 @@ export function doAct(act: Act): Done {
     readTokens(cfg, { seen: new Map() });
     if (answers) said = `Answered ${answer(act)}`;
     else {
-      const place = placeOf(act.idea, cfg.watch);
+      const place = placeOf(act.idea, cfg);
       target = repo = place.repo;
       said = `Filed ${file(act, place)}`;
     }

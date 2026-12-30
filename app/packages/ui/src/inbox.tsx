@@ -29,6 +29,7 @@ import { CopyLine } from './copy-line.tsx';
 import { useInboxJournal } from './inbox-gates.tsx';
 import { FailedAnswer, focusedInPlace, useOnceTrue } from './load.tsx';
 import { Empty, Listing } from './listing.tsx';
+import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
 import { ProposalsWaiting } from './proposals-waiting.tsx';
@@ -117,10 +118,14 @@ const Notices = ({ groups, of }: { groups: ReturnType<typeof shownOf>['groups'];
   );
 };
 
+// On a phone the line of filters scrolls in itself, so the current one may start past its end.
+const currentInSight = (list: HTMLUListElement | null): void =>
+  list?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
 // The groups as filters in one line, each with its count, the current one marked; keeps any active repository scope.
 const GroupList = ({ counts }: { counts: readonly (readonly [InboxPick | undefined, number | null])[] }): ReactNode => (
   <nav className="inbox-groups" aria-label={text('ui.inbox.groups')}>
-    <ul>
+    <ul ref={currentInSight}>
       {counts.map(([group, count]) => (
         <li key={group ?? 'all'}>
           {/* Without it the link of no group also counts as current beside every group. */}
@@ -205,10 +210,10 @@ const StepsScript = (): ReactNode => (
   </div>
 );
 
-// How the keyboard moves along the rows, where there are any.
+// How the keyboard moves along the rows, where there are any; a touch screen hides it.
 const KeysHint = ({ shows }: { shows: boolean }): ReactNode =>
   shows && (
-    <Text size="sm" c="dimmed">
+    <Text size="sm" c="dimmed" className="inbox-keys">
       {text('ui.inbox.keys')}
     </Text>
   );
@@ -254,23 +259,27 @@ const ApprovePicked = ({
   );
 };
 
-// The bulk marks over what shows.
+// The bulk marks over what shows; on a phone they stick to the window's end while an entry of it is `ticked`.
 const Bulk = ({
   marks,
   items,
   pick,
   picked,
+  ticked,
   children,
 }: {
   marks: Attention;
   items: readonly Finding[];
   pick: ReturnType<typeof usePicked>;
   picked: InboxPick | undefined;
+  ticked: boolean;
   children: ReactNode;
 }): ReactNode => (
-  <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'}>
-    {children}
-  </BulkMarks>
+  <div className="inbox-bulk" data-ticked={ticked || undefined}>
+    <BulkMarks marks={marks} items={items} picked={pick} approves={false} resolved={picked === 'dismissed'}>
+      {children}
+    </BulkMarks>
+  </div>
 );
 
 interface GroupsProps {
@@ -297,19 +306,31 @@ const Groups = (props: GroupsProps): ReactNode => {
   const stop = useAgentStop(client);
   const { problems, groups } = shownOf(layout, props.rows, picked);
   const kept = asks.filter(({ repo }) => keep(repo));
+  const items = itemsOf(kept, problems, groups);
+  const narrow = useMediaQuery(NARROW);
+  const bulk = (
+    <Bulk
+      marks={attention}
+      items={items}
+      pick={pick}
+      picked={picked}
+      ticked={[...kept.map(({ key }) => key), ...items.map(attention.keyOf)].some((key) => pick.keys.has(key))}
+    >
+      <ApprovePicked asks={kept} answers={answers} pick={pick} picked={picked} />
+    </Bulk>
+  );
   return (
     // Takes the focus once a stopped agent's button is gone.
     <div className="inbox-rows" tabIndex={-1} ref={(node) => void (stop.home.current = node)}>
       {stop.dialog}
       {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
-      <Bulk marks={attention} items={itemsOf(kept, problems, groups)} pick={pick} picked={picked}>
-        <ApprovePicked asks={kept} answers={answers} pick={pick} picked={picked} />
-      </Bulk>
+      {!narrow && bulk}
       <FailedAnswer {...journal} />
       <InboxDecisions client={client} asks={asks} keep={keep} answers={answers} attention={attention} picked={pick} />
       <KeysHint shows={kept.length + groups.length > 0} />
       {picked === 'steps' && <StepsScript />}
       <Sections problems={problems} groups={groups} of={{ attention, picked: pick, client, links }} stop={stop} />
+      {narrow && bulk}
       <Waiting
         loading={attention.loading}
         shown={kept.length + problems.length + groups.length}

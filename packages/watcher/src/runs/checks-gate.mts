@@ -8,12 +8,12 @@ import { type LeafFlowStep, STEP_PENDING } from '@cedarloom/flow/flow-exec';
 import { appendEvent, listRuns, readJournal, recordArtifact, type RunState } from '@cedarloom/flow/journal';
 import { gitSigns, hookFreeGit, hookFreeGitBatch } from '@cedarloom/shared/git';
 import type { Check, CiRun } from '@cedarloom/contracts/tracker';
-import { budget } from '@cedarloom/providers/registry';
 import { authorLogin } from '@cedarloom/shared/precheck';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { byAgent } from '@cedarloom/shared/thread';
 import { keptBranchRules } from '../branch-rules.mts';
 import { headChecks, labelsOf, log, message, readJobs, repoConfig, repositoryOf, sameLabel } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { OPEN, STOPPED } from '../merge/comments.mts';
 import { readyAt } from '../merge/objection.mts';
 import { restackDue, restackTo } from '../stack.mts';
@@ -47,7 +47,7 @@ function pullOf(state: RunState, push: Pushed) {
 export function lastEnd(repo: string, head: string, checks: Check[], bots: string[], fork = false): number {
   const judged = checks.filter((c) => c.workflow || !bots.includes(authorLogin(c.by)));
   let runs: CiRun[] = [];
-  try { runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo)); } catch (e) { if (budget.paused() || !refusal(e)) throw e; }
+  try { runs = repositoryOf(repo).headRuns(repo, head).filter((r) => fork || sameRepo(r.headRepository, repo)); } catch (e) { if (hostPause(repo) || !refusal(e)) throw e; }
   if (checkStates(judged).some((c) => c.state === 'pending') || runs.some((r) => r.status !== 'completed')) return Infinity;
   // A commit status has no end but the time it was set. A skipped run or check did nothing, and anyone's comment can start one, so its end does not count.
   return Math.max(0, ...[...judged.filter((c) => c.conclusion !== 'SKIPPED').map((c) => c.completedAt || c.startedAt), ...runs.filter((r) => r.conclusion !== 'skipped').map((r) => r.updatedAt)].map((at) => Date.parse(at) || 0));

@@ -17,7 +17,7 @@ export const TOKEN = '100200300:example-token-of-a-bot-for-tests', ACCOUNT = 424
 const token = join(root, 'token');
 writeFileSync(token, `${TOKEN}\n`, { mode: 0o600 });
 export const userConfig = join(root, 'config', 'cedarloom', 'cedarloom.json');
-writeFileSync(userConfig, JSON.stringify({ watch: { repos: { 'acme/app': { workMode: 'build' } } }, chat: { telegram: { token: { file: token }, account: String(ACCOUNT) } } }));
+writeFileSync(userConfig, JSON.stringify({ repos: { 'acme/app': { workMode: 'build' } }, chat: { telegram: { token: { file: token }, account: String(ACCOUNT) } } }));
 
 const login = { login: 'owner' };
 const comment = (id: string, createdAt: string, body: string) => ({ id, fullDatabaseId: id.slice(3), url: `https://github.com/acme/app/issues/7#issuecomment-${id.slice(3)}`, createdAt, body, author: login, authorAssociation: 'OWNER', userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] } });

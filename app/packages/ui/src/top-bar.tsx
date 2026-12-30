@@ -73,8 +73,11 @@ const useStart = (client: Api): { sending: boolean; failed: string | null; start
   return { sending: starting.sending, failed: starting.error, start: () => void starting.send() };
 };
 
+// The lights of a watcher that does not run, which Start starts.
+const STARTABLE = new Set<WatcherLight | null>(['unstarted', 'stopped', 'crashed']);
+
 /**
- * The watcher's light as a chip, with a Start button while it is stopped or crashed, in a slot of fixed width so no state
+ * The watcher's light as a chip, with a Start button while it does not run, in a slot of fixed width so no state
  * moves what follows; it links to Health, which holds the details. A live line says each new state, politely.
  */
 const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
@@ -108,8 +111,15 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
           <VisuallyHidden>{lines.join('. ')}</VisuallyHidden>
         </TopChip>
       )}
-      {(light === 'stopped' || light === 'crashed') && (
-        <button type="button" className="top-start" aria-label={text('ui.fix.cli', { label: 'start' })} onClick={start}>
+      {/* It stays while the start is sent, so a failed one leaves the focus on it. */}
+      {(sending || STARTABLE.has(read)) && (
+        <button
+          type="button"
+          className="top-start"
+          aria-label={text('ui.fix.cli', { label: 'start' })}
+          aria-disabled={sending}
+          onClick={sending ? undefined : start}
+        >
           <Play size={12} aria-hidden />
           <span className="top-label">{text('ui.top.start')}</span>
         </button>

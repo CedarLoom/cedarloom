@@ -1,5 +1,6 @@
 // The Linear issue provider (packages/contracts/src/tracker.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
+import { linearHost } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '@cedarloom/contracts/tracker';
 import { createdWith, issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
@@ -86,22 +87,28 @@ const isMissing = (errors?: { message?: string }[]) => (errors ?? []).some((e) =
 
 // The GraphQL endpoint and its login: an OAuth token goes as a bearer, an API key as it is.
 const access = (): Access => {
-  const host = (process.env['LINEAR_HOST'] || 'api.linear.app').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const key = process.env['LINEAR_API_KEY'];
-  return { api: `https://${host}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };
+  return { api: `https://${linearHost()}/graphql`, headers: key ? { Authorization: key.startsWith('lin_oauth_') ? `Bearer ${key}` : key } : {} };
 };
 
-// Converts a GitHub pull request attachment into a ClosingPullRequest, or null for non-PR attachments.
+// The repository and number of the pull request a link leads to, null for another link: GitHub's /pull/<n>, GitLab's /-/merge_requests/<n>
+// below a project in any group, and Gitea's and Forgejo's /pulls/<n>, whose instance may be served under a path of its own.
+function pullLink(url: string): { repo: string; number: number } | null {
+  const [, github, gitlab, gitea, n] = /^https?:\/\/[^/?#]+\/(?:([^/?#]+\/[^/?#]+)\/pull|([^?#]+?)\/-\/merge_requests|(?:[^?#]+\/)?([^/?#]+\/[^/?#]+)\/pulls)\/(\d+)(?:[/?#]|$)/.exec(url) ?? [];
+  const repo = github ?? gitlab ?? gitea, number = Number(n);
+  return repo !== undefined && Number.isSafeInteger(number) && number > 0 ? { repo, number } : null;
+}
+
+// Converts a pull request attachment into a ClosingPullRequest, or null for non-PR attachments.
+// shortcut: a link Linear keeps no status of counts as open, ask its forge once such links hold tickets back.
 function closingPr(attachment: LinearAttachment): ClosingPullRequest | null {
-  const match = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/(\d+)(?:[/?#]|$)/.exec(attachment.url);
-  if (!match) return null;
+  const link = pullLink(attachment.url);
+  if (!link) return null;
   const meta = attachment.metadata ?? {};
-  const number = typeof meta['number'] === 'number' ? meta['number'] : Number(match[1]);
-  if (!Number.isSafeInteger(number) || number < 1) return null;
   const rawStatus = String(meta['status'] ?? 'open').toLowerCase();
   const state = rawStatus === 'merged' ? 'MERGED' : rawStatus === 'closed' ? 'CLOSED' : 'OPEN';
   return {
-    number,
+    number: link.number,
     state,
     headRefName: typeof meta['branch'] === 'string' ? meta['branch'] : '',
     headRefOid: typeof meta['headSha'] === 'string' ? meta['headSha'] : '',
@@ -109,10 +116,10 @@ function closingPr(attachment: LinearAttachment): ClosingPullRequest | null {
   };
 }
 
-// Converts a GitHub pull request attachment into a SolvedPullRequest, or null for non-PR attachments.
+// Converts a pull request attachment into a SolvedPullRequest, or null for non-PR attachments.
 function solvedAttachment(attachment: LinearAttachment): SolvedPullRequest | null {
-  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#]|$)/.exec(attachment.url);
-  if (!match?.[1]) return null;
+  const link = pullLink(attachment.url);
+  if (!link) return null;
   const meta = attachment.metadata ?? {};
   const rawStatus = String(meta['status'] ?? 'open').toLowerCase();
   const merged = rawStatus === 'merged';
@@ -122,7 +129,7 @@ function solvedAttachment(attachment: LinearAttachment): SolvedPullRequest | nul
     mergedAt: typeof meta['mergedAt'] === 'string' ? meta['mergedAt'] : null,
     baseRefOid: typeof meta['baseSha'] === 'string' ? meta['baseSha'] : '',
     mergeCommit: typeof meta['mergeCommitSha'] === 'string' ? meta['mergeCommitSha'] : null,
-    baseRepository: match[1],
+    baseRepository: link.repo,
     changedFiles: typeof meta['changedFiles'] === 'number' ? meta['changedFiles'] : 0,
     files: [],
   };

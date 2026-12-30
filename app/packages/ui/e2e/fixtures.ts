@@ -372,11 +372,11 @@ export const dashboards: Answers = {
 // Neither the page nor a table in it scrolls sideways.
 export const fits = async (page: Page): Promise<void> => {
   // The sidebar changes its markup some frames after a new width, so what counts is the width the page settles at.
-  // What scrolls, and with the page what reaches past its edge, by its text.
+  // What scrolls, but for the Inbox's line of filters, and with the page what reaches past its edge, by its text.
   const wide = () =>
     page.getByRole('main').evaluate((main) => {
       const { scrollWidth, clientWidth } = document.documentElement;
-      const boxes = [main, ...main.querySelectorAll('*')].filter((box) => {
+      const boxes = [main, ...main.querySelectorAll('*:not(.inbox-groups ul)')].filter((box) => {
         const { display, overflowX } = getComputedStyle(box);
         // Inline text never scrolls, but Firefox gives it a scroll width beside a client width of 0.
         const scrolls = display !== 'inline' && ['auto', 'scroll'].includes(overflowX);
@@ -471,10 +471,13 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
   if (before !== null) await page.setViewportSize(before);
 };
 
+// Left and top on screen and on the page.
+type Place = Record<'x' | 'y' | 'pageX' | 'pageY', number>;
+
 // Where each control of the page stands, by its kind and name; names that more than one control has are left out.
-const places = (page: Page, asked: string): Promise<[string, string][]> =>
+const places = (page: Page, asked: string): Promise<[string, Place][]> =>
   page.evaluate((moves) => {
-    const seen = new Map<string, string | null>();
+    const seen = new Map<string, Place | null>();
     for (const control of document.querySelectorAll(
       '.shell :is(a[href], button, input, select, textarea, h1, h2, h3)',
     )) {
@@ -485,29 +488,35 @@ const places = (page: Page, asked: string): Promise<[string, string][]> =>
       if (name === '') continue;
       const key = `${control.tagName} ${name}`;
       const { x, y } = control.getBoundingClientRect();
-      // On screen, then on the page: a scroll changes one, a sticky bar keeps the first.
-      const at = [x, y, x + window.scrollX, y + window.scrollY].map((n) => String(Math.round(n))).join(',');
-      seen.set(key, seen.has(key) ? null : at);
+      // On screen and on the page: a scroll changes one, a sticky bar keeps the first.
+      seen.set(key, seen.has(key) ? null : { x, y, pageX: x + window.scrollX, pageY: y + window.scrollY });
     }
-    return [...seen].flatMap(([key, at]) => (at === null ? [] : [[key, at] as [string, string]]));
+    return [...seen].flatMap(([key, at]) => (at === null ? [] : [[key, at] as [string, Place]]));
   }, asked);
 
-// Whether a place differs both on screen and on the page.
-const elsewhereFrom = (was: string, at: string): boolean => {
-  const [a, b] = [was.split(','), at.split(',')];
-  return (a[0] !== b[0] || a[1] !== b[1]) && (a[2] !== b[2] || a[3] !== b[3]);
+// Whether a place differs both on screen and on the page, by half a pixel or more: Firefox scrolls by fractions of one, and a place
+// on the page then adds up to a hair more or less, which rounding could turn into a whole pixel.
+const elsewhereFrom = (was: Place, at: Place): boolean => {
+  const differs = (one: keyof Place): boolean => Math.abs(was[one] - at[one]) >= 0.5;
+  return (differs('x') || differs('y')) && (differs('pageX') || differs('pageY'));
 };
+
+// The page has drawn what it held.
+const drawn = (page: Page): Promise<unknown> =>
+  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 // Nothing on the page moves while `act` runs, after a click too: no control stands elsewhere afterwards, also one drawn
 // anew, and Chromium records no layout shift. `asked` selects what `act` asks to move, as the rows it filters.
 export const unmoved = async (page: Page, act: () => Promise<void>, asked = ''): Promise<void> => {
-  // The page answers a resize just before in its next frame, which is not of `act`.
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // The page answers a resize just before in its next frame, and its font may still load, which are not of `act`.
+  await drawn(page);
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  await drawn(page);
   const before = new Map(await places(page, asked));
   const stayed = async (): Promise<void> => {
     const elsewhere = (await places(page, asked)).flatMap(([key, at]) => {
       const was = before.get(key);
-      return was === undefined || !elsewhereFrom(was, at) ? [] : [`${key}: ${was} to ${at}`];
+      return was === undefined || !elsewhereFrom(was, at) ? [] : [JSON.stringify({ key, was, at })];
     });
     expect(elsewhere).toEqual([]);
   };
@@ -608,16 +617,6 @@ export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[
     return [200, { marks }];
   };
   return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
-};
-
-// Keeps the address window.open gets on the page's body, opening nothing.
-export const stubOpen = async (page: Page): Promise<void> => {
-  await page.evaluate(() => {
-    window.open = (href) => {
-      document.body.dataset['opened'] = String(href);
-      return null;
-    };
-  });
 };
 
 // The path of each POST the page sends from now on, but the session's own.

@@ -328,26 +328,20 @@
     "ui.attention.restore": ["Wiederherstellen"],
     "ui.attention.restore-picked": ["Auswahl wiederherstellen (", ["count"], ")"],
     "ui.attention.show-resolved": ["Erledigte zeigen (", ["count"], ")"],
-    "ui.autonomy.action": ["Aktion"],
-    "ui.autonomy.answer": [
-      ["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }],
+    "ui.autonomy.answer": [["answer", "select", { "ask": ["Fragen"], "notify": ["Melden"], "other": ["Tun"] }]],
+    "ui.autonomy.answer.about": [
       [
-        "upTo",
+        "answer",
         "select",
         {
-          "none": [],
-          "low": [" bei niedrigem Risiko"],
-          "medium": [" bis mittleres Risiko"],
-          "high": [" bis hohes Risiko"],
-          "other": [" bei jedem Risiko"]
+          "ask": ["Fragt Sie jedes Mal."],
+          "notify": ["Erledigt es und meldet es Ihnen."],
+          "other": ["Erledigt es und protokolliert es nur."]
         }
-      ]
-    ],
-    "ui.autonomy.answer.column": ["Antwort"],
-    "ui.autonomy.answer.hint": ["Eine Wahl speichert nur diese Antwort. Lässt sie mehr ohne Sie zu, fragt sie zuerst."],
-    "ui.autonomy.answer.name": [
-      ["action"],
-      ["own", "select", { "true": [", Ihre eigene Antwort"], "here": [", hier gesetzt"], "other": [] }]
+      ],
+      " Zählt immer als ",
+      ["risk"],
+      "."
     ],
     "ui.autonomy.answers.about": [
       "Bei „Fragen“ wartet CedarLoom auf Sie. Bei „Melden“ erledigt es das selbst und führt es für Sie auf, bei „Tun“ protokolliert es das nur. ",
@@ -355,24 +349,23 @@
         "of",
         "select",
         {
-          "user": ["● zeigt Ihre eigene Antwort, die auf jeder Stufe gilt."],
-          "level": [
-            "● zeigt eine Antwort, die diese Stufe setzt. Eine Aktion, die sie nicht nennt, fragt bei jedem Risiko."
-          ],
-          "entry": ["● zeigt eine Antwort, die hier gesetzt ist. Die anderen folgen dem, was ohne sie gilt."],
-          "other": [
-            "● zeigt eine Antwort, die cedarloom.json setzt. Sie fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."
-          ]
+          "user": ["Ihre eigene Antwort gilt auf jeder Stufe."],
+          "level": ["Eine Aktion, die diese Stufe nicht nennt, fragt bei jedem Risiko."],
+          "entry": ["Was hier nicht gesetzt ist, folgt dem, was ohne es gilt."],
+          "other": ["cedarloom.json fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."]
         }
       ],
-      " Eine Aktion mit einem Risiko unter ihrem Namen zählt immer als dieses Risiko. Die anderen antworten bis zu einem Risiko und fragen darüber."
+      " Eine Änderung wird sofort gespeichert. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
     ],
-    "ui.autonomy.back": [["action", "select", { "none": ["Wie Stufe"], "other": ["Wie Stufe: ", ["action"]] }]],
     "ui.autonomy.group": [
       [
         "group",
         "select",
-        { "merges": ["Merges"], "work": ["Arbeit an Tickets"], "other": ["Tickets, Releases und Einstellungen"] }
+        {
+          "byRisk": ["Hängt vom Risiko ab"],
+          "oneRisk": ["Zählt immer als kritisch"],
+          "other": ["Nur wenn Sie es erlauben"]
+        }
       ]
     ],
     "ui.autonomy.level": [
@@ -399,7 +392,7 @@
           "medium": ["Entscheidet bis zu mittlerem Risiko, fragt bei hohem und kritischem."],
           "high": ["Entscheidet bis zu hohem Risiko, fragt nur bei kritischem."],
           "full": ["Entscheidet alles und meldet es Ihnen danach. Einige Schritte bleiben immer Ihre."],
-          "other": ["Ihre eigene Stufe. Die Tabelle unten zeigt, was sie entscheidet und was sie fragt."]
+          "other": ["Ihre eigene Stufe. Die Zeilen unten zeigen, was sie entscheidet und was sie fragt."]
         }
       ]
     ],
@@ -430,7 +423,10 @@
     "ui.autonomy.list": [
       ["list", "select", { "allow": [["action"], ": nur diese"], "other": [["action"], ": bei diesen immer fragen"] }]
     ],
-    "ui.autonomy.lists": [["action", "select", { "none": ["Listen"], "other": ["Listen: ", ["action"]] }]],
+    "ui.autonomy.more": [
+      ["open", "select", { "true": ["Weniger"], "other": ["Mehr"] }],
+      ["action", "select", { "none": [], "other": [": ", ["action"]] }]
+    ],
     "ui.autonomy.moved": ["Kein Rückgängig: Das wurde seitdem anderswo geändert."],
     "ui.autonomy.narrowed": [
       [
@@ -462,7 +458,53 @@
         }
       ]
     ],
-    "ui.autonomy.read-at": ["Zählt immer als ", ["risk"]],
+    "ui.autonomy.reach": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Nie"],
+          "low": ["Niedriges Risiko"],
+          "medium": ["Bis mittleres Risiko"],
+          "high": ["Bis hohes Risiko"],
+          "other": ["Jedes Risiko, auch kritisches"]
+        }
+      ],
+      ["tells", "select", { "false": [", ohne es Ihnen zu melden"], "other": [] }]
+    ],
+    "ui.autonomy.reach.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Fragt Sie jedes Mal."],
+          "low": [
+            "Allein bei niedrigem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "medium": [
+            "Allein bis zu mittlerem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "high": [
+            "Allein bis zu hohem Risiko",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            ". Fragt darüber."
+          ],
+          "other": [
+            "Allein bei jedem Risiko, auch kritischem",
+            ["tells", "select", { "false": [", nur mit Protokoll"], "other": [", mit Meldung an Sie"] }],
+            "."
+          ]
+        }
+      ],
+      ["stops", "select", { "few": [" Hier kommen nur mittleres und kritisches vor."], "other": [] }]
+    ],
+    "ui.autonomy.refused": [
+      "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
+    ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
       "Verglichen mit Ihren heutigen Einstellungen, also zählt auch eine Einstellung, die Sie seitdem geändert haben. ",
@@ -515,7 +557,6 @@
       ["count", "plural", { "one": ["#", " Entscheidung lässt"], "other": ["#", " Entscheidungen lassen"] }],
       " sich nicht vergleichen: Eine ältere Version hat zu wenig aufgezeichnet, was nach 30 Tagen herausfällt, eine Ihrer Listen oder eine cedarloom.json, die CedarLoom nicht aufbewahrt hat, könnte entschieden haben, oder die Aufzeichnung nennt kein Repository."
     ],
-    "ui.autonomy.reset": [["action", "select", { "none": ["Zurücksetzen"], "other": ["Zurücksetzen: ", ["action"]] }]],
     "ui.autonomy.said": [
       [
         "said",
@@ -549,6 +590,24 @@
       ["never", "select", { "none": [], "other": ["Fragt immer bei ", ["block"], "."] }]
     ],
     "ui.autonomy.stale": ["Das wurde inzwischen anderswo geändert, daher wurde nichts gespeichert. Wählen Sie neu."],
+    "ui.autonomy.stop": [
+      [
+        "stop",
+        "select",
+        { "none": ["Nie"], "low": ["Niedrig"], "medium": ["Mittel"], "high": ["Hoch"], "other": ["Kritisch"] }
+      ]
+    ],
+    "ui.autonomy.tells": ["Meldet es Ihnen jedes Mal"],
+    "ui.autonomy.tells.about": [
+      [
+        "reach",
+        "select",
+        {
+          "none": ["Ohne Wirkung: Es fragt Sie jedes Mal."],
+          "other": ["Aus: Was es allein getan hat, steht nur im Protokoll."]
+        }
+      ]
+    ],
     "ui.autonomy.yours": ["Was immer Ihre Sache bleibt"],
     "ui.bench.about": [
       "Die Bench probiert Setups an denselben Aufgaben. Öffnen Sie einen Lauf, um ihn mit dem vorigen zu vergleichen."
@@ -3110,7 +3169,7 @@
           "starts_after": ["Startet nach einem anderen Ticket"],
           "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
           "red_branch": ["Wartet auf einen roten Standardzweig"],
-          "rate_limit": ["GitHub-Ratenlimit"],
+          "rate_limit": ["Ratenlimit"],
           "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
           "machine": ["Speicher, Prozessor, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
@@ -3292,7 +3351,13 @@
       [
         "step",
         "select",
-        { "build": ["Stellen Sie das Projekt auf Build"], "other": ["Markieren Sie ein Ticket als bereit"] }
+        {
+          "login": ["Melden Sie sich beim Repository-Host an"],
+          "add": ["Fügen Sie ein Projekt hinzu"],
+          "start": ["Starten Sie den Watcher"],
+          "build": ["Stellen Sie das Projekt auf Build"],
+          "other": ["Markieren Sie ein Ticket als bereit"]
+        }
       ]
     ],
     "ui.home.task": ["Aufgabe"],
@@ -4161,7 +4226,11 @@
       ]
     ],
     "ui.overview.watcher": [
-      ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
+      [
+        "running",
+        "select",
+        { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "never": ["Nie gestartet"], "other": ["Gestoppt"] }
+      ]
     ],
     "ui.owner-score.kept": ["Gespeichert"],
     "ui.owner-score.note": ["Notiz (optional)"],
@@ -4523,6 +4592,8 @@
       "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Reparieren, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
+    "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
+    "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
     "ui.projects.sync": [
       [
         "sync",
@@ -5086,6 +5157,7 @@
         {
           "here": ["Hier gesetzt"],
           "level": ["Von der Stufe"],
+          "inherited": ["Geerbt"],
           "owner": ["Von ", ["owner"]],
           "user": ["Von allen Projekten"],
           "project": ["Aus cedarloom.json"],
@@ -5495,6 +5567,8 @@
         {
           "run": ["Befehl"],
           "ext": ["Erweiterung"],
+          "id": ["In CedarLoom enthalten"],
+          "source": ["Git-Repository"],
           "hmac": ["Signatur (HMAC)"],
           "token": ["Token"],
           "standard": ["Standard Webhooks"],
@@ -5595,13 +5669,6 @@
     ],
     "ui.settings.undone": [["key"], " ist wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
-    "ui.settings.user-wins": [
-      "Ihre Benutzerkonfiguration setzt ",
-      ["key"],
-      " auf ",
-      ["value"],
-      "; dieser Wert gilt statt des Werts hier."
-    ],
     "ui.settings.worth": ["Einen Blick wert"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
@@ -6108,6 +6175,7 @@
           "waiting": ["Wartet"],
           "paused": ["Pausiert"],
           "look": ["Bitte ansehen"],
+          "unstarted": ["Nie gestartet"],
           "other": ["Gestoppt"]
         }
       ]
@@ -6118,6 +6186,7 @@
         "select",
         {
           "watching": ["CedarLoom beobachtet deine Projekte nur, daher startet keine neue Aufgabe"],
+          "unstarted": ["CedarLoom wurde noch nicht gestartet, daher startet keine Aufgabe"],
           "stopped": ["CedarLoom ist gestoppt, daher startet keine Aufgabe"],
           "crashed": ["CedarLoom wurde unerwartet beendet"],
           "missing": ["CedarLoom ist auf diesem Computer nicht installiert"],

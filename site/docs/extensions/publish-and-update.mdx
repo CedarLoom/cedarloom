@@ -65,7 +65,17 @@ In the app, Connections and extensions in Settings has the tab Add from URL. It 
 
 ![The tab Installed of Connections and extensions in Settings, with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-light.png#gh-light-mode-only)![The tab Installed of Connections and extensions in Settings, with an extension that waits for approval](../../../app/docs/screenshots/extension-installed-dark.png#gh-dark-mode-only)
 
-A repository can ask for your extension: `"extensions": ["https://github.com/you/countdown.git"]` in its `cedarloom.json`. That installs nothing. `cedarloom doctor` and `cedarloom setup` tell each person that it is missing.
+A repository can ask for your extension in its `cedarloom.json`, at one exact commit:
+
+```json
+{
+  "extensions": [
+    { "source": "https://github.com/you/countdown.git", "commit": "016bb23e71c23113950850971523e6d92212cd0f" }
+  ]
+}
+```
+
+That installs nothing. `cedarloom doctor` and `cedarloom setup` tell each person that it is missing, with the command that adds that commit. If they have another commit, both commands name the two, and nothing stops: one installed copy serves all their projects.
 
 ## Ship a new version
 

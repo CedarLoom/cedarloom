@@ -60,7 +60,7 @@ function turnOf(s: ReadyStart, hold: HoldStart): Turn | null {
   // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
   // they hold neither a kaizen run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
   const first = risky || retry;
-  const issueRole: Role = { build: own, risk, session: sessionOf(cfg.watch, repo, cfg.session), ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
+  const issueRole: Role = { build: own, risk, session: sessionOf(cfg, repo, cfg.session), ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
   const now = (first ? hostRoom : admitted)(poll, issueRole);
   // An issue with an override label or a stored override waits on its override's room, checked once its labels are read (runModels);
   // an unreadable overrides.json counts as one, and its read holds the start there.
@@ -143,7 +143,7 @@ function freshModels(s: ReadyStart, { risk, retry, overridden, now }: Turn, item
     hold('not started: its model override (overrides.json or its labels) was not read, tried again next poll');
     return null;
   }
-  const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
+  const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: sessionOf(cfg, repo, cfg.session), ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
   const candidateRoom = freshRisk === risk && !models.build && now.fits ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
   if (!candidateRoom.fits) {
     readAgain(s);

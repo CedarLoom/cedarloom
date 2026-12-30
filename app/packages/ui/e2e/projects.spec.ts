@@ -65,8 +65,14 @@ test('with nothing set up, Home leads to Projects, which names the command that 
   const main = page.getByRole('main');
   await viewWith(page, nothingSetUp, '/');
   await expect(main.getByText('cedarloom watch add <owner/repo> <path>')).toBeVisible();
-  // The command and the two steps after it, and nothing else of Home.
-  await expect(main.getByRole('listitem')).toHaveText(['Set the project to Build', 'Mark a ticket ready']);
+  // The first steps in order, and nothing else of Home.
+  await expect(main.getByRole('listitem')).toHaveText([
+    /^Log in to the repository host.*gh auth login/,
+    /^Add a project.*cedarloom watch add/,
+    'Set the project to Build',
+    /^Start the watcher.*cedarloom start/,
+    'Mark a ticket ready',
+  ]);
   await expect(main.locator('#overview-facts, table')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
@@ -81,6 +87,14 @@ test('with nothing set up, Home leads to Projects, which names the command that 
   await expect(main.getByText('gh auth login', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await accessibleInBoth(page);
+});
+
+test('a project page with no project watched leads to the first steps', async ({ page }) => {
+  await viewWith(page, nothingSetUp, '/projects/acme/app');
+  const main = page.getByRole('main');
+  await expect(main.getByText('The watcher does not watch acme/app.')).toBeVisible();
+  await main.getByRole('link', { name: 'Show the first steps' }).click();
+  await expect(page).toHaveURL(new URL('/', target.url).href);
 });
 
 test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {
@@ -174,7 +188,7 @@ test('projects: one set to Off stays in the list, folded under Off, and its menu
   const { held, answers } = oneProject('build');
   const settings = () => ({
     ...settingsRead,
-    values: { ...settingsRead.values, user: { watch: { repos: { 'acme/app': { path: '/work/app', ...held } } } } },
+    values: { ...settingsRead.values, user: { repos: { 'acme/app': { path: '/work/app', ...held } } } },
   });
   await viewWith(page, { ...projectAnswers, ...answers, 'GET /api/settings': () => [200, settings()] }, '/projects');
   await page.getByRole('button', { name: 'Build: work mode of acme/app' }).click();
@@ -214,15 +228,12 @@ const configOf = (reset: boolean) => ({
     ...settingsRead.values,
     user: {
       stacks: false,
-      watch: {
-        owners: {
-          acme: { session: 'terminal', maxOpenPullRequests: 8, repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } } },
-        },
-      },
+      owners: { acme: { workMode: 'fix', session: 'terminal', maxOpenPullRequests: 8 } },
+      repos: { 'acme/app': reset ? {} : { maxWorkers: 3 } },
     },
   },
 });
-const ENTRY = ['watch', 'owners', 'acme', 'repos', 'acme/app'];
+const ENTRY = ['repos', 'acme/app'];
 const site = ProjectSettings.parse(extensionFixture('project.json'));
 const projectOf = (reset: boolean) => ({
   repo: 'acme/app',
@@ -231,16 +242,22 @@ const projectOf = (reset: boolean) => ({
     ...Object.fromEntries(
       Object.entries(site.settings).map(([name, setting]) => [name, { ...setting, key: [...ENTRY, name] }]),
     ),
-    session: { value: 'terminal', layer: 'user', key: [...ENTRY, 'session'] },
-    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'user', key: [...ENTRY, 'maxWorkers'] },
+    workMode: { value: 'fix', layer: 'owner', key: [...ENTRY, 'workMode'] },
+    session: { value: 'terminal', layer: 'owner', key: [...ENTRY, 'session'] },
+    maxWorkers: { value: reset ? 'auto' : 3, layer: reset ? 'default' : 'local', key: [...ENTRY, 'maxWorkers'] },
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...ENTRY, 'maxOpenPullRequests'] },
   },
 });
 
-// The answers of acme's pages, with each change `sent`.
-const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
+// The answers of acme's pages, with each change `sent`; `level` is the user's level of autonomy for all projects, none without one.
+const pageAnswers = (level?: string): { answers: Answers; sent: unknown[] } => {
   const sent: unknown[] = [];
   let reset = false;
+  const read = () => {
+    const config = configOf(reset);
+    const user = { ...config.values.user, ...(level !== undefined && { autonomy: { level } }) };
+    return { ...config, values: { ...config.values, user } };
+  };
   return {
     sent,
     answers: {
@@ -251,10 +268,10 @@ const pageAnswers = (): { answers: Answers; sent: unknown[] } => {
         reset = true;
         return [200, { saved: true }];
       },
-      'GET /api/settings': () => [200, configOf(reset)],
+      'GET /api/settings': () => [200, read()],
       'POST /api/settings': (request) => {
         sent.push(request.postDataJSON());
-        return [200, configOf(reset)];
+        return [200, read()];
       },
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'GET /api/agents': () => [200, agentsRead],
@@ -325,14 +342,14 @@ const offered = async (page: Page): Promise<string[]> => {
 const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
     .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
-    // The project's page names a limit by the setting of the watch entry it narrows.
+    // The project's page names a limit by the setting of the entry it narrows.
     .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
-// The keys of the entry at `path` in the user config, but what it watches: the local copy's folder and the repositories.
+// The keys of the entry at `path` in the user config, but the local copy's folder.
 const entryKeys = (path: readonly string[]): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
     field.path.length === path.length + 1 &&
     path.every((key, at) => field.path[at] === key) &&
-    !['path', 'repos'].includes(field.path.at(-1) ?? '')
+    field.path.at(-1) !== 'path'
       ? [field.path.at(-1) ?? '']
       : [],
   );
@@ -355,7 +372,7 @@ test('project: the settings offer every setting the project may hold, each with 
   const workers = main.getByRole('group', { name: 'maxWorkers', exact: true });
   await expect(workers).toContainText('Set here');
   await expect(main.getByRole('group', { name: 'session', exact: true })).toContainText('From acme');
-  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('Default');
+  await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('From acme');
   await openGroups(page);
   const here = new Set(await offered(page));
   expect([...allowed('local'), ...entryKeys(ENTRY)].filter((key) => !here.has(key))).toEqual([]);
@@ -381,7 +398,7 @@ test('project: the settings offer every setting the project may hold, each with 
   ]);
 });
 
-test('project: a looser level typed for it alone is asked about with its own decisions before it is saved', async ({
+test('project: a looser level picked for it alone is asked about with its own decisions before it is saved', async ({
   page,
 }) => {
   const { answers, sent } = pageAnswers();
@@ -401,32 +418,33 @@ test('project: a looser level typed for it alone is asked about with its own dec
     '/projects/acme/app?tab=settings',
   );
   const level = page.getByRole('main').getByRole('group', { name: 'autonomy.level', exact: true });
-  await level.getByRole('combobox').fill('low');
-  await level.getByRole('combobox').press('Enter');
+  await level.getByRole('radio', { name: 'Low', exact: true }).click();
   await expect(question(page)).toContainText('In the last 30 days this would have made no decision without you.');
   expect(asked).toEqual(['?as=low&repo=acme%2Fapp']);
   expect(sent).toEqual([]);
 });
 
-// Picks that the actions of autonomy on the open page ask about every question of a worker.
-const askQuestions = async (page: Page): Promise<void> => {
+// Takes every worker's question back to the user, in the actions of autonomy on the open page.
+const askAlways = async (page: Page): Promise<void> => {
   const actions = page.getByRole('main').getByRole('group', { name: 'autonomy.actions', exact: true });
   await actions.getByRole('button', { name: 'Change autonomy.actions' }).click();
-  await actions.getByRole('combobox', { name: 'Decide worker questions' }).selectOption('ask');
+  const row = actions.getByRole('group', { name: 'autonomy.actions.questions', exact: true });
+  await row.getByRole('radio', { name: 'Never', exact: true }).click();
   await accessibleWhole(page);
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 
-test('project: the actions of autonomy have their table, for this machine and in the repository', async ({ page }) => {
-  const { answers, sent } = pageAnswers();
+test('project: the actions of autonomy have their rows, for this machine and in the repository', async ({ page }) => {
+  const { answers, sent } = pageAnswers('medium');
   await viewWith(page, answers, '/projects/acme/app?tab=settings');
-  await askQuestions(page);
+  await askAlways(page);
   await page.getByRole('radio', { name: /^In the repository/ }).check();
-  await askQuestions(page);
-  // The repository only merges less than the level None of this machine, which merges nothing.
-  const merges = page.getByRole('combobox', { name: 'Merges by itself' });
-  await expect(merges).toHaveValue('ask');
-  await expect(merges.getByRole('option', { name: 'Tell at low risk' })).toBeDisabled();
+  await askAlways(page);
+  // The repository only merges less than the level Medium of this machine.
+  const merges = page.getByRole('group', { name: 'autonomy.actions.merge', exact: true });
+  await expect(merges.getByRole('radio', { name: 'Medium', exact: true })).toBeChecked();
+  await expect(merges.getByRole('radio', { name: 'Low', exact: true })).toBeEnabled();
+  await expect(merges.getByRole('radio', { name: 'High', exact: true })).toBeDisabled();
   const value = { questions: 'ask' };
   // The first save's Undo still stands while the second one is on its way.
   await expect
@@ -437,10 +455,10 @@ test('project: the actions of autonomy have their table, for this machine and in
     ]);
 });
 
-test('organization: the settings and the actions of autonomy hold for all its projects, in its watch entry', async ({
+test('organization: the settings and the actions of autonomy hold for all its projects, in its entry', async ({
   page,
 }) => {
-  const { answers, sent } = pageAnswers();
+  const { answers, sent } = pageAnswers('medium');
   await viewWith(page, answers, '/projects/acme');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'acme', level: 2 })).toBeVisible();
@@ -448,17 +466,17 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   await expect(pulls).toContainText('Set here');
   await openGroups(page);
   const here = new Set(await offered(page));
-  expect([...allowed('owner'), ...entryKeys(['watch', 'owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
+  expect([...allowed('owner'), ...entryKeys(['owners', 'acme'])].filter((key) => !here.has(key))).toEqual([]);
   await accessibleInBoth(page);
   await pulls.getByRole('button', { name: /^Back to .*: maxOpenPullRequests$/ }).click();
   await expect(page.getByRole('status')).toBeVisible();
-  expect(sent).toEqual([{ path: ['watch', 'owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
-  await askQuestions(page);
+  expect(sent).toEqual([{ path: ['owners', 'acme', 'maxOpenPullRequests'], scope: 'user', value: null }]);
+  await askAlways(page);
   await expect
     .poll(() => sent.slice(1))
     .toEqual([
       {
-        path: ['watch', 'owners', 'acme', 'autonomy', 'actions'],
+        path: ['owners', 'acme', 'autonomy', 'actions'],
         scope: 'user',
         value: { questions: 'ask' },
       },

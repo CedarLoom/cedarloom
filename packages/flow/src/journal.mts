@@ -4,6 +4,7 @@
 export {
   type StepOutcome,
   type GateDecision,
+  type Byline,
   DISMISS_TYPES,
   type DismissType,
   dismissalReturns,
@@ -27,6 +28,8 @@ export {
   DEDUP_KEY,
   MAX_CHAIN_DEPTH,
   isValidIsoTimestamp,
+  isAccount,
+  isComputer,
   validateRunId,
   MAX_SUMMARY,
   checkSummary,

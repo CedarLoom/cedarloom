@@ -510,6 +510,20 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   await advanceFlowRun(opened.runId);
   assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr edit 7 ')).length, 1);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\n\nFixed text\.\n\n```\nCloses o\/r#1\n```\n\n<pre>\nCloses o\/r#1\n<\/pre>\n\n<pre>\nopen\n/);
+  // What a review declared as new public surface since goes into the body, a later statement in its place, each once.
+  const declare = async (surface: string[]) => {
+    appendEvent(opened.runId, { event: 'verdict.recorded', step: 'review', reviewer: 'opus', verdict: 'pass', treeSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), headSha: 'c'.repeat(40), ruleHash: 'r', surface });
+    gh({ origin: join(root, `origin-${n}`), branch: opened.branch, checks: [], uploads: 0 });
+    await advanceFlowRun(opened.runId);
+    const now = readFileSync(join(root, 'pr-body.md'), 'utf8');
+    await advanceFlowRun(opened.runId);
+    assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr edit 7 ')).length, 1);
+    return now;
+  };
+  assert.match(await declare(['src/cli.ts']), /^Closes o\/r#1\n\nFixed text\.[^]*\n\n## New public surface\n\nWhat each review declared:\n\n- `opus`: `src\/cli\.ts`\n\n<!-- cedarloom: agent -->\n?$/);
+  const later = await declare([]);
+  assert.match(later, /\n- `opus`: none\n\n<!-- cedarloom: agent -->\n?$/);
+  assert.equal(later.split('## New public surface').length, 2);
   const done = await shipped(undefined, 'b'.repeat(40));
   assert.equal(done.outcome, 'escalated');
   const none = await shipped(undefined);

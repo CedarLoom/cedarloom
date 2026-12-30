@@ -15,7 +15,7 @@ import { providerForms, type ProviderSettings } from './settings-providers.mts';
 import { roleForms, type RoleSettings } from './settings-roles.mts';
 import { rulesForms } from './settings-rules.mts';
 import { sessionForms, type SessionSettings } from './settings-session.mts';
-import { WATCH_PARTS, watchForms, type WatchSettings } from './settings-watch.mts';
+import { ENTRY_PARTS, watchForms, type WatchSettings } from './settings-watch.mts';
 import { TRIGGER } from './triggers.mts';
 import { IN_CODE, type Schema } from './values.mts';
 
@@ -34,5 +34,5 @@ export const namedForms = (): Record<string, Schema> => settingForms(NONE, {});
 // that code checks one by one.
 export const checkedForms = (): Record<string, Schema> => (checked ??= {
   ...Object.fromEntries(Object.entries(settingForms(NONE, {})).filter(([, form]) => !(IN_CODE in form))),
-  ...WATCH_PARTS, 'flow.select': SELECT_SCHEMA, 'flow.triggers': TRIGGER,
+  ...ENTRY_PARTS, 'flow.select': SELECT_SCHEMA, 'flow.triggers': TRIGGER,
 });

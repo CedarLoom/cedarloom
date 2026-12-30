@@ -2,7 +2,7 @@
 // fails the ready spec (readyComments); and its refine and shape issues (pollLabelRuns), each started as a flow run.
 import { FlowValidationError } from '@cedarloom/config/flow';
 import { listRuns, readJournal, reduceRun } from '@cedarloom/flow/journal';
-import { claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
+import { claimAuthors, claimComment, claimOf, staleClaim, staleComment } from '@cedarloom/shared/claim';
 import { whoseWork } from '@cedarloom/shared/order';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { isTaken, addLabel, branchKey, type Config, dropLabel, homeOf, key, labelsOf, log, message, note, noteHeld, type Poll, type Queued, record, sameLabel, trackerOf } from './common.mts';
@@ -108,15 +108,16 @@ const RENEW_HOURS = 0.5;
 // Releases each claim of an open issue of repo (its own tracker) that outlived its worker (staleClaim): no job of jobs.json, flow run or take
 // holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
 // nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
-// unread is kept. An issue that fails is logged and the rest go on.
+// unread is kept. An issue that fails is logged and the rest go on. Where the tracker does not tell who wrote a claim (claimAuthors) none is
+// released, which the log says once.
 // Where whoseWork is not all it renews each claim it holds before it is sessionHours old, with a `cedarloom claim` heartbeat, as another
 // watcher sees no worker of this one; with mine it releases only a claim its own login or App set the label of.
 // shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
-export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
-  // Only GitHub reports who a comment's author is, which a claim comment needs.
-  if (cfg.providers.issues !== 'github') return;
+export function releaseStaleClaims(repo: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
+  const counts = claimAuthors(cfg.providers, writes);
+  if (!counts) { note(poll, `${repo} issue claims`, `left-over ones stay until you remove ${labelsOf(repo).session}: ${cfg.providers.issues} does not tell whether the author of a claim may write to the repository`); return; }
   const flows = listRuns({ only: isFlowRun });
-  const whose = whoseWork(cfg.watch, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
+  const whose = whoseWork(cfg, repo), renews = whose !== 'all', releases = !poll.takes.partial && !flows.unreadable.length;
   if (!releases && !renews) return;
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);
@@ -132,7 +133,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
     try {
       if (whose === 'mine' && !held && !isOwnAuthor(setBy(n, updatedAt), issueLoginAt(repo, poll), poll.appBot)) continue;
       const labelled = labelTimes(repo, n, true)('labeled', names.session);
-      const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
+      const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled, counts)?.at ?? null;
       if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours - (held ? RENEW_HOURS : 0), now: Date.now() })) continue;
       if (held) {
         tracker.comment(repo, n, claimComment(`watcher-${issueLoginAt(repo, poll)}`, new Date()));
