@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitAt } from '../../shared/test/git-repo.mts';
 import { SPEC } from '../../shared/test/spec.mts';
-import { advanceFlowRun, appendEvent, calls, drop, flowEnded, flows, flowWorktree, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
+import { advanceFlowRun, appendEvent, calls, drop, flowEnded, flows, flowWorktree, readJournal, root, start, startFlowRun, stateOf } from './flow-runner-env.mts';
 import { bodyOf } from '../src/runs/facts.mts';
 import { change, lastComment, lift, prompts, reply, setTicket, startReady, ticket, withFlow, work } from './flow-runner-ticket-env.mts';
 
@@ -98,6 +98,9 @@ test('triage step: a ticket too thin to build waits for its owner, and A refines
   reply('A');
   await advanceFlowRun(runId, hooks);
   assert.deepEqual([steps(runId), ticket().labels], [['triage ok', 'refine running'], ['cl:session', 'cl:risk:high', 'cl:p1', 'cl:refine']]);
+  // The account is that of the reply's author, not one the watcher read for itself.
+  const answered = readJournal(runId).events.find((e) => e.event === 'question.answered');
+  assert.deepEqual(answered?.event === 'question.answered' && answered.account, { host: 'github.com', id: '7', login: 'me' });
   await work(runId, { title: 'Fix the start page title', body: 'The title of /start is wrong.', risk: 'critical' }, 'Named the page.');
   await advanceFlowRun(runId, hooks);
   assert.deepEqual(steps(runId), ['triage ok', 'refine ok', 'write ok', 'build running']);

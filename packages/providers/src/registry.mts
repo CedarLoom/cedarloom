@@ -124,6 +124,12 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
     issues: made('issues', HOSTS.issues, names.issues, issueRun),
   };
 };
+// The repository provider names picks over its own runner, each of whose calls ends after ms.
+export const repositoryWithin = (names: Record<Hosted, string>, ms: number): RepositoryProvider => {
+  const within = (run: Run): Run => Object.assign((args: string[], input?: string) => run(args, input, ms), run.of ? { of: (tool: string) => within(run.of!(tool)) } : {});
+  const own = CLI_REPOSITORY_PROVIDERS.has(names.repository) ? budget : (load('./tracker/http.mts') as typeof import('./tracker/http.mts')).httpRunner();
+  return hosted(names, { repository: within(own) }).repository;
+};
 // The pictures of a ticket's text as files for its worker (tracker/pictures.mts), whose code loads on first use too.
 export const loadPictures: typeof import('./tracker/pictures.mts').loadPictures = (...args) => (load('./tracker/pictures.mts') as typeof import('./tracker/pictures.mts')).loadPictures(...args);
 // A text as the watcher posts it on an issue of the issue provider name: on GitLab without a line it runs as a quick action (inert), as
