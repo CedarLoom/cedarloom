@@ -139,16 +139,17 @@ const Run = ({ client, show }: { client: Api; show: BenchShow }): ReactNode => {
   return (
     <Stack gap="lg">
       <Path here={nameOfRun(show.run)} />
-      <Group justify="space-between" align="flex-start">
+      {/* Two lines at every width: whether they fit on one changes as a run ends, which would move the page. */}
+      <Stack gap="xs">
         <Group gap="sm">
           <Title order={2}>{nameOfRun(show.run)}</Title>
           <RunState state={show.run.state} />
         </Group>
-        <Group gap="xs" align="flex-start">
+        <Group gap="xs" justify="flex-end" align="flex-start">
           <CompareLink run={show.run} />
           <RunActions client={client} run={show.run} />
         </Group>
-      </Group>
+      </Stack>
       <div className="bench-two">
         <Stack gap="lg">
           <Result show={show} against={against} choose={choose} opened={search.open} />

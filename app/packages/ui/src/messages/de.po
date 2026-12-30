@@ -1265,7 +1265,7 @@ msgstr "{what, select, about {Lauf {before} zu Lauf {after}.} added {Nur im neue
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
+msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Bewertung gegen Kosten} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"

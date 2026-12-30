@@ -1,12 +1,12 @@
 import './bench.css';
 import type { BenchShow } from '@cedarloom/core';
-import { Anchor, Button, CloseButton, Group, Stack, Text, Title } from '@mantine/core';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Button, CloseButton, Group, Stack, Text, Title } from '@mantine/core';
+import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
 import { Facts } from './bench-facts.tsx';
 import { measureOf, measureText, ofText, perSetup, scoreText, valueText } from './bench-format.ts';
-import { TryState } from './bench-tries.tsx';
+import { TryLink, TryState } from './bench-tries.tsx';
 import { UseForBuilds } from './bench-use.tsx';
 import { text } from './message.ts';
 import { costText, durationText } from './task-format.ts';
@@ -43,32 +43,32 @@ export const useNextRun = (show: BenchShow) => {
 
 type Names = { show: BenchShow; nameOf: (setup: string) => string };
 
-const NextSteps = ({ show, nameOf }: Names): ReactNode => {
-  const next = useNextRun(show);
+// The next steps of a run: its best three again, the same setups on another task, or with more tries.
+const stepsOf = ({ show, nameOf }: Names) => {
   const concluded = show.advice.kind !== 'close';
   const best = show.setups
     .flatMap((setup) => {
       const value = measureOf(show, 'score')?.setups.find((one) => one.setup === setup.setup)?.value;
-      return value == null ? [] : [{ ...setup, value }];
+      return value === undefined || value === null ? [] : [{ setup, value }];
     })
     .toSorted((a, b) => b.value - a.value)
-    .slice(0, 3);
+    .slice(0, 3)
+    .map(({ setup }) => setup);
   const tries = perSetup(show);
-  const steps = [
-    ...(concluded && show.setups.length > 3 && best.length === 3
-      ? [
-          {
-            step: 'best',
-            about: best.map(({ setup }) => nameOf(setup)).join('; '),
-            picks: { setups: best.map(({ configuration }) => configuration), tries: Math.max(3, tries) },
-          },
-        ]
-      : []),
+  const again = {
+    step: 'best',
+    about: best.map(({ setup }) => nameOf(setup)).join('; '),
+    picks: { setups: best.map(({ configuration }) => configuration), tries: Math.max(3, tries) },
+  };
+  return [
+    ...(concluded && show.setups.length > 3 && best.length === 3 ? [again] : []),
     { step: 'task', about: '', picks: { task: null } },
-    ...(concluded && tries < 9
-      ? [{ step: 'tries', about: '', picks: { tries: Math.min(9, tries * 2) } }]
-      : []),
+    ...(concluded && tries < 9 ? [{ step: 'tries', about: '', picks: { tries: Math.min(9, tries * 2) } }] : []),
   ];
+};
+
+const NextSteps = (names: Names): ReactNode => {
+  const next = useNextRun(names.show);
   return (
     <Stack gap="xs">
       <Title order={3} size="h5">
@@ -77,7 +77,7 @@ const NextSteps = ({ show, nameOf }: Names): ReactNode => {
       <Text size="sm" c="dimmed">
         {text('ui.bench.next.about')}
       </Text>
-      {steps.map(({ step, about, picks }) => (
+      {stepsOf(names).map(({ step, about, picks }) => (
         <Button key={step} variant="default" className="bench-next" onClick={() => next(picks)}>
           <strong>{text('ui.bench.next.step', { step })}</strong>
           {about !== '' && <span title={about}>{about}</span>}
@@ -106,6 +106,21 @@ const Progress = ({ show }: Pick<Names, 'show'>): ReactNode => {
   );
 };
 
+// A try by its number, which opens it, then how it ended and what it took.
+const TryLine = ({ run, one }: { run: string; one: BenchShow['tries'][number] }): ReactNode => (
+  <li>
+    <Group gap="xs" justify="space-between">
+      <Text size="sm">
+        <TryLink run={run} number={one.try} />
+      </Text>
+      <TryState state={one.state} uncounted={one.uncounted} />
+    </Group>
+    <Text size="sm" c="dimmed">
+      {[scoreText(one.score?.value ?? null), costText(one.usd), durationText(one.ms)].join(' · ')}
+    </Text>
+  </li>
+);
+
 // The tries of one setup, with its numbers; focus moves to its heading as it opens.
 const SetupTries = ({ show, nameOf, setup, close }: Names & { setup: string; close: () => void }): ReactNode => {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -131,29 +146,7 @@ const SetupTries = ({ show, nameOf, setup, close }: Names & { setup: string; clo
       {tries.length === 0 && <Text size="sm">{text('ui.bench.no-try')}</Text>}
       <ol className="bench-setup-tries">
         {tries.map((one) => (
-          <li key={one.try}>
-            <Group gap="xs" justify="space-between">
-              <Anchor
-                size="sm"
-                renderRoot={(props) => (
-                  <Link
-                    from="/bench/$run"
-                    to="/bench/$run/$try"
-                    params={{ run: show.run.run, try: String(one.try) }}
-                    search={(prev) => prev}
-                    resetScroll={false}
-                    {...props}
-                  />
-                )}
-              >
-                {text('ui.bench.try', { number: one.try })}
-              </Anchor>
-              <TryState state={one.state} uncounted={one.uncounted} />
-            </Group>
-            <Text size="sm" c="dimmed">
-              {[scoreText(one.score?.value ?? null), costText(one.usd), durationText(one.ms)].join(' · ')}
-            </Text>
-          </li>
+          <TryLine key={one.try} run={show.run.run} one={one} />
         ))}
       </ol>
     </Stack>

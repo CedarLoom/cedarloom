@@ -42,13 +42,17 @@ const pointsOf = (show: BenchShow) => {
   const scale = scaleOf(found);
   const done = show.run.state !== 'running';
   let letter = 0;
-  const points = found.map((one) => ({
-    ...one,
-    letter: done && one.setup.unbeaten ? String.fromCodePoint(65 + letter++) : '',
-    advised: done && show.advice.reason !== null && show.advice.setup === one.setup.setup,
-    x: scale.xOf(one.cost),
-    y: scale.yOf(one.score),
-  }));
+  const points = found.map(
+    ({ setup, score, cost }): Point => ({
+      setup,
+      score,
+      cost,
+      letter: done && setup.unbeaten ? String.fromCodePoint(65 + letter++) : '',
+      advised: done && show.advice.reason !== null && show.advice.setup === setup.setup,
+      x: scale.xOf(cost),
+      y: scale.yOf(score),
+    }),
+  );
   return { points, ...scale };
 };
 
@@ -62,23 +66,127 @@ const nearest = (event: MouseEvent<HTMLElement>, points: readonly Point[]): Poin
   return points.toSorted((a, b) => away(a) - away(b))[0];
 };
 
-/**
- * Score against cost: a dot per setup, one that no other beats with a letter and the advised one ringed twice. The chart is one
- * Tab stop; the arrow keys step through its dots, and a dot opens the tries of its setup.
- */
-export const CostChart = ({
-  show,
-  nameOf,
-  open,
-}: {
-  show: BenchShow;
-  nameOf: (setup: string) => string;
+type Names = { show: BenchShow; nameOf: (setup: string) => string };
+type Scale = ReturnType<typeof scaleOf>;
+
+// The lines of the scores and the marks of the costs.
+const Axes = ({ low, high, scores, xOf, yOf }: Scale): ReactNode => (
+  <>
+    {scores.map((score) => (
+      <span key={score} className="bench-gridline" style={{ bottom: `${yOf(score)}%` }}>
+        {valueText(score, 'score')}
+      </span>
+    ))}
+    {/* Round ticks may reach past the last doubling. */}
+    {ticks(Math.log2(high / low), true)
+      .filter((power) => power <= Math.log2(high / low))
+      .map((power) => low * 2 ** power)
+      .map((cost) => (
+        <span key={cost} className="bench-tick" style={{ left: `${xOf(cost)}%` }}>
+          {valueText(cost, 'usd')}
+        </span>
+      ))}
+  </>
+);
+
+const Unbeaten = ({ points, nameOf }: { points: readonly Point[]; nameOf: Names['nameOf'] }): ReactNode => (
+  <div>
+    <Text size="sm" fw={600}>
+      {text('ui.bench.chart.unbeaten')}
+    </Text>
+    {/* Of one height, so the letters of an ended run move nothing; reached by Tab to scroll it. */}
+    <ol className="bench-unbeaten" aria-label={text('ui.bench.chart.unbeaten')} tabIndex={0}>
+      {points
+        .filter(({ letter }) => letter !== '')
+        .map((point) => (
+          <li key={point.setup.setup} data-advised={point.advised}>
+            <i>{point.letter}</i>
+            <span>{nameOf(point.setup.setup)}</span>
+          </li>
+        ))}
+    </ol>
+  </div>
+);
+
+// The setups the chart leaves out, in the room all of them would take, so it moves nothing as their values arrive.
+const Absent = ({ show, nameOf, points }: Names & { points: readonly Point[] }): ReactNode => {
+  const line = (setups: readonly Setup[]) =>
+    setups.length > 0 && text('ui.bench.absent', { setups: setups.map(({ setup }) => nameOf(setup)).join(', ') });
+  return (
+    <Text size="sm" c="dimmed" component="div" className="bench-absent">
+      <span aria-hidden>{line(show.setups)}</span>
+      <span>{line(show.setups.filter((setup) => !points.some((point) => point.setup === setup)))}</span>
+    </Text>
+  );
+};
+
+type Plot = {
+  points: readonly Point[];
+  scale: Scale;
+  on: string | null;
+  setOn: (setup: string | null) => void;
+  said: (point: Point) => string;
   open: (setup: string) => void;
-}): ReactNode => {
-  const { points, low, high, scores, xOf, yOf } = pointsOf(show);
+};
+
+// The dots over their axes, one Tab stop that the arrow keys step through.
+const Dots = ({ points, scale, on, setOn, said, open }: Plot): ReactNode => {
   const [at, setAt] = useState(0);
-  const [on, setOn] = useState<string | null>(null);
   const dots = useRef<(HTMLButtonElement | null)[]>([]);
+  const step = (event: KeyboardEvent): void => {
+    const by = STEPS[event.key];
+    if (by === undefined) return;
+    event.preventDefault();
+    dots.current[Math.min(points.length - 1, Math.max(0, at + by))]?.focus();
+  };
+  return (
+    // The pointer's way to a dot; keys reach the dots themselves.
+    <div
+      className="bench-plot"
+      role="group"
+      aria-label={text('ui.bench.chart', { x: measureText('usdPerSolved'), y: measureText('score') })}
+      onKeyDown={step}
+      onMouseMove={(event) => setOn(nearest(event, points)?.setup.setup ?? null)}
+      onClick={(event) => {
+        const found = nearest(event, points);
+        if (event.target === event.currentTarget && found !== undefined) open(found.setup.setup);
+      }}
+    >
+      <Axes {...scale} />
+      {points.map((point, index) => (
+        <button
+          key={point.setup.setup}
+          ref={(node) => {
+            dots.current[index] = node;
+          }}
+          type="button"
+          className="bench-dot"
+          data-unbeaten={point.letter !== ''}
+          data-advised={point.advised}
+          data-on={point.setup.setup === on}
+          tabIndex={index === Math.min(at, points.length - 1) ? 0 : -1}
+          aria-label={said(point)}
+          style={{ left: `${point.x}%`, bottom: `${point.y}%` }}
+          onFocus={() => {
+            setAt(index);
+            setOn(point.setup.setup);
+          }}
+          onClick={() => open(point.setup.setup)}
+        >
+          <i>{point.letter}</i>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/**
+ * Score against cost: a dot per setup, one that no other beats with a letter and the advised one ringed twice. A dot opens the
+ * tries of its setup.
+ */
+export const CostChart = ({ show, nameOf, open }: Names & { open: (setup: string) => void }): ReactNode => {
+  const { points, ...scale } = pointsOf(show);
+  const [on, setOn] = useState<string | null>(null);
   const said = ({ setup, score, cost }: Point): string => {
     const range = measureOf(show, 'score')?.setups.find((one) => one.setup === setup.setup);
     return text('ui.bench.chart.dot', {
@@ -87,20 +195,7 @@ export const CostChart = ({
       cost: valueText(cost, 'usd'),
     });
   };
-  const step = (event: KeyboardEvent): void => {
-    const by = STEPS[event.key];
-    if (by === undefined) return;
-    event.preventDefault();
-    dots.current[Math.min(points.length - 1, Math.max(0, at + by))]?.focus();
-  };
   const read = points.find(({ setup }) => setup.setup === on);
-  const absent = show.setups.filter((setup) => !points.some((point) => point.setup === setup));
-  const left = (setups: readonly Setup[]) =>
-    setups.length > 0 && text('ui.bench.absent', { setups: setups.map(({ setup }) => nameOf(setup)).join(', ') });
-  // Round ticks may reach past the last doubling.
-  const across = ticks(Math.log2(high / low), true)
-    .filter((power) => power <= Math.log2(high / low))
-    .map((power) => low * 2 ** power);
   return (
     <Section title={text('ui.bench.section', { section: 'chart' })}>
       <Text size="sm" c="dimmed">
@@ -109,83 +204,17 @@ export const CostChart = ({
       <div className="bench-figure">
         <div>
           <Text size="sm">{measureText('score')}</Text>
-          {/* The pointer's way to a dot; keys reach the dots themselves. */}
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
-          <div
-            className="bench-plot"
-            role="group"
-            aria-label={text('ui.bench.chart', { x: measureText('usdPerSolved'), y: measureText('score') })}
-            onKeyDown={step}
-            onMouseMove={(event) => setOn(nearest(event, points)?.setup.setup ?? null)}
-            onClick={(event) => {
-              const found = nearest(event, points);
-              if (event.target === event.currentTarget && found !== undefined) open(found.setup.setup);
-            }}
-          >
-            {scores.map((score) => (
-              <span key={score} className="bench-gridline" style={{ bottom: `${yOf(score)}%` }}>
-                {valueText(score, 'score')}
-              </span>
-            ))}
-            {across.map((cost) => (
-              <span key={cost} className="bench-tick" style={{ left: `${xOf(cost)}%` }}>
-                {valueText(cost, 'usd')}
-              </span>
-            ))}
-            {points.map((point, index) => (
-              <button
-                key={point.setup.setup}
-                ref={(node) => {
-                  dots.current[index] = node;
-                }}
-                type="button"
-                className="bench-dot"
-                data-unbeaten={point.letter !== ''}
-                data-advised={point.advised}
-                data-on={point.setup.setup === on}
-                tabIndex={index === Math.min(at, points.length - 1) ? 0 : -1}
-                aria-label={said(point)}
-                style={{ left: `${point.x}%`, bottom: `${point.y}%` }}
-                onFocus={() => {
-                  setAt(index);
-                  setOn(point.setup.setup);
-                }}
-                onClick={() => open(point.setup.setup)}
-              >
-                <i>{point.letter}</i>
-              </button>
-            ))}
-          </div>
+          <Dots {...{ points, scale, on, setOn, said, open }} />
           <Text size="sm" ta="right">
             {measureText('usdPerSolved')}
           </Text>
         </div>
-        <div>
-          <Text size="sm" fw={600}>
-            {text('ui.bench.chart.unbeaten')}
-          </Text>
-          {/* Of one height, so the letters of an ended run move nothing; reached by Tab to scroll it. */}
-          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <ol className="bench-unbeaten" aria-label={text('ui.bench.chart.unbeaten')} tabIndex={0}>
-            {points
-              .filter(({ letter }) => letter !== '')
-              .map((point) => (
-                <li key={point.setup.setup} data-advised={point.advised}>
-                  <i>{point.letter}</i>
-                  <span>{nameOf(point.setup.setup)}</span>
-                </li>
-              ))}
-          </ol>
-        </div>
+        <Unbeaten points={points} nameOf={nameOf} />
       </div>
       <Text size="sm" mih="3lh" className="bench-readout">
         {read === undefined ? text('ui.bench.chart.hint') : said(read)}
       </Text>
-      {/* The room all setups would take, so the line moves nothing as their values arrive. */}
-      <Text size="sm" c="dimmed" component="div" className="bench-absent">
-        <span aria-hidden>{left(show.setups)}</span>
-        <span>{left(absent)}</span>
-      </Text>
+      <Absent show={show} nameOf={nameOf} points={points} />
     </Section>
   );
 };

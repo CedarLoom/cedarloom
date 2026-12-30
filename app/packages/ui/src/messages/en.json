@@ -1264,7 +1264,7 @@
           "compare": ["Compare runs and files"],
           "diff": ["What changed"],
           "setups": ["How the setups compare"],
-          "chart": ["Score against cost, tokens or time"],
+          "chart": ["Score against cost"],
           "other": ["Cost per model"]
         }
       ]

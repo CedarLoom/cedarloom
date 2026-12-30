@@ -1320,7 +1320,7 @@
           "compare": ["Läufe und Dateien vergleichen"],
           "diff": ["Was sich geändert hat"],
           "setups": ["Die Setups im Vergleich"],
-          "chart": ["Punktzahl gegen Kosten, Tokens oder Zeit"],
+          "chart": ["Bewertung gegen Kosten"],
           "other": ["Kosten je Modell"]
         }
       ]

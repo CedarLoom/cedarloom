@@ -114,6 +114,7 @@ test('the bench view lists every run, and one opens its page: its result in word
   await expect(table.getByRole('row', { name: /^Median time/ })).toHaveCount(0);
   await table.getByRole('button', { name: 'Time', exact: true }).click();
   await expect(table.getByRole('row', { name: /^Median time/ })).toBeVisible();
+  await panel.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
   await accessibleInBoth(page);
   // A stopped run says how far it came.
   await viewWith(page, showAnswers(), '/bench/20261208130000000');
@@ -239,7 +240,7 @@ test('a running bench fills in without moving the page, and stops once confirmed
     RUN,
   );
   const panel = page.getByRole('main');
-  await expect(panel.getByText('Nothing to compare yet')).toBeVisible();
+  await expect(panel.getByText('Not decided yet')).toBeVisible();
   await expect(panel.getByText('The bench still runs: 0 of 36 tries ended', { exact: false })).toBeVisible();
   const rows = panel.getByRole('table', { name: 'The setups, measured' }).getByRole('rowheader');
   const parts = [
@@ -252,7 +253,8 @@ test('a running bench fills in without moving the page, and stops once confirmed
   const before = await topsOf(parts);
   shown = { ...ended, run: { ...ended.run, state: 'running', ended: null } };
   await page.clock.runFor(16_000);
-  await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');
+  await expect(rows.first()).toContainText('claude opus (high)');
+  await expect(panel.getByText('The bench still runs: 36 of 36 tries ended', { exact: false })).toBeVisible();
   expect(await topsOf(parts)).toEqual(before);
   await panel.getByRole('button', { name: 'Stop' }).click();
   const ask = page.getByRole('dialog', { name: 'Stop' });
@@ -262,6 +264,7 @@ test('a running bench fills in without moving the page, and stops once confirmed
   await ask.getByRole('button', { name: 'Stop' }).click();
   await expect(panel.getByRole('button', { name: 'Run again' })).toBeVisible();
   expect(stops).toBe(1);
+  await expect(panel.getByRole('region', { name: 'Recommendation' })).toContainText('Use claude sonnet (medium)');
   await expect(panel.getByText('Stopping…')).toHaveCount(0);
   expect(await topsOf(parts)).toEqual(before);
 });
@@ -860,7 +863,12 @@ const withSetups = (count: number): BenchShow => {
     ...ended,
     advice: { ...ended.advice, setup: copies[1]?.copy.setup },
     named: ended.named.map((one) => ({ ...one, setup: copies[1]?.copy.setup })),
-    setups: copies.map(({ copy, index }) => ({ ...copy, unbeaten: index < 2, worse: index >= count - 2, today: false })),
+    setups: copies.map(({ copy, index }) => ({
+      ...copy,
+      unbeaten: index < 2,
+      worse: index >= count - 2,
+      today: false,
+    })),
     parts: ended.parts.map((part) => ({
       ...part,
       measures: part.measures.map((measure) => ({
@@ -877,7 +885,11 @@ const withSetups = (count: number): BenchShow => {
 test('from seven setups on the result has a chart for pointer and keys, and a ranked table with its worse setups folded', async ({
   page,
 }) => {
-  await viewWith(page, showAnswers(() => withSetups(16)), RUN);
+  await viewWith(
+    page,
+    showAnswers(() => withSetups(16)),
+    RUN,
+  );
   const panel = page.getByRole('main');
   const dots = panel.getByRole('group', { name: 'Score against Cost per solved try' }).getByRole('button');
   await expect(dots).toHaveCount(16);

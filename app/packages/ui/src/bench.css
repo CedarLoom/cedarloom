@@ -177,6 +177,12 @@
   text-align: left;
 }
 
+.bench-next span {
+  height: auto;
+  overflow: visible;
+  line-height: 1.4;
+}
+
 .bench-next span span {
   display: block;
   white-space: normal;
@@ -322,6 +328,7 @@
 .bench-rows small,
 .bench-rows [role="cell"] > span:first-child {
   display: block;
+  line-height: 1.5;
   min-height: 1.5em;
 }
 

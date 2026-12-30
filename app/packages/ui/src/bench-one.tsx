@@ -317,6 +317,9 @@ const missingOf = (task: Finished | undefined, others: number, all: number): str
   return others === 0 ? 'setup' : null;
 };
 
+// The best three run again, which takes two tries at least.
+const kOf = (best: boolean, k: number): number => (best ? Math.max(2, k) : k);
+
 // The run the picks make, its plan, and its start, which first adds the task to the suite where it is not there yet.
 const useRun = ({ client, repo, suites, task, today, latest, setups, tries }: Run) => {
   const queries = useQueryClient();
@@ -324,7 +327,7 @@ const useRun = ({ client, repo, suites, task, today, latest, setups, tries }: Ru
   const { ran, others, all } = setupsOf(task, setups);
   const offered = all.length >= OFFERED;
   const best = quick && offered;
-  const k = best ? Math.max(2, tries ?? today.k) : (tries ?? today.k);
+  const k = kOf(best, tries ?? today.k);
   const price = priceIn(today.prices, task?.size ?? 'M');
   const suite = suiteFor(suites, task?.task ?? '');
   const missing = missingOf(task, others.length, all.length);
@@ -417,17 +420,23 @@ const Setting = (run: Run): ReactNode => {
 
 type ReadsProps = { client: Api; repo: string; latest: BenchRunSummary | null; picks: BenchPicks | undefined };
 
+// The task and the setups picked, at first those a next step of a run filled in.
+const usePicks = (picks: BenchPicks | undefined) => {
+  const [picked, pick] = useState(picks?.task ?? '');
+  const [setups, change] = useState<BenchConfiguration[]>(picks?.setups ?? []);
+  return { picked, pick, setups, change, tries: picks?.tries ?? null };
+};
+
 const InClone = ({ client, repo, latest, picks }: ReadsProps): ReactNode => {
   const query = { params: { query: { repo } } };
   const listed = useAnswer(['bench-suites', repo], () => client.GET('/api/bench/suites', query));
   const suggested = useAnswer(['bench-suggested', repo], () => client.GET('/api/bench/suggested', query));
   const today = useAnswer(['bench-today', repo], () => client.GET('/api/bench/today', query));
-  const [picked, pick] = useState(picks?.task ?? '');
-  const [setups, change] = useState<BenchConfiguration[]>(picks?.setups ?? []);
+  const { picked, pick, setups, change, tries } = usePicks(picks);
   const suites = runnable(dataOf(listed.answered)?.suites ?? []);
   const tasks = finishedOf(repo, suites, dataOf(suggested.answered) ?? []);
   const task = tasks.find((one) => one.task === picked);
-  const run = { client, repo, suites, task, latest, setups, change, tries: picks?.tries ?? null };
+  const run = { client, repo, suites, task, latest, setups, change, tries };
   return (
     <Stack gap="xl">
       <Section title={text('ui.bench.one.pick')}>
