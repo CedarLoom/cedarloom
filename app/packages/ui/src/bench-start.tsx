@@ -377,7 +377,14 @@ const RunForm = ({ client, repo, suite, today, latest }: Fields): ReactNode => {
   return (
     <Stack gap="xl">
       <Section title={text('ui.bench.start.part', { part: 'setups' })}>
-        <SetupRows rows={rows} today={today.today} models={today.models} flows={flows} change={setRows} />
+        <SetupRows
+          rows={rows}
+          today={today.today}
+          models={today.models}
+          efforts={today.efforts}
+          flows={flows}
+          change={setRows}
+        />
       </Section>
       <Section title={text('ui.bench.start.part', { part: 'tasks' })}>
         <TaskPicker tasks={tasks} left={left} setLeft={setLeft} />

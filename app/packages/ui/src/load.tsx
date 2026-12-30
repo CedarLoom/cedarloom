@@ -449,7 +449,7 @@ export const Failed = ({
   again,
   refusal = null,
 }: {
-  message: string;
+  message: ReactNode;
   focus: boolean;
   again?: () => void;
   refusal?: Refusal | null;

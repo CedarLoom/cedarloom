@@ -198,6 +198,7 @@ export const giteaReads = (api: GiteaApi) => {
 
   return {
     latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
+    previewUrl: () => null,
     branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
     branchHead: (repo, branch) => unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id),
     commit: (repo, sha) => {

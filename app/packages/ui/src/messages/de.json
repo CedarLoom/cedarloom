@@ -159,6 +159,8 @@
     ],
     "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
     "ui.agents.waits": ["Wartet, bis das Kontingent wieder frei ist"],
+    "ui.answer.output": ["Ausgabe des Befehls"],
+    "ui.answer.refused": ["CedarLoom hat Ihre Antwort nicht angenommen."],
     "ui.artifacts.download": [["name"], " herunterladen"],
     "ui.artifacts.open": ["Öffnen"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -1155,10 +1157,13 @@
         }
       ]
     ],
-    "ui.bench.setup.add": ["Setup hinzufügen"],
+    "ui.bench.setup.add": ["Modelle hinzufügen"],
     "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
+    "ui.bench.setup.add-typed": ["Hinzufügen"],
+    "ui.bench.setup.another": ["Anderes Modell"],
     "ui.bench.setup.cap": ["Token-Limit je Versuch"],
     "ui.bench.setup.checker": ["Ein anderes Modell prüft die Korrekturen"],
+    "ui.bench.setup.close": ["Schließen"],
     "ui.bench.setup.flow": ["Flow"],
     "ui.bench.setup.no-flow": ["Eine Sitzung, ohne Flow"],
     "ui.bench.setup.number": ["Setup ", ["number"]],
@@ -1211,7 +1216,7 @@
         "part",
         "select",
         {
-          "setup": ["Fügen Sie ein Setup hinzu."],
+          "setup": ["Fügen Sie Modelle hinzu."],
           "model": ["Einem Setup fehlt noch das Modell."],
           "twice": ["Zwei Setups sind gleich. Ändern oder entfernen Sie eines."],
           "task": ["Wählen Sie mindestens eine Aufgabe."],
@@ -2840,11 +2845,8 @@
     "ui.gates.confirm": ["Ja, mergen"],
     "ui.gates.confirm-title": ["Diese kritische Änderung freigeben?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
-    "ui.gates.refused": [
-      "CedarLoom nimmt hier keine Antwort an: ",
-      ["why"],
-      ". Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
-    ],
+    "ui.gates.open": ["Pull Request öffnen"],
+    "ui.gates.refused": ["CedarLoom nimmt hier keine Antwort an, weil ein Worker ohne Sandbox gelaufen sein kann."],
     "ui.gates.title": ["Freigaben des Owners"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]

@@ -53,6 +53,8 @@ export const MESSAGE_IDS = [
   'ui.agents.role-name',
   'ui.agents.scopes',
   'ui.agents.waits',
+  'ui.answer.output',
+  'ui.answer.refused',
   'ui.artifacts.download',
   'ui.artifacts.open',
   'ui.artifacts.size',
@@ -179,8 +181,11 @@ export const MESSAGE_IDS = [
   'ui.bench.section',
   'ui.bench.setup.add',
   'ui.bench.setup.add-today',
+  'ui.bench.setup.add-typed',
+  'ui.bench.setup.another',
   'ui.bench.setup.cap',
   'ui.bench.setup.checker',
+  'ui.bench.setup.close',
   'ui.bench.setup.flow',
   'ui.bench.setup.no-flow',
   'ui.bench.setup.number',
@@ -696,6 +701,7 @@ export const MESSAGE_IDS = [
   'ui.gates.confirm',
   'ui.gates.confirm-title',
   'ui.gates.decided',
+  'ui.gates.open',
   'ui.gates.refused',
   'ui.gates.title',
   'ui.guards.action',
@@ -1617,6 +1623,8 @@ export interface MessagePlaceholders {
   'ui.agents.role-name': 'role';
   'ui.agents.scopes': never;
   'ui.agents.waits': never;
+  'ui.answer.output': never;
+  'ui.answer.refused': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';
@@ -1743,8 +1751,11 @@ export interface MessagePlaceholders {
   'ui.bench.section': 'section';
   'ui.bench.setup.add': never;
   'ui.bench.setup.add-today': never;
+  'ui.bench.setup.add-typed': never;
+  'ui.bench.setup.another': never;
   'ui.bench.setup.cap': never;
   'ui.bench.setup.checker': never;
+  'ui.bench.setup.close': never;
   'ui.bench.setup.flow': never;
   'ui.bench.setup.no-flow': never;
   'ui.bench.setup.number': 'number';
@@ -2260,7 +2271,8 @@ export interface MessagePlaceholders {
   'ui.gates.confirm': never;
   'ui.gates.confirm-title': never;
   'ui.gates.decided': 'decision';
-  'ui.gates.refused': 'why';
+  'ui.gates.open': never;
+  'ui.gates.refused': never;
   'ui.gates.title': never;
   'ui.guards.action': 'action';
   'ui.guards.add': never;

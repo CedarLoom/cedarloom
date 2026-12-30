@@ -6,7 +6,7 @@ import { type CandidateItem, CandidateList } from './role-candidates.tsx';
 
 type JsonObject = NonNullable<BenchConfiguration['settings']>;
 export type Models = BenchToday['models'];
-type Model = Models[number];
+export type Model = Models[number];
 
 const itemOf = ({ agent, model, effort }: Model): CandidateItem => ({ agent, model, effort: effort ?? null });
 const modelOf = ({ agent, model, effort }: CandidateItem): Model => ({

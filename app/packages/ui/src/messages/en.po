@@ -1513,7 +1513,7 @@ msgstr "{all, select, true {None of these setups has run yet, so tokens, cost an
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Add a setup to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
+msgstr "{part, select, setup {Add models to run.} model {A setup has no model yet.} twice {Two setups are the same. Change or remove one.} task {Pick at least one task.} other {Give the tries per task, 1 to 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -1533,7 +1533,19 @@ msgstr "Setup {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add"
-msgstr "Add a setup"
+msgstr "Add models"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.another"
+msgstr "Another model"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-typed"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.close"
+msgstr "Close"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add-today"
@@ -3005,7 +3017,7 @@ msgstr "The watcher then merges {task} at this commit. It cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.refused"
-msgstr "CedarLoom takes no answer here: {why}. Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
+msgstr "CedarLoom takes no answer here, because a worker may have run without a sandbox."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.decided"
@@ -6230,3 +6242,15 @@ msgstr "No effect: {key} turns it off."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "Show {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.open"
+msgstr "Open pull request"
+
+#. js-lingui-explicit-id
+msgid "ui.answer.refused"
+msgstr "CedarLoom did not take your answer."
+
+#. js-lingui-explicit-id
+msgid "ui.answer.output"
+msgstr "Command output"
