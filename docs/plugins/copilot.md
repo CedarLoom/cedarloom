@@ -33,7 +33,7 @@ A worker starts without `GH_TOKEN` and `GITHUB_TOKEN`, which Copilot would take 
 
 ## What a real run has shown
 
-`node .github/scripts/live-agents.mjs copilot` runs a worker on the real Copilot CLI, at a pinned version, against a server on this machine that plays the model with fixed answers. CI runs it [every week](../development.md#live-providers).
+`node .github/scripts/live-agents.mjs copilot` runs a worker on the real Copilot CLI, at a pinned version, against a server on this machine that plays the model with fixed answers. [What a real run has shown](index.md#what-a-real-run-has-shown) names the version. CI runs it [by hand](../development.md#live-providers).
 
 - **Proven there:** the install commands of both plugins on a release build; the hooks at the start of a session and of a subagent and before a tool call, with the plugin's folder in `PLUGIN_ROOT`; the plugin's agents; an `auto` worker of the plain session provider on a model endpoint of your own, which writes and commits a file; the guard's refusal of a call in the session and of one in a subagent; the end at a usage limit; the session ID, the messages and the transcript as CedarLoom reads them.
 - **Not proven:** that a real model builds a ticket, so Copilot support stays experimental; a GitHub sign-in, the usage limit of a subscription, and that your plan offers the models of the [grade table](index.md#model-map); the calls of `edit`, `str_replace_editor`, `apply_patch`, `powershell`, `ask_user` and MCP tools; an interactive session, its slash commands and its workflows; the terminal session provider; the removal of the old marketplace by [`cedarloom update`](../cli/update.md); versions other than the pinned one.

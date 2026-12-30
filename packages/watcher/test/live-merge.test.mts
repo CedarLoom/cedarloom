@@ -66,6 +66,8 @@ for (const name of ['gitea', 'forgejo']) {
           console.log = (line: unknown) => lines.push(String(line));
           try { await cycle(m); } finally { console.log = log; }
           if (asks && lines.slice(from).some((l) => l.includes(`${repo}#${n}: not merged, labelled cl:needs-human: merge at medium risk asks you first`))) gateCommand(['approve', `${repo}#${n}`]);
+          // The host dates labels and comments in whole seconds, by which the watcher tells its own label from a person's.
+          if (asks) await sleep(1000);
         };
         const merged = async (n: number, runId: string) => {
           for (let left = 6; on.pullRequest(repo, n).state !== 'MERGED'; left--) {
