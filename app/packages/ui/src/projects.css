@@ -295,7 +295,7 @@ button.projects-cell:hover {
 
   .projects thead th:nth-child(n + 3):not(:last-child) {
     width: auto;
-    padding-inline: 0;
+    padding-inline: 0 0.25rem;
   }
 
   /* A focused control never stays under the heads. */

@@ -155,7 +155,7 @@ const ProjectMode = ({
   };
   return (
     <div className="projects-modebox">
-      <Switch name={text('ui.work-mode.name', { repo })} mode={mode} set={own || lone} pick={set} />
+      <Switch name={text('ui.work-mode.name', { repo })} mode={mode} set={modeFrom === 'own' || lone} pick={set} />
       {own && (
         <span className="projects-slot">
           <b>{text('ui.projects.own')}</b>

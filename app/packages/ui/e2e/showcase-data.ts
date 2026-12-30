@@ -572,11 +572,11 @@ export const ANSWERS: Record<string, unknown> = {
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
       repo,
       workMode: 'active',
-      modeFrom: 'own',
+      modeFrom: repo === FIELD ? 'own' : 'owner',
       wouldStart: null,
       clone: repo === CLI ? null : `/home/owner/src/${repo.split('/')[1]}`,
     })),
-    owners: [],
+    owners: [{ owner: 'larkspur-studio', workMode: 'active' }],
     findings: [],
   }),
   'GET /api/projects': ProjectStates.parse({
