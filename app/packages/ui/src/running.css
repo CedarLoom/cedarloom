@@ -37,8 +37,9 @@
     table-layout: fixed;
   }
 
+  /* Room for the longest state on one line. */
   .home-running th:nth-child(1) {
-    width: 15%;
+    width: 10.5rem;
   }
 
   .home-running th:nth-child(2) {

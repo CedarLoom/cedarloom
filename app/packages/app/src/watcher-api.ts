@@ -66,7 +66,7 @@ import { flowRoutes } from './flows-api.ts';
 import { branchRulesRoutes } from './branch-rules-api.ts';
 import { guardRulesRoutes } from './guard-rules-api.ts';
 import { ruleTextRoutes } from './rule-texts-api.ts';
-import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
+import { inClones, agentRoutes, featureRoutes, settingsRoutes, sharedFileRoute } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
 import {
@@ -538,6 +538,7 @@ export const watcherRoutes = (
   others.push(benchAddRoutes(app, machine, lists, log));
   for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes, ruleTextRoutes, branchRulesRoutes])
     add(app, machine, lists);
+  sharedFileRoute(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
   usageRoutes(app, machine);

@@ -73,9 +73,9 @@ Runs the plugin's `bench.mts`, which lists the bench runs in `bench.jsonl`, the 
 
 ## `cedarloom bench show <run> [<try>] [--json]`
 
-Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, what they advise, the best setup with the cheapest and fastest as good as it, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
+Prints one bench run by its id: each configuration's [measures](../plugins/bench.md#measures) with their likely range, what they advise, the best setup with the cheapest and fastest as good as it, the setups no other beats and those clearly worse, up to which effort more effort paid off, while it runs where each setup stands, and its tries. With a try's number, prints that try: its setup, score, checks, findings, time, cost, changes and the last 100 lines of its log. It needs no `features.bench`.
 
-- `--json` prints `{ "run", "advice", "named", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
+- `--json` prints `{ "run", "advice", "named", "efforts", "setups", "tasks", "parts", "judge", "tries" }`, and for a try `{ "run", "try" }` with its log ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 - It exits 1 for a run or try that is not recorded.
 
 ## `cedarloom bench use <run> [--json]`
@@ -88,7 +88,7 @@ Prints, per risk class of one bench run, the setup that won and the `cedarloom c
 
 ## `cedarloom bench today [<suite name or file>] [--json]`
 
-Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class. `--json` prints `{ "suite", "today", "models", "k" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, and `k` is `bench.k`.
+Prints the configuration your config runs most of the suite's tasks in now, by their risk class: the first `models.build` candidate, in the flow of that class, and the median price, time and tokens of a try of each model, effort and task size over its earlier runs in this repository, or that there is none. `--json` prints `{ "suite", "today", "models", "efforts", "k", "prices" }`, where `models` lists the models of your build role and `grades` on an agent whose tokens the bench can read, `k` is `bench.k` and `prices` is empty without an earlier run ([Runs and tries](../plugins/bench.md#runs-and-tries)).
 
 ## `cedarloom bench export <run> [--with-titles] [--dry-run]`
 

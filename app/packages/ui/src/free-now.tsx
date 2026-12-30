@@ -25,7 +25,7 @@ import { useNow } from './when.tsx';
 
 const REFRESH_MS = 60_000;
 // From this width the column stands beside the page; below it "Free now" opens it.
-const BESIDE = '(min-width: 85.375em)';
+const BESIDE = '(min-width: 100em)';
 const NEXT = 5;
 
 type Gate = NonNullable<Resources['gates']>[number];

@@ -10,6 +10,7 @@
   font-size: var(--cl-type-caption-font-size);
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .badge svg {

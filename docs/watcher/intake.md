@@ -67,7 +67,7 @@ The watcher's next poll files the ticket under your login, without a label. Its 
 
 - An alert whose ticket is open files no other one. After you close it, the next delivery of the alert files a new one.
 - A crash loses no delivery and files none twice. A ticket the host refuses is tried again at the next poll.
-- One poll files at most 20 tickets, the oldest delivery first.
+- One poll files at most 20 tickets, the oldest delivery first. A delivery the host refuses takes no place among them, so it holds back no other repository.
 - The deliveries of a sender you removed are dropped.
 
 Waiting deliveries are files in `$XDG_STATE_HOME/cedarloom/watcher/intake/waiting`. An empty file in `done` marks each one filed, for 30 days.

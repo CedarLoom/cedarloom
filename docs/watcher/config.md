@@ -124,7 +124,7 @@ The keys live in the config the plugin's loader resolves ([Model map](../plugins
 
 ### `flow.points`
 
-Steps at the flow's hook points, set as `flow.points.<step>.<point>` ([ADR 0010](../decisions/0010-flow-as-code.md)). The table in `packages/config/src/flow.mts` (`POINTS`) names each point's runner, the step kinds it takes and the layers each kind may come from, its effects, each step's timeout and whether a failure stops the step it guards. A step adds a hold, a finding or context; it never skips a step, approves or merges. Each layer sets at most 5 steps per point. `cedarloom config show` lists each point's steps with their layers.
+Steps at the flow's hook points, set as `flow.points.<step>.<point>` ([ADR 0010](../decisions/0010-flow-as-code.md)). The table in `packages/config/src/flow.mts` (`POINTS`) names each point's runner, the step kinds it takes and the layers each kind may come from, its effects, each step's timeout and whether a failure stops the step it guards. A step adds a hold, a finding or context; it never skips a step, approves or merges. Each layer sets at most 5 steps per point; a step that both your config and the project's hold runs once. `cedarloom config show` lists each point's steps with their layers.
 
 | Point | Runs in | Steps | Fails |
 |---|---|---|---|

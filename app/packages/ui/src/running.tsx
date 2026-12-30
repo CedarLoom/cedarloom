@@ -289,6 +289,7 @@ const Lines = ({
     <Listing
       dense
       columns={['state', 'step', 'task', 'repo', 'duration', 'tokens', 'agent', 'model']}
+      wide={['agent', 'model']}
       empty={empty}
       rows={shown.map((line) => [
         line.key,

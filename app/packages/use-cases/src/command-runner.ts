@@ -98,7 +98,7 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
 };
 
 /**
- * The environment a command runs with, or undefined to inherit `base`: a cedarloom command gets CEDARLOOM_ACTOR=app, which
+ * The environment a command runs with over `base`: git fetches nothing by itself, a cedarloom command gets CEDARLOOM_ACTOR=app, which
  * its history records (but not `start` and `update`, whose watcher outlives the app), and `cedarloom update` loses ORCA_PROVIDER_TREE so a restarted watcher from an older CLI outlives the
  * Orca session that started the app.
  */
@@ -106,8 +106,9 @@ export const envFor = (
   command: Parameters<Exec>[0],
   args: readonly string[],
   base: NodeJS.ProcessEnv,
-): NodeJS.ProcessEnv | undefined => {
-  if (command !== 'cedarloom') return undefined;
+): NodeJS.ProcessEnv => {
+  // A read of a partial clone fetches no object it lacks.
+  if (command === 'git') return { ...base, GIT_NO_LAZY_FETCH: '1' };
   const env: NodeJS.ProcessEnv = { ...base, CEDARLOOM_ACTOR: 'app' };
   if (args[0] === 'update') delete env['ORCA_PROVIDER_TREE'];
   // The watcher started or updated from here runs workers, whose commands are not the app's.
@@ -287,7 +288,7 @@ const run = (
       // A process group of its own, so a stop reaches what the command started; Windows ends the tree by taskkill.
       detached: process.platform !== 'win32',
       windowsHide: true,
-      ...(env === undefined ? {} : { env }),
+      env,
     });
     const { stop, settle, why } = stoppable(child, command, args, signal);
     const full = () => stop({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });

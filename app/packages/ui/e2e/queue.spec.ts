@@ -347,7 +347,7 @@ test('Hold keeps the row in its place, in the list and beside it, and Release ta
 test('no ticket of a project that is not set to Active says that it starts now', async ({ page }) => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   await viewWith(page, ordered().answers, '/tickets');
   const next = page.getByRole('complementary', { name: 'Free now' });
   await expect(rowOf(page, 'Draw the map')).toContainText('Starts now');
@@ -369,6 +369,6 @@ test('the start order fits every width and keeps the room a long title needs', a
   await expect(titles(page)).toHaveCount(4);
   await fitsEverywhere(page);
   // Beside the side column.
-  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
   expect((await boxOf(page.getByRole('columnheader', { name: 'Ticket' }))).width).toBeGreaterThan(240);
 });

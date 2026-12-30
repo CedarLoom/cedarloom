@@ -7866,6 +7866,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SharedFile'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/features': {
     parameters: {
       query?: never;
@@ -12373,6 +12429,12 @@ export interface components {
         value: number;
         clear: boolean;
       }[];
+      efforts: {
+        agent: string;
+        model: string;
+        upTo: string;
+        setup: string;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -12392,6 +12454,12 @@ export interface components {
           };
           version?: string;
         };
+        /** @enum {string} */
+        state: 'waiting' | 'working' | 'ended';
+        tries: number;
+        msLeft: number | null;
+        unbeaten: boolean;
+        worse: boolean;
         today: boolean;
         models: string[];
         reviewModels: string[];
@@ -12788,6 +12856,16 @@ export interface components {
         [key: string]: string[];
       };
       k: number;
+      prices: {
+        agent: string;
+        model: string;
+        effort?: string;
+        size: string | null;
+        tries: number;
+        usd: number | null;
+        ms: number;
+        tokens: number;
+      }[];
     };
     BenchSuggestedInput: {
       task: string;
@@ -13224,6 +13302,10 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
+    };
+    SharedFileInput: {
+      committed: components['schemas']['JsonValueInput'] | null;
+      merged: components['schemas']['JsonValueInput'] | null;
     };
     SettingSetInput: {
       path: string[];
@@ -18529,6 +18611,12 @@ export interface components {
         value: number;
         clear: boolean;
       }[];
+      efforts: {
+        agent: string;
+        model: string;
+        upTo: string;
+        setup: string;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -18548,6 +18636,12 @@ export interface components {
           };
           version?: string;
         };
+        /** @enum {string} */
+        state: 'waiting' | 'working' | 'ended';
+        tries: number;
+        msLeft: number | null;
+        unbeaten: boolean;
+        worse: boolean;
         today: boolean;
         models: string[];
         reviewModels: string[];
@@ -18944,6 +19038,16 @@ export interface components {
         [key: string]: string[];
       };
       k: number;
+      prices: {
+        agent: string;
+        model: string;
+        effort?: string;
+        size: string | null;
+        tries: number;
+        usd: number | null;
+        ms: number;
+        tokens: number;
+      }[];
     };
     BenchSuggested: {
       task: string;
@@ -19390,6 +19494,14 @@ export interface components {
           [key: string]: string | number | boolean | null | string[];
         };
       }[];
+    };
+    SharedFile: {
+      committed: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+      } | null;
+      merged: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+      } | null;
     };
     SettingSet: {
       path: string[];

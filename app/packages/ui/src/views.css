@@ -326,6 +326,28 @@ main {
   padding: var(--cl-space-sm) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
 }
 
+/* A page starts at the left and ends at this width; a flow's drawing takes the window's. */
+main:not([data-drawing]) {
+  max-width: 100rem;
+}
+
+/* A link in a table has the size of its row. */
+td .mantine-Anchor-root,
+td .home-target {
+  font-size: inherit;
+}
+
+/* A box, as an inline link takes no height. */
+td a.mantine-Anchor-root {
+  display: inline-block;
+  min-height: var(--cl-size-target);
+  align-content: center;
+}
+
+time {
+  white-space: nowrap;
+}
+
 /* The view title, and on Projects its extensions' toolbar, which scrolls sideways rather than wrap onto a line of its own. */
 .page-header:has(.page-toolbar) {
   flex-wrap: nowrap;

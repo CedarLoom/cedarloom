@@ -90,6 +90,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/settings/file': () => [200, { committed: null, merged: null }],
     'GET /api/branch-rules': () => [200, { read: null }],
     'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
     // A settings topic also reads these.
@@ -462,7 +463,7 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
-    for (const width of [320, 390, 768, 1280, 1366, 1440]) {
+    for (const width of [320, 390, 768, 1280, 1440, 1600]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
       // oxlint-disable-next-line no-await-in-loop -- as above

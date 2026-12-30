@@ -67,6 +67,20 @@
   min-width: 0;
 }
 
+/* What gives a project's value to the team; its room stays without it, for two lines of words. */
+.setting-line-share {
+  display: flex;
+  flex: 0 0 16rem;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 2.25rem;
+  text-align: end;
+}
+
+.setting-line-state:has(> .setting-line-share) > .setting-line-where {
+  min-height: 2.25rem;
+}
+
 /* A long key wraps, none of it cut. */
 .setting-line-key {
   display: flex;
@@ -127,7 +141,9 @@
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
-  .setting-line-state {
+  .setting-line-state,
+  .setting-line-share,
+  .setting-line-state:has(> .setting-line-share) > .setting-line-where {
     min-height: var(--cl-size-target-coarse);
   }
 
@@ -162,6 +178,27 @@
 @container (width <= 44rem) {
   .setting-line-parts {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting-line-state:has(> .setting-line-share) {
+    flex-wrap: wrap;
+  }
+
+  /* Its own line under the origin, with the way back at its end. */
+  .setting-line-state:has(> .setting-line-share) > .setting-line-where {
+    flex-basis: 100%;
+  }
+
+  /* The key wraps only where both do not fit, and leaves the words beside it the room for two lines. */
+  .setting-line-state:has(> .setting-line-share) .setting-line-origin {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) fit-content(60%);
+  }
+
+  .setting-line-share {
+    flex: 1 1 0;
+    justify-content: flex-start;
+    text-align: start;
   }
 
   /* A switch alone stands beside its name, where nothing else takes that place. */
