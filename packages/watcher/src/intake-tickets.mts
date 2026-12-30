@@ -12,7 +12,7 @@ import { log, type Memory, message, note, readJson, trackerOf, writeJson } from 
 import { type Delivery, doneMarks, INTAKE, waiting } from './intake.mts';
 import { isOwnAuthor } from './records/pull-request.mts';
 
-// The deliveries one poll takes at most: a host limits what an account writes in a minute, and the rest wait for the next poll.
+// The deliveries one poll settles at most: a host limits what an account writes in a minute, and the rest wait for the next poll.
 const PER_POLL = 20;
 
 const MARK = /^<!-- cedarloom: alert ([0-9a-f]{64}) delivery ([0-9a-f]{64}) -->$/m;
@@ -37,7 +37,10 @@ export function fileAlerts(poll: Pick<Memory, 'seen' | 'logins'>, sources: Recor
     return [];
   }).sort((a, b) => a.delivery.at.localeCompare(b.delivery.at));
   const failed = new Set<string>(), open = new Map<string, Marked[]>();
-  for (const { file, sender, id, done, repo, delivery } of stored.slice(0, PER_POLL)) {
+  // A failed or skipped delivery takes no place of the poll's, or a repository that keeps refusing would hold back every later one.
+  let settled = 0;
+  for (const { file, sender, id, done, repo, delivery } of stored) {
+    if (settled === PER_POLL) break;
     const home = repo.toLowerCase();
     if (failed.has(home)) continue;
     try {
@@ -64,6 +67,7 @@ export function fileAlerts(poll: Pick<Memory, 'seen' | 'logins'>, sources: Recor
       writeFileSync(done, '', { mode: 0o600 });
       rmSync(file, { force: true });
       poll.seen.delete(`${repo} alerts`);
+      settled++;
     } catch (e) {
       failed.add(home);
       note(poll, `${repo} alerts`, `not filed as tickets, tried again next poll: ${message(e)}`, 'error');
