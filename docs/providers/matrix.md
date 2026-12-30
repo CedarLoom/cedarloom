@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| status | supported | supported | supported | supported | experimental |
+| status | supported | experimental | supported | supported | experimental |
 | native | 126 | 107 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
 | host lacks | 0 | 4 | 19 | 25 | 20 |
@@ -276,7 +276,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| status | supported | experimental | experimental | supported | supported | supported | experimental |
+| status | supported | experimental | experimental | experimental | supported | supported | experimental |
 | native | 45 | 45 | 44 | 46 | 42 | 41 | 45 |
 | emulated | 1 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
