@@ -10,13 +10,20 @@ import {
   accessibleInBoth,
   endedOverview,
   fitsEverywhere,
+  endedTask,
   boxOf,
-  homeTasks,
   polled,
   postedPaths,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
 import { unmoved } from './unmoved.ts';
+
+// The tasks of the home view: merged an hour before its clock, failed two and nine days before.
+const homeTasks = [
+  endedTask('merged', '2026-11-19T05:10:00.000Z'),
+  endedTask('failed', '2026-11-17T06:00:00.000Z'),
+  endedTask('failed', '2026-11-10T06:00:00.000Z'),
+];
 
 const served = appServer();
 test.beforeAll(() => {

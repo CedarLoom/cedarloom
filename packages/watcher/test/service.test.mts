@@ -1,14 +1,16 @@
 // The token of a repository on a host whose CLI keeps no login: the service reads it by reference, and one that lacks a right is the
-// owner's step. The host is a server of its own process, as the watcher asks it while it blocks.
+// owner's step. The key of an open-model route is read by reference too, for the route check and OpenCode workers alone. The host is a server of its own process, as the watcher asks it while it blocks.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { codexHome } from '../../shared/test/codex-home.mts';
 import { linkGit } from '../../shared/test/ext-provider.mts';
+import { initRepo } from '../../shared/test/git-repo.mts';
 import { memory } from './poll-memory.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
@@ -16,10 +18,14 @@ const root = mkdtempSync(join(tmpdir(), 'service-token-'));
 const bin = join(root, 'bin'), asked = join(root, 'asked'), port = join(root, 'port'), token = join(root, 'token');
 for (const folder of [bin, join(root, 'config', 'cedarloom'), join(root, 'state', 'cedarloom', 'watcher')]) mkdirSync(folder, { recursive: true });
 writeFileSync(token, 'planted-token\n', { mode: 0o600 });
-// Answers the login alone: every other request lacks the right write:repository, as Gitea says it.
+// Lists one open model to the planted model key. Of the API it answers the login alone: every other request lacks the right write:repository, as Gitea says it.
 const server = spawn(process.execPath, ['-e', `const { appendFileSync, renameSync, writeFileSync } = require('node:fs');
 const s = require('node:http').createServer((req, res) => {
   appendFileSync(process.argv[1], req.headers.authorization + ' ' + req.method + ' ' + req.url + '\\n');
+  if (req.url === '/v1/models') {
+    res.writeHead(req.headers.authorization === 'Bearer planted-model-key' ? 200 : 401, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ data: [{ id: 'openai/gpt-oss-20b' }] }));
+  }
   const user = req.url === '/api/v1/user';
   res.writeHead(user ? 200 : 403, { 'content-type': 'application/json' });
   res.end(JSON.stringify(user ? { id: 1, login: 'me' } : { message: 'token does not have at least one of required scope(s), required=[write:repository], token scope=read:user' }));
@@ -27,8 +33,8 @@ const s = require('node:http').createServer((req, res) => {
 after(() => { server.kill(); });
 for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
 const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
-const config = (workers: object) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'watch' } }, workers }));
+const config = (workers: object, more: object = {}) => {
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'watch' } }, workers, ...more }));
 };
 const folders = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') };
 
@@ -104,4 +110,32 @@ test('watcher: a token near its end is read again without a restart, and a refus
   assert.deepEqual(polls(second), [second, 3]);
   refused();
   assert.deepEqual(polls(third), [second, 3]);
+});
+
+test('watcher: the route check reads a model key by its reference, and an OpenCode worker gets it with the address while a worker on another agent and the watcher\'s own environment do not', async () => {
+  const key = join(root, 'model-key'), clis = join(root, 'clis'), openDir = join(root, 'opencode'), origin = join(root, 'origin'), repo = join(root, 'repo'), brief = join(root, 'brief.md');
+  for (const folder of [clis, openDir, origin]) mkdirSync(folder);
+  writeFileSync(key, 'planted-model-key\n', { mode: 0o600 });
+  writeFileSync(brief, 'the brief');
+  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
+  linkGit(clis);
+  symlinkSync(process.execPath, join(clis, 'node'));
+  // Each CLI writes its environment, then a result; OpenCode first answers the start's version check.
+  for (const name of ['opencode', 'codex']) writeFileSync(join(clis, name), `#!/bin/sh\n${name === 'opencode' ? '[ "$1" = --version ] && { echo 2.3.0; exit 0; }\n' : ''}env > '${join(root, name)}.new' && mv '${join(root, name)}.new' '${join(root, name)}-env'\nmkdir -p .cedarloom && echo '{"pr":null,"summary":"s","followUps":[]}' > .cedarloom/result.json\n`, { mode: 0o755 });
+  initRepo(origin);
+  spawnSync('git', ['clone', '-q', origin, repo]);
+  Object.assign(process.env, folders, { PATH: `${clis}:/usr/bin:/bin`, OPENCODE_CONFIG_DIR: openDir, CODEX_HOME: codexHome() });
+  config({ models: { 'openai-compatible': { baseUrl: `${host}/v1`, file: key } } }, { agents: ['claude', 'codex', 'opencode'] });
+  const [{ withOpen }, { loader }] = await Promise.all([import('../src/starts.mts'), import('../src/common.mts')]);
+  assert.deepEqual(withOpen({ grade: 'fast', candidates: [] }, loader()), [{ agent: 'opencode', model: 'openai-compatible/openai/gpt-oss-20b' }]);
+  const plain = fileURLToPath(new URL('../../providers/src/session/plain.mts', import.meta.url));
+  const envOf = async (agent: string, model: string) => {
+    const started = spawnSync(process.execPath, [plain, 'start', '--sandbox', 'none', '--agent', agent, '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', '--model', model], { encoding: 'utf8' });
+    assert.equal(started.status, 0, started.stderr);
+    for (let i = 0; !existsSync(join(root, `${agent}-env`)) && i < 1500; i++) await sleep(20);
+    return readFileSync(join(root, `${agent}-env`), 'utf8').split('\n').filter((line) => line.startsWith('OPENAI_COMPATIBLE_') || line.includes('planted-model-key')).sort();
+  };
+  assert.deepEqual(await envOf('opencode', 'openai-compatible/openai/gpt-oss-20b'), ['OPENAI_COMPATIBLE_API_KEY=planted-model-key', `OPENAI_COMPATIBLE_BASE_URL=${host}/v1`]);
+  assert.deepEqual(await envOf('codex', 'gpt-x'), []);
+  assert.doesNotMatch(JSON.stringify(process.env), /planted-model-key/);
 });

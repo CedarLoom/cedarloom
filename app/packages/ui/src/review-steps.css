@@ -1,0 +1,28 @@
+/* What holds for all steps of a review, and the button that sets the review, whose room is kept. */
+.review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs) var(--cl-space-md);
+  margin-block: var(--cl-space-2xs) var(--cl-space-sm);
+}
+
+.review-head > :first-child {
+  flex: 1 1 16rem;
+}
+
+.review-head:not([data-idle]) > :not(:first-child) {
+  visibility: hidden;
+}
+
+/* A number needs less room than a word, so all of them are side by side. */
+.review-rounds .stop-buttons .stop {
+  flex-basis: 2.5rem;
+}
+
+/* The longest line of a change on a phone, in German. */
+@media (max-width: 56.25em), (pointer: coarse) {
+  .setting-line[aria-label="flow.gates.recheck"] .setting-line-said {
+    min-height: 6.5rem;
+  }
+}

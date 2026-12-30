@@ -3,10 +3,11 @@ import { Paper, Text } from '@mantine/core';
 import { type ReactNode, useMemo, useState } from 'react';
 import { FrameSlots } from './frame.tsx';
 
-/** A setting's parts: `name` and `about`, what it does; its control; and `state`, where its value comes from, beside `back`, the way back. */
+/** A setting's parts: `name` and `about`, what it does; `beside` that, what another place says of it; its control; and `state`, where its value comes from, beside `back`, the way back. */
 export const SettingParts = ({
   name,
   about,
+  beside,
   wide = false,
   state,
   back,
@@ -15,6 +16,7 @@ export const SettingParts = ({
 }: {
   name: ReactNode;
   about: ReactNode;
+  beside?: ReactNode;
   /** Whether the control needs the row's width. */
   wide?: boolean;
   state: ReactNode;
@@ -23,13 +25,14 @@ export const SettingParts = ({
   question?: ReactNode;
   children: ReactNode;
 }): ReactNode => (
-  <div className="setting-line-parts asked-at" data-wide={wide || undefined}>
+  <div className="setting-line-parts asked-at" data-wide={wide || undefined} data-beside={Boolean(beside) || undefined}>
     <div className="setting-line-name">
       {name}
       <Text component="div" size="xs" c="dimmed">
         {about}
       </Text>
     </div>
+    {beside}
     <div className="setting-line-control" data-asked={Boolean(question) || undefined}>
       {children}
     </div>
