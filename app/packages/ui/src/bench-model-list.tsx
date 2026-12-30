@@ -66,7 +66,12 @@ const TypedModel = ({ models, picked, toggle }: Picking & { models: Models }): R
       </Title>
       <Group gap="xs" align="flex-end">
         <ModelFields id="bench-typed" model={model} models={models} change={setModel} />
-        <Button size="xs" variant="default" disabled={model.model === '' || picked(model)} onClick={() => toggle(model)}>
+        <Button
+          size="xs"
+          variant="default"
+          disabled={model.model === '' || picked(model)}
+          onClick={() => toggle(model)}
+        >
           {text('ui.bench.setup.add-typed')}
         </Button>
       </Group>

@@ -513,7 +513,10 @@ test('models of two agents are added with one tap each and marked in the list, n
     await expect(list).toBeVisible();
   });
   const at = (agent: string, model: string, effort: string) =>
-    list.getByRole('group', { name: agent }).getByRole('group', { name: model }).getByRole('button', { name: effort, exact: true });
+    list
+      .getByRole('group', { name: agent })
+      .getByRole('group', { name: model })
+      .getByRole('button', { name: effort, exact: true });
   // What is a setup already is marked.
   await expect(at('Claude', 'opus', 'high')).toHaveAttribute('aria-pressed', 'true');
   await at('Claude', 'sonnet', 'high').click();
