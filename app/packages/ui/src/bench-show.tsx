@@ -134,7 +134,7 @@ const Run = ({ client, show }: { client: Api; show: BenchShow }): ReactNode => {
           <Title order={2}>{nameOfRun(show.run)}</Title>
           <RunState state={show.run.state} />
         </Group>
-        <Group gap="xs" align="flex-start">
+        <Group gap="xs" align="flex-start" className="bench-run-actions">
           <CompareLink run={show.run} />
           <UseForBuilds client={client} run={show.run} />
           <RunActions client={client} run={show.run} />

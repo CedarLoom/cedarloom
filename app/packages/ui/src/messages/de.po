@@ -1433,7 +1433,7 @@ msgstr "Versuch {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-in"
-msgstr "Projekt: {repo}. Lauf {run}."
+msgstr "Projekt: {repo}."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-name"

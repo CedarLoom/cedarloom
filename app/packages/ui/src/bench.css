@@ -85,6 +85,26 @@
   align-items: center;
 }
 
+/* With large text a run's buttons take lines of their own and wrap their labels, so none leaves the page. */
+/* `:where` lets the width the buttons reserve from `sm` up win. */
+.bench-run-actions,
+:where(.bench-run-actions) div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bench-run-actions :is(a, button) {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--button-height);
+  /* A link, unlike a button, keeps its label at the top of a height it was not given. */
+  align-content: center;
+}
+
+.bench-run-actions .mantine-Button-label {
+  white-space: normal;
+}
+
 .bench-beside {
   display: flex;
   gap: var(--cl-space-md);
@@ -158,8 +178,8 @@
   line-height: 1.4;
 }
 
-/* The name and the line below stay one line each, also once the first try names the task. */
-.bench-task > * {
+/* The name stays one line, also once the first try names the task; the line below wraps, to show all of it. */
+.bench-task > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

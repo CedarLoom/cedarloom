@@ -15,7 +15,7 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { ItemLink } from './starts.tsx';
-import { numberText } from './task-format.ts';
+import { dayText, numberText } from './task-format.ts';
 import { When } from './when.tsx';
 
 type LogRead = components['schemas']['LogRead'];
@@ -77,7 +77,7 @@ const Hours = ({ lines }: { lines: readonly LogLine[] }): ReactNode => {
     const named = series.filter(({ counts }) => (counts[index] ?? 0) > 0);
     return named.length === 0
       ? []
-      : [`${hour}: ${named.map(({ name, counts }) => `${name} ${String(counts[index])}`).join(', ')}`];
+      : [`${dayText(hour)}: ${named.map(({ name, counts }) => `${name} ${String(counts[index])}`).join(', ')}`];
   });
   return (
     <Section title={title}>

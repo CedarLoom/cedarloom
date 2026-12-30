@@ -12,23 +12,23 @@ const expectDailyTips = async (panel: Locator): Promise<void> => {
   const page = panel.page();
   // The charts start at the window's first day with activity.
   await expectTips(page, panel.getByRole('img', { name: 'Pull requests per day' }), [
-    '2026-11-30Opened1Merged0',
-    '2026-12-01Opened0Merged1',
-    '2026-12-02Opened0Merged0',
-    '2026-12-03Opened0Merged0',
+    'Nov 30, 2026Opened1Merged0',
+    'Dec 1, 2026Opened0Merged1',
+    'Dec 2, 2026Opened0Merged0',
+    'Dec 3, 2026Opened0Merged0',
   ]);
   await expectTips(page, panel.getByRole('img', { name: 'Jobs per day by kind' }), [
-    '2026-11-30Build1Fix0Follow-up0Conflict0',
-    '2026-12-01Build0Fix0Follow-up1Conflict0',
-    '2026-12-02Build1Fix0Follow-up0Conflict0',
-    '2026-12-03Build0Fix0Follow-up0Conflict0',
+    'Nov 30, 2026Build1Fix0Follow-up0Conflict0',
+    'Dec 1, 2026Build0Fix0Follow-up1Conflict0',
+    'Dec 2, 2026Build1Fix0Follow-up0Conflict0',
+    'Dec 3, 2026Build0Fix0Follow-up0Conflict0',
   ]);
   // None on a day without a merged change.
   await expectTips(page, panel.getByRole('img', { name: 'Revert rate per day' }), [
-    '2026-11-30Revertednone',
-    '2026-12-01Reverted0%',
-    '2026-12-02Revertednone',
-    '2026-12-03Revertednone',
+    'Nov 30, 2026Revertednone',
+    'Dec 1, 2026Reverted0%',
+    'Dec 2, 2026Revertednone',
+    'Dec 3, 2026Revertednone',
   ]);
 };
 
@@ -65,10 +65,10 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
   await expect(numbers.locator('table')).toBeHidden();
   await numbers.locator('summary').click();
   await expect(panel.getByRole('table', { name: 'Pull requests per day' }).locator('tbody tr')).toHaveText([
-    '2026-11-3010',
-    '2026-12-0101',
-    '2026-12-0200',
-    '2026-12-0300',
+    'Nov 30, 202610',
+    'Dec 1, 202601',
+    'Dec 2, 202600',
+    'Dec 3, 202600',
   ]);
   await accessibleInBoth(page);
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
@@ -103,9 +103,9 @@ test('the Metrics view shows where task time went when waits are present', async
   await expect(panel.getByRole('img', { name: summary })).toBeVisible();
   await expect(panel).toContainText(summary);
   await expectTips(page, panel.getByRole('img', { name: 'Hours per day by cause' }), [
-    '2026-12-01Active25.3 hQueue1.5 hOwner5 hCI0.8 hUsage limit0.5 h',
-    '2026-12-02Active1 hQueue0 hOwner0 hCI0 hUsage limit0 h',
-    '2026-12-03Active0 hQueue0 hOwner0 hCI0 hUsage limit0 h',
+    'Dec 1, 2026Active25.3 hQueue1.5 hOwner5 hCI0.8 hUsage limit0.5 h',
+    'Dec 2, 2026Active1 hQueue0 hOwner0 hCI0 hUsage limit0 h',
+    'Dec 3, 2026Active0 hQueue0 hOwner0 hCI0 hUsage limit0 h',
   ]);
   await expect(panel.getByRole('link', { name: 'acme/site#9' })).toHaveAttribute(
     'href',

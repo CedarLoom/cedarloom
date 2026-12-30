@@ -9,7 +9,7 @@ import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { type ToolCallDetail as ToolInfo, toolCallDetail } from './row-details.ts';
 import { Section } from './section.tsx';
-import { numberText, percentText } from './task-format.ts';
+import { dayText, numberText, percentText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 
 const tileName = (tile: string): string => text('ui.details.tool.tile', { tile });
@@ -45,7 +45,7 @@ const ToolBody = ({ detail }: { detail: ToolInfo }): ReactNode => (
         <Listing
           columns={['day', 'calls', 'errors']}
           numbers={['calls', 'errors']}
-          rows={detail.days.map(({ day, count, errors }) => [day, day, numberText(count), numberText(errors)])}
+          rows={detail.days.map(({ day, count, errors }) => [day, dayText(day), numberText(count), numberText(errors)])}
         />
       </Section>
     )}

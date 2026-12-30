@@ -3,7 +3,8 @@ import { Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { type Measure, measureText, rangeText, valueText } from './bench-format.ts';
 import { agentColor } from './chart-color.ts';
-import { ChartFrame, type Ticks } from './chart-frame.tsx';
+import { ChartFrame, type Place, type Ticks } from './chart-frame.tsx';
+import { fitting } from './chart-labels.ts';
 import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { text } from './message.ts';
@@ -139,18 +140,32 @@ const tipOf = (point: Point, x: Measure, y: Measure) => {
   };
 };
 
-const Plotted = ({ point, xOf, yOf, top }: Parameters<typeof Ranges>[0]): ReactNode => (
-  <g>
-    <Ranges point={point} xOf={xOf} yOf={yOf} top={top} />
-    <Mark x={xOf(point.x.value)} y={yOf(point.y.value)} r={6} look={point.look} />
-    {point.mark !== '' && (
-      // Above the range's line, yet inside the chart for a point on its top edge.
-      <text x={xOf(point.x.value) + 10} y={Math.max(yOf(point.y.value) - 8, 12)}>
-        {point.mark}
-      </text>
-    )}
-  </g>
-);
+// Each point with its ranges, then the marks that fit, above their range's line yet inside the chart.
+const Plotted = ({ points, place, top }: { points: readonly Point[]; place: Place; top: number }): ReactNode => {
+  const { xOf, yOf, em, left, width, widthOf } = place;
+  const marks = points
+    .filter(({ mark }) => mark !== '')
+    .map(({ mark, x, y }) => ({
+      x: xOf(x.value) + 10 + widthOf(mark) / 2,
+      y: Math.max(yOf(y.value) - 8, em),
+      text: mark,
+    }));
+  return (
+    <>
+      {points.map((point) => (
+        <g key={point.setup.setup}>
+          <Ranges point={point} xOf={xOf} yOf={yOf} top={top} />
+          <Mark x={xOf(point.x.value)} y={yOf(point.y.value)} r={6} look={point.look} />
+        </g>
+      ))}
+      {fitting(marks, place, [left, width]).map(({ x, y, text: mark }, at) => (
+        <text key={at} x={x} y={y} textAnchor="middle">
+          {mark}
+        </text>
+      ))}
+    </>
+  );
+};
 
 // The setups the chart leaves out, in the room all of them would take, so it moves nothing as their values arrive.
 const Absent = ({
@@ -210,11 +225,7 @@ export const SetupChart = ({
         x={across}
         y={ticksFor(y.unit, [])}
         tips={points.map((point) => tipOf(point, x, y))}
-        marks={({ xOf, yOf }) =>
-          points.map((point) => (
-            <Plotted key={point.setup.setup} point={point} xOf={xOf} yOf={yOf} top={across.ticks.at(-1) ?? 0} />
-          ))
-        }
+        marks={(place) => <Plotted points={points} place={place} top={across.ticks.at(-1) ?? 0} />}
       />
       <Absent looked={looked} points={points} nameOf={nameOf} />
     </Section>

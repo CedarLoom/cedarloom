@@ -171,7 +171,7 @@ test('the health view lists the failing checks first, meters each scope against 
   );
   await checkAccountUsage(panel);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by a ticket1']);
-  await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
+  await expect(table(4).locator('tbody tr')).toHaveText(['Nov 19, 2026unclassified3', 'Nov 19, 2026merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Agent accounts: claude/, /^gh/]);
   await accessibleInBoth(page);
   await checkChartNumbers(page);
@@ -347,7 +347,7 @@ test('the Logs tab of Health charts, folds, searches and filters the log lines a
   await fitsEverywhere(page);
   await expect(
     panel.getByRole('img', {
-      name: 'Lines per hour, UTC; 2026-12-14 11:00: Error 2, Warning 3; 2026-12-14 13:00: Error 2, Warning 3; 2026-12-14 14:00: Error 1, Warning 3',
+      name: 'Lines per hour, UTC; Dec 14, 2026, 11:00 AM: Error 2, Warning 3; Dec 14, 2026, 1:00 PM: Error 2, Warning 3; Dec 14, 2026, 2:00 PM: Error 1, Warning 3',
     }),
   ).toHaveCount(1);
   await panel.getByRole('searchbox', { name: 'Search' }).fill('ACME/NOTES');
