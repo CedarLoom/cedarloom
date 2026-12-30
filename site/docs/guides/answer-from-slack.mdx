@@ -1,0 +1,94 @@
+---
+slug: /guides/answer-from-slack
+title: Answer from Slack
+description: Answer a question of CedarLoom with a tap in Slack, and send an idea as a ticket.
+---
+
+# Answer from Slack
+
+At the end, a question from CedarLoom reaches you as a direct message in Slack, and a tap answers it. You can also send an idea, which becomes a ticket.
+
+This is [experimental](/experimental).
+
+## Before you start
+
+You need:
+
+- the `cedarloom` command and a running watcher, as in [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)
+- a Slack workspace in which you may install an app; in some, an admin has to approve it first
+
+Slack's servers see the questions and ideas you send this way, and the owners of the workspace may be able to read them. Do not use it for a project whose tickets must stay private.
+
+## Step 1: Make a Slack app
+
+1. Print the description of the app:
+
+   ```sh
+   cedarloom chat connect slack
+   ```
+
+2. Open [your Slack apps](https://api.slack.com/apps), choose **Create New App** and **From a manifest**, and pick your workspace. Paste the description as JSON and create the app.
+3. Under **Basic Information**, **App-Level Tokens**, generate a token with the scope `connections:write`. It starts with `xapp-`.
+4. Under **Install App**, install the app to your workspace. Slack then shows the **Bot User OAuth Token**, which starts with `xoxb-`.
+5. Put both tokens in one file that only you can read. Run this, paste each token on a line of its own, and press Enter and Ctrl+D:
+
+   ```sh
+   mkdir -p -m 700 ~/.local/share/cedarloom-secrets
+   (umask 077; cat > ~/.local/share/cedarloom-secrets/slack)
+   ```
+
+Who has the tokens controls the app, so keep them out of chats and repositories.
+
+## Step 2: Connect your account
+
+```sh
+cedarloom chat connect slack --token-file ~/.local/share/cedarloom-secrets/slack
+```
+
+The command prints a code. In Slack, find **CedarLoom** under **Apps**, open its **Messages** tab and send the code. The app replies, and the command ends with `Slack: connected, your account alone counts`.
+
+From now on the app ignores everyone else in the workspace, and you in a channel.
+
+Check it:
+
+```sh
+cedarloom notify test
+```
+
+Slack should show `CedarLoom test notice`.
+
+## Step 3: Answer a question
+
+When an agent needs a decision, the app sends you its question, with a **Choose** button beside each answer. The one the agent suggests says `(Recommended)`.
+
+Tap one. A few seconds later the app replies with a link to your answer on the ticket, and the work goes on.
+
+Some notices have no buttons. A merge, a release, a removal and a setting are never decided in Slack: open the link and decide on GitHub.
+
+## Step 4: Send an idea
+
+Send this in the app's **Messages** tab. Use your own project in place of `you/trail-notes`:
+
+```text
+/idea you/trail-notes Show the weather on each trail
+```
+
+The app replies with the link of the new ticket. No work starts on it. When you are ready, remove the last line of the ticket, `<!-- cedarloom: outside -->`, and [write down what you want](/guides/write-a-ticket).
+
+If CedarLoom watches only one project, leave out its name.
+
+In depth: [Answers from a chat](/reference/watcher/chat).
+
+## If it does not work
+
+- **The command says `Slack refused`**: the reason stands behind it. `invalid_auth` means a wrong token, `missing_scope` that the app was not made from the description or the `xapp-` token lacks `connections:write`.
+- **The command says `no code arrived`**: run it again and send the new code. Each code counts for 10 minutes.
+- **Slack says that a tap or `/idea` failed**: check that the watcher runs with `cedarloom status`, then try again. `cedarloom logs` names the reason.
+- **`/idea` opens another app**: two apps in your workspace have this command, and Slack takes the one installed last. Install the CedarLoom app again.
+- **The app says `not answered`**: the question was answered before, or a newer one replaced it. Open the ticket.
+
+To stop, run `cedarloom chat disconnect slack`.
+
+## Next
+
+[Keep the last word](/guides/keep-the-last-word): what stays your decision, wherever you are.
