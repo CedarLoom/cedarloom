@@ -2,7 +2,8 @@ import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@man
 import { Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useMemo } from 'react';
 import { text } from './message.ts';
-import { singleKeys } from './single-keys.ts';
+import { singleKeys, useSingleKeys } from './single-keys.ts';
+import { KeyTip } from './top-chip.tsx';
 import { typingIn } from './typing.ts';
 
 /** The theme shown, the other one with its icon, and the switch to it, for Settings and the command palette. */
@@ -68,5 +69,25 @@ export const ThemeSwitch = (): ReactNode => {
     >
       {text('ui.theme', { scheme: other })}
     </Button>
+  );
+};
+
+/** The same switch as an icon, for the top bar. */
+export const ThemeButton = (): ReactNode => {
+  const { other, icon, toggle } = useThemeToggle();
+  const keys = useSingleKeys();
+  const name = text('ui.theme', { scheme: other });
+  return (
+    <KeyTip name={name} keys={keys ? 't' : null}>
+      <button
+        type="button"
+        className="top-theme"
+        aria-label={name}
+        aria-keyshortcuts={keys ? 't' : undefined}
+        onClick={toggle}
+      >
+        {icon}
+      </button>
+    </KeyTip>
   );
 };

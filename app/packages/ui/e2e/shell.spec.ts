@@ -172,7 +172,7 @@ test('the numbers and the column move nothing as their reads arrive', async ({ p
     resolve();
     await expect(column.getByRole('meter', { name: /^codex/ })).toBeVisible();
     await expect(column.getByRole('listitem').filter({ hasText: 'A long title' })).toHaveCount(1);
-    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals 0/);
+    await expect(page.locator('.way[data-way="approvals"]')).toHaveText(/^Approvals$/);
   });
   // The check itself: a control drawn anew in another place is named.
   const redraw = () =>
@@ -238,8 +238,8 @@ test.describe('in UTC', () => {
     await freeView(page);
     const ways = page.getByRole('group', { name: 'Waiting for you' });
     await expect(ways.getByRole('button')).toHaveText([
-      /^Questions 0/,
-      /^Approvals 0, 0\scritical/,
+      /^Questions$/,
+      /^Approvals$/,
       /^Your steps [1-9]/,
       /^Problems \d/,
     ]);
@@ -342,9 +342,9 @@ test('the main content takes the focus, t switches the theme and Display keeps i
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto(new URL('/settings/computer', target.url).href);
-  await page.getByRole('button', { name: 'Light theme' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Dark theme' })).toBeVisible();
   await page.getByText('% left', { exact: true }).click();
   await page.reload();
   await expect(page.getByRole('radio', { name: '% left' })).toBeChecked();
@@ -494,6 +494,28 @@ test('? lists the keys, and Settings switches the keys of one character off', as
   // The list stays reachable by its button.
   await page.getByRole('contentinfo').getByRole('button', { name: 'Keys' }).press('Enter');
   await expect(list).toBeVisible();
+});
+
+test("the bar's entries have no border at rest, and its theme button keeps the choice on a phone too", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewWith(page, { ...machine, ...dashboards }, '/');
+  const bar = page.getByRole('region', { name: 'Status' });
+  const problems = bar.getByRole('button', { name: /^Problems/ });
+  await expect(problems).toBeVisible();
+  const bordered = await bar
+    .locator('a, button')
+    .evaluateAll((all) =>
+      all.filter((one) => getComputedStyle(one).borderTopWidth !== '0px').map((one) => one.textContent),
+    );
+  expect(bordered).toEqual([]);
+  await bar.getByRole('button', { name: 'Dark theme' }).press('Enter');
+  await expect(bar.getByRole('button', { name: 'Light theme' })).toHaveCSS('outline-style', 'solid');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(bar.getByRole('button', { name: 'Light theme' })).toBeVisible();
 });
 
 /** What is drawn past the edges of the top bar's box, by its text. */

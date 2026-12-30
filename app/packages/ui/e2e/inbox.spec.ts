@@ -470,7 +470,7 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
     'GET /api/journal': () => (fails ? [502, { code: 'command.failed', params }] : [200, { runs, findings }]),
   });
   const approvals = page.locator('.way[data-way="approvals"]');
-  await expect(approvals).toHaveText(/^Approvals 1, 0\scritical/);
+  await expect(approvals).toHaveText(/^Approvals 1$/);
   await page.keyboard.press('n');
   const pane = page.locator('.side-pane');
   await expect(pane.getByRole('heading', { name: 'Approvals: 1 of 1' })).toBeVisible();
@@ -490,12 +490,12 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   runs = [];
   findings = [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }];
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
+  await expect(approvals).toHaveText(/^Approvals –$/);
   await page.keyboard.press('n');
   await expect(pane).toContainText('cannot be read, so this view leaves it out');
   fails = true;
   await page.reload();
-  await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
+  await expect(approvals).toHaveText(/^Approvals –$/);
 });
 
 test('an approval that would be refused says why and takes no answer', async ({ page }) => {

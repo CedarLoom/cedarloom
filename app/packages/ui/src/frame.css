@@ -182,7 +182,7 @@
   margin: 0;
 }
 
-html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
+html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   visibility: hidden;
 }
 

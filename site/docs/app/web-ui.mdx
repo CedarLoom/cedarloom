@@ -17,7 +17,7 @@ npx @cedarloom/app
 - Started from an agent's session, or from a terminal that one opened, the app only reads: each change it is asked for is refused, as your settings are yours to change. To change something, start it in a new terminal of your own.
 - It prints its URL with a one-time token and opens it in your default browser. The token in the link lets your browser in.
 - Your browser stays signed in at that address alone, port included, over a reload and in a second tab, until the app stops. Another browser, or one whose site data you cleared, needs a new link: start `cedarloom-app` again.
-- The UI reaches only this local server. It follows the light or dark theme of your system, until you pick one in the topic This computer and browser of [Settings](#settings).
+- The UI reaches only this local server. It follows the light or dark theme of your system, until you pick one with the sun or moon button at the right end of the top bar, the key `t`, or the topic This computer and browser of [Settings](#settings).
 - Usage shows as the part used (`62% used`), its default, or the part left (`38% left`): the `% used` and `% left` switch in the topic This computer and browser of [Settings](#settings) sets every usage meter, chart and the usage warnings at once. The choice is kept in your browser; `cedarloom` output and your settings keep used percent.
 
 ## The cedarloom command
@@ -89,7 +89,7 @@ A read that one of its parts needs and that fails says why at the top. What need
 
 The watcher's chip in the top bar says Working, Waiting, Paused, Not started yet, Stopped or Needs a look. Needs a look shows only for what stops or endangers work now, never for advice. Its tooltip says what runs and waits, why it waits, when CedarLoom last looked for work and the first thing to fix, and a click opens Health. From 1440 px, and from 641 to 1279 px, how many agents run of how many may at once stands beside it.
 
-Four buttons in the top bar of every page count what waits for you. Each, or its key, opens its first card beside the page, and the key again the next one. A dash stands for a number that could not be read.
+Four buttons in the top bar of every page count what waits for you. Each, or its key, opens its first card beside the page, and the key again the next one. An entry with nothing to do is dimmed and shows no number, and a dash stands for a number that could not be read. Each button's tooltip names its key.
 
 - Questions, `q`: what an agent asks you.
 - Approvals, `n`: the open owner gates, and how many of them are critical.
