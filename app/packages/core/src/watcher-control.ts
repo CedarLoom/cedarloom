@@ -352,7 +352,7 @@ export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) }
 /**
  * `cedarloom status --json`: whether the watcher runs, when its run started, when its last poll ended and when the
  * round that runs now began, its newest sign of life, how many starts wait (null where not read), each scope's workers after that poll with the host's room as the last start
- * check found it, and its runs of the last 7 days, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
+ * check found it, and its runs of the last 7 days and the last one whatever its age, oldest first; a run's end and cause are null while it runs and where its log holds no end. `planned` says whether the end was
  * planned, null while running.
  */
 export const WatcherRuns = z.object({

@@ -1,18 +1,29 @@
-import { type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
+import { neverRan, type WatcherRuns, watcherSilent, type WorkMode } from '@cedarloom/core';
 import { type Answered, dataOf } from './load.tsx';
 import type { Tone } from './top-chip.tsx';
 
 /** The watcher's state as the top bar names it. */
 export type WatcherLight =
-  'running' | 'starting' | 'watching' | 'failing' | 'stale' | 'stopped' | 'crashed' | 'missing' | 'unread' | 'offline';
+  | 'running'
+  | 'starting'
+  | 'watching'
+  | 'failing'
+  | 'stale'
+  | 'unstarted'
+  | 'stopped'
+  | 'crashed'
+  | 'missing'
+  | 'unread'
+  | 'offline';
 
-/** The tone each light's chip repeats it in: stopped and starting are neutral, only a fault is red. */
+/** The tone each light's chip repeats it in: unstarted, stopped and starting are neutral, only a fault is red. */
 export const TONE: Record<WatcherLight, Tone> = {
   running: 'ok',
   starting: 'neutral',
   watching: 'warn',
   failing: 'warn',
   stale: 'warn',
+  unstarted: 'neutral',
   stopped: 'neutral',
   crashed: 'bad',
   missing: 'bad',
@@ -21,7 +32,7 @@ export const TONE: Record<WatcherLight, Tone> = {
 };
 
 /** The state the chip names in plain words. */
-export type ChipState = 'working' | 'waiting' | 'paused' | 'stopped' | 'look';
+export type ChipState = 'working' | 'waiting' | 'paused' | 'unstarted' | 'stopped' | 'look';
 
 const CHIP: Record<WatcherLight, ChipState> = {
   running: 'waiting',
@@ -29,6 +40,7 @@ const CHIP: Record<WatcherLight, ChipState> = {
   watching: 'paused',
   failing: 'look',
   stale: 'look',
+  unstarted: 'unstarted',
   stopped: 'stopped',
   crashed: 'look',
   missing: 'look',
@@ -65,8 +77,9 @@ const liveLight = (runs: WatcherRuns, reads: LightReads): WatcherLight => {
   return reads.failing > 0 ? 'failing' : pollLight(runs, reads);
 };
 
-// Stopped after a planned end or before any run, crashed after any other end.
-const endLight = (runs: WatcherRuns['runs']): WatcherLight => {
+// Unstarted before any run, stopped after a planned end, crashed after any other end.
+const endLight = ({ polled, runs }: WatcherRuns): WatcherLight => {
+  if (neverRan(polled, runs)) return 'unstarted';
   const last = runs.at(-1);
   return last === undefined || last.planned === true ? 'stopped' : 'crashed';
 };
@@ -80,5 +93,5 @@ export const watcherLightOf = (answered: Answered<WatcherRuns>, reads: LightRead
   if (answered === null) return null;
   const runs = dataOf(answered);
   if (runs === null) return answered.answer.error?.code === 'command.missing' ? 'missing' : 'unread';
-  return runs.running ? liveLight(runs, reads) : endLight(runs.runs);
+  return runs.running ? liveLight(runs, reads) : endLight(runs);
 };

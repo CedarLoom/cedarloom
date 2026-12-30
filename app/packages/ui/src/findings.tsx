@@ -12,7 +12,8 @@ export const WithFindings = ({
   findings: readonly Finding[];
   children: ReactNode;
 }): ReactNode => (
-  <Stack>
+  // Full width, as a section: the runs' tables stand in it.
+  <Stack w="100%">
     {children}
     {findings.length > 0 && (
       <>

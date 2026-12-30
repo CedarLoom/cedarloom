@@ -12,18 +12,20 @@ import {
   type SettingValues,
   withAutonomy,
 } from '@cedarloom/core';
-import { Anchor, Radio, Stack } from '@mantine/core';
+import { Anchor, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { SteadyLine } from './action-lines.tsx';
 import { type AskedChange, AskedChangeQuestion, ChangeBar, type Said, useAskedChange } from './asked-change.tsx';
-import { ActionsForm, actionWords, askedRow } from './autonomy-actions.tsx';
+import { actionNote, ActionsForm, actionWords, askedRow } from './autonomy-actions.tsx';
 import { AutonomyReplay, LevelCount } from './autonomy-replay.tsx';
 import { APP_REPO_URL } from './github-page.ts';
 import { text } from './message.ts';
 import { Overridden } from './overridden.tsx';
 import { OwnLevels, useLevelsChange } from './own-levels.tsx';
-import { SettingName } from './setting-name.tsx';
+import { LevelSlider } from './level-slider.tsx';
+import { namedBy, SettingName } from './setting-name.tsx';
 import { valueAt } from './setting-rows.ts';
 import { type Rate, saveSetting } from './setting-change.tsx';
 import { AskedValues } from './setting-question.tsx';
@@ -34,45 +36,8 @@ const YOURS_URL = `${APP_REPO_URL}/blob/main/docs/watcher/config.md#what-always-
 
 const levelText = (level: string): string => text('ui.autonomy.level', { level });
 
-const Levels = ({
-  title,
-  levels,
-  picked,
-  asked,
-  disabled,
-  pick,
-}: {
-  title: string | undefined;
-  levels: readonly string[];
-  picked: string;
-  /** The level that is asked about, while `picked` stays chosen. */
-  asked: string | null;
-  disabled: boolean;
-  /** Runs for the chosen level too, which takes a question back. */
-  pick: (level: string) => void;
-}): ReactNode => (
-  <Radio.Group
-    label={<SettingName id="autonomy-level" title={title} settingKey="autonomy.level" />}
-    // A label sits in a line of its own width, which would leave the heading none.
-    labelProps={{ w: '100%' }}
-    value={picked}
-    onChange={pick}
-  >
-    <Stack gap="xs" mt="xs">
-      {levels.map((level) => (
-        <Radio
-          key={level}
-          value={level}
-          disabled={disabled}
-          data-asked={level === asked || undefined}
-          onClick={() => level === picked && pick(level)}
-          label={levelText(level)}
-          description={text('ui.autonomy.level.about', { level: isBuiltInLevel(level) ? level : 'own' })}
-        />
-      ))}
-    </Stack>
-  </Radio.Group>
-);
+const aboutLevel = (level: string): string =>
+  text('ui.autonomy.level.about', { level: isBuiltInLevel(level) ? level : 'own' });
 
 // The user config with its level set to `level`, or taken out by null.
 const withLevel = (user: SettingValues, level: JsonValue): SettingValues =>
@@ -84,6 +49,28 @@ const levelWords = ({ value, undo, isAsked }: Said): string =>
     undo: String(undo),
     level: levelText(typeof value === 'string' ? value : autonomyLevel({})),
   });
+
+// The question before a looser level, with how many decisions it would have made without the user.
+const LevelQuestion = ({
+  client,
+  change,
+  picked,
+  asked,
+}: {
+  client: Api;
+  change: AskedChange;
+  picked: string;
+  asked: string;
+}): ReactNode => (
+  <AskedChangeQuestion
+    change={change}
+    words={levelWords}
+    values={<AskedValues from={levelText(picked)} to={[levelText(asked)]} />}
+    staysOut
+  >
+    <LevelCount client={client} path={['autonomy', 'level']} level={asked} />
+  </AskedChangeQuestion>
+);
 
 // The level with its question, and beside it what the level that is asked about would have done.
 const LevelForm = ({
@@ -102,32 +89,28 @@ const LevelForm = ({
   disabled: boolean;
 }): ReactNode => {
   const asked = change.asked === null ? null : autonomyLevel(withLevel(user, change.asked.value));
+  const levels = autonomyLevels(user);
   return (
     <div className="autonomy-level">
       <Stack gap="xs" className="asked-at">
-        <Levels
-          title={title}
-          levels={autonomyLevels(user)}
-          picked={picked}
+        <SettingName id="autonomy-level" title={title} settingKey="autonomy.level" />
+        <Text size="sm" component="div">
+          <SteadyLine id="autonomy-level-says" shown={aboutLevel(picked)} all={levels.map(aboutLevel)} />
+        </Text>
+        <LevelSlider
+          headedBy={namedBy('autonomy-level')}
+          describedBy="autonomy-level-says"
+          levels={levels}
+          value={picked}
           asked={asked}
           disabled={disabled || change.saving.sending}
-          pick={(next) => (next === picked ? change.asked !== null && change.cancel() : change.start(next))}
+          pick={(next) => (next === picked ? change.asked !== null && change.cancel() : change.start(next, true))}
         />
         <Anchor size="sm" href={YOURS_URL}>
           {text('ui.autonomy.yours')}
         </Anchor>
         <ChangeBar change={change} name="autonomy.level" words={levelWords} hint={text('ui.autonomy.level.hint')} />
-        {asked !== null && (
-          <AskedChangeQuestion
-            key={asked}
-            change={change}
-            words={levelWords}
-            values={<AskedValues from={levelText(picked)} to={[levelText(asked)]} />}
-            staysOut
-          >
-            <LevelCount client={client} path={['autonomy', 'level']} level={asked} />
-          </AskedChangeQuestion>
-        )}
+        {asked !== null && <LevelQuestion key={asked} {...{ client, change, picked, asked }} />}
       </Stack>
       <AutonomyReplay client={client} level={asked} />
     </div>
@@ -186,8 +169,8 @@ const askedAnswer = (client: Api, change: AskedChange, shown: SettingValues) =>
 const isAnyBusy = ({ level, table, levels }: ReturnType<typeof useChanges>): boolean =>
   level.busy || table.busy || levels.busy;
 
-// What each action answers, of the level.
-const ActionsTable = ({
+// What each action does without a question, of the level.
+const ActionsPart = ({
   client,
   user,
   shown,
@@ -203,24 +186,18 @@ const ActionsTable = ({
   <Stack gap="xs">
     <SettingName id="autonomy-actions" title={actions.node.title} settingKey="autonomy.actions" />
     <ActionsForm
-      headedBy="autonomy-actions-title"
       keyName="autonomy.actions"
       node={actions.node}
       held={actions.value}
       table={{ rows: actionRows(shown) }}
       asked={askedAnswer(client, change.table, shown)}
+      note={actionNote(alone(change.table, change.level, change.levels), 'autonomy.actions', tableWords)}
       notes={autonomyLevels(user).map((one) => actionRows(withAutonomy(shown, { level: one })))}
       of="user"
       disabled={isAnyBusy(change)}
       start={change.table.start}
-    >
-      <ChangeBar
-        change={alone(change.table, change.level, change.levels)}
-        name="autonomy.actions"
-        words={tableWords}
-        hint={text('ui.autonomy.answer.hint')}
-      />
-    </ActionsForm>
+      cancel={change.table.cancel}
+    />
   </Stack>
 );
 
@@ -241,9 +218,9 @@ const Form = ({ client, read, level, actions, levels, only }: FormProps & { only
           disabled={change.table.busy || change.levels.busy}
         />
       )}
-      {/* The table also shows what the level answers. */}
+      {/* The actions also show what the level answers. */}
       {(only.includes('autonomy.level') || only.includes('autonomy.actions')) && (
-        <ActionsTable client={client} user={user} shown={shown} actions={actions} change={change} />
+        <ActionsPart client={client} user={user} shown={shown} actions={actions} change={change} />
       )}
       {only.includes('autonomy.levels') && (
         <OwnLevels
@@ -260,9 +237,9 @@ const Form = ({ client, read, level, actions, levels, only }: FormProps & { only
 };
 
 /**
- * The autonomy group of the user config: the level, with what each decides alone and asks, what each action answers, of the level,
- * and the user's own levels. An answer saves alone; a change that lets more happen without the user asks first. With `only`, just
- * the settings of these keys, the level with the actions it answers.
+ * The autonomy group of the user config: the level, with what each decides alone and asks, what each action does without a
+ * question, and the user's own levels. A pick saves alone; a change that lets more happen without the user asks first.
+ * With `only`, just the settings of these keys, the level with the actions it answers.
  */
 export const AutonomyBlock = ({
   client,

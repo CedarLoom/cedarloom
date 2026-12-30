@@ -140,7 +140,7 @@ function summary(s: RunState): string[] {
     `started ${s.startedAt ?? 'never'}${s.endedAt === null ? '' : `, ended ${s.endedAt}`}`,
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
-    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
+    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}${v.surface ? ` (new public surface: ${v.surface.join(' ') || 'none'})` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     ...(Object.keys(s.questions).length ? [`questions: ${Object.values(s.questions).map((q) => `${q.questionId} ${q.status}${q.answer ? ` (${q.answer})` : ''}`).join(', ')}`] : []),
     ...baseCommits(s),

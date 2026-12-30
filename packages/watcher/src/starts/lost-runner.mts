@@ -1,8 +1,8 @@
 // The red checks of a head whose jobs never got a runner: when their runs are started again, and what the owner is told once that ends.
 import { redChecks } from '@cedarloom/config/merge';
 import type { Check, RunJob, StoppedJob } from '@cedarloom/contracts/tracker';
-import { budget } from '@cedarloom/providers/registry';
 import { type Memory, message, note, rerunRecorded, rerunRefused, repositoryOf, rerunsOf } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import type { On, PullAct } from '../poll/pull-poll.mts';
 import type { Pr } from '../records/pull-request.mts';
 import { failedStep } from './failed-runs.mts';
@@ -81,7 +81,7 @@ export function rerunLost({ r: { repo, poll }, pr, at, fence }: PullAct, d: On<'
   fence();
   rerunRecorded(repo, pr.number, pr.headRefOid);
   try { for (const id of d.runs) repositoryOf(repo).rerunFailed(repo, id); } catch (e) {
-    if (budget.paused()) throw e;
+    if (hostPause(repo)) throw e;
     if (refusal(e)) rerunRefused(repo, pr.number, pr.headRefOid);
     note(poll, `${at} rerun`, `failed: ${message(e)}`, 'warn');
     return `wait: ${d.reason}: rerun ${d.n} of ${AFTER.length} failed`;

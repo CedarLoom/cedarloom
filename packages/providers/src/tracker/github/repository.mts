@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { executable } from '@cedarloom/shared/git';
-import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '@cedarloom/contracts/origins';
+import { GITHUB_NAME, githubHost, githubOrigin, gitlabBase, onGithub } from '@cedarloom/contracts/origins';
 import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
 import { authorLogin, validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
@@ -14,6 +14,7 @@ import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
 import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
+import { AFTER_LIMIT, hostPauses, type Pause, type Pauses } from '../pauses.mts';
 import { noRules, statusDetail } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
@@ -55,32 +56,22 @@ const RATE_WAIT = 60_000;
 const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
-// says whether it moved the end. A call that succeeds resets the wait. host: whose calls they are, for those lines. A call that runs
-// beside others (read-ahead.mts) goes through enter, which throws while the wait runs, and says to left how it ended: those out when
-// a limit comes count as one.
-export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now, host = 'GitHub') {
-  let until = 0;
-  let wait = RATE_WAIT;
-  let reason = 'after a rate limit';
-  const paused = () => now() < until;
-  const why = () => reason;
-  const hold = (at: number) => {
-    if (at <= until) return false;
-    until = at;
-    reason = `to keep the ${host} budget`;
-    return true;
-  };
-  const enter = () => { if (paused()) throw new Error(`${host} calls paused until ${new Date(until).toISOString()} ${reason}`); };
+// paused() says whether the wait still runs. A call that succeeds resets the wait. host: whose calls they are, for those lines; at: that
+// host's name in pauses, which keeps the wait and any other hold on its calls. A call that runs beside others (read-ahead.mts) goes through enter, which throws while the wait runs, and
+// says to left how it ended: those out when a limit comes count as one.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now, host = 'GitHub', at = () => host, pauses: Pauses = new Map<string, Pause>()) {
+  const until = () => pauses.get(at())?.until ?? 0;
+  const paused = () => now() < until();
+  const enter = () => { if (paused()) throw new Error(`${host} calls paused until ${new Date(until()).toISOString()} ${pauses.get(at())?.why ?? AFTER_LIMIT}`); };
   const left = (e?: unknown) => {
-    if (paused()) return;
-    if (e === undefined) { wait = RATE_WAIT; return; }
+    const last = pauses.get(at());
+    if (last && now() < last.until) return;
+    if (e === undefined) { if (last) pauses.delete(at()); return; }
     const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
     if (!RATE_LIMIT.test(first)) return;
-    until = now() + wait;
-    reason = 'after a rate limit';
-    wait = Math.min(wait * 2, RATE_WAIT_MAX);
-    log(`${host} rate limit (${first}): no ${host} call until ${new Date(until).toISOString()}`);
+    const wait = last?.wait === undefined ? RATE_WAIT : Math.min(last.wait * 2, RATE_WAIT_MAX), end = now() + wait;
+    pauses.set(at(), { until: end, wait });
+    log(`${host} rate limit (${first}): no ${host} call until ${new Date(end).toISOString()}`);
   };
   const call = (...args: A) => {
     enter();
@@ -89,7 +80,7 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
     left();
     return out;
   };
-  return Object.assign(call, { paused, why, hold, enter, left });
+  return Object.assign(call, { paused, enter, left });
 }
 
 // The runner of a script run on its own, as gh is: 120 s, 64 MB, stdin a pipe, stderr shown.
@@ -110,7 +101,7 @@ const countUnchanged = (e?: unknown) => { if (unchanged(e)) calls.unchanged++; }
 const gate = rateGate((args: string[], input?: string, ms?: number) => {
   count(args);
   try { return free(args, input, ms); } catch (e) { countUnchanged(e); throw e; }
-}, (line) => warn(line));
+}, (line) => warn(line), Date.now, 'GitHub', githubHost, hostPauses);
 // The reads made for several repositories at once, each let out by the gate and counted as any other call.
 const isLimits = (args: string[]) => args[1] === 'rate_limit';
 const ahead = readsAhead((args) => {
@@ -119,11 +110,10 @@ const ahead = readsAhead((args) => {
   if (!isLimits(args)) count(args);
   return command;
 }, (e, args) => { if (!isLimits(args)) { countUnchanged(e); gate.left(e); } });
-// of: another provider's tool in the watcher, uncounted, each held by a rate gate of its own.
-// shortcut: paused() tells of GitHub's gate alone, so a step another host's rate limit stops counts as failed; ask per repository once such a provider leaves experimental.
+// of: GitLab's tool in the watcher, uncounted, held by a rate gate of its own on the pause its host's HTTP calls share.
 const gates = new Map<string, Run>();
 const of = (tool: string) => {
-  const known = gates.get(tool) ?? rateGate(runner({ tool, env: watcherEnv }), (line) => warn(line), Date.now, tool);
+  const known = gates.get(tool) ?? rateGate(runner({ tool, env: watcherEnv }), (line) => warn(line), Date.now, tool, () => gitlabBase().url.host, hostPauses);
   gates.set(tool, known);
   return known;
 };
@@ -132,7 +122,7 @@ const of = (tool: string) => {
 export const budget = Object.assign((args: string[], input?: string, ms?: number) => {
   if (isLimits(args)) return ahead.answer(args, input) ?? free(args, input, ms);
   return (ahead.planning() || !gate.paused() ? ahead.answer(args, input) : undefined) ?? gate(args, input, ms);
-}, { paused: gate.paused, why: gate.why, hold: gate.hold, of, ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
+}, { of, ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
 
 // Each line of a --paginate --jq that prints one JSON object per item.
 export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
@@ -559,6 +549,16 @@ export const github = (run: Run): RepositoryProvider => {
       }
       if (result.status === 'failed') throw new Error(`merge of #${n} failed: ${result.details?.message ?? 'no reason given'}`);
       return result.status === 'merged' ? 'merged' : result.status === 'enqueued' ? 'queued' : 'pending';
+    },
+    // A pull request names its stack, null for none, and its position there from the bottom, which counts merged parts too.
+    stackBelow: (repo, n) => {
+      const position = Number(gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.stack.position // 0'));
+      if (!position) return null;
+      if (position === 1) return [];
+      const stacks = JSON.parse(gh('api', `repos/${repo}/stacks?pull_request=${n}`, '-H', STACKS_API)) as { open: boolean; pull_requests: { number: number; state: string }[] }[];
+      const parts = stacks.find((s) => s.open)?.pull_requests;
+      if (!parts) throw new Error(`the open stack of #${n} is not listed`);
+      return parts.slice(0, parts.findIndex((p) => p.number === n)).filter((p) => p.state === 'open').map((p) => p.number);
     },
     // A pull request is an issue to the labels API, which creates a label repo lacks.
     addPullRequestLabel: (repo, n, name) => { gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`); },

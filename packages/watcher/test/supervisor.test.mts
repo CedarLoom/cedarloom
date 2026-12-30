@@ -313,9 +313,10 @@ test('status runs: each run of the last 7 days from its start line to its first 
   // A run whose end no line holds counts until its last line, and until now only while the watcher runs.
   const unended = '2026-12-01T10:00:00.000Z error started\n2026-12-11T13:00:00.000Z info o/r#1: merged\n';
   assert.deepEqual(runsOf(unended, Date.parse('2026-12-18T12:00:00.000Z'), false), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null, planned: false }]);
-  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), false), []);
+  // The last run stays past the 7 days, so a watcher that ran never reads as one that never did.
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), false), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null, planned: false }]);
   assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), true), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null, planned: null }]);
-  // The watcher script's status: a record whose processes run no more, and a log whose last run logged no end and is older than 7 days.
+  // The watcher script's status: a record whose processes run no more, and a log whose last run logged no end and is older than 7 days, which stays as the last run.
   const root = mkdtempSync(join(tmpdir(), 'status-runs-'));
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
@@ -324,7 +325,7 @@ test('status runs: each run of the last 7 days from its start line to its first 
   const out = spawnSync(process.execPath, [WATCHER, 'status'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const s = JSON.parse(out.stdout);
-  assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, []]);
+  assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, [{ start: '2020-01-01T00:00:00.000Z', end: null, cause: null, planned: false }]]);
 });
 
 test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {

@@ -4,11 +4,11 @@ import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import type { CiRun, ComparedFile } from '@cedarloom/contracts/tracker';
 import type { RunState } from '@cedarloom/flow/journal';
-import { budget } from '@cedarloom/providers/registry';
 import { hookFreeGit } from '@cedarloom/shared/git';
 import { sameRepo } from '@cedarloom/shared/repository';
 import type { BotThread, Event } from '@cedarloom/shared/task-record';
 import { cleaned, type Cleaned, DIR, HOUR, isTaken, type Job, key, labelsOf, log, message, missingJob, note, type Poll, readJson, record, repositoryOf, task, TASKS, writeJobs, writeJson } from '../common.mts';
+import { hostPause } from '../host-pause.mts';
 import { closeOutside, labelEvents, texts } from '../ends.mts';
 import { comparedSince } from '../merge/review-gate.mts';
 import { isFlowRun, issuesElsewhere, stackParent } from '../runs/facts.mts';
@@ -221,7 +221,7 @@ export function recordOpen(repo: string, prs: Pr[], poll: Poll) {
   if (!due.length) return;
   const events = readTasks(TASKS).filter((e) => sameRepo(e.repo, repo));
   for (const pr of due) {
-    if (budget.paused()) return;
+    if (hostPause(repo)) return;
     poll.beat?.();
     const n = pr.number;
     try {
