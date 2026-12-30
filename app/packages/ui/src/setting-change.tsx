@@ -17,17 +17,28 @@ import { valueAt } from './setting-rows.ts';
 /** A switch as the messages choose its word, any other value as a reader reads it. */
 const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
 
+/** Whether a write still holds as its turn comes, after every save before it. */
+export type When = () => Promise<boolean>;
+
 /**
  * Sends a setting's value, or null to remove it, and gives what the server refused it with, or null once made; the settings it
  * answers replace the read, in the order the saves ran. With `feature`, a switch of one, it is made once the features are read again.
+ * With `when`, asked in its turn, it is sent only where that holds.
  */
 export const sendSetting = (
   client: Api,
   queries: QueryClient,
-  { path, scope, value, feature = false }: { path: string[]; scope: SettingScope; value: JsonValue; feature?: boolean },
+  {
+    path,
+    scope,
+    value,
+    feature = false,
+    when,
+  }: { path: string[]; scope: SettingScope; value: JsonValue; feature?: boolean; when?: When | undefined },
   clone?: string,
 ): Promise<unknown> =>
   inTurn('settings', async () => {
+    if (when !== undefined && !(await when())) return null;
     const query = cloneQuery(clone);
     const { data, error, response } = await client.POST('/api/settings', {
       params: { query },

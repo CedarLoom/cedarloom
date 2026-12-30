@@ -8,6 +8,7 @@ import {
   settingOverrides,
   settingSet,
   settingsRead,
+  sharedFile,
   type Exec,
   type KeptSchema,
   type Opened,
@@ -19,7 +20,7 @@ import { z } from 'zod';
 import { CloneQuery, ERRORS } from './api.ts';
 import type { Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
-import { type Machine, watchLists, type Listed, cloneRoot } from './route-context.ts';
+import { type Machine, watchLists, type Listed, cloneRoot, inClone } from './route-context.ts';
 import { BODIES, read } from './route-schema.ts';
 
 /** A config write's key and scope, which without a watched repository is one that needs none. */
@@ -62,7 +63,7 @@ const userOnly = async <T extends { repo: string | null }>(
  * read and read now for a write; in the home folder without one, where only the user scope applies.
  */
 export const inClones = (machine: Machine, lists: ReturnType<typeof watchLists>): { read: InClone; write: InClone } => {
-  const inClone =
+  const inFolder =
     (listed: Listed): InClone =>
     async (clone, use, written) => {
       if (clone === undefined) return userOnly(() => use(machine.exec), written);
@@ -70,8 +71,8 @@ export const inClones = (machine: Machine, lists: ReturnType<typeof watchLists>)
       return root.ok ? use(machine.execIn(root.value)) : root;
     };
   return {
-    read: inClone(lists.read),
-    write: inClone(lists.write),
+    read: inFolder(lists.read),
+    write: inFolder(lists.write),
   };
 };
 
@@ -110,6 +111,21 @@ export const featureRoutes = (
         key: body.part ?? `features.${body.feature}`,
         scope: body.scope,
       }),
+    ),
+  );
+};
+
+// GET /api/settings/file: what a clone committed of its cedarloom.json, and what its main branch holds.
+export const sharedFileRoute = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  // Without a clone there is no file to tell of.
+  routes.get('/api/settings/file', cloneRead(BODIES.sharedFile), async ({ query }, reply) =>
+    answer(
+      reply,
+      query.clone === undefined
+        ? { ok: true, value: { committed: null, merged: null } }
+        : await inClone(machine, lists.read, query.clone, sharedFile),
     ),
   );
 };

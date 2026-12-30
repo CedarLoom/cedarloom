@@ -18,13 +18,15 @@ export const SaidHere = ({ children }: { children: ReactNode }): ReactNode => {
   );
 };
 
-// The key, the origin and the way back; what a change came to lies over the first two.
+// The key, the origin, what shares the value and the way back; what a change came to lies over the first two.
 const StateLine = ({
   state,
+  share,
   back,
   keyAt,
 }: {
   state: ReactNode;
+  share: ReactNode;
   back: ReactNode;
   keyAt: (node: HTMLElement | null) => void;
 }): ReactNode => {
@@ -38,18 +40,20 @@ const StateLine = ({
         </div>
         <div className="setting-line-said" ref={said} />
       </div>
+      {share}
       {back}
     </div>
   );
 };
 
-/** A setting's parts: `name` and `about`, what it does; `beside` that, what another place says of it; its control; and in one line its key, `state`, where its value comes from, and `back`, the way back. */
+/** A setting's parts: `name` and `about`, what it does; `beside` that, what another place says of it; its control; and in one line its key, `state`, where its value comes from, `share`, which gives it to the team, and `back`, the way back. */
 export const SettingParts = ({
   name,
   about,
   beside,
   wide = false,
   state,
+  share,
   back,
   question,
   children,
@@ -60,6 +64,7 @@ export const SettingParts = ({
   /** Whether the control needs the row's width. */
   wide?: boolean;
   state: ReactNode;
+  share?: ReactNode;
   back?: ReactNode;
   /** The question before a looser change, which floats below or above the parts. */
   question?: ReactNode;
@@ -82,7 +87,7 @@ export const SettingParts = ({
       <div className="setting-line-control" data-asked={Boolean(question) || undefined}>
         {children}
       </div>
-      <StateLine state={state} back={back} keyAt={setKeyAt} />
+      <StateLine state={state} share={share} back={back} keyAt={setKeyAt} />
       {question}
     </div>
   );

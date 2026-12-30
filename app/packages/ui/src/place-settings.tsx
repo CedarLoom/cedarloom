@@ -1,24 +1,23 @@
 import {
   type ChoiceRisk,
-  type EntryChange,
+  type ConfigScope,
   type ProjectSettings,
   type SettingsRead,
   settingFields,
 } from '@cedarloom/core';
-import { Alert, Anchor, Radio, Stack, Text, Title } from '@mantine/core';
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { Alert, Anchor, Stack, Text, Title } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { CloneContext, cloneQuery, configKey } from './config-clone.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { ownerOf } from './github-page.ts';
 import { GuardRules } from './guards.tsx';
-import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
-import { Answers, dataOf, FailedAnswer, refusalText, Shown, useAnswer } from './load.tsx';
+import { Answers, dataOf, FailedAnswer, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { reread } from './project-reads.ts';
+import { ProjectShare, saveEntry, saveInProject, ShareSettled } from './project-share.tsx';
 import { type CloneReads, type SaveRow, ScopeTopic, switchKeys } from './scope-settings.tsx';
 import { saveSetting } from './setting-change.tsx';
 import { JumpContext } from './setting-jump.ts';
@@ -66,28 +65,6 @@ const NoClone = ({ kind }: { kind: 'project' | 'organization' }): ReactNode => (
   <Alert color="gray">{text('ui.project.no-clone', { kind })}</Alert>
 );
 
-// Where a change is saved, with what sets the two places apart.
-const PlacePick = ({
-  place,
-  pick,
-}: {
-  place: 'local' | 'project';
-  pick: (place: 'local' | 'project') => void;
-}): ReactNode => (
-  <Radio.Group<'local' | 'project'>
-    label={text('ui.project.places')}
-    description={text('ui.project.places.about')}
-    value={place}
-    onChange={pick}
-  >
-    <Stack gap="xs" mt="xs">
-      {(['local', 'project'] as const).map((option) => (
-        <Radio key={option} value={option} label={text('ui.project.place', { place: option })} />
-      ))}
-    </Stack>
-  </Radio.Group>
-);
-
 /** What the settings of an organization or a project show and write. */
 interface Placed {
   kind: 'project' | 'organization';
@@ -100,7 +77,7 @@ interface Placed {
   owner: string;
   scope: Place;
   /** The configs of the clone whose values are its own. */
-  layers: readonly Place[];
+  layers: readonly ConfigScope[];
   save: SaveRow;
   repos: readonly string[];
   reviewed: readonly ChoiceRisk[];
@@ -266,14 +243,18 @@ const PlaceShown = ({ client, page, search, placed }: PageProps & { placed: Plac
   );
 };
 
-// Saves a setting of a repository's own `repos` entry, then reads its settings and the user config anew.
-const saveEntry = (client: Api, queries: QueryClient, body: EntryChange): Promise<string | null> =>
-  inTurn('settings', async () => {
-    const { data, error } = await client.POST('/api/projects/setting', { body });
-    if (data === undefined) return refusalText(error);
-    await reread(queries, body.repo);
-    return null;
-  });
+// Above the rows of a project: what it lacks without a local copy, where a change is saved and what became of a shared one.
+const AboveProject = ({ hasClone, hasRows }: { hasClone: boolean; hasRows: boolean }): ReactNode => (
+  <>
+    {!hasClone && <NoClone kind="project" />}
+    {hasRows && (
+      <Text size="sm" c="dimmed">
+        {text('ui.share.place')}
+      </Text>
+    )}
+    <ShareSettled />
+  </>
+);
 
 const ProjectForm = ({
   repo,
@@ -290,40 +271,35 @@ const ProjectForm = ({
   changed: () => void;
 }): ReactNode => {
   const { client } = page;
-  const [scope, setScope] = useState<'local' | 'project'>('local');
   const queries = useQueryClient();
-  const save: SaveRow = async ({ entry }, { path, value }) => {
-    if (entry !== null) {
-      const failed = await saveEntry(client, queries, { repo, setting: entry, value });
-      if (failed === null && entry === 'workMode') changed();
-      return failed;
-    }
-    const failed = await saveSetting(client, queries, { path, scope, value }, repo);
-    // A limit or a level of autonomy of cedarloom.json narrows the entry's.
-    if (failed === null) await queries.invalidateQueries({ queryKey: ['project', repo] });
+  const entry = project.settings.workMode.key.slice(0, -1);
+  const save: SaveRow = async (row, { path, value }) => {
+    if (row.entry === null) return saveInProject(client, queries, repo, { path, scope: 'local', value });
+    const failed = await saveEntry(client, queries, { repo, setting: row.entry, value });
+    if (failed === null && row.entry === 'workMode') changed();
     return failed;
   };
-  const above =
-    read.repo === null ? <NoClone kind="project" /> : page.page && <PlacePick place={scope} pick={setScope} />;
   return (
-    <PlaceShown
-      {...page}
-      placed={{
-        kind: 'project',
-        name: repo,
-        read,
-        clone,
-        rows: projectRows(read, project, scope),
-        entry: project.settings.workMode.key.slice(0, -1),
-        owner: ownerOf(repo),
-        scope,
-        layers: ['local', 'project'],
-        save,
-        repos: [repo],
-        reviewed: reviewedNow(read, []),
-        above,
-      }}
-    />
+    <ProjectShare client={client} repo={repo} from={{ read, entry }} features={clone?.features}>
+      <PlaceShown
+        {...page}
+        placed={{
+          kind: 'project',
+          name: repo,
+          read,
+          clone,
+          rows: projectRows(read, project),
+          entry,
+          owner: ownerOf(repo),
+          scope: 'local',
+          layers: ['local', 'project'],
+          save,
+          repos: [repo],
+          reviewed: reviewedNow(read, []),
+          above: <AboveProject hasClone={read.repo !== null} hasRows={page.page !== undefined} />,
+        }}
+      />
+    </ProjectShare>
   );
 };
 

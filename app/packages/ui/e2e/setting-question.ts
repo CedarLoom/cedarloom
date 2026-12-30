@@ -8,7 +8,7 @@ export const question = (page: Page): Locator =>
 /** The question `asked` lies whole in the window between its bars, beside what it belongs to, and the page is no wider for it. */
 export const questionFits = async (page: Page, asked: Locator): Promise<void> => {
   const { found, covers } = await asked.evaluate((box) => {
-    const [own, row] = [box.getBoundingClientRect(), box.parentElement?.getBoundingClientRect()];
+    const [own, row] = [box.getBoundingClientRect(), box.closest('.asked-at')?.getBoundingClientRect()];
     if (row === undefined) return { found: null, covers: true };
     const { x, y, width, height } = own;
     const points = [

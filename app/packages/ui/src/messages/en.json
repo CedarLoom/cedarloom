@@ -346,8 +346,7 @@
         {
           "user": ["An answer of your own holds at every level."],
           "level": ["An action this level leaves out asks at every risk."],
-          "entry": ["What is not set here follows what applies without it."],
-          "other": ["cedarloom.json only ever asks more: where your own settings are stricter, they count."]
+          "other": ["What is not set here follows what applies without it."]
         }
       ],
       " A change is saved at once. It asks first where it lets more happen without you."
@@ -493,9 +492,6 @@
         }
       ],
       ["stops", "select", { "few": [" Only medium and critical happen here."], "other": [] }]
-    ],
-    "ui.autonomy.refused": [
-      "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
     ],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
@@ -4388,16 +4384,7 @@
       ["value"],
       ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
     ],
-    "ui.project.elsewhere": [
-      [
-        "place",
-        "select",
-        {
-          "project": ["Only for you on this machine: cedarloom.json cannot set it."],
-          "other": ["Only in the repository: your own config cannot set it."]
-        }
-      ]
-    ],
+    "ui.project.elsewhere": ["Only in the repository: your own config cannot set it."],
     "ui.project.fact": [
       [
         "fact",
@@ -4410,7 +4397,6 @@
         }
       ]
     ],
-    "ui.project.for-every": ["Your settings decide it for every project."],
     "ui.project.needs": [
       "Needs you: ",
       [
@@ -4438,17 +4424,6 @@
     ],
     "ui.project.nothing": ["None"],
     "ui.project.part": [["part", "select", { "needs": ["Needs you"], "other": ["In the queue"] }]],
-    "ui.project.place": [
-      [
-        "place",
-        "select",
-        { "project": ["In the repository, for everyone who works on it"], "other": ["For you on this machine"] }
-      ]
-    ],
-    "ui.project.places": ["Save changes"],
-    "ui.project.places.about": [
-      "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
-    ],
     "ui.project.settings": [
       [
         "kind",
@@ -4994,12 +4969,38 @@
         "origin",
         "select",
         {
-          "here": ["Set here"],
+          "here": [
+            "Set here",
+            [
+              "standing",
+              "select",
+              {
+                "you": [", only for you"],
+                "waits": [" and in cedarloom.json · not committed"],
+                "unmerged": [" and in cedarloom.json · not merged yet"],
+                "unknown": [" and in cedarloom.json · not known if merged"],
+                "file": [" and in cedarloom.json"],
+                "other": []
+              }
+            ]
+          ],
           "level": ["From the level"],
           "inherited": ["Inherited"],
           "owner": ["From ", ["owner"]],
           "user": ["From all projects"],
-          "project": ["From cedarloom.json"],
+          "project": [
+            "From cedarloom.json",
+            [
+              "standing",
+              "select",
+              {
+                "waits": [" · not committed"],
+                "unmerged": [" · not merged yet"],
+                "unknown": [" · not known if merged"],
+                "other": []
+              }
+            ]
+          ],
           "local": ["From this machine"],
           "other": ["Default"]
         }
@@ -5520,9 +5521,6 @@
       ]
     ],
     "ui.settings.steps.others": ["Check other fixes again"],
-    "ui.settings.steps.refused": [
-      "A crossed out one would check less than your own settings, and cedarloom.json only checks more."
-    ],
     "ui.settings.steps.rest": [
       [
         "below",
@@ -5614,6 +5612,46 @@
     "ui.settings.undone-here": ["As it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.settings.worth": ["Worth a look"],
+    "ui.share.about": [
+      "CedarLoom writes it into the file cedarloom.json of ",
+      ["repo"],
+      ". It holds for everyone once you commit the file and it is merged. Until then it holds only for you. After that CedarLoom takes out your own value."
+    ],
+    "ui.share.barred": [
+      [
+        "bar",
+        "select",
+        { "looser": ["cedarloom.json can only make things stricter."], "other": ["cedarloom.json cannot hold this."] }
+      ]
+    ],
+    "ui.share.button": [
+      [
+        "copy",
+        "select",
+        { "true": ["Share with the team"], "other": ["Share with the team: no copy on this computer"] }
+      ]
+    ],
+    "ui.share.confirm": ["Write it to the file"],
+    "ui.share.done": ["Written to cedarloom.json. Commit it to share it."],
+    "ui.share.keep": ["Keep it only for me"],
+    "ui.share.label": ["Share with the team: ", ["name"]],
+    "ui.share.partial": ["Part of it may still be in cedarloom.json. Undo takes it out."],
+    "ui.share.place": [
+      "A change here holds only for you. “Share with the team” writes it into the repository's file cedarloom.json, which can only make things stricter."
+    ],
+    "ui.share.settled": [
+      "cedarloom.json now holds ",
+      ["keys"],
+      " for everyone, so your own ",
+      ["count", "plural", { "one": ["value is"], "other": ["values are"] }],
+      " taken out."
+    ],
+    "ui.share.title": [
+      "Share “",
+      ["name"],
+      ["known", "select", { "true": [": ", ["value"]], "other": [] }],
+      "” with the team?"
+    ],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
     "ui.sidebar.link": [
