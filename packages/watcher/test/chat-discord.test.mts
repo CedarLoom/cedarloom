@@ -59,6 +59,15 @@ test('chat discord: a lost connection is resumed, and what Discord sends again c
   assert.deepEqual(warned, []);
 });
 
+test('chat discord: an idea whose process ends after it filed the ticket is not called undone, and the log has the cause without the idea', async (t) => {
+  const { bot, warned } = await connected(t);
+  bot.deliver(bot.text('/idea Lose the result'));
+  await bot.until(() => bot.log.length === 1);
+  assert.deepEqual(posted().map((i) => i['title']), ['Lose the result']);
+  assert.deepEqual(bot.log, ['message No result came back, so this may or may not have been done. Check your tickets before you try again.']);
+  assert.deepEqual(warned, ['an idea from discord ended without a result: ended by SIGKILL']);
+});
+
 test('chat discord: the one-time code connects the account that sends it, and the connection ends', async (t) => {
   const bot = await discordOf(t), shown: string[] = [];
   const account = pair(discord, TOKEN, (line) => shown.push(line), mkdtempSync(join(tmpdir(), 'chat-pair-')), 'ABCDEFGH23');
