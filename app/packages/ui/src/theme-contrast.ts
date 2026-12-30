@@ -1,19 +1,19 @@
 import tokens from '@cedarloom/brand/tokens.json' with { type: 'json' };
 
 // Each text color with the grounds the brand rates it on (the descriptions of tokens.json), and ink on the fills of a question.
-const GROUNDS = {
-  ink: ['page', 'surface', 'raised', 'accent-soft', 'warn-fill', 'danger-fill'],
-  'ink-2': ['page', 'surface', 'raised', 'accent-soft'],
-  accent: ['page', 'surface', 'raised', 'accent-soft'],
-  'accent-hover': ['page', 'surface', 'raised', 'accent-soft'],
-  'on-accent': ['accent', 'accent-hover'],
-  'danger-text': ['page', 'surface', 'danger-fill'],
-  'warn-text': ['page', 'warn-fill'],
-  success: ['page', 'surface', 'raised'],
-} as const;
-type Ink = keyof typeof GROUNDS;
-type Token = Ink | (typeof GROUNDS)[Ink][number];
-const PAIRS = (Object.keys(GROUNDS) as Ink[]).flatMap((ink) => GROUNDS[ink].map((ground) => [ink, ground] as const));
+const PAIRS = (
+  [
+    ['ink', ['page', 'surface', 'raised', 'accent-soft', 'warn-fill', 'danger-fill']],
+    ['ink-2', ['page', 'surface', 'raised', 'accent-soft']],
+    ['accent', ['page', 'surface', 'raised', 'accent-soft']],
+    ['accent-hover', ['page', 'surface', 'raised', 'accent-soft']],
+    ['on-accent', ['accent', 'accent-hover']],
+    ['danger-text', ['page', 'surface', 'danger-fill']],
+    ['warn-text', ['page', 'warn-fill']],
+    ['success', ['page', 'surface', 'raised']],
+  ] as const
+).flatMap(([ink, grounds]) => grounds.map((ground) => [ink, ground] as const));
+type Token = (typeof PAIRS)[number][number];
 
 const brandColor = (scheme: 'light' | 'dark', token: Token): string => {
   const value = tokens.color[scheme][token].$value;
