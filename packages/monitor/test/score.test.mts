@@ -323,7 +323,7 @@ test('command scorer: your command grades the task from its JSON with no judge c
   const m = machine({ features: { judge: true }, scoring: { sample: 100, scorers: ['answers', 'crashes', 'unknown'] } }, [ended('job-a', ['s-clean'])]);
   const folder = join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers');
   // process.execPath's folder, so node is in PATH.
-  for (const [name, script] of [['answers', ANSWERS], ['crashes', 'process.exit(1);\n'], ['unknown', "console.log('{\"label\":\"maybe\"}');\n"]] as const) {
+  for (const [name, script] of [['answers', ANSWERS], ['crashes', 'process.exit(1);\n'], ['unknown', "console.log('{\"label\":\"ok\"}\\n{\"label\":\"maybe\"}');\n"]] as const) {
     write(join(folder, name, 'scorer.md'), commandScorer(name));
     write(join(folder, name, 'check.mjs'), script);
   }

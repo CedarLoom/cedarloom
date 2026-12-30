@@ -164,6 +164,9 @@ test('guard: a session writes no scorer of the user\'s, whose command the watche
   const { home, config, write, shell } = owner(t, false);
   assert.match(await write(join(config, 'scorers', 'x', 'scorer.md')) ?? '', REFUSED);
   assert.match(await shell('echo x > "$XDG_CONFIG_HOME/cedarloom/scorers/x/check.mjs"') ?? '', REFUSED);
+  mkdirSync(join(config, 'scorers', 'x'), { recursive: true });
+  symlinkSync(join(config, 'scorers'), join(home, 'checks'));
+  assert.match(await shell('echo x > checks/x/check.mjs') ?? '', REFUSED);
   assert.equal(await write(join(home, 'repo', '.cedarloom', 'scorers', 'x', 'scorer.md')), null);
 });
 

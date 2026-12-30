@@ -1063,6 +1063,8 @@ test('guard: a script of a cedarloom command is judged as the command', async ()
     ['npx -y tsx@latest packages/flow/src/flows.mts save a.flow.json --scope user', 'cedarloom-owner-settings'],
     ['node packages/flow/src/flows.mts "$VERB" a --scope user', 'cedarloom-owner-settings'],
     ['node packages/monitor/src/scorer.mts new x --command', 'cedarloom-owner-settings'],
+    ['node packages/monitor/src/scorer.mts --count 1 new x --command', 'cedarloom-owner-settings'],
+    ['node packages/monitor/src/scorer.mts --count try new x', 'cedarloom-owner-settings'],
     ['node /p/node_modules/@cedarloom/monitor/src/scorer.mjs new x --command', 'cedarloom-owner-settings'],
   ] as const) assert.ok((await guard(command))?.endsWith(`[${rule}]`), command);
   for (const command of [
@@ -1071,6 +1073,7 @@ test('guard: a script of a cedarloom command is judged as the command', async ()
     `node packages/watcher/src/backlog.mts apply --plan ${owners}`,
     'node packages/flow/src/flows.mts save a.flow.json',
     'node packages/monitor/src/scorer.mts try x',
+    'node packages/monitor/src/scorer.mts --count 1 try new',
     // The backlog skill's own script, another command.
     `node /p/skills/backlog/scripts/backlog.mts apply --plan ${plain} --tracker gh --apply`,
     `cd /p/skills/backlog/scripts && node backlog.mts apply --plan ${plain} --tracker gh --apply`,

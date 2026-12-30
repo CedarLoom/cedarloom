@@ -218,15 +218,16 @@ const prompt = (scorer: Scorer, transcript: string) => [
 ].join('\n');
 
 // The label and reason from a judge's or a command's answer: the last line holding a JSON object, from its first { to its last }, with a label of
-// scorer. The reason loses control characters.
-function verdict(answer: string, scorer: Scorer, by = 'the judge'): { label: string; score: number; reason: string } {
+// scorer; a command's last such line counts even where it names none. The reason loses control characters.
+function verdict(answer: string, scorer: Scorer, by: 'judge' | 'command' = 'judge'): { label: string; score: number; reason: string } {
   for (const line of answer.split('\n').toReversed()) {
     let value: { label?: unknown; reason?: unknown } | null;
     try { value = JSON.parse(line.slice(line.indexOf('{'), line.lastIndexOf('}') + 1)) as typeof value; } catch { continue; }
     const label = scorer.labels.find((l) => l.value === value?.label);
     if (label) return { label: label.value, score: label.score, reason: cut(String(value?.reason ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim(), 500) };
+    if (by === 'command') break;
   }
-  throw new Error(`${by} named no label of ${scorer.name}`);
+  throw new Error(`the ${by} named no label of ${scorer.name}`);
 }
 
 // project: the root of a clone, whose files apply to the jobs of the repository its origin names. agents: the judge agents to grade
@@ -417,7 +418,7 @@ function scoreRows(file: string, { env, configOf, scorers, selected, ended, chai
       const input = commands.length ? commandInput(run) : '';
       for (const s of commands) {
         let grade;
-        try { grade = verdict(runCommand(s.command!, input), s, 'the command'); } catch (e) { log(`${named(run)}: ${s.name} not graded: ${(e as Error).message.trim().slice(0, 500).replace(/[\p{Cc}\p{Cf}]+/gu, ' ')}`); continue; }
+        try { grade = verdict(runCommand(s.command!, input), s, 'command'); } catch (e) { log(`${named(run)}: ${s.name} not graded: ${(e as Error).message.trim().slice(0, 500).replace(/[\p{Cc}\p{Cf}]+/gu, ' ')}`); continue; }
         recordGraded(run, s, grade);
       }
     }

@@ -80,7 +80,12 @@ export function cliCategory(args: string[], command: string, allow: boolean) {
     if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED)) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
   }
   // A user's scorer joins what the watcher grades with, and may name a command it runs on this machine.
-  if (args[0] === 'scorer' && (args[1] === 'new' || filled(args[1] ?? '')) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  if (args[0] === 'scorer') {
+    // The words up to the subcommand, the first that is no option nor the value of --count.
+    const at = args.findIndex((a, i) => i > 0 && !a.startsWith('-') && args[i - 1] !== '--count');
+    const words = args.slice(1, at < 0 ? args.length : at + 1);
+    if ((words.at(-1) === 'new' || words.some(filled)) && held('cedarloom-owner-settings')) return 'cedarloom-owner-settings';
+  }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list') && held('cedarloom-model')) return 'cedarloom-model';
   // Both reach the next worker's brief as the user's own words (packages/watcher/src/records/notes.mts), so no worker writes one.
   if ((args[0] === 'tell' || (args[0] === 'handback' && args.slice(1).some((a) => a.startsWith('--summary') || filled(a)))) && held('cedarloom-tell')) return 'cedarloom-tell';

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Your scorers (docs/plugins/scorers.md): lists them, writes an example, checks the files and tries one on the last finished tasks.
 // Usage: node scorer.mts list [--json] | new <name> [--command] | check [--json] | try <name> [--count <n>] [--dry-run] [--json]
-import { accessSync, constants, mkdirSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { originRepo, userFolder } from '@cedarloom/config/config';
@@ -50,7 +50,11 @@ function create(name: string, command: boolean) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // wx: a file of yours is never overwritten.
   writeFileSync(join(folder, 'scorer.md'), command ? COMMAND(name) : RUBRIC(name), { flag: 'wx' });
-  if (command) writeFileSync(join(folder, 'check.mjs'), SCRIPT, { flag: 'wx' });
+  if (command) try { writeFileSync(join(folder, 'check.mjs'), SCRIPT, { flag: 'wx' }); } catch (e) {
+    // Else the new scorer would run the check.mjs that was there.
+    rmSync(join(folder, 'scorer.md'));
+    throw e;
+  }
   say(`wrote ${join(folder, 'scorer.md')}${command ? ' and check.mjs' : ''}; try it: cedarloom scorer try ${name}`);
 }
 
@@ -69,7 +73,7 @@ function check(json: boolean) {
       if (!scorer.command) continue;
       try {
         const program = commandProgram(scorer.command);
-        if (!program) throw new Error('not found');
+        if (!program || !statSync(program).isFile()) throw new Error('no file');
         accessSync(program, constants.X_OK);
       } catch { findings.push({ file, line: null, message: `command: ${scorer.command.argv[0]} is no program that can run` }); }
     }
