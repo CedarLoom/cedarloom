@@ -296,6 +296,8 @@ test('bench more: added tries join their run, for the named configuration, and a
   const first = bench('run', 'core', '--k', '1');
   assert.equal(first.status, 0, first.stderr);
   const { run } = listed()[0]!;
+  const would = JSON.parse(bench('run', 'core', '--k', '3', '--best', '1', '--dry-run', '--json').stdout) as { runs: number; stages: { runs: number; estimate: { tokens: number } }[] };
+  assert.deepEqual([would.runs, would.stages.map((s) => [s.runs, s.estimate.tokens])], [4, [[2, 400], [2, 400]]]);
   const more = bench('run', '--more', run, '--config', 'claude:opus:medium', '--k', '2');
   assert.equal(more.status, 0, more.stderr);
   assert.match(more.stdout, /add done +0\/1 .*3\/3 /);
