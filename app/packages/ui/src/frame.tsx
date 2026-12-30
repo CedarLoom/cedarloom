@@ -90,10 +90,25 @@ export const LostContext = createContext(false);
 /** Whether the app's server does not answer, so nothing can be changed. */
 export const useLost = (): boolean => use(LostContext);
 
-// What a message must not cover.
+// What a message must not cover: the control in use, and the bars that stand above the status line.
 const CONTROLS = 'a[href], button, input, select, textarea, label, [tabindex="0"]';
+const BARS = '.listing-bar, .inbox-bulk[data-ticked], .bench-plan-foot, .flows-saved[data-note]';
 
-// On a phone the messages lie over the page: they keep above the control in use, and the end of the page and a focused
+// Raises the messages above the control in use and the bars they would lie over.
+const keepClear = (messages: HTMLElement, used: Element | null): void => {
+  messages.style.bottom = '';
+  const over = messages.getBoundingClientRect();
+  // A wider screen has no box here, so it is 0 high.
+  if (over.height === 0) return;
+  const kept = [...document.querySelectorAll(BARS), ...(used?.isConnected === true ? [used] : [])];
+  let end = over.bottom;
+  // From the lowest up, as moving above one can put the messages over the next.
+  for (const at of kept.map((one) => one.getBoundingClientRect()).toSorted((a, b) => b.bottom - a.bottom))
+    if (at.top < end && at.bottom > end - over.height) end = at.top - 4;
+  if (end !== over.bottom) messages.style.bottom = `${Math.min(innerHeight - end, innerHeight - over.height)}px`;
+};
+
+// On a phone the messages lie over the page: they keep above those, and the end of the page and a focused
 // control leave them room. Gives that control, also after a tap, which focuses no button in Safari.
 const useClear = (box: RefObject<HTMLDivElement | null>): RefObject<Element | null> => {
   const used = useRef<Element | null>(null);
@@ -102,14 +117,7 @@ const useClear = (box: RefObject<HTMLDivElement | null>): RefObject<Element | nu
     // None where the page stands without the frame.
     const bar = document.querySelector('.status-line');
     if (messages === null || bar === null) return undefined;
-    const place = (): void => {
-      messages.style.bottom = '';
-      const over = messages.getBoundingClientRect();
-      const at = used.current?.isConnected === true ? used.current.getBoundingClientRect() : null;
-      // A wider screen has no box here, so it is 0 high.
-      if (over.height > 0 && at !== null && at.top < over.bottom && at.bottom > over.top)
-        messages.style.bottom = `${Math.min(innerHeight - at.top + 4, innerHeight - over.height)}px`;
-    };
+    const place = (): void => keepClear(messages, used.current);
     // The status line grows with large text.
     const sizes = new ResizeObserver(() => {
       const root = document.documentElement.style;
@@ -119,9 +127,15 @@ const useClear = (box: RefObject<HTMLDivElement | null>): RefObject<Element | nu
     });
     sizes.observe(messages);
     sizes.observe(bar);
-    // Also as the words arrive, before they are painted anywhere: the observer of sizes is a frame late for that.
+    // Also as words or a bar arrive, before they are painted: the observer of sizes is a frame late for that.
     const words = new MutationObserver(place);
-    words.observe(messages, { subtree: true, childList: true, characterData: true });
+    const changes = {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['data-ticked', 'data-note'],
+    };
+    words.observe(messages.parentElement ?? messages, changes);
     const note = ({ target }: Event): void => {
       const control = target instanceof Element ? target.closest(CONTROLS) : null;
       if (control === null || messages.contains(control)) return;

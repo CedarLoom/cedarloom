@@ -682,7 +682,9 @@ const savedOnAnotherPage = async (page: Page, width: number): Promise<{ end: () 
   await input.fill('30');
   await page.locator('.side a[href="/projects"]').click();
   await expect(input).toHaveCount(0);
-  await page.setViewportSize({ width, height: 800 });
+  // So low that a message lies where the page's content ends.
+  await page.setViewportSize({ width, height: 360 });
+  await expect(page.locator('.side')).toHaveCount(0);
   return { end: left.resolve, sent };
 };
 
@@ -690,10 +692,11 @@ const savedOnAnotherPage = async (page: Page, width: number): Promise<{ end: () 
 const messageOnPhone = async (page: Page, width: number): Promise<void> => {
   const { end, sent } = await savedOnAnotherPage(page, width);
   const used = page.getByRole('main').getByRole('link', { name: 'site', exact: true });
+  // The page's last read is there, so the link stands where it stays.
+  await expect(page.getByRole('main')).toContainText('cedarloom overview --json');
   await used.focus();
-  // A window so low that the message would lie over the link in use.
-  const { y, height } = await boxOf(used);
-  await page.setViewportSize({ width, height: Math.round(y + height) + 60 });
+  // Where the message comes, just above the status line.
+  await used.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().bottom - innerHeight + 60));
   expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
   const said = page.locator('.page-said').getByRole('status');
   await unmoved(page, async () => {
