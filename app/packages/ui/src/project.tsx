@@ -2,23 +2,18 @@ import { Anchor, Group, Stack, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { ExtensionSlotSection } from './extension-slot.tsx';
 import { useLinks } from './github-page.ts';
-import { GuardRules } from './guards.tsx';
 import { Empty } from './listing.tsx';
 import { focused, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { FirstStepsLink } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
 import { ProjectOverview } from './project-overview.tsx';
-import { ProjectSettingsTab } from './project-settings.tsx';
-import type { GuardsSearch, ProjectTab } from './view-search.ts';
-import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { type ModeChange, useWorkModes, WorkModeControl } from './work-mode.tsx';
 
 /** The way back to the list of projects, which takes the focus as the page opens. */
-export const BackToProjects = (): ReactNode => (
+const BackToProjects = (): ReactNode => (
   <Anchor
     className="lone-link"
     ref={focused}
@@ -30,15 +25,6 @@ export const BackToProjects = (): ReactNode => (
   </Anchor>
 );
 
-interface PageProps {
-  client: Api;
-  watched: WatchedRepos;
-  tab: ProjectTab;
-  /** The settings key the Settings tab is searched for. */
-  field: string | undefined;
-  guards: GuardsSearch;
-}
-
 // The project's page on its host, where known.
 const HostLink = ({ repo }: { repo: string }): ReactNode => {
   const page = useLinks().page(repo, null);
@@ -49,16 +35,13 @@ const HostLink = ({ repo }: { repo: string }): ReactNode => {
   );
 };
 
-// The project's name, work mode and link to its host over its tabs.
+// The project's name, work mode, the way to its settings and the link to its host over what happens in it.
 const Project = ({
   client,
-  watched,
-  tab,
-  field,
-  guards,
   done,
   project: { repo, clone, workMode },
-}: PageProps & {
+}: {
+  client: Api;
   done: (change: ModeChange) => void;
   project: components['schemas']['WatchedRepos']['repos'][number];
 }): ReactNode => (
@@ -66,41 +49,31 @@ const Project = ({
     <Group gap="md">
       <Title order={2}>{repo}</Title>
       <WorkModeControl client={client} repo={repo} mode={workMode} done={done} />
+      <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ place: repo }} {...props} />}>
+        {text('ui.view', { view: 'settings' })}
+      </Anchor>
       <HostLink repo={repo} />
     </Group>
-    <ViewTabs
-      tabs={['overview', 'settings', 'guards']}
-      tab={tab}
-      name={(one) => text('ui.project.tab', { tab: one })}
-      panels={{
-        overview: <ProjectOverview client={client} repo={repo} path={clone} />,
-        settings: (
-          <Stack gap="xl">
-            <ProjectSettingsTab
-              key={field}
-              client={client}
-              repo={repo}
-              cloned={clone !== null}
-              field={field}
-              changed={watched.refresh}
-            />
-            <ExtensionSlotSection client={client} slot="settings.section" contexts={[{ repo }]} />
-          </Stack>
-        ),
-        guards: <GuardRules client={client} search={guards} place={clone === null ? { repo } : { clone: repo }} />,
-      }}
-    />
+    <ProjectOverview client={client} repo={repo} path={clone} />
   </Stack>
 );
 
-/** The page of the watched repository `repo`, as owner/repo: its work mode, then what happens in it and everything set for it. */
-export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): ReactNode => {
-  const { done, said } = useWorkModes(page.client, page.watched);
+/** The page of the watched repository `repo`, as owner/repo: its work mode, then what happens in it. */
+export const ProjectPage = ({
+  client,
+  watched,
+  repo,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  repo: string;
+}): ReactNode => {
+  const { done, said } = useWorkModes(client, watched);
   return (
     <Stack>
       <BackToProjects />
       {said}
-      <Shown {...page.watched} reads="repos">
+      <Shown {...watched} reads="repos">
         {({ repos }) => {
           // GitHub names repositories without case, so an address in another case finds its project.
           const project = repos.find((one) => one.repo.toLowerCase() === repo.toLowerCase());
@@ -110,7 +83,7 @@ export const ProjectPage = ({ repo, ...page }: PageProps & { repo: string }): Re
               {text('ui.project.unwatched', { repo })}
             </Empty>
           ) : (
-            <Project {...page} done={done} project={project} />
+            <Project client={client} done={done} project={project} />
           );
         }}
       </Shown>

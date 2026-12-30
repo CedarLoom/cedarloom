@@ -108,7 +108,7 @@ const Tables = ({
             <Anchor
               className="lone-link"
               size="sm"
-              renderRoot={(props) => <Link to="/projects/$owner" params={{ owner }} {...props} />}
+              renderRoot={(props) => <Link to="/settings" search={{ place: owner }} {...props} />}
             >
               {text('ui.organization.link', { owner })}
             </Anchor>

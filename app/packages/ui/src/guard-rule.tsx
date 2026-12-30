@@ -144,7 +144,7 @@ const Elsewhere = ({ rule }: { rule: Rule }): ReactNode => (
         <Link
           to="/settings/$topic"
           params={{ topic: 'guards' }}
-          search={{ rule: rule.id, layer: layerOf(rule) }}
+          search={{ place: undefined, rule: rule.id, layer: layerOf(rule) }}
           {...props}
         />
       )}

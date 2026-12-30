@@ -36,8 +36,8 @@ const SHOTS: {
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'projects', path: '/projects' },
   { name: 'project', path: `/projects/${SHOWN.app}`, answers: PROJECT },
-  { name: 'project-settings', path: `/projects/${SHOWN.app}?tab=settings`, answers: PROJECT },
-  { name: 'organization', path: '/projects/larkspur-studio', answers: PROJECT },
+  { name: 'project-settings', path: `/settings/limits?place=${encodeURIComponent(SHOWN.app)}`, answers: PROJECT },
+  { name: 'organization', path: '/settings?place=larkspur-studio', answers: PROJECT },
   { name: 'history', path: '/history' },
   { name: 'tasks', path: '/tasks' },
   {

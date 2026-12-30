@@ -9,14 +9,13 @@ import {
   settingFields,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Anchor, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AccountLimits } from './account-limits.tsx';
 import { RoleCards } from './agents.tsx';
 import type { Api } from './api.ts';
 import { AutonomyBlock } from './autonomy.tsx';
-import { settingText } from './back-link.tsx';
 import { configKey } from './config-clone.ts';
 import { Config } from './config.tsx';
 import { Display, DISPLAY_KEYS, useChangedDisplay } from './display.tsx';
@@ -25,12 +24,13 @@ import { ExtensionSettings } from './extension-settings.tsx';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { FeatureGroups, heldByUser } from './features.tsx';
 import { WithFindings } from './findings.tsx';
-import { FoldSection } from './fold-section.tsx';
 import { GuardRules } from './guards.tsx';
 import { HostSection } from './host-settings.tsx';
 import { Answers, dataOf, FailedAnswer, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { OverridesContext } from './overridden.tsx';
+import { PlaceRead } from './place-settings.tsx';
+import { PlaceSwitch } from './place-switch.tsx';
 import { Plugins } from './plugins.tsx';
 import { stepOf, stepPath } from './review-cells.ts';
 import { isOfStep, ReviewGroup, StepRows } from './review-group.tsx';
@@ -41,21 +41,19 @@ import { SettingLines } from './setting-line.tsx';
 import { covers, onTriggersPage, reviewedNow, valueAt } from './setting-rows.ts';
 import { GuardCount, isOfGuardRules, Setting, SettingRows, TriggersLink } from './settings-form.tsx';
 import {
-  type Found,
-  isOfProjects,
-  schemaSettings,
-  searchSettings,
-  settingAt,
-  type Topic,
-  topicOf,
-  TOPICS,
-} from './settings-topics.ts';
+  Frame,
+  headlineOf,
+  Lines,
+  pageLink,
+  RareRows,
+  type SettingsPage,
+  TopicLines,
+  topicName,
+} from './settings-frame.tsx';
+import { settingAt, type Topic, topicOf, TOPICS } from './settings-topics.ts';
 import { usageLineOf } from './usage-now.tsx';
 import type { TopicSearch } from './view-search.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-
-/** A topic's page, `changed` for "Changed by you". */
-export type SettingsPage = Topic | 'changed';
 
 interface Reads {
   client: Api;
@@ -64,8 +62,6 @@ interface Reads {
   /** The risks whose tickets can run a flow with a review. */
   reviewed: readonly ChoiceRisk[];
 }
-
-const topicName = (topic: Topic): string => text('ui.settings.topic', { topic });
 
 const keyOf = ({ path }: SettingField): string => path.join('.');
 
@@ -205,42 +201,6 @@ const After = ({ client, topic, search }: TopicProps): ReactNode => {
         <ExtensionSettings client={client} />
         <ExtensionSlotSection client={client} slot="settings.section" contexts={[{}]} />
       </>
-    )
-  );
-};
-
-// The rarely needed rows of a topic, folded; open for the setting of the address, at first where `startOpen`, and always where `keptOpen`.
-const RareRows = ({
-  keys,
-  current,
-  startOpen,
-  keptOpen,
-  children,
-}: {
-  keys: readonly (string | null)[];
-  current: string | undefined;
-  startOpen: boolean;
-  keptOpen: boolean;
-  children: ReactNode;
-}): ReactNode => {
-  const id = 'settings-rare';
-  return (
-    keys.length > 0 && (
-      <FoldSection
-        // Anew for another setting of the address, so it opens for it.
-        key={current}
-        id={id}
-        title={
-          <Title order={2} size="h4" id={id}>
-            {text('ui.settings.rare')}
-          </Title>
-        }
-        note=""
-        startOpen={startOpen || (current !== undefined && keys.includes(current))}
-        forceOpen={keptOpen}
-      >
-        {children}
-      </FoldSection>
     )
   );
 };
@@ -472,64 +432,40 @@ const ChangedTopic = ({
   );
 };
 
+// What "Changed by you" counts under one topic.
+const countIn = (changed: ReturnType<typeof useChanged>, topic: Topic): number => {
+  const editors: Partial<Record<Topic, number>> = {
+    auto: changed.autonomy.length,
+    review: Number(changed.triggers),
+    models: changed.models.length,
+    guards: Number(changed.guardRules),
+    computer: changed.display.length,
+  };
+  return (
+    changed.rows.filter(inTopic(topic)).length +
+    changed.host.filter(inTopic(topic)).length +
+    changed.switched.filter(({ feature }) => topicOf(`features.${feature}`)?.topic === topic).length +
+    (editors[topic] ?? 0)
+  );
+};
+
 const Changed = (reads: Reads): ReactNode => {
   const changed = useChanged(reads);
   if (changed.count === 0) return <Text c="dimmed">{text('ui.settings.nothing-changed')}</Text>;
   return TOPICS.map((topic) => <ChangedTopic key={topic} {...reads} changed={changed} topic={topic} />);
 };
 
-// The settings whose value says in one line what holds in each topic.
-const HEADLINES: Record<Topic, readonly string[]> = {
-  auto: ['autonomy.level'],
-  review: ['flow.default', 'stacks'],
-  models: ['agents', 'models.build', 'models.review'],
-  limits: ['maxWorkers', 'maxOpenPullRequests'],
-  guards: ['features.guard'],
-  sessions: ['session', 'sandbox'],
-  connect: ['providers.repository', 'providers.issues'],
-  improve: ['features.scores', 'features.judge', 'features.kaizen'],
-  computer: ['watch.logDays'],
-};
-
-// What holds for the key `key`, named as the schema titles it; nothing where no value is known.
-const holdsOf = ({ read, states }: Pick<Reads, 'read' | 'states'>, key: string): string[] => {
-  const node = key.split('.').reduce<SchemaNode | undefined>((under, part) => under?.properties?.[part], read.schema);
-  const named = (value: string): string[] => [`${node?.title ?? key}: ${value}`];
-  // The level holds also where no config names one.
-  if (key === 'autonomy.level') return named(text('ui.autonomy.level', { level: autonomyLevel(read.values.user) }));
-  const field = settingFields(read, 'user').find((one) => keyOf(one) === key);
-  const feature = Object.values(states.features).find((state) => state.key === key);
-  const value: JsonValue | undefined = feature?.on ?? field?.value ?? field?.resolved ?? node?.default;
-  return value === undefined ? [] : named(settingText(key, value));
-};
-
-const headlineOf = (reads: Pick<Reads, 'read' | 'states'>, topic: Topic): string =>
-  HEADLINES[topic].flatMap((key) => holdsOf(reads, key)).join(' · ');
-
-// A list of links, each with a line about where it leads.
-const Lines = ({ lines }: { lines: readonly { id: string; to: ReactNode; about: string }[] }): ReactNode => (
-  <SettingLines>
-    {lines.map(({ id, to, about }) => (
-      <div key={id} className="setting-line">
-        <Text component="div" fw={600}>
-          {to}
-        </Text>
-        <Text size="sm" c="dimmed">
-          {about}
-        </Text>
-      </div>
-    ))}
-  </SettingLines>
-);
-
-const pageLink = (page: SettingsPage, name: string): ReactNode => (
-  <Anchor
-    className="lone-link"
-    renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: page }} {...props} />}
-  >
-    {name}
-  </Anchor>
-);
+// What holds for the key `key` in the user config, on this computer.
+const holdsIn =
+  ({ read, states }: Pick<Reads, 'read' | 'states'>) =>
+  (key: string): JsonValue | undefined => {
+    // The level holds also where no config names one.
+    if (key === 'autonomy.level') return autonomyLevel(read.values.user);
+    const field = settingFields(read, 'user').find((one) => keyOf(one) === key);
+    const feature = Object.values(states.features).find((state) => state.key === key);
+    const node = key.split('.').reduce<SchemaNode | undefined>((under, part) => under?.properties?.[part], read.schema);
+    return feature?.on ?? field?.value ?? field?.resolved ?? node?.default;
+  };
 
 // What the owner may not know they set, or left open.
 const adviceOf = ({ read, reviewed }: Pick<Reads, 'read' | 'reviewed'>) => {
@@ -573,59 +509,7 @@ const Home = (reads: Reads): ReactNode => {
           />
         </>
       )}
-      <Title order={2} size="h4">
-        {text('ui.settings.topics')}
-      </Title>
-      <Lines
-        lines={TOPICS.map((topic) => ({
-          id: topic,
-          to: pageLink(topic, topicName(topic)),
-          about: headlineOf(reads, topic),
-        }))}
-      />
-    </>
-  );
-};
-
-// Every setting the search finds: of the schema, and of this browser.
-const indexOf = (read: SettingsRead): Found[] => {
-  const [theme, usage, keys] = DISPLAY_KEYS;
-  return [
-    ...schemaSettings(read),
-    { key: theme, title: text('ui.display.theme'), description: text('ui.display.row', { row: 'theme' }) },
-    { key: usage, title: text('ui.usage.switch'), description: text('ui.display.row', { row: 'usage' }) },
-    { key: keys, title: text('ui.keys'), description: text('ui.display.row', { row: 'keys' }) },
-  ];
-};
-
-// Where a setting the search found is, with its key.
-const placeOf = (key: string): string => {
-  const topic = topicOf(key)?.topic;
-  if (topic === undefined) return key;
-  return `${isOfProjects(key) ? text('ui.view', { view: 'projects' }) : topicName(topic)} · ${key}`;
-};
-
-const Results = ({ read, query, picked }: { read: SettingsRead; query: string; picked: () => void }): ReactNode => {
-  const found = searchSettings(indexOf(read), query);
-  return (
-    <>
-      <Text size="sm" c="dimmed" aria-live="polite">
-        {found.length === 0 ? text('ui.settings.no-matches') : text('ui.settings.results', { count: found.length })}
-      </Text>
-      {found.length > 0 && (
-        <Lines
-          lines={found.map(({ key, title }) => ({
-            id: key,
-            to: (
-              // The click also reaches the link's own handler, which navigates.
-              <span onClickCapture={picked}>
-                <Anchor renderRoot={(props) => <Link {...settingAt(key)} {...props} />}>{title ?? key}</Anchor>
-              </span>
-            ),
-            about: placeOf(key),
-          }))}
-        />
-      )}
+      <TopicLines aboutOf={(topic) => headlineOf(reads.read, topic, holdsIn(reads))} />
     </>
   );
 };
@@ -646,32 +530,20 @@ const Body = ({ watched, page, search, ...reads }: Reads & Omit<PageProps, 'clie
   return <TopicPage key={page} {...reads} watched={watched} topic={page} search={search} />;
 };
 
+// The page of all projects.
 const Shown = (shown: Reads & Omit<PageProps, 'client'>): ReactNode => {
-  const { page, read } = shown;
-  const [query, setQuery] = useState('');
+  const changed = useChanged(shown);
   return (
-    <Stack gap="md" maw="60rem">
-      {page !== undefined && (
-        <>
-          <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
-            {text('ui.settings.overview')}
-          </Anchor>
-          <Title order={2} size="h3">
-            {page === 'changed' ? text('ui.settings.changed') : topicName(page)}
-          </Title>
-        </>
-      )}
-      <TextInput
-        label={text('ui.settings.search')}
-        placeholder={text('ui.settings.search-placeholder')}
-        size="xs"
-        w="100%"
-        maw={320}
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-      />
-      {query.trim() === '' ? <Body {...shown} /> : <Results read={read} query={query} picked={() => setQuery('')} />}
-    </Stack>
+    <Frame
+      read={shown.read}
+      page={shown.page}
+      place={undefined}
+      changed={changed.count}
+      countOf={(topic) => countIn(changed, topic)}
+      has={undefined}
+    >
+      <Body {...shown} />
+    </Frame>
   );
 };
 
@@ -705,12 +577,18 @@ const Read = ({ client, ...shown }: PageProps): ReactNode => {
 };
 
 /**
- * Settings, which reads and writes the user config: the entry page with what is changed, what is worth a look and the topics,
- * or one topic's page, `changed` for "Changed by you", with one search over every setting. What one project or organization
- * sets has its own page in Projects.
+ * Settings, with the place switch over it: of all projects, which reads and writes the user config, or of one
+ * organization or project. Each place has its entry page, a page per topic and `changed`, what it sets itself, with one
+ * search over every setting.
  */
-export const Settings = (props: PageProps): ReactNode => (
-  <OneUndo>
-    <Read {...props} />
-  </OneUndo>
-);
+export const Settings = (props: PageProps): ReactNode => {
+  const { place } = props.search;
+  return (
+    <OneUndo>
+      <Stack gap="md">
+        <PlaceSwitch watched={props.watched} place={place} />
+        {place === undefined ? <Read {...props} /> : <PlaceRead key={place} {...props} place={place} />}
+      </Stack>
+    </OneUndo>
+  );
+};

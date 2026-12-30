@@ -29,6 +29,8 @@ export const accessibleWhole = async (page: Page): Promise<void> => {
   const size = page.viewportSize();
   if (size === null) throw new Error('the page has no viewport');
   await page.setViewportSize({ ...size, height: await page.evaluate(() => document.body.scrollHeight) });
+  // What stays scrolled would leave a control under the top bar, which axe counts as too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   await page.setViewportSize(size);
 };
