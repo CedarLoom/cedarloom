@@ -93,7 +93,7 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** Sets the work mode of a watched repository. */
 export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
 
-/** The settings the watcher reads of an entry of the user config, an owner's or a repository's, by dotted key; areas is a repository's alone. */
+/** The settings the watcher reads of an entry of the user config, an owner's or a repository's, by dotted key; areas and try are a repository's alone. */
 export const EntrySetting = z.enum([
   'workMode',
   'whoseWork',
@@ -105,6 +105,7 @@ export const EntrySetting = z.enum([
   'maxOpenPullRequests',
   'maxTokensPerWeek',
   'areas',
+  'try',
 ]);
 export type EntrySetting = z.infer<typeof EntrySetting>;
 
@@ -154,6 +155,8 @@ export const ProjectSettings = z.object({
     // false: no limit of its own.
     maxTokensPerWeek: projectSetting(z.union([z.int().min(1), z.literal(false)])),
     areas: projectSetting(z.record(z.string(), z.json())),
+    // []: none set.
+    try: projectSetting(z.array(z.array(z.string()))),
     'flow.default': projectSetting(z.string()),
     'flow.select': projectSetting(z.array(z.json())),
   }),

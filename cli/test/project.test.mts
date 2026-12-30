@@ -6,7 +6,7 @@ import { fakeHost, fakeHostRules, type HostData, hostAnswer, setup } from './fix
 test('cli: project prints each setting of a watched repository with the layer it comes from and the key that sets it there', () => {
   const { home, cli } = setup(JSON.stringify({
     maxWorkers: 4, autonomy: { level: 'full' },
-    owners: { acme: { workMode: 'watch', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } } } },
+    owners: { acme: { workMode: 'watch', priority: 'low' } }, repos: { 'Acme/site': { flow: { default: 'builtin/implement' }, workMode: 'fix', maxWorkers: 'auto', areas: { web: { paths: ['web/**'], maxWorkers: 1 } }, try: [['pnpm', 'dev']] } },
   }));
   fakeHost<HostData>(home, hostAnswer, { owned: {}, files: { 'acme/site/cedarloom.json': '{ "autonomy": { "actions": { "merge": { "upTo": "high" } } } }' } });
   const project = (repo: string) => cli.env({ PATH: '/usr/bin:/bin' })('project', repo, '--json');
@@ -27,6 +27,7 @@ test('cli: project prints each setting of a watched repository with the layer it
     maxOpenPullRequests: { value: 20, layer: 'default', key: [...entry, 'maxOpenPullRequests'] },
     maxTokensPerWeek: { value: false, layer: 'default', key: [...entry, 'maxTokensPerWeek'] },
     areas: { value: { web: { paths: ['web/**'], maxWorkers: 1 } }, layer: 'local', key: [...entry, 'areas'] },
+    try: { value: [['pnpm', 'dev']], layer: 'local', key: [...entry, 'try'] },
     'flow.default': { value: 'builtin/implement', layer: 'local', key: [...entry, 'flow', 'default'] },
     'flow.select': { value: [], layer: 'default', key: [...entry, 'flow', 'select'] },
   } });

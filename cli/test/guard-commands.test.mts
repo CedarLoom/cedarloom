@@ -30,6 +30,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
   tell: ['tell o/r#1 note', /refused cedarloom tell/],
   retry: ['retry o/r#1', /refused cedarloom retry/],
+  try: ['try o/r#1', /refused cedarloom try/],
   uninstall: ['uninstall', /\[guard-switch\]$/],
   'model clear': ['model clear o/r#1', /refused cedarloom model/],
   'ext approve': ['ext approve x', /refused cedarloom ext approve/],
@@ -89,6 +90,10 @@ test('cli: each subcommand of the watcher script is listed here too', async () =
   const known = new Set([...Object.keys(OWNER), ...SESSION].map((name) => name.split(' ')[0]));
   assert.deepEqual([...first].filter((name) => !known.has(name)).toSorted((a, b) => a.localeCompare(b)), SCRIPT);
   for (const call of ['gate approve o/r#1', 'gate reject o/r#1']) assert.match(await guardCommand(`node ${WATCHER} ${call}`) ?? '', /refused cedarloom merge or a cedarloom gate decision/, call);
+});
+
+test('cli: try is refused to a session also by its script, whose --json takes the answer from any program', async () => {
+  for (const command of [`node ${WATCHER.replace(/cedarloom\.mts$/, 'try.mts')} o/r#1 --json`, 'echo x | npx @cedarloom/cli try o/r#1 --json', 'cedarloom "$VERB" o/r#1']) assert.match(await guardCommand(command) ?? '', /refused/, command);
 });
 
 test('cli: a gate decision is refused to a session however it is run', async () => {

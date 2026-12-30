@@ -14,7 +14,7 @@ test('cli: take and handback record generation-fenced claims in the run journal 
   const journalEvents = () => readFileSync(join(dir, 'runs', `${id}.take`, 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(readdirSync(dir).sort(), ['actions.jsonl', 'jobs.json', 'runs']);
+  assert.deepEqual(readdirSync(dir).sort(), ['actions.jsonl', 'computer-id', 'jobs.json', 'runs']);
   const afterTake = journalEvents();
   assert.deepEqual(afterTake.slice(-2).map((e) => [e.event, e.generation]), [['claim.acquired', 1], ['claim.taken', 1]]);
   assert.deepEqual(afterTake.at(-2).taskKeys, ['o/r#5', 'o/r#9']);

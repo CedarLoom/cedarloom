@@ -54,7 +54,7 @@ export type WatchSettings = Watched & {
   // repositories with an entry of their own that it polls itself or as one of those owners'.
   watch: { cleanupTime: string; logLevel: LogLevel; logDays: number };
 };
-export const WATCH_EFFECTS: Record<string, Effect[]> = { mergeHours: ['merging'], path: ['security'], workMode: ['security', 'merging'], whoseWork: ['security', 'merging'] };
+export const WATCH_EFFECTS: Record<string, Effect[]> = { mergeHours: ['merging'], path: ['security'], try: ['security'], workMode: ['security', 'merging'], whoseWork: ['security', 'merging'] };
 
 // The errors of an object at path keyed by owner/repo, each repository once ignoring case as GitHub names do; value checks an entry.
 export function repoKeyErrors(repos: unknown, path: string, value: (entry: unknown, at: string, name: string) => string[]): string[] {
@@ -172,6 +172,7 @@ const AREA_PATHS: Schema = { type: 'array', minItems: 1, items: { type: 'string'
 const REPO_FORMS: Record<string, Schema> = {
   path: named('Local clone folder', inCode('the platform says what an absolute path is', pattern(ABSOLUTE, 'The absolute path of the repository\'s clone, which has the watcher poll it too.'))), ...OWNER_FORMS,
   areas: named('Code areas', inCode('an area is a list or an object, and its text names which', keyed(AREA, { anyOf: [AREA_PATHS, { ...fields({ paths: named('Paths', AREA_PATHS), ...LIMIT_FORMS }, 'An area with limits of its own.'), required: ['paths'] }] }, 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.'))),
+  try: named('Commands to try a pull request', ruled('must be a list of 1 or more commands, each a list of a program and its arguments', { type: 'array', minItems: 1, items: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 }, description: 'A program and its arguments, run without a shell.' }, description: 'The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. {port} becomes a free port, whose page opens once it answers.' })),
 };
 const OWNER_ENTRY = fields(OWNER_FORMS, 'What the watcher reads of an owner\'s entry.');
 const REPO_ENTRY = fields(REPO_FORMS, 'What the watcher reads of a repository\'s entry.');
