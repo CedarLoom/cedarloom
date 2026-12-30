@@ -221,25 +221,40 @@ const Results = ({
   );
 };
 
-// The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
-// trends of the listed tasks follow it.
-const Dashboard = ({
-  client,
-  tasks,
-  none,
-  ran,
-}: {
+interface DashboardProps {
   client: Api;
   tasks: Task[];
   none: boolean;
   ran: boolean;
-}): ReactNode => {
+}
+
+// The filters and order of the list, kept in the address; `changed` hears each change.
+const Filters = ({
+  changed,
+  ...filters
+}: Omit<Parameters<typeof TaskFilters>[0], 'show'> & { changed: () => void }): ReactNode => {
+  // Another visit of the page starts from its address, not from what was typed.
+  const visit = useVisit();
+  const navigate = useNavigate();
+  return (
+    <TaskFilters
+      key={visit}
+      {...filters}
+      show={(change) => {
+        changed();
+        void navigate({ to: '/tasks', search: (prev: ListSearch) => ({ ...prev, ...change }), replace: true });
+      }}
+    />
+  );
+};
+
+// The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
+// trends of the listed tasks follow it.
+const Dashboard = ({ client, tasks, none, ran }: DashboardProps): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
   const { period = 'all', order = 'newest', sel, tab: _tab, ...picks } = search;
-  const visit = useVisit();
-  const navigate = useNavigate();
   // The task left for the list: its button takes the focus back, until a filter changes.
   const back = useLocation({ select: ({ state }) => state.task ?? null });
   const [left, setLeft] = useState(back);
@@ -252,22 +267,13 @@ const Dashboard = ({
       {none ? (
         <NoProject link />
       ) : (
-        // Another visit of the page starts from its address, not from what was typed.
-        <TaskFilters
-          key={visit}
+        <Filters
           tasks={tasks}
           shown={listed.length}
           now={now}
           search={search}
-          show={(change) => {
-            // A filter that hides and shows the task again must not take the focus from the select.
-            setLeft(null);
-            void navigate({
-              to: '/tasks',
-              search: (prev: ListSearch) => ({ ...prev, ...change }),
-              replace: true,
-            });
-          }}
+          // A filter that hides and shows the task again must not take the focus from the select.
+          changed={() => setLeft(null)}
         />
       )}
       <Results
