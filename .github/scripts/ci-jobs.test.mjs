@@ -1,5 +1,5 @@
 // Which jobs of ci.yml and base-change.yml run, and whether the required check `check` is reported and passes: evaluates the `if`, `name` and `env` of its
-// jobs and runs the skip list of `check`, as GitHub does.
+// jobs and runs the skip list of `check`, as GitHub does. And that live-providers.yml, which no pull request runs, runs its weekly checks.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -192,4 +192,14 @@ test('ci.yml: a job that a condition leaves out by mistake turns `check` red in 
       try { assert.equal(run(whole).check, false, `${JSON.stringify(kind)}: ${id}`); } finally { jobs[id].if = cond; }
     }
   }
+});
+
+test('live-providers.yml: the weekly run and one by hand run the real OpenCode without secrets, and any failed job of the weekly run opens the issue', () => {
+  const text = readFileSync(new URL('../workflows/live-providers.yml', import.meta.url), 'utf8'), live = parse(text);
+  assert.deepEqual([Object.keys(live.on).sort(), live.on.schedule.length], [['schedule', 'workflow_dispatch'], 1]);
+  assert.ok(live.jobs.opencode.steps.some((step) => step.run === 'node .github/scripts/live-agents.mjs opencode'));
+  assert.doesNotMatch(text, /\bsecrets\b|github\.token/);
+  const { 'failure-issue': issue, ...checks } = live.jobs;
+  assert.deepEqual(new Set(issue.needs), new Set(Object.keys(checks)));
+  for (const [id, job] of Object.entries(checks)) assert.deepEqual([job['continue-on-error'], job.steps.some((step) => step['continue-on-error'])], [undefined, false], id);
 });

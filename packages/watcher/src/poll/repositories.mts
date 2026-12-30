@@ -3,7 +3,7 @@ import { workerTools } from '@cedarloom/providers/session/registry';
 import { sameRepo } from '@cedarloom/shared/repository';
 import { COMMIT, type Config, edited, type Job, labelsOf, log, mappedOf, type Memory, message, missingJob, namesOf, note, noteHeld, ownState, QUEUE, type Queued, readJson, repositoryOf, trackerOf, watched, watchEntries, writeJobs, writeJson } from '../common.mts';
 import { entryOf, type Place, resolve } from '../queue.mts';
-import { openBlockers } from '../select/issue-reads.mts';
+import { holdingBlockers } from '../select/issue-reads.mts';
 import { markRed } from '../select/red.mts';
 import { ended, endWaits, provider } from '../starts.mts';
 import { readBeside } from './read-ahead.mts';
@@ -47,7 +47,7 @@ export function readQueue(repos: [string, string | undefined][], memory: Memory)
   };
   const { start, held, closed } = resolve(entries, (ref) => {
     const i = issue(ref);
-    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => openBlockers(i.tracker, i.n, i.key) };
+    return { open: i.state === 'OPEN', labels: i.labels.map((l) => l.name), pulled: i.pulled, blockers: () => holdingBlockers(i.tracker, i.n, i.key) };
   }, place, labelsOf);
   for (const entry of entries) {
     const why = held.find((h) => h.entry === entry);
