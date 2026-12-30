@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -35,17 +35,16 @@ if (process.argv.slice(2).join(' ') !== 'opencode' || !sha512) {
 // Config, data, state and temporary folders of its own, removed at the end.
 await import('./plugin-test-env.mjs');
 
-async function download() {
+function download() {
   const file = join(root, 'node_modules/.cache', `opencode-${VERSION}-${platform}.tgz`);
   const pinned = (bytes) => createHash('sha512').update(bytes).digest('base64') === sha512;
   try { if (pinned(readFileSync(file))) return file; } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const url = `https://registry.npmjs.org/@opencode/cli-${platform}/-/cli-${platform}-${VERSION}.tgz`;
-  const answer = await fetch(url);
-  assert.ok(answer.ok, `${url} answered ${answer.status}`);
-  const bytes = Buffer.from(await answer.arrayBuffer());
-  assert.ok(pinned(bytes), `${url} has another SHA-512 than the pinned one`);
+  const part = `${file}.part`;
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, bytes);
+  execFileSync('curl', ['-fsSL', '--retry', '3', '-o', part, url]);
+  assert.ok(pinned(readFileSync(part)), `${url} has another SHA-512 than the pinned one`);
+  renameSync(part, file);
   return file;
 }
 
@@ -105,7 +104,7 @@ const session = (...args) => node('packages/providers/src/session/plain.mts', ..
 
 let job, output = '';
 try {
-  execFileSync('tar', ['-xzf', await download(), '-C', bin, '--strip-components=2', 'package/bin/opencode']);
+  execFileSync('tar', ['-xzf', download(), '-C', bin, '--strip-components=2', 'package/bin/opencode']);
   // The provider as docs/providers/models.md has it, and the plugin of this checkout.
   writeFileSync(join(config, 'opencode.json'), JSON.stringify({
     plugins: [join(root, 'plugins/cedarloom')],
