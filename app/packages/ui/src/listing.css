@@ -183,6 +183,12 @@ html:has(.listing-bar) {
     max-width: 100%;
   }
 
+  /* Half a row may be narrower than a badge or a time: there they break. */
+  .listing td[data-whole],
+  .listing td :is(.badge, time) {
+    white-space: normal;
+  }
+
   .listing td::before {
     content: attr(data-label);
     color: var(--cl-ink-2);
