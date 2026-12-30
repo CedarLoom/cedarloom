@@ -639,9 +639,38 @@
         "kind",
         "select",
         {
-          "use": ["Use ", ["setup"]],
-          "keep": ["Keep what you have: ", ["setup"]],
-          "close": ["Too close to call"],
+          "running": ["Not decided yet"],
+          "use": [
+            "Use ",
+            ["setup"],
+            [
+              "risk",
+              "select",
+              {
+                "low": [" for low risk tickets"],
+                "medium": [" for medium risk tickets"],
+                "high": [" for high risk tickets"],
+                "critical": [" for critical risk tickets"],
+                "other": []
+              }
+            ]
+          ],
+          "keep": [
+            "Keep ",
+            ["setup"],
+            [
+              "risk",
+              "select",
+              {
+                "low": [" for low risk tickets"],
+                "medium": [" for medium risk tickets"],
+                "high": [" for high risk tickets"],
+                "critical": [" for critical risk tickets"],
+                "other": []
+              }
+            ]
+          ],
+          "close": ["Nothing can be concluded yet"],
           "alone": ["Nothing to compare yet"],
           "other": ["No setup solved a task"]
         }
@@ -721,7 +750,17 @@
     ],
     "ui.bench.all-runs": ["All runs"],
     "ui.bench.all-tries": ["Show all tries"],
-    "ui.bench.axis": ["Horizontal axis"],
+    "ui.bench.answer.running": [
+      [
+        "ended",
+        "plural",
+        {
+          "0": ["No setup has ended yet. What is known stands here as the tries end."],
+          "other": ["#", " of ", ["setups"], " setups have ended. This can still change."]
+        }
+      ]
+    ],
+    "ui.bench.aside": ["What next"],
     "ui.bench.beside": [
       [
         "part",
@@ -754,6 +793,14 @@
       ]
     ],
     "ui.bench.chart": [["y"], " against ", ["x"], " per setup, with likely ranges"],
+    "ui.bench.chart.about": [
+      "Up and to the left is better. With a letter: no other setup scores higher for less. Double ring: advised."
+    ],
+    "ui.bench.chart.dot": [["setup"], ": score ", ["score"], ", ", ["cost"], " per solved try"],
+    "ui.bench.chart.hint": [
+      "Point at a dot, or step through them with the arrow keys, to read its numbers. A click opens its tries."
+    ],
+    "ui.bench.chart.unbeaten": ["No other setup beats these"],
     "ui.bench.check": [
       [
         "part",
@@ -865,6 +912,20 @@
         }
       ]
     ],
+    "ui.bench.effort": ["Did more effort pay off?"],
+    "ui.bench.effort.about": ["The score of a model at each effort, and the cost per solved try below it."],
+    "ui.bench.effort.paid": ["Did it pay off?"],
+    "ui.bench.effort.verdict": [
+      [
+        "verdict",
+        "select",
+        {
+          "running": ["Not known yet."],
+          "upto": ["Up to ", ["effort"], ", not beyond."],
+          "other": ["No effort found past which more stops paying off."]
+        }
+      ]
+    ],
     "ui.bench.empty": ["No bench runs yet. A run tells you which setup solves your tasks best, cheapest and fastest."],
     "ui.bench.extra": [
       [
@@ -934,7 +995,6 @@
         }
       ]
     ],
-    "ui.bench.legend": ["Setups"],
     "ui.bench.mark": [["mark", "select", { "today": ["Today"], "recommended": ["Recommended"], "other": ["Best"] }]],
     "ui.bench.measure": [
       [
@@ -1017,6 +1077,19 @@
     ],
     "ui.bench.new-name": ["Name of the new suite"],
     "ui.bench.new-suite": ["New suite"],
+    "ui.bench.next": ["Learn more first"],
+    "ui.bench.next.about": ["Each one fills the start page. Nothing runs yet."],
+    "ui.bench.next.step": [
+      [
+        "step",
+        "select",
+        {
+          "best": ["Run the best three again"],
+          "task": ["Check on another task"],
+          "other": ["Make the ranges smaller"]
+        }
+      ]
+    ],
     "ui.bench.no-findings": [
       ["read", "select", { "yes": ["The review found nothing."], "other": ["No review read this try."] }]
     ],
@@ -1088,6 +1161,8 @@
     "ui.bench.open-cell": [["task"], " with ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Where you are"],
     "ui.bench.picked": ["Only the tries of ", ["task"], " with ", ["setup"], "."],
+    "ui.bench.progress": ["While it runs"],
+    "ui.bench.progress.at": [["state", "select", { "working": ["Setups at work"], "other": ["Setups waiting"] }]],
     "ui.bench.range": [["low"], " to ", ["high"]],
     "ui.bench.reached": [
       [
@@ -1122,6 +1197,30 @@
         "risk",
         "select",
         { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
+      ]
+    ],
+    "ui.bench.row.by-run": ["In the order of the run"],
+    "ui.bench.row.every": [["part", "select", { "agent": ["Every agent"], "other": ["Every effort"] }]],
+    "ui.bench.row.filter": [["part", "select", { "agent": ["Agent"], "other": ["Effort"] }]],
+    "ui.bench.row.fold": [["open", "select", { "true": ["Fold them"], "other": ["Show them"] }]],
+    "ui.bench.row.note": [
+      "The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance. A name opens its tries."
+    ],
+    "ui.bench.row.order": ["Order of the setups"],
+    "ui.bench.row.rank": ["Rank"],
+    "ui.bench.row.shown": [["shown"], " of ", ["all"], " setups"],
+    "ui.bench.row.state": [
+      ["state", "select", { "waiting": ["Waiting"], "other": ["At work, try ", ["tried"], " of ", ["tries"]] }]
+    ],
+    "ui.bench.row.title": [["many", "select", { "true": ["The setups, ranked"], "other": ["The setups, measured"] }]],
+    "ui.bench.row.worse": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " setup is clearly worse than the best and beaten at its cost."],
+          "other": ["#", " setups are clearly worse than the best and beaten at their cost."]
+        }
       ]
     ],
     "ui.bench.run-in": ["Project: ", ["repo"], ". Run ", ["run"], "."],
@@ -1170,6 +1269,18 @@
         }
       ]
     ],
+    "ui.bench.settle": [
+      ["part", "select", { "tries": ["More tries"], "cost": ["What they cost"], "other": ["Nothing runs yet"] }]
+    ],
+    "ui.bench.settle.all": [
+      "At least ",
+      ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      " in all"
+    ],
+    "ui.bench.settle.each": [
+      ["tries", "plural", { "one": ["#", " try more for each setup"], "other": ["#", " tries more for each setup"] }]
+    ],
+    "ui.bench.settle.go": ["Set up ", ["tries"], " tries each"],
     "ui.bench.setup.add": ["Add models"],
     "ui.bench.setup.add-today": ["Add today's setup"],
     "ui.bench.setup.add-typed": ["Add"],
@@ -1291,6 +1402,8 @@
       ["size", "select", { "none": ["none"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.tries-close": ["Close the tries of this setup"],
+    "ui.bench.tries-of": ["The tries of ", ["setup"]],
     "ui.bench.try": ["Try ", ["number"]],
     "ui.bench.try-tab": [
       [
@@ -1342,6 +1455,13 @@
       ]
     ],
     "ui.bench.use.key": [["key", "select", { "build": ["Build model"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.measured": [
+      "Measured on ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      ", ",
+      ["tries", "plural", { "one": ["#", " try"], "other": ["#", " tries"] }],
+      " each."
+    ],
     "ui.bench.use.no-class": ["No try of this run that counts has a risk class."],
     "ui.bench.use.no-pick": ["No setup solved a task without failing often."],
     "ui.bench.use.same": ["You use this already."],

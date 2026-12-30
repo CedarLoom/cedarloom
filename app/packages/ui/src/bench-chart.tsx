@@ -1,222 +1,191 @@
+import './bench.css';
 import type { BenchShow } from '@cedarloom/core';
 import { Text } from '@mantine/core';
-import type { ReactNode } from 'react';
-import { type Measure, measureText, rangeText, valueText } from './bench-format.ts';
-import { agentColor } from './chart-color.ts';
-import { ChartFrame, type Ticks } from './chart-frame.tsx';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from 'react';
+import { measureOf, measureText, rangeText, valueText } from './bench-format.ts';
 import { ticks } from './chart-ticks.ts';
-import { Choice } from './choice.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
-import { BENCH_AXES, type BenchAxis } from './view-search.ts';
-
-/** A setup's mark: its agent's color, and its shape (0 the circle, then POLYGONS) among its agent's setups. */
-type Look = { color: string; shape: number };
-
-// The corners of the shapes after the circle, as offsets from the center at radius r: square, diamond, triangle.
-const POLYGONS = [
-  (r: number) => [-r, -r, r, -r, r, r, -r, r],
-  (r: number) => [0, -r * 1.3, r * 1.3, 0, 0, r * 1.3, -r * 1.3, 0],
-  (r: number) => [0, -r * 1.2, r * 1.2, r, -r * 1.2, r],
-];
-
-const Mark = ({ x, y, r, look }: { x: number; y: number; r: number; look: Look }): ReactNode => {
-  const polygon = POLYGONS[look.shape - 1];
-  const paint = { fill: look.color, stroke: 'var(--cl-page)', strokeWidth: 1.5 };
-  return polygon === undefined ? (
-    <circle cx={x} cy={y} r={r} {...paint} />
-  ) : (
-    <polygon
-      points={polygon(r)
-        .map((offset, index) => offset + (index % 2 === 0 ? x : y))
-        .join(' ')}
-      {...paint}
-    />
-  );
-};
-
-const swatchOf = (look: Look): ReactNode => (
-  <svg width={14} height={14} aria-hidden style={{ flex: 'none' }}>
-    <Mark x={7} y={7} r={5} look={look} />
-  </svg>
-);
 
 type Setup = BenchShow['setups'][number];
+type Point = { setup: Setup; score: number; cost: number; letter: string; advised: boolean; x: number; y: number };
 
-// Each setup with its look: its agent's color, and the shapes in turn among the setups of one agent.
-const looksOf = (setups: readonly Setup[]): Look[] =>
-  setups.map(({ configuration: { agent } }, index) => ({
-    color: agentColor(agent),
-    shape: setups.slice(0, index).filter((one) => one.configuration.agent === agent).length % (POLYGONS.length + 1),
-  }));
+const valueOf = (show: BenchShow, key: string, setup: string): number | null =>
+  measureOf(show, key)?.setups.find((one) => one.setup === setup)?.value ?? null;
 
-type Value = { value: number; low: number | null; high: number | null };
-const valueOf = (measure: Measure, setup: string): Value | null => {
-  const found = measure.setups.find((one) => one.setup === setup);
-  return found === undefined || found.value === null ? null : { ...found, value: found.value };
-};
-
-// An axis from 0: a share or a score reaches 1; any other the largest value and its range, but at most twice the value, so one wide
-// range does not press the points together.
-const ticksFor = (unit: Measure['unit'], values: readonly Value[]): Ticks => {
-  const named = (value: number): string => valueText(value, unit);
-  if (unit === 'share' || unit === 'score') return { ticks: ticks(1), text: named };
-  const most = Math.max(0, ...values.map(({ value }) => value));
-  const top = Math.min(most * 2, Math.max(most, ...values.map(({ high }) => high ?? 0)));
-  if (unit !== 'ms') return { ticks: ticks(top), text: named };
-  // durationText shows an hour or more in hours.
-  const step = top >= 3_600_000 ? 3_600_000 : 60_000;
-  return { ticks: ticks(top / step, step === 60_000).map((count) => count * step), text: named };
-};
-
-const withRange = (value: Value, unit: Measure['unit']): string =>
-  [valueText(value.value, unit), rangeText(value, unit)].filter((part) => part !== '').join(', ');
-
-type Point = { setup: Setup; name: string; mark: string; look: Look; x: Value; y: Value };
-
-// The likely range of a point along both axes, cut at the chart's edge.
-const Ranges = ({
-  point: { x, y, look },
-  xOf,
-  yOf,
-  top,
-}: {
-  point: Point;
-  xOf: (x: number) => number;
-  yOf: (y: number) => number;
-  top: number;
-}): ReactNode => (
-  <g stroke={look.color} strokeWidth={1.5} opacity={0.45}>
-    {x.low !== null && x.high !== null && (
-      <line x1={xOf(Math.min(x.low, top))} x2={xOf(Math.min(x.high, top))} y1={yOf(y.value)} y2={yOf(y.value)} />
-    )}
-    {y.low !== null && y.high !== null && <line x1={xOf(x.value)} x2={xOf(x.value)} y1={yOf(y.low)} y2={yOf(y.high)} />}
-  </g>
-);
-
-const markOf = ({ today, setup }: Setup, advice: BenchShow['advice']): string => {
-  const marks = [
-    ...(today ? [text('ui.bench.mark', { mark: 'today' })] : []),
-    ...(advice.reason !== null && advice.setup === setup ? [text('ui.bench.mark', { mark: 'recommended' })] : []),
-  ];
-  return marks.join(', ');
-};
-
-type Named = Pick<Point, 'setup' | 'mark' | 'name' | 'look'>;
-
-// Every setup by its name, mark and look, and a point for each that has both values.
-const plotted = (
-  { setups, advice }: BenchShow,
-  nameOf: (setup: string) => string,
-  x: Measure,
-  y: Measure,
-): { looked: Named[]; points: Point[] } => {
-  const looks = looksOf(setups);
-  const looked = setups.map((setup, index) => {
-    const mark = markOf(setup, advice);
-    const name = nameOf(setup.setup);
-    const look = looks[index] ?? { color: '', shape: 0 };
-    return { setup, mark, name: mark === '' ? name : `${name}: ${mark}`, look };
-  });
-  const points = looked.flatMap((one): Point[] => {
-    const [at, to] = [valueOf(x, one.setup.setup), valueOf(y, one.setup.setup)];
-    return at === null || to === null ? [] : [{ ...one, x: at, y: to }];
-  });
-  // From left to right, as the arrow keys step through them.
-  return { looked, points: points.toSorted((a, b) => a.x.value - b.x.value) };
-};
-
-const tipOf = (point: Point, x: Measure, y: Measure) => {
-  const own = { color: point.look.color, swatch: swatchOf(point.look) };
+// Where a score and a cost stand, in percent: the score between the tenths around all of them, the cost on a doubling scale.
+const scaleOf = (found: readonly { score: number; cost: number }[]) => {
+  const scores = found.map(({ score }) => score);
+  const bottom = Math.max(0, Math.floor(Math.min(...scores, 1) * 10 - 0.5) / 10);
+  const top = Math.min(1, Math.ceil(Math.max(...scores, bottom) * 10 + 0.5) / 10);
+  const costs = found.map(({ cost }) => cost);
+  const low = 2 ** Math.floor(Math.log2(Math.min(...costs, 1)));
+  const high = Math.max(low * 2, 2 ** Math.ceil(Math.log2(Math.max(...costs, 1))));
   return {
-    title: point.name,
-    x: point.x.value,
-    y: point.y.value,
-    values: [
-      { ...own, name: measureText(y.key), value: withRange(point.y, y.unit) },
-      { ...own, name: measureText(x.key), value: withRange(point.x, x.unit) },
-    ],
+    low,
+    high,
+    scores: [0, 1, 2, 3, 4].map((step) => bottom + ((top - bottom) * step) / 4),
+    xOf: (cost: number): number => 4 + (Math.log2(cost / low) / Math.log2(high / low)) * 92,
+    yOf: (score: number): number => 6 + ((score - bottom) / (top - bottom)) * 88,
   };
 };
 
-const Plotted = ({ point, xOf, yOf, top }: Parameters<typeof Ranges>[0]): ReactNode => (
-  <g>
-    <Ranges point={point} xOf={xOf} yOf={yOf} top={top} />
-    <Mark x={xOf(point.x.value)} y={yOf(point.y.value)} r={6} look={point.look} />
-    {point.mark !== '' && (
-      // Above the range's line, yet inside the chart for a point on its top edge.
-      <text x={xOf(point.x.value) + 10} y={Math.max(yOf(point.y.value) - 8, 12)}>
-        {point.mark}
-      </text>
-    )}
-  </g>
-);
-
-// The setups the chart leaves out, in the room all of them would take, so it moves nothing as their values arrive.
-const Absent = ({
-  looked,
-  points,
-  nameOf,
-}: {
-  looked: readonly Named[];
-  points: readonly Point[];
-  nameOf: (setup: string) => string;
-}): ReactNode => {
-  const absent = looked.filter(({ setup }) => !points.some((point) => point.setup === setup));
-  const line = (named: readonly Named[]) =>
-    named.length > 0 && text('ui.bench.absent', { setups: named.map(({ setup }) => nameOf(setup.setup)).join(', ') });
-  return (
-    <Text size="sm" c="dimmed" component="div" className="bench-absent">
-      <span aria-hidden>{line(looked)}</span>
-      <span>{line(absent)}</span>
-    </Text>
-  );
+// The setups with a score and a cost, the cheapest first, placed.
+const pointsOf = (show: BenchShow) => {
+  const found = show.setups
+    .flatMap((setup) => {
+      const score = valueOf(show, 'score', setup.setup);
+      const cost = valueOf(show, 'usdPerSolved', setup.setup);
+      return score === null || cost === null || cost <= 0 ? [] : [{ setup, score, cost }];
+    })
+    .toSorted((a, b) => a.cost - b.cost);
+  const scale = scaleOf(found);
+  const done = show.run.state !== 'running';
+  let letter = 0;
+  const points = found.map((one) => ({
+    ...one,
+    letter: done && one.setup.unbeaten ? String.fromCodePoint(65 + letter++) : '',
+    advised: done && show.advice.reason !== null && show.advice.setup === one.setup.setup,
+    x: scale.xOf(one.cost),
+    y: scale.yOf(one.score),
+  }));
+  return { points, ...scale };
 };
 
-/** The setups by their score against cost, tokens or time, each with its likely ranges, the one of today and the recommended one named. */
-export const SetupChart = ({
+const STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+
+// The nearest dot to the pointer, as dots may lie on each other.
+const nearest = (event: MouseEvent<HTMLElement>, points: readonly Point[]): Point | undefined => {
+  const box = event.currentTarget.getBoundingClientRect();
+  const away = ({ x, y }: Point): number =>
+    Math.hypot(box.left + (box.width * x) / 100 - event.clientX, box.bottom - (box.height * y) / 100 - event.clientY);
+  return points.toSorted((a, b) => away(a) - away(b))[0];
+};
+
+/**
+ * Score against cost: a dot per setup, one that no other beats with a letter and the advised one ringed twice. The chart is one
+ * Tab stop; the arrow keys step through its dots, and a dot opens the tries of its setup.
+ */
+export const CostChart = ({
   show,
   nameOf,
-  axis,
-  choose,
+  open,
 }: {
   show: BenchShow;
   nameOf: (setup: string) => string;
-  axis: BenchAxis | undefined;
-  choose: (axis: BenchAxis) => void;
+  open: (setup: string) => void;
 }): ReactNode => {
-  const { groups = [], measures = [] } = show.parts[0] ?? {};
-  const shown = axis ?? BENCH_AXES.find((one) => groups.some(({ key }) => key === one)) ?? 'time';
-  const x = measures.find(({ key }) => key === shown);
-  const y = measures.find(({ key }) => key === groups.find(({ group }) => group === 'quality')?.key);
-  if (x === undefined || y === undefined) return null;
-  const { looked, points } = plotted(show, nameOf, x, y);
-  const across = ticksFor(
-    x.unit,
-    points.map((point) => point.x),
-  );
+  const { points, low, high, scores, xOf, yOf } = pointsOf(show);
+  const [at, setAt] = useState(0);
+  const [on, setOn] = useState<string | null>(null);
+  const dots = useRef<(HTMLButtonElement | null)[]>([]);
+  const said = ({ setup, score, cost }: Point): string => {
+    const range = measureOf(show, 'score')?.setups.find((one) => one.setup === setup.setup);
+    return text('ui.bench.chart.dot', {
+      setup: nameOf(setup.setup),
+      score: [valueText(score, 'score'), range === undefined ? '' : rangeText(range, 'score')].join(' ').trim(),
+      cost: valueText(cost, 'usd'),
+    });
+  };
+  const step = (event: KeyboardEvent): void => {
+    const by = STEPS[event.key];
+    if (by === undefined) return;
+    event.preventDefault();
+    dots.current[Math.min(points.length - 1, Math.max(0, at + by))]?.focus();
+  };
+  const read = points.find(({ setup }) => setup.setup === on);
+  const absent = show.setups.filter((setup) => !points.some((point) => point.setup === setup));
+  const left = (setups: readonly Setup[]) =>
+    setups.length > 0 && text('ui.bench.absent', { setups: setups.map(({ setup }) => nameOf(setup)).join(', ') });
+  // Round ticks may reach past the last doubling.
+  const across = ticks(Math.log2(high / low), true)
+    .filter((power) => power <= Math.log2(high / low))
+    .map((power) => low * 2 ** power);
   return (
-    <Section
-      title={text('ui.bench.section', { section: 'chart' })}
-      aside={
-        <Choice name={text('ui.bench.axis')} value={shown} values={BENCH_AXES} label={measureText} choose={choose} />
-      }
-    >
-      <ChartFrame
-        label={text('ui.bench.chart', { x: measureText(x.key), y: measureText(y.key) })}
-        legend={looked.map(({ name, look }) => ({ name, color: look.color, swatch: swatchOf(look) }))}
-        legendLabel={text('ui.bench.legend')}
-        height={260}
-        x={across}
-        y={ticksFor(y.unit, [])}
-        tips={points.map((point) => tipOf(point, x, y))}
-        marks={({ xOf, yOf }) =>
-          points.map((point) => (
-            <Plotted key={point.setup.setup} point={point} xOf={xOf} yOf={yOf} top={across.ticks.at(-1) ?? 0} />
-          ))
-        }
-      />
-      <Absent looked={looked} points={points} nameOf={nameOf} />
+    <Section title={text('ui.bench.section', { section: 'chart' })}>
+      <Text size="sm" c="dimmed">
+        {text('ui.bench.chart.about')}
+      </Text>
+      <div className="bench-figure">
+        <div>
+          <Text size="sm">{measureText('score')}</Text>
+          {/* The pointer's way to a dot; keys reach the dots themselves. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events */}
+          <div
+            className="bench-plot"
+            role="group"
+            aria-label={text('ui.bench.chart', { x: measureText('usdPerSolved'), y: measureText('score') })}
+            onKeyDown={step}
+            onMouseMove={(event) => setOn(nearest(event, points)?.setup.setup ?? null)}
+            onClick={(event) => {
+              const found = nearest(event, points);
+              if (event.target === event.currentTarget && found !== undefined) open(found.setup.setup);
+            }}
+          >
+            {scores.map((score) => (
+              <span key={score} className="bench-gridline" style={{ bottom: `${yOf(score)}%` }}>
+                {valueText(score, 'score')}
+              </span>
+            ))}
+            {across.map((cost) => (
+              <span key={cost} className="bench-tick" style={{ left: `${xOf(cost)}%` }}>
+                {valueText(cost, 'usd')}
+              </span>
+            ))}
+            {points.map((point, index) => (
+              <button
+                key={point.setup.setup}
+                ref={(node) => {
+                  dots.current[index] = node;
+                }}
+                type="button"
+                className="bench-dot"
+                data-unbeaten={point.letter !== ''}
+                data-advised={point.advised}
+                data-on={point.setup.setup === on}
+                tabIndex={index === Math.min(at, points.length - 1) ? 0 : -1}
+                aria-label={said(point)}
+                style={{ left: `${point.x}%`, bottom: `${point.y}%` }}
+                onFocus={() => {
+                  setAt(index);
+                  setOn(point.setup.setup);
+                }}
+                onClick={() => open(point.setup.setup)}
+              >
+                <i>{point.letter}</i>
+              </button>
+            ))}
+          </div>
+          <Text size="sm" ta="right">
+            {measureText('usdPerSolved')}
+          </Text>
+        </div>
+        <div>
+          <Text size="sm" fw={600}>
+            {text('ui.bench.chart.unbeaten')}
+          </Text>
+          {/* Of one height, so the letters of an ended run move nothing; reached by Tab to scroll it. */}
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+          <ol className="bench-unbeaten" aria-label={text('ui.bench.chart.unbeaten')} tabIndex={0}>
+            {points
+              .filter(({ letter }) => letter !== '')
+              .map((point) => (
+                <li key={point.setup.setup} data-advised={point.advised}>
+                  <i>{point.letter}</i>
+                  <span>{nameOf(point.setup.setup)}</span>
+                </li>
+              ))}
+          </ol>
+        </div>
+      </div>
+      <Text size="sm" mih="3lh" className="bench-readout">
+        {read === undefined ? text('ui.bench.chart.hint') : said(read)}
+      </Text>
+      {/* The room all setups would take, so the line moves nothing as their values arrive. */}
+      <Text size="sm" c="dimmed" component="div" className="bench-absent">
+        <span aria-hidden>{left(show.setups)}</span>
+        <span>{left(absent)}</span>
+      </Text>
     </Section>
   );
 };

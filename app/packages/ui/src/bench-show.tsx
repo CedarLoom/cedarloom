@@ -5,15 +5,17 @@ import { Link, Outlet, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { RunActions } from './bench-actions.tsx';
-import { AdviceBox, NamedSetups } from './bench-advice.tsx';
+import { Answer } from './bench-advice.tsx';
+import { Aside, useNextRun } from './bench-aside.tsx';
 import { Against, useRunBefore, Worse } from './bench-against.tsx';
-import { SetupChart } from './bench-chart.tsx';
+import { CostChart } from './bench-chart.tsx';
+import { Effort } from './bench-effort.tsx';
 import { Facts, Path } from './bench-facts.tsx';
 import { EVERY_MS, nameOfRun, ofText, setupNames } from './bench-format.ts';
+import { MANY, SetupRows } from './bench-rows.tsx';
 import { RunState } from './bench-runs.tsx';
 import { MeasureTable, SetupMarks } from './bench-table.tsx';
 import { SetupList, TaskGrid, TriesList } from './bench-tries.tsx';
-import { UseForBuilds } from './bench-use.tsx';
 import { Empty } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -35,23 +37,34 @@ const factsOf = (run: BenchRunSummary): { name: string; value: string }[] => [
 
 type AgainstRun = ReturnType<typeof useRunBefore>;
 
-// The result of a run: what it advises in words, its setups against the run before, then each measure and its facts.
+// The result of a run: the answer, then its setups, from seven on with the chart and what more effort bought; below what the
+// runs before and each measure say, and its facts.
 const Result = ({
   show,
   against,
   choose,
+  opened,
 }: {
   show: BenchShow;
   against: AgainstRun;
   choose: (next: BenchRunSearch) => void;
+  opened: string | undefined;
 }): ReactNode => {
   const nameOf = setupNames(show.setups);
   const setups = new Map(show.setups.map((setup) => [setup.setup, setup]));
+  const next = useNextRun(show);
+  const open = (setup: string): void => choose({ open: setup });
   return (
     <Stack gap="lg">
-      <AdviceBox show={show} nameOf={nameOf} />
+      <Answer show={show} nameOf={nameOf} settle={(tries) => next({ tries })} />
+      {show.setups.length >= MANY && (
+        <>
+          <CostChart show={show} nameOf={nameOf} open={open} />
+          <Effort show={show} />
+        </>
+      )}
+      <SetupRows show={show} nameOf={nameOf} opened={opened} open={open} />
       <Against show={show} nameOf={nameOf} against={against} choose={(vs) => choose({ vs })} />
-      <NamedSetups show={show} nameOf={nameOf} />
       <MeasureTable
         title={text('ui.bench.section', { section: 'setups' })}
         part={show.parts[0]}
@@ -83,22 +96,19 @@ const CompareLink = ({ run: { run, state, tries } }: { run: BenchRunSummary }): 
   );
 };
 
-// The chart, then the tasks, the tries and the setups of the run.
+// The tasks, the tries and the setups of the run.
 const Details = ({
   show,
   before,
   search,
-  choose,
 }: {
   show: BenchShow;
   before: BenchShow | null;
   search: BenchRunSearch;
-  choose: (next: BenchRunSearch) => void;
 }): ReactNode => {
   const nameOf = setupNames(show.setups);
   return (
     <>
-      <SetupChart show={show} nameOf={nameOf} axis={search.x} choose={(x) => choose({ x })} />
       <ViewTabs
         tabs={['tasks', 'tries', 'setup']}
         tab={search.tab}
@@ -136,12 +146,22 @@ const Run = ({ client, show }: { client: Api; show: BenchShow }): ReactNode => {
         </Group>
         <Group gap="xs" align="flex-start">
           <CompareLink run={show.run} />
-          <UseForBuilds client={client} run={show.run} />
           <RunActions client={client} run={show.run} />
         </Group>
       </Group>
-      <Result show={show} against={against} choose={choose} />
-      <Details show={show} before={against.before} search={search} choose={choose} />
+      <div className="bench-two">
+        <Stack gap="lg">
+          <Result show={show} against={against} choose={choose} opened={search.open} />
+          <Details show={show} before={against.before} search={search} />
+        </Stack>
+        <Aside
+          client={client}
+          show={show}
+          nameOf={setupNames(show.setups)}
+          opened={search.open}
+          close={() => choose({ open: undefined })}
+        />
+      </div>
       <Outlet />
     </Stack>
   );
@@ -149,7 +169,7 @@ const Run = ({ client, show }: { client: Api; show: BenchShow }): ReactNode => {
 
 /**
  * One bench run, from `cedarloom bench show <run> --json`, read again while the page shows: what it advises in words, its setups
- * against the run before, then its chart, tasks, tries and setups; a try opens in the side column.
+ * with its setups and chart, against the run before, then its tasks, tries and setups; a try opens in the side column.
  */
 export const BenchRunPage = ({ client, run }: { client: Api; run: string }): ReactNode =>
   BenchRunId.safeParse(run).success ? (

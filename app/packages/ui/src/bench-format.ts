@@ -90,3 +90,19 @@ export const nameOfRun = ({ suite, started }: BenchRunSummary): string =>
 
 /** How often the Bench pages read their runs again, so a running one fills in, in milliseconds. */
 export const EVERY_MS = 15_000;
+
+/** A measure of a run over all its tasks. */
+export const measureOf = ({ parts }: BenchShow, key: string): Measure | undefined =>
+  parts[0]?.measures.find((one) => one.key === key);
+
+/** The tries each setup has on each task. */
+export const perSetup = ({ tasks }: BenchShow): number =>
+  Math.max(1, ...tasks.flatMap(({ cells }) => cells.map(({ planned }) => planned)));
+
+/** How many tries on each task would likely settle the scores, at most the 9 a run takes; null where more would not. */
+export const settleTries = (show: BenchShow): number | null => {
+  const more = measureOf(show, 'score')?.more;
+  const each = perSetup(show);
+  if (more === undefined || more === null || each >= 9) return null;
+  return Math.min(9, each + Math.ceil(more.tries / Math.max(1, show.setups.length * show.tasks.length)));
+};

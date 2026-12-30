@@ -1260,10 +1260,6 @@ msgid "ui.flow.from"
 msgstr "From {day}, the first day of the window with activity."
 
 #. js-lingui-explicit-id
-msgid "ui.bench.axis"
-msgstr "Horizontal axis"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.diff"
 msgstr "{what, select, about {Run {before} to run {after}.} added {Only in the newer run: {list}} removed {Only in the older run: {list}} same {Nothing of the setup changed.} unread {The settings were not compared, as a run did not record them.} few {Fewer than 2 tasks ran in both, so no measure compares.} change {Change} name {Name} old {Before} new {After} measure {Measure} difference {Change (95%)} unclear {not separable} solved {Solved} tokensPerSolved {Tokens per solved task} timePerSolved {Time per solved task} usdPerSolved {Cost per solved task} inventory {Inventory} settings {Setting} model {Model} rules {Flow or rules} plugin {Plugin} cli {CLI} other {}}"
 
@@ -1340,10 +1336,6 @@ msgid "ui.bench.confirm"
 msgstr "Add"
 
 #. js-lingui-explicit-id
-msgid "ui.bench.legend"
-msgstr "Setups"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.absent"
 msgstr "Not in the chart, as a value is missing: {setups}"
 
@@ -1385,7 +1377,7 @@ msgstr "{state, select, running {Running} done {Done} other {Stopped}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice"
-msgstr "{kind, select, use {Use {setup}} keep {Keep what you have: {setup}} close {Too close to call} alone {Nothing to compare yet} other {No setup solved a task}}"
+msgstr "{kind, select, running {Not decided yet} use {Use {setup}{risk, select, low { for low risk tickets} medium { for medium risk tickets} high { for high risk tickets} critical { for critical risk tickets} other {}}} keep {Keep {setup}{risk, select, low { for low risk tickets} medium { for medium risk tickets} high { for high risk tickets} critical { for critical risk tickets} other {}}} close {Nothing can be concluded yet} alone {Nothing to compare yet} other {No setup solved a task}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice.label"
@@ -6702,3 +6694,135 @@ msgstr "{list, select, running {No agent works on this project now.} queued {No 
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {No run of the filtered projects in this period.} ended {No flow run has ended in this period.} other {No flow has run in this period.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.answer.running"
+msgstr "{ended, plural, =0 {No setup has ended yet. What is known stands here as the tries end.} other {# of {setups} setups have ended. This can still change.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle"
+msgstr "{part, select, tries {More tries} cost {What they cost} other {Nothing runs yet}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.each"
+msgstr "{tries, plural, one {# try more for each setup} other {# tries more for each setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.all"
+msgstr "At least {tries, plural, one {# try} other {# tries}} in all"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.go"
+msgstr "Set up {tries} tries each"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.about"
+msgstr "Up and to the left is better. With a letter: no other setup scores higher for less. Double ring: advised."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.dot"
+msgstr "{setup}: score {score}, {cost} per solved try"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.unbeaten"
+msgstr "No other setup beats these"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.hint"
+msgstr "Point at a dot, or step through them with the arrow keys, to read its numbers. A click opens its tries."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort"
+msgstr "Did more effort pay off?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.about"
+msgstr "The score of a model at each effort, and the cost per solved try below it."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.paid"
+msgstr "Did it pay off?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.verdict"
+msgstr "{verdict, select, running {Not known yet.} upto {Up to {effort}, not beyond.} other {No effort found past which more stops paying off.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.title"
+msgstr "{many, select, true {The setups, ranked} other {The setups, measured}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.order"
+msgstr "Order of the setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.by-run"
+msgstr "In the order of the run"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.filter"
+msgstr "{part, select, agent {Agent} other {Effort}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.every"
+msgstr "{part, select, agent {Every agent} other {Every effort}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.shown"
+msgstr "{shown} of {all} setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.rank"
+msgstr "Rank"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.state"
+msgstr "{state, select, waiting {Waiting} other {At work, try {tried} of {tries}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.worse"
+msgstr "{count, plural, one {# setup is clearly worse than the best and beaten at its cost.} other {# setups are clearly worse than the best and beaten at their cost.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.fold"
+msgstr "{open, select, true {Fold them} other {Show them}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.note"
+msgstr "The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance. A name opens its tries."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.aside"
+msgstr "What next"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress"
+msgstr "While it runs"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress.at"
+msgstr "{state, select, working {Setups at work} other {Setups waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-of"
+msgstr "The tries of {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-close"
+msgstr "Close the tries of this setup"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next"
+msgstr "Learn more first"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.about"
+msgstr "Each one fills the start page. Nothing runs yet."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.step"
+msgstr "{step, select, best {Run the best three again} task {Check on another task} other {Make the ranges smaller}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.measured"
+msgstr "Measured on {tasks, plural, one {# task} other {# tasks}}, {tries, plural, one {# try} other {# tries}} each."

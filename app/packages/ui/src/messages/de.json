@@ -663,9 +663,38 @@
         "kind",
         "select",
         {
-          "use": [["setup"], " nehmen"],
-          "keep": ["Behalten, was Sie haben: ", ["setup"]],
-          "close": ["Zu knapp für eine Empfehlung"],
+          "running": ["Noch nicht entschieden"],
+          "use": [
+            ["setup"],
+            " nehmen",
+            [
+              "risk",
+              "select",
+              {
+                "low": [" für Tickets mit niedrigem Risiko"],
+                "medium": [" für Tickets mit mittlerem Risiko"],
+                "high": [" für Tickets mit hohem Risiko"],
+                "critical": [" für Tickets mit kritischem Risiko"],
+                "other": []
+              }
+            ]
+          ],
+          "keep": [
+            ["setup"],
+            " behalten",
+            [
+              "risk",
+              "select",
+              {
+                "low": [" für Tickets mit niedrigem Risiko"],
+                "medium": [" für Tickets mit mittlerem Risiko"],
+                "high": [" für Tickets mit hohem Risiko"],
+                "critical": [" für Tickets mit kritischem Risiko"],
+                "other": []
+              }
+            ]
+          ],
+          "close": ["Noch lässt sich nichts schließen"],
           "alone": ["Noch nichts zu vergleichen"],
           "other": ["Kein Setup hat eine Aufgabe gelöst"]
         }
@@ -747,7 +776,17 @@
     ],
     "ui.bench.all-runs": ["Alle Läufe"],
     "ui.bench.all-tries": ["Alle Versuche zeigen"],
-    "ui.bench.axis": ["Waagrechte Achse"],
+    "ui.bench.answer.running": [
+      [
+        "ended",
+        "plural",
+        {
+          "0": ["Noch ist kein Setup fertig. Was bekannt ist, steht hier, sobald Versuche enden."],
+          "other": ["#", " von ", ["setups"], " Setups sind fertig. Das kann sich noch ändern."]
+        }
+      ]
+    ],
+    "ui.bench.aside": ["Wie weiter"],
     "ui.bench.beside": [
       [
         "part",
@@ -780,6 +819,14 @@
       ]
     ],
     "ui.bench.chart": [["y"], " gegen ", ["x"], " je Setup, mit wahrscheinlichen Bereichen"],
+    "ui.bench.chart.about": [
+      "Weiter oben und links ist besser. Mit Buchstabe: Kein anderes Setup erreicht für weniger mehr Punkte. Doppelring: empfohlen."
+    ],
+    "ui.bench.chart.dot": [["setup"], ": Bewertung ", ["score"], ", ", ["cost"], " je gelöstem Versuch"],
+    "ui.bench.chart.hint": [
+      "Zeigen Sie auf einen Punkt oder gehen Sie mit den Pfeiltasten durch, um die Zahlen zu lesen. Ein Klick öffnet die Versuche."
+    ],
+    "ui.bench.chart.unbeaten": ["Von keinem Setup geschlagen"],
     "ui.bench.check": [
       [
         "part",
@@ -897,6 +944,20 @@
         }
       ]
     ],
+    "ui.bench.effort": ["Hat sich mehr Aufwand gelohnt?"],
+    "ui.bench.effort.about": ["Die Bewertung eines Modells je Aufwandsstufe, darunter die Kosten je gelöstem Versuch."],
+    "ui.bench.effort.paid": ["Hat es sich gelohnt?"],
+    "ui.bench.effort.verdict": [
+      [
+        "verdict",
+        "select",
+        {
+          "running": ["Noch nicht bekannt."],
+          "upto": ["Bis ", ["effort"], ", darüber hinaus nicht."],
+          "other": ["Keine Stufe gefunden, ab der sich mehr nicht mehr lohnt."]
+        }
+      ]
+    ],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Ein Lauf zeigt, welches Setup Ihre Aufgaben am besten, günstigsten und schnellsten löst."
     ],
@@ -968,7 +1029,6 @@
         }
       ]
     ],
-    "ui.bench.legend": ["Setups"],
     "ui.bench.mark": [["mark", "select", { "today": ["Heute"], "recommended": ["Empfohlen"], "other": ["Bestes"] }]],
     "ui.bench.measure": [
       [
@@ -1046,6 +1106,19 @@
     "ui.bench.named.by": [["measure"], ": ", ["value"], ["clear", "select", { "true": [], "other": [", zu knapp"] }]],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.next": ["Erst mehr erfahren"],
+    "ui.bench.next.about": ["Jeder Schritt füllt die Startseite aus. Noch läuft nichts."],
+    "ui.bench.next.step": [
+      [
+        "step",
+        "select",
+        {
+          "best": ["Die besten drei erneut ausführen"],
+          "task": ["An einer anderen Aufgabe prüfen"],
+          "other": ["Die Bereiche verkleinern"]
+        }
+      ]
+    ],
     "ui.bench.no-findings": [
       [
         "read",
@@ -1132,6 +1205,8 @@
     "ui.bench.open-cell": [["task"], " mit ", ["setup"], ": ", ["score"], ", ", ["solved"]],
     "ui.bench.path": ["Wo Sie sind"],
     "ui.bench.picked": ["Nur die Versuche von ", ["task"], " mit ", ["setup"], "."],
+    "ui.bench.progress": ["Während des Laufs"],
+    "ui.bench.progress.at": [["state", "select", { "working": ["Setups in Arbeit"], "other": ["Setups wartend"] }]],
     "ui.bench.range": [["low"], " bis ", ["high"]],
     "ui.bench.reached": [
       [
@@ -1177,6 +1252,30 @@
           "high": ["Hoch"],
           "critical": ["Kritisch"],
           "other": ["Keine Risikoklasse"]
+        }
+      ]
+    ],
+    "ui.bench.row.by-run": ["In der Reihenfolge des Laufs"],
+    "ui.bench.row.every": [["part", "select", { "agent": ["Jeder Agent"], "other": ["Jeder Aufwand"] }]],
+    "ui.bench.row.filter": [["part", "select", { "agent": ["Agent"], "other": ["Aufwand"] }]],
+    "ui.bench.row.fold": [["open", "select", { "true": ["Einklappen"], "other": ["Anzeigen"] }]],
+    "ui.bench.row.note": [
+      "Der Balken unter einer Bewertung ist ihr wahrscheinlicher Bereich. Wo sich die Balken zweier Setups überlappen, kann der Unterschied Zufall sein. Ein Name öffnet die Versuche."
+    ],
+    "ui.bench.row.order": ["Reihenfolge der Setups"],
+    "ui.bench.row.rank": ["Rang"],
+    "ui.bench.row.shown": [["shown"], " von ", ["all"], " Setups"],
+    "ui.bench.row.state": [
+      ["state", "select", { "waiting": ["Wartet"], "other": ["In Arbeit, Versuch ", ["tried"], " von ", ["tries"]] }]
+    ],
+    "ui.bench.row.title": [["many", "select", { "true": ["Die Setups nach Rang"], "other": ["Die Setups, gemessen"] }]],
+    "ui.bench.row.worse": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Setup ist klar schlechter als das beste und zu seinem Preis geschlagen."],
+          "other": ["#", " Setups sind klar schlechter als das beste und zu ihrem Preis geschlagen."]
         }
       ]
     ],
@@ -1226,6 +1325,17 @@
         }
       ]
     ],
+    "ui.bench.settle": [
+      ["part", "select", { "tries": ["Weitere Versuche"], "cost": ["Was sie kosten"], "other": ["Noch läuft nichts"] }]
+    ],
+    "ui.bench.settle.all": [
+      "Insgesamt mindestens ",
+      ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }]
+    ],
+    "ui.bench.settle.each": [
+      ["tries", "plural", { "one": ["#", " Versuch mehr je Setup"], "other": ["#", " Versuche mehr je Setup"] }]
+    ],
+    "ui.bench.settle.go": ["Je ", ["tries"], " Versuche vorbereiten"],
     "ui.bench.setup.add": ["Modelle hinzufügen"],
     "ui.bench.setup.add-today": ["Heutiges Setup hinzufügen"],
     "ui.bench.setup.add-typed": ["Hinzufügen"],
@@ -1355,6 +1465,8 @@
       ["size", "select", { "none": ["keine"], "other": [["size"]] }],
       "."
     ],
+    "ui.bench.tries-close": ["Versuche dieses Setups schließen"],
+    "ui.bench.tries-of": ["Die Versuche von ", ["setup"]],
     "ui.bench.try": ["Versuch ", ["number"]],
     "ui.bench.try-tab": [
       [
@@ -1412,6 +1524,13 @@
       ]
     ],
     "ui.bench.use.key": [["key", "select", { "build": ["Build-Modell"], "review": ["Reviewer"], "other": ["Flow"] }]],
+    "ui.bench.use.measured": [
+      "Gemessen an ",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      ", je ",
+      ["tries", "plural", { "one": ["#", " Versuch"], "other": ["#", " Versuche"] }],
+      "."
+    ],
     "ui.bench.use.no-class": ["Kein zählender Versuch dieses Laufs hat eine Risikoklasse."],
     "ui.bench.use.no-pick": ["Kein Setup löste eine Aufgabe, ohne oft zu scheitern."],
     "ui.bench.use.same": ["Das verwenden Sie schon."],

@@ -98,6 +98,10 @@
   flex: none;
 }
 
+.bench-advice {
+  overflow-wrap: anywhere;
+}
+
 .bench-absent {
   display: grid;
 }
@@ -110,9 +114,333 @@
   visibility: hidden;
 }
 
-.bench-advice {
-  min-height: 9rem;
+/* Room for a setup's name on a second line. */
+.bench-head {
+  min-height: 2lh;
+}
+
+/* Room for the longest reason, and for the button of a run that concludes nothing, so the end of a run moves nothing. */
+.bench-why {
+  min-height: 3lh;
+}
+
+/* An empty line stands as tall as one with words. */
+.bench-advice .bench-named dd {
+  line-height: 1.5;
+}
+
+.bench-reached {
+  min-height: 1.5rem;
+}
+
+.bench-rank {
+  min-height: 1.5em;
+}
+
+/* On a phone the reason takes more lines, and the buttons of an ended run stand under each other. */
+@media (max-width: 48em) {
+  .bench-why {
+    min-height: 7lh;
+  }
+
+  .bench-actions {
+    min-height: 8rem;
+  }
+
+  .bench-advice .bench-reached {
+    min-height: 2lh;
+  }
+}
+
+.bench-advice .bench-named dd:first-of-type {
+  min-height: 2rem;
+}
+
+.bench-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--cl-space-lg);
+  align-items: start;
+}
+
+.bench-aside {
   overflow-wrap: anywhere;
+}
+
+.bench-aside .bench-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bench-next {
+  height: auto;
+  padding-block: var(--cl-space-xs);
+  text-align: left;
+}
+
+.bench-next span span {
+  display: block;
+  white-space: normal;
+}
+
+.bench-setup-tries {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.bench-figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem;
+  gap: var(--cl-space-lg);
+}
+
+.bench-plot {
+  position: relative;
+  height: 18rem;
+  margin: 0 1.5rem 1.5rem 2.5rem;
+  border-bottom: 1px solid var(--cl-line);
+  border-left: 1px solid var(--cl-line);
+}
+
+.bench-gridline,
+.bench-tick {
+  position: absolute;
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+  pointer-events: none;
+}
+
+.bench-gridline {
+  right: 100%;
+  padding-right: var(--cl-space-xs);
+  transform: translateY(50%);
+}
+
+.bench-tick {
+  top: 100%;
+  transform: translateX(-50%);
+}
+
+.bench-dot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  transform: translate(-50%, 50%);
+}
+
+.bench-dot i,
+.bench-unbeaten i {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  border: 2px solid var(--cl-ink-2);
+  border-radius: 50%;
+}
+
+.bench-dot[data-unbeaten="true"] i,
+.bench-unbeaten i {
+  width: 20px;
+  height: 20px;
+  color: var(--cl-page);
+  background: var(--cl-ink-2);
+}
+
+.bench-dot[data-advised="true"] i,
+.bench-unbeaten [data-advised="true"] i {
+  outline: 2px solid var(--cl-success);
+  outline-offset: 2px;
+}
+
+.bench-dot[data-on="true"] {
+  z-index: 1;
+}
+
+.bench-dot[data-on="true"] i {
+  border-color: var(--cl-success);
+}
+
+.bench-unbeaten {
+  height: 14rem;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.bench-unbeaten li {
+  display: flex;
+  gap: var(--cl-space-sm);
+  align-items: center;
+  padding-block: var(--cl-space-xs);
+  overflow-wrap: anywhere;
+}
+
+.bench-unbeaten i {
+  flex: none;
+}
+
+.bench-readout {
+  overflow-wrap: anywhere;
+}
+
+/* One grid for the setups measured and ranked; every line of a cell keeps its place. */
+.bench-rows,
+.bench-efforts {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench-rows [role="row"] {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+  gap: var(--cl-space-sm);
+  padding-block: var(--cl-space-xs);
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.bench-rows[data-ranked="true"] [role="row"] {
+  grid-template-columns: 2.5rem minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+}
+
+.bench-rows [role="columnheader"],
+.bench-efforts [role="columnheader"] {
+  font-size: var(--cl-type-caption-font-size);
+  color: var(--cl-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.bench-rows small,
+.bench-rows [role="cell"] > span:first-child {
+  display: block;
+  min-height: 1.5em;
+}
+
+.bench-rows small {
+  min-height: 3em;
+  color: var(--cl-ink-2);
+}
+
+.bench-rows [role="rowheader"] small {
+  overflow-wrap: anywhere;
+}
+
+.bench-name {
+  min-height: 24px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cl-accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.bench-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  background: var(--cl-line);
+}
+
+.bench-bar i {
+  position: absolute;
+  inset-block: 0;
+  background: var(--cl-ink-2);
+}
+
+.bench-fold {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bench-efforts [role="row"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr)) minmax(0, 2fr);
+  gap: var(--cl-space-xs);
+  padding-block: var(--cl-space-xs);
+  border-bottom: 1px solid var(--cl-line);
+  overflow-wrap: anywhere;
+}
+
+.bench-efforts [role="cell"] b,
+.bench-efforts [role="cell"] span {
+  display: block;
+}
+
+.bench-efforts [data-enough="true"] {
+  outline: 2px solid var(--cl-success);
+}
+
+.bench-efforts p {
+  min-height: 3lh;
+  margin: 0;
+}
+
+@container (max-width: 40rem) {
+  .bench-rows-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bench-rows [role="row"]:not(.bench-rows-head),
+  .bench-rows[data-ranked="true"] [role="row"]:not(.bench-rows-head) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bench-rows [role="rowheader"] {
+    grid-column: 1 / -1;
+  }
+
+  .bench-rows [data-label]::before {
+    display: block;
+    font-size: var(--cl-type-caption-font-size);
+    color: var(--cl-ink-2);
+    content: attr(data-label);
+  }
+
+  .bench-efforts [role="row"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .bench-efforts [role="row"]:first-child {
+    display: none;
+  }
+
+  .bench-efforts [role="rowheader"],
+  .bench-efforts p {
+    grid-column: 1 / -1;
+  }
+
+  .bench-efforts [data-label]::before {
+    display: block;
+    font-size: var(--cl-type-caption-font-size);
+    content: attr(data-label);
+  }
+}
+
+@media (max-width: 75em) {
+  .bench-two,
+  .bench-figure {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .bench-advice[data-kind="use"],
@@ -398,8 +726,12 @@ a.bench-cell:hover {
   font-size: var(--cl-type-small-font-size);
 }
 
-/* Where the columns would be too narrow, a row is lines under its name, each value under its setup.
-   shortcut: many setups stand narrow above this width, count them in once runs compare more than a few. */
+/* With many setups the columns would be too narrow at any width, so the table takes the lines of a narrow one. */
+.listing-scroll:has(> table.bench-table th:nth-child(8)) {
+  max-width: 44rem;
+}
+
+/* Where the columns would be too narrow, a row is lines under its name, each value under its setup. */
 @container listing (max-width: 44rem) {
   .bench-table,
   .bench-table :is(thead, tbody, tr, th, td),
