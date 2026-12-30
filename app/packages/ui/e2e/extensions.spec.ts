@@ -266,8 +266,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
   await viewWith(page, { ...slotAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/settings/connect');
-  const pulse = main.getByRole('group', { name: 'pulse', exact: true });
-  await expect(pulse.getByRole('group', { name: 'days' })).toBeVisible();
+  await expect(main.getByRole('group', { name: 'pulse' }).getByRole('group', { name: 'days' })).toBeVisible();
 
   // escalate matches the risk of the open run for acme/site#7.
   await tasksView(page, {
