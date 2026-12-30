@@ -9,7 +9,7 @@ export const validators: Record<string, Validator | undefined> = {
   "guard": { form: '4452a5c5e85b1ed9c2c280b91b977dca69380d4be65b09c4de25d57078824ce0', check: validate75 },
   "dispatchWorkflows": { form: '314b7b774741837defce363d9c2a1f2a8f99e5c7420a9174520a9cc7cd364886', check: validate89 },
   "monitor": { form: 'c1db19d9ab75e619f0b30454efbe5f3f21e86b92fd52bab249b418262f2cceff', check: validate90 },
-  "kaizen": { form: 'c90f75cbf1b72ad75a111c0a27f2d2fe57b951d2810ec1354fbb15bb97927731', check: validate91 },
+  "kaizen": { form: '02324c0264d29acd4e99c9977e7a9213e17e0eb92434a31aba98cb8e11d7d571', check: validate91 },
   "scoring": { form: '3af9144ad558c3844eeed092ed36b32245aa4a7c56eebc395b9b87649208d7c5', check: validate96 },
   "bench": { form: 'bce2ff81278b29461ba645973bd60b8e39dffe4afc8b741a0f028c44ba5f1124', check: validate97 },
   "reviewSpecs": { form: 'bc481abc2d4ebc5c6fa4c2d2c118bf817aab845973199f10ca6d3f9ebbbc70a7', check: validate105 },
@@ -26,10 +26,10 @@ export const validators: Record<string, Validator | undefined> = {
   "branchRules": { form: '485893b0c70b5fa8440f25c392bd54c906d6e87af19b3a5d4c1653432fa6bb10', check: validate131 },
   "flow": { form: 'b14d8d1151f611402e12a40aad305e9a3af14ae3761cfb7a0e8dac302c407e3d', check: validate139 },
   "gate": { form: 'a913c52ebb240d38eb7115fbfacbf16df7f864489ee0aa436e91cc0bd8be120a', check: validate143 },
-  "providers": { form: '9eb12f0e90b22298fa8104398722dcc3b83c2c7fca66d20566037659580ce700', check: validate144 },
+  "providers": { form: '94ffb2fc00ea0d7b1c4e8ac1fa9e17293c6ab5af22442be7131a68165511df57', check: validate144 },
   "alerts": { form: '9abe83b9dfb9f693682a9ab0b729027b34c8142e2401a49ab9f50a0ae8f3d46e', check: validate150 },
   "notify": { form: '1f1df9585047f0b2901d312a304036b2a79f3ebdb53de1e98bd79febdea5d897', check: validate151 },
-  "hooks": { form: '91ae7c3507f5ae0c5acaed6a7aa98d9aa17ed12ba2a56db2d719c16b3f5c8f12', check: validate159 },
+  "hooks": { form: '9aab4ace35b690749c832728819c1010c4b9070f948f76fe4f8c9c2ba8e521a2', check: validate159 },
   "chat": { form: '001ed66c43afb0e696db28cc303f29d9766a893fc083acc1ec64e5aa924ef921', check: validate169 },
   "accounts": { form: '5fba2fb68bb226fa979746ed25d80578facf563446ef77cc5ae23ce2f30d9344', check: validate175 },
   "usage": { form: '0572ed5154c0599e97681d1658997f8bd7aa21ee1b6e416e7008531f70f2a102', check: validate184 },
@@ -58,7 +58,7 @@ export const validators: Record<string, Validator | undefined> = {
   "ownerEntry": { form: '95cf414a73a43902209e7ec8334076d935d12806c730a8b53b4cb2f442163f94', check: validate251 },
   "repoEntry": { form: '14dc49aaa1599ff0dfef7ff2848238b124d9045eef61878aa7881469f7079b16', check: validate264 },
   "areas": { form: '652032964bb689194326f624db24cf15f16f0c9ce06633492739e451738298f3', check: validate271 },
-  "flow.select": { form: '91532659abba0451073f97dc39205db8d754f3e071d7e4acf1c7dc3e2cdc9784', check: validate274 },
+  "flow.select": { form: '7a705f7118687491ff9c155160b4f6b28923046d73e38e5351ef3878d2712a4e', check: validate274 },
   "flow.triggers": { form: '88e95e6b743519ab0762bbec5b65b34a5b2eea15b5fc2227ef88f98c48048942', check: validate279 },
 };
 function joined(all, more) {
@@ -833,7 +833,7 @@ return errors === 0;
 }
 
 
-const pattern33 = new RegExp("^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$", "u");
+const pattern33 = new RegExp("^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$", "u");
 
 function validate92(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -2467,7 +2467,7 @@ return errors === 0;
 }
 
 
-const pattern58 = new RegExp("^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$", "u");
+const pattern58 = new RegExp("^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20})$", "u");
 
 function validate145(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;

@@ -146,7 +146,7 @@ test('mishap.mts add/list/top/status work standalone without cedarloom on PATH',
 
     for (const badArgs of [
       ['add', '--slug', 'readme', '--kind', 'failure', '--cost', '1m', '--who', 'a', '--text', 'x'],
-      ['add', '--slug', 'bad-repo', '--kind', 'failure', '--cost', '1m', '--who', 'a', '--text', 'x', '--repo', 'a/b/c'],
+      ['add', '--slug', 'bad-repo', '--kind', 'failure', '--cost', '1m', '--who', 'a', '--text', 'x', '--repo', 'a/../c'],
       ['add', '--slug', 'bad-who', '--kind', 'failure', '--cost', '1m', '--who', '[a/b] x', '--text', 'x'],
     ]) {
       const r = run(root, ...badArgs);

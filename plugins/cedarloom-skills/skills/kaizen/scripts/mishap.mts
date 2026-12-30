@@ -34,7 +34,7 @@ import { isMain } from '../../../lib/main.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'] as const;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const REPO_NAME = /^(?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,20}$/;
 const NAME = /^[\w.:@-]{1,100}$/;
 const MAX_FILE = 800;
 const MAX_SEEN = 200;
@@ -150,7 +150,8 @@ function folder(env: NodeJS.ProcessEnv = process.env): string {
   return set;
 }
 
-// Parse `owner/repo` from a remote git URL (HTTPS, SSH URL, or SCP-like git@host:owner/repo).
+// The repository a remote git URL names (HTTPS, SSH URL, or SCP-like git@host:owner/repo): its path, without Azure DevOps' _git.
+// shortcut: a GitLab below a subpath gets that path as its first group, read GITLAB_HOST where that misleads.
 function parseOriginRepo(url: string): string | undefined {
   const trimmed = url.trim();
   if (!trimmed) return undefined;
@@ -168,9 +169,8 @@ function parseOriginRepo(url: string): string | undefined {
   }
   if (!pathPart) return undefined;
   const cleaned = pathPart.replace(/\/+$/, '').replace(/\.git$/i, '');
-  const parts = cleaned.split('/').filter(Boolean);
-  if (parts.length < 2) return undefined;
-  const candidate = `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+  const parts = cleaned.split('/').filter((part) => part && part !== '_git');
+  const candidate = parts.join('/');
   return REPO_NAME.test(candidate) ? candidate : undefined;
 }
 
@@ -320,7 +320,7 @@ function add(args: string[]): void {
     throw new Refused(`--kind takes one of: ${KINDS.join(', ')}`);
   }
   if (values.repo !== undefined && !REPO_NAME.test(values.repo)) {
-    throw new Refused('--repo takes a repository as owner/repo');
+    throw new Refused('--repo takes a repository as owner/repo or group/team/project');
   }
   if (who.trimStart().startsWith('[')) {
     throw new Refused('--who must not start with [: the repository goes in --repo');

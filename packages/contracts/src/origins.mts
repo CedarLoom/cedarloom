@@ -61,8 +61,8 @@ const below = (url: string, base: () => URL, isName: (name: string) => boolean):
   return isName(name) ? name : undefined;
 };
 
-// A project directly in its group.
-export const GITLAB_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+// A project in its group, which may sit in up to 19 others: 2 to 21 parts, none starting with - or . or ending in .git or .atom.
+export const GITLAB_NAME = /^(?!.*\.(git|atom)(\/|$))[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]*){1,20}$/;
 // GitLab's base URL, without a slash at its end. GITLAB_SUBFOLDER supplies a subpath when GITLAB_HOST has none.
 export const gitlabBase = () => {
   const named = process.env['GITLAB_HOST'] || 'gitlab.com';

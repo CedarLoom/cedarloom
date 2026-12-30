@@ -287,7 +287,7 @@ class Unfilled extends Error {}
 const REF = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/+-]{1,255}$/;
 const SAFE_VALUES: Record<string, RegExp> = {
   // owner/name, or group/sub/project: each part starts with a letter, a digit or _, so no part is . or .. .
-  repo: /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\/){1,8}[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/,
+  repo: /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\/){1,20}[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/,
   issue: /^[1-9][0-9]{0,9}$/,
   branch: REF,
   base: REF,

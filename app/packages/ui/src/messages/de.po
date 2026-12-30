@@ -8581,7 +8581,7 @@ msgstr "Pfadmuster ab der Wurzel des Repositorys: Die Regel wählt für eine Än
 
 #. js-lingui-explicit-id
 msgid "ui.schema.repos.flow.select.when.repo"
-msgstr "Die Repositorys, für die die Regel wählt, als owner/repo oder für Azure DevOps org/project/repo."
+msgstr "Die Repositorys, für die die Regel wählt, als owner/repo, auf GitLab group/team/project oder auf Azure DevOps org/project/repo."
 
 #. js-lingui-explicit-id
 msgid "ui.schema.repos.flow.select.when.risk"

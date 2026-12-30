@@ -22,7 +22,7 @@ export type Pages = components['schemas']['WatchedRepos']['pages'];
 /** What a number names: `item` is one that may be an issue or a pull request. */
 export type ItemKind = 'issue' | 'pullRequest' | 'item';
 
-const REFERENCE = /^([\w.-]+(?:\/[\w.-]+){1,2})(?:#(\d+))?$/;
+const REFERENCE = /^([\w.-]+(?:\/[\w.-]+){1,20})(?:#(\d+))?$/;
 // An outside tracker's issue, as Jira's PROJ-12.
 const KEYED = /^([\w-]+)-(\d+)$/;
 

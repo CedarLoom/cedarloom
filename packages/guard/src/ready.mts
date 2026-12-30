@@ -47,7 +47,7 @@ export function ghReadyRefs(args: string[]): ReadyRef[] {
   return found.length ? found : [UNREAD_REF];
 }
 
-const HASH = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
+const HASH = /^([\w.-]+(?:\/[\w.-]+)+)#([1-9]\d*)$/;
 export const issueRef = (word: string | undefined): ReadyRef => {
   const [, repo, n] = HASH.exec(word ?? '') ?? [];
   return repo && n ? { repo: repo.toLowerCase(), n, created: false, unread: false } : UNREAD_REF;

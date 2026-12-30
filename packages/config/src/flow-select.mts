@@ -34,7 +34,7 @@ const list = (what: string, items: Schema, description: string) => ruled(`must b
 const A_LABEL = 'a label of 1 to 100 characters';
 const WHEN: Record<keyof FlowSelectRule['when'], Schema> = {
   risk: list(`a risk class (${RISKS.join(', ')})`, { enum: [...RISKS] }, 'The risk classes the rule picks for.'),
-  repo: list('a repository as owner/repo, or org/project/repo for Azure DevOps', { pattern: REPO_NAME.source }, 'The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps.'),
+  repo: list('a repository as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps', { pattern: REPO_NAME.source }, 'The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps.'),
   paths: list('a path glob from the repository root (* within a folder, ** across), without a leading /', { pattern: GLOB.source }, 'Path globs from the repository root: the rule picks for a change to a path one matches.'),
   labels: list(A_LABEL, { pattern: LABEL.source }, 'Labels: the rule picks for an issue or pull request with one of them, compared in lowercase.'),
 };

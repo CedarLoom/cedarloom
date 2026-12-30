@@ -102,7 +102,7 @@ const LOG_LIMIT = 25;
 
 // Parses `owner/repo#12` into its repository and issue number, else null.
 const parseIssue = (ref: string): { repo: string; number: number } | null => {
-  const match = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref);
+  const match = /^([\w.-]+(?:\/[\w.-]+)+)#(\d+)$/.exec(ref);
   return match?.[1] === undefined || match[2] === undefined ? null : { repo: match[1], number: Number(match[2]) };
 };
 

@@ -249,7 +249,7 @@ export const startsAfter = (body: string) => {
     // A day the month lacks, as 2026-02-30, parses to another day.
     if (!Number.isNaN(at) && new Date(at).toISOString().startsWith(item.slice(0, -1))) times.push({ item, at });
     else {
-      const [, ref, until] = /^((?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9})(?:[ \t]+(closed|released))?$/.exec(item) ?? [];
+      const [, ref, until] = /^((?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}#[1-9]\d{0,9})(?:[ \t]+(closed|released))?$/.exec(item) ?? [];
       if (ref === undefined) bad.push(item);
       else if (until === undefined) pulls.push(ref);
       else tickets.push({ ref, until: until as AwaitedTicket['until'] });

@@ -58,14 +58,21 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
     ['https://git.example.com/gitlab/', undefined, 'https://git.example.com/other/project.git', undefined],
     ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:group/project.git', 'group/project'],
     ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:gitlab/my-app.git', 'gitlab/my-app'],
-    ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:gitlab/team/app.git', undefined],
+    ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:gitlab/team/app.git', 'gitlab/team/app'],
     ['bad host', undefined, 'https://github.com/group/project.git', undefined],
     ['https://', undefined, 'https://gitlab.com/group/project.git', undefined],
     ['git.example.com', 'gitlab', 'https://git.example.com/gitlab/group/project.git', 'group/project'],
     ['git.example.com', 'gitlab', 'https://git.example.com/other/project.git', undefined],
     ['https://git.example.com:8443', undefined, 'https://git.example.com:8443/group/project.git', 'group/project'],
     ['https://git.example.com:8443', undefined, 'https://git.example.com:9999/group/project.git', undefined],
-    ['gitlab.com', undefined, 'https://gitlab.com/group/sub/project.git', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com/group/sub/project.git', 'group/sub/project'],
+    ['gitlab.com', undefined, 'git@gitlab.com:g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/p.git', 'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/p'],
+    ['gitlab.com', undefined, 'git@gitlab.com:g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/p.git', undefined],
+    ['gitlab.com', undefined, 'git@gitlab.com:project.git', undefined],
+    ['gitlab.com', undefined, 'git@gitlab.com:group/../project.git', undefined],
+    ['gitlab.com', undefined, 'git@gitlab.com:group/-/project.git', undefined],
+    ['gitlab.com', undefined, 'git@gitlab.com:group/sub.git/project.git', undefined],
+    ['gitlab.com', undefined, 'git@gitlab.com:group//project.git', undefined],
     ['gitlab.com', undefined, 'https://github.com/group/project', undefined],
     ['gitlab.com', undefined, 'https://evil.example#@gitlab.com/group/project', undefined],
   ];
@@ -81,7 +88,7 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
     ['https://git.example.com/gitlab', undefined, 'https://git.example.com/gitlab/g/p/-/pipelines/8/builds', { repo: 'g/p', kind: 'run', number: 8 }],
     ['git.example.com', 'gitlab', 'https://git.example.com/gitlab/g/p/-/issues/5', { repo: 'g/p', kind: 'issue', number: 5 }],
     ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/merge_requests/7/diffs', undefined],
-    ['gitlab.com', undefined, 'https://gitlab.com/g/s/p/-/issues/3', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com/g/s/p/-/issues/3', { repo: 'g/s/p', kind: 'issue', number: 3 }],
     ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/', undefined],
     ['gitlab.com', undefined, 'https://gitlab.com.evil.example/g/p/-/issues/3', undefined],
     ['bad host', undefined, 'https://gitlab.com/g/p/-/issues/3', undefined],
@@ -211,6 +218,8 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('comparedFiles', 'o/r', 'a', 'b')?.length, 1);
   assert.equal(callOp('openPullRequestList', 'o/r', 5)[0]!.changedFiles, 2);
   assert.equal(callOp('createPullRequest', 'o/r', 'topic', 'main', 'Title', 'Body'), 'http://gitlab.example.com/my-group/my-project/merge_requests/1');
+  const listed = (full_path: string) => ({ ...API['projects'][0], path_with_namespace: `${full_path}/app`, namespace: { ...API['projects'][0].namespace, full_path } });
+  assert.deepEqual(provider({ projects: ['group', 'Group/team/web', 'groups', 'other/group'].map(listed) }).on.ownerRepositories('group').map((r) => r.nameWithOwner), ['group/app', 'Group/team/web/app']);
   callOp('editPullRequestBody', 'o/r', 133, 'Body');
   callOp('mergePullRequest', 'o/r', 133, SHA);
   assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, removed: null });

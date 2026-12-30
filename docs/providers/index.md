@@ -4,7 +4,7 @@ A provider is one interchangeable integration of one capability: the agent CLI a
 
 ## Support
 
-One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. Gitea and Forgejo are supported at the versions the [live contract suite](#live-contract-suite) runs, Gitea 29.0 and Forgejo 17.0; on another version an operation may behave otherwise. An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
+One rule says when a provider is supported and when it is experimental: [When an entry is supported](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported), on the page that names the check each experimental one still lacks. GitLab, Gitea and Forgejo are supported at the versions the [live contract suite](#live-contract-suite) runs, GitLab 19.7, Gitea 29.0 and Forgejo 17.0; on another version an operation may behave otherwise. Of GitLab that covers what its Free plan has: what only the paid plans have is [not tested](#gitlab). An experimental provider is marked: `cedarloom config show`, `cedarloom doctor` and `cedarloom setup` mark it `(experimental)`, and the watcher logs it once per repository ([Config](../watcher/config.md#keys)).
 
 Repository providers (branches, pull requests with their labels and comments, checks and merges) and issue providers (issues, their labels, comments and blockers):
 
@@ -13,7 +13,7 @@ Repository providers (branches, pull requests with their labels and comments, ch
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
 | [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net` or `api.atlassian.com/ex/jira/<cloud id>`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
-| [GitLab](#gitlab) | experimental | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
+| [GitLab](#gitlab) | supported (Free, 19.7) | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
 | [Gitea and Forgejo](#gitea-and-forgejo) | supported (Gitea 29.0, Forgejo 17.0) | `gitea`, `forgejo` | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
 | [Azure DevOps](#azure-devops) | experimental | `azure` | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
@@ -104,7 +104,7 @@ cedarloom config set --scope local providers.issues jira
 
 ## GitLab
 
-The `gitlab` repository and issue providers (`experimental`, guarded) talk to GitLab's REST API v4 (`/api/v4`) and GraphQL API (`/api/graphql`) on `gitlab.com` or the host `GITLAB_HOST` names. One token serves both, and no other program is needed.
+The `gitlab` repository and issue providers (guarded) talk to GitLab's REST API v4 (`/api/v4`) and GraphQL API (`/api/graphql`) on `gitlab.com` or the host `GITLAB_HOST` names. One token serves both, and no other program is needed.
 
 1. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope of the account the watcher acts as (and name it in `workers.tokens.gitlab` for the [watcher](#the-watchers-token) and sandboxed workers), and give the account a role that may push and merge. Outside a sandbox git does not read the token: give it its own access to the project, by SSH or a credential helper.
 2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`). The base URL may have a port and a subpath (`https://example.com:8443/gitlab`); `GITLAB_SUBFOLDER=gitlab` names the subpath too, where `GITLAB_HOST` has none. The token goes out over HTTPS alone, but for an instance on this machine (`http://localhost`).
@@ -115,9 +115,13 @@ cedarloom config set --scope local providers.repository gitlab
 cedarloom config set --scope local providers.issues gitlab
 ```
 
+4. List the GitLab logins whose issues and issue comments count in `trustedAuthors`, your own too: GitLab does not say that an issue's author owns the project.
+
+What only GitLab's paid plans have is not tested on a real server: merge trains, blockers, approval rules, code owner approval, push rules, issue statuses with the event `issue.status-changed`, and vulnerabilities.
+
 How it maps GitLab:
 
-- A repository is `group/project`. A project in a subgroup is not supported by the repository provider.
+- A repository is the project's whole path, `group/project` or, in subgroups, such as `group/team/project`: 2 to 21 parts. Its owner, as in `owners` of the user config, is the top-level group and covers the projects in its subgroups.
 - A pipeline is a CI run and each of its jobs a check, beside the commit statuses other tools set. A failed job with `allow_failure` is neutral; a manual job that blocks its pipeline needs an action.
 - A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
 - A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
@@ -182,7 +186,7 @@ cedarloom config set --scope local providers.issues azure
 
 ## Live contract suite
 
-`packages/providers/test/live-contract.test.mts` runs the operations and trigger events of a repository and issue provider against a running host: issues with their labels, comments, blockers and events, a pull request from its opening through reviews, branch rules and checks to its merge, a conflict, a release and a workflow run. It makes test repositories and a second account, and removes them at the end. It covers Gitea, Forgejo and GitLab. `packages/watcher/test/live-merge.test.mts` runs with it on Gitea and Forgejo: whole polls of the watcher merge a pull request, one behind its base and one that needs an approval at each autonomy level that merges, and their issues close; at `none` nothing merges. So does `packages/watcher/test/live-loop.test.mts`, about two minutes per host: the watcher process, with a scripted agent in place of a model, takes three ready tickets from pick to merged and closed, a plain one, one with `cl:refine` and one whose pull request gets a change request from a colleague with write access. It then takes a queued ticket of an [outside tracker](../watcher/start-order.md#outside-trackers), a second repository on Gitea and one on Forgejo, the same way.
+`packages/providers/test/live-contract.test.mts` runs the operations and trigger events of a repository and issue provider against a running host: issues with their labels, comments, blockers and events, a pull request from its opening through reviews, branch rules and checks to its merge, a conflict, a release and a workflow run. It makes test repositories and a second account, and removes them at the end. It covers Gitea, Forgejo and GitLab. On GitLab the test project sits in a subgroup, and its top-level group stays marked for deletion until GitLab's retention time ends. `packages/watcher/test/live-merge.test.mts` runs with it: whole polls of the watcher merge a pull request, one behind its base and, but for GitLab, whose Free plan requires none, one that needs an approval at each autonomy level that merges, and their issues close; at `none` nothing merges. So does `packages/watcher/test/live-loop.test.mts`, about two minutes on Gitea or Forgejo: the watcher process, with a scripted agent in place of a model, takes three ready tickets from pick to merged and closed, a plain one, one with `cl:refine` and one whose pull request gets a change request from a colleague with write access. It then takes a queued ticket of an [outside tracker](../watcher/start-order.md#outside-trackers), a second repository on each host the run was given, the same way.
 
 This starts Gitea and Forgejo in containers from pinned images, runs the suite and removes the containers. It needs a running Podman, or Docker with `docker` as the argument, and the setup of [Development](../development.md#checks):
 
@@ -203,6 +207,6 @@ Forgejo takes `CEDARLOOM_LIVE_FORGEJO_HOST` and `CEDARLOOM_LIVE_FORGEJO_TOKEN`, 
 
 The workflow `live-providers.yml` runs the suite by hand, needs no secret, and never runs on a pull request. Its job summary lists for each provider what passed, what failed with the host's error, what no step runs, what the host's edition lacks, and what the provider declares as not supported. A provider that passes the contract suite alone stays experimental: [the rule](https://cedarloom.github.io/cedarloom/experimental#when-an-entry-is-supported) asks for a ticket from pick to merged too.
 
-GitLab stays experimental: no ticket goes from pick to merged on it in this run, and a Community Edition cannot show its whole contract. It lacks what needs Premium or Ultimate: blockers (`is_blocked_by` links), issue statuses and `issue.status-changed`, merge trains, approval rules, code owner approval, push rules and vulnerabilities. No runner takes a job in the suite, so no job log is read, and it makes no group, so no team is read either.
+GitLab runs as its Community Edition, which lacks what the [paid plans](#gitlab) have. No runner takes a job in the suite, so no job log is read, and no team is read either.
 
 Another provider is one more entry of `HOSTS` in `packages/providers/test/live-hosts.mts`.

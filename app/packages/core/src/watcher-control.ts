@@ -32,11 +32,11 @@ const Step = z.object({
 });
 
 /**
- * A repository as cedarloom names it: GitHub's owner/repo, or Azure DevOps' organization/project/repository or project/repository, as
- * the plugin's Azure DevOps provider takes them. No part starts with "-", so no command takes it for a flag, and none is "." or "..".
+ * A repository as cedarloom names it: GitHub's owner/repo, Azure DevOps' organization/project/repository or project/repository, or a
+ * GitLab project below up to 20 groups. No part starts with "-", so no command takes it for a flag, and none is "." or "..".
  */
 const PART = String.raw`(?!\.\.?(?:\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}`;
-const REPO = String.raw`${PART}(?:\/${PART}){1,2}`;
+const REPO = String.raw`${PART}(?:\/${PART}){1,20}`;
 export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
 
 // A provider's address of a page; `{number}` and `{sha}` stand for the page's.

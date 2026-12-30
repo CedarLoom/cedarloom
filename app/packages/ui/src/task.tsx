@@ -345,7 +345,7 @@ const TaskTitle = ({
         )}
         <HistoryLink task={task} />
         {task.pr !== null && links.pr !== null && (
-          <PullLink className="lone-link" repo={task.repo} number={task.pr} url={links.pr}>
+          <PullLink className="lone-link" repo={task.repo} number={task.pr}>
             {text('ui.pull.page')}
           </PullLink>
         )}

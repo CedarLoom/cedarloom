@@ -237,13 +237,19 @@ describe('the scopes a feature part may use', () => {
   });
 });
 
-describe('repo name azure', () => {
-  it('reads GitHub and Azure DevOps repository names, and refuses a part that is a path step or starts with a dash', () => {
-    for (const name of ['acme/app', 'contoso/fabrikam/web-app', 'fabrikam/web.app', 'contoso/Fabrikam_Fiber/repo.v2'])
+describe('repository names', () => {
+  it('reads the names of GitHub, Azure DevOps and GitLab projects in subgroups, and refuses a part that is a path step or starts with a dash', () => {
+    for (const name of [
+      'acme/app',
+      'contoso/fabrikam/web-app',
+      'fabrikam/web.app',
+      'contoso/Fabrikam_Fiber/repo.v2',
+      'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/p',
+    ])
       expect([name, RepoName.safeParse(name).success]).toEqual([name, true]);
     for (const name of [
       'acme',
-      'a/b/c/d',
+      'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/p',
       'acme/..',
       'acme/./x',
       'contoso/../repo',

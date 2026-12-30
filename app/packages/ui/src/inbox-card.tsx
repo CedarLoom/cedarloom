@@ -81,7 +81,7 @@ const Links = ({ ask: { ref, gate } }: { ask: Ask }): ReactNode => (
   <Text size="sm" className="inbox-links">
     {ref === null ? text('ui.steps.machine') : <ItemLink item={ref} />}
     {gate !== null && (
-      <PullLink repo={gate.repo} number={gate.pr} url="">
+      <PullLink repo={gate.repo} number={gate.pr}>
         {text('ui.inbox.pull')}
       </PullLink>
     )}

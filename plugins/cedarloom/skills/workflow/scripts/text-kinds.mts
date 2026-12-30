@@ -10,7 +10,7 @@ import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '@cedarloom/config/grade'
 const MOST_CLOSED = FLOW_RANGES.batchIssues[1];
 
 // An ID with the owner/repo before it. That name starts at its word's start or behind another ID, so a long word is read once.
-const NAMED_ID = new RegExp(String.raw`(?:(?:(?<![\w.-])|(?!\d)(?<=#\d+))[\w.-]+\/[\w.-]+)?` + ID.source, 'g');
+const NAMED_ID = new RegExp(String.raw`(?:(?:(?<![\w.-])|(?!\d)(?<=#\d+))[\w.-]+(?:\/[\w.-]+){1,20})?` + ID.source, 'g');
 
 export type Field = {
   about: string;
@@ -289,7 +289,7 @@ export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
     const closes = list(v, 'closes');
     const refs = { closes: closes.length === 1 && closes[0] === 'none' ? [] : closes, related: list(v, 'related') };
     const risk = mergeRisk(`## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`);
-    return [...Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)), ...('problem' in risk ? [`merge: ${risk.problem}`] : [])];
+    return [...Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)), ...('problem' in risk ? [`merge: ${risk.problem}`] : [])];
   },
   question: (v) => {
     const ask = `${text(v, 'where')}: ${text(v, 'decision')}`;

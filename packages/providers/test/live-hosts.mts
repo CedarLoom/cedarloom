@@ -14,13 +14,16 @@ export type Project = {
 };
 // What the suite needs of a host with repositories. commit: writes new files to branch, made from main where it is new, and gives the
 // commit; rewrite: one commit on branch, made from main where it is new, that removes the files of remove and writes each of write, moved
-// from its from where it names one; review: a review by the other account, with a comment on line 1 of path where one is named; workflow: a CI file named live.yml
+// from its from where it names one; requireCheck: main takes no merge before the check name passed; requireApproval: nor without an approval, absent
+// where the host's free edition has no such rule; review: a review by the other account, with a comment on line 1 of path where one is named; workflow: a CI file named live.yml
 // whose one job, wait, a push to branch starts and no runner takes; cancel: ends its run.
 export type Forge = {
   commit(branch: string, files: Record<string, string>): Promise<string>;
   rewrite(branch: string, remove: string[], write: { path: string; from?: string; text: string }[]): Promise<string>;
   check(sha: string, name: string, state: 'pending' | 'success' | 'failure'): Promise<void>;
-  review(pull: number, head: string, state: 'approved' | 'commented', body: string, path?: string): Promise<void>;
+  requireCheck(name: string): Promise<void>;
+  requireApproval?(): Promise<void>;
+  review(pull: number, head: string, state: 'approved' | 'commented' | 'changes', body: string, path?: string): Promise<void>;
   close(pull: number): Promise<void>;
   release(tag: string): Promise<void>;
   workflow(branch: string): Record<string, string>;
@@ -70,8 +73,10 @@ const gitea = async ({ url, token }: Host): Promise<Project> => {
           ...await Promise.all(write.map(async ({ path, from, text }) => ({ operation: 'update', path, content: base64(text), sha: await blobOf(from ?? path, branch), ...(from === undefined ? {} : { from_path: from }) }))),
         ], 'Rewrite files'),
         check: (sha, context, state) => call('POST', `${at}/statuses/${sha}`, { context, state }),
+        requireCheck: (name) => call('POST', `${at}/branch_protections`, { rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: [name] }),
+        requireApproval: () => call('POST', `${at}/branch_protections`, { rule_name: 'main', branch_name: 'main', required_approvals: 1 }),
         review: (pull, commit_id, state, body, path) => call('POST', `${at}/pulls/${pull}/reviews`, {
-          commit_id, event: state === 'approved' ? 'APPROVED' : 'COMMENT', body, comments: path === undefined ? [] : [{ path, new_position: 1, body: `${body}, on a line` }],
+          commit_id, event: { approved: 'APPROVED', commented: 'COMMENT', changes: 'REQUEST_CHANGES' }[state], body, comments: path === undefined ? [] : [{ path, new_position: 1, body: `${body}, on a line` }],
         }, other),
         close: (pull) => call('PATCH', `${at}/pulls/${pull}`, { state: 'closed' }),
         release: (tag) => call('POST', `${at}/releases`, { tag_name: tag, name: tag, target_commitish: 'main' }),
@@ -88,8 +93,8 @@ const gitea = async ({ url, token }: Host): Promise<Project> => {
 // What GitLab has in Premium alone (https://docs.gitlab.com/user/project/issues/related_issues/, .../ci/pipelines/merge_trains/,
 // .../user/work_items/status/).
 const PREMIUM = ['issues blockers', 'issues blocking', 'issues addBlocker', 'issues removeBlocker', 'issue.status-changed', 'repository enqueuePullRequest', 'repository dequeuePullRequest'];
-// GitLab: a public project of the token's account, an administrator whose token has the scopes api and sudo, and a second account that
-// is a Developer there. Its default branch starts without the protection GitLab gives one, as the suite sets the rules.
+// GitLab: a public project in a subgroup of a group the token's account makes, an administrator whose token has the scopes api and sudo, and a
+// second account that is a Developer there. Its default branch starts without the protection GitLab gives one, as the suite sets the rules.
 const gitlab = async ({ url, token }: Host): Promise<Project> => {
   const call = caller(`${url}/api/v4`, { 'PRIVATE-TOKEN': token });
   const other = `cl-live-${randomBytes(4).toString('hex')}`;
@@ -97,7 +102,7 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
   // An Enterprise Edition without a license has the plan free. GitLab says the plan since 19.6; an older one counts as licensed.
   const premium = plan === undefined ? enterprise : plan === 'premium' || plan === 'ultimate';
   const { id: otherId } = await call<{ id: number }>('POST', '/users', { username: other, name: other, email: `${other}@example.invalid`, force_random_password: true, skip_confirmation: true });
-  let at = '';
+  let at = '', group = 0;
   const remove = async () => {
     try {
       if (at) {
@@ -106,10 +111,15 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
         const { path_with_namespace: path } = await call<{ path_with_namespace: string }>('GET', at);
         await call('DELETE', `${at}?permanently_remove=true&full_path=${encodeURIComponent(path)}`);
       }
-    } finally { await call('DELETE', `/users/${otherId}?hard_delete=true`); }
+    } finally {
+      // GitLab deletes a top-level group, with the subgroup in it, only after its retention time.
+      try { if (group) await call('DELETE', `/groups/${group}`); } finally { await call('DELETE', `/users/${otherId}?hard_delete=true`); }
+    }
   };
   try {
-    const { id, path_with_namespace: repo } = await call<{ id: number; path_with_namespace: string }>('POST', '/projects', { name: other, visibility: 'public', initialize_with_readme: true, default_branch: 'main' });
+    const groupIn = async (path: string, parent?: number) => (await call<{ id: number }>('POST', '/groups', { name: path, path, visibility: 'public', ...(parent === undefined ? {} : { parent_id: parent }) })).id;
+    group = await groupIn(`${other}-group`);
+    const { id, path_with_namespace: repo } = await call<{ id: number; path_with_namespace: string }>('POST', '/projects', { name: other, namespace_id: await groupIn('team', group), visibility: 'public', initialize_with_readme: true, default_branch: 'main' });
     at = `/projects/${id}`;
     await call('POST', `${at}/members`, { user_id: otherId, access_level: 30 });
     // GitLab protects the branch in the background, some time after it answered.
@@ -136,11 +146,17 @@ const gitlab = async ({ url, token }: Host): Promise<Project> => {
           ...write.map(({ path, from, text }) => ({ action: from === undefined ? 'update' : 'move', file_path: path, content: text, ...(from === undefined ? {} : { previous_path: from }) })),
         ]),
         check: (sha, name, state) => call('POST', `${at}/statuses/${sha}`, { name, state: state === 'failure' ? 'failed' : state }),
-        // A review's text is a note of its own, and an approval has none.
+        // GitLab requires a passed pipeline, not a check by its name.
+        requireCheck: () => call('PUT', at, { only_allow_merge_if_pipeline_succeeds: true }),
+        // A review's text is a note of its own, and an approval has none. Only a reviewer asks for changes, by a quick action.
         review: async (pull, sha, state, body, path) => {
           const mr = `${at}/merge_requests/${pull}`;
           if (state === 'approved') { await call('POST', `${mr}/approve`, { sha }, other); return; }
           await call('POST', `${mr}/notes`, { body }, other);
+          if (state === 'changes') {
+            await call('PUT', mr, { reviewer_ids: [otherId] });
+            await call('POST', `${mr}/notes`, { body: '/submit_review requested_changes' }, other);
+          }
           if (path === undefined) return;
           const { diff_refs: refs } = await call<{ diff_refs: { base_sha: string; start_sha: string; head_sha: string } }>('GET', mr);
           await call('POST', `${mr}/discussions`, { body: `${body}, on a line`, position: { ...refs, position_type: 'text', old_path: path, new_path: path, new_line: 1 } }, other);

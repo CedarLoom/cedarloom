@@ -6355,7 +6355,7 @@
       "Pfadmuster ab der Wurzel des Repositorys: Die Regel wählt für eine Änderung an einem passenden Pfad."
     ],
     "ui.schema.repos.flow.select.when.repo": [
-      "Die Repositorys, für die die Regel wählt, als owner/repo oder für Azure DevOps org/project/repo."
+      "Die Repositorys, für die die Regel wählt, als owner/repo, auf GitLab group/team/project oder auf Azure DevOps org/project/repo."
     ],
     "ui.schema.repos.flow.select.when.risk": ["Die Risikoklassen, für die die Regel wählt."],
     "ui.schema.repos.flow.triggers": ["Was Flows startet"],

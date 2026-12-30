@@ -58,7 +58,7 @@ test('registry: gitea and forgejo are guarded, ignore bare gh runners, and resol
   }
 });
 
-test('registry: azure is guarded, ignores bare gh runners, resolves origins, and REPO_NAME accepts 2 or 3 safe segments', () => {
+test('registry: azure is guarded, ignores bare gh runners, resolves origins, and REPO_NAME accepts 2 to 21 safe segments', () => {
   assert.equal(status('repository', 'azure').guarded, true);
   assert.equal(unguarded({ repository: 'azure', issues: 'azure' }), null);
   assert.equal(hostProgram('repository', 'azure'), process.execPath);
@@ -68,8 +68,8 @@ test('registry: azure is guarded, ignores bare gh runners, resolves origins, and
   const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
   hosted({ repository: 'azure', issues: 'azure' }, ghRun);
 
-  for (const ok of ['owner/repo', 'owner/.github', 'acme/web/app', 'acme/my.proj/my_repo-1']) assert.equal(REPO_NAME.test(ok), true, ok);
-  for (const bad of ['owner', 'a/b/c/d', '../repo', 'owner/..', 'acme/../app', 'acme/web/..', 'acme/./app', '-bad/repo', 'owner/repo.git', 'acme/web/app.GIT']) assert.equal(REPO_NAME.test(bad), false, bad);
+  for (const ok of ['owner/repo', 'owner/.github', 'acme/web/app', 'acme/my.proj/my_repo-1', 'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/p']) assert.equal(REPO_NAME.test(ok), true, ok);
+  for (const bad of ['owner', 'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/p', 'a/b/../d', 'a//b', '../repo', 'owner/..', 'acme/../app', 'acme/web/..', 'acme/./app', '-bad/repo', 'owner/repo.git', 'acme/web/app.GIT']) assert.equal(REPO_NAME.test(bad), false, bad);
 
   const prev = process.env['AZURE_DEVOPS_ORG_URL'];
   try {

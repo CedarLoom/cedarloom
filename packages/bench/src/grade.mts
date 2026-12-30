@@ -42,7 +42,7 @@ const DIFF_MAX = 200_000;
 // and the like before the CLI are not read, the missing login makes such a call fail; add them if a run shows one. A task titled
 // otherwise names no issue.
 export const readsAnswer = (calls: string, task: string): boolean => {
-  const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
+  const [, repo, n] = /^([\w.-]+(?:\/[\w.-]+)+)#(\d+)$/.exec(task) ?? [];
   return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || FORGE_URL.test(calls) || FORGE_SEARCH.test(calls)
     || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|work_items|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
