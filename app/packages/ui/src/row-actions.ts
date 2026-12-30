@@ -134,7 +134,7 @@ const ownerStepAttentionFix = (stepText: string, steps: OwnerSteps | null, links
 };
 
 const cappedAttentionFix = (at: string): RowFix => {
-  const match = /^([\w.-]+\/[\w.-]+)\s+#(\d+)/.exec(at);
+  const match = /^([\w.-]+(?:\/[\w.-]+)+)\s+#(\d+)/.exec(at);
   if (match?.[1] === undefined || match[2] === undefined) return null;
   const parsed = CliFix.safeParse({ kind: 'cap-double', task: `${match[1]}#${match[2]}` });
   return parsed.success ? { kind: 'cli', fix: parsed.data, label: 'cap' } : null;

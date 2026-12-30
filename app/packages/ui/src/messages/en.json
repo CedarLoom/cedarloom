@@ -5731,7 +5731,7 @@
       "Path globs from the repository root: the rule picks for a change to a path one matches."
     ],
     "ui.schema.repos.flow.select.when.repo": [
-      "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+      "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
     ],
     "ui.schema.repos.flow.select.when.risk": ["The risk classes the rule picks for."],
     "ui.schema.repos.flow.triggers": ["What starts flows"],

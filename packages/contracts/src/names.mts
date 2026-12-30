@@ -124,9 +124,9 @@ export function originOf(url: string): { provider: string; repo: string } | unde
   return undefined;
 }
 export const originRepository = (url: string): string | undefined => originOf(url)?.repo;
-// A repository name as owner/repo (or org/project/repo for Azure DevOps Services): letters, digits, _, - and . per segment,
+// A repository name as owner/repo, org/project/repo for Azure DevOps Services or a GitLab project below up to 20 groups: letters, digits, _, - and . per segment,
 // no . or .. in any segment, no leading - or . on the first segment, and no trailing .git.
-export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
+export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
 export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 

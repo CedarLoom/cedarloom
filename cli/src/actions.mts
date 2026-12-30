@@ -34,7 +34,7 @@ export function changeOf(scope: string, c: Edit | Edit[], before: Doc, after: Do
   return { scope, key: path.join('.'), before: redacted ? null : was, after: redacted ? null : now, redacted, repo };
 }
 
-const REPO = /^([\w.-]+\/[\w.-]+)(?:#\d+)?$/;
+const REPO = /^([\w.-]+(?:\/[\w.-]+)+)(?:#\d+)?$/;
 // The first line of a refusal that says why, past the loader's header, with the next one where it ends in a colon.
 const reasonOf = (error: string) => {
   const lines = error.split('\n').map((l) => l.trim()).filter(Boolean);

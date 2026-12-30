@@ -32,6 +32,29 @@ describe('project links', () => {
     expect(links.owner('acme')).toBe('https://git.example.com/acme');
     expect(links.blocker('acme/tools', 'acme/other#3')).toBe('https://git.example.com/acme/other/-/issues/3');
   });
+});
+
+describe('links of other shapes', () => {
+  it('leads to a project in subgroups', () => {
+    const page = 'https://git.example.com/acme/web/shop/tools';
+    const links = linksOf({
+      'acme/web/shop/tools': {
+        repository: page,
+        issue: `${page}/-/issues/{number}`,
+        pullRequest: `${page}/-/merge_requests/{number}`,
+        item: null,
+        commit: null,
+        rules: null,
+      },
+    });
+    expect(links.reference('acme/web/shop/tools#12', 'issue')).toBe(
+      'https://git.example.com/acme/web/shop/tools/-/issues/12',
+    );
+    expect(links.owner('acme')).toBe('https://git.example.com/acme');
+    expect(links.blocker('acme/web/shop/tools', 'acme/web/other#3')).toBe(
+      'https://git.example.com/acme/web/other/-/issues/3',
+    );
+  });
 
   it('keeps the links of a project on github.com', () => {
     const links = linksOf(githubPages('acme/site'));

@@ -1279,9 +1279,9 @@
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
-                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$"
                     },
-                    "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                    "description": "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
                   },
                   "paths": {
                     "type": "array",

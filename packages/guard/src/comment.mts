@@ -61,17 +61,22 @@ const lines = (text: string, request: boolean) => [...text.matchAll(LINES), ...(
 // A call to an API, not a CLI's own comment command.
 const isRequest = (words: string[]) => words[1] === 'api' || !/^(?:gh|glab|gt|tea|fj|az|acli)$/.test(program(words[0] ?? ''));
 
-// owner/repo of a repository's name with or without its host, or its URL.
-const named = (repo: string | undefined) => /^(?:https:\/\/)?(?:[\w.-]+\/)?([\w.-]+\/[\w.-]+)$/.exec(repo ?? '')?.[1]?.replace(/\.git$/, '');
-// The repository a call names as an option, a URL or an API path, else undefined.
-function repoOf(words: string[]): string | undefined {
+// The names a repository's name or URL may stand for: its path, and the path without its first parts, as a host's name or subpath reads as a
+// GitLab group does.
+function named(repo: string | undefined): string[] {
+  const parts = /^(?:https:\/\/[^/]+\/)?([\w.-]+(?:\/[\w.-]+)+)$/.exec(repo ?? '')?.[1]?.replace(/\.git$/, '').split('/') ?? [];
+  return parts.slice(1).map((_, i) => parts.slice(i).join('/'));
+}
+// The names of the repository a call names as an option, a URL or an API path, else none.
+function repoOf(words: string[]): string[] {
   const flag = /^(?:tea|fj)$/.test(program(words[0] ?? '')) ? /^(?:-[rR]|--repo)$/ : /^(?:-R|--repo)$/;
   for (const [i, w] of words.entries()) {
-    const [, repo] = /^(?:https:\/\/[^/]+)?\/?(?:api\/v\d\/)?repos\/([\w.-]+\/[\w.-]+)\//.exec(w) ?? /^https:\/\/[^/]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|work_items|pull|pulls|merge_requests)\/\d/.exec(w) ?? /^(?:https:\/\/[^/]+\/)?\/?(?:api\/v4\/)?projects\/([\w.-]+%2F[\w.-]+)\//i.exec(w) ?? [];
-    const found = named(flag.test(w) ? words[i + 1] : /^(?:-R|--repo=)(.+)$/.exec(w)?.[1]) ?? repo?.replaceAll(/%2F/gi, '/');
-    if (found) return found;
+    const [, repo] = /^(?:https:\/\/[^/]+)?\/?(?:api\/v\d\/)?repos\/([\w.-]+\/[\w.-]+)\//.exec(w) ?? /^https:\/\/[^/]+\/([\w.-]+(?:\/[\w.-]+)+?)\/(?:-\/)?(?:issues|work_items|pull|pulls|merge_requests)\/\d/.exec(w) ?? /^(?:https:\/\/[^/]+\/)?\/?(?:api\/v4\/)?projects\/([\w.-]+(?:%2F[\w.-]+)+)\//i.exec(w) ?? [];
+    const option = named(flag.test(w) ? words[i + 1] : /^(?:-R|--repo=)(.+)$/.exec(w)?.[1]);
+    const found = option.length ? option : named(repo?.replaceAll(/%2F/gi, '/'));
+    if (found.length) return found;
   }
-  return undefined;
+  return [];
 }
 
 // The assignment with which a session posts a comment its user dictated, which counts as the user's own.
@@ -92,7 +97,12 @@ export function unmarked(command: string, calls: string[][], folder: string, wat
   if (!posting.length) return [];
   const elsewhere = /\bGH_REPO=/.test(command) || calls.some((words) => /^(?:cd|pushd)$/.test(program(words[0] ?? '')));
   // A GraphQL call names no repository, only an id.
-  const target = (words: string[]) => repoOf(words) ?? (elsewhere || (isRequest(words) && words.some((w) => MUTATIONS.test(w))) ? undefined : named(env['GH_REPO']) ?? origin());
+  const watched = (words: string[]) => {
+    const own = repoOf(words), set = named(env['GH_REPO']);
+    if (own.length) return own.some((repo) => watches(repo));
+    if (elsewhere || (isRequest(words) && words.some((w) => MUTATIONS.test(w)))) return watches();
+    return set.length ? set.some((repo) => watches(repo)) : watches(origin());
+  };
   // The agent lines the command holds beside the texts in its calls' own words, in a here-document or variable: each the mark of one
   // text, which calls that name the same file or variable share.
   const request = posting.some(isRequest);
@@ -102,7 +112,7 @@ export function unmarked(command: string, calls: string[][], folder: string, wat
   return posting.filter((words) => {
     const read = files(words);
     if (words.some((w) => carries(w.replace(/^-d|^(?:--?)?[\w-]+=/, '')) || (isRequest(words) && MUTATIONS.test(w) && lines(w, true) > 0)) || read.some((f) => carries(fileText(f, folder)))) return false;
-    if (!watches(target(words)) || dictated.has(key(words))) return false;
+    if (!watched(words) || dictated.has(key(words))) return false;
     const from = [...read.map((f) => (f === '-' ? f : resolve(folder, f))), ...words.filter((w) => /[$`]/.test(w))];
     const source = JSON.stringify(from);
     if (covered.has(source)) return false;

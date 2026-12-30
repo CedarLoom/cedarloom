@@ -25,7 +25,6 @@ import { jobStatusText, workText } from './starts.tsx';
 export interface PaneRow {
   repo: string;
   number: number;
-  url: string;
   title: string;
 }
 
@@ -114,7 +113,11 @@ export const PullPane = ({
     <SidePane
       title={text('ui.pulls.pane')}
       onClose={onClose}
-      foot={<PullLink {...row}>{text('ui.pulls.open')}</PullLink>}
+      foot={
+        <PullLink repo={row.repo} number={row.number}>
+          {text('ui.pulls.open')}
+        </PullLink>
+      }
     >
       <Stack className="pull-pane pull-text">
         <Heading title={row.title} reference={reference} />

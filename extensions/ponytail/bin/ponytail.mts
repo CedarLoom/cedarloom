@@ -46,7 +46,7 @@ function boardFolderFromStdin(raw: string): string {
 
 // How long boards reads clones: CedarLoom ends an extension command at 30 seconds, and the view must print before then.
 const READ_MS = 20_000;
-const REPO = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){1,2}$/;
+const REPO = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){1,20}$/;
 
 // The watched repositories of the JSON argument CedarLoom passes the boards command, `{"repos": [{"repo", "clone"}]}`; none without it.
 function reposFromArgument(raw: string | undefined): Repo[] {

@@ -43,7 +43,7 @@ const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
 // The label of an issue the owner parked (labels.deferred); the question queue skips it.
 const deferredOf = (repo: string) => resolveConfig({ project: null, repo }).labels.deferred;
-const REF = /^((?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?#)[A-Za-z0-9._-]+)#([1-9]\d*)$/;
+const REF = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];

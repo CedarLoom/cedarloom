@@ -521,6 +521,15 @@ test('guard: an agent\'s comment on a watched repository needs the agent line; o
   ]) assert.equal(await reason(command), '', command);
   assert.match(await reason('CEDARLOOM_DICTATED=1 gh issue comment 1 --body "Fixed."', { CEDARLOOM_WORKER: '1' }), /comment without the line/);
   assert.equal(await reason('gh issue comment 1 --body "Fixed."', { GH_REPO: 'other/repo' }), '');
+  // A GitLab project in a subgroup, whose first group is no host's name.
+  const nested = dispatchRepo({ repos: { 'group/team/project': { workMode: 'maintain' } } }).run;
+  for (const command of [
+    'glab issue note 1 -R group/team/project -m "Fixed."',
+    'glab issue note 1 -R https://gitlab.com/group/team/project -m "Fixed."',
+    'glab issue note https://gitlab.com/group/team/project/-/work_items/1 -m "Fixed."',
+    'glab api projects/group%2Fteam%2Fproject/issues/1/notes -f body="Fixed."',
+  ]) assert.match(await nested(command) ?? '', /comment without the line/, command);
+  assert.equal(await nested('glab issue note 1 -R group/team/other -m "Fixed."'), null);
   // An owner entry covers its repositories; an entry left alone covers none, wherever the call goes.
   assert.match(await dispatchRepo({ owners: { o: { workMode: 'maintain' } } }).run('gh issue comment 1 --body "Fixed."') ?? '', /comment without the line/);
   assert.equal(await dispatchRepo({ owners: { o: { workMode: 'maintain' } }, repos: { 'o/r': { watched: false } } }).run('gh issue comment 1 --body "Fixed."'), null);

@@ -162,7 +162,7 @@ const MOVED = /\bnot (as )?(a )?fast-forward\b|\bnon-fast-forward push (was )?(r
 // The gate's own words for a change above the step's risk; a push the merge queue refused; a fix another pull request holds.
 const GATE_FLOOR = /\bbelow the floor\b|\bgate\b.{0,300}?\bneeds? the critical flow\b/is;
 const MERGE_QUEUE = /\bmerge queue\b[^.]{0,40}\brefuse[sd]\b|\bpush\b[^.]{0,30}\b(refused|rejected)\b[^.]{0,80}\bmerge queue\b|\bqueued (branches|for merging) cannot\b/i;
-const FIXED_ELSEWHERE = /\bfix(es|ed)?( that)?( is)?( already)? (in|by) (another (open )?(pull request|PR)\b|(pull request |PR )?([\w.-]+\/[\w.-]+)?#\d+)/i;
+const FIXED_ELSEWHERE = /\bfix(es|ed)?( that)?( is)?( already)? (in|by) (another (open )?(pull request|PR)\b|(pull request |PR )?([\w.-]+(?:\/[\w.-]+)+)?#\d+)/i;
 export const GONE = 'its job folder is gone';
 export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'conflict' | 'stall'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {

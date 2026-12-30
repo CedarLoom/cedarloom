@@ -390,6 +390,19 @@ void test('config: a project key a newer plugin version brings, at any depth, is
   ] as const) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
+void test('config: a repos entry and an issueMap name a project of 2 to 21 parts; a longer or unsafe path is refused', () => {
+  const deepest = 'g/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/p';
+  for (const repo of ['group/project', 'group/team/project', deepest]) {
+    const user = { providers: { issueMap: { ENG: { issues: 'linear', repo } } }, repos: { [repo]: { reviewFindings: 'summary' } } };
+    const { reviewFindings, issueMap } = resolveConfig({ ...setup({ user }), repo });
+    assert.deepEqual([reviewFindings, issueMap], ['summary', { ENG: { issues: 'linear', repo } }], repo);
+  }
+  for (const repo of ['project', `g/${deepest}`, 'group/../project', 'group/team/..', 'group//project', '-group/team/project', '/group/project', 'group/team/project.git']) {
+    assert.throws(() => resolveConfig(setup({ user: { repos: { [repo]: {} } } })), /must name a repository as owner\/repo/, repo);
+    assert.throws(() => resolveConfig(setup({ user: { providers: { issueMap: { ENG: { issues: 'linear', repo } } } } })), /providers\.issueMap: must map tracker keys/, repo);
+  }
+});
+
 void test('config: issueMap names each outside tracker\'s issue provider and repository in the user and local config, the last layer that sets it whole; a project config or a bad map is refused', () => {
   assert.deepEqual(resolveConfig(setup({})).issueMap, {});
   const eng = { issues: 'linear', repo: 'acme/widget' };

@@ -1453,9 +1453,9 @@
                         "uniqueItems": true,
                         "items": {
                           "type": "string",
-                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$"
                         },
-                        "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                        "description": "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
                       },
                       "paths": {
                         "type": "array",
@@ -6768,7 +6768,7 @@
                   "additionalProperties": false,
                   "patternProperties": {
                     "^//": {},
-                    "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$": {
+                    "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20})$": {
                       "type": "object",
                       "additionalProperties": false,
                       "patternProperties": {
@@ -6783,7 +6783,7 @@
                         "repo": {
                           "title": "Repository that builds them",
                           "type": "string",
-                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$",
                           "description": "The watched repository its issues build in, as owner/repo."
                         }
                       },
@@ -7565,9 +7565,9 @@
                             "uniqueItems": true,
                             "items": {
                               "type": "string",
-                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$"
                             },
-                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                            "description": "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
                           },
                           "paths": {
                             "type": "array",
@@ -9074,7 +9074,7 @@
       "additionalProperties": false,
       "patternProperties": {
         "^//": {},
-        "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$": {
+        "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$": {
           "type": "object",
           "additionalProperties": false,
           "patternProperties": {
@@ -11619,7 +11619,7 @@
                   "additionalProperties": false,
                   "patternProperties": {
                     "^//": {},
-                    "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$": {
+                    "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20})$": {
                       "type": "object",
                       "additionalProperties": false,
                       "patternProperties": {
@@ -11634,7 +11634,7 @@
                         "repo": {
                           "title": "Repository that builds them",
                           "type": "string",
-                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                          "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$",
                           "description": "The watched repository its issues build in, as owner/repo."
                         }
                       },
@@ -12416,9 +12416,9 @@
                             "uniqueItems": true,
                             "items": {
                               "type": "string",
-                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                              "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$"
                             },
-                            "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                            "description": "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
                           },
                           "paths": {
                             "type": "array",
@@ -15981,7 +15981,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$",
                 "description": "A repository as owner/repo."
               },
               "minItems": 1,
@@ -17077,7 +17077,7 @@
           "additionalProperties": false,
           "patternProperties": {
             "^//": {},
-            "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2})$": {
+            "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20})$": {
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
@@ -17092,7 +17092,7 @@
                 "repo": {
                   "title": "Repository that builds them",
                   "type": "string",
-                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$",
                   "description": "The watched repository its issues build in, as owner/repo."
                 }
               },
@@ -17878,9 +17878,9 @@
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
-                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$"
+                      "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$"
                     },
-                    "description": "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+                    "description": "The repositories the rule picks for, as owner/repo, group/team/project on GitLab or org/project/repo on Azure DevOps."
                   },
                   "paths": {
                     "type": "array",
@@ -20256,7 +20256,7 @@
                 "repo": {
                   "title": "Repository of its tickets",
                   "type": "string",
-                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$",
+                  "pattern": "^(?!.*\\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\\/(?!\\.\\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,20}$",
                   "description": "The repository whose tickets its alerts become, as owner/repo."
                 },
                 "standard": {

@@ -37,10 +37,10 @@ export function originOnce(project: string): () => string | undefined {
   return () => (read ??= { repo: originRepo(project) }).repo;
 }
 
-// A repository name the usage scan stores: two words of letters, digits and . _ - joined by a slash.
-export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
-// The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
-// host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
+// A repository name the usage scan stores: 2 to 21 words of letters, digits and . _ - joined by slashes.
+export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}(?:\/(?!\.\.?(?:\/|$))[\w.-]{1,100}){1,20}$/;
+// The repository a folder belongs to, for the usage scan: the name its origin's URL has on a registered host, on another one owner/repo from
+// the last two parts of the URL's path, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
 // count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
 // other characters, undefined when the folder is no git work tree (or git is missing or fails there). A sandboxed worker writes its
 // folder's git config, so git runs there without hooks or a config that runs a command (hookFreeGit).
@@ -56,7 +56,7 @@ export function usageRepo(folder: string): string | null | undefined {
     if (path !== undefined) {
       const parts = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').split('/');
       if (parts.length < 2) return null;
-      name = parts.slice(-2).join('/');
+      name = originRepository(url) ?? parts.slice(-2).join('/');
     }
   } catch (error) {
     if ((error as { status?: number }).status !== 2) return undefined;

@@ -1,7 +1,7 @@
 // The GitLab repository provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4, and GraphQL for its security findings
-// (api.mts). A repository is group/project (GITLAB_NAME): a project in a subgroup is not read. Experimental: it keeps the
-// contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
-// shortcut: REST reads one merge request, pipeline or commit at a time; move the polled reads to GraphQL before GitLab leaves experimental.
+// (api.mts). A repository is a project's path below its groups, as group/project or group/team/project (GITLAB_NAME). Its tests
+// run against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/), and weekly on a real server.
+// shortcut: REST reads one merge request, pipeline or commit at a time; move the polled reads to GraphQL once a watcher's polls run into GitLab's limits.
 import { gitlabBase, gitlabOrigin, GITLAB_NAME } from '@cedarloom/contracts/origins';
 import { validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE } from '@cedarloom/shared/thread';
@@ -41,8 +41,6 @@ type Discussion = { id: string; notes: Note[] };
 type Reviewer = { user: User; state: string; created_at: string };
 type Finding = { id: string; severity: string | null; resolvedOnDefaultBranch: boolean; location: { file?: string | null; dependency?: { package?: { name?: string | null } | null } | null } | null };
 type Findings = { project?: { vulnerabilities?: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Finding[] } | null } | null };
-
-// A group/project path as GitLab names them: letters, digits, _, - and ., neither part starting with - or ., nor ending in .git or .atom.
 
 const MR_NUMBER = /^[1-9]\d*$/;
 const CODEOWNERS_FILES = ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'];
@@ -115,7 +113,7 @@ export const gitlabLinks: RepositoryLinks = {
     const prefix = `${own.pathname.replace(/\/+$/, '')}/`;
     if (!parsed.pathname.startsWith(prefix)) return undefined;
     const rest = parsed.pathname.slice(prefix.length);
-    const [, repo = '', kind, n, run] = /^([^/?#]+\/[^/?#]+)\/-\/(?:(issues|work_items|merge_requests)\/([1-9][0-9]{0,15})$|pipelines\/([1-9][0-9]{0,15})(?:\/|$))/.exec(rest) ?? [];
+    const [, repo = '', kind, n, run] = /^([^?#]+?)\/-\/(?:(issues|work_items|merge_requests)\/([1-9][0-9]{0,15})$|pipelines\/([1-9][0-9]{0,15})(?:\/|$))/.exec(rest) ?? [];
     if (!run && (parsed.search || parsed.hash)) return undefined;
     const number = Number(n ?? run);
     if (!GITLAB_NAME.test(repo) || !Number.isSafeInteger(number)) return undefined;
@@ -470,7 +468,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     },
     // GitLab lists a merge request's commits newest first.
     pullRequestCommits: (repo, n) => all<Commit>(`${mrAt(repo, n)}/commits`).map((c) => c.id).toReversed(),
-    // By its link: an issue of another tracker, or of a project this provider does not read, is left out.
+    // By its link: an issue of another tracker is left out.
     closingIssues: (repo, n) => all<{ web_url?: string }>(`${mrAt(repo, n)}/closes_issues`).flatMap((i) => { const found = gitlabLinks.parseWebUrl(i.web_url ?? ''); return found?.kind === 'issue' ? [{ repo: found.repo, number: found.number }] : []; }),
     pullRequestState: (repo, n) => { const { state } = mergeRequest(repo, n); return { state: state === 'merged' || state === 'closed' ? 'closed' : 'open', merged: state === 'merged' }; },
     // The merge of the head into the target's tip, which GitLab makes on this read; it answers 400 for a merge request it cannot merge.
@@ -657,8 +655,8 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     alertTool: () => 'none',
     alertUpdates: () => ({}),
 
-    // The projects the authenticated user is a member of, directly below owner.
-    ownerRepositories: (owner) => all<Project>('projects?membership=true').filter((p) => p.namespace.full_path.toLowerCase() === owner.toLowerCase()).map((p) => ({ nameWithOwner: p.path_with_namespace, isArchived: p.archived, isFork: Boolean(p.forked_from_project), viewerPermission: permissionOf(level(p)) })),
+    // The projects the authenticated user is a member of, below owner and its subgroups.
+    ownerRepositories: (owner) => all<Project>('projects?membership=true').filter((p) => `${p.namespace.full_path}/`.toLowerCase().startsWith(`${owner}/`.toLowerCase())).map((p) => ({ nameWithOwner: p.path_with_namespace, isArchived: p.archived, isFork: Boolean(p.forked_from_project), viewerPermission: permissionOf(level(p)) })),
     defaultBranch: (repo, paths) => {
       const name = project(repo).default_branch;
       if (!name) return null;
