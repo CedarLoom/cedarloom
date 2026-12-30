@@ -14,9 +14,9 @@ import {
   homeTasks,
   polled,
   postedPaths,
-  unmoved,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {
