@@ -163,7 +163,7 @@ export const VALUE_MAX = 8192;
 export const SettingSet = z.strictObject({ path: SettingPath, scope: SettingScope, value: JsonValue });
 export type SettingSet = z.infer<typeof SettingSet>;
 
-// The watcher reads these as secrets and config show never prints them: the view shows only whether a scope sets them.
+// These can hold a secret and config show never prints them: the view shows only whether a scope sets each, but the file one is read from.
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
 // The credentials of a sandboxed worker, each named by a file, a command or an app.
 const CREDENTIALS = 'workers';
@@ -448,11 +448,18 @@ export const valueRefusal = ({ path, value }: Pick<SettingSet, 'path' | 'value'>
     ? { code: 'setting.size', params: { key: path.join('.'), max: VALUE_MAX } }
     : null;
 
-// The dotted keys a secret value sets.
-const keysOf = (key: string, value: JsonValue): string[] =>
-  isObject(value) ? Object.entries(value).flatMap(([k, v]) => keysOf(`${key}.${k}`, v)) : [key];
+// Whether a value only names the file that holds the secret.
+const isFile = (value: JsonValue): boolean =>
+  isObject(value) &&
+  Object.keys(value).length === 1 &&
+  typeof value['file'] === 'string' &&
+  value['file'].startsWith('/');
 
-/** Whether the top-level key `name` holds secrets, of which the view knows only whether a scope sets them. */
+// The dotted keys a section of secrets sets, without those that name a file.
+const secretKeys = (key: string, value: JsonValue): string[] =>
+  isObject(value) ? Object.keys(value).flatMap((k) => (isFile(value[k] ?? null) ? [] : [`${key}.${k}`])) : [key];
+
+/** Whether the top-level key `name` can hold secrets, of which the view knows only whether a scope sets them or the file they are in. */
 export const isSecretSetting = (name: string): boolean => SECRET_SETTINGS.has(name);
 
 // Whether a credential, or the key of its app, comes from a command, whose arguments can hold the secret.
@@ -478,11 +485,11 @@ const without = (key: string, value: JsonValue, hidden: readonly string[]): Json
 
 /** A scope's settings with the secrets and the commands that print one left out, and the dotted keys of those it sets. */
 export const withoutSecrets = (values: SettingValues): { values: SettingValues; hidden: string[] } => {
-  const commands = commandKeys(CREDENTIALS, values[CREDENTIALS] ?? null);
-  const shown = Object.entries(values).filter(([key]) => !SECRET_SETTINGS.has(key));
   const secrets = Object.entries(values).filter(([key]) => SECRET_SETTINGS.has(key));
-  return {
-    values: Object.fromEntries(shown.map(([key, value]) => [key, without(key, value, commands)])),
-    hidden: [...secrets.flatMap(([key, value]) => keysOf(key, value)), ...commands],
-  };
+  const hidden = [
+    ...secrets.flatMap(([key, value]) => secretKeys(key, value)),
+    ...commandKeys(CREDENTIALS, values[CREDENTIALS] ?? null),
+  ];
+  const shown = Object.entries(values).filter(([key]) => !hidden.includes(key));
+  return { values: Object.fromEntries(shown.map(([key, value]) => [key, without(key, value, hidden)])), hidden };
 };

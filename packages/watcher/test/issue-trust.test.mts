@@ -87,7 +87,7 @@ test('issue trust: a ready issue with the outside line is not picked and takes n
   const body = '**Goal:** Fix it.\n\n**Done when:**\n\n- [ ] It works. Check: `true`\n\n**Size:** S\n';
   const names = { session: 'cl:session', needsHuman: 'cl:needs-human', deferred: 'cl:deferred' } as Parameters<typeof pick>[1]['labels'];
   const ready = (number: number, text: string, queued?: number) => ({ number, labels: [{ name: 'cl:ready-for-agent' }], labeler: 'writer', blockers: [], files: [], body: text, ...(queued === undefined ? {} : { queued }) });
-  const { picked, skipped } = pick([ready(1, `${body}\n<!-- cedarloom: outside -->\n`), ready(2, body), ready(3, `${body}\n<!-- cedarloom: outside -->\n`, 1)], { trusted: () => true, room: 1, labels: names, waits: 'room', now: 0, pull: () => 'merged' });
+  const { picked, skipped } = pick([ready(1, `${body}\n<!-- cedarloom: outside -->\n`), ready(2, body), ready(3, `${body}\n<!-- cedarloom: outside -->\n`, 1)], { trusted: () => true, room: 1, labels: names, waits: 'room', now: 0, pull: () => 'merged', ticket: () => null });
   assert.deepEqual(picked, [2]);
   assert.deepEqual(skipped.map((s) => [s.number, s.problems, s.reason.includes('remove the line yourself')]), [[3, undefined, true], [1, undefined, true]]);
 });

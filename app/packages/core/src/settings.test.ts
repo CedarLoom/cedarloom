@@ -26,7 +26,14 @@ const user = {
     'acme/app': { path: '/work/acme/app', areas: { ui: ['packages/ui/**'] } },
   },
 };
-const { values: shownUser, hidden } = withoutSecrets({ ...user, notify: { ntfy: 'https://ntfy.example/t' } });
+const { values: shownUser, hidden } = withoutSecrets({
+  ...user,
+  notify: {
+    ntfy: { command: ['/usr/bin/printf', 'https://ntfy.example/t'] },
+    heartbeat: { file: '/keys/ping-url' },
+    command: ['/usr/bin/curl', 'https://ntfy.example/hook'],
+  },
+});
 
 const read: SettingsRead = {
   schema,
@@ -51,10 +58,15 @@ describe('settings a scope may set', () => {
     expect(paths('local')).not.toContain('workerPermissionMode');
   });
 
-  it('never gives a secret, only that the scope sets it', () => {
+  it('never gives a secret, only that the scope sets it, and gives the path of the file that holds one', () => {
     expect(JSON.stringify(read.values)).not.toContain('ntfy.example');
-    const ntfy = settingFields(read, 'user').find(({ path }) => path.join('.') === 'notify.ntfy');
-    expect(ntfy).toMatchObject({ value: undefined, hidden: true });
+    const field = (key: string) => settingFields(read, 'user').find(({ path }) => path.join('.') === key);
+    for (const key of ['notify.ntfy', 'notify.command'])
+      expect(field(key)).toMatchObject({ value: undefined, hidden: true });
+    expect(field('notify.heartbeat')).toMatchObject({ value: { file: '/keys/ping-url' }, hidden: false });
+    // An address in place of its source, which cedarloom refuses.
+    for (const ntfy of ['https://ntfy.example/t', { file: 'https://ntfy.example/t' }])
+      expect(withoutSecrets({ notify: { ntfy } })).toEqual({ values: { notify: {} }, hidden: ['notify.ntfy'] });
   });
 
   it('never gives a command that prints a credential, only that the scope sets it, and gives the path of a file', () => {

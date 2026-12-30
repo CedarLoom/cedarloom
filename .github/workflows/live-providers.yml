@@ -2,7 +2,8 @@ name: Live providers
 
 # The contract of the Gitea, Forgejo and GitLab providers, and on Gitea and Forgejo the watcher's loop with a scripted agent, against each
 # host in a container of the job, with the users and the token the job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
-# what failed. GitLab has a job of its own, as it takes minutes to start.
+# what failed. GitLab has a job of its own, as it takes minutes to start. The job opencode runs a worker on the real OpenCode against a
+# server of its own that plays the model (.github/scripts/live-agents.mjs, docs/agents/opencode.md#workers). No job reads a secret.
 # Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
 on:
   workflow_dispatch:
@@ -51,9 +52,24 @@ jobs:
           echo "$RUNNER_TEMP/glab/bin" >> "$GITHUB_PATH"
       - run: node .github/scripts/live-hosts.mjs docker gitlab
 
+  opencode:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      # The host files git does not hold, which OpenCode loads the plugin by (docs/development.md#host-files).
+      - run: node .github/scripts/agent-files.mjs
+      - run: node .github/scripts/live-agents.mjs opencode
+
   # A failed weekly run keeps one open issue, as ci.yml's does.
   failure-issue:
-    needs: [contract, gitlab]
+    needs: [contract, gitlab, opencode]
     if: ${{ !cancelled() && github.event_name == 'schedule' && github.repository == 'CedarLoom/cedarloom' }}
     permissions: { issues: write }
     uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@6604d42abf66d8107e44ad61c8f578a2cfae1720 # v0.20.0
