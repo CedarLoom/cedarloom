@@ -227,7 +227,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
 
     // Repo, rules, git objects (15)
     assert.deepEqual(call('repository', repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(call('isPublic', repo), false);
+    assert.equal(call('visibility', repo), 'private');
     assert.deepEqual(call('repositorySettings', repo), {});
     assert.equal(call('rulesets', repo).length, 3);
     assert.deepEqual(call('branchRules', repo, 'main'), { ...NO_RULES, approvals: 1, lastPushApproval: true, requiredChecks: ['CI Build'], mergeMethods: ['squash', 'rebase'], linearHistory: true,

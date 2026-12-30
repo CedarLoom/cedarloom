@@ -236,7 +236,7 @@ function keeperIn(state: RunState, findings: Finding[]) {
   const repo = state.repo ?? '', tree = flowWorktree(state.runId), { review } = runStart(state);
   const set = read(`the config of ${repo}`, () => repoConfig(repo))?.cfg.reviewFindings ?? null;
   let summary = set === 'summary';
-  if (set === null) try { summary = repositoryOf(repo).isPublic(repo); } catch (e) {
+  if (set === null) try { summary = repositoryOf(repo).visibility(repo) !== 'private'; } catch (e) {
     summary = true;
     log(`${repo} flow run ${state.runId}: its findings are posted as on a public repository, its visibility was not read: ${message(e)}`, 'warn');
   }

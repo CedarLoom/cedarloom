@@ -12,7 +12,7 @@ it.each([
 });
 
 it('an app keeps its approval when another of its fields is saved', () => {
-  const key: TokenForms = { file: { type: 'string' }, command: { type: 'array' }, app: null };
+  const key: TokenForms = { file: { type: 'string' }, command: { type: 'array' }, app: null, endpoint: null };
   const forms = { ...key, app: { client: { type: 'string' as const }, key, approve: { type: 'boolean' as const } } };
   const held = tokenDraftOf({ app: { client: 'Iv1', key: { file: '/key' }, approve: true } }) ?? NO_TOKEN;
   const value = { app: { client: 'Iv2', key: { file: '/key' }, approve: true } };

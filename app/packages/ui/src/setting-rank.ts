@@ -219,7 +219,14 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^reviewFindings$/, { why: 'findings', looser: order('summary', null, 'full'), marked: true }],
   [/^monitor\.issues$/, { why: 'issues', looser: SET, marked: true }],
   [/^flow\.default$/, { why: 'review', looser: flowOrder, critical: always, marked: true }],
-  [/^flow\.reviews$/, { why: 'review', looser: order('all', 'high', 'none'), critical: (after) => after === 'none' }],
+  [
+    /^flow\.reviews$/,
+    {
+      why: 'review',
+      looser: order('low', 'medium', 'high', 'critical', 'never'),
+      critical: (after) => after === 'never',
+    },
+  ],
   [/^flow\.select$/, { why: 'review', looser: selects, critical: always }],
   [/^flow\.batch\.flow$/, { why: 'review', looser: batchFlow }],
   [/^flow\.gates\.review$/, { why: 'review', looser: startsLater, critical: isNever, marked: true }],
@@ -349,11 +356,6 @@ export const isLooser = (
 // The settings another one turns off: the keys, that other setting, and whether its value in force does.
 const OFF: readonly [RegExp, (key: string) => string, (value: JsonValue | undefined) => boolean][] = [
   [/^flow\.batch\.(?!enabled$)/, () => 'flow.batch.enabled', (value) => value === false],
-  [
-    /^flow\.gates\.(fixRounds|criticalFixRounds|recheck\.\w+)$/,
-    () => 'flow.gates.review',
-    (value) => value === 'never',
-  ],
   [/^bench\./, () => 'features.bench', (value) => value === false],
   [/^(scoring\.|models\.judge$)/, () => 'features.judge', (value) => value === false],
   [/^sandboxDomains$/, () => 'sandbox', (value) => value !== undefined && value !== 'srt'],

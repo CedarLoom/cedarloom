@@ -6,9 +6,10 @@ import { closeSync, constants, mkdirSync, openSync, readSync, realpathSync, unli
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { configHome, isSecret, resolveConfig, SECRET_RULE } from '@cedarloom/config/config';
+import { type ModelRoute, MODEL_ENV, type ModelSource } from '@cedarloom/contracts/model';
 import { SANDBOXES, type SandboxJob, type SandboxProvider, type Tokens } from '@cedarloom/contracts/sandbox';
 import { agent, type WorkerProvider } from '@cedarloom/hosts/agent/contract';
-import type { Worker } from '@cedarloom/hosts/registry';
+import { runsOpenModels, type Worker } from '@cedarloom/hosts/registry';
 import { executable, hookFreeGit } from '@cedarloom/shared/git';
 import { PLUGIN } from '@cedarloom/shared/plugin-folder';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -71,7 +72,7 @@ const COMMANDS_MS = 20_000;
 function secretCommand(file: string, program: string, args: string[], ms: number) {
   let out: Buffer;
   const env = Object.fromEntries(['PATH', 'HOME', 'USER', 'LANG'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
-  if (ms <= 0) throw new Error(`the command ${file} did not run: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
+  if (ms <= 0) throw new Error(`the command ${file} did not run: the secret commands before it used up their time`);
   try {
     out = execFileSync(program, args, { cwd: homedir(), env, stdio: ['ignore', 'pipe', 'ignore'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: SECRET_MAX, windowsHide: true });
   } catch (e) {
@@ -161,14 +162,46 @@ function withKey<T>(app: ConfiguredApp, call: (key: { client: string; privateKey
   return call({ client: app.client, privateKeyPem, api: apiBase(process.env['GH_HOST'] || 'github.com') }, deadline - Date.now());
 }
 // The token the user config's workers.tokens names for provider, for the watcher's own calls where its environment lacks it; null for none
-// or a GitHub App. Read as a sandboxed worker's start reads it (readSecret), so no worker can swap it. An error names no secret.
+// or a GitHub App.
 export function providerToken(provider: string): string | null {
   const resolved = resolveConfig({ project: null, skipProject: true, env: process.env }), source = resolved.workers.tokens[provider];
   if (!source || 'app' in source) return null;
+  return ownToken(`tokens.${provider}`, source, resolved, Date.now() + COMMAND_MS);
+}
+// The token of a source of the user config's workers by its key there, for this host's own use, read as a sandboxed worker's start reads
+// it (readSecret), so no worker can swap it. An error names no secret.
+function ownToken(key: string, source: Source, resolved: ReturnType<typeof resolveConfig>, deadline: number): string {
   const refuse = (why: string) => new Error(why);
-  const value = readSecret(`workers.tokens.${provider}`, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved), Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
-  if (!TOKEN.test(value)) throw refuse(`workers.tokens.${provider} gives no token: it is empty, or holds a space or a character no token has`);
+  const value = readSecret(`workers.${key}`, source, workerFolders(sandbox(resolved.sandbox), null, [], [], resolved), deadline, refuse).toString('utf8').trim();
+  if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
   return value;
+}
+
+// The variables of the open-model routes the user config's workers.models names and this environment does not configure itself, whose own
+// key and address go together; why a key was not read, by route; and the routes it names. The keys share one COMMAND_MS, and none is ever
+// put in this process's environment, which other agents' workers inherit.
+export function modelKeys(): { vars: Record<string, string>; unread: Partial<Record<ModelRoute, string>>; named: ModelRoute[] } {
+  const resolved = resolveConfig({ project: null, skipProject: true, env: process.env }), deadline = Date.now() + COMMAND_MS;
+  const vars: Record<string, string> = {}, unread: Partial<Record<ModelRoute, string>> = {};
+  const sources = Object.entries(resolved.workers.models) as [ModelRoute, ModelSource][];
+  for (const [name, source] of sources) {
+    const variables: { key: string; baseUrl?: string } = MODEL_ENV[name];
+    if (process.env[variables.baseUrl ?? variables.key]) continue;
+    try {
+      const key = 'file' in source || 'command' in source ? ownToken(`models.${name}`, source, resolved, deadline) : undefined;
+      if (key !== undefined) vars[variables.key] = key;
+      if (variables.baseUrl && 'baseUrl' in source) vars[variables.baseUrl] = source.baseUrl;
+    } catch (e) { unread[name] = (e as Error).message; }
+  }
+  return { vars, unread, named: sources.map(([name]) => name) };
+}
+// What a worker that runs open models gets of modelKeys, as its subagents may run on any route; nothing for any other agent. A key of its
+// own model's route that is not read refuses the start.
+export function workerModelKeys(worker: Worker): Record<string, string> {
+  if (!runsOpenModels(worker.agent)) return {};
+  const { vars, unread } = modelKeys(), why = unread[worker.model?.split('/')[0] as ModelRoute];
+  if (why !== undefined) throw refusal(`refused start: ${why}`);
+  return vars;
 }
 // The address that source, at the key path at of the user config doc, names, read as a sandboxed worker's start reads its secrets
 // (readSecret). doc is the file as it is, also one the loader refuses: the notice that polls fail must still go out. A sandbox it does not

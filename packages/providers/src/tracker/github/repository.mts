@@ -14,6 +14,7 @@ import { pageReads, projectFacts } from './page-reads.mts';
 import { type Command, readsAhead, unchanged } from './read-ahead.mts';
 import { githubRuleChanges, repositoryFacts } from './rule-changes.mts';
 import { githubRepositoryEvents } from './repository-events.mts';
+import { visibilityOf } from '@cedarloom/contracts/names';
 import { AFTER_LIMIT, hostPauses, type Pause, type Pauses } from '../pauses.mts';
 import { firstHttps, noRules, statusDetail } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
@@ -459,9 +460,8 @@ export const github = (run: Run): RepositoryProvider => {
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
     repository: (repo) => { const { admin, defaultBranch } = repositoryFacts(gh, repo); return { admin, defaultBranch }; },
-    // An internal repository is private too, but its whole enterprise reads it. newest: the answer is one object, whose many keys are no
-    // full page.
-    isPublic: (repo) => conditional<boolean>(run, `repos/${repo}`, '.visibility == "private"', true)[0] !== true,
+    // newest: the answer is one object, whose many keys are no full page.
+    visibility: (repo) => visibilityOf(conditional<string>(run, `repos/${repo}`, '.visibility | tojson', true)[0]),
     // The list names each ruleset; its conditions and rules come with the ruleset alone.
     // A ruleset deleted between the list and its read answers 404 and protects nothing; any other failed read throws.
     rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).flatMap((id): Ruleset[] => {

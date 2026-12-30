@@ -6,7 +6,7 @@ import { lackedRights, rightsText } from '@cedarloom/providers/tracker/rights';
 import { keep } from '@cedarloom/config/policy';
 
 export type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
-export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
+export type GtRepo = { full_name: string; default_branch?: string; private?: boolean; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string; visibility?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 export type GtBranch = { name: string; commit: { id: string } };
 export type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; push_whitelist_usernames?: string[] | null; push_whitelist_teams?: string[] | null; enable_merge_whitelist?: boolean; merge_whitelist_usernames?: string[] | null; merge_whitelist_teams?: string[] | null; block_admin_merge_override?: boolean; apply_to_admins?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; block_on_outdated_branch?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 export type GtTagProtection = { name_pattern: string; whitelist_usernames?: string[] | null; whitelist_teams?: string[] | null };

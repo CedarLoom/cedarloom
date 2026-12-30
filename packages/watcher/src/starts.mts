@@ -227,14 +227,14 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
     return usable.slice(0, 1);
   }
 }
-// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 10 s.
+// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 20 s.
 const ROUTES_KEPT = 5 * 60_000;
 const routesFound = new Map<string, { at: number; found: Record<string, string | null> }>();
 function keptRoutes(models: string[]) {
   const key = models.join('\0');
   const kept = routesFound.get(key);
   if (kept && Date.now() - kept.at < ROUTES_KEPT) return kept.found;
-  const found = openRoutes(models);
+  const found = openRoutes(models, { references: true });
   routesFound.set(key, { at: Date.now(), found });
   return found;
 }

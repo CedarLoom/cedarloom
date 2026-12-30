@@ -418,9 +418,11 @@ function agreementOf(rows: Row[], owner: ReturnType<typeof ownerScores>, nameOf:
   return [...judges].sort(([a], [b]) => a.localeCompare(b)).map(([judge, { tasks, checks, agreed }]) => ({ judge, tasks: tasks.size, agreement: tasks.size < MIN_SHARED ? null : agreed / checks }));
 }
 
-// The rows of scores.jsonl graded in [since, until) whose repository inScope keeps, none by an earlier version of a script scorer: the judge's tokens, the kaizen group runs' tokens
-// of improvements.jsonl in [since, until), each scorer's graded and passed runs per UTC day with a row, and the failed rows, newest
-// first, each with whether the owner called the judge wrong. Of all time: the owner's score of each task and each judge's agreement
+// The rows of scores.jsonl graded in [since, until) whose repository inScope keeps, none by an earlier version of a script scorer: the
+// judge's tokens, the kaizen group runs' tokens of improvements.jsonl in [since, until), each scorer's graded, passed and partly passed
+// (a score under 1) runs per UTC day with a row, what it looks at, whether a script grades it, the tasks it graded and the share it
+// passed in full in the window of the same length before (null without a row), and the failed rows, newest first, each with whether the
+// owner called the judge wrong. Of all time: the owner's score of each task and each judge's agreement
 // with them. A line a crash cut off is left out.
 export function scoreReport({ env = process.env, since, until, inScope = () => true }: { env?: Env; since: string; until: string; inScope?: (repo: string | null) => boolean }) {
   let text = '';
@@ -442,14 +444,29 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
       return row?.kind === 'group' && typeof row.at === 'string' && row.at >= since && row.at < until ? [row] : [];
     } catch { return []; }
   });
-  const days = new Map<string, Map<string, { day: string; graded: number; passed: number }>>();
+  const days = new Map<string, Map<string, { day: string; graded: number; passed: number; partly: number }>>();
   for (const r of rows.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const of = days.get(r.scorer) ?? days.set(r.scorer, new Map()).get(r.scorer)!;
     const day = r.at.slice(0, 10);
-    const count = of.get(day) ?? of.set(day, { day, graded: 0, passed: 0 }).get(day)!;
+    const count = of.get(day) ?? of.set(day, { day, graded: 0, passed: 0, partly: 0 }).get(day)!;
     count.graded++;
     if (r.passed) count.passed++;
+    if (r.passed && r.score < 1) count.partly++;
   }
+  // A scorer of a repository's own folder has no description here.
+  const described = new Map((days.size ? scorersOf(env, null) : []).map((s) => [s.name, s.description]));
+  const previous = new Date(2 * Date.parse(since) - Date.parse(until)).toISOString();
+  const before = Map.groupBy(all.filter((r) => r.at >= previous && r.at < since), (r) => r.scorer);
+  const checkOf = (scorer: string) => {
+    const own = rows.filter((r) => r.scorer === scorer), earlier = before.get(scorer);
+    return {
+      description: described.get(scorer) || null,
+      // Only a script scorer's row has a scoreId.
+      script: own.some((r) => r.scoreId !== undefined),
+      tasks: new Set(own.map((r) => (r.repo && nameOf(r.repo, r.issue, r.pr)) || (r.job ?? String(r.sessions)))).size,
+      before: earlier ? earlier.filter((r) => r.passed && !(r.score < 1)).length / earlier.length : null,
+    };
+  };
   const tokenTotals = (list: { tokens?: Tokens | null }[]) => {
     const valid = list.map((r) => (r.tokens && typeof r.tokens.input === 'number' && typeof r.tokens.output === 'number' && typeof r.tokens.cacheWrite === 'number' ? r.tokens : null));
     const sum = (k: keyof Tokens) => valid.reduce((total, t) => total + (t?.[k] ?? 0), 0);
@@ -458,7 +475,7 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   return {
     window: { since, until },
     tokens: { judge: tokenTotals(rows), kaizen: tokenTotals(groups) },
-    scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, days: [...of.values()] })),
+    scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, ...checkOf(scorer), days: [...of.values()] })),
     // Reversed first, so of rows at one time the one written last comes first.
     failed: rows.filter((r) => !r.passed).toReversed().sort((a, b) => b.at.localeCompare(a.at))
       .map(({ at, scorer, label, score, reason, repo, issue, pr, job, judge }) => ({ at, scorer, label, score, reason, repo, issue, pr, job, judged: !!judge, wrong: owner.checks.get(checkKey(job, scorer)) === true })),

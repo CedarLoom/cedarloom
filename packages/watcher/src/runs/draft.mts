@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readArtifact, type RunState } from '@cedarloom/flow/journal';
+import { REPO_NAME } from '@cedarloom/contracts/names';
 import { workerTools } from '@cedarloom/providers/session/registry';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import type { Place } from './places.mts';
@@ -18,13 +19,15 @@ const DRAFT_PART_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DRAFT_ONE_LINE = /^[^\p{Cc}]{1,256}$/u;
 const DRAFT_KEYS = new Set(['ticket', 'parts', 'decisions']);
 const TICKET_KEYS = new Set(['title', 'body', 'risk']);
-const PART_KEYS = new Set(['id', 'title', 'body', 'blockedBy']);
+const PART_KEYS = new Set(['id', 'title', 'body', 'blockedBy', 'repository']);
 
 type DraftPart = {
   id: string;
   title: string;
   body: string;
   blockedBy?: string[] | undefined;
+  // Where the refine flow files it, one the ticket's Repositories line names; the ticket's own without it.
+  repository?: string | undefined;
 };
 
 type FlowDraft = {
@@ -71,7 +74,9 @@ export function parseDraft(raw: unknown): FlowDraft {
         blockedBy = (p['blockedBy'] as string[]).map((b) => b.trim());
         if (blockedBy.includes(p['id'])) throw new Error(`parts[${idx}].blockedBy cannot reference itself (${p['id']})`);
       }
-      return { id: p['id'], title: p['title'].trim(), body: p['body'], ...(blockedBy === undefined ? {} : { blockedBy }) };
+      const repository = p['repository'];
+      if (repository !== undefined && (typeof repository !== 'string' || !REPO_NAME.test(repository))) throw new Error(`parts[${idx}].repository must be a repository as owner/repo`);
+      return { id: p['id'], title: p['title'].trim(), body: p['body'], ...(blockedBy === undefined ? {} : { blockedBy }), ...(repository === undefined ? {} : { repository }) };
     });
     // Reject dependency cycles among parts.
     const byId = new Map(parts.map((p) => [p.id, p]));

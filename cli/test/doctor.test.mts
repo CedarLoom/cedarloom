@@ -450,6 +450,38 @@ test('cli: doctor names a missing engine, a stopped one and a readable secret fi
   assert.equal(existsSync(ran), false);
 });
 
+test('cli: doctor names the open-model route whose key is not read, refused or in this shell alone, and the route that lists no model', async (t) => {
+  const { home, file, cli } = setup('{}');
+  const key = join(home, 'key'), port = join(home, 'port'), model = 'openai/gpt-oss-20b';
+  writeFileSync(key, 'planted-key', { mode: 0o600 });
+  // Lists the model at /has and another one at /lacks, to the planted key alone.
+  const server = spawn(process.execPath, ['-e', `const { renameSync, writeFileSync } = require('node:fs');
+const s = require('node:http').createServer((req, res) => {
+  res.writeHead(req.headers.authorization === 'Bearer planted-key' ? 200 : 401, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ data: [{ id: req.url.startsWith('/has/') ? '${model}' : 'other/model' }] }));
+}).listen(0, '127.0.0.1', () => { writeFileSync(process.argv[1] + '.new', String(s.address().port)); renameSync(process.argv[1] + '.new', process.argv[1]); });`, port], { stdio: 'ignore' });
+  t.after(() => { server.kill(); });
+  for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
+  const at = (path: string) => `http://127.0.0.1:${readFileSync(port, 'utf8')}/${path}`;
+  const check = (models: object, env: Record<string, string> = {}, agents = ['claude', 'opencode']) => {
+    writeFileSync(file, JSON.stringify({ agents, workers: { models } }));
+    const out = cli.env({ PATH: join(home, 'none'), ...env })('doctor', '--json').stdout;
+    assert.doesNotMatch(out, /planted-key/);
+    return (JSON.parse(out).checks as { id: string; status: string; text: string }[]).filter((c) => /^models(:|$)/.test(c.id));
+  };
+  const said = (checks: ReturnType<typeof check>) => checks.map((c) => [c.id, c.status]);
+  assert.deepEqual(said(check({})), [['models', 'warn']]);
+  assert.deepEqual(check({}, {}, ['claude']), []);
+  const [unread] = check({ openrouter: { file: join(home, 'missing') } });
+  assert.deepEqual([unread!.id, unread!.status, unread!.text.includes('workers.models.openrouter')], ['models:openrouter', 'fail', true]);
+  const own = (path: string, more: object = { file: key }) => check({ 'openai-compatible': { baseUrl: at(path), ...more } });
+  assert.deepEqual(said(own('has')), [['models:openai-compatible', 'pass']]);
+  assert.deepEqual(said(own('lacks')), [['models:openai-compatible', 'fail']]);
+  assert.match(own('has', {})[0]!.text, /status 401/);
+  const [shell] = check({}, { OPENAI_COMPATIBLE_BASE_URL: at('has'), OPENAI_COMPATIBLE_API_KEY: 'planted-key' });
+  assert.deepEqual([shell!.id, shell!.status, shell!.text.includes('cedarloom config set workers.models.openai-compatible')], ['models:openai-compatible', 'warn', true]);
+});
+
 test('cli: doctor names each entry whose watcher leaves the shared work to a teammate\'s, with the command that has it do that work', () => {
   const mine = { whoseWork: 'mine' };
   const { home, cli } = setup(JSON.stringify({ owners: { o: { ...mine, workMode: 'fix' } }, repos: { 'o/own': { whoseWork: 'mine-and-shared' }, 'x/a': { ...mine, workMode: 'build' }, 'x/shown': { ...mine, workMode: 'watch' }, 'x/all': { workMode: 'fix' } } }));

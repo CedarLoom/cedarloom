@@ -24,7 +24,11 @@ export const giteaWrites = ({ flavor, http, get, send, all, getPr, getReviews }:
   // head_commit_id pins the checked head; merge_when_checks_succeed is never sent (auto-merge cannot be pinned).
   mergePullRequest: (repo, n, head) => {
     if (!COMMIT_SHA.test(head)) throw new Error(`Invalid commit sha for pinned merge: ${head}`);
-    send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/merge`, { Do: 'squash', head_commit_id: head });
+    try { send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/merge`, { Do: 'squash', head_commit_id: head }); } catch (e) {
+      // The host still tests the merge, which it words as a refusal: a server error, without its HTTP 405, is tried again on the next poll.
+      const { status, message } = e as { status?: number; message: string };
+      throw status === 405 && /try again later/i.test(message) ? httpError(503, 'the host still tests the merge, try again later') : e;
+    }
   },
 
   enqueuePullRequest: () => { throw new Error(`enqueuePullRequest is unsupported on ${flavor}`); },
