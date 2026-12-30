@@ -395,8 +395,11 @@ test('project: the settings offer every setting the project may hold, each with 
   await openTopic(page, /^Connections and extensions/);
   await expect(main.getByRole('group', { name: 'workMode', exact: true })).toContainText('From acme');
   const here = await offered(page);
-  expect([...allowed('local'), ...entryKeys(ENTRY), ...STEPS].filter((key) => !here.has(key))).toEqual([]);
+  // A feature's setting shows as its switch, which `offered` does not collect.
+  const wanted = [...allowed('local'), ...entryKeys(ENTRY), ...STEPS].filter((key) => key !== 'alerts.enabled');
+  expect(wanted.filter((key) => !here.has(key))).toEqual([]);
   await openTopic(page, /^Review and merging/);
+  await expect(main.getByRole('switch', { name: /alerts\.enabled$/ })).toBeVisible();
   await expect(main.getByText('No ticket is reviewed, so these steps change no ticket now.')).toBeVisible();
   await wholePage(page);
   await accessibleInBoth(page);
@@ -495,7 +498,7 @@ test('organization: the settings and the actions of autonomy hold for all its pr
   const { answers, sent } = pageAnswers('medium');
   await viewWith(page, answers, settingsAt('', 'acme'));
   const main = page.getByRole('main');
-  await expect(main.getByRole('textbox', { name: 'Settings for' })).toHaveValue('acme');
+  await expect(main.getByRole('combobox', { name: 'Settings for' })).toHaveValue('acme');
   await main.getByRole('link', { name: 'Limits and accounts', exact: true }).click();
   const pulls = main.getByRole('group', { name: 'maxOpenPullRequests', exact: true });
   await expect(pulls).toContainText('Set here');
@@ -532,7 +535,7 @@ for (const path of [
 ]) {
   test(`${path} fits from a phone to a wide screen, in English and German`, async ({ page }) => {
     await viewWith(page, pageAnswers().answers, path);
-    await expect(page.getByRole('main').getByRole('textbox', { name: 'Settings for' })).toHaveValue(/^acme/);
+    await expect(page.getByRole('main').getByRole('combobox', { name: 'Settings for' })).toHaveValue(/^acme/);
     await fitsEverywhere(page);
   });
 }
