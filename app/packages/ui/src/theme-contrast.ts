@@ -1,17 +1,21 @@
 import tokens from '@cedarloom/brand/tokens.json' with { type: 'json' };
 
-// Each text color with the grounds it stands on, by their tokens.
-const PAIRS = [
-  ['ink', 'page'],
-  ['ink', 'surface'],
-  ['ink', 'raised'],
-  ['ink-2', 'page'],
-  ['ink-2', 'surface'],
-  ['ink-2', 'raised'],
-  ['on-accent', 'accent'],
-] as const;
+// Each text color with the grounds the brand rates it on (the descriptions of tokens.json), and ink on the fills of a question.
+const GROUNDS = {
+  ink: ['page', 'surface', 'raised', 'accent-soft', 'warn-fill', 'danger-fill'],
+  'ink-2': ['page', 'surface', 'raised', 'accent-soft'],
+  accent: ['page', 'surface', 'raised', 'accent-soft'],
+  'accent-hover': ['page', 'surface', 'raised', 'accent-soft'],
+  'on-accent': ['accent', 'accent-hover'],
+  'danger-text': ['page', 'surface', 'danger-fill'],
+  'warn-text': ['page', 'warn-fill'],
+  success: ['page', 'surface', 'raised'],
+} as const;
+type Ink = keyof typeof GROUNDS;
+type Token = Ink | (typeof GROUNDS)[Ink][number];
+const PAIRS = (Object.keys(GROUNDS) as Ink[]).flatMap((ink) => GROUNDS[ink].map((ground) => [ink, ground] as const));
 
-const brandColor = (scheme: 'light' | 'dark', token: (typeof PAIRS)[number][number]): string => {
+const brandColor = (scheme: 'light' | 'dark', token: Token): string => {
   const value = tokens.color[scheme][token].$value;
   return 'hex' in value ? value.hex : `${value.colorSpace}(${value.components.join(' ')})`;
 };
@@ -39,7 +43,7 @@ export const hardToRead = ({
 }): boolean => {
   const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (context === null) return false;
-  const color = (token: (typeof PAIRS)[number][number]): string => colors[token] ?? brandColor(scheme, token);
+  const color = (token: Token): string => colors[token] ?? brandColor(scheme, token);
   return PAIRS.some(([ink, ground]) => {
     const under = [scheme === 'light' ? '#fff' : '#000', color('page'), color(ground)];
     const [a, b] = [luminance(context, under), luminance(context, [...under, color(ink)])];
