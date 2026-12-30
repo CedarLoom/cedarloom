@@ -7,6 +7,7 @@ import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { originRepo, projectFolder, resolveConfig, userFolder } from '@cedarloom/config/config';
+import { writeFileAtomic } from '@cedarloom/shared/atomic-write';
 import { escaped, printableJson } from '@cedarloom/shared/child';
 import { FRONT_MATTER } from '@cedarloom/shared/front-matter';
 import { sameRepo } from '@cedarloom/shared/repository';
@@ -136,8 +137,7 @@ function edit(name: string, rubric: string) {
   const [problem] = scorerOf(file, text).findings;
   if (problem) throw new Error(problem.message);
   // A write a crash cuts off must not break every scorer of the folder.
-  writeFileSync(`${file}.new`, text);
-  renameSync(`${file}.new`, file);
+  writeFileAtomic(file, text);
   say(`wrote ${file}`);
 }
 

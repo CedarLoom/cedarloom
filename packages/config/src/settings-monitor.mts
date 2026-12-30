@@ -49,7 +49,7 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
   if (isObject(scoring)) {
     found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, layer === 'project'));
     if (isStrings(scoring['scorers']) && !once(scoring['scorers'] as string[])) found.push(`${prefix}scoring.scorers: ${SCORERS}`);
-    userOnly(scoring['off'], 'scoring.off', 'a repository switches no scorer of yours off');
+    found.push(...ownerOnly(scoring['off'], `${prefix}scoring.off`, layer === 'project'));
     if (isStrings(scoring['off']) && !once(scoring['off'] as string[])) found.push(`${prefix}scoring.off: ${OFF}`);
   }
   const hours = isObject(kaizen) && isObject(kaizen['auto']) ? kaizen['auto']['hours'] : undefined;

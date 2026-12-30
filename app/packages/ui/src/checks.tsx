@@ -1,4 +1,5 @@
 import { Anchor, Button, Checkbox, Group, List, Modal, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import type { JsonValue } from '@cedarloom/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -11,6 +12,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { PageLink } from './page-link.tsx';
 import { accepted, useRequest } from './request.ts';
+import { listDraftOf } from './setting-draft.ts';
 import { percentText, tokensText } from './task-format.ts';
 
 type Checks = components['schemas']['Checks'];
@@ -50,28 +52,30 @@ const Refusal = ({ message }: { message: string | null }): ReactNode =>
     </Text>
   );
 
-// What a switch writes: `scoring.off`, and `scoring.scorers` where it leaves out a check switched on.
-const switchWrites = ({ off, only }: Checks, name: string, on: boolean): [ConfigWriteTarget, string[] | null][] => {
-  const next = on ? off.filter((one) => one !== name) : [...new Set([...off, name])];
-  const offWrite: [ConfigWriteTarget, string[] | null][] =
-    !on || off.includes(name) ? [[OFF, next.length === 0 ? null : next]] : [];
-  return on && only !== null && !only.includes(name) ? [...offWrite, [ONLY, [...only, name]]] : offWrite;
+// What a switch makes of the saved `scoring.off`, and of a saved `scoring.scorers` that leaves out a check switched on.
+const offAfter = (name: string, on: boolean) => (held: JsonValue) => {
+  const off = listDraftOf(held) ?? [];
+  if (off.includes(name) !== on) return undefined;
+  const next = on ? off.filter((one) => one !== name) : [...off, name];
+  return next.length === 0 ? null : next;
+};
+const onlyWith = (name: string) => (held: JsonValue) => {
+  const only = listDraftOf(held);
+  return only === undefined || only.includes(name) ? undefined : [...only, name];
 };
 
 // The switches' writes of the user config, and the reread of the list they change.
-const useSwitches = (client: Api, read: Checks) => {
+const useSwitches = (client: Api) => {
   const queries = useQueryClient();
   const { writing, applyOne } = useConfigWrite(client);
   const [refused, setRefused] = useState<string | null>(null);
   const set = async (name: string, on: boolean): Promise<boolean> => {
     setRefused(null);
-    // One write, or two in order where `scoring.scorers` left the check out.
-    const [first, second] = switchWrites(read, name, on);
-    let result = first && (await applyOne(...first));
-    if (second && result?.ok !== false) result = await applyOne(...second);
-    if (result?.ok === false) setRefused(result.message);
+    let result = await applyOne(OFF, offAfter(name, on));
+    if (on && result.ok) result = await applyOne(ONLY, onlyWith(name));
+    if (!result.ok) setRefused(result.message);
     await queries.invalidateQueries({ queryKey: ['checks'] });
-    return result?.ok !== false;
+    return result.ok;
   };
   return { writing, refused, set };
 };
@@ -344,7 +348,7 @@ const Table = ({
 );
 
 const CheckList = ({ client, read }: { client: Api; read: Checks }): ReactNode => {
-  const switches = useSwitches(client, read);
+  const switches = useSwitches(client);
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const shown = read.scorers.find((check) => keyOf(check) === open);

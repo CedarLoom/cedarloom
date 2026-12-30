@@ -725,20 +725,31 @@ const trialRows = [42, 45].map((issue) => ({
 }));
 
 // The answers of the checks' routes over the state they change.
-const checkAnswers = (): Answers => {
+const checkAnswers = (elsewhere: string[] = []): Answers => {
   let scorers = [check('tests-run', 'script', 0), check('verbosity', 'rubric', 12_000)];
   let off: string[] = [];
+  const settings = () => ({
+    ...settingsRead,
+    values: { ...settingsRead.values, user: { ...settingsRead.values.user, scoring: { off } } },
+  });
   const edit = (name: string, change: object) =>
     (scorers = scorers.map((one) => (one.name === name ? { ...one, ...change } : one)));
   return {
-    'GET /api/checks': () => [
-      200,
-      { scorers: scorers.map((one) => ({ ...one, on: !off.includes(one.name) })), off, only: null, problems: [] },
-    ],
-    'GET /api/settings': () => [200, settingsRead],
+    'GET /api/checks': () => {
+      const read = {
+        scorers: scorers.map((one) => ({ ...one, on: !off.includes(one.name) })),
+        off,
+        only: null,
+        problems: [],
+      };
+      // Another window switches these off once this page has read the checks.
+      off = [...new Set([...off, ...elsewhere])];
+      return [200, read];
+    },
+    'GET /api/settings': () => [200, settings()],
     'POST /api/settings': (request) => {
       off = z.array(z.string()).parse(bodyOf(request)['value'] ?? []);
-      return [200, settingsRead];
+      return [200, settings()];
     },
     'POST /api/checks': (request) => {
       const name = String(bodyOf(request)['name']);
@@ -758,9 +769,9 @@ const checkAnswers = (): Answers => {
   };
 };
 
-const checksOn = async (page: Page) => {
+const checksOn = async (page: Page, elsewhere?: string[]) => {
   const sent = postsOf(page);
-  await viewWith(page, { ...kaizenAnswers, ...checkAnswers() }, '/kaizen?tab=checks');
+  await viewWith(page, { ...kaizenAnswers, ...checkAnswers(elsewhere) }, '/kaizen?tab=checks');
   return { panel: page.getByRole('main'), sent };
 };
 
@@ -819,5 +830,15 @@ test('kaizen checks: a script switches without a question, and a copied built-in
   expect(sent.slice(2)).toEqual([
     ['/api/checks/copy', { name: 'verbosity' }],
     ['/api/checks/reset', { name: 'verbosity' }],
+  ]);
+  await fitsEverywhere(page);
+});
+
+test('kaizen checks: a switch keeps a check that another window switched off', async ({ page }) => {
+  const { panel, sent } = await checksOn(page, ['verbosity']);
+  await panel.getByRole('switch', { name: 'Switch on tests-run' }).click({ force: true });
+  await expect(panel.getByRole('switch', { name: 'Switch on verbosity' })).not.toBeChecked();
+  expect(sent).toEqual([
+    ['/api/settings', { path: ['scoring', 'off'], scope: 'user', value: ['verbosity', 'tests-run'] }],
   ]);
 });
