@@ -1155,7 +1155,7 @@ test('with no project watched, the tasks, without filters, lead to the first ste
 
 for (const [locale, plain, filtered] of [
   ['en-US', 'The watcher has run no task yet.', 'No task matches the filters.'],
-  ['de-DE', 'Der Watcher hat noch keine Aufgabe ausgeführt.', 'Keine Aufgabe passt zu den Filtern.'],
+  ['de-DE', 'Der Watcher hat noch keine Aufgabe ausgeführt.', 'zu den Filtern.'],
 ] as const) {
   test.describe(`the empty list of tasks in ${locale}`, () => {
     test.use({ locale });

@@ -134,7 +134,7 @@ for (const language of ['de', 'en']) {
 
 for (const [locale, plain, filtered] of [
   ['en-US', 'Nothing was recorded in this window.', 'Nothing in this window matches the actor, kind, task and project'],
-  ['de-DE', 'In diesem Zeitraum wurde nichts erfasst.', 'Nichts in diesem Zeitraum passt zu den Filtern'],
+  ['de-DE', 'In diesem Zeitraum wurde nichts erfasst.', 'zu den Filtern für Akteur, Art, Aufgabe und Projekt'],
 ] as const) {
   test.describe(locale, () => {
     test.use({ locale });
