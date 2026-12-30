@@ -64,6 +64,9 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
   for (const e of listOf('providers')) {
     lines.push(`  providers: ${escaped(String(own(e, 'name') ?? ''))} (capability ${escaped(String(own(e, 'capability') ?? ''))}, ${formatArgv(own(e, 'argv'))})`);
   }
+  for (const e of listOf('themes')) {
+    lines.push(`  themes: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'scheme') ?? ''))}, colors only) - ${escaped(String(own(e, 'title') ?? ''))}`);
+  }
   for (const e of listOf('agentPlugins')) {
     lines.push(`  agentPlugins: ${escaped(String(own(e, 'name') ?? ''))} (path ${escaped(String(own(e, 'path') ?? ''))})`);
   }

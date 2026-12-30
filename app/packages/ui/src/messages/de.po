@@ -997,7 +997,7 @@ msgstr "Mitgeliefert"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.fact"
-msgstr "{fact, select, version {Version} source {Quelle} commit {Commit} views {Ansichten} actions {Aktionen} settings {Einstellungen} other {{fact}}}"
+msgstr "{fact, select, version {Version} source {Quelle} commit {Commit} views {Ansichten} actions {Aktionen} settings {Einstellungen} themes {Designs} other {{fact}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.none"
@@ -9686,6 +9686,10 @@ msgstr "{list, select, running {Gerade arbeitet kein Agent an diesem Projekt.} q
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {Kein Lauf der gefilterten Projekte in diesem Zeitraum.} ended {In diesem Zeitraum ist kein Flow-Lauf beendet.} other {In diesem Zeitraum lief kein Flow.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.theme.hard"
+msgstr "{name} (schwer lesbar)"
 
 #. js-lingui-explicit-id
 msgid "ui.theme.name"

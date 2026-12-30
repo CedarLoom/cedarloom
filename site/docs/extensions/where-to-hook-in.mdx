@@ -484,6 +484,38 @@ The action `pause` gets the id of the account: `{"row": "work"}`. With a `role`,
 
 ![The Settings page with the setting of an extension below the tabs](../../../app/docs/screenshots/extension-settings-light.png#gh-light-mode-only)![The Settings page with the setting of an extension below the tabs](../../../app/docs/screenshots/extension-settings-dark.png#gh-dark-mode-only)
 
+## Color themes
+
+A theme changes the colors of the app. It runs no program.
+
+```json title="cedarloom-extension.json"
+{
+  "schemaVersion": 1,
+  "id": "sea",
+  "version": "1.0.0",
+  "description": "Adds a blue dark theme.",
+  "themes": [
+    {
+      "name": "deep",
+      "title": "Deep sea",
+      "scheme": "dark",
+      "colors": {
+        "page": "#0b1d2a",
+        "surface": "#10283a",
+        "raised": "#16344a",
+        "accent": "#7fd1e8",
+        "accent-hover": "#a6e0f0",
+        "on-accent": "#06131c"
+      }
+    }
+  ]
+}
+```
+
+`scheme` is `light` or `dark`. A color you leave out stays as in the theme Light or Dark of that scheme. A color is `#rrggbb` or `#rgb`, or `rgb()`, `hsl()`, `oklab()` or `oklch()` with numbers separated by spaces. Anything else is refused. The [reference](/extensions/reference#keys-of-each-list) lists the color tokens.
+
+**Where it shows:** in Settings, Display, in the list of themes, under the `id` of your extension. The list marks a theme whose text is hard to read on its background. If the extension is removed or turned off, a browser that used the theme shows Light or Dark.
+
 ## Providers
 
 A provider does one job of CedarLoom in another way. CedarLoom calls it by itself, when it needs that job done.

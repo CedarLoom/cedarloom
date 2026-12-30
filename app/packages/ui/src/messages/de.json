@@ -4814,6 +4814,7 @@
           "views": ["Ansichten"],
           "actions": ["Aktionen"],
           "settings": ["Einstellungen"],
+          "themes": ["Designs"],
           "other": [["fact"]]
         }
       ]
@@ -8011,6 +8012,7 @@
     "ui.tell.confirm": ["Anhalten und senden"],
     "ui.tell.note": ["Ihr Hinweis"],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.theme.hard": [["name"], " (schwer lesbar)"],
     "ui.theme.name": [
       [
         "theme",

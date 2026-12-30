@@ -45,6 +45,7 @@ const slottedList = [
         value: 7,
       },
     ],
+    themes: [],
   },
   {
     id: 'held',
@@ -53,6 +54,7 @@ const slottedList = [
     views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'home.widgets' }],
     actions: [],
     settings: [],
+    themes: [],
   },
 ];
 const slotAnswers: Answers = {
@@ -81,6 +83,7 @@ const tidy = (granted: readonly string[]) => [
       { name: 'sweep', description: 'Sweep the ledger.', view: 'boards', granted: granted.includes('sweep') },
     ],
     settings: [],
+    themes: [],
   },
 ];
 const cardsAnswers: Answers = {

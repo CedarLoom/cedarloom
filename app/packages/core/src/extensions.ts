@@ -93,8 +93,16 @@ const ExtensionSetting = z.object({
   value: JsonValue.optional(),
 });
 
+/** A color theme an extension declares: its color for each color token it changes, over those of Light or Dark. */
+const ExtensionTheme = z.object({
+  name: ExtensionName,
+  title: z.string(),
+  scheme: z.enum(['light', 'dark']),
+  colors: z.record(z.string(), z.string()),
+});
+
 /**
- * Each extension of `cedarloom ext list --json` with its views, its actions and its settings, and whether it runs: one that
+ * Each extension of `cedarloom ext list --json` with its views, its actions, its settings and its themes, and whether it runs: one that
  * ships with CedarLoom (`builtIn`) while its feature switch is on, any other once its pinned commit is approved. `update` is
  * a fetched version that waits for its approval while the approved one stays in use, `replaces` the source of an installed
  * copy whose place a built-in one takes.
@@ -112,6 +120,7 @@ export const ExtensionList = z.array(
     views: z.array(ExtensionView),
     actions: z.array(ExtensionAction),
     settings: z.array(ExtensionSetting),
+    themes: z.array(ExtensionTheme),
   }),
 );
 export type ExtensionList = z.infer<typeof ExtensionList>;
@@ -132,6 +141,25 @@ const whenMatches = (when: Readonly<Record<string, string | readonly string[]>>,
       key === 'repo' ? (one: string) => one.toLowerCase() === field.toLowerCase() : (one: string) => one === field;
     return (typeof value === 'string' ? [value] : value).some(same);
   });
+
+type Themed = { id: string; approved: boolean; themes: readonly z.infer<typeof ExtensionTheme>[] };
+
+/** The themes of the approved extensions, each by the id a browser keeps of its pick, `<extension>/<theme>`. */
+export const extensionThemes = (extensions: readonly Themed[]) =>
+  extensions
+    .filter(({ approved }) => approved)
+    .flatMap(({ id, themes }) => themes.map((theme) => ({ ...theme, id: `${id}/${theme.name}`, extension: id })));
+
+/**
+ * The theme a browser shows for the one it kept of `scheme`: a theme of an extension that is gone, off or of the other
+ * scheme by now shows as the scheme, Light or Dark.
+ */
+export const themeShown = (
+  kept: string,
+  themes: ReturnType<typeof extensionThemes>,
+  scheme: 'light' | 'dark',
+): string =>
+  kept.includes('/') && !themes.some((theme) => theme.id === kept && theme.scheme === scheme) ? scheme : kept;
 
 type Placed = { slot?: ExtensionSlot | undefined };
 // An extension as the list gives it, or as a client reads that list.

@@ -2234,6 +2234,7 @@ export const MESSAGE_IDS = [
   'ui.tell.confirm',
   'ui.tell.note',
   'ui.theme',
+  'ui.theme.hard',
   'ui.theme.name',
   'ui.tickets.action',
   'ui.tickets.empty',
@@ -4696,6 +4697,7 @@ export interface MessagePlaceholders {
   'ui.tell.confirm': never;
   'ui.tell.note': never;
   'ui.theme': 'scheme';
+  'ui.theme.hard': 'name';
   'ui.theme.name': 'theme';
   'ui.tickets.action': 'action';
   'ui.tickets.empty': never;

@@ -48,7 +48,8 @@
         },
         "value": { "2": 85 }
       }
-    ]
+    ],
+    "themes": []
   },
   {
     "id": "standup",
@@ -66,6 +67,7 @@
         "when": { "status": "running" }
       }
     ],
-    "settings": []
+    "settings": [],
+    "themes": []
   }
 ]

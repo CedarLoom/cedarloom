@@ -7,6 +7,8 @@ import {
   ExtensionViewData,
   isExtensionGitUrl,
   slotted,
+  extensionThemes,
+  themeShown,
 } from './extensions.ts';
 
 describe('extension git URL validation', () => {
@@ -111,6 +113,7 @@ const extension = (id: string, approved: boolean) => ({
     { name: 'row', description: 'Row.', view: 'own', row: 'id' },
   ],
   settings: [],
+  themes: [{ name: 'night', title: 'Night', scheme: 'dark' as const, colors: { page: '#000000' } }],
 });
 
 // The names of the approved extension's toolbar views and actions where contexts are shown.
@@ -129,6 +132,15 @@ describe('the contributions of a slot', () => {
     expect(names([{}])).toEqual([['kept', ['board'], ['any']]]);
     expect(names([{ repo: 'acme/other' }])).toEqual([['kept', ['board'], ['any']]]);
     expect(slotted([extension('kept', true)], 'settings.section', [{}])).toEqual([]);
+  });
+});
+
+describe('the themes of extensions', () => {
+  it('offers a picked theme while its extension is on, and falls back to Light or Dark once it is off', () => {
+    const on = extensionThemes([extension('kept', true)]);
+    expect(on.map(({ id, colors }) => [id, colors])).toEqual([['kept/night', { page: '#000000' }]]);
+    expect(themeShown('kept/night', on, 'dark')).toBe('kept/night');
+    expect(themeShown('kept/night', extensionThemes([extension('kept', false)]), 'dark')).toBe('dark');
   });
 });
 

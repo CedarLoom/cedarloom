@@ -260,6 +260,18 @@ function listExtensions(args: string[], rt: Runtime): void {
             };
           })
         : [];
+      const rawThemes = own(manifest, 'themes');
+      const themes = Array.isArray(rawThemes)
+        ? rawThemes.filter(isObject).map((t) => {
+            const colors = own(t, 'colors');
+            return {
+              name: String(own(t, 'name')),
+              title: String(own(t, 'title')),
+              scheme: String(own(t, 'scheme')),
+              colors: isObject(colors) ? Object.fromEntries(Object.entries(colors).filter(([token]) => !token.startsWith('//'))) : {},
+            };
+          })
+        : [];
       return {
         id,
         version: typeof versionVal === 'string' ? versionVal : '',
@@ -277,6 +289,7 @@ function listExtensions(args: string[], rt: Runtime): void {
         views,
         actions,
         settings,
+        themes,
       };
     });
   if (values.json) {
