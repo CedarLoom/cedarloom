@@ -20,8 +20,8 @@ export const chatOf = (doc: unknown): Record<string, ChatLink> => {
 
 const service = (name: string, title: string, bot: string, token: string, rule: string, account: string): Schema => named(title, {
   ...fields({
-    token: named('Token of the bot', secretSchema(token)),
-    account: named('Your account', ruled(`must be ${rule}, which cedarloom chat connect ${name} writes`, pattern(ACCOUNTS[name]!, account))),
+    token: named(`Token of the ${title} bot`, secretSchema(token)),
+    account: named(`Your ${title} account`, ruled(`must be ${rule}, which cedarloom chat connect ${name} writes`, pattern(ACCOUNTS[name]!, account))),
   }, `${bot} cedarloom chat connect ${name} sets it up.`),
   required: ['token', 'account'],
 });
