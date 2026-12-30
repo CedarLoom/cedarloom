@@ -1,17 +1,31 @@
 // cedarloom watch: the repositories and owners the watcher works in.
 import { resolve } from 'node:path';
 import { levelOf, MERGES } from '@cedarloom/config/action-rows';
-import { entriesIn, modeOf } from '@cedarloom/shared/order';
+import { entriesIn, entryOf, modeOf, ownerOf } from '@cedarloom/shared/order';
 import { exactly, LOGIN, repoArg, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { type WatchEdit } from '../config-edit.mts';
 import { write } from '../config-write.mts';
-import { configIn, configsOf, resolved, watcherAsync } from '../plugin.mts';
+import { configIn, configsOf, type Labels, resolved, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
+import { readyBoard } from '../ready-board.mts';
 import { cedarloomFiles, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
-import { isObject, same } from '../values.mts';
+import { isObject, same, warn } from '../values.mts';
+
+// How many ready issues of each repository, by name in lower case, would start in the mode active, by the watcher's last read of them:
+// those no label and no blocker holds; null for a repository it has not read, or one with unread blockers.
+function startable(): (repo: string, labels: Labels) => number | null {
+  let board: ReturnType<typeof readyBoard> = [];
+  try { board = readyBoard(); } catch (e) { warn((e as Error).message); }
+  return (repo, { session, needsHuman, deferred }) => {
+    const open = board.find((b) => same(b.repo, repo))?.issues
+      .filter((i) => !i.labels.some((l) => [session, needsHuman, deferred].some((held) => same(l, held))));
+    // One whose blockers the watcher has not read may or may not start, so there is no count.
+    return !open || open.some((i) => i.blockers === null) ? null : open.filter((i) => !i.blockers?.length).length;
+  };
+}
 
 // watch list: each watched repository, by name, with its work mode and the highest risk the watcher merges there by itself:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
@@ -28,8 +42,11 @@ async function watchList(json: boolean) {
   const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
   const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg, repo), merges: levelOf(configIn(configs, repo).answers.merge) }));
   if (folders) {
-    const at = await folders;
-    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...at[r.repo] })), pages: await pages, reads: reads() }, null, 2));
+    const at = await folders, wouldStart = startable();
+    const modeFrom = (repo: string) => (entryOf(cfg, repo)?.workMode ? 'own' : ownerOf(cfg, repo)?.workMode ? 'owner' : 'default');
+    const rows = repos.map((r) => ({ ...r, modeFrom: modeFrom(r.repo), wouldStart: wouldStart(r.repo, configIn(configs, r.repo).labels), ...at[r.repo] }));
+    const owners = Object.entries(cfg.owners).flatMap(([owner, { workMode }]) => (workMode ? [{ owner, workMode }] : []));
+    return console.log(JSON.stringify({ repos: rows, owners, pages: await pages, reads: reads() }, null, 2));
   }
   if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));

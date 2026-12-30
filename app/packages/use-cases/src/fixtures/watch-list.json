@@ -1,7 +1,24 @@
 {
   "repos": [
-    { "repo": "acme/docs", "workMode": "active", "merges": "high", "clone": "/home/sam/src/docs", "cloned": true },
-    { "repo": "acme/site", "workMode": "off", "merges": "none", "clone": "/home/sam/src/site", "cloned": false }
+    {
+      "repo": "acme/docs",
+      "workMode": "active",
+      "modeFrom": "own",
+      "wouldStart": 2,
+      "merges": "high",
+      "clone": "/home/sam/src/docs",
+      "cloned": true
+    },
+    {
+      "repo": "acme/site",
+      "workMode": "off",
+      "modeFrom": "owner",
+      "wouldStart": null,
+      "merges": "none",
+      "clone": "/home/sam/src/site",
+      "cloned": false
+    }
   ],
+  "owners": [{ "owner": "acme", "workMode": "off" }],
   "pages": {}
 }
