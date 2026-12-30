@@ -1,6 +1,6 @@
 import { type ProjectSettings, type SchemaNode, type SettingsRead } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { appliesWithout, ownerRows, projectRows, type SettingRow, reviewedNow } from './setting-rows.ts';
+import { appliesWithout, ownerRows, projectRows, type SettingRow, reviewedNow, setHere } from './setting-rows.ts';
 
 const count: SchemaNode = { type: 'integer' };
 const risk: SchemaNode = { enum: ['critical', 'high'] };
@@ -91,6 +91,17 @@ it('a limit in the repository is written to its key of cedarloom.json, and one o
   expect(rows.find(({ id }) => id === 'maxWorkers')).toMatchObject({ value: 2, copy: 1, field: { value: 1 } });
   expect(rows.find(({ id }) => id === 'maxWorkers')?.field?.path).toEqual(['limits', 'maxWorkers']);
   expect(rows.find(({ id }) => id === 'daysKept')?.field).toBeNull();
+});
+
+it('a tighter limit of the organization is the one that counts for a repository, and only what a place sets is its own', () => {
+  const rows = projectRows(read, project, 'local');
+  expect(rows.find(({ id }) => id === 'maxOpenPullRequests')).toMatchObject({ value: 8, origin: 'owner', limit: 8 });
+  const own = ['repos', 'acme/site'];
+  expect(rows.filter(({ id }) => setHere(read, own, ['local', 'project'], id)).map(({ id }) => id)).toEqual([
+    'maxWorkers',
+  ]);
+  expect(setHere(read, null, ['owner'], 'daysKept')).toBe(true);
+  expect(setHere(read, null, ['local', 'project'], 'daysKept')).toBe(false);
 });
 
 it('the level of autonomy of an entry goes over the one of the user config', () => {

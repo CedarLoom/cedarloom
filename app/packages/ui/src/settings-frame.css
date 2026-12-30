@@ -1,0 +1,34 @@
+/* The topics stand beside the settings on a wide screen, where they replace the link back to the entry page. */
+.settings-frame {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-lg);
+}
+
+.settings-nav {
+  flex: 0 0 14rem;
+  position: sticky;
+  top: var(--mantine-spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Styled as the sidebar's links (views.css), but with the count at the end and a long name on two lines. */
+.settings-nav a {
+  justify-content: space-between;
+  min-height: 2rem;
+  white-space: normal;
+}
+
+@media (width < 1100px) {
+  .settings-nav {
+    display: none;
+  }
+}
+
+@media (width >= 1100px) {
+  .settings-back {
+    display: none;
+  }
+}

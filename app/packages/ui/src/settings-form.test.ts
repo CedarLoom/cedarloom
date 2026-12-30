@@ -8,7 +8,8 @@ import { configKey } from './config-clone.ts';
 import type { paths } from './openapi.d.ts';
 import { okAnswer, renderView } from './render-view.ts';
 import { currentDraftValue, initialDraft } from './settings-form.tsx';
-import { Settings, type SettingsPage } from './settings.tsx';
+import { Settings } from './settings.tsx';
+import type { SettingsPage } from './settings-frame.tsx';
 import { schemaSettings, settingAt } from './settings-topics.ts';
 import type { TopicSearch } from './view-search.ts';
 

@@ -18,7 +18,7 @@ import {
 import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
-import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead, topicReads } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -319,11 +319,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
     page,
     {
       'GET /api/settings': () => [200, settingsRead],
-      'GET /api/features': () => [200, featuresOf(false, 'default')],
-      'GET /api/agents': () => [200, agentsRead],
-      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
-      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-      'GET /api/branch-rules': () => [200, { read: null }],
+      ...topicReads,
     },
     '/settings',
   );
@@ -378,18 +374,19 @@ test('settings: a setting that a project or organization sets itself links to it
   const stacks = page.getByRole('group', { name: 'stacks', exact: true }).last();
   await expect(stacks.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
     'href',
-    '/projects/acme?key=stacks',
+    // The router may name the parameters in either order.
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(&|$))/,
   );
   await expect(stacks.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=stacks',
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(%2F|\/)app)/,
   );
   await accessible(page);
   await page.goto(new URL('/settings/improve', target.url).href);
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   await expect(judge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=features.judge',
+    /^\/settings\/improve\?(?=.*key=features\.judge)(?=.*place=acme(%2F|\/)app)/,
   );
   await expect(page.getByRole('group', { name: / features\.kaizen$/ }).getByRole('link')).toHaveCount(0);
 });

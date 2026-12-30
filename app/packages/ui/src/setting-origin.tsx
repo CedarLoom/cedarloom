@@ -1,6 +1,6 @@
 import type { ConfigLayer, JsonValue, SettingsRead } from '@cedarloom/core';
 import { Anchor, Text } from '@mantine/core';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { turnedOffBy } from './setting-rank.ts';
@@ -35,23 +35,12 @@ export const TurnedOff = ({
   read: SettingsRead;
   held?: (key: string) => JsonValue | undefined;
 }): ReactNode => {
-  // Settings has a page per topic; a project's page shows every row.
-  const onSettings = useLocation({ select: ({ pathname }) => pathname.startsWith('/settings') });
   const other = turnedOffBy(settingKey, held);
   if (other === null) return null;
   return (
     <Text size="xs" component="span">
       {text('ui.setting.off', { key: other })}{' '}
-      <Anchor
-        size="xs"
-        renderRoot={(props) =>
-          onSettings ? (
-            <Link {...settingAt(other)} {...props} />
-          ) : (
-            <Link to="." search={(search: Record<string, unknown>) => ({ ...search, key: other })} {...props} />
-          )
-        }
-      >
+      <Anchor size="xs" renderRoot={(props) => <Link {...settingAt(other)} {...props} />}>
         {text('ui.setting.show', { key: other })}
       </Anchor>
     </Text>
