@@ -1,5 +1,6 @@
 // The events of Claude Code transcripts in order, for the script scorers: an assistant's text, a tool call with its input, and a
-// tool result with whether it failed. A call is `own` unless it edits a file outside the session's working folder (a report or scratch file).
+// tool result with whether it failed. A call is `own` unless it edits a file outside the session's working folder (a report or scratch
+// file) or under its .cedarloom/ folder (a flow step's hand-over files).
 export type Event =
   | { kind: 'text'; text: string }
   | { kind: 'call'; id: string; name: string; input: Record<string, unknown>; own: boolean }
@@ -20,7 +21,7 @@ export function events(transcripts: string[]): Event[] {
       if (event?.type === 'assistant' && b?.type === 'tool_use' && typeof b.name === 'string') {
         const input = b.input ?? {};
         const file = input['file_path'] ?? input['notebook_path'];
-        return [{ kind: 'call', id: String(b.id), name: b.name, input, own: !(EDITS.has(b.name) && typeof file === 'string' && cwd && !file.startsWith(`${cwd}/`)) }];
+        return [{ kind: 'call', id: String(b.id), name: b.name, input, own: !(EDITS.has(b.name) && typeof file === 'string' && cwd && (!file.startsWith(`${cwd}/`) || file.startsWith(`${cwd}/.cedarloom/`))) }];
       }
       if (event?.type === 'user' && b?.type === 'tool_result') return [{ kind: 'result', id: String(b.tool_use_id), error: b.is_error === true }];
       return [];

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { LABELS } from '@cedarloom/config/config';
 import { branchOf, branchStem, filesOf, paths, pick, threadText } from '../src/ready.mts';
 import { SPEC } from '../../shared/test/spec.mts';
+import { testFolder } from '../../shared/test/temp.mts';
+import { holdingBlockers } from '../src/select/issue-reads.mts';
 
-const issue = (number: number, labeler: string | null, labels: string[] = [], blockers: string[] = [], files: string[] = [], body = SPEC) => ({ number, labeler, blockers, files, body, labels: labels.map((name) => ({ name })) });
+const issue = (number: number, labeler: string | null, labels: string[] = [], blockers: string[] = [], files: string[] = [], body = SPEC) => ({ number, labeler, blockers: blockers.map((ref) => ({ ref, dropped: null as string | null })), files, body, labels: labels.map((name) => ({ name })) });
 const trusted = (login: string | null) => login === 'owner' || login === 'collab';
 // What a pick is asked with, where no body names a time or a pull request to wait for.
 const asked = { trusted, labels: LABELS, waits: 'room', now: 0, pull: () => assert.fail('no pull request to read') };
@@ -50,6 +54,26 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   const { picked, skipped } = pick([issue(3, 'owner', [], ['#2', 'acme/lib#7']), issue(4, 'owner')], { ...asked, room: 5 });
   assert.deepEqual(picked, [4]);
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
+});
+
+test('ready: a blocker closed as not planned or as a duplicate holds the issue, and says so; one completed or closed without a reason frees it', () => {
+  // gh answers issue #n's blockers, with their closing reasons only where it is asked for them.
+  const bin = join(testFolder('ready-'), 'bin'), path = process.env['PATH'];
+  const closed = (number: number, stateReason: string | null) => ({ repo: 'o/r', number, state: 'CLOSED', stateReason });
+  const blockers = { 1: [closed(11, 'NOT_PLANNED'), closed(12, 'COMPLETED')], 2: [closed(13, 'DUPLICATE'), { ...closed(14, null), state: 'OPEN' }], 3: [closed(12, 'COMPLETED')], 4: [closed(15, null)] };
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const line = process.argv.slice(2).join(' '), n = /repos\\/o\\/r\\/issues\\/(\\d+)\\/dependencies\\/blocked_by/.exec(line)?.[1];
+if (!n) { console.error('unexpected call: ' + line); process.exit(1); }
+const found = ${JSON.stringify(blockers)}[n].map(({ stateReason, ...b }) => (line.includes('.state_reason') ? { ...b, stateReason } : b));
+console.log(['HTTP/2.0 200 OK', '', found.length, ...found.map((b) => JSON.stringify(b))].join('\\n'));
+`, { mode: 0o755 });
+  process.env['PATH'] = `${bin}${delimiter}${path}`;
+  try {
+    const { picked, skipped } = pick([1, 2, 3, 4].map((n) => ({ ...issue(n, 'owner'), blockers: holdingBlockers('o/r', n) })), { ...asked, room: 5 });
+    assert.deepEqual(picked, [3, 4]);
+    assert.deepEqual(skipped, [{ number: 1, reason: 'blocked by o/r#11 (closed as not planned)' }, { number: 2, reason: 'blocked by o/r#13 (closed as a duplicate), o/r#14' }]);
+  } finally { process.env['PATH'] = path; }
 });
 
 test('ready: an issue whose Starts after line names a future time waits, naming it; one whose starts after time has passed is picked', () => {

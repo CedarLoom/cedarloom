@@ -22,7 +22,7 @@ import { appLogin, onGithub } from '../whose.mts';
 
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // packages/watcher/src/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the class of its risk
-// labels, null without one; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
+// labels, null without one; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the issues that hold it back (`#12`, or
 // `owner/repo#12` in another repository), null where that read read none.
 type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels: string[]; assignees: string[]; risk: string | null; goal: string | null; done: string[]; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {

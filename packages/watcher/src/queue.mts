@@ -1,9 +1,10 @@
 // The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists issues of
 // the watched repositories (owner/repo#number) and of the outside trackers providers.issueMap maps to them (KEY-number or
 // <tracker path>#number), the first to start first. An entry starts its open blockers first, depth first in their listed order, then itself
-// once they are closed.
+// once they are closed. A blocker closed without its work done (ready.mts Holding) holds it.
 import type { Labels } from '@cedarloom/config/config';
 import { REPO_NAME } from '@cedarloom/contracts/names';
+import type { Holding } from './ready.mts';
 
 // An entry of a repository or tracker path: owner/repo#number (or org/project/repo#number for Azure DevOps Services).
 export const ENTRY = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d{0,9})$`);
@@ -25,8 +26,8 @@ export function taskKeyOf(target: string): string | null {
 // Where a tracker's issues build: the watched repository, or why its entries are held.
 export type Place = (tracker: string) => { repo: string } | string;
 // An issue as the watcher reads it: open or not, its labels, whether an open pull request of its repository closes it (pulled), and its
-// open blockers as entries, read only when needed.
-export type Read = { open: boolean; labels: string[]; pulled: boolean; blockers: () => string[] };
+// blockers, each ref an entry, read only when needed.
+export type Read = { open: boolean; labels: string[]; pulled: boolean; blockers: () => Holding[] };
 
 // An edit of the queue: add puts an issue last or at position, move puts a queued one there, remove takes it out; issues compare case
 // aside. Returns the new list, or throws why the edit does not apply.
@@ -78,7 +79,8 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
         if (parkedAs !== null && it.labels.some((n) => n.toLowerCase() === parkedAs.toLowerCase())) return `blocker ${ref} has ${parkedAs}`;
         const blockers = it.blockers();
         if (!blockers.length) { if (!it.pulled) leaves.push(ref); return null; }
-        for (const b of blockers) {
+        for (const { ref: b, dropped } of blockers) {
+          if (dropped !== null) return `blocker ${b} is ${dropped}`;
           const of = entryOf(b);
           if (!of || typeof place(of.tracker) === 'string') return `blocker ${b} is outside the watched repositories and trackers`;
           if (path.some((p) => p.toLowerCase() === b.toLowerCase())) return `its blockers form a cycle: ${[...path, b].join(' -> ')}`;
