@@ -498,18 +498,23 @@ test('an approval opened by its key stays while a more urgent one arrives, and a
   await expect(approvals).toHaveText(/^Approvals –, –\scritical/);
 });
 
-test('an approval that would be refused says why and takes no answer', async ({ page }) => {
+test('an approval that would be refused says why and offers its pull request alone', async ({ page }) => {
   const gateRefusal = 'worker acme-1 ran without a sandbox';
   const runs = [{ ...gateRun(16, null, '2026-11-19T05:00:00.000Z'), gateRefusal }];
   const { card } = await waiting(page, { 'GET /api/journal': () => [200, { runs, findings: [] }] }, { runs });
-  await expect(card.getByRole('note').filter({ hasText: gateRefusal })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Approve' })).toBeDisabled();
-  await expect(card.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  await expect(card.getByRole('note').filter({ hasText: 'without a sandbox' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: 'Open pull request' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/16',
+  );
   await accessible(page);
 });
 
 test('an approval of no known risk asks like a critical one, and shows why it is refused', async ({ page }) => {
-  const reason = 'acme/app#16: its gate is on an older head';
+  // Long ids, which would run out of their box unwrapped.
+  const reason = `acme/app#16: its gate is on ${HEAD}${HEAD}${HEAD}`;
   const runs = [gateRun(16, null, '2026-11-19T05:00:00.000Z')];
   const { rows, card } = await waiting(
     page,
@@ -522,9 +527,21 @@ test('an approval of no known risk asks like a critical one, and shows why it is
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(card).toContainText(HEAD);
   await card.getByRole('button', { name: 'Yes, merge it' }).click();
-  await expect(card.getByRole('alert')).toContainText(reason);
+  const alert = card.getByRole('alert');
+  await expect(alert).toContainText('CedarLoom did not take your answer.');
+  await expect(alert.locator('pre')).toBeHidden();
+  await alert.getByText('Command output').click();
+  await expect(alert.locator('pre')).toContainText(reason);
   await expect(rows.first()).not.toContainText('Approved');
   await accessible(page);
+  for (const width of [390, 1440]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+    await page.setViewportSize({ width, height: 900 });
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await alert.locator('pre').evaluate((pre) => pre.scrollWidth - pre.clientWidth)).toBe(0);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await fits(page);
+  }
 });
 
 test('an approval shows its proof and leaves out each line without data and the checks of another commit', async ({

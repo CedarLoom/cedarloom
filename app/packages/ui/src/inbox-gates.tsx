@@ -6,6 +6,7 @@ import { QuestionBox } from './question.tsx';
 import { WithFindings } from './findings.tsx';
 import { useLinks } from './github-page.ts';
 import { PageLink } from './page-link.tsx';
+import { RefusedWhy } from './refused-why.tsx';
 import { useLost } from './frame.tsx';
 import { type HeldAnswer, refusedText, useHeldAnswers } from './held-answers.ts';
 import { Listing } from './listing.tsx';
@@ -94,22 +95,27 @@ const MergeQuestion = ({
   </QuestionBox>
 );
 
-// `children`, the buttons of a gate, under why cedarloom would refuse them.
-const Noted = ({ refusal, children }: { refusal: OpenGate['refusal']; children: ReactNode }): ReactNode => (
-  <Stack gap={4}>
-    {typeof refusal === 'string' && (
+// In place of the buttons of a gate cedarloom takes no answer at: why, and the pull request, which the owner merges there.
+const Unanswerable = ({ gate }: { gate: OpenGate }): ReactNode => {
+  const page = useLinks().page(gate.repo, gate.pr, 'pullRequest');
+  return (
+    <Stack gap={4} align="flex-start">
       <Text size="sm" role="note">
-        {text('ui.gates.refused', { why: refusal })}
+        {text('ui.gates.refused')}
       </Text>
-    )}
-    {children}
-  </Stack>
-);
+      {page !== null && (
+        <Button component="a" href={page} target="_blank" rel="noreferrer" size="xs">
+          {text('ui.gates.open')}
+        </Button>
+      )}
+    </Stack>
+  );
+};
 
 /**
  * Approve and Reject of a gate; approving a critical one asks first, in their place, and then goes out at once (`now`).
- * `sending` is the decision on its way, `decided` keeps both off once one was taken, as does a gate cedarloom would refuse any
- * answer at. Without a connection a critical one cannot be approved.
+ * `sending` is the decision on its way, `decided` keeps both off once one was taken. A gate cedarloom would refuse any answer
+ * at has neither, only the way to its pull request. Without a connection a critical one cannot be approved.
  */
 export const GateButtons = ({
   gate,
@@ -125,8 +131,8 @@ export const GateButtons = ({
   // `back` once the question closed, so Approve takes the focus the question had.
   const [asking, setAsking] = useState<'no' | 'yes' | 'back'>('no');
   const lost = useLost();
-  const off = decided || typeof gate.refusal === 'string';
-  if (asking === 'yes' && !off) {
+  if (typeof gate.refusal === 'string') return <Unanswerable gate={gate} />;
+  if (asking === 'yes' && !decided) {
     return (
       <MergeQuestion
         gate={gate}
@@ -141,23 +147,21 @@ export const GateButtons = ({
     else void decide(decision, false);
   };
   return (
-    <Noted refusal={gate.refusal}>
-      <Group gap="xs">
-        {DECISIONS.map((decision) => (
-          <Button
-            key={decision}
-            size="xs"
-            variant={decision === 'approve' ? 'filled' : 'default'}
-            loading={sending === decision}
-            disabled={sending !== null || off || (lost && decision === 'approve' && isCritical(gate.risk))}
-            onClick={() => press(decision)}
-            ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
-          >
-            {text('ui.gates.act', { decision })}
-          </Button>
-        ))}
-      </Group>
-    </Noted>
+    <Group gap="xs">
+      {DECISIONS.map((decision) => (
+        <Button
+          key={decision}
+          size="xs"
+          variant={decision === 'approve' ? 'filled' : 'default'}
+          loading={sending === decision}
+          disabled={sending !== null || decided || (lost && decision === 'approve' && isCritical(gate.risk))}
+          onClick={() => press(decision)}
+          ref={asking === 'back' && decision === 'approve' ? focusedInPlace : undefined}
+        >
+          {text('ui.gates.act', { decision })}
+        </Button>
+      ))}
+    </Group>
   );
 };
 
@@ -165,13 +169,13 @@ export const GateButtons = ({
 const decidedOf = (
   list: readonly HeldAnswer[],
   gate: OpenGate,
-): { decided: Decision | null; refused: string | null; held?: string } => {
+): { decided: Decision | null; refused: string | null; refusal?: HeldAnswer['refusal']; held?: string } => {
   const held = list.find(({ id }) => id === answerId({ kind: 'gate', ...gate }));
   if (held?.answer.kind !== 'gate') return { decided: null, refused: null };
   const refused = refusedText(held);
   return refused === null
     ? { decided: held.answer.decision, refused, ...(['held', 'kept'].includes(held.state) && { held: held.id }) }
-    : { decided: null, refused };
+    : { decided: null, refused, refusal: held.refusal };
 };
 
 // The buttons of one gate and what became of the last press: made, with its Undo while it can be taken back, or why cedarloom refused it.
@@ -181,7 +185,7 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
     give([gateAnswer(gate, decision, gateTask(gate))], now),
   );
   const taking = useRequest((id: string) => takeBack([id]));
-  const { decided, refused, held } = decidedOf(list, gate);
+  const { decided, refused, refusal, held } = decidedOf(list, gate);
   const failed = deciding.error ?? taking.error ?? refused;
   return (
     <Stack gap={4}>
@@ -192,8 +196,8 @@ const Actions = ({ client, gate }: { client: Api; gate: OpenGate }): ReactNode =
         decide={(decision, now) => deciding.send({ decision, now })}
       />
       {failed !== null && (
-        <Text size="xs" c="var(--cl-danger-text)" role="alert">
-          {failed}
+        <Text size="xs" c="var(--cl-danger-text)" role="alert" component="div" className="failed">
+          <RefusedWhy refusal={failed === refused ? refusal : null} said={failed} />
         </Text>
       )}
       {decided !== null && (
