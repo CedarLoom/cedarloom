@@ -496,3 +496,11 @@ main:focus {
     min-height: var(--cl-size-target-coarse);
   }
 }
+
+/* A project's four facts share a line where there is room, else two or one. */
+.project-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}

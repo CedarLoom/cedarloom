@@ -617,7 +617,7 @@ msgstr "Download {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per flow} step_costs {Cost per step} other {{section}}}"
+msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} rounds {Rounds of the review loop} steps {Steps of its runs} verdicts {Review verdicts} findings {Review findings} artifacts {Files its runs recorded} templates {Runs per flow} step_costs {Cost per step} runs {Latest runs} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
