@@ -11,7 +11,7 @@ const READY = '**Goal:** A widget.\n\n**Done when:**\n- It works. Check: `test -
 const AT = '2026-12-01T00:00:00Z';
 type Issue = { number: number; labels?: string[]; body?: string };
 
-// A run of the script where o/r has these open issues, pull request 30 closes issue 2, and 12 blocks 4 beside the closed 13; gh fails any call but
+// A run of the script where o/r has these open issues, pull request 30 closes issue 2, and 12 blocks 4 beside the closed 13 (no reason), 17 (completed), 18 (not planned) and o/lib#19 (a duplicate); gh fails any call but
 // those reads, and claude any call.
 function machine(issues: Issue[]) {
   const root = testFolder('tickets-'), bin = join(root, 'bin'), watcher = join(root, 'state', 'cedarloom', 'watcher'), config = join(root, 'config', 'cedarloom');
@@ -22,7 +22,7 @@ function machine(issues: Issue[]) {
 const line = process.argv.slice(2).join(' '), out = (v) => console.log(JSON.stringify(v));
 if (line.startsWith('issue list -R o/r --state open ')) out(${JSON.stringify(listed)});
 else if (line.startsWith('pr list -R o/r --state open ')) out([{ number: 30, title: 'p', url: 'https://github.com/o/r/pull/30', headRefName: 'x', headRefOid: 'a', isCrossRepository: false, labels: [], createdAt: '${AT}', closedAt: null, closingIssuesReferences: [{ number: 2, repository: { name: 'r', owner: { login: 'o' } } }] }]);
-else if (line.includes('repos/o/r/issues/4/dependencies/blocked_by')) console.log('HTTP/2.0 200 OK\\n\\n2\\n' + JSON.stringify({ repo: 'o/r', number: 12, state: 'OPEN' }) + '\\n' + JSON.stringify({ repo: 'o/r', number: 13, state: 'CLOSED' }));
+else if (line.includes('repos/o/r/issues/4/dependencies/blocked_by')) console.log('HTTP/2.0 200 OK\\n\\n2\\n' + JSON.stringify({ repo: 'o/r', number: 12, state: 'OPEN' }) + '\\n' + JSON.stringify({ repo: 'o/r', number: 13, state: 'CLOSED' }) + '\\n' + JSON.stringify({ repo: 'o/r', number: 17, state: 'CLOSED', stateReason: 'COMPLETED' }) + '\\n' + JSON.stringify({ repo: 'o/r', number: 18, state: 'CLOSED', stateReason: 'NOT_PLANNED' }) + '\\n' + JSON.stringify({ repo: 'o/lib', number: 19, state: 'CLOSED', stateReason: 'DUPLICATE' }));
 else if (line.includes('/dependencies/blocked_by')) console.log('HTTP/2.0 200 OK\\n\\n0');
 else { console.error('unexpected call: ' + line); process.exit(1); }
 `, { mode: 0o755 });
@@ -63,7 +63,7 @@ test('tickets: each open ticket has one state with its reasons, by priority, and
     [14, 'refine', ['it is marked cl:refine']],
     [15, 'working', ['a flow run holds it']],
     [16, 'owner', ['it waits for the owner (cl:needs-human)']],
-    [4, 'ready', ['blocked by o/r#12']],
+    [4, 'ready', ['blocked by o/r#12', 'blocked by o/r#18 (closed as not planned)', 'blocked by o/lib#19 (closed as a duplicate)']],
   ]);
   assert.deepEqual(files(), before);
   assert.deepEqual(stands(run('o/r', '--state', 'ready', '--state', 'deferred', '--json').stdout).map(([n]) => n), [3, 10, 4]);

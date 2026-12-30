@@ -960,7 +960,8 @@
               "maxWorkers",
               "maxOpenPullRequests",
               "maxTokensPerWeek",
-              "areas"
+              "areas",
+              "try"
             ]
           },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
@@ -1130,6 +1131,15 @@
                 },
                 "required": ["value", "layer", "key"]
               },
+              "try": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"]
+              },
               "flow.default": {
                 "type": "object",
                 "properties": {
@@ -1159,6 +1169,7 @@
               "maxOpenPullRequests",
               "maxTokensPerWeek",
               "areas",
+              "try",
               "flow.default",
               "flow.select"
             ]
@@ -13225,7 +13236,8 @@
               "maxWorkers",
               "maxOpenPullRequests",
               "maxTokensPerWeek",
-              "areas"
+              "areas",
+              "try"
             ]
           },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
@@ -13411,6 +13423,16 @@
                 "required": ["value", "layer", "key"],
                 "additionalProperties": false
               },
+              "try": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+                  "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
+                  "key": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["value", "layer", "key"],
+                "additionalProperties": false
+              },
               "flow.default": {
                 "type": "object",
                 "properties": {
@@ -13442,6 +13464,7 @@
               "maxOpenPullRequests",
               "maxTokensPerWeek",
               "areas",
+              "try",
               "flow.default",
               "flow.select"
             ],

@@ -933,3 +933,30 @@ test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong op
   const recurred = reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp];
   assert.deepEqual([recurred?.id, recurred?.status, recurred?.recurrenceOf], ['bbbbbbbbbbbb', 'open', id]);
 });
+
+test('journal: an approval, an answer, a take and a hand back keep the account and computer, an event without them still reads, and a malformed one is refused', (t) => {
+  const { env } = makeEnv(t);
+  const by = { account: { host: 'github.com', id: '583231', login: 'octocat' }, computer: '3f2a9c1e-0000-4000-8000-000000000001' };
+  const start = (runId: string) => {
+    appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/implement-review', risk: 'high' }, { env });
+    appendEvent(runId, { event: 'gate.opened', gateId: 'g', kind: 'owner', headSha: SHA_A }, { env });
+    appendEvent(runId, { event: 'question.asked', questionId: 'q', prompt: 'Ship?' }, { env });
+  };
+  const decide = (runId: string, who: object) => {
+    appendEvent(runId, { event: 'gate.resolved', gateId: 'g', decision: 'approved', actor: 'owner', authenticated: true, headSha: SHA_A, ...who }, { env });
+    appendEvent(runId, { event: 'question.answered', questionId: 'q', answer: 'A', ...who }, { env });
+    acquireClaim(runId, { holder: 'owner', by: who }, { env });
+    releaseClaim(runId, { holder: 'owner', reason: 'handback', by: who }, { env });
+  };
+  const kept = (runId: string) => readJournal(runId, { env }).events.slice(3).map((e) => ['account' in e ? e.account : null, 'computer' in e ? e.computer : null]);
+  start('named');
+  decide('named', by);
+  assert.deepEqual(kept('named'), Array.from({ length: 4 }, () => [by.account, by.computer]));
+  start('old');
+  decide('old', {});
+  assert.deepEqual(kept('old'), Array.from({ length: 4 }, () => [null, null]));
+  start('bad');
+  assert.throws(() => decide('bad', { account: { host: 'github.com', id: 583231, login: 'octocat' } }), /account must hold/);
+  assert.throws(() => decide('bad', { account: { ...by.account, login: 'octo\ncat' } }), /account must hold/);
+  assert.throws(() => decide('bad', { computer: 'my-laptop' }), /computer must be/);
+});

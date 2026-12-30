@@ -216,14 +216,21 @@ export const rowValue = (shape: RowShape, row: RowDraft): JsonValue | undefined 
   for (const cell of own) {
     const held = given(cell, row);
     if (held === null) return undefined;
-    value = withAt(value, cell.path, held);
+    // A cell without a path is the whole row, as a row of a list of lists is.
+    value = cell.path.length === 0 && held !== undefined ? held : withAt(value, cell.path, held);
   }
   return shortened(shape, row, value);
 };
 
-/** The table a list setting with several fields per item is edited as, holding `value`; null for any other schema. */
+// The row of a list of lists of strings: one list input, which the row needs, and no value until it holds an item.
+const listRowShape = (items: SchemaNode): RowShape | null =>
+  draftKind(items) === 'list'
+    ? { kinds: new Map([['', [{ path: [], node: items, required: true }]]]), blank: null }
+    : null;
+
+/** The table a list setting with several fields per item, or of lists of strings, is edited as, holding `value`; null for any other schema. */
 export const tableDraftOf = ({ type, items }: SchemaNode, value: JsonValue | undefined): TableDraft | null => {
-  const shape = type === 'array' && items !== undefined ? rowShape(items) : null;
+  const shape = type === 'array' && items !== undefined ? (rowShape(items) ?? listRowShape(items)) : null;
   return shape === null
     ? null
     : {
