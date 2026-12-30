@@ -9,6 +9,7 @@ import { size } from '@cedarloom/shared/issue-text';
 import { choiceIn } from '@cedarloom/shared/question';
 import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { agentPost } from '@cedarloom/shared/thread';
+import { answerByline } from '../byline.mts';
 import { addLabel, type Config, labelsOf, log, message, ownerLabel, ownerLift, repoConfig, sameLabel, trackerOf } from '../common.mts';
 import { defaulted, labelTimes, recordAsk } from '../ends.mts';
 import { fenced, questionComment } from '../merge/comments.mts';
@@ -105,7 +106,7 @@ export async function runTriage(runId: string, state: RunState, step: string, ap
       if (asked.status === 'open') {
         const given = answerOf(state, n, asked, cfg);
         if (given === null) return STEP_PENDING;
-        appendEvent(runId, { event: 'question.answered', questionId: TRIAGE_QUESTION, ...given });
+        appendEvent(runId, { event: 'question.answered', questionId: TRIAGE_QUESTION, ...given, ...answerByline(repo, given.actor) });
         ({ answer } = given);
       }
       if (answer === DROP) return { outcome: 'fail', output: 'its owner drops the ticket' };

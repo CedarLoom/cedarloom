@@ -179,6 +179,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['parseRepository', ['https://gitea.example.com/acme/app.git'], 'acme/app'],
     ['parseWebUrl', ['https://gitea.example.com/acme/app/pulls/12'], { repo: 'acme/app', kind: 'pullRequest', number: 12 }],
     ['login', [], 'gitea-bot'],
+    ['account', [], { host: 'gitea.example.com', id: '1', login: 'gitea-bot' }],
     ['viewerPermission', ['acme/app'], 'ADMIN'],
     ['permission', ['acme/app', 'alice'], 'write'],
     ['admins', ['acme/app'], ['owner1']],

@@ -725,6 +725,7 @@ export const PROJECT: Record<string, unknown> = {
       maxOpenPullRequests: byDefault('maxOpenPullRequests', 20),
       maxTokensPerWeek: byDefault('maxTokensPerWeek', false),
       areas: byDefault('areas', {}),
+      try: byDefault('try', []),
       'flow.default': { value: 'builtin/implement', layer: 'default', key: ['flow', 'default'] },
       'flow.select': { value: [], layer: 'default', key: ['flow', 'select'] },
     },

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { Identity } from '@cedarloom/contracts/tracker';
+import type { Identity } from '@cedarloom/contracts/tracker-accounts';
 import { hookFreeGit } from '@cedarloom/shared/git';
 
 // A value of the user's own git config, '' where it sets none: read outside any clone, whose own config may differ.

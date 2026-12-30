@@ -39,7 +39,7 @@ const KEYS: Record<Topic, { main: string; rare: string }> = {
     main: 'mode features.away session terminalCommand worktreesBesideClone sessionHours daysKept workerPermissionMode sandbox sandboxDomains sandboxNetwork sandboxRuntime containerEngine',
     rare: 'workers',
   },
-  connect: { main: 'providers owners repos workMode whoseWork areas path extensions', rare: 'labels' },
+  connect: { main: 'providers owners repos workMode whoseWork areas path try extensions', rare: 'labels' },
   improve: {
     main: 'features.scores features.judge scoring features.kaizen kaizen features.bench bench',
     rare: 'monitor features.monitor features.ponytail',
@@ -72,7 +72,7 @@ export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefine
 };
 
 // The keys whose rows are on the page of a project or an organization.
-const OF_PROJECTS = /^(?:priority|extensions|limits|workMode|whoseWork|areas|path)(?:\.|$)/;
+const OF_PROJECTS = /^(?:priority|extensions|limits|workMode|whoseWork|areas|path|try)(?:\.|$)/;
 /** Whether the setting `key` has its row in Projects, as Settings writes what counts for every project. */
 export const isOfProjects = (key: string): boolean => OF_PROJECTS.test(key);
 

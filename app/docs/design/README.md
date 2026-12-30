@@ -59,7 +59,7 @@ Not in the file: German texts, the editors for triggers, flows and own levels, t
 
 A page's spec in [packages/ui/e2e](../../packages/ui/e2e) shows, from [fixtures.ts](../../packages/ui/e2e/fixtures.ts):
 
-- **Fits:** nothing scrolls sideways and no text is cut at 320, 390, 768, 1280 and 1440 px, in English and in German.
+- **Fits:** nothing scrolls sideways but the Inbox's filters on a phone, and no text is cut but a long project name in the Inbox, at 320, 390, 768, 1280 and 1440 px, in English and in German.
 - **Accessible:** axe finds nothing, light and dark. Column heads reach a screen reader on a phone too.
 - **Keyboard:** each action works without a mouse, and the focus never falls back to the start of the page.
 - **Still:** no action, message, loading or new data moves what is on the page. Only what one asks for moves: a sort, a filter, "Show more", a jump, a sheet, the bar for ticked rows.
@@ -70,23 +70,23 @@ The changed screenshots are committed in both themes, and the way of each task i
 
 ## Pages
 
-| In the file                                               | View in `packages/ui/src`                                                                                                                             |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                        |
-| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                            |
-| `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                    |
-| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                        |
-| `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                             |
-| `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                              |
-| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                             |
-| `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                      |
-| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                             |
-| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                     |
-| `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                |
-| `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                             |
-| `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
-| `accounts`                                                | `accounts.tsx`                                                                                                                                        |
-| `ext`                                                     | `extension-view.tsx`                                                                                                                                  |
+| In the file                                               | View in `packages/ui/src`                                                                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                                                               |
+| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                                   |
+| `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                                                           |
+| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                               |
+| `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                    |
+| `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                                                                     |
+| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                                                                    |
+| `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                             |
+| `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                    |
+| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                                                            |
+| `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                                                       |
+| `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                                                                    |
+| `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `usage-now.tsx`, `account-limits.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |
+| `accounts`                                                | `accounts.tsx`                                                                                                                                                                               |
+| `ext`                                                     | `extension-view.tsx`                                                                                                                                                                         |
 
 Pages the file does not show are made of its parts:
 

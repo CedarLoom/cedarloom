@@ -338,7 +338,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
   await expect(page).toHaveURL(/\/settings\/guards\?key=features\.rules$/);
   await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeFocused();
   // The guard's rules, which load after it, do not push it away.
-  await expect(main.getByRole('table').first()).toBeAttached();
+  await expect(main.getByRole('button', { name: /^GitHub \d+ rules$/ })).toBeAttached();
   await expect(main.getByRole('heading', { name: 'Working rules in sessions' })).toBeInViewport();
   const pages = ['', 'changed', 'auto', 'review', 'models', 'limits', 'guards', 'sessions', 'connect', 'improve'];
   /* oxlint-disable no-await-in-loop -- one page visits the addresses in turn */
@@ -727,6 +727,8 @@ test('settings: the choice of what a second agent reviews writes the flow settin
   await accessible(page);
   await pick.selectOption('all');
   await expect(page.getByText('tickets of these risk levels')).toHaveCount(0);
+  // The page shows the choice before its last write is sent.
+  await expect(page.getByText('Saved. Second agent reviews: All tickets.')).toBeVisible();
   const review = 'builtin/implement-review';
   expect(sent).toEqual([
     { path: ['flow', 'select'], scope: 'user', value: [{ when: { risk: ['high', 'critical'] }, template: review }] },
@@ -768,17 +770,17 @@ test('settings: the choice of what a second agent reviews writes over what the c
     ]);
 });
 
-test('settings: a switch writes false or a value, and a limit switched from auto is saved only with its number', async ({
+test('settings: a limit is none or a number in one control, saved only with its number, and a switch writes false or a value', async ({
   page,
 }) => {
   const sent = await editedSettings(page, '/settings/limits');
   const waits = page.getByRole('group', { name: 'caps.waits', exact: true });
-  const waitsOn = waits.getByRole('switch');
-  await expect(waitsOn).toBeChecked();
-  await waitsOn.press('Space');
+  const waitsFor = waits.getByRole('combobox');
+  await expect(waits.getByRole('spinbutton')).toHaveValue('24');
+  await waitsFor.selectOption('No limit');
   await expect(waits).toContainText('Set here');
-  await expect(waits.getByRole('spinbutton')).toHaveCount(0);
-  await waitsOn.press('Space');
+  await expect(waits.getByRole('spinbutton')).toBeDisabled();
+  await waitsFor.selectOption('At most');
   await expect(waits.getByRole('spinbutton')).toHaveValue('24');
   await expect(waits).toContainText('Default');
   await page.goto(new URL('/settings/auto', target.url).href);
@@ -797,8 +799,11 @@ test('settings: a switch writes false or a value, and a limit switched from auto
   await page.goto(new URL('/settings/limits', target.url).href);
   const workers = page.getByRole('group', { name: 'maxWorkers', exact: true }).first();
   const limit = workers.getByRole('spinbutton');
-  await expect(limit).toHaveCount(0);
-  await workers.getByRole('switch').press('Space');
+  await expect(limit).toBeDisabled();
+  await unmoved(page, async () => {
+    await workers.getByRole('combobox').selectOption('At most');
+    await expect(workers).toContainText('Not saved yet');
+  });
   await expect(limit).toHaveValue('');
   await limit.press('Enter');
   await expect(limit).toBeVisible();
@@ -827,9 +832,10 @@ test('settings: a limit of this computer is saved in host.json and undone', asyn
   await page.getByRole('button', { name: 'Undo: cpu.holdPct' }).press('Enter');
   await expect(hold.getByRole('spinbutton')).toHaveValue('85');
   await page.goto(new URL('/settings/limits?key=usage.enabled', target.url).href);
-  await host.getByRole('combobox').selectOption('Off');
+  const usage = host.getByRole('group', { name: 'usage.enabled', exact: true });
+  await usage.getByRole('combobox').selectOption('Off');
   await question(page).getByRole('button', { name: 'Turn it off' }).click();
-  await expect(host.getByRole('group', { name: 'usage.enabled', exact: true })).toContainText('Set here');
+  await expect(usage).toContainText('Set here');
   expect(sent).toEqual([
     { path: ['cpu', 'holdPct'], scope: 'host', value: 90 },
     { path: ['cpu', 'holdPct'], scope: 'host', value: null },
@@ -1027,7 +1033,15 @@ test('the models topic edits model roles in the user config', async ({ page }) =
     'Saved Light tasks in the user config. It holds for tasks that start from now on.',
   );
   await expect(light).toHaveCount(0);
-  expect(sent).toEqual([['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }]]);
+  // One risk of a role gets another model than the others.
+  const build = page.getByRole('group', { name: 'Build', exact: true });
+  await expect(build.getByRole('checkbox', { name: 'Different per risk' })).toBeChecked();
+  await build.getByRole('combobox', { name: 'Low', exact: true }).selectOption('Fast');
+  await expect(page.getByRole('status').filter({ hasText: 'Saved Build' })).toBeVisible();
+  expect(sent).toEqual([
+    ['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }],
+    ['/api/settings', { path: ['models', 'build'], scope: 'user', value: { low: 'fast' } }],
+  ]);
 });
 
 // What another level would have done: two of seven decisions otherwise, and 41 that cannot be compared.
@@ -1126,14 +1140,20 @@ test('autonomy: a drag only previews, and one that is given up writes nothing', 
   await page.mouse.move(x + width / 2, y + height / 3);
   await page.mouse.up();
 
-  // A scroll takes the pointer from a touch.
-  await dragTo(page, medium, low);
-  await row.locator('.stop-track').evaluate((track) => {
-    // The mouse's id differs by browser.
-    const pointerId = [0, 1].find((id) => track.hasPointerCapture(id));
-    if (pointerId === undefined) throw new Error('the drag holds no pointer');
-    track.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  // A scroll takes the pointer from a touch. The mouse's id is the browser's to choose, so it is read from the drag.
+  const track = row.locator('.stop-track');
+  const held = await track.evaluateHandle((element) => {
+    const ids: number[] = [];
+    element.addEventListener('gotpointercapture', (event) => {
+      if (event instanceof PointerEvent) ids.push(event.pointerId);
+    });
+    return ids;
   });
+  await dragTo(page, medium, low);
+  await track.evaluate((element, [pointerId]) => {
+    if (pointerId === undefined || !element.hasPointerCapture(pointerId)) throw new Error('the drag holds no pointer');
+    element.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  }, held);
   await expect(previewed).toHaveCount(0);
   await page.mouse.up();
   await expect(medium).toBeChecked();
@@ -1173,6 +1193,7 @@ test('autonomy: a looser stop asks, critical in red, and the way back, telling a
   await expect(row.getByText('Saved. Continue after a cap follows the level.')).toBeFocused();
   await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Taken back. Continue after a cap')).toBeVisible();
   await expect(stopOf(row, 'Critical')).toBeChecked();
   // axe reads a target half under a sticky bar as too small.
   await accessibleWhole(page);
@@ -1193,6 +1214,8 @@ test('autonomy: an action judged at one risk is Ask, Tell or Do, and what no lev
   await stopOf(closes, 'Do').click();
   await expect(question(page)).toContainText('Close finished issues: Do.');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
+  // The row shows the answer before the save is sent.
+  await expect(page.getByText('Saved. Close finished issues: Do.')).toBeVisible();
   await expect(stopOf(closes, 'Do')).toBeChecked();
   await expect(actionRow(page, 'release')).toHaveCount(0);
   await page.getByRole('button', { name: /^Only when you allow it/ }).click();

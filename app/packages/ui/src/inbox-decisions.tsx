@@ -1,4 +1,5 @@
 import { Drawer, VisuallyHidden } from '@mantine/core';
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { PickBox, type Picked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
@@ -76,6 +77,7 @@ const cellsOf = ({
       <span className="inbox-ask-title">{titled ? ask.title : kindText(ask)}</span>
       {!titled && <VisuallyHidden>{ask.ref}</VisuallyHidden>}
       <Why ask={ask} titled={titled} />
+      <ChevronRight className="inbox-ask-arrow" size={16} aria-hidden />
     </button>,
     ask.ref === null ? text('ui.steps.machine') : <Reference key="repo" item={ask.ref} />,
     risk === null ? null : (
