@@ -296,3 +296,21 @@ describe('a running agent', () => {
     expect([stuckAgents(true, 29), stuckAgents(false, 90)]).toEqual([[], []]);
   });
 });
+
+describe('a first install', () => {
+  const login = { kind: 'login', target: '', reason: 'x', command: ['gh', 'auth', 'login'] };
+  const reads = (ran: boolean): AttentionReads => ({
+    ...calm,
+    overview: { health: { ...health, running: false, pid: null, polled: null }, pullRequests: [], inProgress: [] },
+    runs: { running: false, started: null, runs: ran ? runs.runs : [] },
+    health: healthOf(checkOf('watcher-alive', 'fail', 0, 1)),
+    setup: { checks: [{ id: 'login', status: 'fail', text: 'x' }] },
+    steps: { steps: [login], reads: [] },
+  });
+  const codes = (ran: boolean): string[] => attentionItems(reads(ran), NOW).map(({ code }) => code);
+
+  it('has no problem while the watcher never ran and one after a crash, and names a missing login once', () => {
+    expect(codes(false)).toEqual(['attention.owner-step']);
+    expect(codes(true)).toEqual(['attention.watcher-stopped', 'attention.owner-step']);
+  });
+});

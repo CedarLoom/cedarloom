@@ -1,4 +1,5 @@
 import './free-now.css';
+import { stoppedWord } from './use-watcher.ts';
 import type { AccountUsage, Resources, WatcherRuns } from '@cedarloom/core';
 import { Anchor, Button, Text, Title, VisuallyHidden } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
@@ -106,7 +107,7 @@ const Agents = ({ client }: { client: Api }): ReactNode => {
   const { runsRead, overviewRead, runs, host, atOnce } = useAtOnce(client);
   const line = (): string => {
     if (runs === null) return runsRead.answered === null ? text('ui.loading') : '–';
-    if (host === undefined) return text('ui.free.stopped');
+    if (host === undefined) return stoppedWord(runs);
     const { workers, room } = host;
     const more = room == null ? null : room.limit - workers;
     if (more === null) return text('ui.top.now', { workers, waiting: 0 });

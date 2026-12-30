@@ -15,7 +15,13 @@
         "id": "31",
         "name": "Done",
         "to": { "id": "10002", "name": "Done", "statusCategory": { "id": 3, "key": "done", "name": "Done" } },
-        "fields": { "resolution": { "required": true, "name": "Resolution" } }
+        "fields": {
+          "resolution": {
+            "required": true,
+            "name": "Resolution",
+            "allowedValues": [{ "id": "1", "name": "Fixed" }, { "id": "2", "name": "Won't Do" }, { "id": "3", "name": "Duplicate" }, { "id": "10000", "name": "Done" }]
+          }
+        }
       }
     ]
   }

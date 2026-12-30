@@ -203,7 +203,7 @@ export const TickBox = ({ name, ticked, toggle }: { name: string; ticked: boolea
   </label>
 );
 
-// The roles keep the table's meaning where a narrow screen lays its cells out as lines.
+// The roles keep the table's meaning where a narrow screen lays its cells out as a grid.
 const TickCell = ({
   name,
   ticked,
@@ -226,6 +226,15 @@ interface CellProps {
   'data-wide'?: true;
 }
 
+// In a narrow box a row is two columns: its name first over both, long texts over both, and no label where the value
+// speaks for itself.
+const NAMES: readonly Column[] = ['task', 'title', 'name', 'what', 'issue'];
+const BARE: ReadonlySet<Column> = new Set(['state', 'status', 'repo', 'time', 'started', 'duration']);
+const FULL: ReadonlySet<Column> = new Set(['detail', 'reason', 'note', 'why', 'line', 'timeline', 'trend']);
+const NEVER_NAMES: ReadonlySet<Column> = new Set(['pick', 'state', 'status', 'time', 'started']);
+const nameOf = (columns: readonly Column[]): Column | undefined =>
+  NAMES.find((name) => columns.includes(name)) ?? columns.find((column) => !NEVER_NAMES.has(column));
+
 // One row's cells, each under its column and aligned as `align` gives it.
 const Row = ({
   cells,
@@ -243,11 +252,14 @@ const Row = ({
     {cells.map((cell, index) => {
       const column = columns[index];
       return (
-        // The label heads the cell where a narrow screen shows a row as lines.
+        // The label heads the cell where a narrow screen shows a row as two columns.
         <Table.Td
           role="cell"
           key={column}
           data-label={column === undefined ? undefined : text('ui.column', { column })}
+          data-name={column === nameOf(columns) || undefined}
+          data-bare={(column !== undefined && (BARE.has(column) || column === nameOf(columns))) || undefined}
+          data-full={(column !== undefined && FULL.has(column)) || undefined}
           {...align(column)}
         >
           {blank(cell) ? <None /> : cell}
@@ -461,7 +473,7 @@ const Body = ({
   </Table.Tbody>
 );
 
-// The bar stays while nothing is ticked, so a tick moves nothing and covers no row; a button without ticked rows keeps the focus.
+// The bar holds its place while nothing is ticked, so a tick moves no row, and sticks only while a row is ticked; a button without ticked rows keeps the focus.
 const PickBar = ({
   keys,
   actions,
@@ -471,7 +483,7 @@ const PickBar = ({
   actions: Pick['actions'];
   clear: () => void;
 }): ReactNode => (
-  <div className="listing-bar" role="group" aria-label={text('ui.list.bar')}>
+  <div className="listing-bar" role="group" aria-label={text('ui.list.bar')} data-on={keys.length > 0 || undefined}>
     <Text span size="sm" className="listing-count">
       {text('ui.list.picked', { count: keys.length })}
     </Text>
@@ -493,7 +505,7 @@ const densely = (dense: boolean) => (dense ? { horizontalSpacing: 4, fz: 'xs', '
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
- * if given, for none; a narrow box shows each row as labeled lines; `dense` sets cells closer and smaller, for a
+ * if given, for none; a narrow box shows each row as two columns under its name; `dense` sets cells closer and smaller, for a
  * table of many columns; with `pick`, rows take ticks, and a bar below holds the actions for the ticked; `heads` adds
  * to a column's head, such as its total. A cell's link or button with `data-opens` is what a click on its row and Enter
  * open. `tick` draws that first cell for a caller that holds the ticks itself, and `group` heads the rows by their group.

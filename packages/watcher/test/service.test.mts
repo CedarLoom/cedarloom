@@ -83,6 +83,35 @@ test('watcher: a poll reads the token by its reference, and a 403 that names a r
   assert.equal(requests().length, before);
 });
 
+test('watcher: a token near its end is read again without a restart, and a refused one once', async () => {
+  delete process.env['AZURE_DEVOPS_EXT_PAT'];
+  Object.assign(process.env, folders);
+  const program = join(root, 'entra'), next = join(root, 'next'), runs = join(root, 'runs');
+  writeFileSync(program, `#!/bin/sh\necho run >> '${runs}'\ncat '${next}'\n`, { mode: 0o755 });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { repository: 'azure', issues: 'azure' }, repos: { 'acme/web/app': { workMode: 'watch' } }, workers: { tokens: { azure: { command: [program] } } } }));
+  const { loader } = await import('../src/common.mts');
+  const { readTokens } = await import('../src/provider-tokens.mts');
+  const { hosted } = await import('@cedarloom/providers/registry');
+  const entra = (id: string, minutes: number) => [{ alg: 'RS256' }, { id, exp: Math.floor(Date.now() / 1000) + minutes * 60 }, id].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
+  const [ending, first, second, third] = [entra('ending', 3), entra('first', 60), entra('second', 60), entra('third', 60)] as const;
+  const kept = memory();
+  // What two polls leave after the command's next answer: the token held, and how often the command has run.
+  const polls = (answer: string) => {
+    writeFileSync(next, answer);
+    for (let i = 0; i < 2; i++) readTokens(loader(), kept);
+    return [process.env['AZURE_DEVOPS_EXT_PAT'], readFileSync(runs, 'utf8').split('\n').length - 1];
+  };
+  const refused = () => assert.throws(() => hosted({ repository: 'azure', issues: 'azure' }, { repository: () => JSON.stringify({ status: 401, headers: {}, body: '' }) }).repository.pullRequest('acme/web/app', 1), /HTTP 401/);
+  writeFileSync(next, ending);
+  readTokens(loader(), kept);
+  assert.equal(process.env['AZURE_DEVOPS_EXT_PAT'], ending);
+  assert.deepEqual(polls(first), [first, 2]);
+  refused();
+  assert.deepEqual(polls(second), [second, 3]);
+  refused();
+  assert.deepEqual(polls(third), [second, 3]);
+});
+
 test('watcher: the route check reads a model key by its reference, and an OpenCode worker gets it with the address while a worker on another agent and the watcher\'s own environment do not', async () => {
   const key = join(root, 'model-key'), clis = join(root, 'clis'), openDir = join(root, 'opencode'), origin = join(root, 'origin'), repo = join(root, 'repo'), brief = join(root, 'brief.md');
   for (const folder of [clis, openDir, origin]) mkdirSync(folder);

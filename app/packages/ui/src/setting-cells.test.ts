@@ -101,3 +101,23 @@ it('an object with one in it that may be null has no inputs, as they would turn 
   const options: SchemaNode = { type: ['object', 'null'], properties: { note: { type: 'string' } } };
   expect(rowShape({ type: 'object', properties: { options, enabled: { type: 'boolean' } } })).toBeNull();
 });
+
+it('a row that is a name or an object keeps its form, and takes the other one once its kind is changed', () => {
+  const asked = shapeOf({
+    anyOf: [
+      { type: 'string', enum: ['cswap', 'ponytail'] },
+      {
+        type: 'object',
+        required: ['source', 'commit'],
+        properties: { source: { type: 'string' }, commit: { type: 'string' } },
+      },
+    ],
+  });
+  const outside = { source: 'https://git.example.com/acme/notes.git', commit: 'a'.repeat(40) };
+  const [named, whole] = [rowDraftOf(asked, 'cswap'), rowDraftOf(asked, outside)];
+  expect(rowValue(asked, named)).toBe('cswap');
+  expect(rowValue(asked, whole)).toEqual(outside);
+  expect(rowValue(asked, { ...named, from: outside })).toBe('cswap');
+  expect(rowValue(asked, { ...whole, from: 'cswap' })).toEqual(outside);
+  expect(rowValue(asked, rowDraftOf(asked))).toBeUndefined();
+});

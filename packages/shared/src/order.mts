@@ -69,7 +69,8 @@ type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 type EntryAutonomy = { level?: string; actions?: Record<string, unknown> };
 // What the watcher reads of an owner's entry of the user config (owners) and of a repository's (repos).
 type OwnerEntry = Partial<Limits> & WeekLimit & { workMode?: Mode; whoseWork?: WhoseWork; priority?: Priority; autonomy?: EntryAutonomy; session?: string };
-type Entry = OwnerEntry & { path?: string; areas?: Record<string, AreaEntry> };
+// try: the commands cedarloom try runs a pull request with (packages/watcher/src/try.mts).
+type Entry = OwnerEntry & { path?: string; areas?: Record<string, AreaEntry>; try?: string[][] };
 export type Watch = { owners: Record<string, OwnerEntry>; repos: Record<string, Entry> };
 
 // The entries of the user config doc's owners and repos, without comment keys.

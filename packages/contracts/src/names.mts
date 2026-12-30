@@ -59,6 +59,17 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   return null;
 }
 
+// One text for each spelling of a git URL's repository: without a slash or .git at its end, scheme and host in lower case, and GitHub's HTTPS and SSH URLs as one.
+export function sourceKey(url: string): string {
+  let end = url.length;
+  // No regular expression: /\/+$/ takes quadratic time on many slashes.
+  while (url[end - 1] === '/') end--;
+  const s = url.slice(0, end).replace(/\.git$/, '');
+  const github = /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+)$/i.exec(s);
+  if (github) return `github:${github[1]!.toLowerCase()}`;
+  return s.replace(/^(?:[a-z]+:\/\/[^/]*|[^/:@]+@[^/:]+:)/i, (host) => host.toLowerCase());
+}
+
 // A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
 export type ProviderStatus = { experimental: boolean; guarded: boolean };

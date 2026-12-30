@@ -1,8 +1,9 @@
-import type { SettingField } from '@cedarloom/core';
+import { autonomyLevels, type JsonValue, type SettingField } from '@cedarloom/core';
 import type { ReactNode } from 'react';
 import { type OffOr, valueField } from './off-or-value.ts';
 import { OffOrValue } from './off-or-value.tsx';
-import type { SimpleDraft } from './setting-draft.ts';
+import { type SimpleDraft, simpleDraft, simpleValue } from './setting-draft.ts';
+import { isLevel, LevelSlider } from './level-slider.tsx';
 import type { MapDraft } from './setting-map.ts';
 import { MapControl } from './setting-map-control.tsx';
 import type { RiskDraft } from './setting-risk.ts';
@@ -43,10 +44,40 @@ interface SettingControlProps {
   onChange: (next: FieldDraft, change?: RowChange) => void;
   /** Where a text or number saves as its field is left. */
   ending?: Ending | undefined;
+  /** The user's own levels of autonomy, and the value that is asked about, for a setting that is a level. */
+  levels?: JsonValue | undefined;
+  asked?: JsonValue | undefined;
 }
 
+// The level of autonomy of an owners or repos entry or a cedarloom.json, which takes no level of one's own.
+const LevelControl = ({
+  field: { node },
+  headedBy,
+  draft,
+  levels = {},
+  asked,
+  disabled,
+  onChange,
+}: Pick<SettingControlProps, 'field' | 'levels' | 'asked' | 'disabled'> & {
+  headedBy: string;
+  draft: SimpleDraft;
+  onChange: (next: SimpleDraft) => void;
+}): ReactNode => {
+  const value = simpleValue(node, draft);
+  return (
+    <LevelSlider
+      headedBy={headedBy}
+      levels={autonomyLevels({ autonomy: { levels } }).filter((level) => node.enum?.includes(level) ?? true)}
+      value={typeof value === 'string' ? value : null}
+      asked={typeof asked === 'string' ? asked : null}
+      disabled={disabled}
+      pick={(level) => level !== value && onChange(simpleDraft(node, level))}
+    />
+  );
+};
+
 /** Dispatches a `SettingField` to the control matching its schema kind. */
-export const SettingControl = ({ draft, ...control }: SettingControlProps): ReactNode => {
+export const SettingControl = ({ draft, levels, asked, ...control }: SettingControlProps): ReactNode => {
   if (draft.kind === 'map') return <MapControl draft={draft} {...control} />;
   if (draft.kind === 'table') return <TableControl draft={draft} {...control} />;
   if (draft.kind === 'risk') return <RiskControl draft={draft} {...control} />;
@@ -79,5 +110,7 @@ export const SettingControl = ({ draft, ...control }: SettingControlProps): Reac
         edit={(source) => onChange({ ...draft, source, touched: true })}
       />
     );
+  if (isLevel(field) && field.headedBy !== undefined)
+    return <LevelControl {...{ field, draft, levels, asked, disabled, onChange }} headedBy={field.headedBy} />;
   return <SimpleControl draft={draft} {...control} />;
 };

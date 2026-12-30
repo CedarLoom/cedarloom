@@ -154,7 +154,7 @@ export function acceptedVerdicts(state: RunState, place: Place): Verdict[] {
     return i >= 0 && path[i]!.split(':')[0] === place.branchPath[i]?.split(':')[0];
   };
   return [...new Map(state.verdicts.flatMap((v) => (v.verdict === 'void' || v.headSha === undefined || beside(v.branchPath) ? [] : [[v.reviewer, { ...v, headSha: v.headSha }] as const]))).values()]
-    .map((v) => ({ at: v.recordedAt, reviewer: v.reviewer, round: 0, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), headSha: v.headSha, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}) }));
+    .map((v) => ({ at: v.recordedAt, reviewer: v.reviewer, round: 0, verdict: v.verdict, ...(v.reason ? { reason: v.reason } : {}), headSha: v.headSha, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), ...(v.items ? { items: v.items } : {}), ...(v.cut ? { cut: v.cut } : {}), ...(v.surface ? { surface: v.surface } : {}) }));
 }
 
 // The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (packages/config/src/verdict.mts standing): those the

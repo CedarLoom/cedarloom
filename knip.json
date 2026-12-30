@@ -105,6 +105,7 @@
         "src/history.mts",
         "src/replay.mts",
         "src/run-show.mts",
+        "src/try.mts",
         "test/*.test.mts"
       ]
     },

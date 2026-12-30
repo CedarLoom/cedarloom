@@ -59,7 +59,7 @@ Not in the file: German texts, the editors for triggers, flows and own levels, t
 
 A page's spec in [packages/ui/e2e](../../packages/ui/e2e) shows, from [fixtures.ts](../../packages/ui/e2e/fixtures.ts):
 
-- **Fits:** nothing scrolls sideways and no text is cut at 320, 390, 768, 1280 and 1440 px, in English and in German.
+- **Fits:** nothing scrolls sideways but the Inbox's filters on a phone, and no text is cut but a long project name in the Inbox, at 320, 390, 768, 1280 and 1440 px, in English and in German.
 - **Accessible:** axe finds nothing, light and dark. Column heads reach a screen reader on a phone too.
 - **Keyboard:** each action works without a mouse, and the focus never falls back to the start of the page.
 - **Still:** no action, message, loading or new data moves what is on the page. Only what one asks for moves: a sort, a filter, "Show more", a jump, a sheet, the bar for ticked rows.
