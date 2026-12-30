@@ -3,11 +3,14 @@
 // receive; the package resumes a lost one, for which Discord sends again what was missed. An interaction's address holds a token of its
 // own, so no error names an address.
 import { EventEmitter, once } from 'node:events';
+import { createRequire } from 'node:module';
 import { CHAT_TITLES, type ChatEvent, type ChatService } from '@cedarloom/contracts/chat';
 import { escaped } from '@cedarloom/shared/child';
 import type { REST } from '@discordjs/rest';
 import type { SessionInfo } from '@discordjs/ws';
 
+// Loaded at the first call: only who uses Discord loads its packages, and the CLI, which bundles this file, has none of them.
+const load = createRequire(import.meta.url);
 const TOKEN = /^[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}$/;
 // How long receive waits for an event, and how long the connection may be gone before it is given up and opened anew.
 const WAIT_MS = 50_000, CALL_MS = 20_000;
@@ -16,17 +19,16 @@ const DIRECT_MESSAGES = 1 << 12;
 // The characters Discord takes in a message and shows on a button.
 const TEXT = 2000, LABEL = 80;
 
-async function client(token: string): Promise<REST> {
+function client(token: string): REST {
   if (!TOKEN.test(token)) throw new Error('it gives no Discord bot token, which the Developer Portal makes');
-  // Loaded here, so that only who uses Discord loads its packages.
-  const { REST } = await import('@discordjs/rest');
+  const { REST } = load('@discordjs/rest') as typeof import('@discordjs/rest');
   // No redirect: one would send the token elsewhere. No long wait: the watcher's poll waits for a notice.
   const makeRequest = (url: string, init: object) => fetch(url, { ...init, redirect: 'error' });
   return new REST({ makeRequest, hashSweepInterval: 0, handlerSweepInterval: 0, rejectOnRateLimit: ({ retryAfter }) => retryAfter > CALL_MS }).setToken(token);
 }
 const failure = (token: string, what: string, e: unknown) => new Error(`${what}: ${escaped((e as Error).message).replaceAll(token, '[token]')}`);
 async function call<T>(token: string, method: 'get' | 'post' | 'patch', route: `/${string}`, body?: object, auth = true): Promise<T> {
-  const rest = await client(token);
+  const rest = client(token);
   try { return await rest[method](route, { ...(body ? { body } : {}), auth, signal: AbortSignal.timeout(CALL_MS) }) as T; } catch (e) {
     throw failure(token, (e as { status?: number }).status ? 'Discord refused a call' : 'Discord did not answer', e);
   }
@@ -54,8 +56,8 @@ type Link = { events: ChatEvent[]; bell: EventEmitter; down: number | null; fail
 const links = new Map<string, Link>();
 // The events that came, as Discord may send one again on a resumed connection.
 const seen = new Set<string>(), MOST_SEEN = 1000;
-async function connect(token: string): Promise<Link> {
-  const rest = await client(token), { WebSocketManager, WebSocketShardEvents: on } = await import('@discordjs/ws');
+function connect(token: string): Link {
+  const rest = client(token), { WebSocketManager, WebSocketShardEvents: on } = load('@discordjs/ws') as typeof import('@discordjs/ws');
   let session: SessionInfo | null = null, over = false;
   const manager = new WebSocketManager({
     token, rest,
@@ -86,6 +88,12 @@ async function connect(token: string): Promise<Link> {
   return link;
 }
 
+// Not waited for: the package's destroy() may never end where the connection was still being made.
+function end(token: string) {
+  links.get(token)?.end();
+  links.delete(token);
+}
+
 export const discord: ChatService = {
   name: 'discord',
   title: CHAT_TITLES.discord,
@@ -95,12 +103,17 @@ export const discord: ChatService = {
   },
   // No cursor: Discord keeps nothing for a bot that is not connected.
   async receive(token, _cursor, signal) {
-    const link = links.get(token) ?? await connect(token), time = AbortSignal.timeout(WAIT_MS);
-    links.set(token, link);
+    let link = links.get(token);
+    if (!link) {
+      link = connect(token);
+      links.set(token, link);
+      signal?.addEventListener('abort', () => end(token), { once: true });
+    }
+    const time = AbortSignal.timeout(WAIT_MS);
     if (!link.events.length && !link.failed) try { await once(link.bell, 'ring', { signal: signal ? AbortSignal.any([signal, time]) : time }); } catch { /* the wait is over */ }
     if (link.down !== null && Date.now() - link.down >= WAIT_MS) link.failed ??= new Error('Discord cannot be reached');
     if (link.failed && !link.events.length) {
-      discord.end!(token);
+      end(token);
       throw link.failed;
     }
     return { events: link.events.splice(0), cursor: null };
@@ -120,9 +133,4 @@ export const discord: ChatService = {
   // Type 6 confirms a tap and changes nothing on the screen. Discord takes it for three seconds.
   async arrived(token, tap) { await call(token, 'post', `/interactions/${tap.id}/callback`, { type: 6 }, false); },
   async close(token, account, tap) { await call(token, 'patch', `/channels/${await chatWith(token, account)}/messages/${tap.message}`, { components: [] }); },
-  // Not waited for: the package's destroy() may never end where the connection was still being made.
-  end(token) {
-    links.get(token)?.end();
-    links.delete(token);
-  },
 };

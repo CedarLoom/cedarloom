@@ -11,6 +11,7 @@
     "./call": "./src/call.mts",
     "./chat/discord": "./src/chat/discord.mts",
     "./chat/registry": "./src/chat/registry.mts",
+    "./chat/slack": "./src/chat/slack.mts",
     "./chat/telegram": "./src/chat/telegram.mts",
     "./notify/command": "./src/notify/command.mts",
     "./notify/registry": "./src/notify/registry.mts",

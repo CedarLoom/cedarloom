@@ -10,7 +10,7 @@ import {
   settingFields,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Switch, Text } from '@mantine/core';
+import { Switch } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useState } from 'react';
 import type { Api } from './api.ts';
@@ -29,7 +29,7 @@ import { isLooser, loosening } from './setting-rank.ts';
 import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
 import { SaidHere, SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
-import { type Back, matches } from './setting-rows.ts';
+import type { Back } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { Effects } from './settings-form.tsx';
 import { holdsFrom, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
@@ -693,17 +693,6 @@ const titlesOf = (read: SettingsRead | null): Titles => {
   ]);
 };
 
-// Whether a feature's name, or the key or title of its switch or of a part, holds the search.
-const holds = (query: string, { feature, key, parts }: FeatureRow, titles: Titles): boolean =>
-  matches(
-    query,
-    feature,
-    key ?? '',
-    titles.get(`features.${feature}`),
-    titles.get(key ?? ''),
-    ...parts.flatMap((part) => [part.key, partTitle(titles, part.key)]),
-  );
-
 /** The features by area with a switch each, which writes to `scope`; `backOf` gives what applies without the switch of one that `scope` sets, else null, and `heldOf` what `scope` holds of a switch, null for nothing, undefined where the page cannot tell, which leaves out Undo. */
 export const FeatureGroups = ({
   client,
@@ -712,7 +701,6 @@ export const FeatureGroups = ({
   scope,
   backOf,
   heldOf,
-  query = '',
 }: {
   client: Api;
   states: FeatureStates;
@@ -721,15 +709,9 @@ export const FeatureGroups = ({
   scope: ConfigScope;
   backOf: (row: FeatureRow) => Back | null;
   heldOf: HeldOf;
-  /** Only the features whose name, title, key or part holds it show. */
-  query?: string;
 }): ReactNode => {
   const titles = titlesOf(read);
-  const groups = featureGroups(states.features)
-    .map(({ area, rows }) => ({ area, rows: rows.filter((row) => holds(query, row, titles)) }))
-    .filter(({ rows }) => rows.length > 0);
-  if (groups.length === 0) return <Text c="dimmed">{text('ui.settings.no-matches')}</Text>;
-  const sections = groups.map(({ area, rows }) => (
+  const sections = featureGroups(states.features).map(({ area, rows }) => (
     <Section key={area} title={text('ui.settings.area', { area })}>
       <SettingLines>
         {rows.map((row) => (

@@ -29,8 +29,11 @@
     "@cedarloom/watcher": "workspace:*",
     "@discordjs/rest": "catalog:",
     "@discordjs/ws": "catalog:",
+    "@slack/socket-mode": "catalog:",
+    "@slack/web-api": "catalog:",
     "ajv": "catalog:",
     "standardwebhooks": "catalog:",
+    "undici": "catalog:",
     "yaml": "2.9.1"
   },
   "devDependencies": {

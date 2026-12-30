@@ -7,10 +7,9 @@ import {
   type JsonValue,
   sameSaved,
   type SettingField,
-  type SettingOverrides,
   type SettingsRead,
 } from '@cedarloom/core';
-import { Anchor, Button, Code, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Code, Group, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, use, useEffect, useId, useRef, useState } from 'react';
 import { RoleCards } from './agents.tsx';
@@ -22,25 +21,13 @@ import { BackLink, settingText } from './back-link.tsx';
 import { CloneContext } from './config-clone.ts';
 import type { FeatureRow } from './feature-rows.ts';
 import { FeatureGroups } from './features.tsx';
-import { FoldSection } from './fold-section.tsx';
 import { text } from './message.ts';
 import { type Gate, gateKey, stepOf } from './review-cells.ts';
 import { type GatePlace, RareSteps, ReviewSteps } from './review-steps.tsx';
-import { stepName } from './review-text.ts';
-import {
-  type Back,
-  backFrom,
-  matches,
-  type Place,
-  reviewedNow,
-  SETTING_GROUPS,
-  type SettingGroup,
-  type SettingRow,
-  valueAt,
-} from './setting-rows.ts';
+import { type Back, backFrom, type Place, type SettingRow, valueAt } from './setting-rows.ts';
 import { holdsEntries, type settingWrite, settingWrites } from './setting-map.ts';
+import { JumpContext } from './setting-jump.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
-import { SettingSearch } from './setting-search.tsx';
 import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
 import { isLooser } from './setting-rank.ts';
@@ -55,7 +42,8 @@ import {
   TriggersLink,
   useSettingEdit,
 } from './settings-form.tsx';
-import { settingAt } from './settings-topics.ts';
+import { RareRows } from './settings-frame.tsx';
+import { settingIn, type Topic, topicOf } from './settings-topics.ts';
 
 /** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
@@ -92,8 +80,8 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
   ) : (
     <Text size="xs" c="dimmed">
       {text('ui.project.for-every')}{' '}
-      <Anchor size="xs" renderRoot={(props) => <Link {...settingAt(row.id)} {...props} />}>
-        {text('ui.view', { view: 'settings' })}
+      <Anchor size="xs" renderRoot={(props) => <Link {...settingIn(row.id, undefined)} {...props} />}>
+        {text('ui.settings.show-all')}
       </Anchor>
     </Text>
   );
@@ -107,9 +95,7 @@ interface PanelProps {
   place: Place;
   save: SaveRow;
   /** The repository whose settings show, whose decisions a question counts; none for an organization. */
-  repo?: string;
-  /** The repositories the settings are for. */
-  repos: readonly string[];
+  repo?: string | undefined;
 }
 
 /** What a row shows of its setting: the control, the way back, and what stands below. */
@@ -120,7 +106,7 @@ interface Parts {
   below?: ReactNode;
 }
 
-interface ChangesProps extends Omit<PanelProps, 'owner' | 'repos'> {
+interface ChangesProps extends Omit<PanelProps, 'owner'> {
   row: SettingRow;
   field: SettingField;
   headedBy: string;
@@ -307,8 +293,9 @@ const Changes = ({
 
 // Where the value of a row comes from, what turns it off, and what the local copy sets in its place.
 const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { row: SettingRow }): ReactNode => {
-  const { id, field, origin, back, copy } = row;
-  const own = field !== null && (field.value !== undefined || field.hidden);
+  const { id, field, origin, back, copy, limit } = row;
+  // The organization's tighter limit counts over what is set here.
+  const own = limit === undefined && field !== null && (field.value !== undefined || field.hidden);
   return (
     <>
       <OriginText
@@ -316,6 +303,11 @@ const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { r
         owner={owner}
         looser={own && isLooser(field.path, back.value, field.value, valueAt(read.values.user, ['autonomy', 'levels']))}
       />
+      {limit !== undefined && (
+        <Text size="xs" c="dimmed">
+          {text('ui.settings.owner-limit', { owner, value: limit })}
+        </Text>
+      )}
       <TurnedOff settingKey={id} read={read} held={(key) => read.inEffect[key]} />
       {copy !== undefined && (
         <Text size="xs" c="dimmed">
@@ -327,13 +319,14 @@ const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { r
 };
 
 // One setting: its title and key, its description, its control with the value in force, where that comes from and the way back.
-const Row = ({ row, owner, ...panel }: Omit<PanelProps, 'repos'> & { row: SettingRow }): ReactNode => {
+const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactNode => {
   const { id, title, field, value, description } = row;
   const { place, read } = panel;
   const nameId = useId();
   const beside = useHostRule(id);
+  const current = use(JumpContext) === id;
   const shown = ({ control, back, question, below }: Parts): ReactNode => (
-    <SettingLine label={id}>
+    <SettingLine label={id} current={current}>
       <SettingParts
         wide={field !== null && isWide(initialDraft(field))}
         name={
@@ -386,7 +379,7 @@ const featureHeld =
     return typeof held === 'boolean' ? held : null;
   };
 
-const Lines = ({ rows, ...panel }: Omit<PanelProps, 'repos'> & { rows: readonly SettingRow[] }): ReactNode =>
+const Lines = ({ rows, ...panel }: PanelProps & { rows: readonly SettingRow[] }): ReactNode =>
   rows.length > 0 && (
     <SettingLines>
       {rows.map((row) => (
@@ -402,149 +395,230 @@ const gatesIn = (rows: readonly SettingRow[]): Gate[] =>
     return [{ key: gateKey(id), field, path: id.split('.'), inherited: back.value ?? null, inForce: value, origin }];
   });
 
-interface GroupProps extends PanelProps {
-  /** The rows of the group that show, and every row of the place. */
-  rows: readonly SettingRow[];
+// The steps around a review that `shown` names, the gate `review` alone folded away.
+const Steps = ({
+  shown,
+  all,
+  reviewed,
+  forceOpen,
+  ...panel
+}: PanelProps & {
+  shown: ReadonlySet<string>;
+  /** Every row of the place. */
   all: readonly SettingRow[];
   reviewed: readonly ChoiceRisk[];
   forceOpen: boolean;
-}
-
-// The flow settings: the steps around a review, the other rows and the gate `review` alone.
-const FlowRows = ({ rows, all, reviewed, forceOpen, repos: _repos, ...panel }: GroupProps): ReactNode => {
+}): ReactNode => {
   const { client, place, owner, save } = panel;
-  const clone = use(CloneContext);
   const at: GatePlace = {
     scope: place,
-    clone,
+    clone: use(CloneContext),
     owner,
     save: async (write) => {
       const row = all.find(({ id }) => id === write.path.join('.'));
       return row === undefined ? null : save(row, write);
     },
   };
-  const shown = new Set(rows.map(({ id }) => id));
   const steps = { client, place: at, gates: gatesIn(all), shown, reviewed, from: null };
   return (
-    <Stack gap="md">
+    <>
       <ReviewSteps
         {...steps}
         set={
-          <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('flow.default')} {...props} />}>
+          <Anchor size="sm" renderRoot={(props) => <Link {...settingIn('flow.default', undefined)} {...props} />}>
             {text('ui.settings.steps.set-for-all')}
           </Anchor>
         }
       />
-      <Lines rows={rows.filter(({ id }) => stepOf(id) === null)} {...panel} />
       <RareSteps {...steps} forceOpen={forceOpen} />
-      <TriggersLink />
-    </Stack>
+    </>
   );
 };
 
-const isBranchRule = ({ id }: SettingRow): boolean => id.startsWith('branchRules.');
+const isRule = ({ id }: SettingRow): boolean => id.startsWith('branchRules.');
 
-// The settings of the merge, the branch rules in a table of their own.
-const MergeRows = ({ rows, repos, ...panel }: Omit<GroupProps, 'all' | 'reviewed' | 'forceOpen'>): ReactNode => {
-  const rules = rows.filter(isBranchRule);
+// The rows of a topic, the branch rules in a table of their own.
+const Ruled = ({
+  rows,
+  repos,
+  ...panel
+}: PanelProps & { rows: readonly SettingRow[]; repos: readonly string[] }): ReactNode => {
+  const rules = rows.filter(isRule);
   return (
-    <Stack gap="md">
-      <Lines rows={rows.filter((row) => !isBranchRule(row))} {...panel} />
+    <>
+      <Lines rows={rows.filter((row) => !isRule(row))} {...panel} />
       {rules.length > 0 && (
         <BranchRules client={panel.client} repos={repos}>
           <Lines rows={rules} {...panel} />
         </BranchRules>
       )}
-    </Stack>
+    </>
   );
 };
 
-// What a group holds under the search: its rows, or the cards of the models or the features of a clone; null for nothing.
-const groupBody = (
-  { clone, query, ...props }: GroupProps & Pick<SettingsProps, 'clone'> & { query: string },
-  group: SettingGroup,
-): ReactNode => {
-  const { client, read, place } = props;
-  if (group === 'models' || group === 'features') {
-    if (clone === null) return null;
-    return group === 'models' ? (
-      <RoleCards client={client} setup={clone.setup} settings={read} scope={place} query={query} />
-    ) : (
+/** The keys of the switches of the features of a clone and of their parts. */
+export const switchKeys = (clone: CloneReads | null): string[] =>
+  Object.values(clone?.features.features ?? {}).flatMap(({ key, parts }) =>
+    (key === null ? [] : [key]).concat(parts.map((part) => part.key)),
+  );
+
+// The features `keeps` keeps, with only their switches and parts in `only` where given.
+const featuresOf = (
+  { features }: FeatureStates,
+  keeps: (feature: string) => boolean,
+  only: ReadonlySet<string> | undefined,
+): FeatureStates['features'] => {
+  const isOnly = (key: string | null): boolean => only === undefined || (key !== null && only.has(key));
+  const kept: FeatureStates['features'] = {};
+  for (const [feature, state] of Object.entries(features)) {
+    const parts = state.parts.filter(({ key }) => isOnly(key));
+    if (keeps(feature) && (isOnly(state.key) || parts.length > 0)) kept[feature] = { ...state, parts };
+  }
+  return kept;
+};
+
+// The features `keeps` keeps with a switch each, nothing where there is none.
+const Switches = ({
+  client,
+  read,
+  place,
+  features,
+  keeps,
+  only,
+}: Pick<PanelProps, 'client' | 'read' | 'place'> & {
+  features: FeatureStates | undefined;
+  keeps: (feature: string) => boolean;
+  only: ReadonlySet<string> | undefined;
+}): ReactNode => {
+  if (features === undefined) return null;
+  const kept = featuresOf(features, keeps, only);
+  return (
+    Object.keys(kept).length > 0 && (
       <FeatureGroups
         key={place}
         client={client}
-        states={clone.features}
+        states={{ ...features, features: kept }}
         read={read}
         scope={place}
-        backOf={featureBack(read, clone.features, place)}
+        backOf={featureBack(read, features, place)}
         heldOf={featureHeld(read, place)}
-        query={query}
       />
-    );
-  }
-  const { all: _all, reviewed: _reviewed, forceOpen: _forceOpen, ...rows } = props;
-  if (rows.rows.length === 0) return null;
-  // Another place starts its rows anew.
-  if (group === 'flows') return <FlowRows key={place} {...props} />;
-  if (group === 'merging') return <MergeRows {...rows} />;
-  const { repos: _repos, ...lines } = rows;
-  return <Lines {...lines} />;
+    )
+  );
 };
 
-interface SettingsProps extends PanelProps {
+// The rows of the topic but those of a feature's switch, which shows as one.
+const rowsIn = (
+  { rows, clone }: { rows: readonly SettingRow[]; clone: CloneReads | null },
+  topic: Topic,
+  only: ReadonlySet<string> | undefined,
+): SettingRow[] => {
+  const switches = new Set(switchKeys(clone));
+  return rows.filter(
+    ({ id }) =>
+      topicOf(id)?.topic === topic && only?.has(id) !== false && !id.startsWith('features.') && !switches.has(id),
+  );
+};
+
+// A topic's rarely needed switches and rows, folded.
+const Rare = ({
+  clone,
+  features,
+  rows,
+  repos,
+  switches,
+  ...panel
+}: PanelProps & {
+  clone: CloneReads | null;
+  /** The features of the topic that are folded. */
+  features: readonly string[];
+  rows: readonly SettingRow[];
+  repos: readonly string[];
+  switches: ReactNode;
+}): ReactNode => (
+  <RareRows
+    keys={[
+      ...rows.map(({ id }) => id),
+      ...features.flatMap((feature) => [`features.${feature}`, clone?.features.features[feature]?.key ?? null]),
+    ]}
+    current={use(JumpContext)}
+    startOpen={false}
+    keptOpen={false}
+  >
+    {switches}
+    <Ruled rows={rows} repos={repos} {...panel} />
+  </RareRows>
+);
+
+// The models' rows of a clone, those in `only` where given.
+const Roles = ({
+  client,
+  read,
+  place,
+  clone,
+  only,
+}: Pick<PanelProps, 'client' | 'read' | 'place'> & {
+  clone: CloneReads | null;
+  only: ReadonlySet<string> | undefined;
+}): ReactNode => {
+  const roles = only === undefined ? undefined : [...only].filter((key) => key.startsWith('models.'));
+  return (
+    clone !== null &&
+    roles?.length !== 0 && <RoleCards client={client} setup={clone.setup} settings={read} scope={place} only={roles} />
+  );
+};
+
+interface TopicProps extends PanelProps {
+  /** Every row of the place. */
   rows: readonly SettingRow[];
   /** The models and features of the clone; null without one. */
   clone: CloneReads | null;
-  /** What other repositories the settings reach set themselves. */
-  others?: SettingOverrides['overrides'];
-  /** The key the search starts with. */
-  field: string | undefined;
+  repos: readonly string[];
+  reviewed: readonly ChoiceRisk[];
+  topic: Topic;
+  /** The keys that show, those the place sets itself; all of the topic's without, the rarely needed ones folded. */
+  only?: ReadonlySet<string>;
 }
 
-// The groups that start open; a search opens every one.
-const OPEN: ReadonlySet<SettingGroup> = new Set(['work', 'merging']);
-
-/** The settings of a project or an organization by group, each with its value, where that comes from, Change and the link back, and a search over them. */
-export const ScopeSettings = ({ rows, others = [], field, ...rest }: SettingsProps): ReactNode => {
-  const [query, setQuery] = useState(field ?? '');
-  const reviewed = reviewedNow(rest.read, others);
-  // A gate is found by the name its row has too.
-  const shown = rows.filter(({ id, title, description }) => {
-    const step = stepOf(id);
-    return matches(query, id, title, description, step === null ? undefined : stepName(step));
-  });
-  const forceOpen = query.trim() !== '';
+/** The settings of a topic for an organization or a project, each with its value, where that comes from, Change and the link back. */
+export const ScopeTopic = ({ rows, clone, repos, reviewed, topic, only, ...panel }: TopicProps): ReactNode => {
+  const { client, read, place } = panel;
+  const jump = use(JumpContext);
+  const isRare = (key: string): boolean => only === undefined && topicOf(key)?.rare === true;
+  const listed = rowsIn({ rows, clone }, topic, only);
+  const steps = new Set(listed.filter(({ id }) => stepOf(id) !== null).map(({ id }) => id));
+  const lines = listed.filter(({ id }) => stepOf(id) === null);
+  const rare = lines.filter(({ id }) => isRare(id));
+  const inTopic = (feature: string): boolean => topicOf(`features.${feature}`)?.topic === topic;
+  const switchRows = (folded: boolean): ReactNode => (
+    <Switches
+      client={client}
+      read={read}
+      place={place}
+      features={clone?.features}
+      keeps={(feature) => inTopic(feature) && isRare(`features.${feature}`) === folded}
+      only={only}
+    />
+  );
+  const rareFeatures = Object.keys(clone?.features.features ?? {}).filter(
+    (feature) => inTopic(feature) && isRare(`features.${feature}`),
+  );
   return (
     <Stack gap="md">
-      <SettingSearch query={query} search={setQuery} />
-      {SETTING_GROUPS.map((group) => {
-        const own = shown.filter((row) => row.group === group);
-        const body = groupBody({ ...rest, query, rows: own, all: rows, reviewed, forceOpen }, group);
-        const id = `setting-group-${group}`;
-        return body === null ? null : (
-          <FoldSection
-            key={group}
-            id={id}
-            title={
-              <Title order={2} size="h4" id={id}>
-                {text('ui.project.group', { group })}
-              </Title>
-            }
-            note={
-              own.length === 0
-                ? ''
-                : text('ui.settings.section-count', {
-                    set: own.filter((row) => row.field?.value !== undefined).length,
-                    total: own.length,
-                  })
-            }
-            startOpen={OPEN.has(group)}
-            forceOpen={forceOpen}
-          >
-            {body}
-          </FoldSection>
-        );
-      })}
+      {topic === 'models' && <Roles client={client} read={read} place={place} clone={clone} only={only} />}
+      {switchRows(false)}
+      {steps.size > 0 && (
+        <Steps
+          {...panel}
+          shown={steps}
+          all={rows}
+          reviewed={reviewed}
+          forceOpen={only !== undefined || jump === 'flow.gates.review'}
+        />
+      )}
+      <Ruled rows={lines.filter((row) => !rare.includes(row))} repos={repos} {...panel} />
+      <Rare clone={clone} features={rareFeatures} rows={rare} repos={repos} switches={switchRows(true)} {...panel} />
+      {topic === 'review' && only === undefined && <TriggersLink />}
     </Stack>
   );
 };

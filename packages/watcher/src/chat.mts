@@ -131,7 +131,6 @@ export function followChats(cfg: Pick<Config, 'chat'>, warn: (line: string) => v
           for (const event of events) void handle(event, { service, token, account, act, dir }).catch((e: unknown) => warn(`a ${service.title} message was not handled to its end: ${message(e)}`));
           wait = FIRST_WAIT;
         }
-        service.end?.(token);
       } catch (e) {
         if (signal?.aborted) return;
         warn(`${service.title}: ${message(e)}; tried again`);
@@ -159,12 +158,13 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 // Connects the account that sends the bot a one-time code in a private chat, and gives its id. show gets what the owner does.
 export async function pair(service: ChatService, token: string, show: (line: string) => void, dir = CHAT, code = newCode(), time = AbortSignal.timeout(PAIR_MINUTES * MINUTE)): Promise<string> {
-  const bot = await service.bot(token);
-  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}\n${bot.reach(code)}`);
+  const bot = await service.bot(token), reach = bot.reach?.(code);
+  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}${reach === undefined ? '' : `\n${reach}`}`);
+  const paired = new AbortController(), signal = AbortSignal.any([time, paired.signal]);
   try {
     for (let cursor: string | null = null; !time.aborted;) {
       let events: ChatEvent[];
-      try { ({ events, cursor } = await service.receive(token, cursor, time)); } catch (e) { if (time.aborted) break; throw e; }
+      try { ({ events, cursor } = await service.receive(token, cursor, signal)); } catch (e) { if (time.aborted) break; throw e; }
       const from = events.find((e) => e.private && 'text' in e && e.text.replace(/^\/start\s+/, '').trim().toUpperCase() === code);
       if (!from) continue;
       // What came before the code never counts.
@@ -173,6 +173,6 @@ export async function pair(service: ChatService, token: string, show: (line: str
       await service.send(token, from.account, `This account now answers for CedarLoom. ${HELP}`);
       return from.account;
     }
-  } finally { service.end?.(token); }
+  } finally { paired.abort(); }
   throw new Error(`no code arrived within ${PAIR_MINUTES} minutes, so nothing was connected`);
 }

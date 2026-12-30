@@ -18,7 +18,7 @@ const HistoryEntry = z.object({
   at: z.iso.datetime(),
   kind: z.enum(['action', 'task', 'choice', 'refusal', 'decision']),
   task: z.string().nullable(),
-  actor: z.enum(['cli', 'app', 'telegram', 'discord', 'agent', 'watcher', 'owner']),
+  actor: z.enum(['cli', 'app', 'telegram', 'discord', 'slack', 'agent', 'watcher', 'owner']),
   agent: z.string().nullable(),
   session: z.string().nullable(),
   repo: z.string().nullable(),

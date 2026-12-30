@@ -4,6 +4,8 @@
 
 The settings are built to [settings-design.html](settings-design.html), in English with invented data. It replaces the page `settings` of `app-design.html`, its guards tab included. See [Settings](#settings).
 
+The page Projects is built to [projects-design.html](projects-design.html), in English with invented data. It replaces the pages `projects` and `board` of `app-design.html`. See [Projects](#projects).
+
 ## Open it
 
 Open the file in a browser. It needs no server and loads nothing. "Design preview" at the bottom left changes the state, the number of agents, the colors and the language, and the address keeps them:
@@ -17,7 +19,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 
 ## What holds
 
-1. The app is built to this file, the settings to `settings-design.html`.
+1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`.
 2. "Your steps" are in the Inbox, not on the Board.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
@@ -40,6 +42,22 @@ Open `settings-design.html` in a browser. `#/t/<topic>` opens a topic, `#/t/<top
 In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed". The branch rules keep one order, so reading them from the host moves no row.
 
 Not in the file: the factory map on top of Home, German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
+
+## Projects
+
+Open `projects-design.html` in a browser. "Example data" switches between two organizations, one with 60 projects and a single project.
+
+- **One page:** each project stands once, under its organization, with its state, five numbers and its work mode. The Board goes; the start order and the open tickets get a page of their own, Tickets.
+- **State** says only what the numbers do not: a main branch that fails, the tickets that wait for Active.
+- **A number** opens its tasks in the side column. A zero is plain text.
+- **Three work modes:** Off starts and merges nothing, and a running agent finishes its task. Maintain starts no new ticket and finishes open work. Active starts new tickets too.
+- **An organization's switch** moves the projects without a setting of their own, and says beside it how many keep theirs. "Own setting" marks a project that does not move with its organization, also when both have the same mode; "Follow" lets it move again.
+- **One question,** before a whole organization becomes Active: how many projects change, how many tickets wait, how many start at once and which projects keep their own. Everything else has Undo.
+- **The switch is three buttons,** no radio group: the arrow keys move, Enter or Space switches, so no mode is set in passing.
+- **A project with only zeros and no problem** is folded into one line under its organization. That is decided when the page opens; later the line only says that some have work now.
+- **A single project** gets no row for its organization.
+
+Not in the file: loading, failed reads, the filter and German texts. They keep what they do today.
 
 ## What is in the file and not in the app
 
@@ -78,7 +96,7 @@ The changed screenshots are committed in both themes, and the way of each task i
 | `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                               |
 | `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                    |
 | `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                                                                     |
-| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                                                                    |
+| `projects`, `project`                                     | `projects.tsx`, `project.tsx`, `project-overview.tsx`                                                                                                                                        |
 | `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                             |
 | `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                    |
 | `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                                                            |

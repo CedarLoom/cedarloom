@@ -3361,6 +3361,7 @@
           "app": ["App"],
           "telegram": ["Telegram"],
           "discord": ["Discord"],
+          "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Besitzer"],
@@ -4273,7 +4274,6 @@
     "ui.offline": ["Seit ", ["since"], " keine Verbindung. Nur Ihre Antworten bleiben hier."],
     "ui.offline.again": ["Neu verbinden"],
     "ui.organization.link": ["Einstellungen für alle Projekte von ", ["owner"]],
-    "ui.organization.note": ["Diese Einstellungen gelten für alle Projekte. Was ein Projekt selbst setzt, geht vor."],
     "ui.outbox": ["Noch nicht gesendet"],
     "ui.outbox.about": [
       [
@@ -4659,20 +4659,6 @@
       ]
     ],
     "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
-    "ui.project.group": [
-      [
-        "group",
-        "select",
-        {
-          "work": ["Arbeit"],
-          "merging": ["Mergen und Autonomie"],
-          "flows": ["Flows und Auslöser"],
-          "models": ["Modelle"],
-          "features": ["Funktionen"],
-          "other": ["Alles andere"]
-        }
-      ]
-    ],
     "ui.project.needs": [
       "Braucht Sie: ",
       [
@@ -4725,9 +4711,6 @@
     ],
     "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
-    "ui.project.tab": [
-      ["tab", "select", { "settings": ["Einstellungen"], "guards": ["Guards"], "other": ["Übersicht"] }]
-    ],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
@@ -5331,8 +5314,9 @@
       ]
     ],
     "ui.settings.all": [
-      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Was ein Projekt oder eine Organisation selbst setzt, steht auf ihrer Seite unter Projekte."
+      "Eine Änderung gilt sofort, für jedes Projekt auf diesem Rechner. „Rückgängig“ steht unten links. Was mehr ohne Sie zulässt oder einen Schutz schwächt, fragt vorher nach. Wählen Sie oben eine Organisation oder ein Projekt, um zu sehen und zu setzen, was dort anders ist."
     ],
+    "ui.settings.all-projects": ["Alle Projekte"],
     "ui.settings.area": [
       [
         "area",
@@ -5561,6 +5545,18 @@
         }
       ]
     ],
+    "ui.settings.different": ["Hier anders"],
+    "ui.settings.different-count": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["In ", ["place"], " weicht nichts ab."],
+          "one": ["#", " Wert ist für ", ["place"], " gesetzt."],
+          "other": ["#", " Werte sind für ", ["place"], " gesetzt."]
+        }
+      ]
+    ],
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
@@ -5600,6 +5596,7 @@
       "Die App hat kein Eingabefeld für einen Wert dieser Form. Setzen Sie ihn in einem Terminal:"
     ],
     "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
+    "ui.settings.no-place": ["Keine Organisation und kein Projekt gefunden."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.not-number": [
       ["key"],
@@ -5608,6 +5605,7 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Hier ist nichts gesetzt."],
+    "ui.settings.nothing-different": ["In ", ["place"], " weicht nichts ab."],
     "ui.settings.number": [
       [
         "on",
@@ -5620,9 +5618,25 @@
         }
       ]
     ],
+    "ui.settings.only-all": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " weitere Einstellung dieses Themas lässt sich nur für alle Projekte setzen."],
+          "other": ["#", " weitere Einstellungen dieses Themas lassen sich nur für alle Projekte setzen."]
+        }
+      ]
+    ],
     "ui.settings.opened": ["Noch nicht gespeichert: Es fehlt ein Wert."],
     "ui.settings.overridden": ["Überschrieben in:"],
     "ui.settings.overview": ["Alle Themen"],
+    "ui.settings.owner-limit": [
+      ["owner"],
+      " erlaubt ",
+      ["value"],
+      " über alle seine Projekte zusammen, und das gilt hier."
+    ],
     "ui.settings.part-description": [
       [
         "part",
@@ -5673,6 +5687,8 @@
         }
       ]
     ],
+    "ui.settings.place": ["Einstellungen für"],
+    "ui.settings.places": [["kind", "select", { "organization": ["Organisationen"], "other": ["Projekte"] }]],
     "ui.settings.rare": ["Selten gebraucht"],
     "ui.settings.remove": ["Entfernen"],
     "ui.settings.results": [
@@ -5773,6 +5789,7 @@
         }
       ]
     ],
+    "ui.settings.show-all": ["Für alle Projekte zeigen"],
     "ui.settings.steps": ["Schritte rund um das Review"],
     "ui.settings.steps.about": [
       [

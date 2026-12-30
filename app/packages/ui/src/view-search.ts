@@ -86,21 +86,30 @@ const guardsSearch = (search: Record<string, unknown>): GuardsSearch => ({
   part: oneOf(GUARD_PARTS, search['part']),
 });
 
+/** The place Settings shows, `?place=owner` or `?place=owner/repo`; all projects without one. */
+type PlaceSearch = { place?: string | undefined };
+// Left out without a place, so the router keeps the one of the page a link is on.
+const placeSearch = (search: Record<string, unknown>): PlaceSearch => {
+  const place = named(search['place']);
+  return place === undefined ? {} : { place };
+};
+
 /** An address of Settings before it had a page per topic, `/settings?tab=features&key=judge`, which leads to the new one. */
-export type OldSettingsSearch = GuardsSearch & { tab?: string | undefined; key?: string | undefined };
+export type OldSettingsSearch = GuardsSearch & PlaceSearch & { tab?: string | undefined; key?: string | undefined };
 export const oldSettingsSearch = (search: Record<string, unknown>): OldSettingsSearch => {
   const tab = named(search['tab']);
-  return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
+  return { tab, key: named(search['key']), ...placeSearch(search), ...(tab === 'guards' && guardsSearch(search)) };
 };
 
 /** A topic's page: the setting it jumps to, `?key=watch.logDays`, what Guards shows and the tab of the plugins. */
-export type TopicSearch = GuardsSearch & {
-  key?: string | undefined;
-  tab?: 'inventory' | 'url' | undefined;
-};
+export type TopicSearch = GuardsSearch &
+  PlaceSearch & {
+    key?: string | undefined;
+    tab?: 'inventory' | 'url' | undefined;
+  };
 export const topicSearch = (search: Record<string, unknown>): TopicSearch => {
   const tab = oneOf(['inventory', 'url'] as const, search['tab']);
-  return { tab, key: named(search['key']), ...guardsSearch(search) };
+  return { tab, key: named(search['key']), ...placeSearch(search), ...guardsSearch(search) };
 };
 
 /** What the Inbox shows alone, `?group=steps`; none shows everything. */
@@ -199,13 +208,13 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
 /** The window of History and the actor, kind and task it keeps, every one where none is named. */
 export type HistorySearch = {
   since?: HistoryQuery['since'] | undefined;
-  actor?: 'cli' | 'app' | 'telegram' | 'discord' | 'agent' | 'watcher' | 'owner' | undefined;
+  actor?: 'cli' | 'app' | 'telegram' | 'discord' | 'slack' | 'agent' | 'watcher' | 'owner' | undefined;
   kind?: 'action' | 'task' | 'choice' | 'refusal' | 'decision' | undefined;
   task?: string | undefined;
 };
 export const historySearch = (search: Record<string, unknown>): HistorySearch => ({
   since: oneOf(HistoryQuery.shape.since.options, search['since']),
-  actor: oneOf(['cli', 'app', 'telegram', 'discord', 'agent', 'watcher', 'owner'] as const, search['actor']),
+  actor: oneOf(['cli', 'app', 'telegram', 'discord', 'slack', 'agent', 'watcher', 'owner'] as const, search['actor']),
   kind: oneOf(['action', 'task', 'choice', 'refusal', 'decision'] as const, search['kind']),
   task: named(search['task']),
 });
@@ -270,14 +279,3 @@ export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch 
   agent: named(search['agent']),
   since: oneOf(MeasureWindow.options, search['since']),
 });
-
-const PROJECT_TABS = ['settings', 'guards'] as const;
-/** The tab of a project's page, `?tab=settings`; the Overview has none. */
-export type ProjectTab = (typeof PROJECT_TABS)[number] | undefined;
-
-/** The tab of a project's or an organization's page, the settings key its settings are searched for, `?key=maxWorkers`, and what Guards shows. */
-export type ProjectSearch = GuardsSearch & { tab?: ProjectTab; key?: string | undefined };
-export const projectSearch = (search: Record<string, unknown>): ProjectSearch => {
-  const tab = oneOf(PROJECT_TABS, search['tab']);
-  return { tab, key: named(search['key']), ...(tab === 'guards' && guardsSearch(search)) };
-};

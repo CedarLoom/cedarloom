@@ -72,19 +72,20 @@ export const topicOf = (key: string): { topic: Topic; rare: boolean } | undefine
   return undefined;
 };
 
-// The keys whose rows are on the page of a project or an organization.
+// The keys whose rows only a project or an organization has.
 const OF_PROJECTS = /^(?:priority|extensions|limits|workMode|whoseWork|areas|path|try)(?:\.|$)/;
-/** Whether the setting `key` has its row in Projects, as Settings writes what counts for every project. */
+/** Whether only a project or an organization has a row for the setting `key`, as all projects cannot set it. */
 export const isOfProjects = (key: string): boolean => OF_PROJECTS.test(key);
 
 /**
  * The link to the row of the setting `key`, on its topic's page or the page that edits it; the entry
- * page for a key no topic names. A row scrolls to itself, so the page must not go to its top.
+ * page for a key no topic names. A row scrolls to itself, so the page must not go to its top. The link stays at the place
+ * Settings shows; `atPlace` where that is an organization or a project, which has rows for what only they set.
  */
-export const settingAt = (key: string) => {
+export const settingAt = (key: string, atPlace = false) => {
   const topic = topicOf(key)?.topic;
   if (topic === undefined) return { to: '/settings' } as const;
-  if (isOfProjects(key)) return { to: '/projects' } as const;
+  if (isOfProjects(key) && !atPlace) return { to: '/projects' } as const;
   // The Triggers page edits a trigger, but for its wait.
   if (/^flow\.triggers(?!.*\.waitHours$)/.test(key)) return { to: '/triggers' } as const;
   // A rule of the guard opens in the side column.
@@ -92,6 +93,12 @@ export const settingAt = (key: string) => {
   const search = rule === undefined ? { key } : { rule };
   const resetScroll = key.startsWith('guard.rules');
   return { to: '/settings/$topic', params: { topic }, search, resetScroll } as const;
+};
+
+/** The link to the row of the setting `key` at `place`, an organization or a project, or for all projects without one. */
+export const settingIn = (key: string, place: string | undefined) => {
+  const at = settingAt(key, place !== undefined);
+  return 'params' in at ? { ...at, search: { ...at.search, place } } : at;
 };
 
 // Words people type that no name of a setting holds.
@@ -107,7 +114,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/^models|^grades/, 'claude opus sonnet haiku fable codex modelle'],
   [/^notify/, 'alert message benachrichtigung'],
   [/^hooks/, 'webhook sentry pagerduty alert'],
-  [/^chat/, 'telegram discord bot message nachricht'],
+  [/^chat/, 'telegram discord slack bot message nachricht'],
 ];
 
 /** A setting as the search finds it. */
