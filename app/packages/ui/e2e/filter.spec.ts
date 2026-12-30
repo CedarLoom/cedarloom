@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
+  reloadIn,
   target,
   accessible,
   viewLink,
@@ -104,4 +105,22 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(filterButton(page)).toBeFocused();
+});
+
+test('at 320 px "Clear filter" is whole, in English and German', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await viewWith(page, withSiteTask, '/?repo=acme%2Fsite');
+  for (const [language, name] of [
+    ['de', 'Filter aufheben'],
+    ['en', 'Clear filter'],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
+    await reloadIn(page, language);
+    const label = page.getByRole('main').getByRole('button', { name }).getByText(name);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(label).toBeVisible();
+    // The label cuts its words, not the button around it.
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    expect(await label.evaluate((words) => words.scrollWidth - words.clientWidth), language).toBeLessThanOrEqual(0);
+  }
 });

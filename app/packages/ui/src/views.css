@@ -4,7 +4,7 @@ html {
   scroll-padding-bottom: 3rem;
 }
 
-/* The page: the brand, the navigation and the links beside the main content, above it on a phone. */
+/* The page: the brand, the navigation and the links beside the main content, in a drawer on a phone. */
 .shell {
   display: grid;
   --side: 14.75rem;
@@ -271,7 +271,8 @@ html {
   padding: var(--cl-space-xs) var(--cl-space-xs) 0;
 }
 
-.filter-note svg {
+.filter-note svg,
+.filter-note .mantine-Button-root {
   flex: none;
 }
 
@@ -369,8 +370,8 @@ main:focus {
   transform: none;
 }
 
-/* Mantine places the drawer's fixed layer only vertically; in the top bar it would start after the menu button. */
-.side .mantine-Drawer-inner {
+/* Mantine places the drawer's fixed layer only vertically. */
+.shell .mantine-Drawer-inner {
   inset-inline-start: 0;
 }
 
@@ -389,39 +390,32 @@ main:focus {
   border-top: 1px solid var(--cl-line);
 }
 
-/* On a phone one top bar holds the brand and the menu button. */
 @media (max-width: 56.25em) {
   .shell {
     --side: 0px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    /* Not a grid, whose rows the empty box of the closed drawer would share. */
+    display: flex;
+    flex-direction: column;
   }
 
-  .side {
-    position: static;
-    height: auto;
-    overflow: visible;
-    flex-direction: row;
-    align-items: center;
-    gap: var(--cl-space-xs);
-    padding: var(--cl-space-xs) var(--cl-space-md);
-    border-right: 0;
-    border-bottom: 1px solid var(--cl-line);
+  .shell > .column {
+    flex: 1;
   }
 
-  .brand {
-    min-height: 0;
-    padding: 0;
-  }
-
-  .side .menu {
-    margin-inline-start: auto;
+  .top-bar .menu {
     width: var(--cl-size-target-coarse);
     height: var(--cl-size-target-coarse);
   }
 
   main {
     padding: var(--cl-space-lg) var(--cl-space-md) var(--cl-space-xl);
+  }
+}
+
+/* A phone on its side: the view starts close under the bar. */
+@media (max-height: 31.25em) {
+  .shell main {
+    padding-top: var(--cl-space-xs);
   }
 }
 
@@ -461,8 +455,10 @@ main:focus {
   .side-link,
   .side-whats-new,
   .side-action,
-  .shell .mantine-Button-root,
+  :root .mantine-Button-root,
   .shell .mantine-Input-input,
+  .shell .queue-title,
+  .shell .fold-head,
   .shell .mantine-Tabs-tab,
   .shell .mantine-Radio-label,
   [data-combobox-option] {
@@ -483,12 +479,20 @@ main:focus {
     padding-block: var(--cl-space-sm);
   }
 
-  .shell .mantine-ActionIcon-root {
+  :root .mantine-ActionIcon-root,
+  :root .mantine-CloseButton-root {
     min-width: var(--cl-size-target-coarse);
     min-height: var(--cl-size-target-coarse);
   }
 
   .shell .mantine-Input-input {
     font-size: 1rem;
+  }
+
+  /* A link that stands alone, not in a sentence. */
+  .lone-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cl-size-target-coarse);
   }
 }
