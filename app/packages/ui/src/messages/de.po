@@ -6292,6 +6292,54 @@ msgid "ui.setting.show"
 msgstr "{key} zeigen"
 
 #. js-lingui-explicit-id
+msgid "ui.try.action"
+msgstr "Diese Änderung ausprobieren"
+
+#. js-lingui-explicit-id
+msgid "ui.try.of"
+msgstr "{pull} ausprobieren"
+
+#. js-lingui-explicit-id
+msgid "ui.try.ask"
+msgstr "Die Befehle laufen auf diesem Rechner in Ihrem Namen, außerhalb jeder Sandbox, mit Ihren Dateien, Ihren Anmeldungen und Ihrem Netzwerk."
+
+#. js-lingui-explicit-id
+msgid "ui.try.facts"
+msgstr "Was ausgeführt wird"
+
+#. js-lingui-explicit-id
+msgid "ui.try.reading"
+msgstr "Der Pull Request wird gelesen."
+
+#. js-lingui-explicit-id
+msgid "ui.try.commit"
+msgstr "Commit"
+
+#. js-lingui-explicit-id
+msgid "ui.try.commands"
+msgstr "Befehle:"
+
+#. js-lingui-explicit-id
+msgid "ui.try.step"
+msgstr "{step, select, start {Starten} stop {Stoppen} other {Erneut versuchen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.try.waiting"
+msgstr "{step, select, start {Nichts davon läuft, bevor Sie Starten drücken.} stop {Die Befehle laufen. Die Adresse erscheint hier, sobald die Seite antwortet.} other {Nichts davon läuft.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.try.hint"
+msgstr "Einmal gestartet, läuft er weiter, wenn Sie die Seite wechseln oder diese Spalte schließen, bis Sie ihn hier stoppen oder die App verlassen oder neu laden. Es läuft immer nur ein Pull Request."
+
+#. js-lingui-explicit-id
+msgid "ui.try.ended"
+msgstr "Beendet: Seine Prozesse sind gestoppt und sein Ordner ist gelöscht."
+
+#. js-lingui-explicit-id
+msgid "ui.try.preview"
+msgstr "Dieser Pull Request hat eine Vorschau, daher läuft hier nichts. Die Adresse steht unten."
+
+#. js-lingui-explicit-id
 msgid "ui.kaizen.check"
 msgstr "{key, select, tests_run {Tests nach der letzten Änderung gelaufen} efficiency {Keine unnötigen Tool-Aufrufe} procedure_compliance {Arbeitsschritte eingehalten} redundant_tests {Nur nützliche Tests ergänzt} verbosity {Knappe Texte} other {{id}}}"
 
