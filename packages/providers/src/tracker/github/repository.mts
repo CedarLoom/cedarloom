@@ -340,6 +340,14 @@ const listedPr = ({ author, labels, reviewDecision, files, commits, ...pr }: PrN
 });
 // Whether gh failed because GitHub finds no such repository.
 const gone = (e: unknown) => /Could not resolve to a Repository/.test(String((e as { stderr?: unknown }).stderr || (e as Error).message));
+// The answer to a read of several repositories of which GitHub finds some no more, null for each of those: gh exits 1 on it, though its data
+// holds the others. Any other failure is thrown as gh gave it.
+const othersOf = (e: unknown): Heads => {
+  let doc: { data?: Heads | null; errors?: { type?: string; path?: unknown[] }[] };
+  try { doc = JSON.parse(String((e as { stdout?: unknown }).stdout ?? '')) as typeof doc; } catch { throw e; }
+  if (!doc.data || !doc.errors?.length || !doc.errors.every(({ type, path }) => type === 'NOT_FOUND' && path?.length === 1)) throw e;
+  return doc.data;
+};
 type Heads = Record<string, { isArchived?: boolean; pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
 // What a digest compares: head, state, draft, merge conflict, reviews, the last update and the count of check runs and statuses in
 // each state, so a check that completes changes it while the rollup stays pending.
@@ -704,10 +712,8 @@ export const github = (run: Run): RepositoryProvider => {
         const prs = list > 0 ? `pullRequests(states: OPEN, first: ${list}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { ${PR_NODE} } }` : 'pullRequests(states: OPEN) { totalCount }';
         return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { isArchived ${prs} defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
       }).join(' ')} }`;
-      let out: string;
-      // Of several, the read fails as a whole.
-      try { out = graphql(query); } catch (e) { if (asks.length === 1 && gone(e)) return [null]; throw e; }
-      const found = (JSON.parse(out) as { data: Heads }).data;
+      let found: Heads;
+      try { found = (JSON.parse(graphql(query)) as { data: Heads }).data; } catch (e) { found = othersOf(e); }
       return asks.map(({ list }, j) => {
         const r = found[`r${j}`];
         if (!r) return null;

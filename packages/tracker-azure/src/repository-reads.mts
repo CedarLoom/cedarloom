@@ -362,6 +362,8 @@ export const azureReads = ({ reqJson, reqCachedJson, reqText, getRepoMeta }: Azu
       let meta: ReturnType<typeof getRepoMeta>;
       try { meta = getRepoMeta(repo); } catch (e) { throw isNotFound(e) ? new Error(REPOSITORY_GONE) : e; }
       const name = stripRef(meta.defaultBranch) || 'main';
+      // Azure answers no other read of a disabled repository.
+      if (meta.isDisabled) return { archived: true, name, head: null, files: paths.map(() => null) };
       const headOid = self().branchHead(repo, name);
       if (!headOid) return null;
       const commitsRes = reqJson<{ value?: AzureCommit[] }>(

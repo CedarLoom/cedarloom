@@ -62,7 +62,8 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
   } catch (e) { warn(`count line: ${(e as Error).message}`); }
   // As found now, else as counted; one the config names no more is left out.
   const found = counts?.problems ?? [...problems.values()];
-  const named = found.length ? namedRepos(resolved()) : [];
+  let named: string[] = [];
+  if (found.length) try { named = namedRepos(resolved()); } catch { /* the config's own warning says why */ }
   for (const { repo, problem } of found) if (named.some((r) => same(r, repo))) console.log(problemLine(repo, problem));
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   // The supervisor runs, the watcher under it does not.

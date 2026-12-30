@@ -75,7 +75,7 @@ const LISTED = 500;
 // Each watched repository's default branch, whether its newest commit is red, into memory.red before any start, and its number of open
 // pull requests into memory.open, and that commit into memory.heads: one read (openPullRequests) per 50 repositories of one repository provider. A repository with open
 // pull requests at the last read also gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first,
-// below 100 at that read (pollRepo). A read that fails (a repository gone, say), and a repository whose providers cannot be read, leave
+// below 100 at that read (pollRepo). An archived repository goes into memory.archived instead. A read that fails, and a repository whose providers cannot be read, leave
 // those repositories red as their last read had them, and without a count or list.
 export async function readHeads(repos: [string, string | undefined][], memory: Memory) {
   const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map()), heads = (memory.heads ??= new Map());

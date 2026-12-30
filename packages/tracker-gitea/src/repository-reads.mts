@@ -301,6 +301,7 @@ export const giteaReads = (api: GiteaApi) => {
         name,
         head: { oid, state: combinedStatus(repo, oid), history: commits.map((c) => ({ oid: c.sha, bot: isBotLogin(c.author?.login) })) },
         files,
+        ...(r.archived && { archived: true as const }),
       };
     },
     defaultBranchHead: (repo) => {

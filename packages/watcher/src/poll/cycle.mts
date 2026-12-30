@@ -305,7 +305,7 @@ export async function cycle(memory: Memory, arrived: () => void = () => {}) {
   await readHeads(listedRepos, memory);
   // An archived repository takes no change: it is not polled, and what was noted of it ends.
   const live = (list: Listed) => list.filter(([repo]) => !memory.archived?.has(repo.toLowerCase()));
-  for (const repo of memory.archived ?? []) for (const key of notes.keys()) if (key === repo || key.startsWith(`${repo} `) || key.startsWith(`${repo}#`)) notes.delete(key);
+  for (const repo of memory.archived ?? []) for (const key of notes.keys()) if (key === repo || key.startsWith(`${repo} `) || key.startsWith(`${repo}#`)) { memory.seen.delete(notes.get(key)!.key); notes.delete(key); }
   // Before queueDue: a model server left up has the queue read on this poll.
   const pools = readServers(p, listedRepos);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
