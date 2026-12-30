@@ -412,7 +412,7 @@ test('project: on a wide screen name and control of a setting stay within 60rem'
   await viewWith(page, pageAnswers().answers, '/projects/acme/app?tab=settings');
   const row = page.getByRole('main').getByRole('group', { name: 'maxWorkers', exact: true });
   const name = await boxOf(row.getByRole('heading'));
-  const control = await boxOf(row.getByRole('spinbutton').or(row.getByRole('combobox')).first());
+  const control = await boxOf(row.locator('.setting-line-control'));
   expect(control.x + control.width - name.x).toBeLessThanOrEqual(960);
 });
 

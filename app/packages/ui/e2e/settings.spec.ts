@@ -476,8 +476,12 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await expect(days).toContainText('Default');
   await undo.click();
   await expect(input).toHaveValue('30');
+  // Tab leads to the key, which the saved line hides: the line takes the focus.
+  await input.fill('60');
+  await input.press('Tab');
+  await expect(days.getByRole('status')).toBeFocused();
   await accessible(page);
-  expect(sent).toEqual([30, null, 30, null, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+  expect(sent).toEqual([30, null, 30, null, 30, 60].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
 test('settings: a field left for another page says there that it is saved, and Undo works there unless the value changed since', async ({
@@ -1214,7 +1218,7 @@ test('the models topic edits model roles in the user config', async ({ page }) =
   const build = page.getByRole('group', { name: 'Build', exact: true });
   await expect(build.getByRole('checkbox', { name: 'Different per risk' })).toBeChecked();
   await build.getByRole('combobox', { name: 'Low', exact: true }).selectOption('Fast');
-  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await expect(build.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent).toEqual([
     ['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }],
     ['/api/settings', { path: ['models', 'build'], scope: 'user', value: { low: 'fast' } }],

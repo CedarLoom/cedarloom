@@ -67,21 +67,15 @@
   min-width: 0;
 }
 
-/* The key gives way to the origin. */
+/* A long key wraps, none of it cut. */
 .setting-line-key {
   display: flex;
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 2.5rem;
 }
 
 .setting-line-key .setting-key {
   min-width: 0;
-}
-
-.setting-line-key code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .setting-line-where:has(> .setting-line-said > button) > .setting-line-origin,
