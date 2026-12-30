@@ -5,7 +5,7 @@ import { ownerOf, useLinks } from './github-page.ts';
 import { text } from './message.ts';
 
 /** Tracks which owner sections are collapsed in a grouped repository list. */
-const useClosedOwners = (): { closed: ReadonlySet<string>; toggle: (owner: string) => void } => {
+export const useClosedOwners = (): { closed: ReadonlySet<string>; toggle: (owner: string) => void } => {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const toggle = (owner: string): void =>
     setClosed((before) => new Set(before.has(owner) ? [...before].filter((one) => one !== owner) : [...before, owner]));
@@ -13,7 +13,7 @@ const useClosedOwners = (): { closed: ReadonlySet<string>; toggle: (owner: strin
 };
 
 /** Collapsible owner header with its count and an external link to the organization or user page on GitHub. */
-const OwnerHeader = ({
+export const OwnerHeader = ({
   owner,
   count,
   open,

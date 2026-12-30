@@ -25,6 +25,7 @@ import { ItemLink, itemOf } from './starts.tsx';
 import { costText, numberText } from './task-format.ts';
 import { taskKey } from './task-measures.ts';
 import { Tiles } from './tiles.tsx';
+import { TryChange } from './try-change.tsx';
 import { When } from './when.tsx';
 
 const isOpen = ({ status }: Pull): boolean => status === 'open' || status === 'draft';
@@ -48,6 +49,7 @@ const Header = ({ pull }: { pull: Pull }): ReactNode => (
         <>
           <ChecksBadge checks={pull.checks} />
           <MergeBadges {...pull} />
+          <TryChange pull={itemOf(pull)} />
         </>
       )}
     </Group>

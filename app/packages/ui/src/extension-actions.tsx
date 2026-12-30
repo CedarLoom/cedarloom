@@ -207,7 +207,7 @@ const useActionRun = ({ client, id, refresh, action, row }: ActionProps) =>
   useExtensionRun({
     client,
     refresh,
-    begin: (input) =>
+    begin: (input: JsonValue | undefined) =>
       client.POST('/api/extensions/{id}/actions/{action}/runs', {
         params: { path: { id, action: action.name } },
         body: startOf(row, input),

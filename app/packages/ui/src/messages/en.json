@@ -2191,9 +2191,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "stuck": ["Stuck"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
     "ui.factory.output-unknown": ["last output unknown"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Projects"],
+    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Needs you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Merged, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      ", one mark per task"
+    ],
+    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.does": [
       [
@@ -6325,6 +6384,32 @@
           "other": [
             "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
           ]
+        }
+      ]
+    ],
+    "ui.try.action": ["Try this change"],
+    "ui.try.ask": [
+      "The commands run on this computer as you, outside any sandbox, with your files, your sign-ins and your network."
+    ],
+    "ui.try.commands": ["Commands:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["It ended: its processes are stopped and its folder is deleted."],
+    "ui.try.facts": ["What runs"],
+    "ui.try.hint": [
+      "Once started, it goes on when you change the page or close this column, until you stop it here or leave or reload the app. One pull request runs at a time."
+    ],
+    "ui.try.of": ["Try ", ["pull"]],
+    "ui.try.preview": ["This pull request has a preview, so nothing runs here. Its address is below."],
+    "ui.try.reading": ["Reading the pull request."],
+    "ui.try.step": [["step", "select", { "start": ["Start"], "stop": ["Stop"], "other": ["Try again"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nothing of it runs before you press Start."],
+          "stop": ["The commands run. The address shows here once the page answers."],
+          "other": ["Nothing of it runs."]
         }
       ]
     ],
