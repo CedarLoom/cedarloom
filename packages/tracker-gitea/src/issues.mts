@@ -2,7 +2,7 @@
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import { giteaBase } from '@cedarloom/contracts/origins';
 import type { Run } from '@cedarloom/contracts/tracker';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
+import type { ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
@@ -60,6 +60,7 @@ type GiteaPrFile = { filename: string; status: string };
 // The release of Gitea 1.26, the first to give content_version: an issue from before it may have body edits the counter does not hold.
 const COUNTED = Date.parse('2026-04-18T00:00:00Z');
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
+const reasonOf = (i: GiteaIssue) => (stateOf(i.state) !== 'CLOSED' ? null : (i.labels ?? []).some((l) => l.name.toLowerCase() === 'duplicate') ? 'DUPLICATE' : 'COMPLETED');
 // The most issues of an update window Gitea's list is read for, ten pages.
 const WINDOW = 500;
 // Do not trust user.is_admin or unverified commenters as repository MEMBER/OWNER (fail closed for cross-host trust checks).
@@ -169,12 +170,13 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     }
     return out;
   };
-  // The issues that block n (dependencies) or that n blocks (blocks), each with its state.
+  // The issues that block n (dependencies) or that n blocks (blocks), each with its state and why it closed.
   const related = (repo: string, n: number, list: 'dependencies' | 'blocks', cached: boolean) =>
-    getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}/${list}`, undefined, cached).map((i): Blocker => ({
+    getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}/${list}`, undefined, cached).map((i) => ({
       repo: i.repository?.full_name ?? repo,
       number: i.number,
       state: stateOf(i.state),
+      stateReason: reasonOf(i),
     }));
 
   const issues: IssueProvider = {
@@ -234,8 +236,6 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
           break;
         }
         for (const i of res.data) {
-          const closed = stateOf(i.state) === 'CLOSED';
-          const dup = (i.labels ?? []).some((l) => l.name.toLowerCase() === 'duplicate');
           let commentNodes: { author: { login: string | null }; body: string; createdAt: string; url: string }[] = [];
           let totalComments = 0;
           try {
@@ -270,7 +270,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
             title: i.title,
             body: i.body ?? '',
             state: stateOf(i.state),
-            stateReason: closed ? (dup ? 'DUPLICATE' : 'COMPLETED') : null,
+            stateReason: reasonOf(i),
             url: i.html_url,
             createdAt: i.created_at,
             updatedAt: i.updated_at,
@@ -346,11 +346,9 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
 
     view: (repo, n) => {
       const i = getJson<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}`);
-      const closed = stateOf(i.state) === 'CLOSED';
-      const dup = (i.labels ?? []).some((l) => l.name.toLowerCase() === 'duplicate');
       return {
         state: stateOf(i.state),
-        stateReason: closed ? (dup ? 'DUPLICATE' : 'COMPLETED') : null,
+        stateReason: reasonOf(i),
         title: i.title,
         body: i.body ?? '',
         labels: (i.labels ?? []).map((l) => ({ name: l.name })),

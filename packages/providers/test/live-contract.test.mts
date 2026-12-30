@@ -160,8 +160,8 @@ async function issueContract(steps: Steps, issues: IssueProvider, { repo, other,
   });
   if (!steps.lacks('issues', 'addBlocker')) await steps.step('blockers', () => {
     issues.addBlocker(repo, n, issues.id(repo, blocker));
-    assert.deepEqual(issues.blockers(repo, n, false), [{ repo, number: blocker, state: 'OPEN' }]);
-    assert.deepEqual(issues.blocking(repo, blocker), [{ repo, number: n, state: 'OPEN' }]);
+    assert.deepEqual(issues.blockers(repo, n, false), [{ repo, number: blocker, state: 'OPEN', stateReason: null }]);
+    assert.deepEqual(issues.blocking(repo, blocker), [{ repo, number: n, state: 'OPEN', stateReason: null }]);
     issues.removeBlocker(repo, n, issues.id(repo, blocker));
     assert.deepEqual(issues.blockers(repo, n, false), []);
   });

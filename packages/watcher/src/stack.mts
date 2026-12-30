@@ -8,6 +8,7 @@ import { hookFreeGit } from '@cedarloom/shared/git';
 import { checkStates } from '@cedarloom/config/merge';
 import { BRANCH } from '@cedarloom/config/policy';
 import { uncut } from './common.mts';
+import type { Holding } from './ready.mts';
 import { withoutBots } from './watch.mts';
 import { REPOSITORY_PROVIDERS, type OpenPullRequest } from '@cedarloom/contracts/tracker';
 
@@ -36,11 +37,12 @@ export function below(prs: Part[], pr: Part, def: string): Part[] | null {
 // The pull request number an issue stacks on, or null (it stays parallel). Its one open blocker, with no Starts after line, stacks on the
 // pull request that blocker has (closing: the one open pull request of the repository that closes issue n, null for none or several): a
 // Blocked by edge, also the chain `issue split --chain` writes between the parts of a split L ticket. With no blocker, the one pull
-// request its Starts after line names alone stacks it: an ordered series of issues names its order there. repo: the issue's repository.
-export function lowerOf({ repo, blockers, after }: { repo: string; blockers: string[]; after: { times: unknown[]; pulls: string[]; bad: unknown[] } }, closing: (n: number) => number | null): number | null {
+// request its Starts after line names alone stacks it: an ordered series of issues names its order there. repo: the issue's repository. A dropped
+// blocker (ready.mts Holding) stacks nothing, even while its pull request is still open.
+export function lowerOf({ repo, blockers, after }: { repo: string; blockers: Holding[]; after: { times: unknown[]; pulls: string[]; bad: unknown[] } }, closing: (n: number) => number | null): number | null {
   const here = (ref: string) => { const [, name, n] = /^(.+)#(\d+)$/.exec(ref) ?? []; return name?.toLowerCase() === repo.toLowerCase() ? Number(n) : null; };
   const alone = !after.times.length && !after.bad.length;
-  if (blockers.length === 1 && alone && !after.pulls.length) { const n = here(blockers[0]!); return n === null ? null : closing(n); }
+  if (blockers.length === 1 && blockers[0]!.dropped === null && alone && !after.pulls.length) { const n = here(blockers[0]!.ref); return n === null ? null : closing(n); }
   if (!blockers.length && alone && after.pulls.length === 1) return here(after.pulls[0]!);
   return null;
 }
