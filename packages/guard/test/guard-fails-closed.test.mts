@@ -104,6 +104,7 @@ async function opencodeCall(root: string) {
     location: { directory: tmpdir() },
     skill: { transform: async () => {} },
     tool: { hook: async (name: string, fn: (event: object) => Promise<unknown>) => { hooks[name] = fn; } },
+    permission: { hook: async () => {} },
     session: { hook: async () => {} },
   });
   return hooks['execute.before']!({ tool: 'shell', input: { command: 'echo hi' }, sessionID: 's1' });

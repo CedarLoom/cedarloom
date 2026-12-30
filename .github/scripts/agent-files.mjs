@@ -44,6 +44,9 @@ const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong resul
 // The effect an allowed action gets in an OpenCode agent: every other action, MCP tools included, is denied. Shell commands and edits
 // ask, as a Claude Code subagent's do by default, so no user rule is widened.
 const OPENCODE_ASKS = ['shell', 'edit'];
+// OpenCode fetches a page in Code Mode alone, whose tool is execute. It offers the tools of the actions allowed beside it too, so only an agent that
+// may write and run commands anyway gets it: the read-only ones fetch none.
+const codeMode = (allowed) => (['webfetch', 'shell', 'edit'].every((a) => allowed.includes(a)) ? ['execute'] : []);
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -228,7 +231,7 @@ function antigravityAgent({ name, description, tools, body, role }, { models }) 
 function opencodeAgent({ description, tools, body, role }, models) {
   const rule = (action, effect) => `  - action: ${JSON.stringify(action)}\n    resource: "*"\n    effect: ${effect}\n`;
   const allowed = [...new Set(tools.flatMap((t) => HOSTS.opencode.agents.tools[t] ?? []))];
-  const rules = [rule('*', 'deny'), ...allowed.map((a) => rule(a, OPENCODE_ASKS.includes(a) ? 'ask' : 'allow'))].join('');
+  const rules = [rule('*', 'deny'), ...[...allowed, ...codeMode(allowed)].map((a) => rule(a, OPENCODE_ASKS.includes(a) ? 'ask' : 'allow'))].join('');
   const c = firstOn(models, role, 'opencode');
   const model = c ? `model: ${c.model}${c.effort ? `#${c.effort}` : ''}\n` : '';
   return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;

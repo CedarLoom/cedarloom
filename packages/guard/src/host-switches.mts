@@ -12,6 +12,7 @@ import { json } from '@cedarloom/shared/jsonc';
 import { fill, held, program, shown } from '@cedarloom/config/guard-names';
 import type { RuleId } from '@cedarloom/config/guard-rules';
 import { above, cdTarget, commandFolders, expand, from, home, identity, isFolder, keepsFolder, type Keys, lostFolder, patchFiles, places, readings, toolPath, whole, writeTargets } from './owner-files.mts';
+import { refusedApi } from './opencode-api.mts';
 import { IN_FOLDER } from './unwrap.mts';
 
 const SWITCHES = AGENTS.map((agent) => HOSTS[agent].switches);
@@ -299,7 +300,7 @@ function signsIn(agent: Agent, args: string[]): boolean {
     && !words.slice(at + command.length).some(({ word }) => reads.includes(word))));
 }
 
-/** The rule of a shell command that starts a host's sign-in, that turns the hooks or the plugin off, by a host's command or a write of its settings or of the installed plugin, or that changes zsh's start file; null for any other. written: the targets its redirects write. */
+/** The rule of a shell command that starts a host's sign-in, that asks OpenCode's API for more than a harmless read, that runs a Copilot workflow, that turns the hooks or the plugin off, by a host's command or a write of its settings or of the installed plugin, or that changes zsh's start file; null for any other. written: the targets its redirects write. */
 export function switchedByShell(command: string, calls: string[][], written: string[], cwd: string, env: NodeJS.ProcessEnv, keys: Keys): RuleId | null {
   const elsewhere = OTHER_CONFIG.test(command), bare = STARTS_BARE.test(command), start = resolve(home(env), expand(cwd, env));
   let other: boolean | undefined;
@@ -314,6 +315,8 @@ export function switchedByShell(command: string, calls: string[][], written: str
     if ((host || fill(name)) && pluginOff(args) && held('guard-switch')) return 'guard-switch';
     if (host && (elsewhere || bare || (other ??= otherNode(command, calls, start, env)) || HOST_OFF[host](args, (path) => startedWith(path, calls, command, start, env))) && held('guard-switch')) return 'guard-switch';
     if ((host ? signsIn(host, args) : fill(name) && AGENTS.some((agent) => signsIn(agent, args))) && held('agent-sign-in')) return 'agent-sign-in';
+    if (host === 'opencode' && refusedApi(after(args, 'api')) && held('opencode-api')) return 'opencode-api';
+    if (host === 'copilot' && after(args, 'workflow')?.includes('run') && held('copilot-workflow')) return 'copilot-workflow';
     // A watcher started with another config merges by that one.
     if (elsewhere && run === 'cedarloom' && ['start', 'poll'].includes(args[0] ?? '') && held('guard-switch')) return 'guard-switch';
   }
