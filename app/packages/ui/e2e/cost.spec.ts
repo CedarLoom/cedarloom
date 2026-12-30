@@ -260,19 +260,19 @@ test.describe('on a small phone in German', () => {
           const { left, right, top, bottom } = label.getBoundingClientRect();
           return { said: label.textContent, left, right, top, bottom };
         });
-        return labels.flatMap((box, at) => [
-          ...(box.left < whole.left - 1 || box.right > whole.right + 1 ? [`${box.said} is cut`] : []),
-          ...labels
-            .slice(at + 1)
-            .filter(
-              (other) =>
-                box.left < other.right - 1 &&
-                other.left < box.right - 1 &&
-                box.top < other.bottom - 1 &&
-                other.top < box.bottom - 1,
+        const found: string[] = [];
+        for (const [at, box] of labels.entries()) {
+          if (box.left < whole.left - 1 || box.right > whole.right + 1) found.push(`${box.said} is cut`);
+          for (const other of labels.slice(at + 1))
+            if (
+              box.left < other.right - 1 &&
+              other.left < box.right - 1 &&
+              box.top < other.bottom - 1 &&
+              other.top < box.bottom - 1
             )
-            .map((other) => `${box.said} over ${other.said}`),
-        ]);
+              found.push(`${box.said} over ${other.said}`);
+        }
+        return found;
       });
     for (const size of ['100%', '200%']) {
       // oxlint-disable-next-line no-await-in-loop -- one page takes the sizes in turn
