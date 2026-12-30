@@ -123,7 +123,7 @@ The job `devcontainer` of `ci.yml` runs, on a pull request and in the merge queu
 
 ### Live providers
 
-The workflow `live-providers.yml` runs the [live contract suite](providers/index.md#live-contract-suite) against Gitea, Forgejo and GitLab in containers, weekly and by hand, and is no part of `check`. Its images are pinned by digest in `.github/scripts/live-hosts.mjs`, `glab` by its SHA-256 in the workflow, and both move by hand.
+The workflow `live-providers.yml` runs the [live contract suite](providers/index.md#live-contract-suite) against Gitea, Forgejo and GitLab in containers, weekly and by hand, and is no part of `check`. Its images are pinned by digest in `.github/scripts/live-hosts.mjs` and move by hand.
 
 ### Token budget
 

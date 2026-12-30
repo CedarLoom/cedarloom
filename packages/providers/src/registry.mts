@@ -5,7 +5,6 @@ import type { IssueProvider, RepositoryLinks, RepositoryProvider, Run } from '@c
 import { githubIssues } from './tracker/github/issues.mts';
 import { budget, ghProgram, github, githubLinks } from './tracker/github/repository.mts';
 import { command } from './session/run.mts';
-import { executable } from '@cedarloom/shared/git';
 export { lackedRights, refusedTokens, rightsText } from './tracker/rights.mts';
 export type { Picture } from './tracker/pictures.mts';
 import { HOSTED, originOf, status, type Hosted } from '@cedarloom/contracts/names';
@@ -40,11 +39,10 @@ const gitlab = {
 };
 const jira = () => load('@cedarloom/tracker-jira/issues') as typeof import('@cedarloom/tracker-jira/issues');
 const linear = () => load('@cedarloom/tracker-linear/issues') as typeof import('@cedarloom/tracker-linear/issues');
-const CLI_REPOSITORY_PROVIDERS = new Set(['github', 'gitlab']);
 const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
   repository: {
     github: (run = budget) => github(run),
-    gitlab: (run = budget) => gitlab.repository().gitlab(run.of?.('glab') ?? run),
+    gitlab: (run) => gitlab.repository().gitlab(run),
     gitea: (run) => gitea.repository().giteaRepository(run),
     forgejo: (run) => gitea.repository().forgejoRepository(run),
     azure: (run) => azure.repository().azureRepository(run),
@@ -62,7 +60,7 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
 const LINKS: Record<string, () => RepositoryLinks> = {
   github: () => githubLinks, gitlab: () => gitlab.repository().gitlabLinks, gitea: () => gitea.repository().giteaLinks, forgejo: () => gitea.repository().forgejoLinks, azure: () => azure.repository().azureLinks,
 };
-const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: () => executable('glab'), gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitlab: () => process.execPath, gitea: () => process.execPath, forgejo: () => process.execPath, azure: () => process.execPath };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;
@@ -113,11 +111,10 @@ export const originMatch = (url: string): { repo: string; links: RepositoryLinks
   return found && { repo: found.repo, links: links(found.provider) };
 };
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
-// runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).
-// A bare Run function is forwarded only to CLI repository providers (github, gitlab) and GitHub issues so CLI runners never reach
-// HTTP providers; pass { repository?, issues? } to inject a custom runner for any provider. Throws on a name the capability does not know.
+// runner (the watcher's API budget for GitHub, HTTP for the others). A bare Run function, a runner of gh, goes to GitHub alone; pass
+// { repository?, issues? } to inject a custom runner for any provider. Throws on a name the capability does not know.
 export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
-  const repoRun = typeof run === 'function' ? (CLI_REPOSITORY_PROVIDERS.has(names.repository) ? run : undefined) : run?.repository;
+  const repoRun = typeof run === 'function' ? (names.repository === 'github' ? run : undefined) : run?.repository;
   const issueRun = typeof run === 'function' ? (names.issues === 'github' ? run : undefined) : run?.issues;
   return {
     repository: made('repository', HOSTS.repository, names.repository, repoRun),

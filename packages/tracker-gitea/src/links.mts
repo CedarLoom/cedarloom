@@ -1,6 +1,5 @@
 // The links of a Gitea or Forgejo repository, without the provider's code. One call reaches the API here: a Forgejo run's page is
 // numbered apart from the run.
-import { gitProgram, hookFreeGit } from '@cedarloom/shared/git';
 import { giteaBase, type GiteaFlavor, giteaOrigin, isGiteaName } from '@cedarloom/contracts/origins';
 import type { Page, RepositoryLinks } from '@cedarloom/contracts/tracker';
 import { httpClient, httpRunner } from '@cedarloom/providers/tracker/http';
@@ -60,13 +59,3 @@ export const giteaLinks: RepositoryLinks = makeLinks('gitea');
 export const forgejoLinks: RepositoryLinks = makeLinks('forgejo');
 
 export const linksOf = (flavor: GiteaFlavor): RepositoryLinks => (flavor === 'forgejo' ? forgejoLinks : giteaLinks);
-
-// Resolves the current checkout's origin repository using hookFreeGit without importing packages/config/src/config.mts.
-export function originFromCwd(links: RepositoryLinks): string {
-  const git = gitProgram();
-  if (!git) throw new Error('git is not on PATH to resolve the current repository');
-  const url = hookFreeGit(process.cwd(), git, 10_000)('remote', 'get-url', 'origin').trim();
-  const repo = links.parseRepository(url);
-  if (!repo) throw new Error('origin URL names no repository on the configured Gitea/Forgejo host');
-  return repo;
-}

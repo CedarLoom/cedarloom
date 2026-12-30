@@ -11,7 +11,7 @@
 # the setup action with the Node image (version and digest) in .devcontainer/Dockerfile and the
 # npm that packageManager of ci/tools/package.json names, the Debian packages of that Dockerfile, the engine test images in
 # packages/providers/test/container-engine.test.mts and devcontainer-engine.test.mts, the Gitea, Forgejo and GitLab
-# images in .github/scripts/live-hosts.mjs, glab with its SHA-256 in live-providers.yml, and pnpm in ci/tools with packageManager in
+# images in .github/scripts/live-hosts.mjs, and pnpm in ci/tools with packageManager in
 # package.json, whose versions match (check.mjs), @dietrichgebert/ponytail in package.json with the version and hashes of
 # extensions/ponytail/plugin/hooks/resolve.mts, and the tools of plugins/cedarloom-skills/skills/maintain/references/tools.md (StrykerJS
 # also in test-audit.md beside it).

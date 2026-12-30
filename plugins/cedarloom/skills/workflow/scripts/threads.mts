@@ -12,21 +12,21 @@ import type { Run } from '@cedarloom/contracts/tracker';
 import { AGENT_LINE, agentPost } from '@cedarloom/shared/thread';
 import { help } from '@cedarloom/shared/help';
 
-const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => {
-  try { return r(args, input); } catch (e) {
+const gh = runner({ stderr: 'inherit' });
+const run: Run = (args, input) => {
+  try { return gh(args, input); } catch (e) {
     // The provider CLI already printed its message on the inherited stderr; one that did not run gets the error's.
     if (typeof (e as { status?: unknown }).status !== 'number') console.error((e as Error).message);
     process.exit(1);
   }
-}, r.of ? { of: (tool: string) => wrap(r.of!(tool)) } : {});
-const run = wrap(runner({ stderr: 'inherit' }));
+};
 const repositoryOf = () => hosted(resolveProviders({ project: process.cwd(), skipProject: true }), run).repository;
 const NUMBER = /^[1-9]\d*$/;
 // GitHub GraphQL node ids, GitLab discussion thread paths, Gitea/Forgejo thread ids, or Azure DevOps thread ids (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
 const AZURE_THREAD_ID = new RegExp(`^azure:${REPO_NAME.source.slice(1, -1)}#[1-9]\\d*:[1-9]\\d*$`);
 const THREAD_ID = (id: string) => NODE_ID.test(id)
-  || (/^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/.test(id) && !id.includes('..') && !/%2e/i.test(id))
+  || (/^projects\/[A-Za-z0-9_.~%-]+\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/.test(id) && !id.includes('..') && !/%2e/i.test(id))
   || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'))
   || AZURE_THREAD_ID.test(id);
 

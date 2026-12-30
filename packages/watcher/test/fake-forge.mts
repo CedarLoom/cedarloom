@@ -1,5 +1,5 @@
-// A forge's REST API for its provider, in a process of its own, as the provider waits for each answer: it gives each path of answers its
-// value, any other file none and any other read an empty list, takes every write, and appends each request to the file log. A path that
+// A forge's REST API for its provider, in a process of its own, as the provider waits for each answer: it gives each path of answers, with
+// its query or without, its value, any other file none and any other read an empty list, takes every write, and appends each request to the file log. A path that
 // holds a line of the file limited gets a rate limit of 10 minutes. It ends with the test's process.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,10 +11,10 @@ const server = require('node:http').createServer(async (req, res) => {
   for await (const _ of req);
   const path = req.url.split('?')[0], read = req.method === 'GET';
   appendFileSync(log, req.method + ' ' + path + '\\n');
-  const missing = read && !(path in answers) && path.includes('/contents/');
+  const missing = read && !(path in answers) && /\\/(contents|repository\\/files)\\//.test(path);
   const held = readFileSync(limited, 'utf8').split('\\n').some((part) => part && path.includes(part));
   res.writeHead(held ? 429 : missing ? 404 : 200, { 'content-type': 'application/json', ...(held ? { 'retry-after': '600' } : {}) });
-  res.end(JSON.stringify(held ? { message: 'too many requests' } : read ? answers[path] ?? [] : {}));
+  res.end(JSON.stringify(held ? { message: 'too many requests' } : read ? answers[req.url] ?? answers[path] ?? [] : {}));
 });
 process.stdin.resume().on('end', () => process.exit());
 server.listen(0, '127.0.0.1', () => console.log(server.address().port));`;

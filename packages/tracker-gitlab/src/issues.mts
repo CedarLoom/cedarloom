@@ -1,13 +1,14 @@
 // The GitLab issue provider (packages/contracts/src/tracker.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import { gitlabBase } from '@cedarloom/contracts/origins';
+import { gitlabAccess as config, gitlabHttp } from './api.mts';
 import type { Run } from '@cedarloom/contracts/tracker';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from '@cedarloom/contracts/tracker';
 import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-events';
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { isBot, level, noteEditors, permissionOf } from './repository.mts';
 import { UNKNOWN_EDITOR, type Editor } from '@cedarloom/contracts/tracker';
-import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
+import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -76,22 +77,16 @@ function repoFromUrl(webUrl: string | undefined, fallback: string): string {
 const etags: EtagCache = new Map();
 
 export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
-  const config = () => {
-    const { base } = gitlabBase();
-    const token = process.env['GITLAB_TOKEN'];
-    const headers: Record<string, string> = token ? { 'PRIVATE-TOKEN': token } : {};
-    return { base, api: `${base}/api/v4`, headers };
-  };
-  const http = httpClient(run, config, { etags });
+  const http = gitlabHttp(run, etags);
   const project = (repo: string) => `/projects/${encodeURIComponent(repo)}`;
 
   // The accounts that changed an issue's title or description, from its system notes, whose action only GraphQL names (a ticked checklist
   // item is a task); unknown where the answer lacks the issue, is cut short or holds a note without its action. A failed call throws.
   const textEditors = (repo: string, n: number): Editor[] => {
-    const { base } = config();
-    const res = http.send<{ data?: { project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean }; nodes: { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null }[] } } | null } | null }; errors?: unknown }>('POST', `${base}/api/graphql`, {
-      body: { query: 'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100) { pageInfo { hasNextPage } nodes { author { username } systemNoteMetadata { action } } } } } }', variables: { path: repo, iid: String(n) } },
-    }).data;
+    const res = http.graphql<{ project?: { issue?: { notes: { pageInfo: { hasNextPage: boolean }; nodes: { author: { username: string } | null; systemNoteMetadata: { action: string | null } | null }[] } } | null } | null }>(
+      'query($path: ID!, $iid: String!) { project(fullPath: $path) { issue(iid: $iid) { notes(filter: ONLY_ACTIVITY, first: 100) { pageInfo { hasNextPage } nodes { author { username } systemNoteMetadata { action } } } } } }',
+      { path: repo, iid: String(n) },
+    );
     const notes = res.errors ? undefined : res.data?.project?.issue?.notes;
     if (!notes || notes.pageInfo.hasNextPage || notes.nodes.some((note) => !note.systemNoteMetadata?.action)) return [UNKNOWN_EDITOR];
     return notes.nodes.filter((note) => ['title', 'description', 'task'].includes(note.systemNoteMetadata!.action!)).map((note) => ({ author: note.author?.username ?? null, association: 'NONE' }));

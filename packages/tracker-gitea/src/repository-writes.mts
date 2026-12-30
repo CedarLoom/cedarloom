@@ -3,7 +3,8 @@ import { giteaBase, isGiteaName } from '@cedarloom/contracts/origins';
 import { asOneComment, type RepositoryProvider } from '@cedarloom/contracts/tracker';
 import { fileForm, httpError, uploadBelow, uploadImages } from '@cedarloom/providers/tracker/http';
 import { COMMIT_SHA, DRAFT_TITLE, type GiteaApi, type GtLabel, type GtPr, type GtReviewComment, isUnsupportedStatus, positiveId, repoPath } from './api.mts';
-import { linksOf, originFromCwd } from './links.mts';
+import { linksOf } from './links.mts';
+import { originFromCwd } from '@cedarloom/providers/tracker/origin';
 
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 

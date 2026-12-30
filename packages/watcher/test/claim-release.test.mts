@@ -53,15 +53,6 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 process.env['PATH'] = `${bin}:${process.env['PATH']}`;
-// GitLab's repository provider asks glab who may write: me may, outsider only reads.
-writeFileSync(join(bin, 'glab'), `#!/bin/sh
-case "$*" in
-  *users?username=me) echo '[{"id":1,"username":"me"}]' ;;
-  *users?username=outsider) echo '[{"id":2,"username":"outsider"}]' ;;
-  *members/all/1) echo '{"username":"me","state":"active","access_level":40}' ;;
-  *members/all/2) echo '{"username":"outsider","state":"active","access_level":10}' ;;
-esac
-`, { mode: 0o755 });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', repos: { 'o/a': { path: clone }, ...Object.fromEntries(['gitea', 'forgejo', 'gitlab', 'jira'].map((issues) => [`o/${issues}`, { workMode: 'off', providers: { repository: issues === 'jira' ? 'gitea' : issues, issues } }])) }, flow: { triggers: { implement: { enabled: false }, shape: { enabled: false } } } }));
 
@@ -108,6 +99,10 @@ const gitlabAt = (repo: string) => {
   const issue = (iid: number) => ({ iid, title: 'T', state: 'opened', labels: ['cl:session'], web_url: '', created_at: old, updated_at: old });
   return {
     [`${at}/issues`]: [5, 6, 7].map(issue),
+    '/api/v4/users?username=me': [{ id: 1, username: 'me' }],
+    '/api/v4/users?username=outsider': [{ id: 2, username: 'outsider' }],
+    [`${at}/members/all/1`]: { username: 'me', state: 'active', access_level: 40 },
+    [`${at}/members/all/2`]: { username: 'outsider', state: 'active', access_level: 10 },
     ...perIssue((n, posts) => ({
       [`${at}/issues/${n}`]: issue(Number(n)),
       [`${at}/issues/${n}/resource_label_events`]: [{ id: 1, action: 'add', label: { name: 'cl:session' }, user: { username: 'me' }, created_at: old }],

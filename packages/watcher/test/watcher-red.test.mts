@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { installSessionProvider, linkGit } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import type { Memory } from '../src/common.mts';
+import { fakeForge } from './fake-forge.mts';
 import { pollOf } from './poll-memory.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -86,7 +87,7 @@ case "$*" in
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   "issue view 6 -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Workflow failed: .github/workflows/refresh.yml","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   "run rerun "*) if [ -e '${refusedFile}' ]; then echo 'run 12 cannot be rerun' >&2; exit 1; fi ;;
-  "issue create -R o/g "*) echo 'https://gitlab.com/o/g/-/issues/9' ;;
+  "issue create -R o/g "*) echo "$GITLAB_HOST/o/g/-/issues/9" ;;
   "pr list"*|"issue list"*|"label list"*) echo '[]' ;;
   *) ;;
 esac
@@ -361,17 +362,14 @@ test('watcher red workflow: a failed scheduled run opens one owner issue that qu
   assert.doesNotMatch(created[0]!, /Set up job/);
 });
 
-test('watcher red workflow: the owner issue of a failed GitLab pipeline links it and quotes no job log', () => {
+test('watcher red workflow: the owner issue of a failed GitLab pipeline links it and quotes no job log', async (t) => {
   const pipeline = { id: 7, name: 'nightly', status: 'failed', source: 'schedule', ref: 'main', sha: RED, project_id: 1, created_at: '2026-12-07T06:00:00Z', updated_at: '2026-12-07T06:01:00Z', web_url: 'https://gitlab.com/o/g/-/pipelines/7' };
   const failed = { id: 11, name: 'deploy', status: 'failed', failure_reason: 'script_failure', allow_failure: false, started_at: '2026-12-07T06:00:00Z', finished_at: '2026-12-07T06:01:00Z' };
-  writeFileSync(join(bin, 'glab'), `#!/bin/sh
-case "$*" in
-  *"/pipelines?"*) echo '${JSON.stringify([pipeline])}' ;;
-  *"/pipelines/7/jobs"*) echo '${JSON.stringify(failed)}' ;;
-  *"/jobs/11/trace") echo 'internal-host.example answered 503' ;;
-  *) echo '{}' ;;
-esac
-`, { mode: 0o755 });
+  const at = '/api/v4/projects/o%2Fg', log = join(root, 'gitlab.log'), limited = join(root, 'limited');
+  for (const file of [log, limited]) writeFileSync(file, '');
+  const forge = await fakeForge({ log, limited, answers: { [`${at}/pipelines`]: [pipeline], [`${at}/pipelines/7/jobs`]: [failed], [`${at}/jobs/11/trace`]: 'internal-host.example answered 503' } });
+  t.after(forge.stop);
+  Object.assign(process.env, { GITLAB_HOST: forge.host, GITLAB_TOKEN: 'invented' });
   writeFileSync(issuesFile, '[]');
   writeFileSync(calls, '');
   pollWorkflows('o/g', 'main', pollOf(resolveConfig({ project: null, repo: 'o/g' }), memory(new Map())));

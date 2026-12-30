@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { escaped, watcherEnv } from '@cedarloom/shared/child';
 import { executable } from '@cedarloom/shared/git';
-import { GITHUB_NAME, githubHost, githubOrigin, gitlabBase, onGithub } from '@cedarloom/contracts/origins';
+import { GITHUB_NAME, githubHost, githubOrigin, onGithub } from '@cedarloom/contracts/origins';
 import { keep, RATE_LIMIT } from '@cedarloom/config/policy';
 import { authorLogin, validLogin } from '@cedarloom/shared/precheck';
 import { AGENT_LINE, byAgent } from '@cedarloom/shared/thread';
@@ -19,28 +19,25 @@ import { noRules, statusDetail } from '@cedarloom/contracts/tracker';
 import { NO_BRANCH_YET } from '@cedarloom/contracts/tracker-rules';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { BranchRules, Check, CheckDetail, DefaultBranch, Etags, ListedPullRequest, MergeQueueRule, OpenPullRequest, OwnedRepository, Page, Post, PullRequest, PullRequestRef, QueueRemoval, RepositoryLinks, RepositoryProvider, RepositorySettings, Ruleset, Run, StoppedJob } from '@cedarloom/contracts/tracker';
-type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
-// A runner of gh, or of another provider's tool, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
+// A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
 // default the caller's, either as plain gives it. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
 // The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
-// reads one line at a time, and without GLAB_ENABLE_CI_AUTOLOGIN, under which glab in a GitLab job asks the job's server, not GITLAB_HOST.
-const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined, GLAB_ENABLE_CI_AUTOLOGIN: undefined });
+// reads one line at a time.
+const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
 const commandOf = (options: RunOptions, args: string[], input?: string): Command => {
-  const { tool = 'gh', program: file, env, stderr = 'pipe', ...limits } = options;
-  const gh = file ?? executable(tool);
-  if (!gh) throw new Error(`${tool} is in no absolute folder of PATH`);
+  const { program: file, env, stderr = 'pipe', ...limits } = options;
+  const gh = file ?? ghProgram();
+  if (!gh) throw new Error('gh is in no absolute folder of PATH');
   const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
   return { file: gh, args, options: { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits } };
 };
-export const runner = (options: RunOptions = {}): Run => {
-  const call = (args: string[], input?: string, ms?: number) => {
-    const command = commandOf(ms === undefined ? options : { ...options, timeout: Math.ceil(ms) }, args, input);
-    return execFileSync(command.file, command.args, command.options) as string;
-  };
-  return options.program ? call : Object.assign(call, { of: (other: string) => runner({ ...options, tool: other }) });
+export const runner = (options: RunOptions = {}): Run => (args, input, ms) => {
+  const command = commandOf(ms === undefined ? options : { ...options, timeout: Math.ceil(ms) }, args, input);
+  return execFileSync(command.file, command.args, command.options) as string;
 };
 
 // A runner of gh for a script whose reads can go out several at once: ahead.read makes them, and an equal call then gets its answer.
@@ -56,13 +53,13 @@ const RATE_WAIT = 60_000;
 const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs. A call that succeeds resets the wait. host: whose calls they are, for those lines; at: that
-// host's name in pauses, which keeps the wait and any other hold on its calls. A call that runs beside others (read-ahead.mts) goes through enter, which throws while the wait runs, and
-// says to left how it ended: those out when a limit comes count as one.
-export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now, host = 'GitHub', at = () => host, pauses: Pauses = new Map<string, Pause>()) {
+// paused() says whether the wait still runs. A call that succeeds resets the wait. at: GitHub's host
+// in pauses, which keeps the wait and any other hold on its calls. A call that runs beside others (read-ahead.mts) goes through enter,
+// which throws while the wait runs, and says to left how it ended: those out when a limit comes count as one.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now, at = () => 'GitHub', pauses: Pauses = new Map<string, Pause>()) {
   const until = () => pauses.get(at())?.until ?? 0;
   const paused = () => now() < until();
-  const enter = () => { if (paused()) throw new Error(`${host} calls paused until ${new Date(until()).toISOString()} ${pauses.get(at())?.why ?? AFTER_LIMIT}`); };
+  const enter = () => { if (paused()) throw new Error(`GitHub calls paused until ${new Date(until()).toISOString()} ${pauses.get(at())?.why ?? AFTER_LIMIT}`); };
   const left = (e?: unknown) => {
     const last = pauses.get(at());
     if (last && now() < last.until) return;
@@ -71,7 +68,7 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
     if (!RATE_LIMIT.test(first)) return;
     const wait = last?.wait === undefined ? RATE_WAIT : Math.min(last.wait * 2, RATE_WAIT_MAX), end = now() + wait;
     pauses.set(at(), { until: end, wait });
-    log(`${host} rate limit (${first}): no ${host} call until ${new Date(end).toISOString()}`);
+    log(`GitHub rate limit (${first}): no GitHub call until ${new Date(end).toISOString()}`);
   };
   const call = (...args: A) => {
     enter();
@@ -101,7 +98,7 @@ const countUnchanged = (e?: unknown) => { if (unchanged(e)) calls.unchanged++; }
 const gate = rateGate((args: string[], input?: string, ms?: number) => {
   count(args);
   try { return free(args, input, ms); } catch (e) { countUnchanged(e); throw e; }
-}, (line) => warn(line), Date.now, 'GitHub', githubHost, hostPauses);
+}, (line) => warn(line), Date.now, githubHost, hostPauses);
 // The reads made for several repositories at once, each let out by the gate and counted as any other call.
 const isLimits = (args: string[]) => args[1] === 'rate_limit';
 const ahead = readsAhead((args) => {
@@ -110,19 +107,12 @@ const ahead = readsAhead((args) => {
   if (!isLimits(args)) count(args);
   return command;
 }, (e, args) => { if (!isLimits(args)) { countUnchanged(e); gate.left(e); } });
-// of: GitLab's tool in the watcher, uncounted, held by a rate gate of its own on the pause its host's HTTP calls share.
-const gates = new Map<string, Run>();
-const of = (tool: string) => {
-  const known = gates.get(tool) ?? rateGate(runner({ tool, env: watcherEnv }), (line) => warn(line), Date.now, tool, () => gitlabBase().url.host, hostPauses);
-  gates.set(tool, known);
-  return known;
-};
 // ahead: read makes the reads of several repositories, and beside those of one without holding the caller, whose answers the next equal calls get, until clear. While the gate holds, a
 // call throws even where its answer is there, as a repository read in part would decide on it.
 export const budget = Object.assign((args: string[], input?: string, ms?: number) => {
   if (isLimits(args)) return ahead.answer(args, input) ?? free(args, input, ms);
   return (ahead.planning() || !gate.paused() ? ahead.answer(args, input) : undefined) ?? gate(args, input, ms);
-}, { of, ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
+}, { ahead: { read: ahead.read, beside: ahead.beside, clear: ahead.clear } });
 
 // Each line of a --paginate --jq that prints one JSON object per item.
 export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);

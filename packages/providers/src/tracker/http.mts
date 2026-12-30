@@ -1,4 +1,4 @@
-// The HTTP client of the forges without a CLI (Gitea and Forgejo, Azure DevOps, Jira, Linear), synchronous over Run
+// The HTTP client of every tracker but GitHub, synchronous over Run
 // (packages/contracts/src/tracker.mts). Secrets stay in input, never in args; a redirect is not followed, so credentials
 // never cross hosts: it throws as any answer but a 2xx does. fileAt alone follows one, without the login.
 import { randomUUID } from 'node:crypto';
