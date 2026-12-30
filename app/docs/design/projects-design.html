@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects · CedarLoom</title>
+<style>
+/* The colors, sizes and radii of tokens.css; the font file is left out, as the page may load nothing. */
+:root {
+  --cl-font-family: "Albert Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --cl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --cl-page: #ffffff; --cl-surface: oklch(0.97 0.003 95); --cl-raised: oklch(0.94 0.003 95);
+  --cl-line: oklch(0.88 0.004 250); --cl-control-line: oklch(0.6 0.006 250);
+  --cl-ink: oklch(0.21 0.004 250); --cl-ink-2: oklch(0.45 0.006 250);
+  --cl-accent: #2e5e4e; --cl-on-accent: #ffffff; --cl-focus: oklch(0.21 0.004 250);
+  --cl-danger-text: #c92a2a; --cl-warn-text: #7a4f00;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.06), 0px 4px 12px 0px rgb(0 0 0 / 0.05);
+}
+[data-theme="dark"] {
+  --cl-page: oklch(0.16 0.004 250); --cl-surface: oklch(0.19 0.004 250); --cl-raised: oklch(0.23 0.004 250);
+  --cl-line: oklch(0.31 0.005 250); --cl-control-line: oklch(0.56 0.006 250);
+  --cl-ink: oklch(0.96 0.003 95); --cl-ink-2: oklch(0.78 0.005 250);
+  --cl-accent: #7fbfa6; --cl-on-accent: oklch(0.16 0.004 250); --cl-focus: #7fbfa6;
+  --cl-danger-text: #ffa8a8; --cl-warn-text: #f5c518;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.3);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cl-page); color: var(--cl-ink); font: 400 0.9375rem/1.55 var(--cl-font-family); }
+:focus-visible { outline: 2px solid var(--cl-focus); outline-offset: 2px; }
+a { color: inherit; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.app { display: grid; grid-template-columns: 14.75rem minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; padding: 0.75rem; border-right: 1px solid var(--cl-line); background: var(--cl-surface); }
+.side a { display: block; padding: 0.25rem 0.5rem; border-radius: 8px; text-decoration: none; font-size: 0.875rem; }
+.side a[aria-current] { background: var(--cl-raised); font-weight: 600; box-shadow: inset 2px 0 0 var(--cl-accent); }
+.brand { margin: 0 0.5rem 0.5rem; font-weight: 600; font-size: 1rem; }
+.grp { margin: 0.75rem 0.5rem 0.125rem; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--cl-ink-2); }
+.top { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0 3rem; border-bottom: 1px solid var(--cl-line); }
+.agents { margin: 0 auto 0 0; font-size: 0.8125rem; color: var(--cl-ink-2); white-space: nowrap; }
+.proto { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.8125rem; color: var(--cl-ink-2); }
+select { min-width: 0; min-height: 2rem; padding: 0 0.5rem; border: 1px solid var(--cl-control-line); border-radius: 8px; background: var(--cl-page); color: var(--cl-ink); font: inherit; font-size: 0.8125rem; }
+main { padding: 0.75rem 3rem 7rem; }
+h1 { margin: 0 0 1rem; font-size: 1.5rem; font-weight: 650; }
+
+.btn { min-height: 2rem; padding: 0 0.75rem; border: 1px solid var(--cl-control-line); border-radius: 8px; background: var(--cl-raised); color: var(--cl-ink); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn.primary { border-color: transparent; background: var(--cl-accent); color: var(--cl-on-accent); }
+.btn:disabled { border-color: var(--cl-line); color: var(--cl-ink-2); cursor: default; }
+.link { min-height: 1.5rem; padding: 0 0.125rem; border: 0; background: none; color: var(--cl-ink); font: inherit; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+
+/* Fixed columns: no number, mark or word moves another. */
+.board { container: board / inline-size; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+col.num { width: 5rem; }
+col.state { width: 11.5rem; }
+col.mode { width: 21rem; }
+th, td { height: 3.25rem; padding: 0.375rem 0.5rem; border-bottom: 1px solid var(--cl-line); text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+thead th { height: auto; padding-inline: 0.375rem; vertical-align: bottom; font-size: 0.8125rem; font-weight: 600; }
+thead .lab, thead .tot { display: block; }
+thead .tot { min-height: 1.25rem; font-weight: 400; color: var(--cl-ink-2); }
+thead .tot b { color: var(--cl-ink); }
+.org th, .org td { background: var(--cl-surface); }
+.fold { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; padding: 0 0.25rem 0 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fold svg { flex: none; }
+.fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.oname { font-size: 1rem; font-weight: 650; }
+.sub { display: block; font-size: 0.8125rem; color: var(--cl-ink-2); }
+.org .sub { padding-left: 1.25rem; }
+.sub a { margin-left: 0.75rem; }
+.proj th, .tuck td { padding-left: 1.75rem; }
+/* What the numbers do not say: a problem, or why nothing starts. Empty when there is nothing to add. */
+.state { font-size: 0.8125rem; line-height: 1.25rem; color: var(--cl-ink-2); }
+.state span { display: flex; align-items: center; gap: 0.375rem; }
+.state .bad { color: var(--cl-danger-text); font-weight: 600; }
+.state svg { flex: none; }
+.tuck .fold { color: var(--cl-ink-2); font-size: 0.875rem; }
+.proj th a { font-weight: 600; }
+/* A project that is Off is quieter by its name alone: its numbers and its problems keep their full weight. */
+.proj.off th a { font-weight: 400; color: var(--cl-ink-2); }
+
+.cell { display: inline-flex; align-items: center; gap: 4px; min-width: 2.75rem; min-height: 2rem; padding: 0 0.5rem; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--cl-ink); font: inherit; font-weight: 600; cursor: pointer; }
+.cell.zero { color: var(--cl-ink-2); font-weight: 400; cursor: default; }
+button.cell:hover { background: var(--cl-raised); }
+.cell[aria-pressed="true"] { border-color: var(--cl-accent); }
+.stuck { display: inline-flex; align-items: center; gap: 4px; }
+.tri { color: var(--cl-danger-text); }
+.dia { color: var(--cl-warn-text); }
+
+.modebox { display: flex; align-items: center; gap: 0.5rem; }
+/* Three fixed parts, so the bold word of the chosen one widens nothing. */
+.sw { flex: none; display: inline-grid; grid-template-columns: 3rem 5.25rem 4rem; border: 1px solid var(--cl-control-line); border-radius: 8px; overflow: hidden; }
+.sw button { min-height: 2rem; padding: 0; border: 0; border-left: 1px solid var(--cl-line); background: transparent; color: var(--cl-ink-2); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.sw button:first-child { border-left: 0; }
+.sw button:hover { color: var(--cl-ink); }
+.sw button:focus-visible { outline-offset: -2px; }
+/* Followed from the organization: marked, but quiet. Set on this row: filled. */
+.sw button[aria-pressed="true"] { background: var(--cl-raised); color: var(--cl-ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--cl-ink-2); }
+.sw.set button[aria-pressed="true"] { background: var(--cl-accent); color: var(--cl-on-accent); box-shadow: none; }
+.sw.set button[aria-pressed="true"]:focus-visible { outline-color: var(--cl-on-accent); }
+.slot { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; white-space: nowrap; min-width: 0; }
+.own { font-weight: 600; }
+.key { margin-top: 2rem; max-width: 62rem; font-size: 0.8125rem; color: var(--cl-ink-2); }
+.key h2 { margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 600; color: var(--cl-ink); }
+.key dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem 1.5rem; margin: 0; }
+.key dt { grid-row: 1; font-weight: 600; color: var(--cl-ink); }
+.key dd { grid-row: 2; margin: 0; }
+.key p { margin: 0.75rem 0 0; }
+
+/* The side column lies over the work modes: it moves nothing. */
+.pane { position: fixed; top: 2.75rem; right: 0; bottom: 3rem; z-index: 5; width: 24rem; max-width: 100vw; padding: 1rem; overflow: auto; border-left: 1px solid var(--cl-line); background: var(--cl-surface); box-shadow: var(--cl-shadow-raised); }
+.pane[hidden] { display: none; }
+.pane header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.pane h2 { margin: 0; font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+.tasks { display: grid; gap: 0.5rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
+.task { padding: 0.75rem; border: 1px solid var(--cl-line); border-radius: 8px; background: var(--cl-page); overflow-wrap: anywhere; }
+.trow { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--cl-ink-2); }
+.tref { display: inline-flex; align-items: center; gap: 0.375rem; }
+.tref a { font: 600 0.8125rem var(--cl-font-mono); color: var(--cl-ink); }
+.ttitle { font-weight: 500; }
+
+.bar { position: fixed; left: 14.75rem; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.5rem 3rem; border-top: 1px solid var(--cl-line); background: var(--cl-page); }
+#said { flex: 1; margin: 0; font-size: 0.8125rem; }
+
+dialog { width: calc(100vw - 2rem); max-width: 34rem; padding: 1.25rem; border: 1px solid var(--cl-line); border-radius: 12px; background: var(--cl-surface); color: var(--cl-ink); }
+dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+dialog h2 { margin: 0 0 0.75rem; font-size: 1.125rem; font-weight: 600; }
+dialog p { margin: 0 0 0.75rem; }
+dialog .quiet { font-size: 0.8125rem; color: var(--cl-ink-2); }
+dialog form { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+/* In a narrow box a project is four lines: its name, its state, its numbers under the heads that stay in view, its work mode. */
+@container board (max-width: 52rem) {
+  table, tbody, tr { display: block; }
+  colgroup { display: none; }
+  thead { display: block; position: sticky; top: 0; z-index: 1; background: var(--cl-page); border-bottom: 1px solid var(--cl-line); }
+  thead tr, tbody tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  thead th:is(:first-child, :nth-child(2), :last-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  thead th { font-size: 0.75rem; overflow-wrap: normal; }
+  tbody tr { padding: 0.375rem 0; border-bottom: 1px solid var(--cl-line); }
+  .org { background: var(--cl-surface); }
+  th, td { height: auto; padding: 0.125rem 0.25rem; border: 0; }
+  tbody th, td.state, td.mode, .tuck td { grid-column: 1 / -1; padding-left: 0.5rem; }
+  /* The line of the state is kept free, so one that comes later moves nothing. */
+  td.state { min-height: 1.5rem; }
+  .org td.state { min-height: 2.75rem; padding-left: 1.75rem; }
+  .proj th { padding-left: 0.5rem; }
+  .cell { min-width: 2.5rem; padding: 0 0.25rem; }
+  .cell, .sw button, .link, .fold { min-height: 2.75rem; }
+}
+@media (max-width: 56.25em) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .top { padding: 0 1rem; }
+  .proto { flex: 1; }
+  select { width: 100%; }
+  .proto span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  main { padding: 0.75rem 0.75rem 13rem; }
+  .key dl { display: block; }
+  .key dd { margin-bottom: 0.5rem; }
+  .pane { top: 0; width: 100vw; }
+  .bar { left: 0; flex-wrap: wrap; padding: 0.5rem 0.75rem; }
+  #said { flex-basis: 60%; }
+  .btn { min-height: 2.75rem; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" aria-label="CedarLoom">
+    <p class="brand">CedarLoom</p>
+    <p class="grp">Work</p>
+    <a href="#">Home</a><a href="#">Inbox</a><a href="#" aria-current="page">Projects</a><a href="#">Pull requests</a><a href="#">Tasks</a><a href="#">Tickets</a>
+    <p class="grp">Automate</p><a href="#">Flows</a>
+    <p class="grp">Improve</p><a href="#">Kaizen</a><a href="#">Bench</a><a href="#">Metrics and usage</a>
+    <p class="grp">System</p><a href="#">Health</a><a href="#">Settings</a>
+  </nav>
+  <div>
+    <header class="top">
+      <p class="agents" id="agents"></p>
+      <label class="proto"><span>Example data</span>
+        <select id="data">
+          <option value="real">Two organizations</option>
+          <option value="sixty">One organization, 60 projects</option>
+          <option value="one">One project</option>
+        </select>
+      </label>
+      <button type="button" class="btn" id="theme">Light theme</button>
+    </header>
+    <main>
+      <h1>Projects</h1>
+      <div class="board"><table id="tbl" role="table" aria-label="Projects by organization"></table></div>
+      <section class="key" aria-labelledby="keyh">
+        <h2 id="keyh">What the work modes do</h2>
+        <dl>
+          <dt>Off</dt><dd id="key-off"></dd>
+          <dt>Maintain</dt><dd id="key-maintain"></dd>
+          <dt>Active</dt><dd id="key-active"></dd>
+        </dl>
+        <p>An organization's work mode holds for each of its projects that has no setting of its own. A project you set yourself keeps its setting until you let it follow again.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<aside id="pane" class="pane" hidden aria-labelledby="paneh">
+  <header><h2 id="paneh" tabindex="-1"></h2><button type="button" class="btn" id="paneclose">Close</button></header>
+  <div id="panebody"></div>
+</aside>
+
+<div class="bar">
+  <button type="button" class="btn" id="undo" disabled>Undo</button>
+  <p id="said" role="status" tabindex="-1"></p>
+  <button type="button" class="btn" id="extra" hidden></button>
+</div>
+
+<dialog id="ask" aria-labelledby="askh">
+  <h2 id="askh"></h2>
+  <div id="askbody"></div>
+  <form method="dialog">
+    <button class="btn" value="no" autofocus>Cancel</button>
+    <button class="btn primary" value="yes" id="askyes"></button>
+  </form>
+</dialog>
+
+<script>
+const MODES = ['off', 'maintain', 'active'];
+const L = { off: 'Off', maintain: 'Maintain', active: 'Active' };
+const S = {
+  off: 'Nothing starts and nothing is merged, and an agent that runs now finishes its task.',
+  maintain: 'No new ticket starts, and open work is finished: pull requests are repaired and merged, a failing main branch is fixed, and tickets marked for refining are refined.',
+  active: 'New tickets start, and everything that Maintain does is done as well.',
+};
+const COLS = [['ready', 'Ready'], ['working', 'Working'], ['review', 'In review'], ['needs', 'Needs you'], ['merged', 'Merged, 24 h']];
+const KEYS = ['ready', 'working', 'stuck', 'review', 'needs', 'merged'];
+const TRI = '<svg class="tri" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 1 11.5 11H.5z" fill="currentColor"/></svg>';
+const DIA = '<svg class="dia" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 .5 11.5 6 6 11.5.5 6z" fill="currentColor"/></svg>';
+const BAD = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/><path d="M4 4l4 4M8 4l-4 4" stroke="var(--cl-page)" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const SQ = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg>';
+const CHEV = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TITLES = ['Sort notes by distance from here', 'Retry the upload after a lost connection', 'Say why a start was held back', 'Keep the filter when the page is read anew', 'Show the age of an answer that could not be renewed', 'Close the menu with Escape', 'Count a stuck agent apart from the working ones', 'Read the limit of workers from the settings', 'Name the branch after its ticket', 'Explain a failed check in one sentence', 'Refuse a second start of the same ticket', 'List the merged ones of the last day', 'Hold the focus where the list changed', 'Write the date in the reader\'s time zone', 'Warn before the usage of the week runs out'];
+
+// waiting: the tickets that would start if the project were Active. bad: a problem that is no number of tasks.
+const P = (name, own = null, n = [], waiting = 0, bad = null) =>
+  ({ name, own, waiting, bad, ...Object.fromEntries(KEYS.map((key, i) => [key, n[i] ?? 0])) });
+const sixty = () => {
+  const areas = ['billing', 'search', 'mail', 'sign-in', 'maps', 'sync', 'media', 'forms', 'audit', 'export'];
+  const kinds = ['api', 'web', 'docs', 'worker', 'sdk', 'infra'];
+  const busy = { 3: [4, 2, 0, 1, 0, 3], 11: [0, 0, 0, 2, 0, 1], 19: [6, 3, 1, 2, 1, 5], 26: [0, 0, 0, 0, 1, 0], 34: [0, 1, 0, 0, 0, 0], 47: [0, 0, 0, 1, 0, 2], 52: [2, 1, 0, 0, 0, 0] };
+  const own = { 3: 'active', 19: 'active', 52: 'active', 40: 'off' };
+  return areas.flatMap((area, a) => kinds.map((kind, k) => {
+    const i = a * kinds.length + k;
+    return P(`${area}-${kind}`, own[i] ?? null, busy[i], i % 5 === 1 ? 1 + (i % 4) : 0, i === 47 ? 'Main branch fails' : null);
+  })).sort((a, b) => a.name.localeCompare(b.name));
+};
+const data = {
+  real: {
+    workers: [8, 11],
+    orgs: [
+      { name: 'northwind-labs', mode: 'maintain', open: true, more: false, projects: [
+        P('.github'), P('brand'), P('handbook'),
+        P('compass', 'active', [23, 6, 1, 4, 2, 9]),
+        P('compass-docs', 'active', [2, 1, 0, 0, 0, 1]),
+        P('directory', null, [], 3), P('extension-example'),
+        P('mail-gateway', null, [0, 0, 0, 1, 0, 1], 2, 'Main branch fails'),
+        P('maps-sync', null, [], 4),
+        P('photo-import', null, [0, 0, 0, 0, 1, 0], 5),
+        P('vault'),
+      ] },
+      { name: 'tidewater', mode: 'maintain', open: true, more: false, projects: [
+        P('.github'), P('brand', null, [], 1), P('workflows', null, [0, 0, 0, 1, 0, 0], 2),
+      ] },
+    ],
+  },
+  sixty: { workers: [9, 12], orgs: [{ name: 'harbor-works', mode: 'maintain', open: true, more: false, projects: sixty() }] },
+  one: { workers: [1, 3], orgs: [{ name: 'larkspur-studio', mode: 'maintain', open: true, more: false, projects: [P('field-notes', 'active', [2, 1, 0, 0, 0, 1])] }] },
+};
+const busy = (p) => p.bad !== null || KEYS.some((key) => p[key] > 0);
+// A quiet project is tucked away when the page opens, and stays where it is until the user moves it.
+for (const set of Object.values(data)) for (const o of set.orgs) for (const p of o.projects) p.tucked = !busy(p);
+
+const $ = (selector) => document.querySelector(selector);
+let cur = 'real', picked = null, showAll = false, undoSnap = null, extraFn = null, asked = null;
+const D = () => data[cur];
+const eff = (o, p) => p.own ?? o.mode;
+const pl = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const names = (list) => list.slice(0, 4).map((p) => `${p.name} (${L[p.own]})`).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '');
+const waits = (n) => `${pl(n, 'ticket')} ${n === 1 ? 'waits' : 'wait'} for Active`;
+const sums = (o) => Object.fromEntries(KEYS.map((key) => [key, o.projects.reduce((sum, p) => sum + p[key], 0)]));
+
+// A number that opens its tasks; a zero opens nothing, so it is no button and no stop for the Tab key.
+const cell = (oi, pi, s, who, label, n, stuck) => {
+  if (!n && !stuck) return '<span class="cell zero">0</span>';
+  const k = `c|${oi}|${pi}|${s}`;
+  return `<button type="button" class="cell" data-k="${k}" data-act="cell" data-o="${oi}" data-p="${pi}" data-s="${s}" aria-pressed="${picked?.k === k}"><span class="vh">${who}, ${label}: </span>${s === 'needs' ? DIA : ''}${n}${stuck ? `<span class="stuck"><span class="vh">, stuck </span>${TRI}${stuck}</span>` : ''}</button>`;
+};
+// Three buttons, not three radios: the arrow keys move between them and only Enter or Space switches.
+const sw = (oi, pi, mode, set, name) =>
+  `<div class="sw${set ? ' set' : ''}" role="toolbar" aria-label="Work mode of ${name}">${MODES.map((m) =>
+    `<button type="button" data-k="m|${oi}|${pi}|${m}" data-act="mode" data-o="${oi}" data-p="${pi}" data-m="${m}" aria-pressed="${m === mode}" aria-describedby="key-${m}" title="${S[m]}" tabindex="${m === mode ? 0 : -1}">${L[m]}</button>`).join('')}</div>`;
+const stateCell = (lines) => `<td role="cell" class="state">${lines.filter(Boolean).join('')}</td>`;
+const cells = (oi, pi, who, n) => COLS.map(([s, label]) => `<td role="cell">${cell(oi, pi, s, who, label, n[s], s === 'working' ? n.stuck : 0)}</td>`).join('');
+
+const orgHtml = (o, oi) => {
+  const lone = o.projects.length === 1;
+  const row = (p, pi) => {
+    const m = eff(o, p), own = p.own !== null && !lone;
+    return `<tr role="row" class="proj${m === 'off' ? ' off' : ''}"><th role="rowheader" scope="row"><a href="#" data-k="a|${oi}|${pi}">${p.name}</a>${lone ? `<span class="sub">${o.name}</span>` : ''}</th>${stateCell([p.bad ? `<span class="bad">${BAD}${p.bad}</span>` : p.waiting > 0 && `<span>${waits(p.waiting)}</span>`])}${cells(oi, pi, p.name, p)}<td role="cell" class="mode"><div class="modebox">${sw(oi, pi, m, own || lone, p.name)}${own ? `<span class="slot"><span class="own">Own setting</span><button type="button" class="link" data-k="f|${oi}|${pi}" data-act="follow" data-o="${oi}" data-p="${pi}" aria-label="${p.name}: Follow ${o.name} again">Follow</button></span>` : ''}</div></td></tr>`;
+  };
+  // A single project needs no row for its organization.
+  if (lone) return `<tbody role="rowgroup">${row(o.projects[0], 0)}</tbody>`;
+  const all = o.projects.map((p, pi) => [p, pi]);
+  const top = all.filter(([p]) => !p.tucked), rest = all.filter(([p]) => p.tucked);
+  const woke = rest.filter(([p]) => busy(p)).length;
+  const owns = o.projects.filter((p) => p.own !== null).length, bad = o.projects.filter((p) => p.bad !== null).length;
+  const waiting = o.projects.reduce((sum, p) => sum + (p.own === null ? p.waiting : 0), 0);
+  return `<tbody role="rowgroup"><tr role="row" class="org"><th role="rowheader" scope="row"><button type="button" class="fold" data-k="o|${oi}" data-act="fold" data-o="${oi}" aria-expanded="${o.open}">${CHEV}<span class="oname">${o.name}</span></button><span class="sub">${pl(o.projects.length, 'project')}<a href="#" data-k="s|${oi}" aria-label="Settings for all ${o.name} projects">Settings</a></span></th>${stateCell([bad > 0 && `<span class="bad">${BAD}${bad === 1 ? '1 main branch fails' : `${bad} main branches fail`}</span>`, waiting > 0 && `<span>${waits(waiting)}</span>`])}${cells(oi, '', o.name, sums(o))}<td role="cell" class="mode"><div class="modebox">${sw(oi, '', o.mode, true, `${o.name}, for its projects without a setting of their own`)}${owns ? `<span class="slot">${owns} ${owns === 1 ? 'keeps its' : 'keep their'} own</span>` : ''}</div></td></tr>${
+    !o.open ? '' : top.map(([p, pi]) => row(p, pi)).join('') + (rest.length === 0 ? '' :
+      `<tr role="row" class="tuck"><td role="cell" colspan="8"><button type="button" class="fold" data-k="t|${oi}" data-act="more" data-o="${oi}" aria-expanded="${o.more}">${CHEV}${pl(rest.length, top.length ? 'more project' : 'project')}${woke ? `, ${woke} of them with work now` : ' with nothing to do'}</button></td></tr>${
+        o.more ? rest.map(([p, pi]) => row(p, pi)).join('') : ''}`)}</tbody>`;
+};
+
+const render = () => {
+  const d = D(), k = document.activeElement?.dataset?.k;
+  const total = sums({ projects: d.orgs.flatMap((o) => o.projects) });
+  // With one organization its own row holds the totals.
+  const many = d.orgs.length > 1;
+  const tot = (s) => !many ? '&nbsp;' : s === 'working' && total.stuck ? `<b>${total.working}</b>, stuck <b>${total.stuck}</b>` : `<b>${total[s]}</b>`;
+  $('#tbl').innerHTML = `<colgroup><col><col class="state">${'<col class="num">'.repeat(5)}<col class="mode"></colgroup><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Project</th><th role="columnheader" scope="col">State</th>${COLS.map(([s, label]) => `<th role="columnheader" scope="col"><span class="lab">${label}</span><span class="tot">${tot(s)}</span></th>`).join('')}<th role="columnheader" scope="col">Work mode</th></tr></thead>${d.orgs.map(orgHtml).join('')}`;
+  $('#agents').textContent = `${d.workers[0]} of ${d.workers[1]} agents`;
+  if (picked) fillPane();
+  if (k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
+};
+
+const say = (words, canUndo, extra = null) => {
+  $('#said').textContent = words;
+  $('#undo').disabled = !canUndo;
+  extraFn = extra?.fn ?? null;
+  $('#extra').hidden = extra === null;
+  $('#extra').textContent = extra?.label ?? '';
+};
+const snap = () => void (undoSnap = JSON.stringify(D()));
+// Tickets are ready only where the project is Active; elsewhere they wait.
+const settle = (o) => o.projects.forEach((p) => {
+  const [to, from] = eff(o, p) === 'active' ? ['ready', 'waiting'] : ['waiting', 'ready'];
+  p[to] += p[from];
+  p[from] = 0;
+});
+
+const setProject = (o, p, m) => {
+  const lone = o.projects.length === 1;
+  if (lone ? eff(o, p) === m : p.own === m) return;
+  snap();
+  p.own = m;
+  settle(o);
+  say(`${p.name} is ${L[m]}${lone ? '' : ', as a setting of its own'}. ${S[m]}`, true);
+  render();
+};
+const follow = (o, oi, p, pi) => {
+  snap();
+  p.own = null;
+  settle(o);
+  say(`${p.name} follows ${o.name} again: ${L[o.mode]}. ${S[o.mode]}`, true);
+  render();
+  document.querySelector(`[data-k="m|${oi}|${pi}|${o.mode}"]`)?.focus();
+};
+const applyOrg = (o, m) => {
+  snap();
+  o.mode = m;
+  const followers = o.projects.filter((p) => p.own === null), keepers = o.projects.filter((p) => p.own !== null);
+  settle(o);
+  // Going down, a project that stays above its organization is named, with the one step that brings it along.
+  const above = keepers.filter((p) => MODES.indexOf(p.own) > MODES.indexOf(m));
+  say(`${o.name} is ${L[m]} for ${pl(followers.length, 'project')}. ${S[m]}${keepers.length ? ` ${pl(keepers.length, 'project')} ${keepers.length === 1 ? 'keeps its' : 'keep their'} own setting: ${names(keepers)}.` : ''}`, true,
+    above.length === 0 ? null : {
+      label: above.length === 1 ? `Set ${above[0].name} to ${L[m]} too` : `Set these ${above.length} to ${L[m]} too`,
+      fn: () => {
+        above.forEach((p) => void (p.own = null));
+        settle(o);
+        say(`${names(above.map((p) => ({ ...p, own: m })))} now ${above.length === 1 ? 'follows' : 'follow'} ${o.name}.`, true);
+        render();
+      },
+    });
+  render();
+};
+const setOrg = (o, m) => {
+  if (m === o.mode) return;
+  const followers = o.projects.filter((p) => p.own === null), keepers = o.projects.filter((p) => p.own !== null);
+  if (m !== 'active' || followers.length === 0) return applyOrg(o, m);
+  const waiting = followers.reduce((sum, p) => sum + p.waiting, 0), where = followers.filter((p) => p.waiting > 0).length;
+  const [used, max] = D().workers, free = max - used, n = followers.length;
+  $('#askh').textContent = `Make ${o.name} Active?`;
+  $('#askbody').innerHTML =
+    `<p>${pl(n, 'project')} ${n === 1 ? 'follows' : 'follow'} ${o.name} and ${n === 1 ? 'becomes' : 'become'} Active. New tickets start there from now on.</p>` +
+    `<p>${waiting === 0 ? 'No ticket waits there now. Tickets that come later start by themselves.'
+      : `${pl(waiting, 'ticket')} ${waiting === 1 ? 'waits' : 'wait'} in ${where} of them. ${free > 0
+        ? `${free} of ${max} agents are free, so ${Math.min(free, waiting)} ${Math.min(free, waiting) === 1 ? 'starts' : 'start'} now and the others as agents become free.`
+        : `All ${max} agents are busy, so they start as agents become free.`}`}</p>` +
+    (keepers.length ? `<p>${pl(keepers.length, 'project')} ${keepers.length === 1 ? 'has a setting of its own and does' : 'have a setting of their own and do'} not change: ${names(keepers)}.</p>` : '') +
+    '<p class="quiet">Undo brings the work mode back. An agent that has started by then finishes its task.</p>';
+  $('#askyes').textContent = `Make ${pl(n, 'project')} Active`;
+  asked = o;
+  $('#ask').showModal();
+};
+// The switch that asked is drawn anew, so the focus the closing dialog would give back is set by hand.
+$('#askyes').addEventListener('click', (event) => {
+  event.preventDefault();
+  const oi = D().orgs.indexOf(asked);
+  applyOrg(asked, 'active');
+  $('#ask').close();
+  document.querySelector(`[data-k="m|${oi}||active"]`)?.focus();
+});
+
+const META = {
+  ready: () => 'waits for a free worker', review: () => 'pull request open', needs: () => 'waits for your answer',
+  merged: (i) => `merged ${1 + (i * 2) % 23} h ago`, working: (i) => `agent ${i + 1}, ${6 + i * 7} min`,
+};
+const tasksOf = (p, pi, s, withName) => {
+  const stuck = s === 'working' ? p.stuck : 0;
+  return Array.from({ length: p[s] + stuck }, (_, i) => ({
+    ref: `#${101 + ((pi * 37 + i * 13 + s.length * 5) % 400)}`, project: withName ? p.name : '', title: TITLES[(pi + i + s.length) % TITLES.length],
+    icon: i < stuck ? TRI : s === 'needs' ? DIA : SQ, meta: i < stuck ? `stuck, silent for ${31 + i * 12} min` : META[s](i),
+  }));
+};
+const fillPane = () => {
+  const o = D().orgs[picked.o], whole = picked.p === '';
+  const items = whole ? o.projects.flatMap((p, pi) => tasksOf(p, pi, picked.s, true)) : tasksOf(o.projects[picked.p], +picked.p, picked.s, false);
+  $('#paneh').textContent = `${whole ? o.name : o.projects[picked.p].name}: ${COLS.find(([s]) => s === picked.s)[1]}`;
+  $('#panebody').innerHTML = items.length === 0 ? '<p>No task here now.</p>'
+    : `<ul class="tasks">${(showAll ? items : items.slice(0, 10)).map((t) =>
+      `<li class="task"><div class="trow"><span class="tref">${t.icon}<a href="#">${t.ref}</a>${t.project}</span><span>${t.meta}</span></div><div class="ttitle">${t.title}</div></li>`).join('')}</ul>${
+      items.length > 10 && !showAll ? `<button type="button" class="btn" id="showall">Show all ${items.length}</button>` : ''}`;
+};
+const closePane = () => {
+  if (!picked) return;
+  const { k } = picked;
+  picked = null;
+  $('#pane').hidden = true;
+  render();
+  document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus();
+};
+
+document.addEventListener('click', (event) => {
+  if (event.target.closest('a[href="#"]')) event.preventDefault();
+  if (event.target.id === 'showall') { showAll = true; fillPane(); $('#paneh').focus(); return; }
+  const b = event.target.closest('[data-act]');
+  if (!b) return;
+  const { act, o: oi, p: pi, m, s, k } = b.dataset, o = D().orgs[oi], p = pi === '' || pi === undefined ? null : o.projects[pi];
+  if (act === 'fold') { o.open = !o.open; render(); }
+  if (act === 'more') { o.more = !o.more; render(); }
+  if (act === 'mode') p ? setProject(o, p, m) : setOrg(o, m);
+  if (act === 'follow') follow(o, oi, p, pi);
+  if (act === 'cell') { picked = { k, o: oi, p: pi, s }; showAll = false; render(); $('#pane').hidden = false; $('#paneh').focus(); }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('#ask').open) closePane();
+  const group = event.target.closest?.('.sw');
+  if (group && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    (event.key === 'ArrowLeft' ? event.target.previousElementSibling : event.target.nextElementSibling)?.focus();
+    event.preventDefault();
+  }
+});
+$('#paneclose').addEventListener('click', closePane);
+$('#extra').addEventListener('click', () => { extraFn?.(); $('#said').focus(); });
+$('#undo').addEventListener('click', () => {
+  data[cur] = JSON.parse(undoSnap);
+  undoSnap = null;
+  say('Undone. The work modes are as they were before.', false);
+  render();
+  $('#said').focus();
+});
+$('#theme').addEventListener('click', () => {
+  const root = document.documentElement, dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? 'light' : 'dark';
+  $('#theme').textContent = dark ? 'Dark theme' : 'Light theme';
+});
+$('#data').addEventListener('change', (event) => {
+  cur = event.target.value;
+  picked = null;
+  undoSnap = null;
+  $('#pane').hidden = true;
+  say('', false);
+  render();
+});
+for (const m of MODES) $(`#key-${m}`).textContent = S[m];
+render();
+</script>
+</body>
+</html>
