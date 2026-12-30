@@ -18945,7 +18945,7 @@
             }
           ],
           "default": 24,
-          "description": "The hours of waits after which the watcher sets a job aside; Off: never."
+          "description": "The hours of waits after which the watcher sets a job aside; off: never."
         },
         "progress": {
           "title": "Stop stalled workers",

@@ -110,6 +110,7 @@ describe('the looser direction of a setting', () => {
   it('asks about any change of a setting it does not know in a section of security', () => {
     expect(asks('later.key', 1, 2)).toBe(true);
     expect(loosening({ path: ['later', 'key'], effects: [] }, 1, 2)).toBeNull();
+    expect(loosening({ path: ['repos', 'acme/site', 'later'], effects: [] }, 1, 2)).not.toBeNull();
   });
 
   it('includes critical work only where the change reaches it', () => {

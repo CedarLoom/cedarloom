@@ -2444,6 +2444,10 @@ msgid "ui.settings.saved"
 msgstr "{scope, select, host {{removed, select, true {{key} aus host.json entfernt.} other {{key} in host.json gespeichert.}}} other {{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.secret-saved"
+msgstr "Gespeichert, wird nicht angezeigt"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.saved-here"
 msgstr "{scope, select, project {{removed, select, true {Aus cedarloom.json entfernt.} other {In cedarloom.json gespeichert.}}} host {{removed, select, true {Aus host.json entfernt.} other {In host.json gespeichert.}}} other {{removed, select, true {Entfernt.} other {Gespeichert.}}}}"
 
@@ -4794,10 +4798,6 @@ msgstr "{outcome, select, ok {Erledigt} refused {Abgelehnt} merged {Gemergt} clo
 #. js-lingui-explicit-id
 msgid "ui.history.none"
 msgstr "In diesem Zeitraum wurde nichts erfasst, was Akteur, Art, Aufgabe und Filter behalten."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.secret-saved"
-msgstr "Gespeichert, wird nicht angezeigt"
 
 #. js-lingui-explicit-id
 msgid "ui.history.redacted"

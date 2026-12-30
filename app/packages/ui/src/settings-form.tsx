@@ -29,7 +29,7 @@ import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } 
 import { settingActions, simpleDraft, simpleValue } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, isInEntry, valueAt } from './setting-rows.ts';
+import { appliesWithout, titleOf, valueAt } from './setting-rows.ts';
 import { OriginText, SavedSecret, TurnedOff } from './setting-origin.tsx';
 import { isLooser, warningsOf } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
@@ -423,10 +423,6 @@ const saveOf =
 // The value a control shows, what is held while it has none of its kind.
 const shownValue = ({ field, draft }: { field: SettingField; draft: FieldDraft }): JsonValue | undefined =>
   currentDraftValue(field, draft) ?? field.value;
-
-// A setting's name; an owners or repos entry's after that entry, as each entry has settings of the same name.
-export const titleOf = ({ path, node: { title } }: SettingField): string | undefined =>
-  isInEntry(path) && title !== undefined ? `${path[1] ?? ''}: ${title}` : title;
 
 const Name = ({ id, field }: { id: string; field: SettingField }): ReactNode => (
   <SettingName id={id} title={titleOf(field)} settingKey={field.path.join('.')}>

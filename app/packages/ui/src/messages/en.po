@@ -2444,6 +2444,10 @@ msgid "ui.settings.saved"
 msgstr "{scope, select, host {{removed, select, true {Removed {key} from host.json.} other {Saved {key} in host.json.}}} other {{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.secret-saved"
+msgstr "Saved, not shown"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.saved-here"
 msgstr "{scope, select, project {{removed, select, true {Removed from cedarloom.json.} other {Saved in cedarloom.json.}}} host {{removed, select, true {Removed from host.json.} other {Saved in host.json.}}} other {{removed, select, true {Removed.} other {Saved.}}}}"
 
@@ -4794,10 +4798,6 @@ msgstr "{outcome, select, ok {Done} refused {Refused} merged {Merged} closed {Cl
 #. js-lingui-explicit-id
 msgid "ui.history.none"
 msgstr "Nothing was recorded in this window that the actor, kind, task and filter keep."
-
-#. js-lingui-explicit-id
-msgid "ui.settings.secret-saved"
-msgstr "Saved, not shown"
 
 #. js-lingui-explicit-id
 msgid "ui.history.redacted"

@@ -161,6 +161,19 @@ export const backFrom = (
 export const isInEntry = ([top, , key]: readonly string[]): boolean =>
   (top === 'owners' || top === 'repos') && key !== undefined;
 
+// The name of the map's entry the setting at `path` stands in: a repository, an organization, a tool or a trigger.
+const entryName = (path: readonly string[]): string | undefined => {
+  if (isInEntry(path)) return path[1];
+  const [top, map, entry, key] = path;
+  return key !== undefined && ['guard.tools', 'flow.triggers'].includes(`${top}.${map}`) ? entry : undefined;
+};
+
+/** A setting's name, after that of the map's entry it stands in, as each entry has settings of the same name. */
+export const titleOf = ({ path, node: { title } }: Pick<SettingField, 'path' | 'node'>): string | undefined => {
+  const entry = entryName(path);
+  return entry === undefined || title === undefined ? title : `${entry}: ${title}`;
+};
+
 // Whether the setting is a part of a guard rule of one's own, which a page only counts.
 const isOwnRule = ({ path }: SettingField): boolean => path.join('.').startsWith('guard.rules.custom-');
 
@@ -188,8 +201,8 @@ const scopeRows = (
       const { value, origin } = inEffect(read, layers, any);
       const back = backFrom(read, place, any.path, any.node.default);
       const field = held.get(id) ?? null;
-      const { title, description } = any.node;
-      return { id, title, field, description, entry: null, value, origin, back };
+      const { description } = any.node;
+      return { id, title: titleOf(any), field, description, entry: null, value, origin, back };
     });
 };
 

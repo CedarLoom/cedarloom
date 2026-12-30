@@ -188,7 +188,7 @@ export function watchForms(d: WatchSettings): Record<string, Schema> {
   return {
     caps: named('Usage caps per job', fields({
       ...Object.fromEntries(METRICS.map((m) => [m, named(CAP_TITLES[m], bool(`On stops a job at its ${m} cap.`, d.caps[m]))])),
-      waits: named('Longest wait per job', ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; Off: never.' })),
+      waits: named('Longest wait per job', ruled(`must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`, { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; off: never.' })),
       progress: named('Stop stalled workers', bool('On stops a worker that makes no progress.', d.caps.progress)),
     }, 'The usage caps that stop a job.')),
     maxWorkers: named('Most workers at once', workersForm('The most workers the watcher runs at once on this machine.')),

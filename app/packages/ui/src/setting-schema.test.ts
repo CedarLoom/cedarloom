@@ -11,20 +11,22 @@ import { expect, it } from 'vitest';
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
 import { isRated, warningsOf } from './setting-rank.ts';
-import { onTriggersPage } from './setting-rows.ts';
+import { onTriggersPage, titleOf } from './setting-rows.ts';
 import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
-import { initialDraft, isActions, isOfGuardRules, titleOf } from './settings-form.tsx';
+import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
 
-// A value with one entry of each map whose entries have settings of their own, so those are listed too.
+// A value with two entries, where two names fit, of each map whose entries have settings of their own, so those are listed too.
 const sampleOf = (node: SchemaNode | undefined): Record<string, JsonValue> => {
   const entries = Object.entries(node?.patternProperties ?? {})
     .filter(([pattern, { properties }]) => pattern !== '^//' && properties !== undefined)
-    .map(([pattern, entry]): [string, JsonValue] => {
-      const key = ['acme', 'acme/site', 'custom-acme'].find((one) => compiled(pattern)?.test(one));
-      if (key === undefined) throw new Error(`no sample key for ${pattern}`);
-      return [key, sampleOf(entry)];
+    .flatMap(([pattern, entry]) => {
+      const fits = ['acme', 'globex', 'acme/site', 'acme/app', 'custom-acme', 'custom-globex'].filter((one) =>
+        compiled(pattern)?.test(one),
+      );
+      if (fits.length === 0) throw new Error(`no sample key for ${pattern}`);
+      return fits.slice(0, 2).map((key): [string, JsonValue] => [key, sampleOf(entry)]);
     });
   const held = Object.entries(node?.properties ?? {}).map(([key, one]): [string, JsonValue] => [key, sampleOf(one)]);
   return Object.fromEntries([...held, ...entries]);
@@ -94,8 +96,9 @@ it.each([['user', 'host'], ['owner'], ['local'], ['project']] as const)(
   (...scopes) => {
     const names = scopes
       .flatMap((scope) => settingFields(read, scope))
-      .filter((field) => !isElsewhere(field) && !['autonomy', 'features'].includes(field.path[0] ?? ''))
+      .filter((field) => !isElsewhere(field))
       .map((field) => `${topicOf(field.path.join('.'))?.topic ?? ''}: ${titleOf(field) ?? ''}`);
+    expect(names).toContain('guards: globex: Command inputs');
     expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
   },
 );
@@ -109,7 +112,8 @@ it('a harmless setting warns of nothing, and an entry only of what its own key a
   expect(warned('maxWorkers')).toEqual([]);
   expect(warned('repos.acme/site.maxWorkers')).toEqual([]);
   expect(warned('workerPermissionMode')).toEqual(['security']);
-  expect(warned('repos.acme/site.workMode')).toEqual(warned('owners.acme.workMode'));
+  expect(warned('repos.acme/site.workMode')).toEqual(['security', 'merging']);
+  expect(warned('repos.acme/site.path')).toEqual(['security']);
 });
 
 const found = schemaSettings(read);

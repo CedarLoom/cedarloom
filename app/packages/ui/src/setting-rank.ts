@@ -322,15 +322,18 @@ export const warningsOf = ({ path, effects }: Pick<SettingField, 'path' | 'effec
   return ruleOf(key) === undefined && NEUTRAL.test(key) ? [] : effects;
 };
 
-const ruleFor = (key: string, effects: SettingField['effects']) =>
-  ruleOf(key) ?? (NEUTRAL.test(key) || effects.length === 0 ? undefined : UNKNOWN);
+const ruleFor = (path: readonly string[], effects: SettingField['effects']) => {
+  const key = plainKey(path);
+  const isHarmless = NEUTRAL.test(key) || (effects.length === 0 && !isInEntry(path));
+  return ruleOf(key) ?? (isHarmless ? undefined : UNKNOWN);
+};
 
 const answersAt = (level: JsonValue, levels: JsonValue) => actionRows({ autonomy: { level, levels } });
 
 /**
  * What a change of the setting at `path` from `before` to `after` loosens, null for a stricter one and for a setting without a
  * direction. `levels` are the user's own levels of autonomy. A setting it does not know, whose section affects security or
- * merging, counts as looser with any change.
+ * merging or which stands in an owners or repos entry, counts as looser with any change.
  */
 export const loosening = (
   { path, effects }: Pick<SettingField, 'path' | 'effects'>,
@@ -343,7 +346,7 @@ export const loosening = (
   // Without a level anywhere every action asks.
   if (key === 'autonomy.level')
     return looserAnswers('level', answersAt(before ?? 'none', levels), answersAt(after ?? 'none', levels));
-  const rule = ruleFor(key, effects);
+  const rule = ruleFor(path, effects);
   if (rule === undefined || !rule.looser(before, after)) return null;
   return { why: rule.why, critical: rule.critical?.(after) === true };
 };

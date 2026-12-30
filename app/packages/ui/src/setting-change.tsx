@@ -14,8 +14,6 @@ import { LooserQuestion } from './setting-question.tsx';
 import { type Loosening, loosening } from './setting-rank.ts';
 import { valueAt } from './setting-rows.ts';
 
-/** A switch as the messages choose its word, any other value as a reader reads it. */
-
 /**
  * Sends a setting's value, or null to remove it, and gives what the server refused it with, or null once made; the settings it
  * answers replace the read, in the order the saves ran. With `feature`, a switch of one, it is made once the features are read again.
