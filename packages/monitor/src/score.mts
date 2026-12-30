@@ -211,6 +211,9 @@ const prompt = (scorer: Scorer, transcript: string) => [
   '</run>',
 ].join('\n');
 
+// The estimated input tokens of a judge prompt without its transcript.
+export const promptTokens = (scorer: Scorer) => Math.ceil(prompt(scorer, '').length / ESTIMATE);
+
 // The label and reason from a judge's or a command's answer: the last line holding a JSON object, from its first { to its last }, with a label of
 // scorer; a command's last such line counts even where it names none. The reason loses control characters.
 function verdict(answer: string, scorer: Scorer, by: 'judge' | 'command' = 'judge'): { label: string; score: number; reason: string } {
@@ -273,7 +276,8 @@ export function sharedReads({ env = process.env, project = null }: Pick<Options,
       }
       const missing = (names ?? []).filter((n) => !all.some((s) => s.name === n));
       if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
-      found = { picked: all.filter((s) => names?.includes(s.name) ?? true) };
+      const off = configOf(repo).scoring.off;
+      found = { picked: all.filter((s) => (names?.includes(s.name) ?? true) && !off.includes(s.name)) };
     } catch (e) { found = { problem: (e as Error).message }; }
     chosen.set(repo, found);
     return found;

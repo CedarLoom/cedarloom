@@ -296,7 +296,27 @@ export const MESSAGE_IDS = [
   'ui.check.many',
   'ui.check.name',
   'ui.checks',
+  'ui.checks.add',
+  'ui.checks.agree',
   'ui.checks.bots',
+  'ui.checks.copy',
+  'ui.checks.copy-cost',
+  'ui.checks.cost',
+  'ui.checks.create',
+  'ui.checks.example',
+  'ui.checks.from',
+  'ui.checks.kind',
+  'ui.checks.none',
+  'ui.checks.on',
+  'ui.checks.partly',
+  'ui.checks.reset',
+  'ui.checks.rubric',
+  'ui.checks.save',
+  'ui.checks.sentence',
+  'ui.checks.switch',
+  'ui.checks.try',
+  'ui.checks.week',
+  'ui.checks.wrong',
   'ui.choices.ask-next',
   'ui.choices.ask-next-confirm',
   'ui.choices.ask-next-question',
@@ -1911,7 +1931,27 @@ export interface MessagePlaceholders {
   'ui.check.many': 'count' | 'name';
   'ui.check.name': 'id' | 'key';
   'ui.checks': 'checks';
+  'ui.checks.add': never;
+  'ui.checks.agree': 'agreed' | 'graded' | 'share';
   'ui.checks.bots': 'checks';
+  'ui.checks.copy': never;
+  'ui.checks.copy-cost': 'known' | 'tokens';
+  'ui.checks.cost': 'jobs' | 'tokens';
+  'ui.checks.create': never;
+  'ui.checks.example': 'example';
+  'ui.checks.from': 'from';
+  'ui.checks.kind': 'kind';
+  'ui.checks.none': never;
+  'ui.checks.on': never;
+  'ui.checks.partly': never;
+  'ui.checks.reset': never;
+  'ui.checks.rubric': never;
+  'ui.checks.save': never;
+  'ui.checks.sentence': never;
+  'ui.checks.switch': 'name';
+  'ui.checks.try': never;
+  'ui.checks.week': 'known' | 'tokens';
+  'ui.checks.wrong': never;
   'ui.choices.ask-next': never;
   'ui.choices.ask-next-confirm': never;
   'ui.choices.ask-next-question': 'from' | 'to';

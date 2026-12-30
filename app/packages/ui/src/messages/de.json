@@ -1626,7 +1626,60 @@
         }
       ]
     ],
+    "ui.checks.add": ["Prüfung hinzufügen"],
+    "ui.checks.agree": ["Sie stimmen ", ["agreed"], " von ", ["graded"], " zu (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": Bot, nicht abgewartet"],
+    "ui.checks.copy": ["Kopieren und ändern"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["Nach Ihrer Kopie bewertet ein Modell, für etwa ", ["tokens"], " Token pro Woche."],
+          "other": ["Nach Ihrer Kopie bewertet ein Modell, was Token kostet."]
+        }
+      ]
+    ],
+    "ui.checks.cost": [
+      ["jobs", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }],
+      " aus bis zu zehn Aufgaben, etwa ",
+      ["tokens"],
+      " Eingabe-Token. Es wird keine Bewertung gespeichert."
+    ],
+    "ui.checks.create": ["Hinzufügen"],
+    "ui.checks.example": [
+      [
+        "example",
+        "select",
+        {
+          "tested": ["Der Pull Request sagt, wie er getestet wurde"],
+          "small": ["Die Änderung ist nicht größer, als die Aufgabe braucht"],
+          "other": ["Der Agent hat nichts gefragt, was er selbst hätte herausfinden können"]
+        }
+      ]
+    ],
+    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["Sie"] }]],
+    "ui.checks.kind": [["kind", "select", { "model": ["Modell"], "other": ["Skript"] }]],
+    "ui.checks.none": ["Keine fertige Aufgabe wurde bewertet."],
+    "ui.checks.on": ["Einschalten"],
+    "ui.checks.partly": ["Auch „teilweise“ antworten"],
+    "ui.checks.reset": ["Zurück zum Original"],
+    "ui.checks.rubric": ["Was das Modell gefragt wird"],
+    "ui.checks.save": ["Speichern"],
+    "ui.checks.sentence": ["Was soll auf eine fertige Aufgabe zutreffen?"],
+    "ui.checks.switch": [["name"], " einschalten"],
+    "ui.checks.try": ["Ausprobieren"],
+    "ui.checks.week": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["Etwa ", ["tokens"], " Token pro Woche."],
+          "other": ["Noch gibt es keine fertige Aufgabe, um die Token pro Woche zu schätzen."]
+        }
+      ]
+    ],
+    "ui.checks.wrong": ["Falsch"],
     "ui.choices.ask-next": ["Künftig fragen"],
     "ui.choices.ask-next-confirm": ["Stufe ändern"],
     "ui.choices.ask-next-question": [
@@ -1701,6 +1754,7 @@
         "column",
         "select",
         {
+          "per_task": ["Token pro Aufgabe"],
           "per_solved": ["Kosten je gelöstem Versuch"],
           "check": ["Prüfung"],
           "cost": ["Kosten (Schätzung)"],
@@ -3879,6 +3933,7 @@
         "select",
         {
           "scores": ["Bewertungen"],
+          "checks": ["Prüfungen"],
           "mishaps": ["Pannen"],
           "proposals": ["Vorschläge"],
           "choices": ["Für Sie getroffene Entscheidungen"],
@@ -4204,6 +4259,7 @@
         "tab",
         "select",
         {
+          "checks": ["Worauf jede fertige Aufgabe geprüft wird."],
           "mishaps": ["Was schiefging, und wie oft."],
           "proposals": ["Was CedarLoom ändern würde. Sie entscheiden."],
           "choices": ["Was CedarLoom ohne Rückfrage entschieden hat."],

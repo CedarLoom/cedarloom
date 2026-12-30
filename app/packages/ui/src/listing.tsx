@@ -153,6 +153,7 @@ type Column =
   | 'try'
   | 'tries'
   | 'switch'
+  | 'per_task'
   | 'rule'
   | 'refused_7'
   | 'queued'
