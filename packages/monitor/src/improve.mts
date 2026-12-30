@@ -36,6 +36,7 @@ import { CHILDREN, improverOf, runChild } from '@cedarloom/watcher/judges';
 import { FAILED_ENDS, failedRows } from './mishap.mts';
 import { checkKey, ownerScores, taskNames } from './owner-scores.mts';
 import { condense } from './score.mts';
+import { outdated } from './scorers/scripts.mts';
 import { transcriptOf } from './transcripts.mts';
 import { help } from '@cedarloom/shared/help';
 
@@ -153,7 +154,7 @@ function failures(from: string, until: string, run: Run | null): Failure[] {
   const self = run && hosted(resolveConfig({ project: null }).providers, run).repository.login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
-    ...scores.filter((r) => !r.passed && owner.checks.get(checkKey(r.job, r.scorer)) !== true && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
+    ...scores.filter((r) => !outdated(r) && !r.passed && owner.checks.get(checkKey(r.job, r.scorer)) !== true && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
       run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, at: r.at, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
     ...[...owner.tasks].flatMap(([run, { at, task, verdict, reasons, note }]): Failure[] => {
