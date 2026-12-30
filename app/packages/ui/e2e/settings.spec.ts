@@ -1,3 +1,4 @@
+import { ProjectBranchRules } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -706,54 +707,103 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent[1]).toEqual({ path: ['flow', 'select'], scope: 'user', value });
 });
 
-test('settings: the choice of what a second agent reviews writes the flow settings, and shows the gates it uses', async ({
+const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
+
+// The page in `language`, whatever the browser's own.
+const inLanguage = (page: Page, language: string) =>
+  page.addInitScript((preferred) => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+  }, language);
+
+type Change = (control: Locator) => Promise<unknown>;
+// The question before `change` of `control` moves nothing, fits, passes axe, and Escape leaves it with the focus on the control.
+const asksInPlace = async (page: Page, control: Locator, change: Change): Promise<void> => {
+  // By its class, as its name is in the page's language.
+  const asked = page.locator('.setting-question');
+  // In the middle of the window, so the question scrolls nothing.
+  await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await control.focus();
+  await unmoved(page, async () => {
+    await change(control);
+    await expect(asked).toBeVisible();
+  });
+  await questionFits(page, asked);
+  await accessibleWhole(page);
+  await page.keyboard.press('Escape');
+  await expect(asked).toHaveCount(0);
+  await expect(control).toBeFocused();
+};
+
+const REVIEWED = 'builtin/implement-review';
+// The rule that lets a second agent review from high risk up.
+const FROM_HIGH = { when: { risk: ['high', 'critical'] }, template: REVIEWED };
+const stopsOf = (page: Page): Locator => page.getByRole('group', { name: 'Second agent reviews from', exact: true });
+// The row of a step of the review, by its gate.
+const stepRow = (page: Page, gate: string): Locator =>
+  page.getByRole('group', { name: `flow.gates.${gate}`, exact: true });
+
+// The write of a gate.
+const gate = (name: string, value: unknown) => ({
+  path: ['flow', 'gates', ...name.split('.')],
+  scope: 'user',
+  value,
+});
+
+test('settings: the slider of the second agent writes the flow settings, and a rule of one’s own stays', async ({
   page,
 }) => {
   // The rules are rarely needed: the address opens the fold.
   const sent = await editedSettings(page, '/settings/review?key=flow.select');
-  const reviews = page.getByRole('group', { name: 'Second agent reviews' });
-  const pick = reviews.getByRole('combobox');
-  const gate = (key: string) => page.getByRole('group', { name: `flow.gates.${key}`, exact: true });
-  const idle = (risks: string) => page.getByText(`tickets of these risk levels: ${risks}. The review settings`);
-  await expect(pick).toHaveValue('none');
-  await expect(gate('review')).toHaveCount(0);
-  await expect(idle('Low, Medium, High, Critical')).toBeVisible();
-  await pick.selectOption('high');
-  await expect(gate('review')).toBeVisible();
-  await expect(gate('criticalFixRounds')).toBeVisible();
-  await expect(idle('Low, Medium')).toBeVisible();
-  // axe measures every target, so none may lie under the top bar.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await accessible(page);
-  await pick.selectOption('all');
-  await expect(page.getByText('tickets of these risk levels')).toHaveCount(0);
-  // The page shows the choice before its last write is sent.
-  await expect(page.getByText('Saved. Second agent reviews: All tickets.')).toBeVisible();
-  const review = 'builtin/implement-review';
-  expect(sent).toEqual([
-    { path: ['flow', 'select'], scope: 'user', value: [{ when: { risk: ['high', 'critical'] }, template: review }] },
-    { path: ['flow', 'default'], scope: 'user', value: review },
-    { path: ['flow', 'select'], scope: 'user', value: null },
-  ]);
+  const stops = stopsOf(page);
+  await expect(stopOf(stops, 'Never')).toBeChecked();
+  // While no ticket is reviewed, the steps say so, and a button changes it.
+  const idle = page.getByText('No effect on tickets now').filter({ visible: true });
+  await expect(idle).toHaveCount(6);
+  const set = page.getByRole('button', { name: 'Review from high risk up' });
+  await set.press('Enter');
+  await expect(stopOf(stops, 'High')).toBeChecked();
+  await expect(idle).toHaveCount(0);
+  await expect(set).toBeHidden();
+  // The security review and the check after fixes start no lower than the second agent.
+  for (const step of ['securityReview', 'recheck']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page
+    await expect(stopOf(stepRow(page, step), 'Medium')).toBeDisabled();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(stopOf(stepRow(page, step), 'High')).toBeEnabled();
+  }
+  await expect(stopOf(stepRow(page, 'spec'), 'Low')).toBeEnabled();
+  await stopOf(stops, 'High').press('ArrowLeft');
+  await expect(stopOf(stops, 'Medium')).toBeChecked();
+  await stopOf(stops, 'Low').click();
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { path: ['flow', 'select'], scope: 'user', value: [FROM_HIGH] },
+      {
+        path: ['flow', 'select'],
+        scope: 'user',
+        value: [{ when: { risk: ['medium', 'high', 'critical'] }, template: REVIEWED }],
+      },
+      { path: ['flow', 'default'], scope: 'user', value: REVIEWED },
+      { path: ['flow', 'select'], scope: 'user', value: null },
+    ]);
   // A rule of one's own is left alone.
   const rules = page.getByRole('group', { name: 'flow.select', exact: true });
   await rules.getByRole('button', { name: 'Add a row to flow.select' }).click();
   await rules.getByLabel('template').fill('builtin/shape');
   await rules.getByRole('button', { name: 'Save' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(pick).toHaveValue('custom');
-  await expect(pick).toBeDisabled();
+  await expect(stops).toContainText('Custom');
+  await expect(stops.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(stops.getByRole('radio', { disabled: false })).toHaveCount(0);
+  await expect(set).toHaveCount(0);
 });
 
-test('settings: the choice of what a second agent reviews writes over what the config holds by then', async ({
-  page,
-}) => {
-  const review = 'builtin/implement-review';
-  const select = [{ when: { risk: ['high', 'critical'] }, template: review }];
-  const sent = await editedSettings(page, '/settings/review', { flow: { default: review, select } });
-  const pick = page.getByRole('group', { name: 'Second agent reviews' }).getByRole('combobox');
-  await expect(pick).toHaveValue('all');
-  await pick.selectOption('high');
+test('settings: the slider of the second agent writes over what the config holds by then', async ({ page }) => {
+  const sent = await editedSettings(page, '/settings/review', { flow: { default: REVIEWED, select: [FROM_HIGH] } });
+  const stops = stopsOf(page);
+  await expect(stopOf(stops, 'Low')).toBeChecked();
+  await stopOf(stops, 'High').click();
   // Another page removes the rule, which leaves the choice as it was.
   await page.evaluate(() =>
     fetch('/api/settings', {
@@ -765,10 +815,101 @@ test('settings: the choice of what a second agent reviews writes over what the c
   await expect
     .poll(() => sent.slice(1))
     .toEqual([
-      { path: ['flow', 'select'], scope: 'user', value: select },
+      { path: ['flow', 'select'], scope: 'user', value: [FROM_HIGH] },
       { path: ['flow', 'default'], scope: 'user', value: null },
     ]);
 });
+
+test('settings: a step of the review writes its own setting, and fewer checks ask first', async ({ page }) => {
+  const gates = { recheck: { from: 'low' } };
+  const sent = await editedSettings(page, '/settings/review?key=flow.gates', { flow: { default: REVIEWED, gates } });
+  const recheck = stepRow(page, 'recheck');
+  await expect(stopOf(recheck, 'Low')).toBeChecked();
+  await stopOf(recheck, 'Medium').click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(stopOf(recheck, 'Medium')).toBeChecked();
+  // The stop shows as picked while its setting is still written.
+  await expect.poll(() => sent).toEqual([gate('recheck.from', 'medium')]);
+  await recheck.getByRole('combobox').selectOption('never');
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect.poll(() => sent.slice(1)).toEqual([gate('recheck.below', 'never')]);
+  await stopOf(stepRow(page, 'fixRounds'), '3').click();
+  await expect(stopOf(stepRow(page, 'fixRounds'), '3')).toBeChecked();
+  await expect.poll(() => sent.slice(2)).toEqual([gate('fixRounds', 3)]);
+  await stopOf(stepRow(page, 'criticalFixRounds'), '4').click();
+  await expect(stopOf(stepRow(page, 'criticalFixRounds'), '4')).toBeChecked();
+  await expect.poll(() => sent.slice(3)).toEqual([gate('criticalFixRounds', 4)]);
+});
+
+for (const language of ['en', 'de'])
+  for (const width of [390, 1280])
+    test(`settings: the steps of a review fit, pass axe and stay in place as they change, at ${String(width)} px in ${language}`, async ({
+      page,
+    }) => {
+      // Eight scans.
+      test.slow();
+      await page.setViewportSize({ width, height: 844 });
+      await inLanguage(page, language);
+      await editedSettings(page, '/settings/review?key=flow.gates');
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      // By class and key, as the names are in the page's language.
+      const main = page.locator('.setting-line:not([aria-label])');
+      const saved = page.locator('.setting-line-said').getByRole('status');
+      const set = page.locator('.review-head button');
+      await accessibleWhole(page);
+      await set.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await unmoved(page, async () => {
+        await set.press('Enter');
+        await expect(saved).toBeFocused();
+      });
+      const looser: [Locator, Change][] = [
+        [main.locator('input[value="never"]'), (stop) => stop.press('Space')],
+        [stepRow(page, 'recheck').getByRole('combobox'), (select) => select.selectOption('never')],
+        [stepRow(page, 'criticalFixRounds').locator('input[value="0"]'), (rounds) => rounds.press('Space')],
+      ];
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the controls in turn
+      for (const [control, change] of looser) await asksInPlace(page, control, change);
+    });
+
+for (const width of [390, 1280])
+  test(`settings: the branch rules are read from the host by the button alone, and no row moves, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    const { branchRules } = ProjectBranchRules.parse(recordedRead('project-branch-rules.json'));
+    let asked = 0;
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+    await viewWith(
+      page,
+      {
+        'GET /api/settings': () => [200, settingsRead],
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'watch' }], findings: [] }],
+        'POST /api/branch-rules': () => {
+          asked += 1;
+          return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
+        },
+      },
+      '/settings/review?key=branchRules',
+    );
+    const table = page.getByRole('group', { name: 'Branch rules of acme/site' });
+    const checks = table.getByRole('group', { name: 'branchRules.requiredChecks', exact: true });
+    await expect(checks).toContainText('The host requires');
+    const ask = page.getByRole('button', { name: 'Read from the host' });
+    await ask.scrollIntoViewIfNeeded();
+    expect(asked).toBe(0);
+    await unmoved(page, async () => {
+      await ask.click();
+      await expect(checks).toContainText('In force: test, license. CedarLoom and the host differ.');
+    });
+    await expect(table.getByRole('group', { name: 'branchRules.pathLimits', exact: true })).toContainText(
+      'Not readable',
+    );
+    expect(asked).toBe(1);
+    await page.getByRole('button', { name: /^Notes on the host's rules/ }).click();
+    await expect(page.getByText('This login may not read: classic branch protection')).toBeVisible();
+    await fits(page);
+    await accessibleWhole(page);
+  });
 
 test('settings: a limit is none or a number in one control, saved only with its number, and a switch writes false or a value', async ({
   page,
@@ -1083,7 +1224,6 @@ const autonomyWith = async (page: Page, autonomy: object, watched: object = {}) 
 // The row of the action `name`, whose stops or answers are radio buttons.
 const actionRow = (page: Page, name: string, key = 'autonomy.actions'): Locator =>
   page.getByRole('group', { name: `${key}.${name}`, exact: true });
-const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
 
 // Presses on the stop `from` of a slider and moves to `to`, a little past its middle, without letting go.
 const dragTo = async (page: Page, from: Locator, to: Locator): Promise<void> => {
@@ -1274,15 +1414,11 @@ for (const language of ['en', 'de'])
       // Eight scans of a whole topic.
       test.slow();
       await page.setViewportSize({ width, height: 844 });
-      await page.addInitScript((preferred) => {
-        Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
-      }, language);
+      await inLanguage(page, language);
       const { sent } = await autonomyWith(page, { level: 'medium' });
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      // By its class, as its name is in the page's language.
-      const asked = page.locator('.setting-question');
       const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
-      const controls: [string, Locator, (control: Locator) => Promise<unknown>][] = [
+      const controls: [string, Locator, Change][] = [
         ['auto', page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
         ['auto', actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
         ['auto', actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
@@ -1291,18 +1427,7 @@ for (const language of ['en', 'de'])
       for (const [topic, control, change] of controls) {
         /* oxlint-disable no-await-in-loop -- one page takes the controls in turn */
         await page.goto(new URL(`/settings/${topic}`, target.url).href);
-        // In the middle of the window, so the question scrolls nothing.
-        await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-        await control.focus();
-        await unmoved(page, async () => {
-          await change(control);
-          await expect(asked).toBeVisible();
-        });
-        await questionFits(page, asked);
-        await accessibleWhole(page);
-        await page.keyboard.press('Escape');
-        await expect(asked).toHaveCount(0);
-        await expect(control).toBeFocused();
+        await asksInPlace(page, control, change);
         /* oxlint-enable no-await-in-loop */
       }
       expect(sent).toEqual([]);

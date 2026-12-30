@@ -90,6 +90,7 @@ export const viewWith = async (page: Page, answers: Answers, path = '/history'):
     'GET /api/task-events': () => [200, { goneBefore: null, goneFrom: null, unread: 0, events: [] }],
     'GET /api/flows': () => [200, { templates: [] }],
     'GET /api/settings/overrides': () => [200, { overrides: [], findings: [] }],
+    'GET /api/branch-rules': () => [200, { read: null }],
     'GET /api/features': () => [200, { repo: null, user: '', features: {} }],
     // A settings topic also reads these.
     'GET /api/config': () => [200, { rows: [] }],
@@ -499,13 +500,6 @@ export const endedOverview = {
     ended: '2026-11-19T05:30:00.000Z error ended: signal SIGTERM after 9.5 h, 2 workers alive',
   },
 };
-
-// The tasks of the home view: merged an hour before its clock, failed two and nine days before.
-export const homeTasks = [
-  endedTask('merged', '2026-11-19T05:10:00.000Z'),
-  endedTask('failed', '2026-11-17T06:00:00.000Z'),
-  endedTask('failed', '2026-11-10T06:00:00.000Z'),
-];
 
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.

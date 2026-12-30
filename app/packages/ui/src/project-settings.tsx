@@ -114,6 +114,7 @@ const ProjectForm = ({
         place={place}
         save={save}
         repo={repo}
+        repos={[repo]}
         field={field}
       />
     </>
@@ -173,20 +174,18 @@ const useOthers = (client: Api, owner: string) => {
   return { asked, others };
 };
 
-/** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its entry. */
-export const OwnerSettings = ({
-  client,
-  owner,
-  clone,
-  field,
-  changed,
-}: {
+interface OwnerProps {
   client: Api;
   owner: string;
+  /** Its watched repositories. */
+  repos: readonly string[];
   clone: string | undefined;
   field: string | undefined;
   changed: () => void;
-}): ReactNode => {
+}
+
+/** Everything set for all repositories of `owner` on this machine, read in the clone of one of them, `clone`; `changed` runs after a change of its entry. */
+export const OwnerSettings = ({ client, owner, repos, clone, field, changed }: OwnerProps): ReactNode => {
   const reads = useConfigReads(client, clone);
   const queries = useQueryClient();
   const read = dataOf(reads.settings.answered);
@@ -214,6 +213,7 @@ export const OwnerSettings = ({
               others={others}
               clone={reads.clone}
               owner={owner}
+              repos={repos}
               place="owner"
               save={save}
               field={field}

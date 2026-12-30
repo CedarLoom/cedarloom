@@ -25,15 +25,7 @@ const Heading = ({ name }: { name: string }): ReactNode => (
   </>
 );
 
-/** The page of an organization or user, `owner`: everything set for all its watched repositories, and the guard's rules for them. */
-export const OrganizationPage = ({
-  client,
-  watched,
-  owner,
-  tab,
-  field,
-  guards,
-}: {
+interface OrganizationProps {
   client: Api;
   watched: WatchedRepos;
   owner: string;
@@ -41,7 +33,10 @@ export const OrganizationPage = ({
   /** The settings key the page is searched for. */
   field: string | undefined;
   guards: GuardsSearch;
-}): ReactNode => (
+}
+
+/** The page of an organization or user, `owner`: everything set for all its watched repositories, and the guard's rules for them. */
+export const OrganizationPage = ({ client, watched, owner, tab, field, guards }: OrganizationProps): ReactNode => (
   <Stack>
     <BackToProjects />
     <Shown {...watched} reads="repos">
@@ -63,12 +58,13 @@ export const OrganizationPage = ({
                     key={field}
                     client={client}
                     owner={name}
+                    repos={own.map(({ repo }) => repo)}
                     clone={own.find(({ clone }) => clone !== null)?.repo}
                     field={field}
                     changed={watched.refresh}
                   />
                 ),
-                guards: <GuardRules client={client} watched={watched} search={guards} place={{ owner: name }} />,
+                guards: <GuardRules client={client} search={guards} place={{ owner: name }} />,
               }}
             />
           </Stack>

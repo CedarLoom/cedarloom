@@ -221,7 +221,8 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   }
 
   .status-line .sent {
-    flex: 0 1 7rem;
+    /* Room for a change being sent in one line, as a second one would move the first. */
+    flex: 0 1 11rem;
     min-width: 0;
     font-size: var(--cl-type-caption-font-size);
     /* As high in one line as in two, so a change being sent moves nothing. */

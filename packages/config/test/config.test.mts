@@ -1362,7 +1362,7 @@ void test('config: agent credential keys: workers.codexToken is a user-only secr
 
 void test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null, codexToken: null, antigravityToken: null });
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, models: {}, claudeToken: null, codexToken: null, antigravityToken: null });
   assert.throws(() => resolveConfig(setup({ user: { workers: { plugins: ['a@b'] } } })), /workers\.plugins: unknown key/);
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (thrown) => {
@@ -1383,6 +1383,37 @@ void test('config: a worker credential is named by an absolute file or an absolu
     { app: { client: 'Iv1.1234567890abcdef', key: { file: 'relative.pem' } } },
   ]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: badApp } } } })), /workers\.tokens\.github/);
+  }
+});
+
+void test('config: a model route\'s key is named by a file or a program, an own endpoint\'s address stands beside it, and a key written into either is refused without showing it', () => {
+  const key = 'sk-test-model-XYZ';
+  const models = { openrouter: { file: '/s/or' }, mistral: { command: ['/usr/bin/op', 'read', 'op://v/mistral'] }, 'openai-compatible': { baseUrl: 'https://llm.example.com:8443/v1', file: '/s/own' } };
+  const set = setup({ user: { workers: { models } } });
+  assert.deepEqual(resolveConfig(set).workers.models, models);
+  for (const baseUrl of ['http://10.0.0.5:8000/v1', 'http://localhost:8000']) assert.deepEqual(resolveConfig(setup({ user: { workers: { models: { 'openai-compatible': { baseUrl } } } } })).workers.models, { 'openai-compatible': { baseUrl } });
+  assert.deepEqual(resolveConfig(setup({ user: { workers: { models: { 'openai-compatible': { baseUrl: 'http://[::1]:8000/v1', file: '/s/own' } } } } })).workers.models, { 'openai-compatible': { baseUrl: 'http://[::1]:8000/v1', file: '/s/own' } });
+  const own = 'openai-compatible';
+  for (const [route, bad] of [
+    ['openrouter', key], ['openrouter', { key }], ['openrouter', { file: key }], ['openrouter', { command: [key] }], ['openrouter', { baseUrl: 'https://llm.example.com/v1', file: '/s/or' }],
+    [own, key], [own, { file: '/s/own' }], [own, { baseUrl: 'https://llm.example.com/v1', key }], [own, { baseUrl: `https://${key}@llm.example.com/v1` }], [own, { baseUrl: `https://me:${key}@llm.example.com/v1`, file: '/s/own' }],
+    [own, { baseUrl: `https://llm.example.com/v1?key=${key}` }], [own, { baseUrl: `https://llm.example.com/v1#${key}` }], [own, { baseUrl: 'http://llm.example.com/v1', file: '/s/own' }], [own, { baseUrl: 'http://localhost.example.com/v1', file: '/s/own' }], [own, { baseUrl: 'ftp://llm.example.com/v1' }],
+  ] as const) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { models: { [route]: bad } } } })), (thrown) => {
+      const e = refusal(thrown);
+      assert.ok(e.message.includes(`workers.models.${route}: must be`), `${JSON.stringify(bad)}: ${e.message}`);
+      assert.equal(e.message.includes(key), false, JSON.stringify(bad));
+      return true;
+    });
+  }
+  assert.throws(() => resolveConfig(setup({ user: { workers: { models: { openai: { file: '/s/o' } } } } })), /workers\.models\.openai: unknown key, expected one of openrouter/);
+  assert.throws(() => resolveConfig(setup({ project: { workers: { models } } })), /workers: user-only, set it in the user config/);
+  // A command's arguments, which can hold a secret, are shown in neither output.
+  for (const json of [[], ['--json']]) {
+    const out = spawnSync(process.execPath, [script, set.project, ...json], { env: { ...process.env, ...set.env }, encoding: 'utf8' });
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /:8443\/v1/);
+    assert.equal(out.stdout.includes('op://v/mistral'), false);
   }
 });
 
