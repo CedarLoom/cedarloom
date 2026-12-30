@@ -907,6 +907,8 @@ test('from seven setups on the result has a chart for pointer and keys, and a ra
   await expect(panel.getByRole('heading', { name: 'Did more effort pay off?' })).toBeVisible();
   await accessibleInBoth(page);
   await fitsEverywhere(page, { scan: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await accessible(page);
 });
 
 test('a run without a winner says nothing can be concluded, and its settling tries only fill the start page', async ({
@@ -919,6 +921,8 @@ test('a run without a winner says nothing can be concluded, and its settling tri
   await expect(answer).toContainText('At least 36 tries in all');
   await accessibleInBoth(page);
   await fitsEverywhere(page, { scan: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await accessible(page);
   await answer.getByRole('button', { name: /^Set up \d tries each$/ }).click();
   await expect(page).toHaveURL(/\/bench\/start$/);
 });

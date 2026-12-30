@@ -135,12 +135,13 @@
 
 .bench-rank {
   min-height: 1.5em;
+  line-height: 1.5;
 }
 
 /* On a phone the reason takes more lines, and the buttons of an ended run stand under each other. */
 @media (max-width: 48em) {
   .bench-why {
-    min-height: 7lh;
+    min-height: 8lh;
   }
 
   .bench-actions {
@@ -154,6 +155,13 @@
 
 .bench-advice .bench-named dd:first-of-type {
   min-height: 2rem;
+}
+
+/* A button is taller to tap up to this width. */
+@media (max-width: 56.25em) {
+  .bench-advice .bench-named dd:first-of-type {
+    min-height: 2.75rem;
+  }
 }
 
 .bench-two {
