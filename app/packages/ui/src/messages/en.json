@@ -3221,6 +3221,7 @@
           "cli": ["Terminal"],
           "app": ["App"],
           "telegram": ["Telegram"],
+          "discord": ["Discord"],
           "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
@@ -5976,6 +5977,7 @@
           "artifacts": ["Files its runs recorded"],
           "templates": ["Runs per flow"],
           "step_costs": ["Cost per step"],
+          "runs": ["Latest runs"],
           "other": [["section"]]
         }
       ]

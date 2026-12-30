@@ -1,8 +1,8 @@
 # Answers from a chat (experimental)
 
-A question of a worker reaches you in Telegram or Slack with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Slack](https://cedarloom.github.io/cedarloom/guides/answer-from-slack). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
+A question of a worker reaches you in Telegram, Discord or Slack with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Discord](https://cedarloom.github.io/cedarloom/guides/answer-from-discord), [Answer from Slack](https://cedarloom.github.io/cedarloom/guides/answer-from-slack). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
 
-[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in both. In the user config:
+[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account, in one service or in several. In the user config:
 
 ```json
 {
@@ -10,6 +10,10 @@ A question of a worker reaches you in Telegram or Slack with its options as butt
     "telegram": {
       "token": { "file": "/Users/me/.local/share/cedarloom-secrets/telegram" },
       "account": "123456789"
+    },
+    "discord": {
+      "token": { "file": "/Users/me/.local/share/cedarloom-secrets/discord" },
+      "account": "123456789012345678"
     },
     "slack": {
       "token": { "file": "/Users/me/.local/share/cedarloom-secrets/slack" },
@@ -20,7 +24,7 @@ A question of a worker reaches you in Telegram or Slack with its options as butt
 ```
 
 - `token`: a file that holds the bot's token or a command that prints it, never the token. For Slack it gives two tokens, the app-level one (`xapp-`) and the bot's (`xoxb-`), in any order, with a space or a line break between them. The [rules for files and commands](../providers/sandbox.md#the-keys) are those of a sandboxed worker's credentials.
-- `account`: the one account that counts: the number of a Telegram account, or the IDs of a Slack workspace and of a user in it.
+- `account`: the one account that counts: the number of a Telegram or Discord account, or the IDs of a Slack workspace and of a user in it.
 
 ## What it does
 
@@ -47,7 +51,7 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 - The ticket is read again before the answer is posted. Where the question was answered, closed or asked anew meanwhile, or the option reads otherwise, nothing is posted and the bot says why.
 - Where the host does not answer, the bot says so and the buttons stay for another try.
 - Buttons count for 30 days.
-- [`cedarloom history`](../cli/history.md) lists each answer and idea with the service as the actor, `telegram` or `slack`, also a refused one.
+- [`cedarloom history`](../cli/history.md) lists each answer and idea with the service as the actor, `telegram`, `discord` or `slack`, also a refused one.
 
 ## An idea
 
@@ -57,9 +61,19 @@ The ticket has no label and ends with the [outside line](../plugins/github.md#ou
 
 ## The connection
 
-The [intake](intake.md) reads the messages, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something. A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without a token or a message.
+The [intake](intake.md) reads what you send over a connection it opens itself, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something.
 
-- **Telegram:** the intake asks for messages. While the watcher is down, Telegram keeps them for up to 24 hours. A bot has one reader: use a bot of its own for each computer, and no bot that has a webhook.
-- **Slack:** the intake opens a connection to Slack ([Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode)) and confirms each tap as it comes. Slack ends a connection after some hours, and the intake opens the next one at once. A tap that Slack delivers twice counts once. While the watcher is down, Slack shows a tap as failed: tap again later. Slack gives each event to one of an app's connections, so use an app of its own for each computer.
+| | Telegram | Discord | Slack |
+|---|---|---|---|
+| How messages come | it asks the Bot API for them | over the Gateway, a connection that stays open | over [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode), a connection that stays open |
+| What the bot may read | what is sent to it | messages in its private chats, by the intent `DIRECT_MESSAGES`; it asks for no other intent and no permission in a server | messages in its private chats and its command `/idea` |
+| While the watcher is down | messages are kept for up to 24 hours | nothing is kept: Discord shows a tap as failed, so tap again | Slack shows a tap as failed: tap again later |
+| A lost connection | the next call goes on where the last one ended | resumed, and what Discord sends again counts once; after about a minute without one it is opened anew | opened anew at once, also when Slack ends it after some hours, and a tap that Slack delivers twice counts once |
+
+Discord and Slack take the confirmation of a tap for three seconds. The intake sends it as the tap comes, also while an earlier answer is still being posted.
+
+A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without a token or a message.
+
+A bot has one reader, and Slack gives each event to one of an app's connections. Use a bot, for Slack an app, of its own for each computer, and no bot that has a webhook in Telegram or an Interactions Endpoint URL in Discord: its taps go there.
 
 Which messages were read and the buttons that count stand in `$XDG_STATE_HOME/cedarloom/watcher/chat`.

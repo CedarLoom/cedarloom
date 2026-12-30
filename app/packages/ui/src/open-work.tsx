@@ -9,7 +9,7 @@ import { RowAction } from './row-action.tsx';
 import { pullFix } from './row-actions.ts';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
-import { ItemLink, itemOf, jobKind, jobStatusText, workText } from './starts.tsx';
+import { ItemLink, itemOf, jobKind, jobStatusText, ShortRef, workText } from './starts.tsx';
 import { When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -17,18 +17,20 @@ type Watched = components['schemas']['WatcherOverview'];
 // How many rows of a list show before Show all.
 const FIRST = 10;
 
-// A running job's repository and each issue or pull request number linked to its page.
-const JobTarget = ({ job }: { job: Watched['inProgress'][number] }): ReactNode => (
-  <>
+// Each issue or pull request number of a running job linked to its page, else its repository.
+const JobTarget = ({ job }: { job: Watched['inProgress'][number] }): ReactNode =>
+  job.numbers.length === 0 ? (
     <ItemLink item={job.repo} />
-    {job.numbers.map((number, index) => (
+  ) : (
+    job.numbers.map((number, index) => (
       <span key={number}>
-        {' '}
-        <ItemLink item={itemOf({ repo: job.repo, number })} kind={jobKind(job, index)}>{`#${String(number)}`}</ItemLink>
+        {index > 0 && ' '}
+        <ItemLink item={itemOf({ repo: job.repo, number })} kind={jobKind(job, index)}>
+          <ShortRef item={itemOf({ repo: job.repo, number })} />
+        </ItemLink>
       </span>
-    ))}
-  </>
-);
+    ))
+  );
 
 /** The running jobs of an overview. */
 export const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
@@ -60,7 +62,13 @@ export const pullCells = (pull: {
   number: number;
   url: string;
   title: string;
-}): [string, ReactNode, string] => [itemOf(pull), <Anchor href={pull.url}>{itemOf(pull)}</Anchor>, pull.title];
+}): [string, ReactNode, string] => [
+  itemOf(pull),
+  <Anchor href={pull.url}>
+    <ShortRef item={itemOf(pull)} />
+  </Anchor>,
+  pull.title,
+];
 
 /** The open pull requests of an overview. */
 export const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; client: Api }): ReactNode => (
