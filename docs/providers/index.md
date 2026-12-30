@@ -29,7 +29,7 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`, `opencode` and `copilot` (the `opencode` and `copilot` workers experimental) | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `signed-in` or `<extension id>/<provider>` from an approved extension, as `cswap/cswap` | `accounts` ([Accounts providers](accounts.md)) |
-| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, and model servers `<extension id>/<provider>` from an approved extension, all experimental | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server in `modelServers` ([Model servers](models.md#model-servers)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral` and model servers `<extension id>/<provider>` from an approved extension, all experimental, and `openai-compatible` | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md), [Orca](orca.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental, and `sandboxRuntime` but for gVisor on Docker) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |

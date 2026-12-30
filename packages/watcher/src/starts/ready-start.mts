@@ -121,7 +121,7 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
   // An issue that stays out takes each issue that waits for it with it: a blocker leaves no issue in the batch that it blocks.
   const out = new Set(group?.issues.slice(1).filter((m) => !found.some((b) => b.item.number === m)));
   const batched = found.filter((b) => {
-    if (!(candidates.find((c) => c.number === b.item.number)?.blockers ?? []).some((x) => out.has(Number(x.slice(1))))) return true;
+    if (!(candidates.find((c) => c.number === b.item.number)?.blockers ?? []).some((x) => out.has(Number(x.ref.slice(1))))) return true;
     out.add(b.item.number);
     return false;
   });
