@@ -295,20 +295,20 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="app">
 <nav class="nav" aria-label="Views"><b>CedarLoom</b><small>Work</small><span>Home</span><span>Inbox</span><span>Tickets</span><span>Pull requests</span><span>Tasks</span><span>Projects</span><small>Automate</small><span>Flows</span><small>Improve</small><span>Kaizen</span><a class="on" href="#empty" aria-current="page">Bench</a><span>Metrics and usage</span><small>System</small><span>Health</span><span>Settings</span></nav>
 <div>
-<header class="bar" aria-label="State and what waits for you" onKeyDown="{{ popKey }}">
-<button class="b state" type="button" aria-expanded="{{ open.state }}" onClick="{{ pop.state }}" onBlur="{{ popClose }}"><span class="dot"></span>Needs a look</button>
-<button class="b ag" type="button" aria-expanded="{{ open.agents }}" onClick="{{ pop.agents }}" onBlur="{{ popClose }}">9 of 11 agents</button>
-<button class="b self" type="button" aria-expanded="{{ open.self }}" onClick="{{ pop.self }}" onBlur="{{ popClose }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg>Decides on its own</button>
+<header class="bar" aria-label="State and what waits for you" data-on-keydown="{{ popKey }}">
+<button class="b state" type="button" aria-expanded="{{ open.state }}" data-on-click="{{ pop.state }}" data-on-blur="{{ popClose }}"><span class="dot"></span>Needs a look</button>
+<button class="b ag" type="button" aria-expanded="{{ open.agents }}" data-on-click="{{ pop.agents }}" data-on-blur="{{ popClose }}">9 of 11 agents</button>
+<button class="b self" type="button" aria-expanded="{{ open.self }}" data-on-click="{{ pop.self }}" data-on-blur="{{ popClose }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg>Decides on its own</button>
 <span class="sp"></span>
-<button class="b free" type="button" aria-expanded="{{ open.free }}" onClick="{{ pop.free }}" onBlur="{{ popClose }}">Free now<span class="busy">9 of 11 busy</span></button>
-<button class="b find" type="button" aria-expanded="{{ open.search }}" onClick="{{ pop.search }}" onBlur="{{ popClose }}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg><span>Search</span></button>
+<button class="b free" type="button" aria-expanded="{{ open.free }}" data-on-click="{{ pop.free }}" data-on-blur="{{ popClose }}">Free now<span class="busy">9 of 11 busy</span></button>
+<button class="b find" type="button" aria-expanded="{{ open.search }}" data-on-click="{{ pop.search }}" data-on-blur="{{ popClose }}"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 5 5"></path></svg><span>Search</span></button>
 <div class="ways" role="group" aria-label="What waits for you">
-<button class="b" type="button" aria-expanded="{{ open.questions }}" onClick="{{ pop.questions }}" onBlur="{{ popClose }}">Questions <b>0</b></button>
-<button class="b wait" type="button" aria-expanded="{{ open.approvals }}" onClick="{{ pop.approvals }}" onBlur="{{ popClose }}"><span class="ap">Approvals <b>1</b></span> <span class="crit">1 critical</span></button>
-<button class="b wait" type="button" aria-expanded="{{ open.steps }}" onClick="{{ pop.steps }}" onBlur="{{ popClose }}">Your steps <b>2</b></button>
-<button class="b wait bad" type="button" aria-expanded="{{ open.problems }}" onClick="{{ pop.problems }}" onBlur="{{ popClose }}">Problems <b>5</b></button>
+<button class="b" type="button" aria-expanded="{{ open.questions }}" data-on-click="{{ pop.questions }}" data-on-blur="{{ popClose }}">Questions <b>0</b></button>
+<button class="b wait" type="button" aria-expanded="{{ open.approvals }}" data-on-click="{{ pop.approvals }}" data-on-blur="{{ popClose }}"><span class="ap">Approvals <b>1</b></span> <span class="crit">1 critical</span></button>
+<button class="b wait" type="button" aria-expanded="{{ open.steps }}" data-on-click="{{ pop.steps }}" data-on-blur="{{ popClose }}">Your steps <b>2</b></button>
+<button class="b wait bad" type="button" aria-expanded="{{ open.problems }}" data-on-click="{{ pop.problems }}" data-on-blur="{{ popClose }}">Problems <b>5</b></button>
 </div>
-<button class="b icon" type="button" aria-label="{{ themeLabel }}" title="{{ themeLabel }}" onClick="{{ switchTheme }}">
+<button class="b icon" type="button" aria-label="{{ themeLabel }}" title="{{ themeLabel }}" data-on-click="{{ switchTheme }}">
 <sc-if value="{{ isDark }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg></sc-if>
 <sc-if value="{{ isLight }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"></path></svg></sc-if>
 </button>
@@ -317,22 +317,22 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 
 <sc-if value="{{ onStart }}">
 <main class="pg start">
-<div class="top"><h1 id="h-start" tabindex="-1">Start a run</h1><label class="sw"><input type="checkbox" role="switch" checked="{{ all }}" onChange="{{ switchAll }}">All options</label></div>
+<div class="top"><h1 id="h-start" tabindex="-1">Start a run</h1><label class="sw"><input type="checkbox" role="switch" checked="{{ all }}" data-on-change="{{ switchAll }}">All options</label></div>
 <div class="two">
 <div>
 <div class="sh"><h2>Pick a finished task</h2></div>
 <div class="f">
-<input class="in" type="search" placeholder="Search tasks" aria-label="Search tasks" value="{{ q }}" onChange="{{ setQ }}">
-<select class="in" aria-label="Project" value="{{ project }}" onChange="{{ setProject }}"><option value="">Every project</option><option value="field-notes">field-notes</option><option value="survey-cli">survey-cli</option><option value="tidepool-api">tidepool-api</option><option value="tidepool-web">tidepool-web</option></select>
-<select class="in" aria-label="Risk" value="{{ risk }}" onChange="{{ setRisk }}"><option value="">Every risk</option><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select>
-<select class="in" aria-label="Size" value="{{ size }}" onChange="{{ setSize }}"><option value="">Every size</option><option value="Small">Small</option><option value="Medium">Medium size</option><option value="Large">Large</option></select>
-<select class="in" aria-label="Order" value="{{ order }}" onChange="{{ setOrder }}"><option value="new">Newest first</option><option value="low">Lowest score first</option></select>
+<input class="in" type="search" placeholder="Search tasks" aria-label="Search tasks" value="{{ q }}" data-on-change="{{ setQ }}">
+<select class="in" aria-label="Project" value="{{ project }}" data-on-change="{{ setProject }}"><option value="">Every project</option><option value="field-notes">field-notes</option><option value="survey-cli">survey-cli</option><option value="tidepool-api">tidepool-api</option><option value="tidepool-web">tidepool-web</option></select>
+<select class="in" aria-label="Risk" value="{{ risk }}" data-on-change="{{ setRisk }}"><option value="">Every risk</option><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select>
+<select class="in" aria-label="Size" value="{{ size }}" data-on-change="{{ setSize }}"><option value="">Every size</option><option value="Small">Small</option><option value="Medium">Medium size</option><option value="Large">Large</option></select>
+<select class="in" aria-label="Order" value="{{ order }}" data-on-change="{{ setOrder }}"><option value="new">Newest first</option><option value="low">Lowest score first</option></select>
 </div>
-<div class="cnt"><span aria-live="polite">{{ count }}</span><button class="{{ allShownCls }}" type="button" onClick="{{ pickShown }}">Pick all shown</button><button class="{{ clearCls }}" type="button" onClick="{{ clear }}">Clear filters</button></div>
+<div class="cnt"><span aria-live="polite">{{ count }}</span><button class="{{ allShownCls }}" type="button" data-on-click="{{ pickShown }}">Pick all shown</button><button class="{{ clearCls }}" type="button" data-on-click="{{ clear }}">Clear filters</button></div>
 <div class="list" id="tasks" role="group" aria-label="Finished tasks">
 <div class="lh" aria-hidden="true"><span></span><span>Task</span><span>Risk</span><span>Size</span><span class="num">Score</span><span class="num">Merged</span></div>
 <sc-for list="{{ tasks }}" as="t">
-<label class="{{ t.cls }}"><input type="{{ t.type }}" name="task" checked="{{ t.on }}" disabled="{{ t.off }}" onChange="{{ t.pick }}"><span class="cut"><strong class="cut">{{ t.title }}</strong><span class="sub cut">{{ t.sub }}</span></span><span class="mt"><span class="rk"><span class="{{ t.pips }}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>{{ t.risk }}<span class="ph"> risk</span></span></span><span>{{ t.size }}<span class="ph">{{ t.sizeEnd }}</span></span><span class="num"><span class="ph">Score </span>{{ t.score }}</span><span class="num">{{ t.date }}</span></span></label>
+<label class="{{ t.cls }}"><input type="{{ t.type }}" name="task" checked="{{ t.on }}" disabled="{{ t.off }}" data-on-change="{{ t.pick }}"><span class="cut"><strong class="cut">{{ t.title }}</strong><span class="sub cut">{{ t.sub }}</span></span><span class="mt"><span class="rk"><span class="{{ t.pips }}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>{{ t.risk }}<span class="ph"> risk</span></span></span><span>{{ t.size }}<span class="ph">{{ t.sizeEnd }}</span></span><span class="num"><span class="ph">Score </span>{{ t.score }}</span><span class="num">{{ t.date }}</span></span></label>
 </sc-for>
 <sc-if value="{{ noTasks }}"><p class="none">No task fits these filters.</p></sc-if>
 </div>
@@ -340,16 +340,16 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="sh"><h2>Add setups to compare</h2><span class="dim sm">Each card runs it as your settings run a ticket of that risk.</span></div>
 <div class="pick">
 <sc-for list="{{ cards }}" as="c">
-<button class="p" type="button" aria-pressed="{{ c.on }}" disabled="{{ c.same }}" onClick="{{ c.press }}"><strong class="cut">As {{ c.risk }} risk</strong><span class="cut">{{ c.model }}</span><span class="cut">{{ c.how }}</span><span class="st"><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg>{{ c.state }}</span></button>
+<button class="p" type="button" aria-pressed="{{ c.on }}" disabled="{{ c.same }}" data-on-click="{{ c.press }}"><strong class="cut">As {{ c.risk }} risk</strong><span class="cut">{{ c.model }}</span><span class="cut">{{ c.how }}</span><span class="st"><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg>{{ c.state }}</span></button>
 </sc-for>
 </div>
 <div class="sh"><h3>Or add models and efforts</h3><span class="dim sm">A price is one try on a {{ sizeWord }} task, by earlier runs.</span></div>
-<div class="tl" onMouseOver="{{ hover }}" onMouseLeave="{{ unhover }}" onFocus="{{ hover }}" onBlur="{{ unhover }}">
-<button class="chip" type="button" data-k="med" aria-pressed="{{ med.on }}" aria-label="{{ med.label }}" onClick="{{ med.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Every model at medium</button>
-<button class="chip" type="button" data-k="fill" aria-disabled="{{ fill.off }}" aria-label="{{ fill.label }}" onClick="{{ fill.press }}">Same efforts for every picked model</button>
+<div class="tl" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}" data-on-focus="{{ hover }}" data-on-blur="{{ unhover }}">
+<button class="chip" type="button" data-k="med" aria-pressed="{{ med.on }}" aria-label="{{ med.label }}" data-on-click="{{ med.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Every model at medium</button>
+<button class="chip" type="button" data-k="fill" aria-disabled="{{ fill.off }}" aria-label="{{ fill.label }}" data-on-click="{{ fill.press }}">Same efforts for every picked model</button>
 <span class="cn">{{ inRunText }}</span>
-<button class="{{ undoCls }}" type="button" id="undo-clear" onClick="{{ undoClear }}">Undo</button>
-<button class="link" type="button" id="clear" disabled="{{ nothingPicked }}" onClick="{{ clearPicks }}">Clear</button>
+<button class="{{ undoCls }}" type="button" id="undo-clear" data-on-click="{{ undoClear }}">Undo</button>
+<button class="link" type="button" id="clear" disabled="{{ nothingPicked }}" data-on-click="{{ clearPicks }}">Clear</button>
 <span class="vh" role="status">{{ said }}</span>
 </div>
 <sc-if value="{{ noHint }}"><p class="hint" aria-hidden="true">A price adds that one setup. A model's name adds all its efforts, an effort's name adds every model of that agent at it, and the agent's name adds all of them. A second click takes them out again.</p></sc-if>
@@ -358,29 +358,29 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="mods">
 <div>
 <sc-for list="{{ groups }}" as="g">
-<div class="mx" role="grid" aria-label="{{ g.label }}" data-a="{{ g.name }}" onKeyDown="{{ gridKey }}" onFocus="{{ gridFocus }}" onBlur="{{ unhover }}" onMouseOver="{{ hover }}" onMouseLeave="{{ unhover }}">
+<div class="mx" role="grid" aria-label="{{ g.label }}" data-a="{{ g.name }}" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}">
 <div class="gr" role="row">
-<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ g.all.id }}" data-k="{{ g.all.k }}" data-r="{{ g.all.r }}" data-c="{{ g.all.c }}" tabindex="{{ g.all.tab }}" aria-pressed="{{ g.all.on }}" aria-label="{{ g.all.label }}" onClick="{{ g.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ g.name }}</button></div>
-<sc-for list="{{ g.heads }}" as="h"><div role="columnheader"><button class="hb ef" type="button" id="{{ h.id }}" data-k="{{ h.k }}" data-r="{{ h.r }}" data-c="{{ h.c }}" tabindex="{{ h.tab }}" aria-pressed="{{ h.on }}" aria-label="{{ h.label }}" onClick="{{ h.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ h.name }}</button></div></sc-for>
+<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ g.all.id }}" data-k="{{ g.all.k }}" data-r="{{ g.all.r }}" data-c="{{ g.all.c }}" tabindex="{{ g.all.tab }}" aria-pressed="{{ g.all.on }}" aria-label="{{ g.all.label }}" data-on-click="{{ g.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ g.name }}</button></div>
+<sc-for list="{{ g.heads }}" as="h"><div role="columnheader"><button class="hb ef" type="button" id="{{ h.id }}" data-k="{{ h.k }}" data-r="{{ h.r }}" data-c="{{ h.c }}" tabindex="{{ h.tab }}" aria-pressed="{{ h.on }}" aria-label="{{ h.label }}" data-on-click="{{ h.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>{{ h.name }}</button></div></sc-for>
 </div>
 <sc-for list="{{ g.models }}" as="m">
 <div class="gr" role="row">
-<div class="rhc" role="rowheader"><button class="hb" type="button" id="{{ m.head.id }}" data-k="{{ m.head.k }}" data-r="{{ m.head.r }}" data-c="{{ m.head.c }}" tabindex="{{ m.head.tab }}" aria-pressed="{{ m.head.on }}" aria-label="{{ m.head.label }}" onClick="{{ m.head.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg><span class="cut">{{ m.name }}</span></button></div>
-<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" onClick="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
+<div class="rhc" role="rowheader"><button class="hb" type="button" id="{{ m.head.id }}" data-k="{{ m.head.k }}" data-r="{{ m.head.r }}" data-c="{{ m.head.c }}" tabindex="{{ m.head.tab }}" aria-pressed="{{ m.head.on }}" aria-label="{{ m.head.label }}" data-on-click="{{ m.head.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg><span class="cut">{{ m.name }}</span></button></div>
+<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" data-on-click="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
 </div>
 </sc-for>
 </div>
 </sc-for>
 </div>
 <div>
-<div class="mx n1" role="grid" aria-label="{{ anti.label }}" data-a="Antigravity" onKeyDown="{{ gridKey }}" onFocus="{{ gridFocus }}" onBlur="{{ unhover }}" onMouseOver="{{ hover }}" onMouseLeave="{{ unhover }}">
+<div class="mx n1" role="grid" aria-label="{{ anti.label }}" data-a="Antigravity" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mouseover="{{ hover }}" data-on-mouseleave="{{ unhover }}">
 <div class="gr" role="row">
-<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ anti.all.id }}" data-k="{{ anti.all.k }}" data-r="{{ anti.all.r }}" data-c="{{ anti.all.c }}" tabindex="{{ anti.all.tab }}" aria-pressed="{{ anti.all.on }}" aria-label="{{ anti.all.label }}" onClick="{{ anti.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Antigravity</button></div>
+<div class="cn0" role="columnheader"><button class="hb ag" type="button" id="{{ anti.all.id }}" data-k="{{ anti.all.k }}" data-r="{{ anti.all.r }}" data-c="{{ anti.all.c }}" tabindex="{{ anti.all.tab }}" aria-pressed="{{ anti.all.on }}" aria-label="{{ anti.all.label }}" data-on-click="{{ anti.all.press }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>Antigravity</button></div>
 <div class="h" role="columnheader">Price a try</div>
 </div>
 <sc-for list="{{ anti.models }}" as="m">
 <div class="gr" role="row"><div class="rhc cut" role="rowheader">{{ m.name }}</div>
-<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" onClick="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
+<sc-for list="{{ m.cells }}" as="c"><div role="gridcell"><button class="{{ c.cls }}" type="button" id="{{ c.id }}" data-k="{{ c.k }}" data-r="{{ c.r }}" data-c="{{ c.c }}" tabindex="{{ c.tab }}" aria-pressed="{{ c.on }}" aria-disabled="{{ c.same }}" aria-label="{{ c.label }}" data-on-click="{{ c.press }}"><span>{{ c.price }}</span><svg class="mk" viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 5v14M5 12h14"></path><path class="y" d="m4 12 6 6L20 6"></path></svg></button></div></sc-for>
 </div>
 </sc-for>
 </div>
@@ -395,33 +395,33 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="task"><strong>{{ taskTitle }}</strong><span class="dim sm">{{ taskSub }}</span></div>
 <ol class="rows" id="rows" aria-label="Setups">
 <sc-for list="{{ rows }}" as="r">
-<li class="r"><strong class="cut">{{ r.title }}</strong><span class="{{ r.priceCls }}">{{ r.price }}</span><sc-if value="{{ r.canRemove }}"><button class="x" type="button" id="{{ r.xid }}" aria-label="{{ r.removeLabel }}" onClick="{{ r.remove }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+<li class="r"><strong class="cut">{{ r.title }}</strong><span class="{{ r.priceCls }}">{{ r.price }}</span><sc-if value="{{ r.canRemove }}"><button class="x" type="button" id="{{ r.xid }}" aria-label="{{ r.removeLabel }}" data-on-click="{{ r.remove }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
 <sc-if value="{{ r.words }}"><div class="r2l"><span class="cut">{{ r.text }}</span></div></sc-if>
 <sc-if value="{{ r.isMarks }}"><div class="ks">
 <sc-for list="{{ r.marks }}" as="k">
-<sc-if value="{{ k.on }}"><button class="ek" type="button" id="{{ k.id }}" aria-label="{{ k.label }}" onClick="{{ k.remove }}">{{ k.text }}<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+<sc-if value="{{ k.on }}"><button class="ek" type="button" id="{{ k.id }}" aria-label="{{ k.label }}" data-on-click="{{ k.remove }}">{{ k.text }}<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
 <sc-if value="{{ k.ran }}"><span class="ek ran">{{ k.text }}<span class="vh">, as it ran</span></span></sc-if>
 <sc-if value="{{ k.off }}"><span></span></sc-if>
 </sc-for>
 </div></sc-if>
 <sc-if value="{{ r.fields }}"><div class="r2l">
-<sc-if value="{{ r.hasEffort }}"><select class="ef" aria-label="{{ r.effortLabel }}" value="{{ r.effort }}" onChange="{{ r.setEffort }}"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max" disabled="{{ r.noMax }}">max</option></select></sc-if>
+<sc-if value="{{ r.hasEffort }}"><select class="ef" aria-label="{{ r.effortLabel }}" value="{{ r.effort }}" data-on-change="{{ r.setEffort }}"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max" disabled="{{ r.noMax }}">max</option></select></sc-if>
 <sc-if value="{{ r.noEffort }}"><span class="fx ef">Fixed effort</span></sc-if>
-<select aria-label="{{ r.flowLabel }}" value="{{ r.flow }}" onChange="{{ r.setFlow }}"><option value="one">One session</option><option value="review">With review</option></select>
-<select aria-label="{{ r.reviewerLabel }}" value="{{ r.reviewer }}" disabled="{{ r.noReview }}" onChange="{{ r.setReviewer }}"><option value="" disabled="{{ r.isReview }}">No reviewer</option><option value="sonnet, high">sonnet, high</option><option value="opus, high">opus, high</option><option value="gpt-6.1-terra, high">gpt-6.1-terra, high</option></select>
+<select aria-label="{{ r.flowLabel }}" value="{{ r.flow }}" data-on-change="{{ r.setFlow }}"><option value="one">One session</option><option value="review">With review</option></select>
+<select aria-label="{{ r.reviewerLabel }}" value="{{ r.reviewer }}" disabled="{{ r.noReview }}" data-on-change="{{ r.setReviewer }}"><option value="" disabled="{{ r.isReview }}">No reviewer</option><option value="sonnet, high">sonnet, high</option><option value="opus, high">opus, high</option><option value="gpt-6.1-terra, high">gpt-6.1-terra, high</option></select>
 </div></sc-if>
 </li>
 </sc-for>
 </ol>
-<div class="tr"><span class="cut">{{ triesEach }}</span><button class="{{ optCls }}" type="button" aria-label="One try fewer" disabled="{{ minTries }}" onClick="{{ fewer }}">−</button><button class="{{ optCls }}" type="button" aria-label="One try more" disabled="{{ maxTries }}" onClick="{{ more }}">+</button></div>
+<div class="tr"><span class="cut">{{ triesEach }}</span><button class="{{ optCls }}" type="button" aria-label="One try fewer" disabled="{{ minTries }}" data-on-click="{{ fewer }}">−</button><button class="{{ optCls }}" type="button" aria-label="One try more" disabled="{{ maxTries }}" data-on-click="{{ more }}">+</button></div>
 <dl class="facts"><div><dt>Tries in all</dt><dd>{{ sumTries }}</dd></div><div><dt>Time</dt><dd>{{ sumTime }}</dd></div><div><dt>Tokens</dt><dd>{{ sumTokens }}</dd></div><div class="big"><dt>Cost</dt><dd>{{ sumCost }}</dd></div></dl>
 <p class="note">{{ note }}</p>
-<div class="{{ offerCls }}"><p>{{ offer }}</p><button class="chip" type="button" aria-pressed="{{ offerOn }}" onClick="{{ offerPress }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>One try each first</button></div>
+<div class="{{ offerCls }}"><p>{{ offer }}</p><button class="chip" type="button" aria-pressed="{{ offerOn }}" data-on-click="{{ offerPress }}"><svg class="bx" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path class="y" d="m7 12 4 4 6-8"></path><path class="h" d="M8 12h8"></path></svg>One try each first</button></div>
 <div class="foot">
 <p class="ask" aria-live="polite">{{ ask }}</p>
 <div class="dock"><b class="cut">{{ dockTop }}</b><span class="cut dim sm">{{ dockSub }}</span></div>
-<sc-if value="{{ notAsking }}"><button class="btn pri wide" type="button" id="go" disabled="{{ notReady }}" onClick="{{ askStart }}">Start</button></sc-if>
-<sc-if value="{{ asking }}"><button class="btn ca" type="button" id="cancel" onClick="{{ cancel }}">Cancel</button><button class="btn pri ye" type="button" onClick="{{ begin }}">Start now</button></sc-if>
+<sc-if value="{{ notAsking }}"><button class="btn pri wide" type="button" id="go" disabled="{{ notReady }}" data-on-click="{{ askStart }}">Start</button></sc-if>
+<sc-if value="{{ asking }}"><button class="btn ca" type="button" id="cancel" data-on-click="{{ cancel }}">Cancel</button><button class="btn pri ye" type="button" data-on-click="{{ begin }}">Start now</button></sc-if>
 </div>
 </aside>
 </div>
@@ -430,7 +430,7 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 
 <sc-if value="{{ onResult }}">
 <main class="pg">
-<div class="top end"><div><h1 id="h-result" tabindex="-1">{{ runTitle }}</h1><p class="dim sm">{{ runSub }}</p></div><button class="btn" type="button" id="top-go" onClick="{{ topGo }}">{{ topWord }}</button></div>
+<div class="top end"><div><h1 id="h-result" tabindex="-1">{{ runTitle }}</h1><p class="dim sm">{{ runSub }}</p></div><button class="btn" type="button" id="top-go" data-on-click="{{ topGo }}">{{ topWord }}</button></div>
 <div class="two">
 <div>
 <section class="{{ adviceCls }}" aria-live="polite" aria-label="Advice"><h2>{{ adviceHead }}</h2><p>{{ adviceText }}</p>
@@ -442,7 +442,7 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <sc-if value="{{ close }}"><dl class="named">
 <div><dt>More tries</dt><dd><b>{{ settle.tries }}</b></dd><dd>{{ settle.all }}</dd></div>
 <div><dt>What they cost</dt><dd><b>{{ settle.cost }}</b></dd><dd>{{ settle.time }}</dd></div>
-<div><dt>Nothing runs yet</dt><dd><button class="btn" type="button" id="settle" onClick="{{ settle.go }}">{{ settle.word }}</button></dd></div>
+<div><dt>Nothing runs yet</dt><dd><button class="btn" type="button" id="settle" data-on-click="{{ settle.go }}">{{ settle.word }}</button></dd></div>
 </dl></sc-if>
 </section>
 
@@ -450,7 +450,7 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="sh"><h2>The setups, measured</h2></div>
 <div class="m hd" aria-hidden="true"><span>Setup</span><span>Score, of 100</span><span>Cost a try</span><span>Time a try</span><span>Tokens a try</span></div>
 <sc-for list="{{ measured }}" as="x">
-<div class="m row"><div><button class="nm" type="button" id="{{ x.oid }}" onClick="{{ x.open }}"><span class="cut">{{ x.title }}</span></button><span class="dim sm" style="display:block">{{ x.text }}</span><span class="tag">{{ x.tag }}</span></div>
+<div class="m row"><div><button class="nm" type="button" id="{{ x.oid }}" data-on-click="{{ x.open }}"><span class="cut">{{ x.title }}</span></button><span class="dim sm" style="display:block">{{ x.text }}</span><span class="tag">{{ x.tag }}</span></div>
 <sc-for list="{{ x.cells }}" as="c"><div><span class="vh lb">{{ c.label }}</span><div class="v">{{ c.value }}</div><span class="rg">{{ c.range }}</span><div class="rb" aria-hidden="true"><sc-if value="{{ c.bar }}"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></sc-if><sc-for list="{{ c.dots }}" as="d"><u style="left:{{ d.x }}%"></u></sc-for></div></div></sc-for>
 </div>
 </sc-for>
@@ -464,11 +464,11 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="fg2">
 <div>
 <div class="axt">Score, of 100</div>
-<div class="ch"><div class="pl" role="group" aria-label="Every setup by its score and its cost a try" data-a="chart" onKeyDown="{{ gridKey }}" onFocus="{{ gridFocus }}" onBlur="{{ unhover }}" onMouseMove="{{ plotMove }}" onMouseLeave="{{ unhover }}" onClick="{{ plotClick }}">
+<div class="ch"><div class="pl" role="group" aria-label="Every setup by its score and its cost a try" data-a="chart" data-on-keydown="{{ gridKey }}" data-on-focus="{{ gridFocus }}" data-on-blur="{{ unhover }}" data-on-mousemove="{{ plotMove }}" data-on-mouseleave="{{ unhover }}" data-on-click="{{ plotClick }}">
 <sc-for list="{{ yTicks }}" as="t"><div class="gy" style="bottom:{{ t.y }}%"><span>{{ t.text }}</span></div></sc-for>
 <sc-for list="{{ xTicks }}" as="t"><span class="gx" style="left:{{ t.x }}%">{{ t.text }}</span></sc-for>
 <sc-for list="{{ steps }}" as="g"><i class="sg" style="left:{{ g.l }}%;bottom:{{ g.b }}%;width:{{ g.w }};height:{{ g.h }}"></i></sc-for>
-<sc-for list="{{ dots }}" as="d"><button class="{{ d.cls }}" type="button" id="{{ d.id }}" data-k="{{ d.k }}" data-r="0" data-c="{{ d.c }}" tabindex="{{ d.tab }}" aria-label="{{ d.label }}" style="left:{{ d.x }}%;bottom:{{ d.y }}%" onClick="{{ d.open }}"><i>{{ d.letter }}</i></button></sc-for>
+<sc-for list="{{ dots }}" as="d"><button class="{{ d.cls }}" type="button" id="{{ d.id }}" data-k="{{ d.k }}" data-r="0" data-c="{{ d.c }}" tabindex="{{ d.tab }}" aria-label="{{ d.label }}" style="left:{{ d.x }}%;bottom:{{ d.y }}%" data-on-click="{{ d.open }}"><i>{{ d.letter }}</i></button></sc-for>
 </div></div>
 <div class="axt axr">Cost a try. {{ axisNote }}</div>
 </div>
@@ -496,9 +496,9 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 
 <div class="sh"><h2>The setups, ranked</h2><span class="dim sm">A name opens its tries.</span></div>
 <div class="f3">
-<select class="in" aria-label="Order of the setups" value="{{ sort }}" disabled="{{ running }}" onChange="{{ setSort }}"><option value="score">Highest score first</option><option value="usd">Lowest cost first</option><option value="min">Shortest time first</option><option value="tok">Fewest tokens first</option><option value="run">In the order of the run</option></select>
-<select class="in" aria-label="Agent" value="{{ agent }}" onChange="{{ setAgent }}"><option value="">Every agent</option><option value="Claude">Claude</option><option value="Codex">Codex</option><option value="Antigravity">Antigravity</option></select>
-<select class="in" aria-label="Effort" value="{{ effort }}" onChange="{{ setEffort }}"><option value="">Every effort</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option><option value="none">In the model name</option></select>
+<select class="in" aria-label="Order of the setups" value="{{ sort }}" disabled="{{ running }}" data-on-change="{{ setSort }}"><option value="score">Highest score first</option><option value="usd">Lowest cost first</option><option value="min">Shortest time first</option><option value="tok">Fewest tokens first</option><option value="run">In the order of the run</option></select>
+<select class="in" aria-label="Agent" value="{{ agent }}" data-on-change="{{ setAgent }}"><option value="">Every agent</option><option value="Claude">Claude</option><option value="Codex">Codex</option><option value="Antigravity">Antigravity</option></select>
+<select class="in" aria-label="Effort" value="{{ effort }}" data-on-change="{{ setEffort }}"><option value="">Every effort</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option><option value="none">In the model name</option></select>
 <span class="cn" aria-live="polite">{{ shownCount }}</span>
 </div>
 <div class="tb" style="--rows:{{ tableRows }};--fold:{{ tableFold }}">
@@ -506,12 +506,12 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="qh" role="row"><span role="columnheader">Rank</span><span role="columnheader">Setup</span><span role="columnheader">Score, of 100</span><span role="columnheader">Cost a try</span><span role="columnheader">Time a try</span><span role="columnheader">Tokens a try</span></div>
 <sc-for list="{{ ranked }}" as="x">
 <div class="q" role="row"><span class="rk2" role="cell">{{ x.rank }}</span>
-<div class="qn" role="rowheader"><button class="nm" type="button" id="{{ x.oid }}" aria-expanded="{{ x.isOpen }}" onClick="{{ x.open }}"><sc-if value="{{ x.hasLetter }}"><i class="lt">{{ x.letter }}</i></sc-if><span class="cut">{{ x.title }}</span></button><span class="{{ x.subCls }}"><sc-if value="{{ x.warn }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg></sc-if>{{ x.sub }}</span></div>
+<div class="qn" role="rowheader"><button class="nm" type="button" id="{{ x.oid }}" aria-expanded="{{ x.isOpen }}" data-on-click="{{ x.open }}"><sc-if value="{{ x.hasLetter }}"><i class="lt">{{ x.letter }}</i></sc-if><span class="cut">{{ x.title }}</span></button><span class="{{ x.subCls }}"><sc-if value="{{ x.warn }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg></sc-if>{{ x.sub }}</span></div>
 <sc-for list="{{ x.cells }}" as="c"><div class="cl" role="cell"><span class="vh lb">{{ c.label }}</span><div class="v">{{ c.value }}<sc-if value="{{ c.first }}"><span class="rgi">{{ c.range }}</span></sc-if></div><sc-if value="{{ c.first }}"><div class="rb" aria-hidden="true"><sc-if value="{{ c.bar }}"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></sc-if></div></sc-if><sc-if value="{{ c.rest }}"><span class="rg">{{ c.range }}</span></sc-if></div></sc-for>
 </div>
 </sc-for>
 </div>
-<sc-if value="{{ hasFold }}"><button class="fold" type="button" id="fold" aria-expanded="{{ unfold }}" onClick="{{ toggleFold }}"><span class="cut">{{ foldText }}</span><span class="fw">{{ foldWord }}</span></button></sc-if>
+<sc-if value="{{ hasFold }}"><button class="fold" type="button" id="fold" aria-expanded="{{ unfold }}" data-on-click="{{ toggleFold }}"><span class="cut">{{ foldText }}</span><span class="fw">{{ foldWord }}</span></button></sc-if>
 </div>
 <p class="dim sm" style="margin-top:10px">The bar under a score is its likely range. Where the bars of two setups overlap, the difference may be chance.</p>
 </sc-if>
@@ -523,20 +523,20 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <p class="dim sm" style="margin-top:10px">Three tries work at a time, and only one run. What was spent before a stop stays spent. Stop the run is at the top of the page.</p></sc-if>
 <sc-if value="{{ sideUse }}">
 <h2>Use for builds</h2>
-<div class="fld"><label for="level">For tickets of</label><select class="in" id="level" value="{{ level }}" onChange="{{ setLevel }}"><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select></div>
+<div class="fld"><label for="level">For tickets of</label><select class="in" id="level" value="{{ level }}" data-on-change="{{ setLevel }}"><option value="Low">Low risk</option><option value="Medium">Medium risk</option><option value="High">High risk</option><option value="Critical">Critical risk</option></select></div>
 <div class="chg"><span></span><span class="dim">Now</span><span class="dim">Then</span>
 <sc-for list="{{ changes }}" as="c"><span class="dim">{{ c.what }}</span><span class="cut">{{ c.now }}</span><span class="{{ c.cls }}">{{ c.then }}</span></sc-for>
 </div>
 <p class="{{ thinCls }}">{{ thin }}</p>
 <div class="use">
-<sc-if value="{{ notUsed }}"><button class="{{ useCls }}" type="button" id="use" disabled="{{ cannotUse }}" onClick="{{ use }}">{{ useWord }}</button></sc-if>
-<sc-if value="{{ isUsed }}"><span class="said" role="status">New builds use it now</span><button class="btn un" type="button" id="undo" onClick="{{ undo }}">Undo</button></sc-if>
+<sc-if value="{{ notUsed }}"><button class="{{ useCls }}" type="button" id="use" disabled="{{ cannotUse }}" data-on-click="{{ use }}">{{ useWord }}</button></sc-if>
+<sc-if value="{{ isUsed }}"><span class="said" role="status">New builds use it now</span><button class="btn un" type="button" id="undo" data-on-click="{{ undo }}">Undo</button></sc-if>
 </div>
 <h2>Learn more first</h2><p class="dim sm" style="margin-bottom:8px">Each one fills the start page. Nothing runs yet.</p>
-<sc-for list="{{ next }}" as="n"><button class="nx" type="button" onClick="{{ n.go }}"><strong>{{ n.head }}</strong><span class="dim sm cut">{{ n.text }}</span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></button></sc-for>
+<sc-for list="{{ next }}" as="n"><button class="nx" type="button" data-on-click="{{ n.go }}"><strong>{{ n.head }}</strong><span class="dim sm cut">{{ n.text }}</span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></button></sc-for>
 </sc-if>
 <sc-if value="{{ hasDetail }}">
-<div class="dh"><h2 id="h-detail" tabindex="-1" class="cut">{{ d.title }}</h2><button class="x" type="button" id="d-close" aria-label="Close the tries of this setup" onClick="{{ d.close }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+<div class="dh"><h2 id="h-detail" tabindex="-1" class="cut">{{ d.title }}</h2><button class="x" type="button" id="d-close" aria-label="Close the tries of this setup" data-on-click="{{ d.close }}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
 <p class="dim sm dsub">{{ d.sub }}</p>
 <dl class="facts"><sc-for list="{{ d.facts }}" as="f"><div><dt>{{ f.name }}</dt><dd>{{ f.value }}</dd></div></sc-for></dl>
 <ol class="tys" aria-label="The tries of this setup">
@@ -545,7 +545,7 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
 <div class="tyh"><strong>{{ t.name }}</strong><span class="{{ t.cls }}"><sc-if value="{{ t.good }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 6 6L20 6"></path></svg></sc-if><sc-if value="{{ t.bad }}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"></path></svg></sc-if>{{ t.state }}</span></div>
 <dl class="tf"><div><dt>Score</dt><dd>{{ t.score }}</dd></div><div><dt>Cost</dt><dd>{{ t.cost }}</dd></div><div><dt>Time</dt><dd>{{ t.time }}</dd></div><div><dt>Tests</dt><dd>{{ t.tests }}</dd></div></dl>
 <p class="jd">{{ t.judge }}</p>
-<sc-if value="{{ t.hasDiff }}"><div class="dl"><button class="link" type="button" aria-expanded="{{ t.open }}" onClick="{{ t.toggle }}">See the code difference</button><span class="dim">{{ t.diff }}</span></div>
+<sc-if value="{{ t.hasDiff }}"><div class="dl"><button class="link" type="button" aria-expanded="{{ t.open }}" data-on-click="{{ t.toggle }}">See the code difference</button><span class="dim">{{ t.diff }}</span></div>
 <sc-if value="{{ t.open }}"><pre class="df">settings/extension.ts
 @@ -41,6 +41,12 @@ export function save(id, next)
 +export function resetToDefault(id) {
@@ -578,7 +578,7 @@ const read = (path, scope) => path.trim().split('.').reduce((v, part) => {
 }, scope);
 const fill = (raw, scope) => { const one = raw.match(/^\s*\{\{([^}]*)\}\}\s*$/); return one ? read(one[1], scope) : raw.replace(/\{\{([^}]*)\}\}/g, (_, path) => read(path, scope) ?? ''); };
 // The browser's event for each handler; these bubble.
-const EVENTS = { onclick: 'click', onchange: 'input', onblur: 'focusout', onfocus: 'focusin', onkeydown: 'keydown', onmouseover: 'mouseover', onmousemove: 'mousemove', onmouseleave: 'mouseleave' };
+const EVENTS = { 'data-on-click': 'click', 'data-on-change': 'input', 'data-on-blur': 'focusout', 'data-on-focus': 'focusin', 'data-on-keydown': 'keydown', 'data-on-mouseover': 'mouseover', 'data-on-mousemove': 'mousemove', 'data-on-mouseleave': 'mouseleave' };
 // The nodes to show below a part of the template, each with a key that stays the same from one drawing to the next.
 const wanted = (part, scope, key = '') => [...part.childNodes].flatMap((n, i) => {
   const k = key + '/' + i;
