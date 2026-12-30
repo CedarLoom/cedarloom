@@ -1,6 +1,7 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
 import { ChartCard } from './chart-card.tsx';
+import { fitting, type Type } from './chart-labels.ts';
 import { ChartNumbers } from './chart-numbers.tsx';
 import { text } from './message.ts';
 
@@ -19,8 +20,13 @@ type XAxis = { bands: readonly string[] } | Ticks;
  */
 export type Tip = { title: string; x: number; y: number; dx?: number; values: readonly (Key & { value: string })[] };
 
-/** Where the marks go: the middle of a band (by its index) or a value of a linear axis, a band's width, and a value's height. */
-export type Place = {
+/**
+ * Where the marks go: the middle of a band (by its index) or a value of a linear axis, a band's width, and a value's
+ * height; and the room of the whole chart and of its text.
+ */
+export type Place = Type & {
+  width: number;
+  top: number;
   left: number;
   plot: number;
   band: number;
@@ -30,12 +36,24 @@ export type Place = {
 };
 
 const HEIGHT = 200;
-const TOP = 8;
-const BOTTOM = 24;
 const RIGHT = 12;
-// The room of a character at the caption size, and the least room of an x label, so labels skip bands rather than overlap.
-const CHAR = 7;
-const LABEL = 48;
+// The least room above the plot, and, in the text's size, the room below it and the x labels' baseline there.
+const TOP = 8;
+const BOTTOM = 2;
+const BASELINE = 1.65;
+
+/** The width of the chart and the size and font of its text, as laid out. */
+type Box = { width: number; em: number; font: string };
+
+let canvas: CanvasRenderingContext2D | null = null;
+const widthIn =
+  (font: string) =>
+  (value: string): number => {
+    canvas ??= document.createElement('canvas').getContext('2d');
+    if (canvas === null) return 0;
+    canvas.font = font;
+    return canvas.measureText(value).width;
+  };
 
 // The keys that step through the tips, from the open one to the one they name; Escape closes it.
 const STEPS: Record<string, (at: number | null, last: number) => number | null> = {
@@ -46,21 +64,25 @@ const STEPS: Record<string, (at: number | null, last: number) => number | null> 
   Escape: () => null,
 };
 
-// The plot of a chart `width` wide and `height` tall: the y labels' room on its left, then the bands or the linear x axis.
-const placeOf = (width: number, x: XAxis, y: Ticks, height: number): Place => {
-  const left = Math.max(...y.ticks.map((tick) => y.text(tick).length)) * CHAR + 12;
+// The plot of a chart `height` tall: the y labels' room on its left, then the bands or the linear x axis.
+const placeOf = ({ width, em, font }: Box, x: XAxis, y: Ticks, height: number): Place => {
+  const widthOf = widthIn(font);
+  const left = Math.max(...y.ticks.map((tick) => widthOf(y.text(tick)))) + 12;
   const plot = Math.max(0, width - left - RIGHT);
-  const base = height - BOTTOM;
+  // Half a line, for the label of the top tick.
+  const top = Math.max(TOP, 0.65 * em);
+  const base = height - BOTTOM * em;
   const yTop = y.ticks.at(-1) ?? 1;
-  const yOf = (value: number): number => base - (value / yTop) * (base - TOP);
+  const yOf = (value: number): number => base - (value / yTop) * (base - top);
+  const shared = { width, em, widthOf, top, left, base, yOf };
   if ('bands' in x) {
     const band = plot / Math.max(x.bands.length, 1);
-    return { left, plot, band, base, yOf, xOf: (index) => left + band * (index + 0.5) };
+    return { ...shared, plot, band, xOf: (index) => left + band * (index + 0.5) };
   }
   const xTop = x.ticks.at(-1) ?? 1;
   // The label of the last tick sits centered under the right end, so the plot leaves it half its room.
-  const room = Math.max(0, plot - (x.text(xTop).length * CHAR) / 2);
-  return { left, plot: room, band: 0, base, yOf, xOf: (value) => left + (value / xTop) * room };
+  const room = Math.max(0, plot - widthOf(x.text(xTop)) / 2);
+  return { ...shared, plot: room, band: 0, xOf: (value) => left + (value / xTop) * room };
 };
 
 // Where a tip's mark sits along x.
@@ -80,16 +102,26 @@ const nearestOf = (
   return nearest < 0 ? null : nearest;
 };
 
-// The width of the element `ref` is set on, 0 until it is laid out.
-const useWidth = (): [number, (node: HTMLDivElement | null) => (() => void) | undefined] => {
-  const [width, setWidth] = useState(0);
+// The box of the element `ref` is set on, its width 0 until it is laid out. Its first child is 1em of the text wide, so a
+// changed text size is seen too.
+const useBox = (): [Box, (node: HTMLDivElement | null) => (() => void) | undefined] => {
+  const [box, setBox] = useState<Box>({ width: 0, em: 12, font: '' });
   const ref = useCallback((node: HTMLDivElement | null) => {
-    if (node === null) return undefined;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    const probe = node?.firstElementChild;
+    if (!node || !probe) return undefined;
+    const observer = new ResizeObserver(() => {
+      const { fontWeight, fontSize, fontFamily } = getComputedStyle(probe);
+      setBox({
+        width: node.getBoundingClientRect().width,
+        em: Number.parseFloat(fontSize),
+        font: `${fontWeight} ${fontSize} ${fontFamily}`,
+      });
+    });
     observer.observe(node);
+    observer.observe(probe);
     return () => observer.disconnect();
   }, []);
-  return [width, ref];
+  return [box, ref];
 };
 
 const Swatch = ({ color }: { color: string }): ReactNode => (
@@ -111,9 +143,10 @@ const Legend = ({ keys, label }: { keys: readonly Key[]; label: string | undefin
   </Group>
 );
 
-// A gridline and a label per y tick, the one of 0 the baseline.
-const Grid = ({ place: { left, plot, yOf }, y }: { place: Place; y: Ticks }): ReactNode =>
-  y.ticks.map((tick) => (
+// A gridline per y tick, the one of 0 the baseline, and a label on every one that leaves the label below room.
+const Grid = ({ place: { left, plot, yOf, em }, y }: { place: Place; y: Ticks }): ReactNode => {
+  const every = Math.ceil((1.3 * em) / Math.max(yOf(0) - yOf(y.ticks[1] ?? 0), 1));
+  return y.ticks.map((tick, index) => (
     <g key={tick}>
       <line
         x1={left}
@@ -123,28 +156,30 @@ const Grid = ({ place: { left, plot, yOf }, y }: { place: Place; y: Ticks }): Re
         stroke={tick === 0 ? 'var(--cl-ink-2)' : 'var(--cl-line)'}
         strokeDasharray={tick === 0 ? undefined : '2 4'}
       />
-      <text x={left - 8} y={yOf(tick)} textAnchor="end" dominantBaseline="middle">
-        {y.text(tick)}
-      </text>
+      {index % every === 0 && (
+        <text x={left - 8} y={yOf(tick)} textAnchor="end" dominantBaseline="middle">
+          {y.text(tick)}
+        </text>
+      )}
     </g>
   ));
+};
 
-// The x labels under the bands or the ticks of a linear axis, from the last one back as many as fit.
+// The x labels under the bands or the ticks of a linear axis, from the last one back every one that fits.
 const XLabels = ({ place, x }: { place: Place; x: XAxis }): ReactNode => {
   const labels =
     'bands' in x ? x.bands.map((name, at) => ({ at, name })) : x.ticks.map((at) => ({ at, name: x.text(at) }));
-  const [apart, room] =
-    'bands' in x
-      ? [place.band, LABEL]
-      : [place.plot / Math.max(labels.length - 1, 1), Math.max(...labels.map(({ name }) => name.length)) * CHAR];
-  const every = Math.ceil(room / Math.max(apart, 1));
-  return labels
+  const apart = 'bands' in x ? place.band : place.plot / Math.max(labels.length - 1, 1);
+  const widest = Math.max(0, ...labels.map(({ name }) => place.widthOf(name)));
+  const every = Math.ceil((widest + 8) / Math.max(apart, 1));
+  const spread = labels
     .filter((_, index) => (labels.length - 1 - index) % every === 0)
-    .map(({ at, name }) => (
-      <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
-        {name}
-      </text>
-    ));
+    .map(({ at, name }) => ({ at, text: name, x: place.xOf(at), y: place.base + BASELINE * place.em }));
+  return fitting(spread.toReversed(), place, [0, place.width]).map(({ at, text: name, x: middle, y }) => (
+    <text key={at} x={middle} y={y} textAnchor="middle">
+      {name}
+    </text>
+  ));
 };
 
 // The tooltip beside the band or point at `at`, growing away from the nearer edge of a chart `width` wide.
@@ -212,9 +247,9 @@ const Plot = ({
     {tip && 'bands' in x && (
       <rect
         x={place.xOf(tip.x) - place.band / 2}
-        y={TOP}
+        y={place.top}
         width={place.band}
-        height={place.base - TOP}
+        height={place.base - place.top}
         fill="var(--cl-raised)"
       />
     )}
@@ -290,17 +325,17 @@ export const ChartFrame = ({
   height?: number;
   numbers?: boolean;
 }): ReactNode => {
-  const [width, measured] = useWidth();
-  const id = useId();
-  const place = placeOf(width, x, y, height);
+  const [box, measured] = useBox();
+  const [id, place] = [useId(), placeOf(box, x, y, height)];
   const { tip, handlers } = useTip(tips, place, 'bands' in x);
   return (
     <Summed summary={summary}>
       <ChartCard>
         {legend.length > 0 && <Legend keys={legend} label={legendLabel} />}
         <div ref={measured} className="chart">
+          <span className="chart-em" aria-hidden />
           <svg
-            width={width}
+            width={place.width}
             height={height}
             role="img"
             aria-label={label}
@@ -310,7 +345,7 @@ export const ChartFrame = ({
           >
             {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
           </svg>
-          {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
+          {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={place.width} />}
         </div>
         {(numbers || summary !== undefined) && <Numbers label={label} tips={tips} />}
       </ChartCard>

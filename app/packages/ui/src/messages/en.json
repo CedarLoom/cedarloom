@@ -1062,7 +1062,7 @@
         { "low": ["Low"], "medium": ["Medium"], "high": ["High"], "critical": ["Critical"], "other": ["No risk class"] }
       ]
     ],
-    "ui.bench.run-in": ["Project: ", ["repo"], ". Run ", ["run"], "."],
+    "ui.bench.run-in": ["Project: ", ["repo"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.run-unknown": ["No bench run of this name."],
     "ui.bench.save": ["Save as file"],

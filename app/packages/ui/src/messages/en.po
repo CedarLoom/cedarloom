@@ -1445,7 +1445,7 @@ msgstr "Try {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-in"
-msgstr "Project: {repo}. Run {run}."
+msgstr "Project: {repo}."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-name"

@@ -14,7 +14,7 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ItemLink, itemOf } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { numberText, percentText, timeText, tokensText } from './task-format.ts';
+import { dayText, numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import { type Call, type CallSort, summarizeCalls } from './usage-calls.ts';
 import { WindowPicker } from './window-picker.tsx';
@@ -187,7 +187,7 @@ const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
         .map((task, index) => [
           String(index),
           <ScoredTaskLink key="task" task={task} />,
-          task.day,
+          dayText(task.day),
           statusText(task.outcome),
           numberText(task.score),
         ])}

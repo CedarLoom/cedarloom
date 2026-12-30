@@ -2548,7 +2548,7 @@ export interface MessagePlaceholders {
   'ui.bench.reason': 'reason';
   'ui.bench.result': 'result';
   'ui.bench.risk': 'risk';
-  'ui.bench.run-in': 'repo' | 'run';
+  'ui.bench.run-in': 'repo';
   'ui.bench.run-name': 'bench' | 'started';
   'ui.bench.run-unknown': never;
   'ui.bench.save': never;

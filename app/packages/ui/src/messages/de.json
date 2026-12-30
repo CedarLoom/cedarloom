@@ -1107,7 +1107,7 @@
         }
       ]
     ],
-    "ui.bench.run-in": ["Projekt: ", ["repo"], ". Lauf ", ["run"], "."],
+    "ui.bench.run-in": ["Projekt: ", ["repo"], "."],
     "ui.bench.run-name": [["bench"], ", ", ["started"]],
     "ui.bench.run-unknown": ["Kein Bench-Lauf mit diesem Namen."],
     "ui.bench.save": ["Als Datei speichern"],
