@@ -1966,10 +1966,10 @@ test('a command with repos gets each watched repository that has a clone, from t
   const app = clone(join(root, 'work', 'app'), 'acme/app');
   const polled = clone(join(root, 'data', 'cedarloom', 'clones', 'acme', 'polled'), 'acme/polled');
   clone(join(root, 'data', 'cedarloom', 'clones', 'old', 'left'), 'old/left');
-  clone(join(root, 'work', 'off'), 'acme/off');
+  clone(join(root, 'work', 'alone'), 'acme/alone');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    owners: { acme: { workMode: 'fix' } }, repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), workMode: 'off' }, 'acme/gone': { path: join(root, 'work', 'gone') } },
+    owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/app': { path: app }, 'acme/alone': { path: join(root, 'work', 'alone'), watched: false }, 'acme/gone': { path: join(root, 'work', 'gone') } },
   }));
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));

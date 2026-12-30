@@ -13,7 +13,7 @@ mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // The user config is on GitHub, as by default; o/lab has its code on GitLab and its issues on GitHub.
 const gitlab = { providers: { repository: 'gitlab', issues: 'github' } };
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/lab': { ...gitlab, workMode: 'watch' }, 'o/hub': { workMode: 'watch' } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/lab': { ...gitlab, workMode: 'off' }, 'o/hub': { workMode: 'off' } } }));
 const mr = (iid: number, username: string) => ({ iid, title: `feat: ${iid}`, state: 'opened', author: { username }, source_branch: `feat/${iid}`, target_branch: 'main', sha: 'a'.repeat(40), source_project_id: 1, target_project_id: 1, project_id: 1, labels: [], draft: false, web_url: `https://gitlab.com/o/lab/-/merge_requests/${iid}`, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', detailed_merge_status: 'mergeable' });
 const mrs = [mr(1, 'hub-me'), mr(2, 'lab-me')];
 const commit = JSON.stringify({ id: 'b'.repeat(40), committed_date: '2026-12-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', title: 'x', message: 'x', parent_ids: [], author_name: 'x', author_email: 'x@y' });

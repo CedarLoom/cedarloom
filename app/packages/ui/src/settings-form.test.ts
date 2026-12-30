@@ -64,7 +64,7 @@ const render = (shown: SettingsRead, search: TopicSearch = {}, page: SettingsPag
       createElement(Settings, {
         client,
         watched: {
-          answered: okAnswer({ repos: [], pages: {}, findings: [] }),
+          answered: okAnswer({ repos: [], owners: [], pages: {}, findings: [] }),
           refresh: () => undefined,
           again: () => undefined,
         },
@@ -148,6 +148,7 @@ it('what the search finds leads to a page that shows its row, also a folded one 
   expect(links.filter(({ link }) => link.to === '/triggers').map(({ key }) => key)).toEqual(['flow.triggers']);
   expect(links.filter(({ link }) => link.to === '/projects').map(({ key }) => key)).toEqual([
     'path',
+    'watched',
     'workMode',
     'whoseWork',
     'priority',

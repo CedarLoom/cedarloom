@@ -1278,6 +1278,731 @@ export const MESSAGE_IDS = [
   'ui.runs.step-status',
   'ui.runs.taken',
   'ui.runs.verdict',
+  'ui.schema.agents',
+  'ui.schema.agents.2',
+  'ui.schema.alerts.enabled',
+  'ui.schema.alerts.enabled.2',
+  'ui.schema.alerts.enabled.3',
+  'ui.schema.app.failedTaskHours',
+  'ui.schema.app.failedTaskHours.2',
+  'ui.schema.app.stalePollMinutes',
+  'ui.schema.app.stalePollMinutes.2',
+  'ui.schema.app.stuckMinutes',
+  'ui.schema.app.stuckMinutes.2',
+  'ui.schema.app.usageNearPoints',
+  'ui.schema.app.usageNearPoints.2',
+  'ui.schema.areas',
+  'ui.schema.areas.2',
+  'ui.schema.areas.3',
+  'ui.schema.areas.maxOpenPullRequests',
+  'ui.schema.areas.maxOpenPullRequests.2',
+  'ui.schema.areas.maxWorkers',
+  'ui.schema.areas.maxWorkers.2',
+  'ui.schema.areas.maxWorkers.3',
+  'ui.schema.areas.paths',
+  'ui.schema.areas.paths.2',
+  'ui.schema.autonomy.actions',
+  'ui.schema.autonomy.actions.10',
+  'ui.schema.autonomy.actions.2',
+  'ui.schema.autonomy.actions.3',
+  'ui.schema.autonomy.actions.4',
+  'ui.schema.autonomy.actions.5',
+  'ui.schema.autonomy.actions.6',
+  'ui.schema.autonomy.actions.7',
+  'ui.schema.autonomy.actions.8',
+  'ui.schema.autonomy.actions.9',
+  'ui.schema.autonomy.actions.allow',
+  'ui.schema.autonomy.actions.allow.2',
+  'ui.schema.autonomy.actions.allow.3',
+  'ui.schema.autonomy.actions.allow.4',
+  'ui.schema.autonomy.actions.allow.5',
+  'ui.schema.autonomy.actions.allow.6',
+  'ui.schema.autonomy.actions.answer',
+  'ui.schema.autonomy.actions.answer.2',
+  'ui.schema.autonomy.actions.answer.3',
+  'ui.schema.autonomy.actions.answer.4',
+  'ui.schema.autonomy.actions.answer.5',
+  'ui.schema.autonomy.actions.block',
+  'ui.schema.autonomy.actions.block.2',
+  'ui.schema.autonomy.actions.block.3',
+  'ui.schema.autonomy.actions.block.4',
+  'ui.schema.autonomy.actions.block.5',
+  'ui.schema.autonomy.actions.block.6',
+  'ui.schema.autonomy.actions.block.branch',
+  'ui.schema.autonomy.actions.block.kind',
+  'ui.schema.autonomy.actions.block.provider',
+  'ui.schema.autonomy.actions.block.title',
+  'ui.schema.autonomy.actions.cappedStop',
+  'ui.schema.autonomy.actions.cappedStop.2',
+  'ui.schema.autonomy.actions.cappedStop.3',
+  'ui.schema.autonomy.actions.ciPaths',
+  'ui.schema.autonomy.actions.ciPaths.2',
+  'ui.schema.autonomy.actions.closes',
+  'ui.schema.autonomy.actions.closes.2',
+  'ui.schema.autonomy.actions.configEdits',
+  'ui.schema.autonomy.actions.configEdits.2',
+  'ui.schema.autonomy.actions.configEdits.3',
+  'ui.schema.autonomy.actions.configEdits.block',
+  'ui.schema.autonomy.actions.configEdits.block.key',
+  'ui.schema.autonomy.actions.dependencies',
+  'ui.schema.autonomy.actions.dependencies.2',
+  'ui.schema.autonomy.actions.dependencies.3',
+  'ui.schema.autonomy.actions.dependencies.block',
+  'ui.schema.autonomy.actions.dependencies.block.package',
+  'ui.schema.autonomy.actions.dispatch',
+  'ui.schema.autonomy.actions.dispatch.2',
+  'ui.schema.autonomy.actions.dispatch.3',
+  'ui.schema.autonomy.actions.dispatch.block',
+  'ui.schema.autonomy.actions.dispatch.block.workflow',
+  'ui.schema.autonomy.actions.gatePaths',
+  'ui.schema.autonomy.actions.gatePaths.2',
+  'ui.schema.autonomy.actions.hookPaths',
+  'ui.schema.autonomy.actions.hookPaths.2',
+  'ui.schema.autonomy.actions.merge',
+  'ui.schema.autonomy.actions.merge.2',
+  'ui.schema.autonomy.actions.plans',
+  'ui.schema.autonomy.actions.plans.2',
+  'ui.schema.autonomy.actions.plans.3',
+  'ui.schema.autonomy.actions.plans.answer',
+  'ui.schema.autonomy.actions.plans.block',
+  'ui.schema.autonomy.actions.plans.block.kind',
+  'ui.schema.autonomy.actions.providerPaths',
+  'ui.schema.autonomy.actions.providerPaths.2',
+  'ui.schema.autonomy.actions.questions',
+  'ui.schema.autonomy.actions.questions.2',
+  'ui.schema.autonomy.actions.ready',
+  'ui.schema.autonomy.actions.ready.2',
+  'ui.schema.autonomy.actions.ready.3',
+  'ui.schema.autonomy.actions.ready.answer',
+  'ui.schema.autonomy.actions.ready.block',
+  'ui.schema.autonomy.actions.ready.block.label',
+  'ui.schema.autonomy.actions.ready.block.repo',
+  'ui.schema.autonomy.actions.ready.upTo',
+  'ui.schema.autonomy.actions.release',
+  'ui.schema.autonomy.actions.release.2',
+  'ui.schema.autonomy.actions.release.3',
+  'ui.schema.autonomy.actions.release.block',
+  'ui.schema.autonomy.actions.release.block.branch',
+  'ui.schema.autonomy.actions.release.block.label',
+  'ui.schema.autonomy.actions.release.block.provider',
+  'ui.schema.autonomy.actions.release.block.tag',
+  'ui.schema.autonomy.actions.release.block.title',
+  'ui.schema.autonomy.actions.removals',
+  'ui.schema.autonomy.actions.removals.2',
+  'ui.schema.autonomy.actions.sensitivePaths',
+  'ui.schema.autonomy.actions.sensitivePaths.2',
+  'ui.schema.autonomy.actions.supplyChainPaths',
+  'ui.schema.autonomy.actions.supplyChainPaths.2',
+  'ui.schema.autonomy.actions.trustPaths',
+  'ui.schema.autonomy.actions.trustPaths.2',
+  'ui.schema.autonomy.level',
+  'ui.schema.autonomy.level.2',
+  'ui.schema.autonomy.level.3',
+  'ui.schema.autonomy.level.4',
+  'ui.schema.autonomy.levels',
+  'ui.schema.autonomy.levels.2',
+  'ui.schema.bench.k',
+  'ui.schema.bench.k.2',
+  'ui.schema.bench.maxTokens',
+  'ui.schema.bench.maxTokens.2',
+  'ui.schema.bench.regression',
+  'ui.schema.bench.regression.2',
+  'ui.schema.bench.retainTrials',
+  'ui.schema.bench.retainTrials.2',
+  'ui.schema.bench.suites',
+  'ui.schema.bench.suites.2',
+  'ui.schema.bench.suites.3',
+  'ui.schema.branchRules.approvals',
+  'ui.schema.branchRules.approvals.2',
+  'ui.schema.branchRules.approvals.3',
+  'ui.schema.branchRules.branchPattern',
+  'ui.schema.branchRules.branchPattern.2',
+  'ui.schema.branchRules.branchPattern.negate',
+  'ui.schema.branchRules.branchPattern.operator',
+  'ui.schema.branchRules.branchPattern.pattern',
+  'ui.schema.branchRules.codeOwners',
+  'ui.schema.branchRules.codeOwners.2',
+  'ui.schema.branchRules.commitPattern',
+  'ui.schema.branchRules.commitPattern.2',
+  'ui.schema.branchRules.commitPattern.3',
+  'ui.schema.branchRules.lastPushApproval',
+  'ui.schema.branchRules.lastPushApproval.2',
+  'ui.schema.branchRules.linearHistory',
+  'ui.schema.branchRules.linearHistory.2',
+  'ui.schema.branchRules.linearHistory.3',
+  'ui.schema.branchRules.mergeMethods',
+  'ui.schema.branchRules.mergeMethods.2',
+  'ui.schema.branchRules.pathLimits',
+  'ui.schema.branchRules.pathLimits.2',
+  'ui.schema.branchRules.pathLimits.extensions',
+  'ui.schema.branchRules.pathLimits.extensions.2',
+  'ui.schema.branchRules.pathLimits.maxFileSize',
+  'ui.schema.branchRules.pathLimits.maxFileSize.2',
+  'ui.schema.branchRules.pathLimits.maxFileSize.3',
+  'ui.schema.branchRules.pathLimits.maxPathLength',
+  'ui.schema.branchRules.pathLimits.maxPathLength.2',
+  'ui.schema.branchRules.pathLimits.maxPathLength.3',
+  'ui.schema.branchRules.pathLimits.paths',
+  'ui.schema.branchRules.pathLimits.paths.2',
+  'ui.schema.branchRules.requiredChecks',
+  'ui.schema.branchRules.requiredChecks.2',
+  'ui.schema.branchRules.requiredChecks.3',
+  'ui.schema.branchRules.requiredReviewers',
+  'ui.schema.branchRules.requiredReviewers.2',
+  'ui.schema.branchRules.resolvedThreads',
+  'ui.schema.branchRules.resolvedThreads.2',
+  'ui.schema.branchRules.resolvedThreads.3',
+  'ui.schema.branchRules.signedCommits',
+  'ui.schema.branchRules.signedCommits.2',
+  'ui.schema.branchRules.signedCommits.3',
+  'ui.schema.branchRules.upToDate',
+  'ui.schema.branchRules.upToDate.2',
+  'ui.schema.branchRules.upToDate.3',
+  'ui.schema.caps.minutes',
+  'ui.schema.caps.minutes.2',
+  'ui.schema.caps.outputTokens',
+  'ui.schema.caps.outputTokens.2',
+  'ui.schema.caps.progress',
+  'ui.schema.caps.progress.2',
+  'ui.schema.caps.tokens',
+  'ui.schema.caps.tokens.2',
+  'ui.schema.caps.waits',
+  'ui.schema.caps.waits.2',
+  'ui.schema.caps.waits.3',
+  'ui.schema.containerEngine',
+  'ui.schema.containerEngine.2',
+  'ui.schema.daysKept',
+  'ui.schema.daysKept.2',
+  'ui.schema.extensions',
+  'ui.schema.extensions.2',
+  'ui.schema.extensions.3',
+  'ui.schema.extensions.commit',
+  'ui.schema.extensions.commit.2',
+  'ui.schema.extensions.source',
+  'ui.schema.extensions.source.2',
+  'ui.schema.features.away',
+  'ui.schema.features.away.2',
+  'ui.schema.features.bench',
+  'ui.schema.features.bench.2',
+  'ui.schema.features.guard',
+  'ui.schema.features.guard.2',
+  'ui.schema.features.judge',
+  'ui.schema.features.judge.2',
+  'ui.schema.features.kaizen',
+  'ui.schema.features.kaizen.2',
+  'ui.schema.features.scores',
+  'ui.schema.features.scores.2',
+  'ui.schema.flow.default',
+  'ui.schema.flow.default.2',
+  'ui.schema.flow.followUps',
+  'ui.schema.flow.followUps.2',
+  'ui.schema.flow.followUps.3',
+  'ui.schema.flow.gates.criticalFixRounds',
+  'ui.schema.flow.gates.criticalFixRounds.2',
+  'ui.schema.flow.gates.criticalFixRounds.3',
+  'ui.schema.flow.gates.fixRounds',
+  'ui.schema.flow.gates.fixRounds.2',
+  'ui.schema.flow.gates.recheck.below',
+  'ui.schema.flow.gates.recheck.below.2',
+  'ui.schema.flow.gates.recheck.below.3',
+  'ui.schema.flow.gates.recheck.from',
+  'ui.schema.flow.gates.recheck.from.2',
+  'ui.schema.flow.gates.recheck.from.3',
+  'ui.schema.flow.gates.securityReview',
+  'ui.schema.flow.gates.securityReview.2',
+  'ui.schema.flow.gates.securityReview.3',
+  'ui.schema.flow.gates.spec',
+  'ui.schema.flow.gates.spec.2',
+  'ui.schema.flow.gates.spec.3',
+  'ui.schema.flow.triggers.*.waitHours',
+  'ui.schema.flow.triggers.*.waitHours.2',
+  'ui.schema.grades.claude.fast.effort',
+  'ui.schema.grades.claude.fast.model',
+  'ui.schema.grades.claude.frontier.effort',
+  'ui.schema.grades.claude.frontier.model',
+  'ui.schema.grades.claude.standard.effort',
+  'ui.schema.grades.claude.standard.model',
+  'ui.schema.grades.codex.fast.effort',
+  'ui.schema.grades.codex.fast.model',
+  'ui.schema.grades.codex.frontier.effort',
+  'ui.schema.grades.codex.frontier.model',
+  'ui.schema.grades.codex.standard.effort',
+  'ui.schema.grades.codex.standard.model',
+  'ui.schema.guard.rules',
+  'ui.schema.guard.rules.2',
+  'ui.schema.guard.rules.3',
+  'ui.schema.kaizen.auto.actions',
+  'ui.schema.kaizen.auto.actions.2',
+  'ui.schema.kaizen.auto.hours',
+  'ui.schema.kaizen.auto.hours.2',
+  'ui.schema.kaizen.auto.repos',
+  'ui.schema.kaizen.auto.repos.2',
+  'ui.schema.kaizen.auto.repos.3',
+  'ui.schema.kaizen.auto.tokensPerWeek',
+  'ui.schema.kaizen.unusedFenceDays',
+  'ui.schema.kaizen.unusedFenceDays.2',
+  'ui.schema.limits',
+  'ui.schema.limits.maxOpenPullRequests',
+  'ui.schema.limits.maxWorkers',
+  'ui.schema.maxNeedsOwner',
+  'ui.schema.maxNeedsOwner.2',
+  'ui.schema.maxOpenPullRequests',
+  'ui.schema.maxTokensPerWeek',
+  'ui.schema.maxTokensPerWeek.2',
+  'ui.schema.maxTokensPerWeek.3',
+  'ui.schema.maxTokensPerWeek.4',
+  'ui.schema.maxWorkers',
+  'ui.schema.mergeHours',
+  'ui.schema.mergeHours.2',
+  'ui.schema.mergeHours.3',
+  'ui.schema.mode',
+  'ui.schema.mode.2',
+  'ui.schema.models.analyze',
+  'ui.schema.models.build',
+  'ui.schema.models.build.2',
+  'ui.schema.models.build.critical',
+  'ui.schema.models.build.high',
+  'ui.schema.models.build.low',
+  'ui.schema.models.build.medium',
+  'ui.schema.models.fableFallback',
+  'ui.schema.models.fableFallback.2',
+  'ui.schema.models.improve',
+  'ui.schema.models.judge',
+  'ui.schema.models.light',
+  'ui.schema.models.light.2',
+  'ui.schema.models.review',
+  'ui.schema.models.review.2',
+  'ui.schema.models.review.critical',
+  'ui.schema.models.review.critical.2',
+  'ui.schema.models.review.critical.command',
+  'ui.schema.models.review.high',
+  'ui.schema.models.review.low',
+  'ui.schema.models.review.medium',
+  'ui.schema.models.triage',
+  'ui.schema.models.triage.2',
+  'ui.schema.models.verify',
+  'ui.schema.models.verify.2',
+  'ui.schema.models.verify.3',
+  'ui.schema.models.verify.critical',
+  'ui.schema.models.verify.high',
+  'ui.schema.models.verify.low',
+  'ui.schema.models.verify.medium',
+  'ui.schema.notify.chat',
+  'ui.schema.notify.chat.2',
+  'ui.schema.notify.chat.service',
+  'ui.schema.notify.command',
+  'ui.schema.notify.command.2',
+  'ui.schema.notify.command.3',
+  'ui.schema.notify.heartbeat',
+  'ui.schema.notify.heartbeat.2',
+  'ui.schema.notify.heartbeat.command',
+  'ui.schema.notify.heartbeat.file',
+  'ui.schema.notify.ntfy',
+  'ui.schema.notify.ntfy.2',
+  'ui.schema.notify.providers',
+  'ui.schema.notify.providers.2',
+  'ui.schema.notify.providers.3',
+  'ui.schema.owners',
+  'ui.schema.owners.2',
+  'ui.schema.owners.3',
+  'ui.schema.path',
+  'ui.schema.path.2',
+  'ui.schema.priority',
+  'ui.schema.priority.2',
+  'ui.schema.priority.3',
+  'ui.schema.providers.issueMap',
+  'ui.schema.providers.issueMap.2',
+  'ui.schema.providers.issueMap.3',
+  'ui.schema.providers.issueMap.issues',
+  'ui.schema.providers.issueMap.issues.2',
+  'ui.schema.providers.issueMap.repo',
+  'ui.schema.providers.issueMap.repo.2',
+  'ui.schema.providers.issues',
+  'ui.schema.providers.issues.2',
+  'ui.schema.providers.repository',
+  'ui.schema.providers.repository.2',
+  'ui.schema.repos',
+  'ui.schema.repos.2',
+  'ui.schema.repos.3',
+  'ui.schema.repos.alerts',
+  'ui.schema.repos.alerts.2',
+  'ui.schema.repos.autonomy',
+  'ui.schema.repos.autonomy.2',
+  'ui.schema.repos.bench',
+  'ui.schema.repos.bench.2',
+  'ui.schema.repos.branchRules',
+  'ui.schema.repos.branchRules.2',
+  'ui.schema.repos.decisions',
+  'ui.schema.repos.decisions.2',
+  'ui.schema.repos.decisions.target',
+  'ui.schema.repos.decisions.target.2',
+  'ui.schema.repos.dispatchWorkflows',
+  'ui.schema.repos.dispatchWorkflows.2',
+  'ui.schema.repos.dispatchWorkflows.3',
+  'ui.schema.repos.features',
+  'ui.schema.repos.features.2',
+  'ui.schema.repos.features.cswap',
+  'ui.schema.repos.features.cswap.2',
+  'ui.schema.repos.features.ponytail',
+  'ui.schema.repos.features.ponytail.2',
+  'ui.schema.repos.features.rules',
+  'ui.schema.repos.features.rules.2',
+  'ui.schema.repos.flow',
+  'ui.schema.repos.flow.2',
+  'ui.schema.repos.flow.batch',
+  'ui.schema.repos.flow.batch.2',
+  'ui.schema.repos.flow.batch.enabled',
+  'ui.schema.repos.flow.batch.enabled.2',
+  'ui.schema.repos.flow.batch.flow',
+  'ui.schema.repos.flow.batch.flow.2',
+  'ui.schema.repos.flow.batch.flow.3',
+  'ui.schema.repos.flow.batch.flow.4',
+  'ui.schema.repos.flow.batch.flow.high',
+  'ui.schema.repos.flow.batch.flow.low',
+  'ui.schema.repos.flow.batch.flow.medium',
+  'ui.schema.repos.flow.batch.hardFiles',
+  'ui.schema.repos.flow.batch.hardFiles.2',
+  'ui.schema.repos.flow.batch.issues',
+  'ui.schema.repos.flow.batch.issues.2',
+  'ui.schema.repos.flow.batch.softFiles',
+  'ui.schema.repos.flow.batch.softFiles.2',
+  'ui.schema.repos.flow.gates',
+  'ui.schema.repos.flow.gates.2',
+  'ui.schema.repos.flow.gates.recheck',
+  'ui.schema.repos.flow.gates.recheck.2',
+  'ui.schema.repos.flow.gates.review',
+  'ui.schema.repos.flow.gates.review.2',
+  'ui.schema.repos.flow.growth',
+  'ui.schema.repos.flow.growth.2',
+  'ui.schema.repos.flow.growth.lines',
+  'ui.schema.repos.flow.growth.lines.2',
+  'ui.schema.repos.flow.growth.percent',
+  'ui.schema.repos.flow.growth.percent.2',
+  'ui.schema.repos.flow.points',
+  'ui.schema.repos.flow.points.2',
+  'ui.schema.repos.flow.points.followUp',
+  'ui.schema.repos.flow.points.followUp.2',
+  'ui.schema.repos.flow.points.followUp.conflictFix',
+  'ui.schema.repos.flow.points.followUp.conflictFix.2',
+  'ui.schema.repos.flow.points.followUp.conflictFix.3',
+  'ui.schema.repos.flow.points.followUp.conflictFix.run',
+  'ui.schema.repos.flow.points.followUp.redCi',
+  'ui.schema.repos.flow.points.followUp.redCi.2',
+  'ui.schema.repos.flow.points.followUp.redCi.run',
+  'ui.schema.repos.flow.points.followUp.redCiFix',
+  'ui.schema.repos.flow.points.followUp.redCiFix.2',
+  'ui.schema.repos.flow.points.gate',
+  'ui.schema.repos.flow.points.gate.2',
+  'ui.schema.repos.flow.points.gate.before',
+  'ui.schema.repos.flow.points.gate.before.2',
+  'ui.schema.repos.flow.points.gate.before.files',
+  'ui.schema.repos.flow.points.gate.before.run',
+  'ui.schema.repos.flow.points.merge',
+  'ui.schema.repos.flow.points.merge.2',
+  'ui.schema.repos.flow.points.merge.before',
+  'ui.schema.repos.flow.points.merge.before.2',
+  'ui.schema.repos.flow.points.merge.before.atNever',
+  'ui.schema.repos.flow.points.merge.before.run',
+  'ui.schema.repos.flow.points.pr',
+  'ui.schema.repos.flow.points.pr.2',
+  'ui.schema.repos.flow.points.pr.before',
+  'ui.schema.repos.flow.points.pr.before.2',
+  'ui.schema.repos.flow.points.pr.before.3',
+  'ui.schema.repos.flow.points.pr.before.ext',
+  'ui.schema.repos.flow.points.pr.before.run',
+  'ui.schema.repos.flow.points.pr.before.run.2',
+  'ui.schema.repos.flow.points.ready',
+  'ui.schema.repos.flow.points.ready.2',
+  'ui.schema.repos.flow.points.ready.before',
+  'ui.schema.repos.flow.points.ready.before.2',
+  'ui.schema.repos.flow.points.ready.before.run',
+  'ui.schema.repos.flow.points.review',
+  'ui.schema.repos.flow.points.review.2',
+  'ui.schema.repos.flow.points.review.before',
+  'ui.schema.repos.flow.points.review.before.2',
+  'ui.schema.repos.flow.points.review.findings',
+  'ui.schema.repos.flow.points.review.findings.2',
+  'ui.schema.repos.flow.points.review.findings.run',
+  'ui.schema.repos.flow.recheckShare',
+  'ui.schema.repos.flow.recheckShare.2',
+  'ui.schema.repos.flow.reviewCommand',
+  'ui.schema.repos.flow.reviewCommand.2',
+  'ui.schema.repos.flow.select',
+  'ui.schema.repos.flow.select.2',
+  'ui.schema.repos.flow.select.3',
+  'ui.schema.repos.flow.select.step',
+  'ui.schema.repos.flow.select.template',
+  'ui.schema.repos.flow.select.when',
+  'ui.schema.repos.flow.select.when.labels',
+  'ui.schema.repos.flow.select.when.paths',
+  'ui.schema.repos.flow.select.when.repo',
+  'ui.schema.repos.flow.select.when.risk',
+  'ui.schema.repos.flow.triggers',
+  'ui.schema.repos.flow.triggers.2',
+  'ui.schema.repos.flow.triggers.3',
+  'ui.schema.repos.flow.triggers.activeHours',
+  'ui.schema.repos.flow.triggers.activeHours.2',
+  'ui.schema.repos.flow.triggers.at',
+  'ui.schema.repos.flow.triggers.at.2',
+  'ui.schema.repos.flow.triggers.count',
+  'ui.schema.repos.flow.triggers.count.2',
+  'ui.schema.repos.flow.triggers.enabled',
+  'ui.schema.repos.flow.triggers.enabled.2',
+  'ui.schema.repos.flow.triggers.filter',
+  'ui.schema.repos.flow.triggers.filter.2',
+  'ui.schema.repos.flow.triggers.filter.assignees',
+  'ui.schema.repos.flow.triggers.filter.assignees.2',
+  'ui.schema.repos.flow.triggers.filter.authors',
+  'ui.schema.repos.flow.triggers.filter.authors.2',
+  'ui.schema.repos.flow.triggers.filter.branches',
+  'ui.schema.repos.flow.triggers.filter.branches.2',
+  'ui.schema.repos.flow.triggers.filter.conclusions',
+  'ui.schema.repos.flow.triggers.filter.conclusions.2',
+  'ui.schema.repos.flow.triggers.filter.labels',
+  'ui.schema.repos.flow.triggers.filter.labels.2',
+  'ui.schema.repos.flow.triggers.filter.outcomes',
+  'ui.schema.repos.flow.triggers.filter.outcomes.2',
+  'ui.schema.repos.flow.triggers.filter.query',
+  'ui.schema.repos.flow.triggers.filter.query.2',
+  'ui.schema.repos.flow.triggers.filter.reviewers',
+  'ui.schema.repos.flow.triggers.filter.reviewers.2',
+  'ui.schema.repos.flow.triggers.filter.states',
+  'ui.schema.repos.flow.triggers.filter.states.2',
+  'ui.schema.repos.flow.triggers.filter.statuses',
+  'ui.schema.repos.flow.triggers.filter.statuses.2',
+  'ui.schema.repos.flow.triggers.filter.templates',
+  'ui.schema.repos.flow.triggers.filter.workflows',
+  'ui.schema.repos.flow.triggers.flow',
+  'ui.schema.repos.flow.triggers.flow.2',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.2',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.runs',
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2',
+  'ui.schema.repos.flow.triggers.models',
+  'ui.schema.repos.flow.triggers.models.2',
+  'ui.schema.repos.flow.triggers.precheck',
+  'ui.schema.repos.flow.triggers.precheck.2',
+  'ui.schema.repos.flow.triggers.step',
+  'ui.schema.repos.flow.triggers.step.2',
+  'ui.schema.repos.flow.triggers.timezone',
+  'ui.schema.repos.flow.triggers.timezone.2',
+  'ui.schema.repos.flow.triggers.trigger',
+  'ui.schema.repos.flow.triggers.trigger.2',
+  'ui.schema.repos.gate',
+  'ui.schema.repos.gate.2',
+  'ui.schema.repos.gate.minutes',
+  'ui.schema.repos.gate.minutes.2',
+  'ui.schema.repos.generated',
+  'ui.schema.repos.generated.2',
+  'ui.schema.repos.generated.3',
+  'ui.schema.repos.guard',
+  'ui.schema.repos.guard.2',
+  'ui.schema.repos.guard.rules',
+  'ui.schema.repos.guard.rules.2',
+  'ui.schema.repos.guard.rules.action',
+  'ui.schema.repos.guard.rules.action.2',
+  'ui.schema.repos.guard.rules.action.3',
+  'ui.schema.repos.guard.rules.description',
+  'ui.schema.repos.guard.rules.description.2',
+  'ui.schema.repos.guard.rules.enabled',
+  'ui.schema.repos.guard.rules.enabled.2',
+  'ui.schema.repos.guard.rules.enabled.3',
+  'ui.schema.repos.guard.rules.examples',
+  'ui.schema.repos.guard.rules.examples.2',
+  'ui.schema.repos.guard.rules.examples.passes',
+  'ui.schema.repos.guard.rules.examples.passes.2',
+  'ui.schema.repos.guard.rules.examples.passes.3',
+  'ui.schema.repos.guard.rules.examples.passes.4',
+  'ui.schema.repos.guard.rules.examples.passes.path',
+  'ui.schema.repos.guard.rules.examples.passes.path.2',
+  'ui.schema.repos.guard.rules.examples.refused',
+  'ui.schema.repos.guard.rules.examples.refused.2',
+  'ui.schema.repos.guard.rules.match',
+  'ui.schema.repos.guard.rules.match.2',
+  'ui.schema.repos.guard.rules.match.3',
+  'ui.schema.repos.guard.rules.match.command',
+  'ui.schema.repos.guard.rules.match.command.2',
+  'ui.schema.repos.guard.rules.match.option',
+  'ui.schema.repos.guard.rules.match.option.2',
+  'ui.schema.repos.guard.rules.match.path',
+  'ui.schema.repos.guard.rules.reason',
+  'ui.schema.repos.guard.rules.reason.2',
+  'ui.schema.repos.guard.rules.reason.3',
+  'ui.schema.repos.guard.tools',
+  'ui.schema.repos.guard.tools.2',
+  'ui.schema.repos.guard.tools.3',
+  'ui.schema.repos.guard.tools.command',
+  'ui.schema.repos.guard.tools.command.2',
+  'ui.schema.repos.guard.tools.folder',
+  'ui.schema.repos.guard.tools.folder.2',
+  'ui.schema.repos.guard.tools.path',
+  'ui.schema.repos.guard.tools.path.2',
+  'ui.schema.repos.guard.tools.path.3',
+  'ui.schema.repos.guard.tools.reads',
+  'ui.schema.repos.guard.tools.reads.2',
+  'ui.schema.repos.labels',
+  'ui.schema.repos.labels.2',
+  'ui.schema.repos.labels.decision',
+  'ui.schema.repos.labels.decision.2',
+  'ui.schema.repos.labels.deferred',
+  'ui.schema.repos.labels.deferred.2',
+  'ui.schema.repos.labels.effort',
+  'ui.schema.repos.labels.effort.2',
+  'ui.schema.repos.labels.followUp',
+  'ui.schema.repos.labels.followUp.2',
+  'ui.schema.repos.labels.fromBacklog',
+  'ui.schema.repos.labels.fromBacklog.2',
+  'ui.schema.repos.labels.fromImprove',
+  'ui.schema.repos.labels.fromImprove.2',
+  'ui.schema.repos.labels.fromMaintain',
+  'ui.schema.repos.labels.fromMaintain.2',
+  'ui.schema.repos.labels.model',
+  'ui.schema.repos.labels.model.2',
+  'ui.schema.repos.labels.needsHuman',
+  'ui.schema.repos.labels.needsHuman.2',
+  'ui.schema.repos.labels.plan',
+  'ui.schema.repos.labels.plan.2',
+  'ui.schema.repos.labels.planAccepted',
+  'ui.schema.repos.labels.planAccepted.2',
+  'ui.schema.repos.labels.ready',
+  'ui.schema.repos.labels.ready.2',
+  'ui.schema.repos.labels.refine',
+  'ui.schema.repos.labels.refine.2',
+  'ui.schema.repos.labels.removalOk',
+  'ui.schema.repos.labels.removalOk.2',
+  'ui.schema.repos.labels.risk',
+  'ui.schema.repos.labels.risk.2',
+  'ui.schema.repos.labels.session',
+  'ui.schema.repos.labels.session.2',
+  'ui.schema.repos.labels.shape',
+  'ui.schema.repos.labels.shape.2',
+  'ui.schema.repos.labels.triage',
+  'ui.schema.repos.labels.triage.2',
+  'ui.schema.repos.labels.uncapped',
+  'ui.schema.repos.labels.uncapped.2',
+  'ui.schema.repos.labels.vendor',
+  'ui.schema.repos.labels.vendor.2',
+  'ui.schema.repos.models',
+  'ui.schema.repos.models.2',
+  'ui.schema.repos.ownerPaths',
+  'ui.schema.repos.ownerPaths.2',
+  'ui.schema.repos.ownerPaths.ciPaths',
+  'ui.schema.repos.ownerPaths.ciPaths.2',
+  'ui.schema.repos.ownerPaths.ciPaths.allow',
+  'ui.schema.repos.ownerPaths.ciPaths.allow.2',
+  'ui.schema.repos.ownerPaths.ciPaths.block',
+  'ui.schema.repos.ownerPaths.ciPaths.block.2',
+  'ui.schema.repos.ownerPaths.gatePaths',
+  'ui.schema.repos.ownerPaths.gatePaths.2',
+  'ui.schema.repos.ownerPaths.gatePaths.allow',
+  'ui.schema.repos.ownerPaths.gatePaths.allow.2',
+  'ui.schema.repos.ownerPaths.gatePaths.block',
+  'ui.schema.repos.ownerPaths.gatePaths.block.2',
+  'ui.schema.repos.ownerPaths.hookPaths',
+  'ui.schema.repos.ownerPaths.hookPaths.2',
+  'ui.schema.repos.ownerPaths.hookPaths.allow',
+  'ui.schema.repos.ownerPaths.hookPaths.allow.2',
+  'ui.schema.repos.ownerPaths.hookPaths.block',
+  'ui.schema.repos.ownerPaths.hookPaths.block.2',
+  'ui.schema.repos.ownerPaths.providerPaths',
+  'ui.schema.repos.ownerPaths.providerPaths.2',
+  'ui.schema.repos.ownerPaths.providerPaths.allow',
+  'ui.schema.repos.ownerPaths.providerPaths.allow.2',
+  'ui.schema.repos.ownerPaths.providerPaths.block',
+  'ui.schema.repos.ownerPaths.providerPaths.block.2',
+  'ui.schema.repos.ownerPaths.supplyChainPaths',
+  'ui.schema.repos.ownerPaths.supplyChainPaths.2',
+  'ui.schema.repos.ownerPaths.supplyChainPaths.allow',
+  'ui.schema.repos.ownerPaths.supplyChainPaths.allow.2',
+  'ui.schema.repos.ownerPaths.supplyChainPaths.block',
+  'ui.schema.repos.ownerPaths.supplyChainPaths.block.2',
+  'ui.schema.repos.ownerPaths.trustPaths',
+  'ui.schema.repos.ownerPaths.trustPaths.2',
+  'ui.schema.repos.ownerPaths.trustPaths.allow',
+  'ui.schema.repos.ownerPaths.trustPaths.allow.2',
+  'ui.schema.repos.ownerPaths.trustPaths.block',
+  'ui.schema.repos.ownerPaths.trustPaths.block.2',
+  'ui.schema.repos.providers',
+  'ui.schema.repos.providers.2',
+  'ui.schema.repos.reviewBots',
+  'ui.schema.repos.reviewBots.2',
+  'ui.schema.repos.reviewFindings',
+  'ui.schema.repos.reviewFindings.2',
+  'ui.schema.repos.reviewSpecs',
+  'ui.schema.repos.reviewSpecs.2',
+  'ui.schema.repos.rules',
+  'ui.schema.repos.rules.2',
+  'ui.schema.repos.rules.extra',
+  'ui.schema.repos.rules.extra.2',
+  'ui.schema.repos.scoring',
+  'ui.schema.repos.scoring.2',
+  'ui.schema.resumeOnReply',
+  'ui.schema.resumeOnReply.2',
+  'ui.schema.resumeOnReply.3',
+  'ui.schema.reviewBots.logins',
+  'ui.schema.reviewBots.logins.2',
+  'ui.schema.reviewBots.logins.3',
+  'ui.schema.sandbox',
+  'ui.schema.sandbox.2',
+  'ui.schema.sandboxDomains',
+  'ui.schema.sandboxDomains.2',
+  'ui.schema.sandboxDomains.3',
+  'ui.schema.sandboxNetwork',
+  'ui.schema.sandboxNetwork.2',
+  'ui.schema.sandboxRuntime',
+  'ui.schema.sandboxRuntime.2',
+  'ui.schema.scoring.off',
+  'ui.schema.scoring.off.2',
+  'ui.schema.scoring.sample',
+  'ui.schema.scoring.sample.2',
+  'ui.schema.scoring.scorers',
+  'ui.schema.scoring.scorers.2',
+  'ui.schema.scoring.scorers.3',
+  'ui.schema.sensitivePaths',
+  'ui.schema.sensitivePaths.2',
+  'ui.schema.sensitivePaths.3',
+  'ui.schema.sensitivePaths.4',
+  'ui.schema.session',
+  'ui.schema.session.2',
+  'ui.schema.session.3',
+  'ui.schema.sessionHours',
+  'ui.schema.sessionHours.2',
+  'ui.schema.stacks',
+  'ui.schema.stacks.2',
+  'ui.schema.stacks.3',
+  'ui.schema.terminalCommand',
+  'ui.schema.terminalCommand.2',
+  'ui.schema.trustedAuthors',
+  'ui.schema.trustedAuthors.2',
+  'ui.schema.trustedAuthors.3',
+  'ui.schema.try',
+  'ui.schema.try.2',
+  'ui.schema.try.3',
+  'ui.schema.usage.lines.claude.fiveHour',
+  'ui.schema.usage.lines.claude.weekly',
+  'ui.schema.usage.lines.codex.fiveHour',
+  'ui.schema.usage.lines.codex.fiveHour.2',
+  'ui.schema.usage.lines.codex.weekly',
+  'ui.schema.usage.lines.codex.weekly.2',
+  'ui.schema.watch.cleanupTime',
+  'ui.schema.watch.cleanupTime.2',
+  'ui.schema.watch.logDays',
+  'ui.schema.watch.logDays.2',
+  'ui.schema.watch.logLevel',
+  'ui.schema.watch.logLevel.2',
+  'ui.schema.watched',
+  'ui.schema.watched.2',
+  'ui.schema.whoseWork',
+  'ui.schema.whoseWork.2',
+  'ui.schema.workMode',
+  'ui.schema.workMode.2',
+  'ui.schema.workerPermissionMode',
+  'ui.schema.workerPermissionMode.2',
+  'ui.schema.worktreesBesideClone',
+  'ui.schema.worktreesBesideClone.2',
+  'ui.schema.x-host',
   'ui.score.cancel',
   'ui.score.confirm',
   'ui.score.empty',
@@ -1934,7 +2659,7 @@ export interface MessagePlaceholders {
   'ui.bench.row.state': 'state' | 'tried' | 'tries';
   'ui.bench.row.title': 'many';
   'ui.bench.row.worse': 'count';
-  'ui.bench.run-in': 'repo' | 'run';
+  'ui.bench.run-in': 'repo';
   'ui.bench.run-name': 'bench' | 'started';
   'ui.bench.run-unknown': never;
   'ui.bench.save': never;
@@ -2991,6 +3716,731 @@ export interface MessagePlaceholders {
   'ui.runs.step-status': 'status';
   'ui.runs.taken': 'taken';
   'ui.runs.verdict': 'verdict';
+  'ui.schema.agents': never;
+  'ui.schema.agents.2': never;
+  'ui.schema.alerts.enabled': never;
+  'ui.schema.alerts.enabled.2': never;
+  'ui.schema.alerts.enabled.3': never;
+  'ui.schema.app.failedTaskHours': never;
+  'ui.schema.app.failedTaskHours.2': never;
+  'ui.schema.app.stalePollMinutes': never;
+  'ui.schema.app.stalePollMinutes.2': never;
+  'ui.schema.app.stuckMinutes': never;
+  'ui.schema.app.stuckMinutes.2': never;
+  'ui.schema.app.usageNearPoints': never;
+  'ui.schema.app.usageNearPoints.2': never;
+  'ui.schema.areas': never;
+  'ui.schema.areas.2': never;
+  'ui.schema.areas.3': never;
+  'ui.schema.areas.maxOpenPullRequests': never;
+  'ui.schema.areas.maxOpenPullRequests.2': never;
+  'ui.schema.areas.maxWorkers': never;
+  'ui.schema.areas.maxWorkers.2': never;
+  'ui.schema.areas.maxWorkers.3': never;
+  'ui.schema.areas.paths': never;
+  'ui.schema.areas.paths.2': never;
+  'ui.schema.autonomy.actions': never;
+  'ui.schema.autonomy.actions.10': never;
+  'ui.schema.autonomy.actions.2': never;
+  'ui.schema.autonomy.actions.3': never;
+  'ui.schema.autonomy.actions.4': never;
+  'ui.schema.autonomy.actions.5': never;
+  'ui.schema.autonomy.actions.6': never;
+  'ui.schema.autonomy.actions.7': never;
+  'ui.schema.autonomy.actions.8': never;
+  'ui.schema.autonomy.actions.9': never;
+  'ui.schema.autonomy.actions.allow': never;
+  'ui.schema.autonomy.actions.allow.2': never;
+  'ui.schema.autonomy.actions.allow.3': never;
+  'ui.schema.autonomy.actions.allow.4': never;
+  'ui.schema.autonomy.actions.allow.5': never;
+  'ui.schema.autonomy.actions.allow.6': never;
+  'ui.schema.autonomy.actions.answer': never;
+  'ui.schema.autonomy.actions.answer.2': never;
+  'ui.schema.autonomy.actions.answer.3': never;
+  'ui.schema.autonomy.actions.answer.4': never;
+  'ui.schema.autonomy.actions.answer.5': never;
+  'ui.schema.autonomy.actions.block': never;
+  'ui.schema.autonomy.actions.block.2': never;
+  'ui.schema.autonomy.actions.block.3': never;
+  'ui.schema.autonomy.actions.block.4': never;
+  'ui.schema.autonomy.actions.block.5': never;
+  'ui.schema.autonomy.actions.block.6': never;
+  'ui.schema.autonomy.actions.block.branch': never;
+  'ui.schema.autonomy.actions.block.kind': never;
+  'ui.schema.autonomy.actions.block.provider': never;
+  'ui.schema.autonomy.actions.block.title': never;
+  'ui.schema.autonomy.actions.cappedStop': never;
+  'ui.schema.autonomy.actions.cappedStop.2': never;
+  'ui.schema.autonomy.actions.cappedStop.3': never;
+  'ui.schema.autonomy.actions.ciPaths': never;
+  'ui.schema.autonomy.actions.ciPaths.2': never;
+  'ui.schema.autonomy.actions.closes': never;
+  'ui.schema.autonomy.actions.closes.2': never;
+  'ui.schema.autonomy.actions.configEdits': never;
+  'ui.schema.autonomy.actions.configEdits.2': never;
+  'ui.schema.autonomy.actions.configEdits.3': never;
+  'ui.schema.autonomy.actions.configEdits.block': never;
+  'ui.schema.autonomy.actions.configEdits.block.key': never;
+  'ui.schema.autonomy.actions.dependencies': never;
+  'ui.schema.autonomy.actions.dependencies.2': never;
+  'ui.schema.autonomy.actions.dependencies.3': never;
+  'ui.schema.autonomy.actions.dependencies.block': never;
+  'ui.schema.autonomy.actions.dependencies.block.package': never;
+  'ui.schema.autonomy.actions.dispatch': never;
+  'ui.schema.autonomy.actions.dispatch.2': never;
+  'ui.schema.autonomy.actions.dispatch.3': never;
+  'ui.schema.autonomy.actions.dispatch.block': never;
+  'ui.schema.autonomy.actions.dispatch.block.workflow': never;
+  'ui.schema.autonomy.actions.gatePaths': never;
+  'ui.schema.autonomy.actions.gatePaths.2': never;
+  'ui.schema.autonomy.actions.hookPaths': never;
+  'ui.schema.autonomy.actions.hookPaths.2': never;
+  'ui.schema.autonomy.actions.merge': never;
+  'ui.schema.autonomy.actions.merge.2': never;
+  'ui.schema.autonomy.actions.plans': never;
+  'ui.schema.autonomy.actions.plans.2': never;
+  'ui.schema.autonomy.actions.plans.3': never;
+  'ui.schema.autonomy.actions.plans.answer': never;
+  'ui.schema.autonomy.actions.plans.block': never;
+  'ui.schema.autonomy.actions.plans.block.kind': never;
+  'ui.schema.autonomy.actions.providerPaths': never;
+  'ui.schema.autonomy.actions.providerPaths.2': never;
+  'ui.schema.autonomy.actions.questions': never;
+  'ui.schema.autonomy.actions.questions.2': never;
+  'ui.schema.autonomy.actions.ready': never;
+  'ui.schema.autonomy.actions.ready.2': never;
+  'ui.schema.autonomy.actions.ready.3': never;
+  'ui.schema.autonomy.actions.ready.answer': never;
+  'ui.schema.autonomy.actions.ready.block': never;
+  'ui.schema.autonomy.actions.ready.block.label': never;
+  'ui.schema.autonomy.actions.ready.block.repo': never;
+  'ui.schema.autonomy.actions.ready.upTo': never;
+  'ui.schema.autonomy.actions.release': never;
+  'ui.schema.autonomy.actions.release.2': never;
+  'ui.schema.autonomy.actions.release.3': never;
+  'ui.schema.autonomy.actions.release.block': never;
+  'ui.schema.autonomy.actions.release.block.branch': never;
+  'ui.schema.autonomy.actions.release.block.label': never;
+  'ui.schema.autonomy.actions.release.block.provider': never;
+  'ui.schema.autonomy.actions.release.block.tag': never;
+  'ui.schema.autonomy.actions.release.block.title': never;
+  'ui.schema.autonomy.actions.removals': never;
+  'ui.schema.autonomy.actions.removals.2': never;
+  'ui.schema.autonomy.actions.sensitivePaths': never;
+  'ui.schema.autonomy.actions.sensitivePaths.2': never;
+  'ui.schema.autonomy.actions.supplyChainPaths': never;
+  'ui.schema.autonomy.actions.supplyChainPaths.2': never;
+  'ui.schema.autonomy.actions.trustPaths': never;
+  'ui.schema.autonomy.actions.trustPaths.2': never;
+  'ui.schema.autonomy.level': never;
+  'ui.schema.autonomy.level.2': never;
+  'ui.schema.autonomy.level.3': never;
+  'ui.schema.autonomy.level.4': never;
+  'ui.schema.autonomy.levels': never;
+  'ui.schema.autonomy.levels.2': never;
+  'ui.schema.bench.k': never;
+  'ui.schema.bench.k.2': never;
+  'ui.schema.bench.maxTokens': never;
+  'ui.schema.bench.maxTokens.2': never;
+  'ui.schema.bench.regression': never;
+  'ui.schema.bench.regression.2': never;
+  'ui.schema.bench.retainTrials': never;
+  'ui.schema.bench.retainTrials.2': never;
+  'ui.schema.bench.suites': never;
+  'ui.schema.bench.suites.2': never;
+  'ui.schema.bench.suites.3': never;
+  'ui.schema.branchRules.approvals': never;
+  'ui.schema.branchRules.approvals.2': never;
+  'ui.schema.branchRules.approvals.3': never;
+  'ui.schema.branchRules.branchPattern': never;
+  'ui.schema.branchRules.branchPattern.2': never;
+  'ui.schema.branchRules.branchPattern.negate': never;
+  'ui.schema.branchRules.branchPattern.operator': never;
+  'ui.schema.branchRules.branchPattern.pattern': never;
+  'ui.schema.branchRules.codeOwners': never;
+  'ui.schema.branchRules.codeOwners.2': never;
+  'ui.schema.branchRules.commitPattern': never;
+  'ui.schema.branchRules.commitPattern.2': never;
+  'ui.schema.branchRules.commitPattern.3': never;
+  'ui.schema.branchRules.lastPushApproval': never;
+  'ui.schema.branchRules.lastPushApproval.2': never;
+  'ui.schema.branchRules.linearHistory': never;
+  'ui.schema.branchRules.linearHistory.2': never;
+  'ui.schema.branchRules.linearHistory.3': never;
+  'ui.schema.branchRules.mergeMethods': never;
+  'ui.schema.branchRules.mergeMethods.2': never;
+  'ui.schema.branchRules.pathLimits': never;
+  'ui.schema.branchRules.pathLimits.2': never;
+  'ui.schema.branchRules.pathLimits.extensions': never;
+  'ui.schema.branchRules.pathLimits.extensions.2': never;
+  'ui.schema.branchRules.pathLimits.maxFileSize': never;
+  'ui.schema.branchRules.pathLimits.maxFileSize.2': never;
+  'ui.schema.branchRules.pathLimits.maxFileSize.3': never;
+  'ui.schema.branchRules.pathLimits.maxPathLength': never;
+  'ui.schema.branchRules.pathLimits.maxPathLength.2': never;
+  'ui.schema.branchRules.pathLimits.maxPathLength.3': never;
+  'ui.schema.branchRules.pathLimits.paths': never;
+  'ui.schema.branchRules.pathLimits.paths.2': never;
+  'ui.schema.branchRules.requiredChecks': never;
+  'ui.schema.branchRules.requiredChecks.2': never;
+  'ui.schema.branchRules.requiredChecks.3': never;
+  'ui.schema.branchRules.requiredReviewers': never;
+  'ui.schema.branchRules.requiredReviewers.2': never;
+  'ui.schema.branchRules.resolvedThreads': never;
+  'ui.schema.branchRules.resolvedThreads.2': never;
+  'ui.schema.branchRules.resolvedThreads.3': never;
+  'ui.schema.branchRules.signedCommits': never;
+  'ui.schema.branchRules.signedCommits.2': never;
+  'ui.schema.branchRules.signedCommits.3': never;
+  'ui.schema.branchRules.upToDate': never;
+  'ui.schema.branchRules.upToDate.2': never;
+  'ui.schema.branchRules.upToDate.3': never;
+  'ui.schema.caps.minutes': never;
+  'ui.schema.caps.minutes.2': never;
+  'ui.schema.caps.outputTokens': never;
+  'ui.schema.caps.outputTokens.2': never;
+  'ui.schema.caps.progress': never;
+  'ui.schema.caps.progress.2': never;
+  'ui.schema.caps.tokens': never;
+  'ui.schema.caps.tokens.2': never;
+  'ui.schema.caps.waits': never;
+  'ui.schema.caps.waits.2': never;
+  'ui.schema.caps.waits.3': never;
+  'ui.schema.containerEngine': never;
+  'ui.schema.containerEngine.2': never;
+  'ui.schema.daysKept': never;
+  'ui.schema.daysKept.2': never;
+  'ui.schema.extensions': never;
+  'ui.schema.extensions.2': never;
+  'ui.schema.extensions.3': never;
+  'ui.schema.extensions.commit': never;
+  'ui.schema.extensions.commit.2': never;
+  'ui.schema.extensions.source': never;
+  'ui.schema.extensions.source.2': never;
+  'ui.schema.features.away': never;
+  'ui.schema.features.away.2': never;
+  'ui.schema.features.bench': never;
+  'ui.schema.features.bench.2': never;
+  'ui.schema.features.guard': never;
+  'ui.schema.features.guard.2': never;
+  'ui.schema.features.judge': never;
+  'ui.schema.features.judge.2': never;
+  'ui.schema.features.kaizen': never;
+  'ui.schema.features.kaizen.2': never;
+  'ui.schema.features.scores': never;
+  'ui.schema.features.scores.2': never;
+  'ui.schema.flow.default': never;
+  'ui.schema.flow.default.2': never;
+  'ui.schema.flow.followUps': never;
+  'ui.schema.flow.followUps.2': never;
+  'ui.schema.flow.followUps.3': never;
+  'ui.schema.flow.gates.criticalFixRounds': never;
+  'ui.schema.flow.gates.criticalFixRounds.2': never;
+  'ui.schema.flow.gates.criticalFixRounds.3': never;
+  'ui.schema.flow.gates.fixRounds': never;
+  'ui.schema.flow.gates.fixRounds.2': never;
+  'ui.schema.flow.gates.recheck.below': never;
+  'ui.schema.flow.gates.recheck.below.2': never;
+  'ui.schema.flow.gates.recheck.below.3': never;
+  'ui.schema.flow.gates.recheck.from': never;
+  'ui.schema.flow.gates.recheck.from.2': never;
+  'ui.schema.flow.gates.recheck.from.3': never;
+  'ui.schema.flow.gates.securityReview': never;
+  'ui.schema.flow.gates.securityReview.2': never;
+  'ui.schema.flow.gates.securityReview.3': never;
+  'ui.schema.flow.gates.spec': never;
+  'ui.schema.flow.gates.spec.2': never;
+  'ui.schema.flow.gates.spec.3': never;
+  'ui.schema.flow.triggers.*.waitHours': never;
+  'ui.schema.flow.triggers.*.waitHours.2': never;
+  'ui.schema.grades.claude.fast.effort': never;
+  'ui.schema.grades.claude.fast.model': never;
+  'ui.schema.grades.claude.frontier.effort': never;
+  'ui.schema.grades.claude.frontier.model': never;
+  'ui.schema.grades.claude.standard.effort': never;
+  'ui.schema.grades.claude.standard.model': never;
+  'ui.schema.grades.codex.fast.effort': never;
+  'ui.schema.grades.codex.fast.model': never;
+  'ui.schema.grades.codex.frontier.effort': never;
+  'ui.schema.grades.codex.frontier.model': never;
+  'ui.schema.grades.codex.standard.effort': never;
+  'ui.schema.grades.codex.standard.model': never;
+  'ui.schema.guard.rules': never;
+  'ui.schema.guard.rules.2': never;
+  'ui.schema.guard.rules.3': never;
+  'ui.schema.kaizen.auto.actions': never;
+  'ui.schema.kaizen.auto.actions.2': never;
+  'ui.schema.kaizen.auto.hours': never;
+  'ui.schema.kaizen.auto.hours.2': never;
+  'ui.schema.kaizen.auto.repos': never;
+  'ui.schema.kaizen.auto.repos.2': never;
+  'ui.schema.kaizen.auto.repos.3': never;
+  'ui.schema.kaizen.auto.tokensPerWeek': never;
+  'ui.schema.kaizen.unusedFenceDays': never;
+  'ui.schema.kaizen.unusedFenceDays.2': never;
+  'ui.schema.limits': never;
+  'ui.schema.limits.maxOpenPullRequests': never;
+  'ui.schema.limits.maxWorkers': never;
+  'ui.schema.maxNeedsOwner': never;
+  'ui.schema.maxNeedsOwner.2': never;
+  'ui.schema.maxOpenPullRequests': never;
+  'ui.schema.maxTokensPerWeek': never;
+  'ui.schema.maxTokensPerWeek.2': never;
+  'ui.schema.maxTokensPerWeek.3': never;
+  'ui.schema.maxTokensPerWeek.4': never;
+  'ui.schema.maxWorkers': never;
+  'ui.schema.mergeHours': never;
+  'ui.schema.mergeHours.2': never;
+  'ui.schema.mergeHours.3': never;
+  'ui.schema.mode': never;
+  'ui.schema.mode.2': never;
+  'ui.schema.models.analyze': never;
+  'ui.schema.models.build': never;
+  'ui.schema.models.build.2': never;
+  'ui.schema.models.build.critical': never;
+  'ui.schema.models.build.high': never;
+  'ui.schema.models.build.low': never;
+  'ui.schema.models.build.medium': never;
+  'ui.schema.models.fableFallback': never;
+  'ui.schema.models.fableFallback.2': never;
+  'ui.schema.models.improve': never;
+  'ui.schema.models.judge': never;
+  'ui.schema.models.light': never;
+  'ui.schema.models.light.2': never;
+  'ui.schema.models.review': never;
+  'ui.schema.models.review.2': never;
+  'ui.schema.models.review.critical': never;
+  'ui.schema.models.review.critical.2': never;
+  'ui.schema.models.review.critical.command': never;
+  'ui.schema.models.review.high': never;
+  'ui.schema.models.review.low': never;
+  'ui.schema.models.review.medium': never;
+  'ui.schema.models.triage': never;
+  'ui.schema.models.triage.2': never;
+  'ui.schema.models.verify': never;
+  'ui.schema.models.verify.2': never;
+  'ui.schema.models.verify.3': never;
+  'ui.schema.models.verify.critical': never;
+  'ui.schema.models.verify.high': never;
+  'ui.schema.models.verify.low': never;
+  'ui.schema.models.verify.medium': never;
+  'ui.schema.notify.chat': never;
+  'ui.schema.notify.chat.2': never;
+  'ui.schema.notify.chat.service': never;
+  'ui.schema.notify.command': never;
+  'ui.schema.notify.command.2': never;
+  'ui.schema.notify.command.3': never;
+  'ui.schema.notify.heartbeat': never;
+  'ui.schema.notify.heartbeat.2': never;
+  'ui.schema.notify.heartbeat.command': never;
+  'ui.schema.notify.heartbeat.file': never;
+  'ui.schema.notify.ntfy': never;
+  'ui.schema.notify.ntfy.2': never;
+  'ui.schema.notify.providers': never;
+  'ui.schema.notify.providers.2': never;
+  'ui.schema.notify.providers.3': never;
+  'ui.schema.owners': never;
+  'ui.schema.owners.2': never;
+  'ui.schema.owners.3': never;
+  'ui.schema.path': never;
+  'ui.schema.path.2': never;
+  'ui.schema.priority': never;
+  'ui.schema.priority.2': never;
+  'ui.schema.priority.3': never;
+  'ui.schema.providers.issueMap': never;
+  'ui.schema.providers.issueMap.2': never;
+  'ui.schema.providers.issueMap.3': never;
+  'ui.schema.providers.issueMap.issues': never;
+  'ui.schema.providers.issueMap.issues.2': never;
+  'ui.schema.providers.issueMap.repo': never;
+  'ui.schema.providers.issueMap.repo.2': never;
+  'ui.schema.providers.issues': never;
+  'ui.schema.providers.issues.2': never;
+  'ui.schema.providers.repository': never;
+  'ui.schema.providers.repository.2': never;
+  'ui.schema.repos': never;
+  'ui.schema.repos.2': never;
+  'ui.schema.repos.3': never;
+  'ui.schema.repos.alerts': never;
+  'ui.schema.repos.alerts.2': never;
+  'ui.schema.repos.autonomy': never;
+  'ui.schema.repos.autonomy.2': never;
+  'ui.schema.repos.bench': never;
+  'ui.schema.repos.bench.2': never;
+  'ui.schema.repos.branchRules': never;
+  'ui.schema.repos.branchRules.2': never;
+  'ui.schema.repos.decisions': never;
+  'ui.schema.repos.decisions.2': never;
+  'ui.schema.repos.decisions.target': never;
+  'ui.schema.repos.decisions.target.2': never;
+  'ui.schema.repos.dispatchWorkflows': never;
+  'ui.schema.repos.dispatchWorkflows.2': never;
+  'ui.schema.repos.dispatchWorkflows.3': never;
+  'ui.schema.repos.features': never;
+  'ui.schema.repos.features.2': never;
+  'ui.schema.repos.features.cswap': never;
+  'ui.schema.repos.features.cswap.2': never;
+  'ui.schema.repos.features.ponytail': never;
+  'ui.schema.repos.features.ponytail.2': never;
+  'ui.schema.repos.features.rules': never;
+  'ui.schema.repos.features.rules.2': never;
+  'ui.schema.repos.flow': never;
+  'ui.schema.repos.flow.2': never;
+  'ui.schema.repos.flow.batch': never;
+  'ui.schema.repos.flow.batch.2': never;
+  'ui.schema.repos.flow.batch.enabled': never;
+  'ui.schema.repos.flow.batch.enabled.2': never;
+  'ui.schema.repos.flow.batch.flow': never;
+  'ui.schema.repos.flow.batch.flow.2': never;
+  'ui.schema.repos.flow.batch.flow.3': never;
+  'ui.schema.repos.flow.batch.flow.4': never;
+  'ui.schema.repos.flow.batch.flow.high': never;
+  'ui.schema.repos.flow.batch.flow.low': never;
+  'ui.schema.repos.flow.batch.flow.medium': never;
+  'ui.schema.repos.flow.batch.hardFiles': never;
+  'ui.schema.repos.flow.batch.hardFiles.2': never;
+  'ui.schema.repos.flow.batch.issues': never;
+  'ui.schema.repos.flow.batch.issues.2': never;
+  'ui.schema.repos.flow.batch.softFiles': never;
+  'ui.schema.repos.flow.batch.softFiles.2': never;
+  'ui.schema.repos.flow.gates': never;
+  'ui.schema.repos.flow.gates.2': never;
+  'ui.schema.repos.flow.gates.recheck': never;
+  'ui.schema.repos.flow.gates.recheck.2': never;
+  'ui.schema.repos.flow.gates.review': never;
+  'ui.schema.repos.flow.gates.review.2': never;
+  'ui.schema.repos.flow.growth': never;
+  'ui.schema.repos.flow.growth.2': never;
+  'ui.schema.repos.flow.growth.lines': never;
+  'ui.schema.repos.flow.growth.lines.2': never;
+  'ui.schema.repos.flow.growth.percent': never;
+  'ui.schema.repos.flow.growth.percent.2': never;
+  'ui.schema.repos.flow.points': never;
+  'ui.schema.repos.flow.points.2': never;
+  'ui.schema.repos.flow.points.followUp': never;
+  'ui.schema.repos.flow.points.followUp.2': never;
+  'ui.schema.repos.flow.points.followUp.conflictFix': never;
+  'ui.schema.repos.flow.points.followUp.conflictFix.2': never;
+  'ui.schema.repos.flow.points.followUp.conflictFix.3': never;
+  'ui.schema.repos.flow.points.followUp.conflictFix.run': never;
+  'ui.schema.repos.flow.points.followUp.redCi': never;
+  'ui.schema.repos.flow.points.followUp.redCi.2': never;
+  'ui.schema.repos.flow.points.followUp.redCi.run': never;
+  'ui.schema.repos.flow.points.followUp.redCiFix': never;
+  'ui.schema.repos.flow.points.followUp.redCiFix.2': never;
+  'ui.schema.repos.flow.points.gate': never;
+  'ui.schema.repos.flow.points.gate.2': never;
+  'ui.schema.repos.flow.points.gate.before': never;
+  'ui.schema.repos.flow.points.gate.before.2': never;
+  'ui.schema.repos.flow.points.gate.before.files': never;
+  'ui.schema.repos.flow.points.gate.before.run': never;
+  'ui.schema.repos.flow.points.merge': never;
+  'ui.schema.repos.flow.points.merge.2': never;
+  'ui.schema.repos.flow.points.merge.before': never;
+  'ui.schema.repos.flow.points.merge.before.2': never;
+  'ui.schema.repos.flow.points.merge.before.atNever': never;
+  'ui.schema.repos.flow.points.merge.before.run': never;
+  'ui.schema.repos.flow.points.pr': never;
+  'ui.schema.repos.flow.points.pr.2': never;
+  'ui.schema.repos.flow.points.pr.before': never;
+  'ui.schema.repos.flow.points.pr.before.2': never;
+  'ui.schema.repos.flow.points.pr.before.3': never;
+  'ui.schema.repos.flow.points.pr.before.ext': never;
+  'ui.schema.repos.flow.points.pr.before.run': never;
+  'ui.schema.repos.flow.points.pr.before.run.2': never;
+  'ui.schema.repos.flow.points.ready': never;
+  'ui.schema.repos.flow.points.ready.2': never;
+  'ui.schema.repos.flow.points.ready.before': never;
+  'ui.schema.repos.flow.points.ready.before.2': never;
+  'ui.schema.repos.flow.points.ready.before.run': never;
+  'ui.schema.repos.flow.points.review': never;
+  'ui.schema.repos.flow.points.review.2': never;
+  'ui.schema.repos.flow.points.review.before': never;
+  'ui.schema.repos.flow.points.review.before.2': never;
+  'ui.schema.repos.flow.points.review.findings': never;
+  'ui.schema.repos.flow.points.review.findings.2': never;
+  'ui.schema.repos.flow.points.review.findings.run': never;
+  'ui.schema.repos.flow.recheckShare': never;
+  'ui.schema.repos.flow.recheckShare.2': never;
+  'ui.schema.repos.flow.reviewCommand': never;
+  'ui.schema.repos.flow.reviewCommand.2': never;
+  'ui.schema.repos.flow.select': never;
+  'ui.schema.repos.flow.select.2': never;
+  'ui.schema.repos.flow.select.3': never;
+  'ui.schema.repos.flow.select.step': never;
+  'ui.schema.repos.flow.select.template': never;
+  'ui.schema.repos.flow.select.when': never;
+  'ui.schema.repos.flow.select.when.labels': never;
+  'ui.schema.repos.flow.select.when.paths': never;
+  'ui.schema.repos.flow.select.when.repo': never;
+  'ui.schema.repos.flow.select.when.risk': never;
+  'ui.schema.repos.flow.triggers': never;
+  'ui.schema.repos.flow.triggers.2': never;
+  'ui.schema.repos.flow.triggers.3': never;
+  'ui.schema.repos.flow.triggers.activeHours': never;
+  'ui.schema.repos.flow.triggers.activeHours.2': never;
+  'ui.schema.repos.flow.triggers.at': never;
+  'ui.schema.repos.flow.triggers.at.2': never;
+  'ui.schema.repos.flow.triggers.count': never;
+  'ui.schema.repos.flow.triggers.count.2': never;
+  'ui.schema.repos.flow.triggers.enabled': never;
+  'ui.schema.repos.flow.triggers.enabled.2': never;
+  'ui.schema.repos.flow.triggers.filter': never;
+  'ui.schema.repos.flow.triggers.filter.2': never;
+  'ui.schema.repos.flow.triggers.filter.assignees': never;
+  'ui.schema.repos.flow.triggers.filter.assignees.2': never;
+  'ui.schema.repos.flow.triggers.filter.authors': never;
+  'ui.schema.repos.flow.triggers.filter.authors.2': never;
+  'ui.schema.repos.flow.triggers.filter.branches': never;
+  'ui.schema.repos.flow.triggers.filter.branches.2': never;
+  'ui.schema.repos.flow.triggers.filter.conclusions': never;
+  'ui.schema.repos.flow.triggers.filter.conclusions.2': never;
+  'ui.schema.repos.flow.triggers.filter.labels': never;
+  'ui.schema.repos.flow.triggers.filter.labels.2': never;
+  'ui.schema.repos.flow.triggers.filter.outcomes': never;
+  'ui.schema.repos.flow.triggers.filter.outcomes.2': never;
+  'ui.schema.repos.flow.triggers.filter.query': never;
+  'ui.schema.repos.flow.triggers.filter.query.2': never;
+  'ui.schema.repos.flow.triggers.filter.reviewers': never;
+  'ui.schema.repos.flow.triggers.filter.reviewers.2': never;
+  'ui.schema.repos.flow.triggers.filter.states': never;
+  'ui.schema.repos.flow.triggers.filter.states.2': never;
+  'ui.schema.repos.flow.triggers.filter.statuses': never;
+  'ui.schema.repos.flow.triggers.filter.statuses.2': never;
+  'ui.schema.repos.flow.triggers.filter.templates': never;
+  'ui.schema.repos.flow.triggers.filter.workflows': never;
+  'ui.schema.repos.flow.triggers.flow': never;
+  'ui.schema.repos.flow.triggers.flow.2': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.2': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.runs': never;
+  'ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2': never;
+  'ui.schema.repos.flow.triggers.models': never;
+  'ui.schema.repos.flow.triggers.models.2': never;
+  'ui.schema.repos.flow.triggers.precheck': never;
+  'ui.schema.repos.flow.triggers.precheck.2': never;
+  'ui.schema.repos.flow.triggers.step': never;
+  'ui.schema.repos.flow.triggers.step.2': never;
+  'ui.schema.repos.flow.triggers.timezone': never;
+  'ui.schema.repos.flow.triggers.timezone.2': never;
+  'ui.schema.repos.flow.triggers.trigger': never;
+  'ui.schema.repos.flow.triggers.trigger.2': never;
+  'ui.schema.repos.gate': never;
+  'ui.schema.repos.gate.2': never;
+  'ui.schema.repos.gate.minutes': never;
+  'ui.schema.repos.gate.minutes.2': never;
+  'ui.schema.repos.generated': never;
+  'ui.schema.repos.generated.2': never;
+  'ui.schema.repos.generated.3': never;
+  'ui.schema.repos.guard': never;
+  'ui.schema.repos.guard.2': never;
+  'ui.schema.repos.guard.rules': never;
+  'ui.schema.repos.guard.rules.2': never;
+  'ui.schema.repos.guard.rules.action': never;
+  'ui.schema.repos.guard.rules.action.2': never;
+  'ui.schema.repos.guard.rules.action.3': never;
+  'ui.schema.repos.guard.rules.description': never;
+  'ui.schema.repos.guard.rules.description.2': never;
+  'ui.schema.repos.guard.rules.enabled': never;
+  'ui.schema.repos.guard.rules.enabled.2': never;
+  'ui.schema.repos.guard.rules.enabled.3': never;
+  'ui.schema.repos.guard.rules.examples': never;
+  'ui.schema.repos.guard.rules.examples.2': never;
+  'ui.schema.repos.guard.rules.examples.passes': never;
+  'ui.schema.repos.guard.rules.examples.passes.2': never;
+  'ui.schema.repos.guard.rules.examples.passes.3': never;
+  'ui.schema.repos.guard.rules.examples.passes.4': never;
+  'ui.schema.repos.guard.rules.examples.passes.path': never;
+  'ui.schema.repos.guard.rules.examples.passes.path.2': never;
+  'ui.schema.repos.guard.rules.examples.refused': never;
+  'ui.schema.repos.guard.rules.examples.refused.2': never;
+  'ui.schema.repos.guard.rules.match': never;
+  'ui.schema.repos.guard.rules.match.2': never;
+  'ui.schema.repos.guard.rules.match.3': never;
+  'ui.schema.repos.guard.rules.match.command': never;
+  'ui.schema.repos.guard.rules.match.command.2': never;
+  'ui.schema.repos.guard.rules.match.option': never;
+  'ui.schema.repos.guard.rules.match.option.2': never;
+  'ui.schema.repos.guard.rules.match.path': never;
+  'ui.schema.repos.guard.rules.reason': never;
+  'ui.schema.repos.guard.rules.reason.2': never;
+  'ui.schema.repos.guard.rules.reason.3': never;
+  'ui.schema.repos.guard.tools': never;
+  'ui.schema.repos.guard.tools.2': never;
+  'ui.schema.repos.guard.tools.3': never;
+  'ui.schema.repos.guard.tools.command': never;
+  'ui.schema.repos.guard.tools.command.2': never;
+  'ui.schema.repos.guard.tools.folder': never;
+  'ui.schema.repos.guard.tools.folder.2': never;
+  'ui.schema.repos.guard.tools.path': never;
+  'ui.schema.repos.guard.tools.path.2': never;
+  'ui.schema.repos.guard.tools.path.3': never;
+  'ui.schema.repos.guard.tools.reads': never;
+  'ui.schema.repos.guard.tools.reads.2': never;
+  'ui.schema.repos.labels': never;
+  'ui.schema.repos.labels.2': never;
+  'ui.schema.repos.labels.decision': never;
+  'ui.schema.repos.labels.decision.2': never;
+  'ui.schema.repos.labels.deferred': never;
+  'ui.schema.repos.labels.deferred.2': never;
+  'ui.schema.repos.labels.effort': never;
+  'ui.schema.repos.labels.effort.2': never;
+  'ui.schema.repos.labels.followUp': never;
+  'ui.schema.repos.labels.followUp.2': never;
+  'ui.schema.repos.labels.fromBacklog': never;
+  'ui.schema.repos.labels.fromBacklog.2': never;
+  'ui.schema.repos.labels.fromImprove': never;
+  'ui.schema.repos.labels.fromImprove.2': never;
+  'ui.schema.repos.labels.fromMaintain': never;
+  'ui.schema.repos.labels.fromMaintain.2': never;
+  'ui.schema.repos.labels.model': never;
+  'ui.schema.repos.labels.model.2': never;
+  'ui.schema.repos.labels.needsHuman': never;
+  'ui.schema.repos.labels.needsHuman.2': never;
+  'ui.schema.repos.labels.plan': never;
+  'ui.schema.repos.labels.plan.2': never;
+  'ui.schema.repos.labels.planAccepted': never;
+  'ui.schema.repos.labels.planAccepted.2': never;
+  'ui.schema.repos.labels.ready': never;
+  'ui.schema.repos.labels.ready.2': never;
+  'ui.schema.repos.labels.refine': never;
+  'ui.schema.repos.labels.refine.2': never;
+  'ui.schema.repos.labels.removalOk': never;
+  'ui.schema.repos.labels.removalOk.2': never;
+  'ui.schema.repos.labels.risk': never;
+  'ui.schema.repos.labels.risk.2': never;
+  'ui.schema.repos.labels.session': never;
+  'ui.schema.repos.labels.session.2': never;
+  'ui.schema.repos.labels.shape': never;
+  'ui.schema.repos.labels.shape.2': never;
+  'ui.schema.repos.labels.triage': never;
+  'ui.schema.repos.labels.triage.2': never;
+  'ui.schema.repos.labels.uncapped': never;
+  'ui.schema.repos.labels.uncapped.2': never;
+  'ui.schema.repos.labels.vendor': never;
+  'ui.schema.repos.labels.vendor.2': never;
+  'ui.schema.repos.models': never;
+  'ui.schema.repos.models.2': never;
+  'ui.schema.repos.ownerPaths': never;
+  'ui.schema.repos.ownerPaths.2': never;
+  'ui.schema.repos.ownerPaths.ciPaths': never;
+  'ui.schema.repos.ownerPaths.ciPaths.2': never;
+  'ui.schema.repos.ownerPaths.ciPaths.allow': never;
+  'ui.schema.repos.ownerPaths.ciPaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.ciPaths.block': never;
+  'ui.schema.repos.ownerPaths.ciPaths.block.2': never;
+  'ui.schema.repos.ownerPaths.gatePaths': never;
+  'ui.schema.repos.ownerPaths.gatePaths.2': never;
+  'ui.schema.repos.ownerPaths.gatePaths.allow': never;
+  'ui.schema.repos.ownerPaths.gatePaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.gatePaths.block': never;
+  'ui.schema.repos.ownerPaths.gatePaths.block.2': never;
+  'ui.schema.repos.ownerPaths.hookPaths': never;
+  'ui.schema.repos.ownerPaths.hookPaths.2': never;
+  'ui.schema.repos.ownerPaths.hookPaths.allow': never;
+  'ui.schema.repos.ownerPaths.hookPaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.hookPaths.block': never;
+  'ui.schema.repos.ownerPaths.hookPaths.block.2': never;
+  'ui.schema.repos.ownerPaths.providerPaths': never;
+  'ui.schema.repos.ownerPaths.providerPaths.2': never;
+  'ui.schema.repos.ownerPaths.providerPaths.allow': never;
+  'ui.schema.repos.ownerPaths.providerPaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.providerPaths.block': never;
+  'ui.schema.repos.ownerPaths.providerPaths.block.2': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths.2': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths.allow': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths.block': never;
+  'ui.schema.repos.ownerPaths.supplyChainPaths.block.2': never;
+  'ui.schema.repos.ownerPaths.trustPaths': never;
+  'ui.schema.repos.ownerPaths.trustPaths.2': never;
+  'ui.schema.repos.ownerPaths.trustPaths.allow': never;
+  'ui.schema.repos.ownerPaths.trustPaths.allow.2': never;
+  'ui.schema.repos.ownerPaths.trustPaths.block': never;
+  'ui.schema.repos.ownerPaths.trustPaths.block.2': never;
+  'ui.schema.repos.providers': never;
+  'ui.schema.repos.providers.2': never;
+  'ui.schema.repos.reviewBots': never;
+  'ui.schema.repos.reviewBots.2': never;
+  'ui.schema.repos.reviewFindings': never;
+  'ui.schema.repos.reviewFindings.2': never;
+  'ui.schema.repos.reviewSpecs': never;
+  'ui.schema.repos.reviewSpecs.2': never;
+  'ui.schema.repos.rules': never;
+  'ui.schema.repos.rules.2': never;
+  'ui.schema.repos.rules.extra': never;
+  'ui.schema.repos.rules.extra.2': never;
+  'ui.schema.repos.scoring': never;
+  'ui.schema.repos.scoring.2': never;
+  'ui.schema.resumeOnReply': never;
+  'ui.schema.resumeOnReply.2': never;
+  'ui.schema.resumeOnReply.3': never;
+  'ui.schema.reviewBots.logins': never;
+  'ui.schema.reviewBots.logins.2': never;
+  'ui.schema.reviewBots.logins.3': never;
+  'ui.schema.sandbox': never;
+  'ui.schema.sandbox.2': never;
+  'ui.schema.sandboxDomains': never;
+  'ui.schema.sandboxDomains.2': never;
+  'ui.schema.sandboxDomains.3': never;
+  'ui.schema.sandboxNetwork': never;
+  'ui.schema.sandboxNetwork.2': never;
+  'ui.schema.sandboxRuntime': never;
+  'ui.schema.sandboxRuntime.2': never;
+  'ui.schema.scoring.off': never;
+  'ui.schema.scoring.off.2': never;
+  'ui.schema.scoring.sample': never;
+  'ui.schema.scoring.sample.2': never;
+  'ui.schema.scoring.scorers': never;
+  'ui.schema.scoring.scorers.2': never;
+  'ui.schema.scoring.scorers.3': never;
+  'ui.schema.sensitivePaths': never;
+  'ui.schema.sensitivePaths.2': never;
+  'ui.schema.sensitivePaths.3': never;
+  'ui.schema.sensitivePaths.4': never;
+  'ui.schema.session': never;
+  'ui.schema.session.2': never;
+  'ui.schema.session.3': never;
+  'ui.schema.sessionHours': never;
+  'ui.schema.sessionHours.2': never;
+  'ui.schema.stacks': never;
+  'ui.schema.stacks.2': never;
+  'ui.schema.stacks.3': never;
+  'ui.schema.terminalCommand': never;
+  'ui.schema.terminalCommand.2': never;
+  'ui.schema.trustedAuthors': never;
+  'ui.schema.trustedAuthors.2': never;
+  'ui.schema.trustedAuthors.3': never;
+  'ui.schema.try': never;
+  'ui.schema.try.2': never;
+  'ui.schema.try.3': never;
+  'ui.schema.usage.lines.claude.fiveHour': never;
+  'ui.schema.usage.lines.claude.weekly': never;
+  'ui.schema.usage.lines.codex.fiveHour': never;
+  'ui.schema.usage.lines.codex.fiveHour.2': never;
+  'ui.schema.usage.lines.codex.weekly': never;
+  'ui.schema.usage.lines.codex.weekly.2': never;
+  'ui.schema.watch.cleanupTime': never;
+  'ui.schema.watch.cleanupTime.2': never;
+  'ui.schema.watch.logDays': never;
+  'ui.schema.watch.logDays.2': never;
+  'ui.schema.watch.logLevel': never;
+  'ui.schema.watch.logLevel.2': never;
+  'ui.schema.watched': never;
+  'ui.schema.watched.2': never;
+  'ui.schema.whoseWork': never;
+  'ui.schema.whoseWork.2': never;
+  'ui.schema.workMode': never;
+  'ui.schema.workMode.2': never;
+  'ui.schema.workerPermissionMode': never;
+  'ui.schema.workerPermissionMode.2': never;
+  'ui.schema.worktreesBesideClone': never;
+  'ui.schema.worktreesBesideClone.2': never;
+  'ui.schema.x-host': never;
   'ui.score.cancel': never;
   'ui.score.confirm': never;
   'ui.score.empty': 'task';

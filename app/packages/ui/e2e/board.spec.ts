@@ -61,9 +61,9 @@ const held = {
   ),
 };
 
-// Two projects build and one is only watched, and the watcher polls. A mode set on the page stays.
+// Two projects are active and one is off, and the watcher polls. A mode set on the page stays.
 const working = (): { answers: Answers; modes: Record<string, string> } => {
-  const modes: Record<string, string> = { 'acme/app': 'build', 'acme/site': 'build', 'acme/zebra': 'watch' };
+  const modes: Record<string, string> = { 'acme/app': 'active', 'acme/site': 'active', 'acme/zebra': 'off' };
   return {
     modes,
     answers: {
@@ -132,7 +132,7 @@ const pickMode = async (page: Page, repo: string, from: string, next: string): P
   await page.getByRole('menuitemradio', { name: new RegExp(`^${next}`) }).press('Enter');
 };
 
-test('the board changes the work mode of a project by the menu of the four modes, and Undo brings back the one before', async ({
+test('the board changes the work mode of a project by the menu of the three modes, and Undo brings back the one before', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -140,22 +140,22 @@ test('the board changes the work mode of a project by the menu of the four modes
   await viewWith(page, { ...answers, 'GET /api/queue': () => [200, held] }, '/board');
   const mode = (name: string, repo: string): Locator =>
     page.getByRole('button', { name: `${name}: work mode of ${repo}` });
-  await expect(mode('Watch', 'acme/zebra')).toBeVisible();
+  await expect(mode('Off', 'acme/zebra')).toBeVisible();
   await expect(page.getByRole('main')).toContainText('Next start: acme/app#14');
-  await pickMode(page, 'acme/app', 'Build', 'Fix');
-  await expect(page.getByRole('status')).toHaveText('app: work mode is Fix');
-  await expect(mode('Fix', 'acme/app')).toBeFocused();
-  expect(modes['acme/app']).toBe('fix');
+  await pickMode(page, 'acme/app', 'Active', 'Maintain');
+  await expect(page.getByRole('status')).toHaveText('app: work mode is Maintain');
+  await expect(mode('Maintain', 'acme/app')).toBeFocused();
+  expect(modes['acme/app']).toBe('maintain');
   await expect(page.getByRole('main')).toContainText('Next start: none');
   await accessibleInBoth(page);
   await page.keyboard.press('z');
-  await expect(mode('Build', 'acme/app')).toBeVisible();
-  expect(modes['acme/app']).toBe('build');
-  await pickMode(page, 'acme/zebra', 'Watch', 'Build');
-  await expect(mode('Build', 'acme/zebra')).toBeVisible();
+  await expect(mode('Active', 'acme/app')).toBeVisible();
+  expect(modes['acme/app']).toBe('active');
+  await pickMode(page, 'acme/zebra', 'Off', 'Active');
+  await expect(mode('Active', 'acme/zebra')).toBeVisible();
   await page.keyboard.press('z');
-  await expect(mode('Watch', 'acme/zebra')).toBeVisible();
-  expect(modes['acme/zebra']).toBe('watch');
+  await expect(mode('Off', 'acme/zebra')).toBeVisible();
+  expect(modes['acme/zebra']).toBe('off');
   await fitsEverywhere(page);
 });
 
@@ -476,7 +476,7 @@ test('Hold keeps the row in its place, in the list and beside it, and Release ta
   ]);
 });
 
-test('no ticket of a project that is not in Build says that it starts now', async ({ page }) => {
+test('no ticket of a project that is not set to Active says that it starts now', async ({ page }) => {
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -484,13 +484,13 @@ test('no ticket of a project that is not in Build says that it starts now', asyn
   const next = page.getByRole('complementary', { name: 'Free now' });
   await expect(rowOf(page, 'Draw the map')).toContainText('Starts now');
   await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Starts now');
-  await expect(rowOf(page, 'Print the page')).toContainText('Not in Build');
+  await expect(rowOf(page, 'Print the page')).toContainText('Not set to Active');
   await page.getByRole('tab', { name: 'Board' }).click();
-  await pickMode(page, 'acme/site', 'Build', 'Fix');
-  await expect(page.getByRole('status')).toHaveText('site: work mode is Fix');
+  await pickMode(page, 'acme/site', 'Active', 'Maintain');
+  await expect(page.getByRole('status')).toHaveText('site: work mode is Maintain');
   await page.getByRole('tab', { name: 'Start order' }).click();
-  await expect(rowOf(page, 'Draw the map')).toContainText('Not in Build');
-  await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Not in Build');
+  await expect(rowOf(page, 'Draw the map')).toContainText('Not set to Active');
+  await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Not set to Active');
   await expect(page.getByText('Starts now')).toHaveCount(0);
 });
 

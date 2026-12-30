@@ -10,7 +10,7 @@ export const COPILOT_EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // (https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#tool-availability-values).
 export const COPILOT_READS = ['list_bash', 'list_powershell', 'read_bash', 'read_powershell', 'view', 'list_agents', 'read_agent'];
 
-// The facts are from https://docs.github.com/en/copilot/reference/copilot-cli-reference, untested live.
+// The facts are from https://docs.github.com/en/copilot/reference/copilot-cli-reference; what a real run has shown: docs/plugins/copilot.md.
 const copilotFolder = (env: NodeJS.ProcessEnv) => env['COPILOT_HOME'] || join(env['HOME'] || homedir(), '.copilot');
 
 export const copilot = {

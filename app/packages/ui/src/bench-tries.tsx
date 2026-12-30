@@ -246,7 +246,7 @@ export const SetupList = ({ show }: Pick<Shared, 'show'>): ReactNode => (
       ])}
     />
     <Text size="sm" c="dimmed">
-      {text('ui.bench.run-in', { repo: show.run.repo ?? text('ui.tasks.none'), run: show.run.run })}
+      {text('ui.bench.run-in', { repo: show.run.repo ?? text('ui.tasks.none') })}
     </Text>
   </Stack>
 );

@@ -277,14 +277,14 @@ export const cdTarget = ([name = '', ...args]: string[], env: NodeJS.ProcessEnv)
   return expand(shown((dashes < 0 ? args.find((a) => !a.startsWith('-')) : args[dashes + 1]) ?? '~'), env);
 };
 export const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
-// Whether a host's shell keeps its folder from one call to the next while its hook input names only the session's: Copilot's adapter
+// Whether a call's shell may start in another folder than the session's, the only one its hook input names: Copilot's adapter
 // (plugins/cedarloom/hooks/copilot.mts) sets the variable.
 export const keepsFolder = (env: NodeJS.ProcessEnv) => env['CEDARLOOM_SHELL_FOLDER'] === 'kept';
 // A cd that starts a command, its folder as written, and the words that lead back to a folder of an earlier call.
 const PLACED = /^\s*cd[ \t]+(?:--[ \t]+)?(?:"([^"$`\\]*)"|'([^']*)'|([^\s;&|()<>$`'"\\*?[{]+))[ \t]*(?:&&|;|\n)/;
 const BACK = /\b(?:popd|OLDPWD|DIRSTACK)\b|(?<![^\s=:;&|(])~[-+\d]|\b(?:cd|pushd)\s+(?:-[-\w]+\s+)*[-+]\d*(?=[\s;&|)<>]|$)|\bpushd[ \t]*(?:$|[;&|)<>\n])/;
 const enters = (path: string) => { try { accessSync(path, constants.X_OK); return isFolder(path); } catch { return false; } };
-/** Whether the guard cannot tell the folder a command starts in: the host's shell keeps it, and the command does not start with a cd to an absolute one. */
+/** Whether the guard cannot tell the folder a command starts in: its shell may start elsewhere (keepsFolder), and the command does not start with a cd to an absolute one. */
 export function lostFolder(command: string, env: NodeJS.ProcessEnv): boolean {
   if (!keepsFolder(env)) return false;
   const [, double, single, bare = ''] = PLACED.exec(command) ?? [];

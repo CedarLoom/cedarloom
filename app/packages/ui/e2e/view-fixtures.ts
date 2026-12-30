@@ -220,9 +220,9 @@ export const stats = (label: string, value: number): Reply => [
 
 // Three watched repositories of two organizations, GitHub's read of two of them.
 const projectRepos = [
-  { repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' },
-  { repo: 'acme/site', workMode: 'build', clone: null },
-  { repo: 'beta/docs', workMode: 'watch', clone: null },
+  { repo: 'acme/app', workMode: 'active', clone: '/home/sam/src/app' },
+  { repo: 'acme/site', workMode: 'active', clone: null },
+  { repo: 'beta/docs', workMode: 'off', clone: null },
 ];
 export const projectRelease = {
   tag: 'v1.4.0',

@@ -26,8 +26,8 @@ function readsOf(repo: string, poll: Poll) {
   if (issuesDue) {
     for (const role of LABEL_RUNS) if (on(role)) read(() => labelledIssues(repo, names[role]));
     if (on('implement')) read(() => labelledIssues(repo, names.ready));
-    if (mode !== 'watch') read(() => labelledIssues(repo, names.session));
-    if (mode === 'build' && shared) {
+    if (mode !== 'off') read(() => labelledIssues(repo, names.session));
+    if (mode === 'active' && shared) {
       read(() => acceptedPlans(repo, budget));
       if (cfg.answers.plans.high !== 'ask') read(() => ownPlans(repo, budget, (kind) => inScope(cfg.scopes.plans, kind)));
     }

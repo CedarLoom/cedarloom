@@ -48,7 +48,8 @@ import {
   taskNames,
   taskOpened,
   taskTokens,
-  watcherCommand,
+  pollNow,
+  setMode,
   watcherOverview,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -80,11 +81,14 @@ import {
 import { checkRoutes, kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
-const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
+const shown = ({ repos, owners, pages, findings }: WatchedClones): WatchedRepos => ({
+  owners,
   pages,
   repos: repos.map((entry) => ({
     repo: entry.repo,
     workMode: entry.workMode,
+    modeFrom: entry.modeFrom,
+    wouldStart: entry.wouldStart,
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
   })),
   findings,
@@ -118,7 +122,7 @@ const taskWorkRoutes = (app: FastifyInstance, { exec, version }: Machine, ended:
   });
 };
 
-// GET /api/watcher/repos: the watcher's repositories.
+// GET /api/watcher/repos: the watcher's repositories and owners.
 // POST /api/watcher/poll and /api/watcher/mode: the commands that change only the local watcher; a change of mode answers
 // once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
 const controlRoutes = (
@@ -133,7 +137,7 @@ const controlRoutes = (
 ): void => {
   const { exec, version } = machine;
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { output, kept } = replies(version);
+  const { answer, output, kept } = replies(version);
   routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => {
     const listed = await repos();
     return kept(reply, {
@@ -141,18 +145,15 @@ const controlRoutes = (
       answer: listed.answer.ok ? { ok: true, value: shown(listed.answer.value) } : listed.answer,
     });
   });
-  routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
-    output(reply, await watcherCommand(exec, ['poll'])),
-  );
-  const mode = { schema: { body: BODIES.mode, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) => output(reply, await pollNow(exec)));
+  const mode = { schema: { body: BODIES.mode, response: { 200: BODIES.modeChanged, ...ERRORS } } };
   routes.post('/api/watcher/mode', mode, async ({ body }, reply) => {
-    const done = await watcherCommand(exec, ['mode', body.repo, body.workMode]);
-    // The repositories in memory hold the mode before the change; the next GET answers with the new one.
-    if (done.ok) {
-      await repos.renew(log);
-      projects.reset(log);
-    }
-    return output(reply, done);
+    const done = await setMode(exec, body);
+    // The repositories in memory hold the modes before the change; the next GET answers with the new ones. A refusal
+    // may have followed a write of an own mode.
+    await repos.renew(log);
+    projects.reset(log);
+    return answer(reply, done);
   });
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };

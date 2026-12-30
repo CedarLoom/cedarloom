@@ -1,7 +1,7 @@
 // The changes a command makes to a config file: the path of a dotted key and the edit of the parsed file.
 import { mergesItself, presetRow } from '@cedarloom/config/action-rows';
 import { ENTRY_KEYS, REPO_KEYS } from '@cedarloom/config/setting-keys';
-import { entriesIn, entryOf, type Mode, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
+import { entriesIn, entryOf, isLeftAlone, type Mode, ownerOf, watchesOwner, watchesRepo } from '@cedarloom/shared/order';
 import { keyOf, mergeRow, type Migration, migrate, NOTHING, section, setMerges } from './config-migrate.mts';
 import { type Doc, isObject, same } from './values.mts';
 
@@ -48,6 +48,22 @@ function unwatch(doc: Doc, key: 'owners' | 'repos', name: string) {
   if (!isObject(entry) || !Object.keys(entry).length) delete all[at];
   if (!Object.keys(all).length) delete doc[key];
 }
+// Takes repo's own work mode out of its entry, so its owner's holds, and the entry with it where nothing else is left.
+function follow(doc: Doc, repo: string) {
+  const all = isObject(doc['repos']) ? doc['repos'] : {}, at = keyOf(all, repo), entry = all[at];
+  if (!isObject(entry) || !Object.hasOwn(entry, 'workMode')) return;
+  if (!watchesOwner(ownerOf(entriesIn(doc), repo)) && entry['path'] === undefined) throw new Error(`${repo}: only its work mode has the watcher poll it, so it cannot follow; to stop watching it: cedarloom watch remove ${repo}`);
+  delete entry['workMode'];
+  if (!Object.keys(entry).length) delete all[at];
+  if (!Object.keys(all).length) delete doc['repos'];
+}
+// Whether the watcher polls target, an owner or a repository, and how to have it do so.
+function watchOf(doc: Doc, target: string) {
+  const [owner = ''] = target.split('/'), isOwner = owner === target;
+  const now = entriesIn(doc), ownerWatched = watchesOwner(ownerOf(now, `${owner}/*`));
+  const watched = isOwner ? ownerWatched : watchesRepo(entryOf(now, target)) || (ownerWatched && !isLeftAlone(now, target));
+  return { owner, isOwner, ownerWatched, watched, add: `watch it first: cedarloom watch add ${isOwner || ownerWatched ? target : `${target} <path of its clone>`}` };
+}
 // The user config after the commands, in order: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   if (Array.isArray(c)) {
@@ -65,34 +81,38 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     return doc;
   }
   if (c.name === 'config migrate') return migrate(doc, c);
-  const [owner = ''] = c.target.split('/'), isOwner = owner === c.target, key = isOwner ? 'owners' : 'repos';
-  const now = entriesIn(doc), ownerWatched = watchesOwner(ownerOf(now, `${owner}/*`));
-  const watched = ownerWatched || (!isOwner && watchesRepo(entryOf(now, c.target)));
+  const { owner, isOwner, ownerWatched, watched, add } = watchOf(doc, c.target), key = isOwner ? 'owners' : 'repos';
   const entry = () => { const all = section(doc, key); return section(all, keyOf(all, c.target)); };
   if (c.name === 'watch remove') {
     // One that is no object, which the loader refuses, can go too.
     const all = isObject(doc[key]) ? doc[key] : {}, at = keyOf(all, c.target);
     if (!watched && (!Object.hasOwn(all, at) || isObject(all[at]))) throw new Error(`${c.target}: not watched, so nothing is written`);
-    if (!isOwner && ownerWatched) { entry()['workMode'] = 'off'; return doc; }
+    if (!isOwner && ownerWatched) { entry()['watched'] = false; return doc; }
     unwatch(doc, key, c.target);
     // Its repositories' entries are the watcher's as its own is.
     if (isOwner) for (const repo of Object.keys(isObject(doc['repos']) ? doc['repos'] : {}).filter((r) => same(r.split('/')[0] ?? '', owner))) unwatch(doc, 'repos', repo);
   } else if (c.name === 'merge') {
-    if (!watched) throw new Error(`${c.target}: not watched, so nothing merges there; watch it first: cedarloom watch add ${c.target} <path of its clone>`);
+    if (!watched) throw new Error(`${c.target}: not watched, so nothing merges there; ${add}`);
     // on leaves a row that merges something. Else it takes the level's, and up to medium where that merges nothing.
     if (c.on && mergesItself({ merge: mergeRow(doc, c.target) })) return doc;
     const filled = mergeRow(doc, c.target, true);
     setMerges(entry(), !c.on ? NOTHING : mergesItself({ merge: filled }) ? filled : presetRow('medium'));
   } else if (c.name === 'mode') {
     // Watching something new is watch add's alone, which knows its clone.
-    if (!watched) throw new Error(`${c.target}: not watched, so it has no work mode; watch it first: cedarloom watch add ${isOwner ? c.target : `${c.target} <path of its clone>`}`);
-    entry()['workMode'] = c.mode;
+    const followers = c.follow ?? [];
+    for (const target of [c.target, ...followers]) {
+      const of = watchOf(doc, target);
+      if (!of.watched) throw new Error(`${target}: not watched, so it has no work mode; ${of.add}`);
+    }
+    if (c.mode === 'follow') follow(doc, c.target);
+    else entry()['workMode'] = c.mode;
+    for (const repo of followers) follow(doc, repo);
   } else {
-    // Its mode off goes, any other one stays; a repository under an owner of work mode off gets its own.
+    // Its work mode stays.
     const at = entry();
-    if (at['workMode'] === 'off') delete at['workMode'];
+    delete at['watched'];
     if (c.path !== undefined) at['path'] = c.path;
-    if (isOwner || (ownerWatched && ownerOf(now, c.target)?.workMode === 'off')) at['workMode'] ??= 'fix';
+    if (isOwner) at['workMode'] ??= 'maintain';
     if (!ownerWatched && !isOwner && !watchesRepo(at)) throw new Error(`${c.target}: give the path of its clone, or watch its owner: cedarloom watch add ${owner}`);
     if (!Object.keys(at).length) unwatch(doc, key, c.target);
   }
@@ -102,4 +122,4 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
 export type SetKey = { name: 'config set'; scope: SetScope; key: string[]; value: unknown; present?: true };
 export type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string };
 // present: the key must be set in the scope's file, else nothing is written.
-export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode } | { name: 'merge'; on: boolean; target: string } | Migration;
+export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode | 'follow'; follow?: string[] } | { name: 'merge'; on: boolean; target: string } | Migration;

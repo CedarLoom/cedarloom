@@ -62,7 +62,7 @@ function holdTracker() {
 
 // A project's work mode says what it starts, so a line about it holds no start back; nor does a trigger with nothing due, which logs no wait
 // for a ready issue (trigger-runner.mts).
-const WORK_MODE = /in work mode (?:watch|fix)/;
+const WORK_MODE = /in work mode (?:off|maintain)/;
 // Nor does a line about a repository that is not watched, where nothing is meant to start.
 const UNWATCHED = /\bis not watched\b/;
 // The reason class and reason of a held start's text; undefined for any other text.

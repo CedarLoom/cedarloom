@@ -557,10 +557,26 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+                "modeFrom": { "type": "string", "enum": ["own", "owner", "default"] },
+                "wouldStart": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "workMode", "clone"],
+              "required": ["repo", "workMode", "modeFrom", "wouldStart", "clone"],
+              "additionalProperties": false
+            }
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+              },
+              "required": ["owner", "workMode"],
               "additionalProperties": false
             }
           },
@@ -703,7 +719,7 @@
             }
           }
         },
-        "required": ["repos", "pages", "findings"],
+        "required": ["repos", "owners", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStatesInput": {
@@ -930,15 +946,114 @@
         "additionalProperties": false
       },
       "ModeChangeInput": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+              },
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active", "follow"] }
+            },
+            "required": ["repo", "workMode"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+              "follow": {
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                }
+              },
+              "own": {
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+                  },
+                  "required": ["repo", "workMode"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["owner", "workMode"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ModeChangedInput": {
         "type": "object",
         "properties": {
-          "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          },
-          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
+          "output": { "type": "string" },
+          "before": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "repo": {
+                        "type": "string",
+                        "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                      },
+                      "workMode": { "type": "string", "enum": ["off", "maintain", "active", "follow"] }
+                    },
+                    "required": ["repo", "workMode"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                      "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+                      "follow": {
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                        }
+                      },
+                      "own": {
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "repo": {
+                              "type": "string",
+                              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                            },
+                            "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+                          },
+                          "required": ["repo", "workMode"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["owner", "workMode"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
         },
-        "required": ["repo", "workMode"],
+        "required": ["output", "before"],
         "additionalProperties": false
       },
       "EntryChangeInput": {
@@ -1039,7 +1154,7 @@
               "workMode": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "value": { "type": "string", "enum": ["off", "maintain", "active"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -11051,7 +11166,7 @@
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "workMode": {
-                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }]
                 },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
@@ -13255,10 +13370,26 @@
                   "type": "string",
                   "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
                 },
-                "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+                "modeFrom": { "type": "string", "enum": ["own", "owner", "default"] },
+                "wouldStart": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
                 "clone": { "type": ["string", "null"] }
               },
-              "required": ["repo", "workMode", "clone"],
+              "required": ["repo", "workMode", "modeFrom", "wouldStart", "clone"],
+              "additionalProperties": false
+            }
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+              },
+              "required": ["owner", "workMode"],
               "additionalProperties": false
             }
           },
@@ -13401,7 +13532,7 @@
             }
           }
         },
-        "required": ["repos", "pages", "findings"],
+        "required": ["repos", "owners", "pages", "findings"],
         "additionalProperties": false
       },
       "ProjectStates": {
@@ -13632,15 +13763,114 @@
         "additionalProperties": false
       },
       "ModeChange": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+              },
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active", "follow"] }
+            },
+            "required": ["repo", "workMode"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+              "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+              "follow": {
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                }
+              },
+              "own": {
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+                  },
+                  "required": ["repo", "workMode"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["owner", "workMode"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ModeChanged": {
         "type": "object",
         "properties": {
-          "repo": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
-          },
-          "workMode": { "type": "string", "enum": ["off", "watch", "fix", "build"] }
+          "output": { "type": "string" },
+          "before": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "repo": {
+                        "type": "string",
+                        "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                      },
+                      "workMode": { "type": "string", "enum": ["off", "maintain", "active", "follow"] }
+                    },
+                    "required": ["repo", "workMode"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "owner": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                      "workMode": { "type": "string", "enum": ["off", "maintain", "active"] },
+                      "follow": {
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                        }
+                      },
+                      "own": {
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "repo": {
+                              "type": "string",
+                              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                            },
+                            "workMode": { "type": "string", "enum": ["off", "maintain", "active"] }
+                          },
+                          "required": ["repo", "workMode"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["owner", "workMode"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
         },
-        "required": ["repo", "workMode"],
+        "required": ["output", "before"],
         "additionalProperties": false
       },
       "EntryChange": {
@@ -13748,7 +13978,7 @@
               "workMode": {
                 "type": "object",
                 "properties": {
-                  "value": { "type": "string", "enum": ["off", "watch", "fix", "build"] },
+                  "value": { "type": "string", "enum": ["off", "maintain", "active"] },
                   "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                   "key": { "type": "array", "items": { "type": "string" } }
                 },
@@ -24162,7 +24392,7 @@
                 "enabled": { "type": "boolean" },
                 "enabledLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "workMode": {
-                  "anyOf": [{ "type": "string", "enum": ["off", "watch", "fix", "build"] }, { "type": "null" }]
+                  "anyOf": [{ "type": "string", "enum": ["off", "maintain", "active"] }, { "type": "null" }]
                 },
                 "flowLayer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "supported": { "type": "boolean" },
@@ -27404,7 +27634,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModeChanged" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -9,6 +9,25 @@ const clock = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
 const dayClock = new Intl.DateTimeFormat(language, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const DAY_MS = 86_400_000;
 
+// A day, or an hour of one, of the records is UTC and written so, so no time zone moves it.
+const utc = (options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat =>
+  new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' });
+const HOUR = { hour: 'numeric', minute: '2-digit' } as const;
+const SHORT = { month: 'short', day: 'numeric' } as const;
+const days = { day: utc({ dateStyle: 'medium' }), hour: utc({ dateStyle: 'medium', timeStyle: 'short' }) };
+const shortDays = { day: utc(SHORT), hour: utc({ ...SHORT, ...HOUR }) };
+const writtenBy = ({ day, hour }: typeof days, value: string): string => {
+  const [on = '', time] = value.split(' ');
+  const at = Date.parse(time === undefined ? on : `${on}T${time}Z`);
+  return Number.isNaN(at) ? value : (time === undefined ? day : hour).format(at);
+};
+
+/** A day as `2026-12-07`, or an hour as `2026-12-07 09:00`, in the page's language. */
+export const dayText = (value: string): string => writtenBy(days, value);
+
+/** The same without its year, for an axis. */
+export const shortDayText = (value: string): string => writtenBy(shortDays, value);
+
 /** A count or a share in the page's language, or "none" for a measure the records hold no data for. */
 export const tokensText = (tokens: number | null): string =>
   tokens === null ? text('ui.tasks.none') : compact.format(tokens);

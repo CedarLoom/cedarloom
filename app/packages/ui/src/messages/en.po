@@ -533,7 +533,7 @@ msgstr "All states"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.state"
-msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {Not in Build} other {{state}}}"
+msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs you} held {Held} unreached {Not reached yet} off {Not set to Active} other {{state}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.empty"
@@ -1437,7 +1437,7 @@ msgstr "Try {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-in"
-msgstr "Project: {repo}. Run {run}."
+msgstr "Project: {repo}."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run-name"
@@ -3349,15 +3349,15 @@ msgstr "{tree, select, clean {Clean} other {Uncommitted}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode"
-msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "{mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.does"
-msgstr "{mode, select, off {Does nothing there; Projects lists it under Off} watch {Shows it, starts and merges nothing} fix {Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
+msgstr "{mode, select, off {Shows it, starts and merges nothing; a running agent finishes its task} maintain {Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts} other {Builds new tickets too}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.button"
-msgstr "{mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}: work mode of {repo}"
+msgstr "{mode, select, off {Off} maintain {Maintain} other {Active}}: work mode of {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.name"
@@ -3365,15 +3365,15 @@ msgstr "Work mode of {repo}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.said"
-msgstr "{repo}: work mode is {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "{repo}: work mode is {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.work-mode.set"
-msgstr "Set the work mode of {repo} to {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "Set the work mode of {repo} to {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.mode"
-msgstr "Held by the project's work mode {mode, select, off {Off} watch {Watch} fix {Fix} other {Build}}"
+msgstr "Held by the project's work mode {mode, select, off {Off} maintain {Maintain} other {Active}}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.back"
@@ -3453,7 +3453,7 @@ msgstr "Settings for all {owner} projects"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.empty"
-msgstr "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+msgstr "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
 
 #. js-lingui-explicit-id
 msgid "ui.projects.none"
@@ -5621,7 +5621,7 @@ msgstr "Looking for work is overdue"
 
 #. js-lingui-explicit-id
 msgid "ui.top.what"
-msgstr "{light, select, watching {CedarLoom only watches your projects, so no new task starts} unstarted {CedarLoom has not started yet, so no task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
+msgstr "{light, select, off {Every project is set to Off, so no new task starts} unstarted {CedarLoom has not started yet, so no task starts} stopped {CedarLoom is stopped, so no task starts} crashed {CedarLoom stopped unexpectedly} missing {CedarLoom is not installed on this computer} offline {This page lost its connection to the app} other {CedarLoom does not say what it does}}"
 
 #. js-lingui-explicit-id
 msgid "ui.top.fix"
@@ -6045,7 +6045,7 @@ msgstr "Task"
 
 #. js-lingui-explicit-id
 msgid "ui.home.step"
-msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} build {Set the project to Build} other {Mark a ticket ready}}"
+msgstr "{step, select, login {Log in to the repository host} add {Add a project} start {Start the watcher} active {Set the project to Active} other {Mark a ticket ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.home.open-task"
@@ -6666,6 +6666,2906 @@ msgstr "Then only the best three again."
 #. js-lingui-explicit-id
 msgid "ui.bench.one.unpriced"
 msgstr "no price"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.agents"
+msgstr "Agents for graded roles"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.agents.2"
+msgstr "The agents a graded role runs on, in order; each needs a grades row."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled"
+msgstr "Read security alerts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled.2"
+msgstr "Off keeps the watcher from reading the repository's security alerts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.alerts.enabled.3"
+msgstr "Off keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix flow run and opens or reopens no alert issue for them. Switch it off where you handle the alerts yourself."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.failedTaskHours"
+msgstr "Hours failures stay red"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.failedTaskHours.2"
+msgstr "The hours within which Home marks a task that gave up red, a year at most."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stalePollMinutes"
+msgstr "Minutes until watcher red"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stalePollMinutes.2"
+msgstr "The minutes without a sign of life from the watcher after which Home marks it red."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stuckMinutes"
+msgstr "Minutes until a task is stuck"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.stuckMinutes.2"
+msgstr "The minutes without output from its agent after which the app calls a running task stuck."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.usageNearPoints"
+msgstr "Warn this close to a limit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.app.usageNearPoints.2"
+msgstr "The points below its usage line within which Home marks an account amber."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas"
+msgstr "Code areas"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.2"
+msgstr "Areas of the repository, each a list of path globs or '{' paths, maxWorkers, maxOpenPullRequests '}'."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.3"
+msgstr "An area with limits of its own."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxOpenPullRequests"
+msgstr "Most open pull requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxOpenPullRequests.2"
+msgstr "The most open pull requests there at which the watcher still starts a build; without it, this machine's maxOpenPullRequests holds."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers"
+msgstr "Most workers at once"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers.2"
+msgstr "The most workers the watcher runs at once there. auto: no limit of its own, this machine's decides."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.maxWorkers.3"
+msgstr "Workers"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.paths"
+msgstr "Path globs from the repository root, such as apps/web/**."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.areas.paths.2"
+msgstr "Paths"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions"
+msgstr "What runs without asking"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.2"
+msgstr "Rows over its level's, per action; the repository's entry's over its owner's."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.3"
+msgstr "One answer. allow and block scope it by package."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.4"
+msgstr "One answer. allow and block scope it by key."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.5"
+msgstr "One answer. allow and block scope it by workflow."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.6"
+msgstr "One answer. allow and block scope it by tag and provider and branch and label and title."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.7"
+msgstr "An answer up to a risk class, and ask above it. allow and block scope it by repo and label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.8"
+msgstr "One answer. allow and block scope it by kind."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.9"
+msgstr "What CedarLoom does without you, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), over the level's rows in every repository; an owner's or a repository's entry goes over these."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.10"
+msgstr "What CedarLoom does without you in this repository, per action: ask, notify or allow; for questions, merge, cappedStop and ready ask, or the highest risk class it is done at (upTo), with a block list for dependencies (package), configEdits (key), dispatch (workflow), release (tag, provider, branch, label and title), ready (repo and label) and plans (kind). It may only make stricter what your user config gives: a looser answer than that counts as that one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow"
+msgstr "The package dependencies may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.2"
+msgstr "The key configEdits may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.3"
+msgstr "The workflow dispatch may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.4"
+msgstr "The tag and provider and branch and label and title release may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.5"
+msgstr "The repo and label ready may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.allow.6"
+msgstr "The kind plans may take without the owner; any other is asked. An entry names one or more of these fields and matches a thing that matches each. The nearest layer's list replaces the others'; a project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer"
+msgstr "What dependencies does in scope of its lists."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.2"
+msgstr "What configEdits does in scope of its lists."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.3"
+msgstr "What dispatch does in scope of its lists."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.4"
+msgstr "What release does in scope of its lists."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.answer.5"
+msgstr "What plans does in scope of its lists."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block"
+msgstr "The package of dependencies that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.2"
+msgstr "The key of configEdits that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.3"
+msgstr "The workflow of dispatch that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.4"
+msgstr "The tag and provider and branch and label and title of release that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.5"
+msgstr "The repo and label of ready that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.6"
+msgstr "The kind of plans that are always asked; block wins over allow. The lists add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.branch"
+msgstr "A glob of the branch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.kind"
+msgstr "A glob of the kind."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.provider"
+msgstr "A glob of the provider."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.block.title"
+msgstr "A glob of the title."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop"
+msgstr "An answer up to a risk class, and ask above it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop.2"
+msgstr "Continue after a cap"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.cappedStop.3"
+msgstr "The cappedStop row: ask, or the highest risk class of work that goes on after a cap that needs no answer of yours."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ciPaths"
+msgstr "Merge CI changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ciPaths.2"
+msgstr "The ciPaths row: one answer for a merge that changes workflows or CI."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.closes"
+msgstr "Close finished issues"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.closes.2"
+msgstr "The closes row: one answer for an issue closed as completed on passing done checks."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits"
+msgstr "Change CedarLoom settings"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.2"
+msgstr "The configEdits row: one answer, alone or with a block list of keys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.3"
+msgstr "One answer, and a block list of keys."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.block"
+msgstr "The keys that are always asked. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.configEdits.block.key"
+msgstr "A glob of the key."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies"
+msgstr "Add new dependencies"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.2"
+msgstr "The dependencies row: one answer, alone or with a block list of packages."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.3"
+msgstr "One answer, and a block list of packages."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.block"
+msgstr "The packages that are always asked. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dependencies.block.package"
+msgstr "A glob of the package."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch"
+msgstr "Start other workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.2"
+msgstr "The dispatch row: one answer, alone or with a block list of workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.3"
+msgstr "One answer, and a block list of workflows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.block"
+msgstr "The workflows that are always asked. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.dispatch.block.workflow"
+msgstr "A glob of the workflow."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.gatePaths"
+msgstr "Merge gate changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.gatePaths.2"
+msgstr "The gatePaths row: one answer for a merge that changes the merge gate or the guard."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.hookPaths"
+msgstr "Merge hook changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.hookPaths.2"
+msgstr "The hookPaths row: one answer for a merge that changes hooks or config a host runs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.merge"
+msgstr "Merges by itself"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.merge.2"
+msgstr "The merge row: ask, or the highest risk class of a merge that needs no answer of yours."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans"
+msgstr "Accept proposed plans"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.2"
+msgstr "The plans row: one answer, alone or with a block list of plan kinds."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.3"
+msgstr "One answer, and a block list of plan kinds."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.answer"
+msgstr "The one answer."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.block"
+msgstr "The kinds of plan that are always asked. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.plans.block.kind"
+msgstr "A glob of the plan's kind: backlog or maintain."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.providerPaths"
+msgstr "Merge provider changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.providerPaths.2"
+msgstr "The providerPaths row: one answer for a merge that changes a provider that decides trust."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.questions"
+msgstr "Decide worker questions"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.questions.2"
+msgstr "The questions row: ask, or the highest risk class of a worker's question that needs no answer of yours."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready"
+msgstr "Mark issues ready"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.2"
+msgstr "The ready row: ask, or the highest risk class it is done at, with a block list of repositories and labels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.3"
+msgstr "An answer up to a risk class, and a block list of repo and label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.answer"
+msgstr "What is done up to that class, notify where it is left out; ask, without upTo, at none."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block"
+msgstr "The repo and label of ready that are always asked. An entry names one or more of these fields and matches a thing that matches each. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block.label"
+msgstr "A glob of the label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.block.repo"
+msgstr "A glob of the repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.ready.upTo"
+msgstr "The highest risk class this is done at without you; a higher one asks."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release"
+msgstr "Publish releases and tags"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.2"
+msgstr "The release row: one answer, alone or with a block list of tags and release pull requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.3"
+msgstr "One answer, and a block list of tags and release pull requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block"
+msgstr "The tags and release pull requests that are always asked. An entry names one or more of these fields and matches a thing that has and matches each: tag reaches a tag, the others a release pull request. They add to the block lists of your user config; allow is set there only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.branch"
+msgstr "A glob of the release pull request's head branch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.label"
+msgstr "A glob of one of the release pull request's labels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.provider"
+msgstr "A glob of the release provider: release-please or changesets."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.tag"
+msgstr "A glob of the tag."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.release.block.title"
+msgstr "A glob of the release pull request's title."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.removals"
+msgstr "Close, delete or trim issues"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.removals.2"
+msgstr "The removals row: one answer for the guard's removals of issues."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.sensitivePaths"
+msgstr "Merge sensitive paths"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.sensitivePaths.2"
+msgstr "The sensitivePaths row: one answer for a merge that changes one of your sensitivePaths."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.supplyChainPaths"
+msgstr "Merge update bot changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.supplyChainPaths.2"
+msgstr "The supplyChainPaths row: one answer for a merge that changes update and merge bots."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.trustPaths"
+msgstr "Merge access changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.actions.trustPaths.2"
+msgstr "The trustPaths row: one answer for a merge that changes repository access and trust."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level"
+msgstr "How much runs without you"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.2"
+msgstr "The highest risk CedarLoom decides without you: none, low, medium, high, or full for every risk; or a level of levels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.3"
+msgstr "A name of levels."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.level.4"
+msgstr "How much CedarLoom decides without you in this repository, which may only be stricter than what your user config gives: a looser value than that counts as that one. Each level is named after the highest risk it decides without you: at none every stop waits for you and nothing merges by itself, low decides low-risk work, medium up to medium risk, high up to high risk. full is set only in the user config."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.k"
+msgstr "Runs per task"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.k.2"
+msgstr "The runs per task and configuration."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.maxTokens"
+msgstr "Token budget per run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.maxTokens.2"
+msgstr "The tokens one bench run may spend; no budget when unset."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.regression"
+msgstr "Regression threshold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.regression.2"
+msgstr "The percent a bench run may raise the tokens or cost per solved task over the previous run before it is a regression."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.retainTrials"
+msgstr "Run transcripts to keep"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.retainTrials.2"
+msgstr "The newest runs per suite whose diff, check output and secret-redacted transcript the bench keeps for diagnosis and cedarloom bench rescore; 0 keeps none. Only the user config sets it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites"
+msgstr "Test suites to run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites.2"
+msgstr "The suites a bench run takes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.bench.suites.3"
+msgstr "A suite name."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals"
+msgstr "Required approvals"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals.2"
+msgstr "The approving reviews a pull request needs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.approvals.3"
+msgstr "The approvals."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern"
+msgstr "Branch name pattern"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.2"
+msgstr "What the name of a pushed branch must match, or with negate must not."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.negate"
+msgstr "On: no name or message may match."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.operator"
+msgstr "How the pattern is read."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.branchPattern.pattern"
+msgstr "The text, or for regex an RE2 pattern as GitHub reads one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.codeOwners"
+msgstr "Code owner review"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.codeOwners.2"
+msgstr "Off: a missing code owner review is not named."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern"
+msgstr "Commit message pattern"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern.2"
+msgstr "What each commit message must match, or with negate must not. A regex is RE2, as GitHub reads it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.commitPattern.3"
+msgstr "What each commit message must match, or with negate must not."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.lastPushApproval"
+msgstr "Approval after last push"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.lastPushApproval.2"
+msgstr "Off: a missing approval after the last push is not named."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory"
+msgstr "Forbid merge commits"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory.2"
+msgstr "No merge commit lands on the branch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.linearHistory.3"
+msgstr "No merge commit lands on the branch. On checks it also where the host has no such rule. A project config may not turn a check off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.mergeMethods"
+msgstr "Allowed merge methods"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.mergeMethods.2"
+msgstr "The merge methods allowed, squash among them, as CedarLoom merges by squash only."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits"
+msgstr "File and path limits"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.2"
+msgstr "Path globs and extensions no commit may change, the longest path in characters and the largest file in bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.extensions"
+msgstr "Blocked file extensions"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.extensions.2"
+msgstr "File extensions no commit may add or change."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize"
+msgstr "Bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize.2"
+msgstr "Largest file size"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxFileSize.3"
+msgstr "The largest file, in bytes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength"
+msgstr "Characters."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength.2"
+msgstr "Longest file path"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.maxPathLength.3"
+msgstr "The longest path, in characters."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.paths"
+msgstr "Paths no commit changes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.pathLimits.paths.2"
+msgstr "Globs of paths no commit may change."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks"
+msgstr "Required green checks"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks.2"
+msgstr "Checks that must be green, by name."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredChecks.3"
+msgstr "The names of checks that must be green."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredReviewers"
+msgstr "Required team reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.requiredReviewers.2"
+msgstr "Off: a missing review of a team the host requires by path is not named."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads"
+msgstr "Require resolved review threads"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads.2"
+msgstr "Every review thread must be resolved."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.resolvedThreads.3"
+msgstr "Every review thread must be resolved. On checks it also where the host has no such rule. A project config may not turn a check off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits"
+msgstr "Require signed commits"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits.2"
+msgstr "Each commit needs a verified signature. Its worker re-signs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.signedCommits.3"
+msgstr "Each commit of a pull request needs a verified signature. On checks it also where the host has no such rule. A project config may not turn a check off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate"
+msgstr "Require up-to-date branch"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate.2"
+msgstr "The head must hold the tip of the branch it merges into."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.branchRules.upToDate.3"
+msgstr "The head must hold the tip of the branch it merges into. On checks it also where the host has no such rule. A project config may not turn a check off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.minutes"
+msgstr "Stop at time cap"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.minutes.2"
+msgstr "On stops a job at its minutes cap."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.outputTokens"
+msgstr "Stop at output cap"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.outputTokens.2"
+msgstr "On stops a job at its outputTokens cap."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.progress"
+msgstr "Stop stalled workers"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.progress.2"
+msgstr "On stops a worker that makes no progress."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.tokens"
+msgstr "Stop at token cap"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.tokens.2"
+msgstr "On stops a job at its tokens cap."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits"
+msgstr "Longest wait per job"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits.2"
+msgstr "The hours of waits after which the watcher sets a job aside; off: never."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.caps.waits.3"
+msgstr "Hours"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.containerEngine"
+msgstr "Container engine to check"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.containerEngine.2"
+msgstr "The container engine whose failure holds the watcher's starts; with sandbox podman or docker, that same one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.daysKept"
+msgstr "Days to keep worktrees"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.daysKept.2"
+msgstr "The days the watcher keeps finished worktrees and their logs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions"
+msgstr "Extensions this repository wants"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.2"
+msgstr "Extensions this repository asks for, each one that ships with CedarLoom by its id (cswap, ponytail) and any other by its git URL and full commit id. CedarLoom never turns on, installs, updates or approves them; doctor and setup report those that are off, missing, not approved or installed at another commit, the outside ones with their Directory ratings."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.3"
+msgstr "Built-in extension"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.commit"
+msgstr "Commit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.commit.2"
+msgstr "The full id of the commit this repository asks for, in lowercase. A branch or tag of the source must hold it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.source"
+msgstr "Git URL"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.extensions.source.2"
+msgstr "The git URL of the extension's repository, each repository once."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.away"
+msgstr "Away mode"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.away.2"
+msgstr "The away feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.bench"
+msgstr "Model benchmarks"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.bench.2"
+msgstr "The bench feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.guard"
+msgstr "Command guard"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.guard.2"
+msgstr "The guard feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.judge"
+msgstr "Grade finished jobs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.judge.2"
+msgstr "The judge feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.kaizen"
+msgstr "Kaizen improvements"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.kaizen.2"
+msgstr "The kaizen feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.scores"
+msgstr "Score each task"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.features.scores.2"
+msgstr "The scores feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.default"
+msgstr "Flow used by default"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.default.2"
+msgstr "The flow template a run follows when neither its trigger nor a rule names one; the user and local configs set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps"
+msgstr "Follow-ups per pull request"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps.2"
+msgstr "The follow-ups a pull request gets before the watcher hands it to you."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.followUps.3"
+msgstr "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds"
+msgstr "Fix rounds for critical risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds.2"
+msgstr "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.criticalFixRounds.3"
+msgstr "The fix rounds after the review of a critical change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request. Here only more than the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.fixRounds"
+msgstr "Fix rounds after review"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.fixRounds.2"
+msgstr "The fix rounds after the review of a low, medium or high change, in the workflow skill, in a flow with a fix step and after the review the watcher starts on an open pull request."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below"
+msgstr "Recheck fixes below that risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below.2"
+msgstr "When a fix round below that class is reviewed again: never, or blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.below.3"
+msgstr "When a fix round below that class is reviewed again: never, or blocking (only after the round fixed a Blocking finding or rejected a finding or review bot comment). Here only blocking over a never before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from"
+msgstr "Recheck every fix from risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from.2"
+msgstr "The risk class every fix round is reviewed again from, and every higher one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.recheck.from.3"
+msgstr "The risk class every fix round's diff is reviewed again from, and every higher one. Here only an earlier value in that order than the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview"
+msgstr "Add a security review from risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview.2"
+msgstr "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.securityReview.3"
+msgstr "The risk class a change also gets a security review from, and every higher one: none below the class review starts from. It counts in the workflow skill, in a flow with a security review step, and in the review the watcher starts on an open pull request. Here only an earlier value in that order than the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec"
+msgstr "Write a spec first from risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec.2"
+msgstr "The risk class a spec with an acceptance table comes first from, and every higher one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.gates.spec.3"
+msgstr "The risk class a spec with an acceptance table comes first from, and every higher one. Here only an earlier value in that order than the layers before it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.triggers.*.waitHours"
+msgstr "Hours to wait first"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.flow.triggers.*.waitHours.2"
+msgstr "For the trigger alerts: the hours after an alert in which Dependabot may open its own fix pull request before a fix run starts; 0 waits for none."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.fast.effort"
+msgstr "Claude, fast grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.fast.model"
+msgstr "Claude, fast grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.frontier.effort"
+msgstr "Claude, frontier grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.frontier.model"
+msgstr "Claude, frontier grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.standard.effort"
+msgstr "Claude, standard grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.claude.standard.model"
+msgstr "Claude, standard grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.fast.effort"
+msgstr "Codex, fast grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.fast.model"
+msgstr "Codex, fast grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.frontier.effort"
+msgstr "Codex, frontier grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.frontier.model"
+msgstr "Codex, frontier grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.standard.effort"
+msgstr "Codex, standard grade: effort"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.grades.codex.standard.model"
+msgstr "Codex, standard grade: model"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules"
+msgstr "Guard rules by id"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules.2"
+msgstr "What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.guard.rules.3"
+msgstr "What this repository makes stricter of the guard rules, by id, and the rules it adds, as custom-<name>. A locked rule takes no entry."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.actions"
+msgstr "Work it does"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.actions.2"
+msgstr "What it does: score grades finished tasks (with features.judge on), causes finds the causes of a project's failures (with features.kaizen on)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.hours"
+msgstr "Hours it runs in"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.hours.2"
+msgstr "The hours it runs in, as HH:MM-HH:MM of this machine's time; any time when unset."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos"
+msgstr "Repositories it works on"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos.2"
+msgstr "The repositories it works on; all when unset."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.repos.3"
+msgstr "A repository as owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.auto.tokensPerWeek"
+msgstr "The tokens Kaizen may spend by itself in any 7 days; it stops there."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.unusedFenceDays"
+msgstr "Days until removal proposed"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.kaizen.unusedFenceDays.2"
+msgstr "The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits"
+msgstr "Watcher limits"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits.maxOpenPullRequests"
+msgstr "No new ready issue starts here while this many pull requests its workers opened are open without cl:needs-human, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's entry in repos, else this machine's own limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.limits.maxWorkers"
+msgstr "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's entry in repos, else this machine's own limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxNeedsOwner"
+msgstr "Most waiting on you"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxNeedsOwner.2"
+msgstr "The open pull requests of the watcher's workers with the needs-human label at which no ready issue starts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxOpenPullRequests"
+msgstr "The most open pull requests on this machine at which the watcher still starts a build."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek"
+msgstr "Weekly token limit"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.2"
+msgstr "The tokens used there in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.3"
+msgstr "Tokens"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxTokensPerWeek.4"
+msgstr "The tokens used on this machine in any 7 days, weighed by price, at which no new work starts there; a red default branch and security alerts are still fixed. Off: no limit."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.maxWorkers"
+msgstr "The most workers the watcher runs at once on this machine."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours"
+msgstr "Hours for merging"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours.2"
+msgstr "The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight. Off: at any hour."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mergeHours.3"
+msgstr "The window, HH:MM-HH:MM."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mode"
+msgstr "How sessions start"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.mode.2"
+msgstr "How a session starts: here (you answer its questions) or away."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.analyze"
+msgstr "Model for weekly analysis"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build"
+msgstr "Models that build"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.2"
+msgstr "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (low, medium, high, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.critical"
+msgstr "Build model candidates for critical-risk jobs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.high"
+msgstr "Build model candidates for high-risk jobs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.low"
+msgstr "Build model candidates for low-risk jobs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.build.medium"
+msgstr "Build model candidates for medium-risk jobs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.fableFallback"
+msgstr "When Fable is full"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.fableFallback.2"
+msgstr "What runs when every account's Fable bucket is full: \"wait\" (default) or a candidate of the same risk level."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.improve"
+msgstr "Model for Kaizen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.judge"
+msgstr "Model that grades jobs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.light"
+msgstr "Model for light tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.light.2"
+msgstr "Research: a grade, or candidates first one first."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review"
+msgstr "Models that review"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.2"
+msgstr "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (low, medium, high, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers, without one the first that runs a model, also runs the critical flow's recheck unless models.verify sets one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical"
+msgstr "A command reviewer."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical.2"
+msgstr "Reviewers for critical-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.critical.command"
+msgstr "A command line that reads the brief on stdin."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.high"
+msgstr "Reviewers for high-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.low"
+msgstr "Reviewers for low-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.review.medium"
+msgstr "Reviewers for medium-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.triage"
+msgstr "a grade (fast, standard, frontier), or '{' grade, effort '}' with one effort or a range [low, high] a step starts at the low end of"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.triage.2"
+msgstr "Model that sorts issues"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify"
+msgstr "One entry per risk level (low, medium, high, critical)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.2"
+msgstr "Models that verify"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.3"
+msgstr "The verifier model: a grade, candidates, or a per-risk-level map (low, medium, high, critical). When unset, derived from models.review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.critical"
+msgstr "Verifier model candidates for critical-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.high"
+msgstr "Verifier model candidates for high-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.low"
+msgstr "Verifier model candidates for low-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.models.verify.medium"
+msgstr "Verifier model candidates for medium-risk changes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat"
+msgstr "Chats to notify"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat.2"
+msgstr "Chats that get every notification, each by its service and the https URL of its incoming webhook, which is a secret: a file that holds it or a command that prints it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.chat.service"
+msgstr "The chat service."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command"
+msgstr "The absolute path of the program."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command.2"
+msgstr "Program to notify with"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.command.3"
+msgstr "A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat"
+msgstr "Heartbeat check address"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.2"
+msgstr "The https ping URL of a heartbeat check, which is a secret: a file that holds it or a command that prints it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.command"
+msgstr "A program and its arguments, run with no shell, that prints the secret."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.heartbeat.file"
+msgstr "The absolute path of a file only you can read."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.ntfy"
+msgstr "Notify through ntfy"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.ntfy.2"
+msgstr "The https URL of an ntfy topic, which is a secret: a file that holds it or a command that prints it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers"
+msgstr "Extensions to notify with"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers.2"
+msgstr "Notify providers of approved extensions, each of which gets every notification."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.notify.providers.3"
+msgstr "A notify provider of an approved extension, as <extension id>/<provider>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners"
+msgstr "Settings per owner"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners.2"
+msgstr "The owner config: settings each repository of an owner takes, by login, under its repos entry."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.owners.3"
+msgstr "An owner's settings, for each of its repositories."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.path"
+msgstr "Local clone folder"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.path.2"
+msgstr "The absolute path of the repository's clone, which has the watcher poll it too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority"
+msgstr "Start priority"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority.2"
+msgstr "Its priority in the watcher's start order."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.priority.3"
+msgstr "The repository priority in the watcher's start order, which may only lower what the repository's entry in your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap"
+msgstr "Outside issue trackers"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.2"
+msgstr "Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.3"
+msgstr "An outside tracker."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.issues"
+msgstr "Tracker service"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.issues.2"
+msgstr "The issue provider that serves the tracker."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.repo"
+msgstr "Repository that builds them"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issueMap.repo.2"
+msgstr "The watched repository its issues build in, as owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issues"
+msgstr "Issue tracker"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.issues.2"
+msgstr "The issues provider."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.repository"
+msgstr "Code host"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.providers.repository.2"
+msgstr "The repository provider."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos"
+msgstr "Settings per repository"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.2"
+msgstr "The local config: each repository's settings, by owner/repo."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.3"
+msgstr "A repository's settings."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.alerts"
+msgstr "Security alerts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.alerts.2"
+msgstr "The watcher's security alerts; flow.triggers.alerts starts their fixes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.autonomy"
+msgstr "What runs without you"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.autonomy.2"
+msgstr "What CedarLoom does there without you, over the user config's autonomy."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.bench"
+msgstr "Benchmark runs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.bench.2"
+msgstr "What a bench run takes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.branchRules"
+msgstr "Branch rule checks"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.branchRules.2"
+msgstr "The checks of the host's branch rules. Unset, a rule is checked where the host has it; off turns its check off; any other value is checked beside the host's, and the stricter of the two holds. A project config only adds."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions"
+msgstr "Decision records"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.2"
+msgstr "Opt-in decision records for spec steps, critical runs and issue groups."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.target"
+msgstr "Where records go"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.decisions.target.2"
+msgstr "Where flow runs write numbered decision records: \"off\" (default) or \"repo\" (docs/decisions/)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows"
+msgstr "Workflows sessions may start"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows.2"
+msgstr "The workflows the guard lets a session dispatch; they add up over the layers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.dispatchWorkflows.3"
+msgstr "A workflow file name, as snapshots.yml."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features"
+msgstr "Hooks and features"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.2"
+msgstr "The hooks and features, each on or off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.cswap"
+msgstr "Switch Claude accounts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.cswap.2"
+msgstr "The cswap feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.ponytail"
+msgstr "Ponytail (less code)"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.ponytail.2"
+msgstr "The ponytail feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.rules"
+msgstr "Working rules in sessions"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.features.rules.2"
+msgstr "The rules feature."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow"
+msgstr "Review and run flow"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.2"
+msgstr "The review gates, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch"
+msgstr "Building issues together"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.2"
+msgstr "Batches of related ready issues; the user, owner and local configs set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.enabled"
+msgstr "Build related issues together"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.enabled.2"
+msgstr "On: the watcher builds related ready issues as one flow run and one pull request that closes each; a critical issue keeps its own run. Issues group by a cl:batch:<name> label or milestone first, else by the area their text names."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow"
+msgstr "Flow for batches"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.2"
+msgstr "The flow template or chain id a batch follows, one for every class or one per class (low, medium, high); a class that names none follows the implement trigger's flow, else your first flow.select rule for its class alone, else flow.default."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.3"
+msgstr "The flow template or chain id every batch follows, as builtin/implement-review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.4"
+msgstr "A flow id per class of the batch, its highest; a critical issue never batches."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.high"
+msgstr "The flow template or chain id a batch of high issues follows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.low"
+msgstr "The flow template or chain id a batch of low issues follows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.flow.medium"
+msgstr "The flow template or chain id a batch of medium issues follows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.hardFiles"
+msgstr "Most files per batch"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.hardFiles.2"
+msgstr "The most files a batch may change: a run past it opens no pull request and gives its issues back."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.issues"
+msgstr "Most issues per batch"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.issues.2"
+msgstr "The most issues in one batch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.softFiles"
+msgstr "Files that fill a batch"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.batch.softFiles.2"
+msgstr "The files the issues of a batch name together before it takes no more issues."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates"
+msgstr "Review gates"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.2"
+msgstr "The review gates, each with the risk class it starts from."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.recheck"
+msgstr "Review again after fixes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.recheck.2"
+msgstr "When a fix round is reviewed again: always from one risk class up, and what holds below it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.review"
+msgstr "Review from risk"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.gates.review.2"
+msgstr "The risk class a change is reviewed from, and every higher one: low reviews every change, never none, which also skips the fix rounds. It counts in the workflow skill, in a flow with a review step, and for the review the watcher starts on such a flow's open pull request before it merges it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth"
+msgstr "Growth per fix round"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.2"
+msgstr "How much one fix round may add to a change before it stops and asks. Both limits must be passed; generated files and lockfiles do not count."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.lines"
+msgstr "Growth in lines"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.lines.2"
+msgstr "A fix round that adds more changed lines than this to the change, and more than the percentage above, stops and asks whether to keep, split or cut it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.percent"
+msgstr "Growth in percent"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.growth.percent.2"
+msgstr "A fix round that makes the change larger by more than this percentage, and by more than the lines below, stops and asks whether to keep, split or cut it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points"
+msgstr "Extra steps in flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.2"
+msgstr "Steps at the flow's hook points (packages/config/src/flow.mts POINTS); followUp.conflict is the project config's alone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp"
+msgstr "Around follow-ups"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.2"
+msgstr "The follow-up step's points; conflict is the project config's alone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix"
+msgstr "A run step."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.2"
+msgstr "Commands that solve a conflict"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.3"
+msgstr "Commands the watcher runs before the agent where a merge conflicts only in generated files, on the default branch's side of each. Where each exits 0 and changed only those files, it pushes the merge, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.conflictFix.run"
+msgstr "The program and its arguments, run in the pull request's worktree, which reads the pull request as JSON on stdin."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi"
+msgstr "Checks on red CI"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi.2"
+msgstr "Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCi.run"
+msgstr "The program and its arguments, which reads the red checks as JSON on stdin and prints its verdict."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCiFix"
+msgstr "Commands that fix red CI"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.followUp.redCiFix.2"
+msgstr "Commands the watcher runs before the agent where red checks are the only reason for a follow-up. Where each exits 0 and files changed, it commits and pushes them, and no agent starts; else the agent starts and is told why. They run on this machine as you, outside any sandbox and on the pull request's files; each stops after 10 minutes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate"
+msgstr "Around the gate"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.2"
+msgstr "The gate step's points."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before"
+msgstr "Checks before the gate"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.2"
+msgstr "Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after 5 minutes and a failure fails the gate."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.files"
+msgstr "Git pathspecs of the changed files the step takes; all without it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.gate.before.run"
+msgstr "The program and its arguments; the changed files follow."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge"
+msgstr "Around merging"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.2"
+msgstr "The merge step's points."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before"
+msgstr "Checks before merging"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.2"
+msgstr "Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds and a failure holds the merge."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.atNever"
+msgstr "Where the merge row does not ask at critical risk: hold keeps the pull request open on its hold; merge merges past it and names the step."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.merge.before.run"
+msgstr "The program and its arguments, which reads the merge as JSON on stdin and prints its verdict."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr"
+msgstr "Around pull requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.2"
+msgstr "The pull request step's points."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before"
+msgstr "A run or ext step."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.2"
+msgstr "Checks before pull requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.3"
+msgstr "Checks gate.mts runs after the gate passed, on the committed head; each stops after 5 minutes. One that does not pass fails the gate, so the session opens no pull request."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.ext"
+msgstr "An approved extension's check, <extension id>/<check>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.run"
+msgstr "A program's name on PATH."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.pr.before.run.2"
+msgstr "The program and its arguments, which reads the branch as JSON on stdin and prints its verdict."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready"
+msgstr "Before work starts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.2"
+msgstr "The ready step's points."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before"
+msgstr "Checks on ready issues"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before.2"
+msgstr "Checks the watcher runs before a ready issue's worker starts, the local config's after the user's and the project config's ext steps last; each stops after 30 seconds, and one that does not pass holds the start."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.ready.before.run"
+msgstr "The program and its arguments, which reads the issue as JSON on stdin and prints its verdict."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review"
+msgstr "Around reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.2"
+msgstr "The review step's points."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.before"
+msgstr "Checks before reviews"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.before.2"
+msgstr "Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after 5 minutes. One that fails is a warning, and stops the review of a critical change."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings"
+msgstr "Checks on review findings"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings.2"
+msgstr "Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after 5 minutes. One that fails is a warning, and fails the call for a critical change."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.points.review.findings.run"
+msgstr "The program and its arguments, which reads the review as JSON on stdin and prints its verdict."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.recheckShare"
+msgstr "Largest change to recheck"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.recheckShare.2"
+msgstr "The most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.reviewCommand"
+msgstr "Review with the agent's own command"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.reviewCommand.2"
+msgstr "On: a review or security review step uses its agent's own review command where the agent has one; off: CedarLoom's skill makes the review. A step's own reviewCommand wins."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select"
+msgstr "Rules that pick flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.2"
+msgstr "Rules that pick the flow template a run follows, the first that matches winning, each layer's before the ones of the layers before it; a project rule may pick only a template that runs the same or tighter gates and no more follow-ups than the owner's pick, and names no step and no extension's flow."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.3"
+msgstr "One rule."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.step"
+msgstr "The step of the template the run starts at; not in the project config."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.template"
+msgstr "The flow template the run follows."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when"
+msgstr "What a run must match, each list by any of its values; none matches every run."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.labels"
+msgstr "Labels: the rule picks for an issue or pull request with one of them, compared in lowercase."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.paths"
+msgstr "Path globs from the repository root: the rule picks for a change to a path one matches."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.repo"
+msgstr "The repositories the rule picks for, as owner/repo, or org/project/repo for Azure DevOps."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.select.when.risk"
+msgstr "The risk classes the rule picks for."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers"
+msgstr "What starts flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.2"
+msgstr "Named declarative flow triggers, the default triggers implement, refine, red-main and pull-requests on and the others off, merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch and the flow, and the project config only narrows and switches off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.3"
+msgstr "Definition of one declarative flow trigger."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.activeHours"
+msgstr "Hours it may run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.activeHours.2"
+msgstr "Time window as HH:MM-HH:MM, in timezone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.at"
+msgstr "When it runs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.at.2"
+msgstr "Schedule time (must be every N hours from midnight as \"every 4h\" (1, 2, 3, 4, 6, 8, 12 or 24), every day as \"daily 04:00\", Monday to Friday as \"weekdays 09:00\", a weekday as \"Mon 04:00\", every 2 weeks as \"2w Tue 04:00\", or a day of the month from 1st to 28th as \"1st 04:00\", time 00:00 to 23:59), in timezone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.count"
+msgstr "Merges before it fires"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.count.2"
+msgstr "For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots' merges left out."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.enabled"
+msgstr "Trigger is on"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.enabled.2"
+msgstr "On switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter"
+msgstr "Which events count"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.2"
+msgstr "Event filters: only the fields the event declares in the event catalog."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.assignees"
+msgstr "Matching assignees"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.assignees.2"
+msgstr "Names that narrow the events of issue.assigned (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.authors"
+msgstr "Matching authors"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.authors.2"
+msgstr "Names that narrow the events of issue.opened, issue.commented, pr.opened (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.branches"
+msgstr "Matching branches"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.branches.2"
+msgstr "Names that narrow the events of pr.opened, pr.reviewed, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed, workflow.completed, branch.pushed (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.conclusions"
+msgstr "Names that narrow the events of workflow.completed (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.conclusions.2"
+msgstr "Matching run results"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.labels"
+msgstr "Matching labels"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.labels.2"
+msgstr "Names that narrow the events of issue.opened, issue.labeled, issue.unlabeled, issue.assigned, issue.closed, issue.reopened, issue.status-changed, pr.opened, pr.ready, pr.review-requested, pr.checks-failed, pr.checks-passed, pr.conflicted, pr.merged, pr.closed (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.outcomes"
+msgstr "Names that narrow the events of run.ended (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.outcomes.2"
+msgstr "Matching run outcomes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.query"
+msgstr "Tracker search query"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.query.2"
+msgstr "Names that narrow the events of issue.matched (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.reviewers"
+msgstr "Matching reviewers"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.reviewers.2"
+msgstr "Names that narrow the events of pr.review-requested (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.states"
+msgstr "Matching review states"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.states.2"
+msgstr "Names that narrow the events of pr.reviewed (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.statuses"
+msgstr "Matching statuses"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.statuses.2"
+msgstr "Names that narrow the events of issue.status-changed (the event catalog)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.templates"
+msgstr "Matching flows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.filter.workflows"
+msgstr "Matching workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.flow"
+msgstr "Flow it starts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.flow.2"
+msgstr "The id of the flow to run, as builtin/implement-review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow"
+msgstr "Limit on its runs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.2"
+msgstr "Rate limit for how many runs this trigger may start within a rolling window."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes"
+msgstr "Within this many minutes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.minutes.2"
+msgstr "Rolling window length in minutes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs"
+msgstr "Most runs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.maxRunsPerWindow.runs.2"
+msgstr "Maximum runs allowed in the window."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.models"
+msgstr "Models for its runs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.models.2"
+msgstr "The candidates its runs' build steps run on, as a model override: each '{' agent, model, effort '}', as models.build takes them."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.precheck"
+msgstr "Command that checks first"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.precheck.2"
+msgstr "User config only: a program on PATH and its arguments the watcher runs in the repository's clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.step"
+msgstr "Step to start at"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.step.2"
+msgstr "Optional step id to start at."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.timezone"
+msgstr "Time zone"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.timezone.2"
+msgstr "IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine's local time."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.trigger"
+msgstr "Event that starts it"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.flow.triggers.trigger.2"
+msgstr "The event kind that fires this trigger."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate"
+msgstr "Gate commands"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.2"
+msgstr "The workflow's gate commands."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.minutes"
+msgstr "Time limit per command"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.gate.minutes.2"
+msgstr "The minutes one gate command of the workflow may run before it is ended."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated"
+msgstr "Files tools generate"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated.2"
+msgstr "Path globs of generated files, besides the built-in lockfiles, *.generated.* files and screenshot folders: a conflict in these files alone starts a regenerate job instead of a worker; they add up over the layers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.generated.3"
+msgstr "A path glob from the repository root: * and ? within a segment, ** across segments."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard"
+msgstr "Guard rules"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.2"
+msgstr "What the guard refuses or asks about; features.guard switches the whole guard."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules"
+msgstr "A guard rule by its id, as cedarloom guard list prints it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.2"
+msgstr "A rule of your own, by an id that starts with custom-."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action"
+msgstr "What the rule does"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action.2"
+msgstr "What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.action.3"
+msgstr "refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.description"
+msgstr "What it is about"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.description.2"
+msgstr "What the rule is about, as a refusal names it: \"a shell on the production database\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled"
+msgstr "Rule is on"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled.2"
+msgstr "Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.enabled.3"
+msgstr "A rule that is off refuses nothing. Only the top level of the user config switches it off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples"
+msgstr "Examples"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.2"
+msgstr "Calls the rule is tried on when the config is read. A config whose rule gets one wrong is refused."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes"
+msgstr "A shell command."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.2"
+msgstr "A write of a file."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.3"
+msgstr "Calls it lets pass"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.4"
+msgstr "Calls close to these that the rule does not match."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.path"
+msgstr "File"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.passes.path.2"
+msgstr "The file a session writes."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.refused"
+msgstr "Calls it refuses"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.examples.refused.2"
+msgstr "Calls the rule matches: a shell command, or '{'\"path\": \"<file>\"'}' for a write of a file."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match"
+msgstr "What it matches"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.2"
+msgstr "What the rule matches: a call that fits one of the entries."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.3"
+msgstr "A call matches where it fits every field the entry names."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.command"
+msgstr "Command"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.command.2"
+msgstr "The program and its first words, one glob for each: \"terraform destroy\". Further words may follow."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.option"
+msgstr "Option"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.option.2"
+msgstr "One option, with a glob for its value: \"--force\", \"--host=*.prod.example.com\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.match.path"
+msgstr "A file a tool or a command writes, as a glob: \"infra/**\", \"~/.aws/*\", \"/etc/hosts\". Without a leading / or ~/ it starts at the repository root."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason"
+msgstr "Your reason"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason.2"
+msgstr "What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.rules.reason.3"
+msgstr "What the agent reads on a refusal: what to do instead."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools"
+msgstr "MCP tools by name"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.2"
+msgstr "The MCP tools you tell the guard of, by the name of the tool or <server>/<tool>. Entries add up over the layers and with the built-in table, so none takes an input out of the guard's sight."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.3"
+msgstr "An MCP tool: the inputs the guard judges, or that it only reads."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.command"
+msgstr "Command inputs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.command.2"
+msgstr "The inputs that hold a shell command, judged as one of the shell tool. Several make up one command line, in their order."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.folder"
+msgstr "Folder inputs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.folder.2"
+msgstr "The inputs that hold the folder the command runs in. The first absolute one counts."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path"
+msgstr "The name of an input, a . before a field inside it: \"files.path\"."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path.2"
+msgstr "File inputs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.path.3"
+msgstr "The inputs that hold a file or folder the tool writes, moves or removes, judged as a write of the file tool."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.reads"
+msgstr "It only reads"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.guard.tools.reads.2"
+msgstr "On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels"
+msgstr "Issue label names"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.2"
+msgstr "The name of each label role, each unique, case aside; the user and local configs set them."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.decision"
+msgstr "Question for you"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.decision.2"
+msgstr "The name of the decision label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.deferred"
+msgstr "Parked for later"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.deferred.2"
+msgstr "The name of the deferred label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.effort"
+msgstr "Effort override prefix"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.effort.2"
+msgstr "The name of the effort label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.followUp"
+msgstr "Found during other work"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.followUp.2"
+msgstr "The name of the followUp label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromBacklog"
+msgstr "Planned from backlog"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromBacklog.2"
+msgstr "The name of the fromBacklog label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromImprove"
+msgstr "Planned from Kaizen"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromImprove.2"
+msgstr "The name of the fromImprove label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromMaintain"
+msgstr "Planned from maintenance"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.fromMaintain.2"
+msgstr "The name of the fromMaintain label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.model"
+msgstr "Model override prefix"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.model.2"
+msgstr "The name of the model label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.needsHuman"
+msgstr "Waiting for you"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.needsHuman.2"
+msgstr "The name of the needsHuman label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.plan"
+msgstr "Plan without starting"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.plan.2"
+msgstr "The name of the plan label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.planAccepted"
+msgstr "Plan you accepted"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.planAccepted.2"
+msgstr "The name of the planAccepted label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.ready"
+msgstr "Ready for an agent"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.ready.2"
+msgstr "The name of the ready label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.refine"
+msgstr "Text may be rewritten"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.refine.2"
+msgstr "The name of the refine label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.removalOk"
+msgstr "Removal allowed"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.removalOk.2"
+msgstr "The name of the removalOk label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.risk"
+msgstr "Risk level prefix"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.risk.2"
+msgstr "The name of the risk label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.session"
+msgstr "A worker is on it"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.session.2"
+msgstr "The name of the session label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.shape"
+msgstr "Needs shaping"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.shape.2"
+msgstr "The name of the shape label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.triage"
+msgstr "Needs sorting"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.triage.2"
+msgstr "The name of the triage label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.uncapped"
+msgstr "No usage caps"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.uncapped.2"
+msgstr "The name of the uncapped label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.vendor"
+msgstr "Vendor override prefix"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.labels.vendor.2"
+msgstr "The name of the vendor label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.models"
+msgstr "Models by role"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.models.2"
+msgstr "The model of each role: a grade, candidates '{' agent, model, effort '}', or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths"
+msgstr "Protected path lists"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.2"
+msgstr "The allow and block lists of each kind of the built-in owner-only list."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths"
+msgstr "CI files"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.2"
+msgstr "The built-in owner-only list of the ciPaths kind (12 paths, 0 names): the row autonomy.actions.ciPaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.allow"
+msgstr "CI files: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.allow.2"
+msgstr "Built-in ciPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.block"
+msgstr "CI files: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.ciPaths.block.2"
+msgstr "Paths held as ciPaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths"
+msgstr "Merge gate and guard"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.2"
+msgstr "The built-in owner-only list of the gatePaths kind (0 paths, 0 names): the row autonomy.actions.gatePaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.allow"
+msgstr "Merge gate and guard: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.allow.2"
+msgstr "Built-in gatePaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.block"
+msgstr "Merge gate and guard: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.gatePaths.block.2"
+msgstr "Paths held as gatePaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths"
+msgstr "Hooks and agent settings"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.2"
+msgstr "The built-in owner-only list of the hookPaths kind (7 paths, 16 names): the row autonomy.actions.hookPaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.allow"
+msgstr "Hooks and agent settings: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.allow.2"
+msgstr "Built-in hookPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.block"
+msgstr "Hooks and agent settings: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.hookPaths.block.2"
+msgstr "Paths held as hookPaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths"
+msgstr "Files that decide who is trusted"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.2"
+msgstr "The built-in owner-only list of the providerPaths kind (0 paths, 0 names): the row autonomy.actions.providerPaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.allow"
+msgstr "Files that decide who is trusted: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.allow.2"
+msgstr "Built-in providerPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.block"
+msgstr "Files that decide who is trusted: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.providerPaths.block.2"
+msgstr "Paths held as providerPaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths"
+msgstr "Update and release files"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.2"
+msgstr "The built-in owner-only list of the supplyChainPaths kind (18 paths, 0 names): the row autonomy.actions.supplyChainPaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.allow"
+msgstr "Update and release files: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.allow.2"
+msgstr "Built-in supplyChainPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.block"
+msgstr "Update and release files: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.supplyChainPaths.block.2"
+msgstr "Paths held as supplyChainPaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths"
+msgstr "Access and config files"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.2"
+msgstr "The built-in owner-only list of the trustPaths kind (9 paths, 1 names): the row autonomy.actions.trustPaths decides it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.allow"
+msgstr "Access and config files: no longer held"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.allow.2"
+msgstr "Built-in trustPaths entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.block"
+msgstr "Access and config files: more to hold"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.ownerPaths.trustPaths.block.2"
+msgstr "Paths held as trustPaths besides the built-in ones; they add up over the layers, a project config's too."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.providers"
+msgstr "Code and issue hosts"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.providers.2"
+msgstr "The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewBots"
+msgstr "Review bots to follow"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewBots.2"
+msgstr "The review bots whose findings follow-ups fix."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewFindings"
+msgstr "Detail in posted findings"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewFindings.2"
+msgstr "How the watcher posts the findings of its review follow-ups: \"full\", or \"summary\", which leaves out the details of security findings. Unset: summary on a public repository, full on a private one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewSpecs"
+msgstr "Behavior specs folder"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.reviewSpecs.2"
+msgstr "Folder of intended behavior specs for review."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules"
+msgstr "Extra rules"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.2"
+msgstr "The organization's or a repository's local rules."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.extra"
+msgstr "Rules file to add"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.rules.extra.2"
+msgstr "The absolute path of a rules file in the folder rules of the CedarLoom config folder: in the user config the organization's, added to each session; in a repos section that repository's local one, added to its sessions alone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.scoring"
+msgstr "Job grading"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.repos.scoring.2"
+msgstr "The judge's grading."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply"
+msgstr "Resume when you reply"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply.2"
+msgstr "On lets your reply to a worker's question resume it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.resumeOnReply.3"
+msgstr "Off leaves a worker's question on a cl:needs-human pull request for you to take up by hand: your reply no longer lifts cl:needs-human and starts the follow-up worker with your answer. Switch it off where you answer workers' questions by hand."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins"
+msgstr "Bot account names"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins.2"
+msgstr "The review bots whose threads and texts the watcher's follow-ups fix; the lists the layers set add up in place of the default, and an empty one alone names no bot."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.reviewBots.logins.3"
+msgstr "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings. The merge waits for no review of a bot. Unset, coderabbitai[bot] is the one; a set list replaces it, the lists of the config layers add up, and an empty one alone switches the bots off."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandbox"
+msgstr "Worker sandbox"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandbox.2"
+msgstr "What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository's shared dev container image (Claude, Codex or experimental Antigravity workers)."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains"
+msgstr "Hosts sandbox may reach"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains.2"
+msgstr "The only hosts a worker with sandbox srt reaches; unset, its network stays open."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxDomains.3"
+msgstr "A host name, as api.example.com or *.example.com."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxNetwork"
+msgstr "Container network"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxNetwork.2"
+msgstr "The engine network a worker in a container sandbox joins, as none; unset, the engine's own, which is open."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxRuntime"
+msgstr "Container runtime"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sandboxRuntime.2"
+msgstr "The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor, experimental but for runsc on Docker; unset, the engine's default."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.off"
+msgstr "Scorers switched off"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.off.2"
+msgstr "The scorers that grade no job, by name. Only the user config sets it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.sample"
+msgstr "Share of jobs graded"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.sample.2"
+msgstr "The percent of finished jobs the judge grades."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers"
+msgstr "Scorers to run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers.2"
+msgstr "The rubric scorers the judge runs, by name; all of them when unset."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.scoring.scorers.3"
+msgstr "The rubric scorers the judge runs on this repository's jobs, by name, among those your user or local config selects: a scorer of the plugin, yours or this repository's .cedarloom/scorers/. It only narrows your selection."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths"
+msgstr "Paths only you merge"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.2"
+msgstr "Paths whose changes the watcher leaves to you by default, besides its built-in list; they add up over the layers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.3"
+msgstr "A path from the repository root."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sensitivePaths.4"
+msgstr "Files or folders from the repository root, each covering everything below it, whose changes the watcher leaves to you by default, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session"
+msgstr "Where sessions run"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session.2"
+msgstr "Where the watcher runs a worker's session."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.session.3"
+msgstr "A session provider of an approved extension, <extension id>/<provider>."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sessionHours"
+msgstr "Hours before releasing claims"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.sessionHours.2"
+msgstr "The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks"
+msgstr "Stack pull requests"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks.2"
+msgstr "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.stacks.3"
+msgstr "Off keeps the watcher from stacking pull requests here: an issue behind one with an open pull request waits for it to merge, and every pull request goes against the default branch. Switch it off in a repository whose pull requests you review one at a time, or whose host has no stacked pull requests."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.terminalCommand"
+msgstr "Command opening a terminal"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.terminalCommand.2"
+msgstr "The command that opens a terminal, the program first; the platform default when unset."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors"
+msgstr "Authors you trust"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors.2"
+msgstr "Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.trustedAuthors.3"
+msgstr "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try"
+msgstr "Commands to try a pull request"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try.2"
+msgstr "The commands cedarloom try runs a pull request with on this machine, in their order, outside any sandbox; the last one may keep running. '{'port'}' becomes a free port, whose page opens once it answers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.try.3"
+msgstr "A program and its arguments, run without a shell."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.claude.fiveHour"
+msgstr "Claude: Five-hour window"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.claude.weekly"
+msgstr "Claude: Weekly window"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.fiveHour"
+msgstr "The used percent of the fiveHour window at which the watcher starts no more workers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.fiveHour.2"
+msgstr "Codex: Five-hour window"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.weekly"
+msgstr "The used percent of the weekly window at which the watcher starts no more workers."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.usage.lines.codex.weekly.2"
+msgstr "Codex: Weekly window"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.cleanupTime"
+msgstr "Daily cleanup time"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.cleanupTime.2"
+msgstr "The daily cleanup's time, HH:MM."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logDays"
+msgstr "Days to keep logs"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logDays.2"
+msgstr "The days the watcher keeps its log and task records."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logLevel"
+msgstr "Log detail"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watch.logLevel.2"
+msgstr "The watcher's log level."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watched"
+msgstr "Watched"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.watched.2"
+msgstr "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.whoseWork"
+msgstr "Whose work it takes"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.whoseWork.2"
+msgstr "Whose work the watcher takes there, and your lists show: all, everyone's; mine, the issues assigned to its login and the pull requests of its login or its GitHub App; mine-and-shared, also the ready issues assigned to nobody and the work for the whole repository, such as a red default branch. A repository's own beats its owner's; all where neither sets one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workMode"
+msgstr "What the watcher does"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workMode.2"
+msgstr "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workerPermissionMode"
+msgstr "Claude worker permissions"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.workerPermissionMode.2"
+msgstr "The permission mode a Claude worker runs in."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.worktreesBesideClone"
+msgstr "Worktrees beside the clone"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.worktreesBesideClone.2"
+msgstr "On puts worker worktrees beside the clone."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.x-host"
+msgstr "The limits of this machine, in host.json in the watcher's state folder."
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.levels"
+msgstr "Your own levels"
+
+#. js-lingui-explicit-id
+msgid "ui.schema.autonomy.levels.2"
+msgstr "Your own levels by name: tables of what CedarLoom does without you per action."
 
 #. js-lingui-explicit-id
 msgid "ui.health.empty"

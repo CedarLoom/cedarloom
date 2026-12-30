@@ -10,9 +10,10 @@ import { expect, it } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- the text of a recorded answer of cedarloom, no code of another package
 import recorded from '../../use-cases/src/fixtures/config-schema.json?raw';
 import { compiled } from './setting-draft.ts';
+import { germanOf, inGerman } from './schema-text.ts';
 import { isRated, warningsOf } from './setting-rank.ts';
 import { onTriggersPage, titleOf } from './setting-rows.ts';
-import { PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
+import { isOfProjects, PLACED, schemaSettings, searchSettings, topicOf } from './settings-topics.ts';
 import { initialDraft, isActions, isOfGuardRules } from './settings-form.tsx';
 
 const schema = SchemaNode.parse(JSON.parse(recorded));
@@ -94,6 +95,11 @@ it('every feature says so too', () => {
 it.each([['user', 'host'], ['owner'], ['local'], ['project']] as const)(
   'no two rows of a topic share a name: %s',
   (...scopes) => {
+    const german = scopes
+      .flatMap((scope) => settingFields({ ...read, schema: inGerman(schema) }, scope))
+      .filter((field) => !isElsewhere(field))
+      .map((field) => `${topicOf(field.path.join('.'))?.topic ?? ''}: ${titleOf(field) ?? ''}`);
+    expect(german.filter((name, at) => german.indexOf(name) !== at)).toEqual([]);
     const names = scopes
       .flatMap((scope) => settingFields(read, scope))
       .filter((field) => !isElsewhere(field))
@@ -144,6 +150,63 @@ it('a key no topic names has none, and a longer key of a topic wins over a short
   expect(topicOf('features.notASetting')).toBeUndefined();
   expect(topicOf('flow.points.merge')).toEqual({ topic: 'review', rare: true });
   expect(topicOf('flow.default')).toEqual({ topic: 'review', rare: false });
+});
+
+// The texts Settings shows of a setting: of its node and of every input under it, but what is rarely needed.
+const textsOf = (root: SchemaNode, node: SchemaNode, key: string): [string, string][] => {
+  if (topicOf(key)?.rare === true) return [];
+  if (node.$ref !== undefined) {
+    const { $ref, ...beside } = node;
+    const target = root.$defs?.[$ref.replace('#/$defs/', '')];
+    return textsOf(root, { ...target, ...beside }, key);
+  }
+  const forms = [...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.prefixItems ?? [])];
+  const unnamed = [node.items, node.additionalProperties, ...Object.values(node.patternProperties ?? {}), ...forms];
+  return [
+    // A title that only spells the form of a value, such as `{ agent, model }`, has no words to translate.
+    ...[node.title, node.description].flatMap((one): [string, string][] =>
+      one === undefined || /^(?:[[({]|array of|object of)/.test(one) ? [] : [[key, one]],
+    ),
+    ...unnamed.flatMap((one) => (typeof one === 'object' ? textsOf(root, one, key) : [])),
+    ...Object.entries(node.properties ?? {}).flatMap(([name, one]) => textsOf(root, one, `${key}.${name}`)),
+  ];
+};
+
+it('every open setting has a German name, sentence and unit', () => {
+  const host = schema['x-host'] ?? {};
+  const fields = (['user', 'owner', 'local', 'project', 'host'] as const).flatMap((scope) =>
+    settingFields(read, scope)
+      .filter((field) => !onTriggersPage(field) && !field.path.join('.').startsWith('guard.rules.'))
+      .flatMap(({ path, node }) => {
+        const entry = (path[0] === 'owners' || path[0] === 'repos') && path.length > 2;
+        const key = path.slice(entry ? 2 : 0).join('.');
+        const shallow = key === 'guard.rules' ? { title: node.title, description: node.description } : node;
+        return textsOf(scope === 'host' ? host : schema, shallow, key);
+      }),
+  );
+  const { features, ...top } = schema.properties ?? {};
+  const sections = [
+    ...Object.entries(features?.properties ?? {}).map(([name, node]) => [`features.${name}`, node] as const),
+    ...Object.entries(top).filter(([key]) => isOfProjects(key)),
+  ].flatMap(([key, node]) => textsOf(schema, node, key));
+  // Shows with the autonomy block, outside the fold its topic has for it.
+  const { title, description } = schema.properties?.['autonomy']?.properties?.['levels'] ?? {};
+  const levels = textsOf(schema, { title, description }, 'autonomy');
+  const missing = new Map(
+    [...levels, ...fields, ...sections, ...textsOf(host, { description: host.description }, 'x-host')]
+      .filter(([, english]) => !germanOf.has(english))
+      .map(([key, english]) => [english, key]),
+  );
+  expect([...missing].map(([english, key]) => `${key}: ${english}`)).toEqual([]);
+});
+
+it('the search finds a setting by its name in either language', () => {
+  const name = 'Most workers at once';
+  const german = germanOf.get(name) ?? '';
+  expect(searchSettings(found, german).map(({ key }) => key)).toContain('maxWorkers');
+  const translated = schemaSettings({ ...read, schema: inGerman(schema) });
+  expect(searchSettings(translated, name).map(({ key }) => key)).toContain('maxWorkers');
+  expect(translated.find(({ key }) => key === 'maxWorkers')?.title).toBe(german);
 });
 
 it('the search finds a setting by a common word', () => {

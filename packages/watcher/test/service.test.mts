@@ -34,7 +34,7 @@ after(() => { server.kill(); });
 for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
 const host = `http://127.0.0.1:${readFileSync(port, 'utf8')}`;
 const config = (workers: object, more: object = {}) => {
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'watch' } }, workers, ...more }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'acme/app': { workMode: 'off' } }, workers, ...more }));
 };
 const folders = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') };
 
@@ -88,7 +88,7 @@ test('watcher: a token near its end is read again without a restart, and a refus
   Object.assign(process.env, folders);
   const program = join(root, 'entra'), next = join(root, 'next'), runs = join(root, 'runs');
   writeFileSync(program, `#!/bin/sh\necho run >> '${runs}'\ncat '${next}'\n`, { mode: 0o755 });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { repository: 'azure', issues: 'azure' }, repos: { 'acme/web/app': { workMode: 'watch' } }, workers: { tokens: { azure: { command: [program] } } } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ providers: { repository: 'azure', issues: 'azure' }, repos: { 'acme/web/app': { workMode: 'off' } }, workers: { tokens: { azure: { command: [program] } } } }));
   const { loader } = await import('../src/common.mts');
   const { readTokens } = await import('../src/provider-tokens.mts');
   const { hosted } = await import('@cedarloom/providers/registry');

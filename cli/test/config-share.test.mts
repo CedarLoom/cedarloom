@@ -25,7 +25,7 @@ test('cli: config export prints one part as a piece of cedarloom.json, without r
   const token = `ghp_${'a1B2'.repeat(9)}`;
   const { cli } = setup(JSON.stringify({
     trustedAuthors: ['jane-doe'],
-    owners: { acme: { workMode: 'fix' } }, repos: { 'acme/site': { path: '/srv/site' } },
+    owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/site': { path: '/srv/site' } },
     flow: { triggers: { nightly: {
       '//': 'for acme/site', ...nightly, trigger: 'pr.opened', filter: { labels: ['bug', 'acme-only', 'area/ui'], authors: ['someone'], branches: ['release/1.x'] },
       timezone: 'Europe/Berlin', precheck: ['/home/jane/check.sh', token],

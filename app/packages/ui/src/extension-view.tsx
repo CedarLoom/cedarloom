@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { ChartFrame } from './chart-frame.tsx';
 import { chartColor } from './chart-color.ts';
-import { ChartLine } from './chart-line.tsx';
+import { ChartLines } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty, None } from './listing.tsx';
 import { ExtensionActions, ExtensionColumnAction, ExtensionRowActions } from './extension-actions.tsx';
@@ -149,11 +149,13 @@ const ExtensionChart = ({ name, data: { labels, series } }: { name: string; data
           value: numberText(one.values[index] ?? null),
         })),
       }))}
-      marks={(place) =>
-        series.map(({ values }, index) => (
-          <ChartLine key={index} place={place} values={values} color={chartColor(index)} format={numberText} />
-        ))
-      }
+      marks={(place) => (
+        <ChartLines
+          place={place}
+          lines={series.map(({ values }, index) => ({ values, color: chartColor(index) }))}
+          format={numberText}
+        />
+      )}
     />
   );
 };

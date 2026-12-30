@@ -1,8 +1,8 @@
 # GitHub Copilot CLI
 
-This page of [the plugin](index.md) states how CedarLoom runs in [GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli): the install, what loads, and what no recorded run has shown yet. The comparison with the other agents: [Agents](index.md#agents).
+This page of [the plugin](index.md) states how CedarLoom runs in [GitHub Copilot CLI](https://docs.github.com/en/copilot/concepts/agents/about-copilot-cli): the install, what loads, and what a real run has shown. The comparison with the other agents: [Agents](index.md#agents).
 
-Copilot support is experimental: it is built from GitHub's documentation and has not run in a live Copilot session ([What only a real run proves](#what-only-a-real-run-proves)).
+Copilot support is experimental: it has run on the real program with a model of fixed answers, and no real model has built a ticket on it yet ([What a real run has shown](#what-a-real-run-has-shown)).
 
 ## Install
 
@@ -20,20 +20,20 @@ Copilot reads `.github/plugin/marketplace.json` of the generated branch, which n
 - **A failed hook.** A tool hook that fails, or gives no answer within 25 seconds, refuses the call with the cause. A start hook that fails tells the session that it runs without it.
 - **Guard.** It judges the calls of `bash`, `powershell`, `create`, `edit`, `str_replace_editor` and `apply_patch`, and those of [MCP tools](guard.md#mcp-tools), whose names have a hyphen. Copilot documents the path of a file call but not the names of its text fields, so `create`, `edit` and `str_replace_editor` may not change a host's settings file at all ([Guard](github.md#guard)).
 - **Running shells and subagents.** The guard refuses `write_bash` and `write_powershell`: they type into a running program, which it cannot see. Give the whole command, with its input, to a new `bash` or `powershell` call. `stop_bash`, `stop_powershell`, `task` and `write_agent` reach the guard and pass: they only end a shell or start or message a subagent, whose own calls the guard judges. The shell, file and agent tools that only read (`view`, `list_bash`, `read_bash`, `list_powershell`, `read_powershell`, `list_agents`, `read_agent`) run no hook. The list follows Copilot's [tool reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#tool-availability-values).
-- **The shell's folder.** Copilot's shell keeps its folder from one call to the next, and the hook input names only the session's. A command that starts with `cd <absolute folder> &&` names its folder. In any other command, the guard reads a relative path as one that may lead to a file it guards, so it refuses a write of a `config.json` or a `cd` to a folder named `cedarloom` or `flows`. A bare name a `git push` gives counts as a tag, unless the session's repository has a branch of that name or the command makes it in the push's own folder and `&&` joins the two. The refusal says to start the command with that `cd`. A `cd` into the installed plugin or a folder only the owner writes is refused in every form.
+- **The shell's folder.** Each `bash` call starts a new shell in the session's folder, which the hook input names. A call that names a shell (`shellId`) starts where that shell was made, and where a `powershell` call starts has not been tried, so the guard takes the folder of both as unknown. There, a command that starts with `cd <absolute folder> &&` names its folder. In any other one, the guard reads a relative path as one that may lead to a file it guards, so it refuses a write of a `config.json` or a `cd` to a folder named `cedarloom` or `flows`. A bare name a `git push` gives counts as a tag, unless the session's repository has a branch of that name or the command makes it in the push's own folder and `&&` joins the two. The refusal says to start the command with that `cd`. A `cd` into the installed plugin or a folder only the owner writes is refused in every form.
 - **`gh copilot`.** The guard judges it as `copilot`.
 - **Away mode.** While away, `ask_user` is refused. Copilot has no prompt-expansion hook, so the away skill runs the away script.
-- **Agents.** `cedarloom-<agent>` with the default model of its role, and its tools as Copilot's [tool aliases](https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
+- **Agents.** `cedarloom:cedarloom-<agent>` with the default model of its role, and its tools as Copilot's [tool aliases](https://docs.github.com/en/copilot/reference/custom-agents-configuration#tool-aliases).
 
 ## Workers
 
 A worker on Copilot is experimental too, and runs in the `plain` and `terminal` session providers ([Session providers](../providers/session.md#the-plain-provider)). It runs `copilot -p` ([programmatic reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference)). It does not start where the branch or the main checkout holds hooks, settings, MCP servers, language servers or extensions Copilot would load, or a custom agent in `.github/agents` or `.claude/agents` that declares MCP servers or hooks. Copilot has no command that prints its usage, so its room reads as unknown, and the [bench](bench.md) refuses a run on it.
 
-## What only a real run proves
+A worker starts without `GH_TOKEN` and `GITHUB_TOKEN`, which Copilot would take over the sign-in `copilot login` stored ([authentication](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)). To sign Copilot in by a variable, set `COPILOT_GITHUB_TOKEN`. The worker's own `gh` gets neither token too, so sign it in with `gh auth login`.
 
-- The hook input: field names, the arguments of each tool, and that a matcher takes the tool names above.
-- That Copilot sets `PLUGIN_ROOT` for each hook and loads the agents and skills the manifest names.
-- The plugin commands of `cedarloom update`: that `copilot plugin marketplace remove cedarloom --force` also uninstalls the plugin, that `marketplace add` and `install` then bring the pinned release, and that they read no repository settings in the private folder they run in ([cedarloom update](../cli/update.md)).
-- That the marketplace command picks `.github/plugin/marketplace.json` over the Claude Code file beside it.
-- The worker's options together, its JSON events, and the event of a usage limit.
-- That the models of the [grade table](index.md#model-map) are offered on your plan.
+## What a real run has shown
+
+`node .github/scripts/live-agents.mjs copilot` runs a worker on the real Copilot CLI, at a pinned version, against a server on this machine that plays the model with fixed answers. CI runs it [every week](../development.md#live-providers).
+
+- **Proven there:** the install commands of both plugins on a release build; the hooks at the start of a session and of a subagent and before a tool call, with the plugin's folder in `PLUGIN_ROOT`; the plugin's agents; an `auto` worker of the plain session provider on a model endpoint of your own, which writes and commits a file; the guard's refusal of a call in the session and of one in a subagent; the end at a usage limit; the session ID, the messages and the transcript as CedarLoom reads them.
+- **Not proven:** that a real model builds a ticket, so Copilot support stays experimental; a GitHub sign-in, the usage limit of a subscription, and that your plan offers the models of the [grade table](index.md#model-map); the calls of `edit`, `str_replace_editor`, `apply_patch`, `powershell`, `ask_user` and MCP tools; an interactive session, its slash commands and its workflows; the terminal session provider; the removal of the old marketplace by [`cedarloom update`](../cli/update.md); versions other than the pinned one.

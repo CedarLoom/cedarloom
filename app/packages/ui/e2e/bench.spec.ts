@@ -13,6 +13,7 @@ import {
   accessibleInBoth,
   fitsEverywhere,
   fitsPhone,
+  fits,
 } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
@@ -50,7 +51,7 @@ const startAnswers = () => {
     'GET /api/bench/diff': () => [200, diff],
     'GET /api/watcher/repos': () => [
       200,
-      { repos: [{ repo: 'acme/site', workMode: 'build', clone: '/home/me/src/site' }], findings: [] },
+      { repos: [{ repo: 'acme/site', workMode: 'active', clone: '/home/me/src/site' }], findings: [] },
     ],
     'GET /api/flows': () => [200, recordedRead('flow-list.json')],
     'GET /api/bench/suites': () => [200, ANSWERS['GET /api/bench/suites']],
@@ -306,7 +307,7 @@ test('an ended run runs again or is scored again once confirmed, and leads to it
   ]);
   await panel.getByRole('link', { name: 'Compare with another run' }).click();
   await expect(panel.getByRole('heading', { name: 'Compare runs and files' })).toBeInViewport();
-  await expect(panel.getByText('default, Dec 9, 2026', { exact: false })).toBeInViewport();
+  await expect(panel.locator('#bench-compare').getByText('default, Dec 9, 2026', { exact: false })).toBeInViewport();
 });
 
 test('a run is saved as a file: its whole text first, and with titles the warning that they can hold names', async ({
@@ -925,4 +926,30 @@ test('a run without a winner says nothing can be concluded, and its settling tri
   await accessible(page);
   await answer.getByRole('button', { name: /^Set up \d tries each$/ }).click();
   await expect(page).toHaveURL(/\/bench\/start$/);
+});
+
+test('a bench run names no run by its id, shows each task in full and keeps on the page with text at 200 %', async ({
+  page,
+}) => {
+  await viewWith(page, showAnswers(), RUN);
+  const main = page.getByRole('main');
+  // The number, risk and size below a task's name.
+  const about = main.locator('.bench-task small');
+  await expect(about.first()).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'What changed' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Setups', exact: true }).click();
+  await expect(main).not.toContainText(/\d{17}/);
+  await page.getByRole('tab', { name: 'Tasks', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await fits(page);
+  expect(
+    await about.evaluateAll((lines) =>
+      lines.filter((line) => line.scrollWidth > line.clientWidth).map((line) => line.textContent),
+    ),
+  ).toEqual([]);
+  await page.goto(new URL('/bench', target.url).href);
+  await expect(main.getByRole('heading', { name: 'What changed' })).toBeVisible();
+  await expect(main.getByText('claude/opus/high/full')).toHaveCount(0);
+  await expect(main).not.toContainText(/\d{17}/);
 });

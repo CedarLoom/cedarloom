@@ -214,7 +214,7 @@ const FirstSteps = ({ login }: { login: OwnerSteps['steps'][number] | undefined 
       </List.Item>
       <List.Item>
         <Anchor inherit underline="always" renderRoot={(props) => <Link to="/projects" {...props} />}>
-          {text('ui.home.step', { step: 'build' })}
+          {text('ui.home.step', { step: 'active' })}
         </Anchor>
       </List.Item>
       <List.Item>

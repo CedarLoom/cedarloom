@@ -60,7 +60,7 @@ const brief = (input: Unasked<BriefInput> & { reviewAfter?: BriefInput['reviewAf
 type Scope = Parameters<typeof inScope>[0];
 type Seeded = Pick<Thread, 'id' | 'bot' | 'author' | 'path' | 'url' | 'body'> & Partial<Thread>;
 const asThread = (t: Seeded): Thread => ({ comment: null, line: null, outdated: false, answeredBy: null, ...t });
-const ctx = ({ threads = () => [], level, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; level?: Autonomy } = {}): Context => ({ answers: answersAt({ merge: 'full', questions: level }), risk: 'medium', watchOnly: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
+const ctx = ({ threads = () => [], level, ...over }: Partial<Omit<Context, 'threads'>> & { threads?: () => Seeded[]; level?: Autonomy } = {}): Context => ({ answers: answersAt({ merge: 'full', questions: level }), risk: 'medium', isOff: false, defaultHead: null, threads: () => threads().map(asThread), rules: () => ({ violations: [], unchecked: [], hidden: [] }), texts: [], trust, lastEnd: () => 0, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, defaultBranch: 'main', redFixes: [], contains: () => true, self: 'me', codeOwners: [], followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 const [PLEASE, CHANGESETS] = RELEASE_PROVIDERS;
 // What a release pull request is to autonomy.actions.release: of provider, the owner's or passed.
@@ -125,8 +125,8 @@ test('watch: the merge gate merges a green, clean pull request where the merge r
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, { release: release(PLEASE, false) }, 'skip'],
     [{ headRefName: 'changeset-release/main' }, { release: release(CHANGESETS, false) }, 'skip'],
-    [{}, { watchOnly: true }, 'wait'],
-    [red, { watchOnly: true }, 'wait'],
+    [{}, { isOff: true }, 'wait'],
+    [red, { isOff: true }, 'wait'],
   ];
   for (const [over, context, action] of gated) assert.equal(decide(pr(over), ctx(context)).action, action, JSON.stringify({ over, context }));
   // Merge and follow-up scope: the watcher's login, a trustedAuthors login or a code owner; anyone else is skipped, unlabelled.
@@ -274,7 +274,7 @@ test('watch: a blocked pull request goes to the watcher\'s approval only where i
   assert.notEqual(decide(blocked, ctx({ approves, rules: () => ({ violations: [{ rule: 'signedCommits', at: 'commit a', text: 'unsigned', by: 'worker' }], unchecked: [], hidden: [] }) })).action, 'merge');
   for (const checks of [[run('checks', 'FAILURE')], [run('checks', null)]]) assert.notEqual(decide(pr({ ...blocked, checks }), ctx({ approves })).action, 'merge');
   assert.notEqual(decide(pr({ ...blocked, labels: [{ name: 'cl:needs-human' }] }), ctx({ approves })).action, 'merge');
-  assert.notEqual(decide(blocked, ctx({ approves, watchOnly: true })).action, 'merge');
+  assert.notEqual(decide(blocked, ctx({ approves, isOff: true })).action, 'merge');
 });
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
@@ -1316,7 +1316,7 @@ ${providerBody}
     terminalCommand: ['my-term', '-e'],
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    repos: { 'o/r': { workMode: 'build', path: clone } },
+    repos: { 'o/r': { workMode: 'active', path: clone } },
     ...configOver,
   }));
   const bin = join(root, 'bin');
@@ -1444,7 +1444,7 @@ if (args[0] === 'start') {
     autonomy: { level: 'high' },
     flow: { triggers: { implement: { enabled: true } } },
     models: { build: { high: [{ agent: 'claude', model: 'opus', effort: 'high' }], medium: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } },
-    repos: { 'o/high': { workMode: 'build', path: makeClone('o/high') }, 'o/medium': { workMode: 'build', path: makeClone('o/medium') } },
+    repos: { 'o/high': { workMode: 'active', path: makeClone('o/high') }, 'o/medium': { workMode: 'active', path: makeClone('o/medium') } },
   }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const issue = (risk: string) => ({ number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }, { name: `cl:risk:${risk}` }], repo: `o/${risk}`, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: '2026-12-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', url: `https://github.com/o/${risk}/issues/1` });
@@ -1526,7 +1526,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
     session: defaultProvider,
     flow: { select: [{ when: {}, template: 'build-first' }], triggers: { implement: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
-    owners: { acme: { workMode: 'fix', session: ownerProvider } }, repos: { 'acme/a': { workMode: 'build', path: makeClone('acme/a') }, 'acme/b': { workMode: 'build', path: makeClone('acme/b'), session: repoProvider }, 'other/c': { workMode: 'build', path: makeClone('other/c') } },
+    owners: { acme: { workMode: 'maintain', session: ownerProvider } }, repos: { 'acme/a': { workMode: 'active', path: makeClone('acme/a') }, 'acme/b': { workMode: 'active', path: makeClone('acme/b'), session: repoProvider }, 'other/c': { workMode: 'active', path: makeClone('other/c') } },
   }));
   const bin = join(root, 'bin');
   mkdirSync(bin);

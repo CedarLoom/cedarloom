@@ -24,7 +24,7 @@ test('cli: issue new files a ready body with the first line as its title and pri
   assert.deepEqual(writes(), created);
 });
 
-test('cli: issue new --idea files the whole text under its shortened first line, and --plan labels it for planning in work mode fix', () => {
+test('cli: issue new --idea files the whole text under its shortened first line, and --plan labels it for planning in work mode maintain', () => {
   const { cli, writes } = filing();
   const idea = `Let people sort the widgets list by name, by date and by owner, and remember the choice\r\n\r\nMaybe per user?\n`;
   const body = 'Let people sort the widgets list by name, by date and by owner, and remember the choice\n\nMaybe per user?';
@@ -43,8 +43,8 @@ test('cli: issue new --idea --plan files nothing where planning cannot start, an
   for (const [options, repo, reason] of [
     [{}, 'acme/other', /acme\/other is not watched/],
     [{ refine: false }, 'acme/site', /the default trigger refine is off for acme\/site/],
-    [{ entry: { workMode: 'watch' } }, 'acme/site', /acme\/site is in work mode watch/],
     [{ entry: { workMode: 'off' } }, 'acme/site', /acme\/site is in work mode off/],
+    [{ entry: { path: '/srv/site', watched: false } }, 'acme/site', /acme\/site is not watched/],
   ] as [Parameters<typeof filing>[0], string, RegExp][]) {
     const { cli, writes } = filing(options);
     const refused = cli('issue', 'new', repo, '--idea', 'Sort the widgets', '--plan');

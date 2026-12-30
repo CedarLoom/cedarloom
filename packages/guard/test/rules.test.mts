@@ -102,7 +102,7 @@ test('guard test: the ready label depends on the issue only where autonomy.actio
   assert.deepEqual(sandbox({ autonomy: { actions: { ready: { ...row, allow: [{ repo: 'a/b' }] } } } }).asked(add), ['refused', null, 'github-ready']);
 });
 
-test('guard test: a relative path depends on the agent, as the shell of Copilot CLI keeps its folder', () => {
+test('guard test: a relative path depends on the agent, as a shell of Copilot CLI may start in another folder', () => {
   const { asked } = sandbox();
   assert.deepEqual(asked('touch cedarloom.json'), ['depends', 'passes', 'guard-files']);
   assert.deepEqual(asked('touch notes.md'), ['passes', null, null]);

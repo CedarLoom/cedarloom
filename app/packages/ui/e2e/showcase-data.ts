@@ -444,9 +444,12 @@ export const ANSWERS: Record<string, unknown> = {
     pages: githubPages(FIELD, TIDE, APP, CLI),
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
       repo,
-      workMode: 'build',
+      workMode: 'active',
+      modeFrom: 'own',
+      wouldStart: null,
       clone: repo === CLI ? null : `/home/owner/src/${repo.split('/')[1]}`,
     })),
+    owners: [],
     findings: [],
   }),
   'GET /api/projects': ProjectStates.parse({
@@ -571,8 +574,8 @@ export const PROJECT: Record<string, unknown> = {
       user: {
         stacks: true,
         mode: 'away',
-        owners: { 'larkspur-studio': { workMode: 'fix', session: 'terminal', maxOpenPullRequests: 8 } },
-        repos: { [APP]: { workMode: 'build', maxWorkers: 3 } },
+        owners: { 'larkspur-studio': { workMode: 'maintain', session: 'terminal', maxOpenPullRequests: 8 } },
+        repos: { [APP]: { workMode: 'active', maxWorkers: 3 } },
       },
     },
   },
@@ -594,7 +597,7 @@ export const PROJECT: Record<string, unknown> = {
       })),
     },
     settings: {
-      workMode: here('workMode', 'build'),
+      workMode: here('workMode', 'active'),
       whoseWork: byDefault('whoseWork', 'all'),
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),

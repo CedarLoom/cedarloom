@@ -32,6 +32,7 @@ import { dataOf, focused, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
 import { useRequest } from './request.ts';
+import { shownName } from './schema-text.ts';
 import { saveSetting } from './setting-change.tsx';
 import { ItemLink } from './starts.tsx';
 import type { ChoicesSearch } from './view-search.ts';
@@ -72,7 +73,7 @@ const levelName = (name: string): string => text('ui.autonomy.level', { level: n
 // That the user's own answer for merges lets a merge through, so no level would ask, with the way there.
 const RowDecides = (): ReactNode => (
   <Text size="sm">
-    {text('ui.choices.row-decides', { action: actionTitle('merge') })}{' '}
+    {text('ui.choices.row-decides', { action: shownName(actionTitle('merge')) })}{' '}
     <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('autonomy.actions')} {...props} />}>
       {text('ui.view', { view: 'settings' })}
     </Anchor>

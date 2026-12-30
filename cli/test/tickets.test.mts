@@ -6,7 +6,7 @@ import { fakeHost, hostAnswer, setup } from './fixtures.mts';
 
 // gh lists one open issue of every repository but o/gone.
 function watching(repos: string[], owners: object = {}) {
-  const { home, cli } = setup(JSON.stringify({ owners, repos: Object.fromEntries(repos.map((repo) => [repo, { workMode: 'fix' }])) })), bin = join(home, 'bin');
+  const { home, cli } = setup(JSON.stringify({ owners, repos: Object.fromEntries(repos.map((repo) => [repo, { workMode: 'maintain' }])) })), bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const args = process.argv.slice(2), repo = args[args.indexOf('-R') + 1];
@@ -30,7 +30,7 @@ test('tickets --json: a failure prints the error document, and an owner whose re
   const { cli } = watching(['o/gone']);
   const failed = cli('tickets', 'o/gone', '--json');
   assert.deepEqual([failed.status, failed.stdout], [1, '{"error":{"code":"failed","params":{}}}\n']);
-  const part = watching(['o/r'], { me: { workMode: 'fix' } });
+  const part = watching(['o/r'], { me: { workMode: 'maintain' } });
   fakeHost(part.home, hostAnswer, { offline: true });
   const out = part.cli('tickets', '--json');
   assert.deepEqual([out.status, JSON.parse(out.stdout)], [1, { tickets: [ticket('o/r')] }]);

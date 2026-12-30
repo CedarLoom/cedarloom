@@ -180,7 +180,7 @@ test('guard push: a line that is not plain counts every folder it names', async 
 test('guard push: a push the guard cannot tell passes to a literal local path outside every watched checkout', async () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-push-config-')), start = repository(), top = mkdtempSync(join(tmpdir(), 'guard-local-'));
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { workMode: 'fix' } } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/r': { workMode: 'maintain' } } }));
   const env = { XDG_CONFIG_HOME: home, XDG_STATE_HOME: home }, bare = join(top, 'bare.git'), fresh = join(top, 'fresh.git');
   execFileSync('git', ['init', '--quiet', '--bare', bare]);
   const checkout = (repo: string) => { const folder = repository(); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${repo}.git`]); return folder; };
