@@ -16,7 +16,7 @@ import { initRepo } from '../../shared/test/git-repo.mts';
 // alone: names unique to the run, and each cleanup scoped to the fixture's repository. It runs only when asked, and alone.
 const ENGINE = process.env['CEDARLOOM_ENGINE_TEST'] ?? '';
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test packages/providers/test/devcontainer-engine.test.mts';
-const BASE = 'FROM mirror.gcr.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab\n';
+const BASE = 'FROM mirror.gcr.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e\n';
 
 const engine = () => requireProgram(ENGINE);
 const sh = (...args: string[]) => execFileSync(engine(), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
