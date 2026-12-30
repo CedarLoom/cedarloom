@@ -103,6 +103,15 @@ test('owner issues: the issues of one scanning tool\'s alerts become the oldest 
   assert.deepEqual(handled(), Object.fromEntries([1, 2, 3, 4].map((n) => [`o/r code-scanning-${n}-report`, { issue: 2 }])));
 });
 
+test('owner issues: a scanning tool\'s alert that moves twice leaves no issue open, also where the first one\'s cleanup failed', () => {
+  change((h) => { h.issues = [1, 2, 3].map((n) => ({ number: n, title: `Security alert: code-scanning #${n}`, body: `https://github.com/o/r/security/code-scanning/${n}\n\nx`, state: 'OPEN', closedAt: null, comments: 0 })); });
+  writeFileSync(alertsFile, JSON.stringify({ 'o/r code-scanning-1-report': { left: 1 }, 'o/r code-scanning-2-report': { issue: 2 }, 'o/r code-scanning-3-report': { issue: 2 }, 'o/r code-scanning-3-fix': { left: 3 } }));
+  set({ 'code-scanning': [1, 2, 3].map((n) => scan(n)) });
+  for (let i = 0; i < 3; i++) poll();
+  assert.deepEqual(issues(), [[1, 'OPEN', [1, 2, 3]], [2, 'CLOSED', []], [3, 'CLOSED', []]]);
+  assert.deepEqual(handled(), Object.fromEntries([1, 2, 3].map((n) => [`o/r code-scanning-${n}-report`, { issue: 1 }])));
+});
+
 test('owner issues: a new alert joins the open issue, a fixed one leaves it, the last one closes it, and one that opens again gets an issue', () => {
   set({ dependabot: [lodash(1)] });
   poll();

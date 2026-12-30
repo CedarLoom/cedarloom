@@ -201,8 +201,9 @@ export function issueText(repo: string, key: string, links: RepositoryLinks, fai
 
 // The longest title of a group: the search that finds an issue by its title takes 256 characters.
 const TITLE_MAX = 200;
-// The most alerts the issue of a tool links, as GitHub takes 65,536 characters in a body and a tool can report thousands.
-const LINKS_MAX = 300;
+// The most alerts the issue of a tool links, and the most characters of their lines, as GitHub takes 65,536 in a body, a tool can report
+// thousands and a host's name can be long.
+const LINKS_MAX = 300, LINKS_LENGTH = 60_000;
 // The owner issue of alerts, all of one group: it names the package and manifest, or the scanning tool alone, and links each alert, whose
 // page shows what can change, as its severity and patched version. links: the alerts it stands for (ends.mts ownerIssue).
 export function reportText(alerts: Alert[]): { title: string; body: string; links: string[] } {
@@ -210,12 +211,13 @@ export function reportText(alerts: Alert[]): { title: string; body: string; link
   if (!first) throw new Error('an owner issue needs an alert');
   const { kind, number, pkg, tool } = first, links = alerts.map((a) => a.url), numbered = `Security alert: ${kind} #${number}`;
   if (tool) {
-    const more = links.length - LINKS_MAX;
+    let room = LINKS_LENGTH;
+    const shown = links.slice(0, LINKS_MAX).map((l) => `- ${l}`).filter((line) => (room -= line.length + 1) >= 0), more = links.length - shown.length;
     return {
       title: `Security alert: ${tool} (code scanning)`,
       body: [
         `Open code scanning alerts of \`${tool}\`:`, '',
-        ...links.slice(0, LINKS_MAX).map((l) => `- ${l}`), ...(more > 0 ? [`- and ${more} more`] : []), '',
+        ...shown, ...(more > 0 ? [`- and ${more} more`] : []), '',
         'Each link shows what the tool found: fix it in the code, or dismiss the alert with a reason. The CedarLoom watcher adds the tool\'s new alerts here and closes this issue once none of its alerts is open.',
       ].join('\n'),
       links,

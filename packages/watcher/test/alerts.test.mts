@@ -151,6 +151,12 @@ test('alerts: the issue of a scanning tool with more alerts than a body holds sa
   assert.equal(links.length, 1000);
   assert.equal(body.match(/code-scanning\/\d+/g)?.length, 300);
   assert.match(body, /^- and 700 more$/m);
+  // A long host name: the body stays below GitHub's 65,536 characters, and what it leaves out is counted.
+  const long = reportText(triage('o/r', { 'code-scanning': Array.from({ length: 300 }, (_, i) => ({ ...bare(i + 1), severity: 'high', tool: 'CodeQL' })) }, { ...githubLinks, webUrl: () => `https://${'h'.repeat(295)}` }));
+  assert.ok(long.body.length < 65_000);
+  assert.equal(long.links.length, 300);
+  assert.equal(long.body.match(/^- https:/gm)?.length, 196);
+  assert.match(long.body, /^- and 104 more$/m);
   const odd = text(1, 'x` @someone');
   assert.doesNotMatch(`${odd.title}\n${odd.body}`, /@someone/);
 });

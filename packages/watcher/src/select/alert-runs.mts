@@ -209,10 +209,11 @@ export function pollAlerts(repo: string, clone: () => string, base: string, open
   const issuesOf = (group: Alert[]) => [...new Set(group.flatMap((a) => issueOf(a) ?? []))].toSorted((a, b) => a - b);
   const openOf = (group: Alert[]) => issuesOf(group).filter((n) => issueState(repo, n) === 'OPEN');
   // Sends fresh, alerts of group no issue stands for, to the owner: with the group's open issue, else with a new one. The alerts of its closed
-  // issues move along, so the group has one issue; those of another open issue stay there, but a scanning tool's move along too.
+  // issues move along, so the group has one issue; those of another open issue stay there, but a scanning tool's move along too,
+  // each once the issue it left before is cleaned up (gone below), as its entry names one such issue.
   const send = (group: Alert[], fresh: Alert[]) => {
     const open = openOf(group);
-    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || ((a.tool !== undefined || !open.includes(n)) && !unsure.has(a.key)); });
+    const listed = group.filter((a) => { const n = issueOf(a); return n === undefined ? fresh.includes(a) : n === open[0] || ((!open.includes(n) || (a.tool !== undefined && handled[twin(a.key)]?.left === undefined)) && !unsure.has(a.key)); });
     const issue = ownerIssue(repo, reportText(listed), false, open[0]);
     for (const a of listed) if (!unsure.has(a.key)) {
       const from = issueOf(a);
