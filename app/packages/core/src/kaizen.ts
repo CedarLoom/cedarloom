@@ -19,18 +19,21 @@ export type OwnerVerdict = z.infer<typeof OwnerVerdict>;
 export const OwnerReason = z.enum(['right-result', 'too-much-code', 'hard-to-read', 'asked-too-much', 'wrong-scope']);
 export type OwnerReason = z.infer<typeof OwnerReason>;
 
+/** Free text passed as one argument of a command, which holds no null character. */
+export const argumentText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    // oxlint-disable-next-line no-control-regex -- the range refuses that character on purpose
+    .regex(/^[^\u0000]*$/);
+
 /** The owner's own score of a finished task, as `cedarloom score <owner/repo#n> --mine` takes it. */
 export const OwnerScore = z.strictObject({
   task: IssueRef,
   verdict: OwnerVerdict,
   reasons: z.array(OwnerReason),
-  // No null character: the note is passed as one argument, which cannot hold one.
-  note: z
-    .string()
-    .trim()
-    .max(500)
-    // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
-    .regex(/^[^\u0000]*$/),
+  note: argumentText(500),
 });
 export type OwnerScore = z.infer<typeof OwnerScore>;
 

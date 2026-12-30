@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { argumentText } from './kaizen.ts';
 import { RepoName } from './watcher-control.ts';
 
 /** A check's name as one argument of `cedarloom scorer`: never a flag, without control characters. */
@@ -67,13 +68,7 @@ export type CheckTrial = z.infer<typeof CheckTrial>;
 /** A check of one sentence, as `cedarloom scorer new <name> --rubric=<sentence> [--partly]` writes it. */
 export const CheckNew = z.strictObject({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
-  sentence: z
-    .string()
-    .trim()
-    .min(1)
-    .max(500)
-    // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
-    .regex(/^[^\u0000]*$/),
+  sentence: argumentText(500).min(1),
   partly: z.boolean(),
 });
 export type CheckNew = z.infer<typeof CheckNew>;
@@ -81,13 +76,7 @@ export type CheckNew = z.infer<typeof CheckNew>;
 /** A new rubric of your check, as `cedarloom scorer edit <name> --rubric=<text>` writes it. */
 export const CheckEdit = z.strictObject({
   name: CheckName,
-  rubric: z
-    .string()
-    .trim()
-    .min(1)
-    .max(8000)
-    // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
-    .regex(/^[^\u0000]*$/),
+  rubric: argumentText(8000).min(1),
 });
 export type CheckEdit = z.infer<typeof CheckEdit>;
 

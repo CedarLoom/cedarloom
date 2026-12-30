@@ -77,8 +77,7 @@ import {
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
-import { checkRoutes } from './checks-api.ts';
-import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
+import { checkRoutes, kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
 const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
