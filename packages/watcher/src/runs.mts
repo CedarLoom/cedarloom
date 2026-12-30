@@ -31,7 +31,7 @@ import { weekHold } from './week.mts';
 function privateNames(repo: string, cfg: Config, memory: Listing, appBot: string | null | undefined): string[] {
   const listed = watched(cfg, memory).map(([r]) => r);
   for (const r of [repo, ...listed]) loginAt(r, memory);
-  const unlisted = Object.keys(cfg.owners).find((o) => cfg.owners[o]?.workMode !== 'off' && !memory.discovered.has(o.toLowerCase()));
+  const unlisted = Object.keys(cfg.owners).find((o) => !memory.discovered.has(o.toLowerCase()));
   if (unlisted !== undefined) throw new Error(`the repositories of ${unlisted} were not listed, so no text is checked for their names`);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
@@ -116,8 +116,8 @@ export function windowEnd(hours: string, now: Date): number {
 export function pollKaizen(poll: Poll, repos: [string, string | undefined][]) {
   const at = 'kaizen run', { cfg } = poll, { auto } = cfg.kaizen;
   // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
-  // watched repository in work mode build counts: no other reads its ready issues again, which would clear its entry.
-  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(cfg, repo) === 'build' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
+  // watched repository in work mode active counts: no other reads its ready issues again, which would clear its entry.
+  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && modeOf(cfg, repo) === 'active' && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
   const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
   const { at: last, run } = kaizenRun(), now = new Date();
   if (run && workerRuns(run)) return note(poll, at, (!auto ? stopKaizen('kaizen.auto is off') : waits ? stopKaizen(`a start waits (${waits})`) : null) ?? `the kaizen run ${run.pid} goes`);

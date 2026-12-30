@@ -33,9 +33,9 @@ test('mishap detect: the detectors record three failed ends in a row of one agen
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-03T10:00:00.000Z info o/r#1: follow-up 1 started: CI red: check, lint, test (macos, 22), test (ubuntu, 22)',
     '2026-11-04T10:00:00.000Z info o/r#1: follow-up 2 started: CI red: test (ubuntu, 22)',
-    '2026-11-05T10:00:00.000Z info o/r#2: wait: the repository is in work mode watch, no follow-up for CI red: check, test (ubuntu, 22); a merge conflict with main',
+    '2026-11-05T10:00:00.000Z info o/r#2: wait: the repository is in work mode off, no follow-up for CI red: check, test (ubuntu, 22); a merge conflict with main',
     '2026-11-06T08:00:00.000Z info o/r#7: not picked: something new',
-    '2026-11-06T09:00:00.000Z info o/r#8: not picked: the repository is in work mode watch',
+    '2026-11-06T09:00:00.000Z info o/r#8: not picked: the repository is in work mode off',
     '2026-11-06T09:30:00.000Z info o/r#9: held: a reason nobody knows',
     '2026-11-09T10:00:00.000Z info o/r#3: follow-up 1 started: CI red: check, test (ubuntu, 22)',
     // The hold the day before the follow-up names no pictures; the follow-up's own line does, and its day counts.

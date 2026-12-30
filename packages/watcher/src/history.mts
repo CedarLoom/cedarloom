@@ -1,8 +1,8 @@
-// The history of what happened (docs/monitor.md#history): the cedarloom command appends one line per write command to actions.jsonl in
+// The history of what happened (docs/monitor.md#history): the cedarloom command and a chat message (chat-acts.mts) append one line per write to actions.jsonl in
 // the watcher's state folder (record), and history lists those lines merged with the task events of tasks.jsonl, the defaults of
 // choices.jsonl, the guard's refusals of its action log and the decisions in the run journals, newest first.
 // Usage: node history.mts record <json>
-//        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|agent|watcher|owner] [--task <owner/repo#n>]
+//        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|telegram|discord|slack|agent|watcher|owner] [--task <owner/repo#n>]
 import { type Dirent, mkdirSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,10 +21,12 @@ import { scope } from '@cedarloom/config/scope';
 // scope, key: where a config write went, key as `config set` takes it; before and after: the values, null where redacted (a secret
 // key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, retry --note, handback --summary).
 type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
-const ACTORS = ['cli', 'app', 'agent', 'watcher', 'owner'] as const;
+// Who wrote an action: the terminal, the app, the chat service of a message or an agent's session.
+const WRITERS = ['cli', 'app', 'telegram', 'discord', 'slack', 'agent'] as const;
+const ACTORS = [...WRITERS, 'watcher', 'owner'] as const;
 type Actor = (typeof ACTORS)[number];
 // agent, session: of an agent's action, where known.
-type Recorded = { at: string; actor: Exclude<Actor, 'watcher' | 'owner'>; agent?: string | null; session?: string | null; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; note?: string; config: Config | null } & Byline;
+type Recorded = { at: string; actor: (typeof WRITERS)[number]; agent?: string | null; session?: string | null; command: string; target: string; repo: string | null; outcome: 'ok' | 'refused'; reason: string | null; note?: string; config: Config | null } & Byline;
 // By: who did it, by the account at the code host, with a null host and id where an entry holds the login alone, and the computer's id; each null where the entry holds none.
 type By = { account: { host: string | null; id: string | null; login: string } | null; computer: string | null };
 const NOBODY: By = { account: null, computer: null };
@@ -38,11 +40,10 @@ type Entry = { at: string; kind: 'action' | 'task' | 'choice' | 'refusal' | 'dec
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const safe = (v: unknown) => { const t = text(v); return t === null ? null : redact(t); };
 
-// The line of a recorded action, from the command's JSON: only its own fields, so no other text reaches the file.
-function recorded(json: string, at = new Date().toISOString()): Recorded {
-  const r = JSON.parse(json) as Record<string, unknown>;
+// The line of a recorded action: only its own fields, so no other text reaches the file.
+function recorded(r: Record<string, unknown>, at = new Date().toISOString()): Recorded {
   const c = r['config'] as Record<string, unknown> | null | undefined, note = safe(r['note']);
-  if (!['cli', 'app', 'agent'].includes(String(r['actor'])) || !['ok', 'refused'].includes(String(r['outcome'])) || !text(r['command']) || !text(r['target'])) throw new Error('not an action: actor, command, target and outcome are required');
+  if (!WRITERS.some((w) => w === r['actor']) || !['ok', 'refused'].includes(String(r['outcome'])) || !text(r['command']) || !text(r['target'])) throw new Error('not an action: actor, command, target and outcome are required');
   return {
     at, actor: r['actor'] as Recorded['actor'], ...(r['actor'] === 'agent' ? { agent: safe(r['agent']), session: safe(r['session']) } : {}), command: text(r['command'])!, target: safe(r['target'])!, repo: text(r['repo']), outcome: r['outcome'] as Recorded['outcome'], reason: safe(r['reason']), ...(note === null ? {} : { note }),
     config: c ? { scope: String(c['scope']), key: String(c['key']), before: c['before'] ?? null, after: c['after'] ?? null, redacted: c['redacted'] === true } : null,
@@ -100,7 +101,7 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
   // The task a text names as owner/repo#n, by its issue or pull request.
   const named = (ref: string) => (!ENTRY.test(ref) ? null : issues.has(ref.toLowerCase()) ? ref : issueOf.get(ref.toLowerCase()) ?? ref);
   const actions = rows<Recorded>(ACTIONS).filter((a): a is Recorded => typeof a.at === 'string' && !Number.isNaN(Date.parse(a.at)) && typeof a.command === 'string' && typeof a.target === 'string')
-    .map((a): Entry => ({ at: a.at, kind: 'action', task: named(a.target), actor: a.actor === 'app' || a.actor === 'agent' ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, ...(typeof a.note === 'string' ? { note: a.note } : {}), config: a.config ?? null, ...byOf(a) }));
+    .map((a): Entry => ({ at: a.at, kind: 'action', task: named(a.target), actor: WRITERS.includes(a.actor) ? a.actor : 'cli', agent: a.agent ?? null, session: a.session ?? null, repo: a.repo ?? null, command: a.command, target: a.target, outcome: a.outcome ?? null, reason: a.reason ?? null, ...(typeof a.note === 'string' ? { note: a.note } : {}), config: a.config ?? null, ...byOf(a) }));
   // An open event tells no more than that its pull request changed.
   const tasks = events.filter((e) => e.event !== 'open').map((e): Entry => ({
     at: e.at, kind: 'task', task: taskOf({ repo: e.repo, issue: e.own, pr: e.pr }), actor: 'watcher', agent: null, session: null, repo: e.repo, command: e.event, target: `${e.repo}#${e.pr ?? e.issue ?? ''}`,
@@ -119,13 +120,15 @@ function history(from: string, repo?: string, actor?: string, task?: string): En
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
+export function recordAction(action: Record<string, unknown>) {
+  const row = recorded(action);
+  mkdirSync(dirname(ACTIONS), { recursive: true, mode: 0o700 });
+  // A refused setup may not know its clone's host yet: the user config's provider would be asked in its place.
+  append(ACTIONS, { ...row, ...(row.command === 'setup' && row.outcome === 'refused' ? bylineOf() : byline(row.repo)) });
+}
+
 function main(args: string[]) {
-  if (args[0] === 'record') {
-    const row = recorded(args[1] ?? '');
-    mkdirSync(dirname(ACTIONS), { recursive: true, mode: 0o700 });
-    // A refused setup may not know its clone's host yet: the user config's provider would be asked in its place.
-    return append(ACTIONS, { ...row, ...(row.command === 'setup' && row.outcome === 'refused' ? bylineOf() : byline(row.repo)) });
-  }
+  if (args[0] === 'record') return recordAction(JSON.parse(args[1] ?? '') as Record<string, unknown>);
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' }, repo: { type: 'string' }, actor: { type: 'string' }, task: { type: 'string' } } });
   if (values.actor !== undefined && !ACTORS.some((a) => a === values.actor)) throw new Error(`--actor: one of ${ACTORS.join(', ')}`);
   if (values.task !== undefined && !ENTRY.test(values.task)) throw new Error('--task: owner/repo#n');

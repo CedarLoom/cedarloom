@@ -4,6 +4,10 @@
 
 The settings are built to [settings-design.html](settings-design.html), in English with invented data. It replaces the page `settings` of `app-design.html`, its guards tab included. See [Settings](#settings).
 
+The page Projects is built to [projects-design.html](projects-design.html), in English with invented data. It replaces the pages `projects` and `board` of `app-design.html`. See [Projects](#projects).
+
+Starting a bench run and reading its result is built to [bench-design.html](bench-design.html), in English with invented data. It replaces the pages `bench-start` and `bench-run` of `app-design.html`; the list of runs stays. See [Bench](#bench).
+
 ## Open it
 
 Open the file in a browser. It needs no server and loads nothing. "Design preview" at the bottom left changes the state, the number of agents, the colors and the language, and the address keeps them:
@@ -13,11 +17,11 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 - **Page:** the word after `#`, as in the [table of pages](#pages). `sel=<id>` opens a row, `tab=<name>` a tab.
 - **State:** `normal`, `empty`, `loading`, `error`, `offline`, `stopped` (the watcher) or `read` (the app only reads).
 - **`still=1`** keeps Home from announcing new rows.
-- **Width:** from 1366 px Home also names agent and model. Below 1100 px the side column is a sheet. Up to 900 px it is the phone layout, where a table row becomes lines under its name.
+- **Width:** Home also names agent and model where its list is wide enough. Below 1100 px the side column is a sheet. Up to 900 px it is the phone layout, where a table row becomes lines under its name.
 
 ## What holds
 
-1. The app is built to this file, the settings to `settings-design.html`.
+1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`, a bench run to `bench-design.html`.
 2. "Your steps" are in the Inbox, not on the Board.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
@@ -25,6 +29,10 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 6. "Revert it" and an answer in your own words stay out until the app can do them.
 7. Without a connection the app shows what it read last and changes nothing. Answers alone are kept in the browser until it is back; a critical approval needs the connection.
 8. A flow stays the drawing.
+9. Up to 900 px no line stands empty under a title. A message lies over the page, above the status line, so it moves nothing, until it is read or closed; its Undo is in the status line. It keeps above the button or field in use, and the end of the page scrolls clear of it. What belongs to a page, as what its figures count, stands under the title. Wider screens keep the one line under every title.
+
+10. A page is at most 100rem wide and starts at the left; the drawing of a flow keeps the window's width. The filters of Tasks are at most 48rem wide.
+11. "Free now" stands beside the page from 1600 px; below that its button opens it. Home names agent and model where its list is wider than 66rem. The file draws both from other widths.
 
 ## Settings
 
@@ -37,9 +45,48 @@ Open `settings-design.html` in a browser. `#/t/<topic>` opens a topic, `#/t/<top
 - **A question** comes only when a change lets CedarLoom do more alone or weakens a protection. It floats at the row and moves nothing, and it is red when critical is included. Raising a usage line or the number of workers does not ask: Undo is enough.
 - **On a project** a change holds only for the user, until "Share with the team" writes it into the repository's `cedarloom.json`.
 
-In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed".
+In the file and not in the app: the two rows "Use the reviewed flow from" and "Review from". The app has one main review slider in their place, "Second agent reviews from". The gate `review` alone stands under "Rarely needed". The branch rules keep one order, so reading them from the host moves no row.
 
-Not in the file: German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
+Not in the file: the factory map on top of Home, German texts, the editors for triggers, flows and own levels, the rule form of the guards, sign-in and plugin approval. They keep what they do today, in the new frame.
+
+## Projects
+
+Open `projects-design.html` in a browser. "Example data" switches between two organizations, one with 60 projects and a single project.
+
+- **One page:** each project stands once, under its organization, with its state, five numbers and its work mode. The Board goes; the start order and the open tickets get a page of their own, Tickets.
+- **State** says only what the numbers do not: a main branch that fails, the tickets that wait for Active.
+- **A number** opens its tasks in the side column. A zero is plain text.
+- **Three work modes:** Off starts and merges nothing, and a running agent finishes its task. Maintain starts no new ticket and finishes open work. Active starts new tickets too.
+- **An organization's switch** moves the projects without a setting of their own, and says beside it how many keep theirs. "Own setting" marks a project that does not move with its organization, also when both have the same mode; "Follow" lets it move again.
+- **One question,** before a whole organization becomes Active: how many projects change, how many tickets wait, how many start at once and which projects keep their own. Everything else has Undo.
+- **The switch is three buttons,** no radio group: the arrow keys move, Enter or Space switches, so no mode is set in passing.
+- **A project with only zeros and no problem** is folded into one line under its organization. That is decided when the page opens; later the line only says that some have work now.
+- **A single project** gets no row for its organization.
+
+Not in the file: loading, failed reads, the filter and German texts. They keep what they do today.
+
+## Bench
+
+Open `bench-design.html` in a browser. "Example data" switches between the start page, a run at work and its results, and the address keeps it, such as `bench-design.html#endedMany`.
+
+The start page:
+
+- **One page, no tabs:** pick one finished task, add setups, start. The switch "All options" adds the rest: several tasks, a flow and a reviewer for each setup, the tries.
+- **"As it ran" is always in the run,** with the agent, model, effort and flow of the task's record. A task the bench cannot run says why and cannot be picked.
+- **A card per risk level** adds the setup your settings give a ticket of that risk.
+- **One table per agent** has a row for each model and a column for each effort. A cell is one setup with its price a try. The name of a model, an effort or the agent adds all its setups, and a second click takes them out. A line above the tables says before the click what it adds and costs.
+- **"This run" stays in sight** with every setup, the tries, the time, the tokens and the cost. A run holds 20 setups. Start asks once, with the cost.
+- **From six setups on** it offers one try each first, then only the best three again.
+
+The result:
+
+- **The answer comes first:** which setup to use for which risk, with the best, the cheapest and the fastest that are as good. When every score range overlaps and the best is not the cheapest, it says that nothing can be concluded yet, and which tries would settle it at what cost.
+- **From seven setups on** a chart shows score against cost. A setup no other beats has a filled dot and a letter, the advised one a double ring. Below stand "Did more effort pay off?", one row for each model, and the ranked table. Setups clearly worse than the best and beaten at their cost are folded into one line.
+- **A try that reached the usage limit** is shown and paid for, but not counted.
+- **While a run is at work** the rows keep the order of the run and the answer keeps its size, so nothing moves when it ends.
+- **"Use for builds" and "Learn more first"** stand beside the result. A next step only fills the start page.
+
+Not in the file: suites, comparing two runs, sharing a run, one try in full, loading, failed reads and German texts. They keep what they do today.
 
 ## What is in the file and not in the app
 
@@ -73,15 +120,16 @@ The changed screenshots are committed in both themes, and the way of each task i
 | In the file                                               | View in `packages/ui/src`                                                                                                                                                                    |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                                                               |
-| `home`                                                    | `home.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                                   |
+| `home`                                                    | `home.tsx`, `factory-map.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                |
 | `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                                                           |
 | `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                               |
 | `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                    |
 | `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                                                                     |
-| `projects`, `project`, `org`                              | `projects.tsx`, `project.tsx`, `project-overview.tsx`, `organization.tsx`                                                                                                                    |
+| `projects`, `project`                                     | `projects.tsx`, `project.tsx`, `project-overview.tsx`                                                                                                                                        |
 | `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                             |
 | `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                    |
-| `bench`, `bench-run`, `bench-start`                       | `bench.tsx`, `bench-show.tsx`, `bench-try.tsx`, `bench-start.tsx`                                                                                                                            |
+| `bench`                                                   | `bench.tsx`, `bench-runs.tsx`, `bench-try.tsx`                                                                                                                                               |
+| `bench-start`, `bench-run`, in `bench-design.html`        | `bench-start.tsx`, `bench-setups.tsx`, `bench-model-list.tsx`, `bench-show.tsx`, `bench-advice.tsx`, `bench-chart.tsx`, `bench-table.tsx`, `bench-tries.tsx`, `bench-use.tsx`                |
 | `metrics`, `cost`, `usage`, `groups`                      | `flow.tsx`, `cost.tsx`, `usage.tsx`, `cost-groups.tsx`                                                                                                                                       |
 | `health`, `resources`, `logs`                             | `health.tsx`, `resources.tsx`, `logs.tsx`                                                                                                                                                    |
 | `settings`, in `settings-design.html`                     | `settings.tsx`, `settings-form.tsx`, `usage-now.tsx`, `account-limits.tsx`, `features.tsx`, `agents.tsx`, `guards.tsx`, `config.tsx`, `extension-settings.tsx`, `plugins.tsx`, `display.tsx` |

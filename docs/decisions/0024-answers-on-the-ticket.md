@@ -1,5 +1,7 @@
 # 0024: Answers are given on the ticket
 
+Superseded by [0026](0026-answers-from-a-chat.md): a chat may answer a question.
+
 ## Context
 
 A notice reaches a desktop, a phone, a chat or a mailbox through services CedarLoom does not control ([0009](0009-providers-by-capability.md)). Many of them offer replies and buttons. A channel holds other people and bots, and a relay's secret URL or a topic name is enough to post there, so an answer from it proves no identity.

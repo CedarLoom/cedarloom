@@ -7,9 +7,9 @@ import { pick, threadText } from '../src/ready.mts';
 
 const by = (author: string | null, association = 'NONE'): Editor => ({ author, association });
 const item = (author: Editor, editors: Editor[] = []) => ({ ...author, editors, body: 'Goal.', at: '2026-12-01T00:00:00Z', url: 'u' });
-type Rule = { home?: string; issues?: string; repository?: string; trustedAuthors?: string[]; appBot?: string | undefined };
-const rule = ({ home = 'o/r', issues = 'gitlab', repository = issues, trustedAuthors = ['listed'], appBot }: Rule = {}) => issueTrust({
-  repo: 'o/r', home, cfg: { trustedAuthors, providers: { issues, repository } }, appBot, writes: (login) => login === 'writer',
+type Rule = { home?: string; issues?: string; repository?: string; trustedAuthors?: string[]; appBot?: string | undefined; started?: { title: string; body: string } };
+const rule = ({ home = 'o/r', issues = 'gitlab', repository = issues, trustedAuthors = ['listed'], appBot, started }: Rule = {}) => issueTrust({
+  repo: 'o/r', home, cfg: { trustedAuthors, providers: { issues, repository } }, appBot, writes: (login) => login === 'writer', started,
 });
 
 test('issue trust: in a repository\'s own tracker the author and every editor need write access or trustedAuthors, on each host', () => {
@@ -31,6 +31,14 @@ test('issue trust: an edit by an account its host says may write, but does not n
     assert.equal(rule({ issues }).counts(edited('listed')), true, issues);
     for (const outside of [rule({ issues, repository: 'github' }), rule({ issues, home: 'o/tracker' })]) assert.equal(outside.counts(edited('listed')), false, issues);
   }
+});
+
+test('issue trust: in an outside tracker an issue changed by an account its host does not name counts only with the title and body its run started with', () => {
+  const { counts } = rule({ issues: 'forgejo', home: 'o/tracker', started: { title: 'Add it', body: 'Goal.' } });
+  const changed = (author: string, text: object = {}, editor = by(null, 'COLLABORATOR')) => ({ ...item(by(author), [editor]), title: 'Add it', ...text });
+  assert.equal(counts(changed('listed')), true);
+  assert.deepEqual([{ body: 'Goal. And more.' }, { title: 'Drop it' }].map((text) => counts(changed('listed', text))), [false, false]);
+  assert.deepEqual([counts(changed('stranger')), counts(changed('listed', {}, by('stranger')))], [false, false]);
 });
 
 test('issue trust: an answer needs an author with write access and every editor\'s text to count, and the App\'s bot gives none', () => {
@@ -87,7 +95,7 @@ test('issue trust: a ready issue with the outside line is not picked and takes n
   const body = '**Goal:** Fix it.\n\n**Done when:**\n\n- [ ] It works. Check: `true`\n\n**Size:** S\n';
   const names = { session: 'cl:session', needsHuman: 'cl:needs-human', deferred: 'cl:deferred' } as Parameters<typeof pick>[1]['labels'];
   const ready = (number: number, text: string, queued?: number) => ({ number, labels: [{ name: 'cl:ready-for-agent' }], labeler: 'writer', blockers: [], files: [], body: text, ...(queued === undefined ? {} : { queued }) });
-  const { picked, skipped } = pick([ready(1, `${body}\n<!-- cedarloom: outside -->\n`), ready(2, body), ready(3, `${body}\n<!-- cedarloom: outside -->\n`, 1)], { trusted: () => true, room: 1, labels: names, waits: 'room', now: 0, pull: () => 'merged' });
+  const { picked, skipped } = pick([ready(1, `${body}\n<!-- cedarloom: outside -->\n`), ready(2, body), ready(3, `${body}\n<!-- cedarloom: outside -->\n`, 1)], { trusted: () => true, room: 1, labels: names, waits: 'room', now: 0, pull: () => 'merged', ticket: () => null });
   assert.deepEqual(picked, [2]);
   assert.deepEqual(skipped.map((s) => [s.number, s.problems, s.reason.includes('remove the line yourself')]), [[3, undefined, true], [1, undefined, true]]);
 });

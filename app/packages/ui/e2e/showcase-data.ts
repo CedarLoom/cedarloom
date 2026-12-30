@@ -28,6 +28,7 @@ import {
   RubricScores,
   RunListResult,
   SettingsRead,
+  SharedFile,
   HealthReport,
   SetupChecks,
   WatchedRepos,
@@ -267,6 +268,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     efforts: { claude: ['medium', 'high', 'xhigh', 'max'], codex: ['medium', 'high', 'xhigh'] },
     k: 2,
+    prices: [],
   }),
   'GET /api/bench/suggested': BenchSuggested.parse([
     {
@@ -569,7 +571,7 @@ export const ANSWERS: Record<string, unknown> = {
     pages: githubPages(FIELD, TIDE, APP, CLI),
     repos: [FIELD, TIDE, APP, CLI].map((repo) => ({
       repo,
-      workMode: 'build',
+      workMode: 'active',
       clone: repo === CLI ? null : `/home/owner/src/${repo.split('/')[1]}`,
     })),
     findings: [],
@@ -696,11 +698,13 @@ export const PROJECT: Record<string, unknown> = {
       user: {
         stacks: true,
         mode: 'away',
-        owners: { 'larkspur-studio': { workMode: 'fix', session: 'terminal', maxOpenPullRequests: 8 } },
-        repos: { [APP]: { workMode: 'build', maxWorkers: 3 } },
+        owners: { 'larkspur-studio': { workMode: 'maintain', session: 'terminal', maxOpenPullRequests: 8 } },
+        repos: { [APP]: { workMode: 'active', maxWorkers: 3 } },
       },
     },
   },
+  // Its cedarloom.json is committed and merged as it stands.
+  'GET /api/settings/file': SharedFile.parse({ committed: settings.values.project, merged: settings.values.project }),
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
     acts: {
@@ -717,7 +721,7 @@ export const PROJECT: Record<string, unknown> = {
       })),
     },
     settings: {
-      workMode: here('workMode', 'build'),
+      workMode: here('workMode', 'active'),
       whoseWork: byDefault('whoseWork', 'all'),
       priority: { value: 'high', layer: 'project', key: ['priority'] },
       'autonomy.level': byDefault('autonomy.level', 'high'),

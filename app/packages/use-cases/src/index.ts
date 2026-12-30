@@ -10,6 +10,7 @@ export {
   settingOverrides,
   settingsRead,
 } from './settings.ts';
+export { sharedFile } from './shared-file.ts';
 export {
   benchAdd,
   benchAgain,
@@ -133,6 +134,7 @@ export { ownRuleText, ruleTexts } from './rule-texts.ts';
 export { guardList, guardTest } from './guard.ts';
 export { historyEntries, historyRevert } from './history.ts';
 export { extensionRuns } from './extension-run.ts';
+export { checkCopy, checkEdit, checkEstimate, checkNew, checkReset, checks, checkTrial } from './checks.ts';
 export { kaizenRuns } from './kaizen-run.ts';
 export { readConfigFile } from './config-file.ts';
 export type { Opened } from './opened.ts';

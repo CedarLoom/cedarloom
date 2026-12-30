@@ -271,8 +271,8 @@ const GIT_READ = [
   'submodule.recurse=false',
 ];
 
-// What `git` printed for a read of the clone, null where it is missing, failed or was stopped at its limit.
-const readGit = async (exec: Exec, args: readonly string[]): Promise<string | null> => {
+/** What `git` printed for a read of the clone, null where it is missing, failed or was stopped at its limit. */
+export const readGit = async (exec: Exec, args: readonly string[]): Promise<string | null> => {
   try {
     const done = await exec('git', [...GIT_READ, ...args]);
     return done?.exitCode === 0 ? done.stdout.trim() : null;

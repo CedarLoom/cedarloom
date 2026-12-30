@@ -9,15 +9,26 @@ import type { WatchedRepos } from './watched-repos.ts';
 // The views read what the browser keeps.
 vi.stubGlobal('localStorage', { getItem: () => null });
 
-const watched = (repos: { repo: string; workMode: 'build'; clone: null }[] | null): WatchedRepos => ({
+const watched = (repos: { repo: string; workMode: 'active'; clone: null }[] | null): WatchedRepos => ({
   answered: repos === null ? null : okAnswer({ repos, pages: {}, findings: [] }),
   again: () => {},
   refresh: () => {},
 });
 
+const overview = {
+  health: { running: false, maxWorkers: 'auto' },
+  inProgress: [],
+  pullRequests: [],
+  merged: [],
+  held: [],
+  ready: [],
+  findings: [],
+};
+
 const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
   renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), [
     [['todo'], okAnswer({ steps: [], findings: [] })],
+    [['overview'], okAnswer(overview)],
   ]);
 
 it('shows only the first steps while no project is watched', async () => {
@@ -25,7 +36,7 @@ it('shows only the first steps while no project is watched', async () => {
   expect(none).toContain('cedarloom watch add &lt;owner/repo&gt; &lt;path&gt;');
   expect(none.match(/<li\b/g)).toHaveLength(4);
   expect(none).not.toContain('overview-facts');
-  expect(await home([{ repo: 'acme/app', workMode: 'build', clone: null }])).toContain('overview-facts');
+  expect(await home([{ repo: 'acme/app', workMode: 'active', clone: null }])).toContain('overview-facts');
   // Neither page shows before the list is read, so none changes into the other.
   const unread = await home(null);
   expect(unread).not.toContain('overview-facts');

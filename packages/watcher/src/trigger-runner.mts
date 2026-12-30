@@ -385,7 +385,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       if (checked.status === 1) { dropUnstarted(home, name, m.key); passEvent(home, name, m.key); later(m); continue; }
     }
     const start: FlowStart = {
-      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), body: found.body, risk, labels: found.labels,
+      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, ...(outside && n !== null ? { tracker: home, ...(byKey ? { key: true } : {}) } : {}), title: found.title, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(home, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null, ...(found.closed ? { closed: true } : {}), ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };

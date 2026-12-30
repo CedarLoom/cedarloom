@@ -153,6 +153,8 @@
     ],
     "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.waits": ["Waits for the bucket to refill"],
+    "ui.answer.output": ["Command output"],
+    "ui.answer.refused": ["CedarLoom did not take your answer."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -344,8 +346,7 @@
         {
           "user": ["An answer of your own holds at every level."],
           "level": ["An action this level leaves out asks at every risk."],
-          "entry": ["What is not set here follows what applies without it."],
-          "other": ["cedarloom.json only ever asks more: where your own settings are stricter, they count."]
+          "other": ["What is not set here follows what applies without it."]
         }
       ],
       " A change is saved at once. It asks first where it lets more happen without you."
@@ -491,9 +492,6 @@
         }
       ],
       ["stops", "select", { "few": [" Only medium and critical happen here."], "other": [] }]
-    ],
-    "ui.autonomy.refused": [
-      "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
     ],
     "ui.autonomy.replay": ["What would have happened?"],
     "ui.autonomy.replay.about": [
@@ -1373,11 +1371,17 @@
     ],
     "ui.branch-rules": ["Branch rules"],
     "ui.branch-rules.about": [
-      "The rules of the default branch at its host, beside those CedarLoom turns off or adds. The host's rules are changed at the host."
+      "What the code host requires on the default branch before a merge, and what CedarLoom checks on top or leaves out. The host's rules are changed at the host."
     ],
     "ui.branch-rules.ask": ["Read from the host"],
-    "ui.branch-rules.differs": [
-      ["differs", "select", { "true": ["Differs"], "false": ["Same"], "other": ["Unknown"] }]
+    "ui.branch-rules.column": [
+      ["column", "select", { "rule": ["Rule"], "host": ["The host requires"], "other": ["CedarLoom checks"] }]
+    ],
+    "ui.branch-rules.holds": [
+      "In force: ",
+      ["value"],
+      ".",
+      ["differs", "select", { "true": [" CedarLoom and the host differ."], "other": [] }]
     ],
     "ui.branch-rules.lacks": ["No such rule at this host"],
     "ui.branch-rules.learned": ["named by a refused merge: ", ["value"]],
@@ -1419,13 +1423,12 @@
     "ui.branch-rules.never": ["Not read yet."],
     "ui.branch-rules.no-method": ["No method allowed"],
     "ui.branch-rules.none": ["None"],
-    "ui.branch-rules.off": ["Turned off"],
+    "ui.branch-rules.notes": ["Notes on the host's rules"],
     "ui.branch-rules.on": ["On"],
     "ui.branch-rules.page": ["Rules at the host"],
     "ui.branch-rules.project": ["Project"],
     "ui.branch-rules.queue": ["The host merges through its merge queue."],
     "ui.branch-rules.read": ["Rules of ", ["branch"], ", read"],
-    "ui.branch-rules.setting": ["Change CedarLoom's own"],
     "ui.branch-rules.table": ["Branch rules of ", ["repo"]],
     "ui.branch-rules.unread": ["Not readable"],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
@@ -1542,7 +1545,60 @@
         }
       ]
     ],
+    "ui.checks.add": ["Add a check"],
+    "ui.checks.agree": ["You agree with ", ["agreed"], " of ", ["graded"], " (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": bot, not waited on"],
+    "ui.checks.copy": ["Copy and change"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["A model grades by your copy, for about ", ["tokens"], " tokens a week."],
+          "other": ["A model grades by your copy, which costs tokens."]
+        }
+      ]
+    ],
+    "ui.checks.cost": [
+      ["jobs", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }],
+      " of up to ten tasks, about ",
+      ["tokens"],
+      " input tokens. No score is saved."
+    ],
+    "ui.checks.create": ["Add"],
+    "ui.checks.example": [
+      [
+        "example",
+        "select",
+        {
+          "tested": ["The pull request says how it was tested"],
+          "small": ["The change is no larger than the task needs"],
+          "other": ["The agent did not ask what it could have found out itself"]
+        }
+      ]
+    ],
+    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["You"] }]],
+    "ui.checks.kind": [["kind", "select", { "model": ["Model"], "other": ["Script"] }]],
+    "ui.checks.none": ["No finished task was graded."],
+    "ui.checks.on": ["Switch on"],
+    "ui.checks.partly": ["Also answer partly"],
+    "ui.checks.reset": ["Back to the original"],
+    "ui.checks.rubric": ["What the model is asked"],
+    "ui.checks.save": ["Save"],
+    "ui.checks.sentence": ["What should be true of a finished task?"],
+    "ui.checks.switch": ["Switch on ", ["name"]],
+    "ui.checks.try": ["Try it"],
+    "ui.checks.week": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["About ", ["tokens"], " tokens a week."],
+          "other": ["There is no finished task to estimate the weekly tokens from."]
+        }
+      ]
+    ],
+    "ui.checks.wrong": ["Wrong"],
     "ui.choices.ask-next": ["Ask me next time"],
     "ui.choices.ask-next-confirm": ["Change the level"],
     "ui.choices.ask-next-question": [
@@ -1604,6 +1660,7 @@
         "column",
         "select",
         {
+          "per_task": ["Tokens per task"],
           "per_solved": ["Cost per solved try"],
           "check": ["Check"],
           "cost": ["Cost (estimate)"],
@@ -1674,9 +1731,11 @@
           "open_pulls": ["Open pull requests"],
           "held": ["Held starts"],
           "scorer": ["Scorer"],
-          "graded": ["Graded"],
           "passed": ["Passed"],
-          "rate": ["Pass rate"],
+          "partly": ["Partly"],
+          "failed": ["Failed"],
+          "change": ["Change"],
+          "tasks": ["Tasks"],
           "label": ["Label"],
           "cause": ["Cause"],
           "surface": ["Surface"],
@@ -1751,9 +1810,6 @@
           "switch": ["On"],
           "rule": ["Rule"],
           "refused_7": ["Refused, 7 days"],
-          "host": ["At the host"],
-          "cedarloom": ["CedarLoom"],
-          "in_force": ["In force"],
           "queued": ["Ready"],
           "working": ["Working"],
           "review": ["In review"],
@@ -2172,6 +2228,16 @@
     "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": [["builtIn", "select", { "true": ["Off"], "other": ["Not approved"] }]],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
+    "ui.factory.empty": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No task of the filtered projects is in the factory."],
+          "other": ["No task is in the factory: nothing runs, waits or ended lately."]
+        }
+      ]
+    ],
     "ui.factory.filter": [
       [
         "filter",
@@ -2185,9 +2251,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "stuck": ["Stuck"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
     "ui.factory.output-unknown": ["last output unknown"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Projects"],
+    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Needs you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Merged, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      ", one mark per task"
+    ],
+    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.does": [
       [
@@ -2613,6 +2738,17 @@
       ]
     ],
     "ui.flows.running": [["count"], " running"],
+    "ui.flows.runs-empty": [
+      [
+        "list",
+        "select",
+        {
+          "filtered": ["No run of the filtered projects in this period."],
+          "ended": ["No flow run has ended in this period."],
+          "other": ["No flow has run in this period."]
+        }
+      ]
+    ],
     "ui.flows.saved.all": ["Saved. Running tasks keep the flow they started with."],
     "ui.flows.saved.done": ["Saved ", ["name"]],
     "ui.flows.saved.not": ["Not saved. The changes stay in this browser when you leave the page."],
@@ -2701,11 +2837,8 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
-    "ui.gates.refused": [
-      "CedarLoom takes no answer here: ",
-      ["why"],
-      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
-    ],
+    "ui.gates.open": ["Open pull request"],
+    "ui.gates.refused": ["CedarLoom takes no answer here, because a worker may have run without a sandbox."],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]
@@ -2854,9 +2987,7 @@
       ]
     ],
     "ui.guards.parts": ["Part of the guards"],
-    "ui.guards.parts.name": [
-      ["part", "select", { "rules": ["Rules"], "texts": ["Rule texts"], "other": ["Branch rules"] }]
-    ],
+    "ui.guards.parts.name": [["part", "select", { "rules": ["Rules"], "other": ["Rule texts"] }]],
     "ui.guards.protects": ["Protects the guard itself"],
     "ui.guards.providers": ["Provider"],
     "ui.guards.reason": ["What a session is told, in your words"],
@@ -2994,11 +3125,16 @@
       " failed, ",
       ["warned", "plural", { "one": ["#", " warning"], "other": ["#", " warnings"] }]
     ],
-    "ui.health.folded": [
+    "ui.health.empty": [
       [
-        "count",
-        "plural",
-        { "one": ["#", " check passed or gave advice"], "other": ["#", " checks passed or gave advice"] }
+        "list",
+        "select",
+        {
+          "limits": ["The watcher reported no limit."],
+          "held": ["No start was held in the last 7 days."],
+          "actions": ["The guard logged no action in the last 14 days."],
+          "other": ["No check passed."]
+        }
       ]
     ],
     "ui.health.meter": [
@@ -3006,7 +3142,6 @@
       ": ",
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
-    "ui.health.none": ["No check failed."],
     "ui.health.reading": [
       ["value", "select", { "null": ["Not read."], "other": ["Measured: ", ["value"], "."] }],
       ["threshold", "select", { "null": [], "other": [" Limit: ", ["threshold"], "."] }],
@@ -3081,6 +3216,9 @@
           "all": ["All actors"],
           "cli": ["Terminal"],
           "app": ["App"],
+          "telegram": ["Telegram"],
+          "discord": ["Discord"],
+          "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Owner"],
@@ -3107,7 +3245,16 @@
         }
       ]
     ],
-    "ui.history.none": ["Nothing was recorded in this window that the actor, kind, task and filter keep."],
+    "ui.history.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Nothing in this window matches the actor, kind, task and project filters."],
+          "other": ["Nothing was recorded in this window."]
+        }
+      ]
+    ],
     "ui.history.open-task": [["named", "select", { "yes": ["Open task ", ["task"]], "other": ["Open task"] }]],
     "ui.history.outcome": [
       [
@@ -3154,6 +3301,13 @@
         }
       ]
     ],
+    "ui.home.finished-empty": [
+      [
+        "filtered",
+        "select",
+        { "yes": ["No task of the filtered projects has ended."], "other": ["No task has ended yet."] }
+      ]
+    ],
     "ui.home.last-output": ["Last output"],
     "ui.home.logs": ["Latest warnings and errors"],
     "ui.home.logs.all": ["All log lines"],
@@ -3171,7 +3325,17 @@
       ]
     ],
     "ui.home.most": ["most by ", ["repo"]],
-    "ui.home.none": [["filter", "select", { "all": ["No agent runs"], "other": ["No agent in this state"] }]],
+    "ui.home.none": [
+      [
+        "filter",
+        "select",
+        {
+          "all": ["No agent is at work"],
+          "scope": ["No agent of the filtered projects is at work"],
+          "other": ["No agent in this state"]
+        }
+      ]
+    ],
     "ui.home.open-task": ["Open the task"],
     "ui.home.running": ["Running now"],
     "ui.home.show-changed": ["Show them"],
@@ -3197,7 +3361,7 @@
           "login": ["Log in to the repository host"],
           "add": ["Add a project"],
           "start": ["Start the watcher"],
-          "build": ["Set the project to Build"],
+          "active": ["Set the project to Active"],
           "other": ["Mark a ticket ready"]
         }
       ]
@@ -3445,6 +3609,21 @@
     ],
     "ui.kaizen.cause-page": ["Open the whole page of this cause"],
     "ui.kaizen.chart": ["Passed and failed checks of ", ["scorer"], " per day"],
+    "ui.kaizen.check": [
+      [
+        "key",
+        "select",
+        {
+          "tests_run": ["Tests run after the last edit"],
+          "efficiency": ["No wasted tool calls"],
+          "procedure_compliance": ["Workflow steps followed"],
+          "redundant_tests": ["Only useful tests added"],
+          "verbosity": ["Short texts"],
+          "other": [["id"]]
+        }
+      ]
+    ],
+    "ui.kaizen.check-kind": [["script", "select", { "yes": ["A script checks it"], "other": ["A model judges it"] }]],
     "ui.kaizen.confirm": ["Start"],
     "ui.kaizen.cost": [
       ["paid", "select", { "yes": ["About ", ["tokens"], " input tokens"], "other": ["Free: no model runs"] }]
@@ -3473,7 +3652,6 @@
           "rates": [
             "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
           ],
-          "failed": ["No graded run failed in this window."],
           "judges": ["No judge scored a task yet."],
           "causes": [
             "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal ticket for each cause that recurs."
@@ -3508,6 +3686,7 @@
     "ui.kaizen.no-failures": ["No project has a failure in this window."],
     "ui.kaizen.pane": [["kind", "select", { "mishap": ["Mishap"], "proposal": ["Proposal"], "other": ["Choice"] }]],
     "ui.kaizen.pick": ["Pick ", ["task"]],
+    "ui.kaizen.points": [["points"], " points"],
     "ui.kaizen.progress": [
       ["done"],
       " of ",
@@ -3517,7 +3696,7 @@
     "ui.kaizen.project": ["Project"],
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
     "ui.kaizen.proposals": ["Show the proposals"],
-    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "other": ["Failed"] }]],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "partly": ["Partly"], "other": ["Failed"] }]],
     "ui.kaizen.scored": [
       [
         "graded",
@@ -3535,8 +3714,8 @@
         "select",
         {
           "tokens": ["Tune and scorer tokens"],
-          "rates": ["Passed and failed checks per day by scorer"],
-          "failed": ["Failed runs"],
+          "checks": ["Checks"],
+          "rates": ["Checks per day"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
@@ -3615,6 +3794,7 @@
         "select",
         {
           "scores": ["Scores"],
+          "checks": ["Checks"],
           "mishaps": ["Mishaps"],
           "proposals": ["Proposals"],
           "choices": ["Choices made for you"],
@@ -3640,6 +3820,7 @@
         }
       ]
     ],
+    "ui.kaizen.times": [["count", "plural", { "one": ["#", " time"], "other": ["#", " times"] }]],
     "ui.kaizen.tokens-parts": [["input"], " input, ", ["output"], " output, ", ["cacheWrite"], " cache write"],
     "ui.kaizen.tokens-unread": [
       ["parts"],
@@ -3756,7 +3937,16 @@
       ]
     ],
     "ui.logs.lines": ["Lines, repeats folded"],
-    "ui.logs.none": ["No log line matches the levels, window, search and filter."],
+    "ui.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No log line matches the search and the project filter."],
+          "other": ["The watcher logged no line at these levels in this window."]
+        }
+      ]
+    ],
     "ui.logs.since": [
       [
         "since",
@@ -3803,6 +3993,7 @@
         }
       ]
     ],
+    "ui.message.close": ["Close this message"],
     "ui.model.class": ["Risk class models"],
     "ui.model.clear": ["Clear"],
     "ui.model.current": [
@@ -3908,6 +4099,7 @@
         "tab",
         "select",
         {
+          "checks": ["What each finished task is checked for."],
           "mishaps": ["What went wrong, and how often."],
           "proposals": ["What CedarLoom suggests to change. You decide."],
           "choices": ["What CedarLoom decided without asking you."],
@@ -3920,7 +4112,6 @@
     "ui.offline": ["No connection since ", ["since"], ". Only your answers are kept here."],
     "ui.offline.again": ["Connect again"],
     "ui.organization.link": ["Settings for all ", ["owner"], " projects"],
-    "ui.organization.note": ["These settings hold for all its projects. What a project sets itself goes first."],
     "ui.outbox": ["Not sent yet"],
     "ui.outbox.about": [
       [
@@ -4253,13 +4444,15 @@
       ["value"],
       ". That counts once it is on the main branch, and only where it lowers the value or asks you more often."
     ],
-    "ui.project.elsewhere": [
+    "ui.project.elsewhere": ["Only in the repository: your own config cannot set it."],
+    "ui.project.empty": [
       [
-        "place",
+        "list",
         "select",
         {
-          "project": ["Only for you on this machine: cedarloom.json cannot set it."],
-          "other": ["Only in the repository: your own config cannot set it."]
+          "running": ["No agent works on this project now."],
+          "queued": ["No work of this project waits to start."],
+          "other": ["No open pull request of this project is watched."]
         }
       ]
     ],
@@ -4272,21 +4465,6 @@
           "release": ["Last release"],
           "cost": ["Median cost per merged pull request, latest week with one"],
           "other": ["Local copy"]
-        }
-      ]
-    ],
-    "ui.project.for-every": ["Your settings decide it for every project."],
-    "ui.project.group": [
-      [
-        "group",
-        "select",
-        {
-          "work": ["Work"],
-          "merging": ["Merging and autonomy"],
-          "flows": ["Flows and triggers"],
-          "models": ["Models"],
-          "features": ["Features"],
-          "other": ["Everything else"]
         }
       ]
     ],
@@ -4317,17 +4495,6 @@
     ],
     "ui.project.nothing": ["None"],
     "ui.project.part": [["part", "select", { "needs": ["Needs you"], "other": ["In the queue"] }]],
-    "ui.project.place": [
-      [
-        "place",
-        "select",
-        { "project": ["In the repository, for everyone who works on it"], "other": ["For you on this machine"] }
-      ]
-    ],
-    "ui.project.places": ["Save changes"],
-    "ui.project.places.about": [
-      "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
-    ],
     "ui.project.settings": [
       [
         "kind",
@@ -4342,7 +4509,6 @@
     ],
     "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
-    "ui.project.tab": [["tab", "select", { "settings": ["Settings"], "guards": ["Guards"], "other": ["Overview"] }]],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
     "ui.project.waiting": [
       ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
@@ -4354,7 +4520,7 @@
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
     "ui.projects.empty": [
-      "The watcher watches no project yet. A new one starts in Fix, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
+      "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.first-steps": ["Show the first steps"],
@@ -4586,7 +4752,7 @@
           "needs_owner": ["Needs you"],
           "held": ["Held"],
           "unreached": ["Not reached yet"],
-          "off": ["Not in Build"],
+          "off": ["Not set to Active"],
           "other": [["state"]]
         }
       ]
@@ -4874,12 +5040,38 @@
         "origin",
         "select",
         {
-          "here": ["Set here"],
+          "here": [
+            "Set here",
+            [
+              "standing",
+              "select",
+              {
+                "you": [", only for you"],
+                "waits": [" and in cedarloom.json · not committed"],
+                "unmerged": [" and in cedarloom.json · not merged yet"],
+                "unknown": [" and in cedarloom.json · not known if merged"],
+                "file": [" and in cedarloom.json"],
+                "other": []
+              }
+            ]
+          ],
           "level": ["From the level"],
           "inherited": ["Inherited"],
           "owner": ["From ", ["owner"]],
           "user": ["From all projects"],
-          "project": ["From cedarloom.json"],
+          "project": [
+            "From cedarloom.json",
+            [
+              "standing",
+              "select",
+              {
+                "waits": [" · not committed"],
+                "unmerged": [" · not merged yet"],
+                "unknown": [" · not known if merged"],
+                "other": []
+              }
+            ]
+          ],
           "local": ["From this machine"],
           "other": ["Default"]
         }
@@ -4900,8 +5092,9 @@
       ]
     ],
     "ui.settings.all": [
-      "A change holds at once, for every project on this computer. Undo is at the bottom left. What lets more happen without you or weakens a protection asks first. What a project or an organization sets itself is on its page in Projects."
+      "A change holds at once, for every project on this computer. Undo is at the bottom left. What lets more happen without you or weakens a protection asks first. Pick an organization or a project above to see and set what differs there."
     ],
+    "ui.settings.all-projects": ["All projects"],
     "ui.settings.area": [
       [
         "area",
@@ -5110,13 +5303,20 @@
         }
       ]
     ],
+    "ui.settings.different": ["Different here"],
+    "ui.settings.different-count": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["Nothing differs in ", ["place"], "."],
+          "one": ["#", " value is set for ", ["place"], "."],
+          "other": ["#", " values are set for ", ["place"], "."]
+        }
+      ]
+    ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.first-match": ["The first row that matches wins."],
-    "ui.settings.gates.idle": [
-      "No flow with a review can run now for tickets of these risk levels: ",
-      ["risks"],
-      ". The review settings (flow.gates) change nothing for them, and one that counts for no other level does not show. The workflow skill in your own session still follows them."
-    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
@@ -5154,6 +5354,7 @@
     "ui.settings.model": ["Calls a model"],
     "ui.settings.no-control": ["The app has no control for a value of this form. Set it in a terminal:"],
     "ui.settings.no-matches": ["No settings match the current filter."],
+    "ui.settings.no-place": ["No organization or project found."],
     "ui.settings.none": ["Not set"],
     "ui.settings.not-number": [
       ["key"],
@@ -5162,6 +5363,7 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Nothing is set here."],
+    "ui.settings.nothing-different": ["Nothing differs in ", ["place"], "."],
     "ui.settings.number": [
       [
         "on",
@@ -5172,9 +5374,20 @@
         }
       ]
     ],
+    "ui.settings.only-all": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " more setting of this topic can only be set for all projects."],
+          "other": ["#", " more settings of this topic can only be set for all projects."]
+        }
+      ]
+    ],
     "ui.settings.opened": ["Not saved yet: it needs a value."],
     "ui.settings.overridden": ["Overridden in:"],
     "ui.settings.overview": ["All topics"],
+    "ui.settings.owner-limit": [["owner"], " allows ", ["value"], " across all its projects, which counts here."],
     "ui.settings.part-description": [
       [
         "part",
@@ -5225,19 +5438,14 @@
         }
       ]
     ],
+    "ui.settings.place": ["Settings for"],
+    "ui.settings.places": [["kind", "select", { "organization": ["Organizations"], "other": ["Projects"] }]],
     "ui.settings.rare": ["Rarely needed"],
     "ui.settings.remove": ["Remove"],
     "ui.settings.results": [["count", "plural", { "one": ["#", " setting found"], "other": ["#", " settings found"] }]],
-    "ui.settings.reviews": ["Second agent reviews"],
+    "ui.settings.reviews": ["Second agent reviews from"],
     "ui.settings.reviews.about": [
-      "Which tickets a second agent reviews before their pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
-    ],
-    "ui.settings.reviews.choice": [
-      [
-        "choice",
-        "select",
-        { "none": ["No ticket"], "high": ["High and critical"], "all": ["All tickets"], "other": ["Custom"] }
-      ]
+      "From which risk up a second agent reviews a ticket before its pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
     ],
     "ui.settings.reviews.hint": [
       [
@@ -5245,24 +5453,11 @@
         "select",
         {
           "true": [
-            "Your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
+            "Custom: your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
           ],
-          "other": ["A choice sets flow.default and flow.select. It asks first where fewer tickets get a review."]
+          "other": ["A stop sets flow.default and flow.select. It asks first where fewer tickets get a review."]
         }
       ]
-    ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
-        }
-      ],
-      "Second agent reviews: ",
-      ["choice"],
-      "."
     ],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
@@ -5277,6 +5472,9 @@
           "ext": ["Extension"],
           "id": ["Ships with CedarLoom"],
           "source": ["Git repository"],
+          "hmac": ["Signature (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
           "other": [["kind"]]
         }
       ]
@@ -5309,8 +5507,22 @@
         }
       ]
     ],
+    "ui.settings.saved-here": [
+      [
+        "scope",
+        "select",
+        {
+          "project": [
+            ["removed", "select", { "true": ["Removed from cedarloom.json."], "other": ["Saved in cedarloom.json."] }]
+          ],
+          "host": [["removed", "select", { "true": ["Removed from host.json."], "other": ["Saved in host.json."] }]],
+          "other": [["removed", "select", { "true": ["Removed."], "other": ["Saved."] }]]
+        }
+      ]
+    ],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Name, key or a common word"],
+    "ui.settings.secret-saved": ["Saved, not shown"],
     "ui.settings.section-count": [
       [
         "set",
@@ -5318,6 +5530,102 @@
         {
           "0": [["total", "plural", { "one": ["#", " setting"], "other": ["#", " settings"] }]],
           "other": [["set"], " of ", ["total"], " set"]
+        }
+      ]
+    ],
+    "ui.settings.show-all": ["Show for all projects"],
+    "ui.settings.steps": ["Steps around the review"],
+    "ui.settings.steps.about": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["A spec with an acceptance table is written first for ", ["whom"], "."],
+          "securityReview": ["A security review is added for ", ["whom"], ". It cannot start below the second agent."],
+          "recheck": ["Every fix is checked again for ", ["whom"], ". It cannot start below the second agent."],
+          "fixRounds": ["For low, medium and high risk. Findings left after this many rounds go to you."],
+          "criticalFixRounds": ["The same for critical risk."],
+          "other": [
+            "The review runs for ",
+            ["whom"],
+            ", also in sessions you start yourself. Without it there are no fix rounds. For tickets, use the slider at the top."
+          ]
+        }
+      ]
+    ],
+    "ui.settings.steps.below": [["below", "select", { "blocking": ["After a blocking finding"], "other": ["Never"] }]],
+    "ui.settings.steps.custom": ["Set by hand"],
+    "ui.settings.steps.head": [
+      [
+        "idle",
+        "select",
+        {
+          "true": [
+            "No ticket is reviewed, so these steps change no ticket now. They still count in sessions you start yourself."
+          ],
+          "other": ["Each step starts at a risk and holds for every higher one."]
+        }
+      ]
+    ],
+    "ui.settings.steps.idle": [
+      [
+        "why",
+        "select",
+        {
+          "flow": ["No effect on tickets now: none of these risks is reviewed."],
+          "other": ["No effect now: the review gate skips the review."]
+        }
+      ]
+    ],
+    "ui.settings.steps.in-force": ["In force here: ", ["value"]],
+    "ui.settings.steps.name": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Spec first from"],
+          "securityReview": ["Security review from"],
+          "recheck": ["Always check again after fixes from"],
+          "fixRounds": ["Fix rounds after a review"],
+          "criticalFixRounds": ["Fix rounds for critical tickets"],
+          "other": ["Review gate from"]
+        }
+      ]
+    ],
+    "ui.settings.steps.others": ["Check other fixes again"],
+    "ui.settings.steps.rest": [
+      [
+        "below",
+        "select",
+        { "blocking": [", others after a blocking finding"], "never": [", others never"], "other": [] }
+      ]
+    ],
+    "ui.settings.steps.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
+        }
+      ],
+      ["name"],
+      ": ",
+      ["value"],
+      "."
+    ],
+    "ui.settings.steps.set": ["Review from high risk up"],
+    "ui.settings.steps.set-for-all": ["Set the review for all projects"],
+    "ui.settings.steps.whom": [
+      [
+        "from",
+        "select",
+        {
+          "low": ["every ticket"],
+          "medium": ["tickets of medium risk and above"],
+          "high": ["tickets of high risk and above"],
+          "critical": ["critical tickets"],
+          "other": ["no ticket"]
         }
       ]
     ],
@@ -5334,6 +5642,8 @@
           "client": ["Client ID of the app"],
           "key": ["Private key of the app"],
           "approve": ["Approve pull requests under your login"],
+          "address": ["Address"],
+          "keyless": ["No key"],
           "other": ["Program and arguments, one on each line"]
         }
       ]
@@ -5371,8 +5681,49 @@
       ]
     ],
     "ui.settings.undone": [["key"], " is as it was before."],
+    "ui.settings.undone-here": ["As it was before."],
     "ui.settings.unfinished": ["Not saved yet: fill in each row, at least the fields marked with *."],
     "ui.settings.worth": ["Worth a look"],
+    "ui.share.about": [
+      "CedarLoom writes it into the file cedarloom.json of ",
+      ["repo"],
+      ". It holds for everyone once you commit the file and it is merged. Until then it holds only for you. After that CedarLoom takes out your own value."
+    ],
+    "ui.share.barred": [
+      [
+        "bar",
+        "select",
+        { "looser": ["cedarloom.json can only make things stricter."], "other": ["cedarloom.json cannot hold this."] }
+      ]
+    ],
+    "ui.share.button": [
+      [
+        "copy",
+        "select",
+        { "true": ["Share with the team"], "other": ["Share with the team: no copy on this computer"] }
+      ]
+    ],
+    "ui.share.confirm": ["Write it to the file"],
+    "ui.share.done": ["Written to cedarloom.json. Commit it to share it."],
+    "ui.share.keep": ["Keep it only for me"],
+    "ui.share.label": ["Share with the team: ", ["name"]],
+    "ui.share.partial": ["Part of it may still be in cedarloom.json. Undo takes it out."],
+    "ui.share.place": [
+      "A change here holds only for you. “Share with the team” writes it into the repository's file cedarloom.json, which can only make things stricter."
+    ],
+    "ui.share.settled": [
+      "cedarloom.json now holds ",
+      ["keys"],
+      " for everyone, so your own ",
+      ["count", "plural", { "one": ["value is"], "other": ["values are"] }],
+      " taken out."
+    ],
+    "ui.share.title": [
+      "Share “",
+      ["name"],
+      ["known", "select", { "true": [": ", ["value"]], "other": [] }],
+      "” with the team?"
+    ],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.show-more": ["Show ", ["step"], " more of ", ["count"]],
     "ui.sidebar.link": [
@@ -5559,6 +5910,9 @@
     ],
     "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
+    "ui.tasks.empty": [
+      ["filtered", "select", { "yes": ["No task matches the filters."], "other": ["The watcher has run no task yet."] }]
+    ],
     "ui.tasks.filter": [
       [
         "filter",
@@ -5662,6 +6016,7 @@
           "artifacts": ["Files its runs recorded"],
           "templates": ["Runs per flow"],
           "step_costs": ["Cost per step"],
+          "runs": ["Latest runs"],
           "other": [["section"]]
         }
       ]
@@ -5858,7 +6213,7 @@
         "light",
         "select",
         {
-          "watching": ["CedarLoom only watches your projects, so no new task starts"],
+          "off": ["Every project is set to Off, so no new task starts"],
           "unstarted": ["CedarLoom has not started yet, so no task starts"],
           "stopped": ["CedarLoom is stopped, so no task starts"],
           "crashed": ["CedarLoom stopped unexpectedly"],
@@ -6090,7 +6445,7 @@
     ],
     "ui.triggers.mode": [
       "Held by the project's work mode ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ],
     "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
@@ -6232,6 +6587,32 @@
         }
       ]
     ],
+    "ui.try.action": ["Try this change"],
+    "ui.try.ask": [
+      "The commands run on this computer as you, outside any sandbox, with your files, your sign-ins and your network."
+    ],
+    "ui.try.commands": ["Commands:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["It ended: its processes are stopped and its folder is deleted."],
+    "ui.try.facts": ["What runs"],
+    "ui.try.hint": [
+      "Once started, it goes on when you change the page or close this column, until you stop it here or leave or reload the app. One pull request runs at a time."
+    ],
+    "ui.try.of": ["Try ", ["pull"]],
+    "ui.try.preview": ["This pull request has a preview, so nothing runs here. Its address is below."],
+    "ui.try.reading": ["Reading the pull request."],
+    "ui.try.step": [["step", "select", { "start": ["Start"], "stop": ["Stop"], "other": ["Try again"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nothing of it runs before you press Start."],
+          "stop": ["The commands run. The address shows here once the page answers."],
+          "other": ["Nothing of it runs."]
+        }
+      ]
+    ],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
     "ui.uptime.band": [
       "Watcher runs of the last 7 days: ",
@@ -6253,6 +6634,7 @@
     ],
     "ui.uptime.column": [["column", "select", { "from": ["From"], "state": ["State"], "other": ["Duration"] }]],
     "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
+    "ui.uptime.never": ["The watcher never ran. Start it with cedarloom start."],
     "ui.uptime.planned.heading": ["Planned stops"],
     "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
     "ui.uptime.reason": [
@@ -6477,9 +6859,9 @@
         }
       ]
     ],
-    "ui.work-mode": [["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]],
+    "ui.work-mode": [["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]],
     "ui.work-mode.button": [
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }],
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
       ": work mode of ",
       ["repo"]
     ],
@@ -6488,9 +6870,8 @@
         "mode",
         "select",
         {
-          "off": ["Does nothing there; Projects lists it under Off"],
-          "watch": ["Shows it, starts and merges nothing"],
-          "fix": [
+          "off": ["Shows it, starts and merges nothing; a running agent finishes its task"],
+          "maintain": [
             "Fixes open pull requests and a red default branch, merges where the level of autonomy allows it, and fixes security alerts only with the trigger alerts"
           ],
           "other": ["Builds new tickets too"]
@@ -6501,13 +6882,13 @@
     "ui.work-mode.said": [
       ["repo"],
       ": work mode is ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ],
     "ui.work-mode.set": [
       "Set the work mode of ",
       ["repo"],
       " to ",
-      ["mode", "select", { "off": ["Off"], "watch": ["Watch"], "fix": ["Fix"], "other": ["Build"] }]
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
     ]
   }
 }

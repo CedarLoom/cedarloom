@@ -23,7 +23,7 @@ import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
 import { attentionFix } from './row-actions.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import { settingAt } from './settings-topics.ts';
+import { settingIn } from './settings-topics.ts';
 
 // The Inbox rows Suggested shows first, problems before warnings.
 const NEEDED = 3;
@@ -221,14 +221,14 @@ export const usePaletteEntities = (
     ...taskEntries(names?.tasks ?? [], jobs, links),
     ...jobEntries(jobs, links),
     // The row it opens scrolls to itself.
-    ...keyEntries(settings, (key) => void navigate({ ...settingAt(key), resetScroll: false })),
+    ...keyEntries(settings, (key) => void navigate({ ...settingIn(key, undefined), resetScroll: false })),
     ...ruleEntries(
       guard,
       (rule) =>
         void navigate({
           to: '/settings/$topic',
           params: { topic: 'guards' },
-          search: { rule: rule.id, layer: layerOf(rule) },
+          search: { place: undefined, rule: rule.id, layer: layerOf(rule) },
         }),
     ),
   ];

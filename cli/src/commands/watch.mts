@@ -33,7 +33,7 @@ async function watchList(json: boolean) {
   }
   if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
-  for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(5)}  merges ${MERGES[r.merges]}`);
+  for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(8)}  merges ${MERGES[r.merges]}`);
 }
 
 // Refuses to remove a repository that neither the user config names, by its own text, as a removal may repair one the loader refuses or stop
@@ -48,11 +48,11 @@ function startMode(target: string) {
   const watch = entriesIn(userDoc()), owner = !target.includes('/');
   const mode = modeOf(watch, owner ? `${target}/*` : target);
   const does = {
-    off: 'the watcher does not watch it', watch: 'the watcher only shows it, and starts and merges nothing',
-    fix: 'the watcher works on open pull requests and a red default branch, merges where the level of autonomy allows it, fixes security alerts only with the trigger alerts, and builds no issue', build: 'the watcher also builds its ready issues',
+    off: 'the watcher only shows it, and starts and merges nothing',
+    maintain: 'the watcher works on open pull requests and a red default branch, merges where the level of autonomy allows it, fixes security alerts only with the trigger alerts, and builds no issue', active: 'the watcher also builds its ready issues',
   }[mode];
   console.log(`${owner ? `repositories of ${target} without a mode of their own start` : `${target} starts`} in work mode ${mode}: ${does}`);
-  if (mode !== 'build') console.log(`to let it build: cedarloom mode ${target} build`);
+  if (mode !== 'active') console.log(`to let it build: cedarloom mode ${target} active`);
 }
 
 type Watch = WatchEdit | { name: 'watch list'; json: boolean };

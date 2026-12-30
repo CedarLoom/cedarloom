@@ -135,7 +135,7 @@ const XDG_NAMES = [
   CONFIG_NAME,
   new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}rules(?![\\w.-])`, 'i'),
   ...COMPILED_NAMES,
-  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}flows(?![\\w.-])`, 'i'),
+  new RegExp(`(?:\\.config|xdg_config_home)\\}?${S}cedarloom${S}(?:flows|scorers)(?![\\w.-])`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}watcher${S}(?:overrides|caps|unsandboxed|host|retries)\\.json`, 'i'),
   new RegExp(`(?:\\.local${S}state|xdg_state_home(?::?-[^}]*)?)\\}?["']?${S}cedarloom${S}extensions(?![\\w.-])`, 'i'),
   new RegExp(`cedarloom_state_dir(?::?-[^}]*)?\\}?["']?${S}watcher${S}(?:overrides|caps|unsandboxed|host|retries)\\.json`, 'i'),

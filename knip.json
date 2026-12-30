@@ -88,6 +88,12 @@
         "test/*.test.mts"
       ]
     },
+    "packages/monitor": {
+      "entry": [
+        "src/scorer.mts",
+        "test/*.test.mts"
+      ]
+    },
     "packages/providers": {
       "entry": [
         "src/session/app-check.mts",
@@ -102,7 +108,9 @@
     },
     "packages/watcher": {
       "entry": [
+        "src/chat-cli.mts",
         "src/history.mts",
+        "src/hooks-cli.mts",
         "src/replay.mts",
         "src/run-show.mts",
         "src/try.mts",

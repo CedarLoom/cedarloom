@@ -60,7 +60,7 @@ export async function pollRepo(repo: string, path: string | undefined, poll: Pol
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
   if (configRead) poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
-  const marked = `${repo}: experimental providers, untested against a live account: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`;
+  const marked = `${repo}: experimental providers, which no repeated check takes from ticket to merge: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`;
   if (configRead && cfg.experimental.length && !experimentalLogged.has(marked)) { log(marked, 'warn'); experimentalLogged.add(marked); }
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.
@@ -76,11 +76,11 @@ export async function pollRepo(repo: string, path: string | undefined, poll: Pol
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   // From the config the triggers read too, so one poll never mixes two modes; a poll that reads none of the repository has its mode too.
-  const mode = modeOf(cfg, repo), watchOnly = mode === 'watch', whose = whoseWork(cfg, repo), shared = whose !== 'mine';
-  const wholeHeld = watchOnly ? inMode(mode) : shared ? null : NOT_MINE;
+  const mode = modeOf(cfg, repo), isOff = mode === 'off', whose = whoseWork(cfg, repo), shared = whose !== 'mine';
+  const wholeHeld = isOff ? inMode(mode) : shared ? null : NOT_MINE;
   const theirs = (pr: Pr) => whose !== 'all' && !isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
   const red = pollRed({ repo, poll, prs, base, defaultHead, cfg, configRead, clone, owners, wholeHeld }, pushOnly);
-  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, watchOnly, shared, wholeHeld, theirs, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set(), faults: prs.length ? faultsOf(repo) : [], queueFixes: new Set(), queueStates: new Map() };
+  const r: RepoPoll = { repo, poll, names, prs, scoped, queued, alertsDue, issuesDue, configRead, base, defaultHead, codeowners, providers, cfg, clone, writes, owners, repoBot, appUnread, mergers, mode, isOff, shared, wholeHeld, theirs, ...red, ...branchReads(repo, poll, read), ...sessionReads(repo, path, names, poll), merged: false, updated: false, mergedNumbers: new Set(), faults: prs.length ? faultsOf(repo) : [], queueFixes: new Set(), queueStates: new Map() };
   endPullNotes(r);
   pollFaults(r);
   for (const pr of prs) {

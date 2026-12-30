@@ -83,7 +83,7 @@ const answers: Answers = {
   ...dashboards,
   'GET /api/watcher/repos': () => [
     200,
-    { repos: [{ repo: 'acme/app', workMode: 'build', clone: '/home/sam/src/app' }], findings: [] },
+    { repos: [{ repo: 'acme/app', workMode: 'active', clone: '/home/sam/src/app' }], findings: [] },
   ],
   'GET /api/triggers': () => [200, { repo: 'acme/app', triggers: TRIGGERS }],
   'GET /api/triggers/events': () => [200, recordedRead('triggers-events.json')],
@@ -151,7 +151,7 @@ test('a trigger the work mode holds keeps its own switch, and the mode that hold
 }) => {
   let enabled = true;
   const held = () =>
-    shipped('red-main', 'branch.red', 'quick-fix', { enabled: false, workMode: enabled ? 'watch' : null });
+    shipped('red-main', 'branch.red', 'quick-fix', { enabled: false, workMode: enabled ? 'off' : null });
   await viewWith(
     page,
     {
@@ -170,7 +170,7 @@ test('a trigger the work mode holds keeps its own switch, and the mode that hold
   );
   const card = page.getByRole('group', { name: 'red-main' });
   const own = card.getByRole('switch');
-  const holds = card.getByText("Held by the project's work mode Watch");
+  const holds = card.getByText("Held by the project's work mode Off");
   await expect(own).toBeChecked();
   await expect(holds).toBeVisible();
   await accessibleInBoth(page);

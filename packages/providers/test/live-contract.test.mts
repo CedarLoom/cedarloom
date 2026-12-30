@@ -219,7 +219,7 @@ async function mergeContract(steps: Steps, on: RepositoryProvider, issues: Issue
     assert.ok(!on.admins(repo).includes(other));
     assert.equal(on.ownerAccount(repo).type, 'User');
     assert.deepEqual(on.repository(repo), { admin: true, defaultBranch: 'main' });
-    assert.equal(on.isPublic(repo), true);
+    assert.equal(on.visibility(repo), 'public');
     assert.ok(on.ownerRepositories(me).some((o) => o.nameWithOwner === repo && o.viewerPermission === 'ADMIN'));
     assert.deepEqual([on.parseRepository(on.cloneUrl(repo)), on.latestRelease(repo)], [repo, null]);
     if (!steps.lacks('repository', 'repositorySettings')) assert.deepEqual(on.repositorySettings(repo), { mergeNeedsPipeline: false });

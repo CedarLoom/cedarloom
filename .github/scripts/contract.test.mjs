@@ -42,7 +42,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   accounts: { claude: 'pool/acc' },
-  repos: { [REPO]: { workMode: 'build' } },
+  repos: { [REPO]: { workMode: 'active' } },
   flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/implement-review' } } },
 }));
 const clone = join(home, 'widget');
@@ -99,7 +99,7 @@ const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 // A config file the watcher could not read: its line quotes an example that is no page.
-writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>', hold: 'owner' }]));
+writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'some.key: must be a URL, as https://api.example.com/<path>', hold: 'owner' }]));
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   // Closed in the queue: no worker built it, so it has no score.
   { event: 'queued', at: ago(9), repo: REPO, issue: 5, pr: null },
@@ -213,6 +213,9 @@ const DOCUMENTS = [
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
   ['score-unscored-dry-run', () => ['score', '--unscored', '--dry-run', '--json']],
+  ['scorer-list', () => ['scorer', 'list', '--json']],
+  ['scorer-try-dry-run', () => ['scorer', 'try', 'tests-run', '--count', '10', '--json', '--dry-run']],
+  ['scorer-try', () => ['scorer', 'try', 'tests-run', '--count', '10', '--json']],
   ['kaizen-auto', () => ['kaizen', 'auto']],
   ['improvements', () => ['improvements', '--json', '--since', '7d']],
   ['proposals-list', () => ['proposals', 'list', '--json']],

@@ -145,7 +145,7 @@ test('weekly analysis files its drafts: a done builtin/analyze run files an issu
   // The user config also watches acme/secret-app.
   const user = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const { repos, ...rest } = JSON.parse(before);
-  writeFileSync(user, JSON.stringify({ ...rest, repos: { ...repos, 'acme/secret-app': { workMode: 'fix' } } }));
+  writeFileSync(user, JSON.stringify({ ...rest, repos: { ...repos, 'acme/secret-app': { workMode: 'maintain' } } }));
   t.after(() => writeFileSync(user, before));
   // The mishap list, from a skills package of its own.
   const skills = join(root, 'skills-kaizen'), log = join(root, 'mishaps');

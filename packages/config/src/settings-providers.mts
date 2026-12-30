@@ -14,7 +14,7 @@ export type ProviderSettings = {
   // providers.issueMap: each key of an outside tracker with its issue provider (packages/contracts/src/names.mts) and the watched repository its
   // issues build in, as the last layer that sets a key gives the map; none by default.
   issueMap: Record<string, TrackerEntry>;
-  // The capabilities whose provider is experimental, untested against a live account.
+  // The capabilities whose provider is experimental (packages/contracts/src/names.mts ProviderStatus).
   experimental: Hosted[];
   // The project config's requested extensions; CedarLoom only reports the ones off, missing, not approved or at another commit.
   extensions: ExtensionRequest[];

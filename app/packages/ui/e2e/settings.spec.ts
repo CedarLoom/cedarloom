@@ -1,3 +1,4 @@
+import { ProjectBranchRules } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
@@ -12,12 +13,13 @@ import {
   fitsPhone,
   recordedRead,
   sidePane,
-  unmoved,
   viewLink,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
+import { shareAnswers } from './share-answers.ts';
 import { linked } from './page-fixtures.ts';
-import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead, lateSettings, topicReads } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -159,11 +161,13 @@ test('a topic of Settings switches a feature in the user config by keyboard', as
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\/improve/);
-  const judge = page.getByRole('group', { name: / features\.judge$/ });
+  const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
   await accessibleInBoth(page);
+  // The key press would scroll to a switch below the window, which is not the page moving.
+  await judge.scrollIntoViewIfNeeded();
   await unmoved(page, async () => {
-    await judge.getByRole('switch', { name: 'judge' }).press('Space');
-    await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
+    await judge.press('Space');
+    await expect(judge).not.toBeChecked();
     await expect(page.getByRole('button', { name: 'Undo: judge' })).toBeVisible();
   });
   // Off is the default, so switching to it takes the user's value out.
@@ -249,6 +253,15 @@ test('the review topic of Settings shows each automatic run under its feature an
   ]);
 });
 
+test('settings: the review choice is in sight as its topic opens, and a saved secret says so', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await featuresTab(page, featuresOf(false, 'default'), [], '/settings/review');
+  await expect(page.getByRole('group', { name: 'Second agent reviews from', exact: true })).toBeInViewport();
+  await page.goto(new URL('/settings/computer', target.url).href);
+  const secret = page.getByRole('group', { name: 'notify.ntfy', exact: true });
+  await expect(secret).toContainText('Saved, not shown');
+});
+
 test('a topic of Settings asks at the row before it turns a protection off', async ({ page }) => {
   const before = featuresOf(false, 'default');
   const after = {
@@ -318,11 +331,7 @@ test('settings: the entry page, what is changed and every topic fit, pass axe an
     page,
     {
       'GET /api/settings': () => [200, settingsRead],
-      'GET /api/features': () => [200, featuresOf(false, 'default')],
-      'GET /api/agents': () => [200, agentsRead],
-      'GET /api/guard': () => [200, recordedRead('guard-list.json')],
-      'GET /api/rule-texts': () => [200, { limit: 9500, texts: [] }],
-      'GET /api/branch-rules': () => [200, { read: null }],
+      ...topicReads,
     },
     '/settings',
   );
@@ -377,18 +386,19 @@ test('settings: a setting that a project or organization sets itself links to it
   const stacks = page.getByRole('group', { name: 'stacks', exact: true }).last();
   await expect(stacks.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
     'href',
-    '/projects/acme?key=stacks',
+    // The router may name the parameters in either order.
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(&|$))/,
   );
   await expect(stacks.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=stacks',
+    /^\/settings\/review\?(?=.*key=stacks)(?=.*place=acme(%2F|\/)app)/,
   );
   await accessible(page);
   await page.goto(new URL('/settings/improve', target.url).href);
   const judge = page.getByRole('group', { name: / features\.judge$/ });
   await expect(judge.getByRole('link', { name: 'acme/app' })).toHaveAttribute(
     'href',
-    '/projects/acme/app?tab=settings&key=features.judge',
+    /^\/settings\/improve\?(?=.*key=features\.judge)(?=.*place=acme(%2F|\/)app)/,
   );
   await expect(page.getByRole('group', { name: / features\.kaizen$/ }).getByRole('link')).toHaveCount(0);
 });
@@ -419,9 +429,7 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
   await page.goto(new URL('/settings/sessions', target.url).href);
   const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('dontAsk');
-  await expect(page.getByRole('status')).toHaveText(
-    'Saved workerPermissionMode in the user config. It holds for tasks that start from now on.',
-  );
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds for tasks that start from now on.');
   expect(sent.at(-1)).toEqual({ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' });
   await mode.getByLabel('workerPermissionMode', { exact: true }).selectOption('bypassPermissions');
   await expect(question(page)).toContainText('Critical work is included.');
@@ -430,6 +438,13 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
   await expect(question(page)).toHaveCount(0);
   expect(sent).toHaveLength(3);
 });
+
+// Tab leads to the key, which the saved line hides. On a fresh page no earlier line hides it, so Tab reaches it.
+const tabbedAway = async (page: Page, input: Locator, value: string) => {
+  await page.reload();
+  await input.fill(value);
+  await input.press('Tab');
+};
 
 test('settings: a change is saved as its field is left, and Undo writes the former value or takes the setting out', async ({
   page,
@@ -458,11 +473,11 @@ test('settings: a change is saved as its field is left, and Undo writes the form
     await input.press('Enter');
     await expect(undo).toBeVisible();
   });
-  await expect(page.getByRole('status')).toHaveText('Saved daysKept in the user config. It holds from now on.');
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds from now on.');
   await undo.click();
   // Fewer days delete more, so the way back asks.
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
-  await expect(page.getByRole('status')).toHaveText('daysKept is as it was before.');
+  await expect(page.getByRole('status')).toHaveText('As it was before.');
   await expect(undo).toHaveCount(0);
   // The default shows as the value in force, and typing it takes the own value out instead of storing it.
   await expect(input).toHaveValue('7');
@@ -476,34 +491,21 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(days).toContainText('Default');
   await undo.click();
-  await expect(input).toHaveValue('30');
+  // The field shows 30 before it is saved; a reload would cut that save off.
+  await expect(page.getByRole('status')).toHaveText('As it was before.');
+  await tabbedAway(page, input, '60');
+  await expect(days.getByRole('status')).toBeFocused();
   await accessible(page);
-  expect(sent).toEqual([30, null, 30, null, 30].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
+  expect(sent).toEqual([30, null, 30, null, 30, 60].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
 });
 
 test('settings: a field left for another page says there that it is saved, and Undo works there unless the value changed since', async ({
   page,
 }) => {
-  const sent: unknown[] = [];
-  const held = settingsRead.values.user;
-  let user: object = held;
-  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   // The save ends only once the page is left.
   let left = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      'GET /api/settings': read,
-      'POST /api/settings': async (request) => {
-        const { value }: { value: number | null } = request.postDataJSON();
-        sent.push(value);
-        if (value !== null) await left.promise;
-        user = value === null ? held : { ...held, daysKept: value };
-        return read();
-      },
-    },
-    '/settings/sessions',
-  );
+  const { answers, sent, hold } = lateSettings(() => left.promise);
+  await viewWith(page, answers, '/settings/sessions');
   const input = page.getByLabel('daysKept', { exact: true }).last();
   const undo = page.getByRole('button', { name: 'Undo: daysKept' });
   const said = page.locator('.page-said').getByRole('status');
@@ -525,7 +527,7 @@ test('settings: a field left for another page says there that it is saved, and U
   await page.getByRole('main').getByRole('link', { name: 'Sessions and sandbox', exact: true }).click();
   await expect(said).toHaveCount(0);
   await leaveWith('40');
-  user = { ...held, daysKept: 5 };
+  hold(5);
   await undo.click();
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.locator('.page-said').getByRole('alert')).toHaveText('No Undo: daysKept changed since, to 5.');
@@ -610,6 +612,46 @@ const editedSettings = async (page: Page, path: string, own: Record<string, unkn
   );
   return sent;
 };
+
+for (const width of [390, 1280])
+  test(`settings: no row moves as a value is changed, refused or undone, and Back to works, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    const reason = 'daysKept: must be at least 1';
+    const refused: Reply = [409, { code: 'config.refused', params: { key: 'daysKept', reason } }];
+    const user = { ...settingsRead.values.user, daysKept: 30 };
+    const saved: Reply = [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
+    await page.setViewportSize({ width, height: 900 });
+    await settingsWith(page, [saved, refused, [200, settingsRead]], '/settings/sessions');
+    const days = page.getByRole('group', { name: 'daysKept', exact: true }).last();
+    const input = days.getByLabel('daysKept', { exact: true });
+    const back = days.getByRole('button', { name: /^Back to .*: daysKept$/ });
+    // The refusal hangs below the row and takes the focus: centered, no scroll shows it, which would move the top bar.
+    await days.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    await unmoved(page, async () => {
+      await input.fill('30');
+      await input.press('Enter');
+      await expect(days.getByRole('status')).toHaveText('Saved. It holds from now on.');
+    });
+    await unmoved(page, async () => {
+      await input.fill('60');
+      await input.press('Enter');
+      await expect(days.getByRole('alert')).toContainText(reason);
+    });
+    await unmoved(page, async () => {
+      await back.click();
+      // Fewer days delete more, so the way back asks.
+      await question(page).getByRole('button', { name: 'Change to 7' }).click();
+      await expect(input).toHaveValue('7');
+    });
+  });
+
+test('settings: the limits and accounts stay short on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await editedSettings(page, '/settings/limits');
+  await expect(page.getByRole('group', { name: 'maxWorkers', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4200);
+});
 
 test('settings: an entry of a map is added and undone, and a watched repository is added and removed', async ({
   page,
@@ -706,54 +748,103 @@ test('settings: a row of a table is added by its kind, a rule moves by keyboard,
   expect(sent[1]).toEqual({ path: ['flow', 'select'], scope: 'user', value });
 });
 
-test('settings: the choice of what a second agent reviews writes the flow settings, and shows the gates it uses', async ({
+const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
+
+// The page in `language`, whatever the browser's own.
+const inLanguage = (page: Page, language: string) =>
+  page.addInitScript((preferred) => {
+    Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
+  }, language);
+
+type Change = (control: Locator) => Promise<unknown>;
+// The question before `change` of `control` moves nothing, fits, passes axe, and Escape leaves it with the focus on the control.
+const asksInPlace = async (page: Page, control: Locator, change: Change): Promise<void> => {
+  // By its class, as its name is in the page's language.
+  const asked = page.locator('.setting-question');
+  // In the middle of the window, so the question scrolls nothing.
+  await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await control.focus();
+  await unmoved(page, async () => {
+    await change(control);
+    await expect(asked).toBeVisible();
+  });
+  await questionFits(page, asked);
+  await accessibleWhole(page);
+  await page.keyboard.press('Escape');
+  await expect(asked).toHaveCount(0);
+  await expect(control).toBeFocused();
+};
+
+const REVIEWED = 'builtin/implement-review';
+// The rule that lets a second agent review from high risk up.
+const FROM_HIGH = { when: { risk: ['high', 'critical'] }, template: REVIEWED };
+const stopsOf = (page: Page): Locator => page.getByRole('group', { name: 'Second agent reviews from', exact: true });
+// The row of a step of the review, by its gate.
+const stepRow = (page: Page, gate: string): Locator =>
+  page.getByRole('group', { name: `flow.gates.${gate}`, exact: true });
+
+// The write of a gate.
+const gate = (name: string, value: unknown) => ({
+  path: ['flow', 'gates', ...name.split('.')],
+  scope: 'user',
+  value,
+});
+
+test('settings: the slider of the second agent writes the flow settings, and a rule of one’s own stays', async ({
   page,
 }) => {
   // The rules are rarely needed: the address opens the fold.
   const sent = await editedSettings(page, '/settings/review?key=flow.select');
-  const reviews = page.getByRole('group', { name: 'Second agent reviews' });
-  const pick = reviews.getByRole('combobox');
-  const gate = (key: string) => page.getByRole('group', { name: `flow.gates.${key}`, exact: true });
-  const idle = (risks: string) => page.getByText(`tickets of these risk levels: ${risks}. The review settings`);
-  await expect(pick).toHaveValue('none');
-  await expect(gate('review')).toHaveCount(0);
-  await expect(idle('Low, Medium, High, Critical')).toBeVisible();
-  await pick.selectOption('high');
-  await expect(gate('review')).toBeVisible();
-  await expect(gate('criticalFixRounds')).toBeVisible();
-  await expect(idle('Low, Medium')).toBeVisible();
-  // axe measures every target, so none may lie under the top bar.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await accessible(page);
-  await pick.selectOption('all');
-  await expect(page.getByText('tickets of these risk levels')).toHaveCount(0);
-  // The page shows the choice before its last write is sent.
-  await expect(page.getByText('Saved. Second agent reviews: All tickets.')).toBeVisible();
-  const review = 'builtin/implement-review';
-  expect(sent).toEqual([
-    { path: ['flow', 'select'], scope: 'user', value: [{ when: { risk: ['high', 'critical'] }, template: review }] },
-    { path: ['flow', 'default'], scope: 'user', value: review },
-    { path: ['flow', 'select'], scope: 'user', value: null },
-  ]);
+  const stops = stopsOf(page);
+  await expect(stopOf(stops, 'Never')).toBeChecked();
+  // While no ticket is reviewed, the steps say so, and a button changes it.
+  const idle = page.getByText('No effect on tickets now').filter({ visible: true });
+  await expect(idle).toHaveCount(6);
+  const set = page.getByRole('button', { name: 'Review from high risk up' });
+  await set.press('Enter');
+  await expect(stopOf(stops, 'High')).toBeChecked();
+  await expect(idle).toHaveCount(0);
+  await expect(set).toBeHidden();
+  // The security review and the check after fixes start no lower than the second agent.
+  for (const step of ['securityReview', 'recheck']) {
+    // oxlint-disable-next-line no-await-in-loop -- one page
+    await expect(stopOf(stepRow(page, step), 'Medium')).toBeDisabled();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(stopOf(stepRow(page, step), 'High')).toBeEnabled();
+  }
+  await expect(stopOf(stepRow(page, 'spec'), 'Low')).toBeEnabled();
+  await stopOf(stops, 'High').press('ArrowLeft');
+  await expect(stopOf(stops, 'Medium')).toBeChecked();
+  await stopOf(stops, 'Low').click();
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { path: ['flow', 'select'], scope: 'user', value: [FROM_HIGH] },
+      {
+        path: ['flow', 'select'],
+        scope: 'user',
+        value: [{ when: { risk: ['medium', 'high', 'critical'] }, template: REVIEWED }],
+      },
+      { path: ['flow', 'default'], scope: 'user', value: REVIEWED },
+      { path: ['flow', 'select'], scope: 'user', value: null },
+    ]);
   // A rule of one's own is left alone.
   const rules = page.getByRole('group', { name: 'flow.select', exact: true });
   await rules.getByRole('button', { name: 'Add a row to flow.select' }).click();
   await rules.getByLabel('template').fill('builtin/shape');
   await rules.getByRole('button', { name: 'Save' }).click();
   await question(page).getByRole('button', { name: 'Make the change' }).click();
-  await expect(pick).toHaveValue('custom');
-  await expect(pick).toBeDisabled();
+  await expect(stops).toContainText('Custom');
+  await expect(stops.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(stops.getByRole('radio', { disabled: false })).toHaveCount(0);
+  await expect(set).toHaveCount(0);
 });
 
-test('settings: the choice of what a second agent reviews writes over what the config holds by then', async ({
-  page,
-}) => {
-  const review = 'builtin/implement-review';
-  const select = [{ when: { risk: ['high', 'critical'] }, template: review }];
-  const sent = await editedSettings(page, '/settings/review', { flow: { default: review, select } });
-  const pick = page.getByRole('group', { name: 'Second agent reviews' }).getByRole('combobox');
-  await expect(pick).toHaveValue('all');
-  await pick.selectOption('high');
+test('settings: the slider of the second agent writes over what the config holds by then', async ({ page }) => {
+  const sent = await editedSettings(page, '/settings/review', { flow: { default: REVIEWED, select: [FROM_HIGH] } });
+  const stops = stopsOf(page);
+  await expect(stopOf(stops, 'Low')).toBeChecked();
+  await stopOf(stops, 'High').click();
   // Another page removes the rule, which leaves the choice as it was.
   await page.evaluate(() =>
     fetch('/api/settings', {
@@ -765,10 +856,103 @@ test('settings: the choice of what a second agent reviews writes over what the c
   await expect
     .poll(() => sent.slice(1))
     .toEqual([
-      { path: ['flow', 'select'], scope: 'user', value: select },
+      { path: ['flow', 'select'], scope: 'user', value: [FROM_HIGH] },
       { path: ['flow', 'default'], scope: 'user', value: null },
     ]);
 });
+
+test('settings: a step of the review writes its own setting, and fewer checks ask first', async ({ page }) => {
+  const gates = { recheck: { from: 'low' } };
+  const sent = await editedSettings(page, '/settings/review?key=flow.gates', { flow: { default: REVIEWED, gates } });
+  const recheck = stepRow(page, 'recheck');
+  await expect(stopOf(recheck, 'Low')).toBeChecked();
+  await stopOf(recheck, 'Medium').click();
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect(stopOf(recheck, 'Medium')).toBeChecked();
+  // The stop shows as picked while its setting is still written.
+  await expect.poll(() => sent).toEqual([gate('recheck.from', 'medium')]);
+  await recheck.getByRole('combobox').selectOption('never');
+  await question(page).getByRole('button', { name: 'Make the change' }).click();
+  await expect.poll(() => sent.slice(1)).toEqual([gate('recheck.below', 'never')]);
+  await stopOf(stepRow(page, 'fixRounds'), '3').click();
+  await expect(stopOf(stepRow(page, 'fixRounds'), '3')).toBeChecked();
+  await expect.poll(() => sent.slice(2)).toEqual([gate('fixRounds', 3)]);
+  await stopOf(stepRow(page, 'criticalFixRounds'), '4').click();
+  await expect(stopOf(stepRow(page, 'criticalFixRounds'), '4')).toBeChecked();
+  await expect.poll(() => sent.slice(3)).toEqual([gate('criticalFixRounds', 4)]);
+});
+
+for (const language of ['en', 'de'])
+  for (const width of [390, 1280])
+    test(`settings: the steps of a review fit, pass axe and stay in place as they change, at ${String(width)} px in ${language}`, async ({
+      page,
+    }) => {
+      // Eight scans.
+      test.slow();
+      await page.setViewportSize({ width, height: 844 });
+      await inLanguage(page, language);
+      await editedSettings(page, '/settings/review?key=flow.gates');
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      // By class and key, as the names are in the page's language.
+      const main = page.locator('.setting-line:not([aria-label])');
+      const saved = page.locator('.setting-line-said').getByRole('status');
+      const set = page.locator('.review-head button');
+      // The row the address names scrolls into view as it is drawn, which would put a later scan's top under the bar.
+      await expect(set).toBeVisible();
+      await accessibleWhole(page);
+      await set.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      await unmoved(page, async () => {
+        await set.press('Enter');
+        await expect(saved).toBeFocused();
+      });
+      const looser: [Locator, Change][] = [
+        [main.locator('input[value="never"]'), (stop) => stop.press('Space')],
+        [stepRow(page, 'recheck').getByRole('combobox'), (select) => select.selectOption('never')],
+        [stepRow(page, 'criticalFixRounds').locator('input[value="0"]'), (rounds) => rounds.press('Space')],
+      ];
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the controls in turn
+      for (const [control, change] of looser) await asksInPlace(page, control, change);
+    });
+
+for (const width of [390, 1280])
+  test(`settings: the branch rules are read from the host by the button alone, and no row moves, at ${String(width)} px`, async ({
+    page,
+  }) => {
+    const { branchRules } = ProjectBranchRules.parse(recordedRead('project-branch-rules.json'));
+    let asked = 0;
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+    await viewWith(
+      page,
+      {
+        'GET /api/settings': () => [200, settingsRead],
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', workMode: 'off' }], findings: [] }],
+        'POST /api/branch-rules': () => {
+          asked += 1;
+          return [200, { read: { ...branchRules, at: '2026-12-10T11:50:00.000Z' } }];
+        },
+      },
+      '/settings/review?key=branchRules',
+    );
+    const table = page.getByRole('group', { name: 'Branch rules of acme/site' });
+    const checks = table.getByRole('group', { name: 'branchRules.requiredChecks', exact: true });
+    await expect(checks).toContainText('The host requires');
+    const ask = page.getByRole('button', { name: 'Read from the host' });
+    await ask.scrollIntoViewIfNeeded();
+    expect(asked).toBe(0);
+    await unmoved(page, async () => {
+      await ask.click();
+      await expect(checks).toContainText('In force: test, license. CedarLoom and the host differ.');
+    });
+    await expect(table.getByRole('group', { name: 'branchRules.pathLimits', exact: true })).toContainText(
+      'Not readable',
+    );
+    expect(asked).toBe(1);
+    await page.getByRole('button', { name: /^Notes on the host's rules/ }).click();
+    await expect(page.getByText('This login may not read: classic branch protection')).toBeVisible();
+    await fits(page);
+    await accessibleWhole(page);
+  });
 
 test('settings: a limit is none or a number in one control, saved only with its number, and a switch writes false or a value', async ({
   page,
@@ -790,7 +974,7 @@ test('settings: a limit is none or a number in one control, saved only with its 
   await accessible(page);
   await hours.getByRole('textbox').fill('22:00-06:00');
   await hours.getByRole('textbox').press('Enter');
-  await expect(page.getByRole('status').filter({ hasText: 'mergeHours' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent).toEqual([
     { path: ['caps', 'waits'], scope: 'user', value: false },
     { path: ['caps', 'waits'], scope: 'user', value: null },
@@ -1029,15 +1213,13 @@ test('the models topic edits model roles in the user config', async ({ page }) =
   await light.getByRole('combobox', { name: 'In the user config' }).selectOption('Grade');
   await light.getByRole('combobox', { name: 'Grade', exact: true }).selectOption('fast');
   await light.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'Saved Light tasks in the user config. It holds for tasks that start from now on.',
-  );
+  await expect(page.getByRole('status')).toHaveText('Saved. It holds for tasks that start from now on.');
   await expect(light).toHaveCount(0);
   // One risk of a role gets another model than the others.
   const build = page.getByRole('group', { name: 'Build', exact: true });
   await expect(build.getByRole('checkbox', { name: 'Different per risk' })).toBeChecked();
   await build.getByRole('combobox', { name: 'Low', exact: true }).selectOption('Fast');
-  await expect(page.getByRole('status').filter({ hasText: 'Saved Build' })).toBeVisible();
+  await expect(build.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   expect(sent).toEqual([
     ['/api/settings', { path: ['models', 'light'], scope: 'user', value: 'fast' }],
     ['/api/settings', { path: ['models', 'build'], scope: 'user', value: { low: 'fast' } }],
@@ -1083,7 +1265,6 @@ const autonomyWith = async (page: Page, autonomy: object, watched: object = {}) 
 // The row of the action `name`, whose stops or answers are radio buttons.
 const actionRow = (page: Page, name: string, key = 'autonomy.actions'): Locator =>
   page.getByRole('group', { name: `${key}.${name}`, exact: true });
-const stopOf = (row: Locator, name: string): Locator => row.getByRole('radio', { name, exact: true });
 
 // Presses on the stop `from` of a slider and moves to `to`, a little past its middle, without letting go.
 const dragTo = async (page: Page, from: Locator, to: Locator): Promise<void> => {
@@ -1107,10 +1288,11 @@ for (const [way, change] of Object.entries({
   test(`autonomy: ${way} on a slider writes the whole row of its stop`, async ({ page }) => {
     const { sent } = await autonomyWith(page, { level: 'medium' });
     const row = actionRow(page, 'questions');
+    // A scroll sticks the topics to the top, which is no move of the slider's.
+    await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
     await unmoved(
       page,
       async () => {
-        await stopOf(row, 'Medium').scrollIntoViewIfNeeded();
         await change(page, stopOf(row, 'Medium'), stopOf(row, 'Low'));
         await expect(row).toContainText('Saved. Decide worker questions: Low risk.');
       },
@@ -1274,15 +1456,11 @@ for (const language of ['en', 'de'])
       // Eight scans of a whole topic.
       test.slow();
       await page.setViewportSize({ width, height: 844 });
-      await page.addInitScript((preferred) => {
-        Object.defineProperty(navigator, 'languages', { configurable: true, get: () => [preferred] });
-      }, language);
+      await inLanguage(page, language);
       const { sent } = await autonomyWith(page, { level: 'medium' });
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      // By its class, as its name is in the page's language.
-      const asked = page.locator('.setting-question');
       const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
-      const controls: [string, Locator, (control: Locator) => Promise<unknown>][] = [
+      const controls: [string, Locator, Change][] = [
         ['auto', page.locator('.autonomy-level input[value="full"]'), (level) => level.press('Space')],
         ['auto', actionRow(page, 'questions').locator('input[value="high"]'), (stop) => stop.press('Space')],
         ['auto', actionRow(page, 'closes').locator('input[value="notify"]'), (answer) => answer.press('Space')],
@@ -1291,18 +1469,7 @@ for (const language of ['en', 'de'])
       for (const [topic, control, change] of controls) {
         /* oxlint-disable no-await-in-loop -- one page takes the controls in turn */
         await page.goto(new URL(`/settings/${topic}`, target.url).href);
-        // In the middle of the window, so the question scrolls nothing.
-        await control.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-        await control.focus();
-        await unmoved(page, async () => {
-          await change(control);
-          await expect(asked).toBeVisible();
-        });
-        await questionFits(page, asked);
-        await accessibleWhole(page);
-        await page.keyboard.press('Escape');
-        await expect(asked).toHaveCount(0);
-        await expect(control).toBeFocused();
+        await asksInPlace(page, control, change);
         /* oxlint-enable no-await-in-loop */
       }
       expect(sent).toEqual([]);
@@ -1312,7 +1479,7 @@ test('autonomy: the actions of a watched organization have the same rows, and a 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'fix' } } });
+  const { sent } = await autonomyWith(page, { level: 'medium' }, { owners: { acme: { workMode: 'maintain' } } });
   // What a project or organization is allowed lies under the connections.
   await page.goto(new URL('/settings/connect', target.url).href);
   const key = 'owners.acme.autonomy.actions';
@@ -1379,6 +1546,96 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
     { path: 'autonomy.levels.careful', value: { questions: { upTo: 'low' } } },
     { path: 'autonomy.levels.careful', value: null },
   ]);
+});
+
+const PROJECT_LIMITS = '/settings/limits?place=acme%2Fapp';
+const rowOf = (page: Page, key: string): Locator =>
+  page.getByRole('main').getByRole('group', { name: key, exact: true });
+
+for (const [language, words] of Object.entries({
+  en: { share: 'Share with the team', keep: 'Keep it only for me', write: 'Write it to the file' },
+  de: { share: 'Mit dem Team teilen', keep: 'Nur für mich behalten', write: 'In die Datei schreiben' },
+}))
+  for (const width of [390, 1280])
+    test(`project: a limit is shared by the keyboard and taken back, and nothing moves, at ${String(width)} px in ${language}`, async ({
+      page,
+    }) => {
+      test.slow();
+      await page.setViewportSize({ width, height: 844 });
+      await inLanguage(page, language);
+      const { answers, sent } = shareAnswers();
+      await viewWith(page, answers, PROJECT_LIMITS);
+      const share = rowOf(page, 'maxWorkers').getByRole('button', { name: words.share });
+      const undo = page.locator('.setting-line-said > button');
+      const asked = page.locator('.setting-question');
+      await share.focus();
+      await unmoved(page, async () => {
+        await page.keyboard.press('Enter');
+        await expect(asked.getByRole('button', { name: words.keep })).toBeFocused();
+      });
+      await questionFits(page, asked);
+      await accessibleWhole(page);
+      await page.keyboard.press('Escape');
+      await expect(share).toBeFocused();
+      expect(sent).toEqual([]);
+      await page.keyboard.press('Enter');
+      await unmoved(
+        page,
+        async () => {
+          await asked.getByRole('button', { name: words.write }).press('Enter');
+          await expect(undo).toBeVisible();
+        },
+        '.setting-line-where',
+      );
+      // The user's own value stays as it is.
+      const written = { path: ['limits', 'maxWorkers'], scope: 'project' };
+      expect(sent).toEqual([{ ...written, value: 3 }]);
+      await fits(page);
+      await accessibleWhole(page);
+      await unmoved(
+        page,
+        async () => {
+          await undo.press('Enter');
+          await expect(share).toBeVisible();
+        },
+        '.setting-line-where',
+      );
+      expect(sent.slice(1)).toEqual([{ ...written, value: null }]);
+    });
+
+test('project: a shared limit says until when it holds only for the user, whose own value goes once the file is merged', async ({
+  page,
+}) => {
+  const { answers, sent, commit, merge } = shareAnswers();
+  await viewWith(page, answers, PROJECT_LIMITS);
+  const workers = rowOf(page, 'maxWorkers');
+  await expect(workers).toContainText('Set here, only for you');
+  await workers.getByRole('button', { name: /^Share with the team/ }).click();
+  await question(page).getByRole('button', { name: 'Write it to the file' }).click();
+  await expect(page.getByRole('status')).toHaveText('Written to cedarloom.json. Commit it to share it.');
+  await page.reload();
+  await expect(workers).toContainText('Set here and in cedarloom.json · not committed');
+  commit();
+  await page.reload();
+  await expect(workers).toContainText('Set here and in cedarloom.json · not merged yet');
+  expect(sent).toHaveLength(1);
+  merge();
+  await page.reload();
+  await expect(workers).toContainText('From cedarloom.json');
+  expect(sent.slice(1)).toEqual([{ repo: 'acme/app', setting: 'maxWorkers', value: null }]);
+});
+
+test('project: what cedarloom.json may not hold has no button and says why, and without a local copy the button does', async ({
+  page,
+}) => {
+  await viewWith(page, shareAnswers().answers, PROJECT_LIMITS);
+  await expect(rowOf(page, 'maxOpenPullRequests')).toContainText('cedarloom.json can only make things stricter.');
+  await expect(rowOf(page, 'maxTokensPerWeek')).toContainText('cedarloom.json cannot hold this.');
+  await expect(page.getByRole('main').getByRole('button', { name: /^Share with the team/ })).toHaveCount(1);
+  await viewWith(page, shareAnswers({ cloned: false }).answers, PROJECT_LIMITS);
+  await expect(
+    rowOf(page, 'maxWorkers').getByRole('button', { name: 'Share with the team: no copy on this computer' }),
+  ).toBeDisabled();
 });
 
 test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {

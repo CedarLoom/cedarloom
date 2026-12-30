@@ -8,15 +8,16 @@
 // the caller keeps it as it is. Each operation throws the runner's error, with gh's stderr, on a failed call.
 //
 // The issue providers: issues, their labels and comments, their events and timelines,
-// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
-// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, gitea and
+// forgejo, plus experimental linear, jira, gitlab and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
 // org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
-import type { HostedProvider, Support } from './names.mts';
+import type { HostedProvider, Support, Visibility } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
 import type { Account, Identity } from './tracker-accounts.mts';
+import type { HostRule, RuleChange, RuleOffer, RuleTarget } from './tracker-rules.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -106,6 +107,7 @@ const GITEA_REPOSITORY_SUPPORT = (api: string): Partial<Record<RepositoryRow, Su
   testMerge: { level: 'host', note: 'no test merge commit of an open pull request; a merge is judged by the comparison of the base with a head that holds its tip' },
   rateLimits: { level: 'host', note: 'no rate limit endpoint; after a 429 each call to the host fails at once until its `Retry-After` has passed, a minute without one' },
   stoppedJobs: { level: 'host', note: 'a job no runner took ends cancelled, as one a person cancelled does, and the API gives no reason', source: api },
+  previewUrl: { level: 'host', note: 'no deployment API', source: api },
   alerts: { level: 'host', note: 'no security alert API', source: api },
   alertTool: { level: 'host', note: 'no security alert API', source: api },
   alertUpdates: { level: 'host', note: 'no security alert API', source: api },
@@ -149,7 +151,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
     ...NO_PAGE_READS,
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(GITEA_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of the comparison', source: GITEA_API },
     pullRequestComments: COMMENT_SECOND,
@@ -163,7 +165,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     ...NO_PAGE_READS,
     stackPullRequest: NO_STACK_OP('no stack feature: once a branch is deleted, the server retargets the pull requests on it to the default branch or closes them, by its setting `RETARGET_CHILDREN_ON_MERGE`, which the API does not show', GITEA_RETARGET),
   } },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS, support: {
     ...GITEA_REPOSITORY_SUPPORT(FORGEJO_API),
     comparedFiles: { level: 'emulated', note: 'read from the raw diff of its one commit, or of the open pull request from base to head; any other comparison gives no files, as no API serves its diff', source: FORGEJO_API },
     pullRequestComments: COMMENT_SECOND,
@@ -195,6 +197,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>>
     ...NO_APPROVAL,
     identity: NO_IDENTITY,
     latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
+    previewUrl: { level: 'host', note: 'a deployment record of an environment names no address (unverified)' },
     mergeQueue: { level: 'host', note: 'no merge queue' },
     enqueuePullRequest: { level: 'host', note: 'no merge queue' },
     dequeuePullRequest: { level: 'host', note: 'no merge queue' },
@@ -238,15 +241,6 @@ type BypassActor = { kind: string; id: number | null };
 // runs only actions pinned to a full commit; mergeNeedsPipeline: a merge waits for a passed pipeline.
 export type RepositorySetting = 'immutableReleases' | 'autoMerge' | 'deleteMergedBranches' | 'dependencyAlerts' | 'dependencyUpdates' | 'secretScanning' | 'pushProtection' | 'pinnedActions' | 'limitedEnvironments' | 'keptIssues' | 'mergeNeedsPipeline';
 export type RepositorySettings = Partial<Record<RepositorySetting, boolean | null | 'plan'>>;
-
-// A rule or setting a repository lacks, which cedarloom setup offers to set: of its default branch, of its release tags, or a setting.
-export type HostRule = 'pull' | 'approval' | 'checks' | 'reviewers' | 'force' | 'deletion' | 'tagUpdate' | 'tagDeletion' | 'tagCreation' | RepositorySetting;
-// Where the rule is to hold: the default branch, the newest release's tag, and for checks the check to require, with the app that reports it.
-export type RuleTarget = { branch: string; tag: string | null; check?: { name: string; app: number | null } };
-// The one request to the host that sets a rule, shown to the owner as it is and sent as it is; or a request for each check the owner may
-// pick from, by its name, where the host lists them itself; or why CedarLoom does not offer it.
-export type RuleChange = { method: 'POST' | 'PUT' | 'PATCH'; path: string; body: Record<string, unknown> };
-export type RuleOffer = { change: RuleChange } | { pick: { check: string; change: RuleChange }[] } | { why: string };
 
 // A team (on Azure DevOps a user or group by its identity id) a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number | string };
@@ -334,6 +328,8 @@ export type Check = { name: string; workflow: string | null; state: 'pending' | 
 // annotations, as `<path>:<line>: <message>`; a commit status has its description as title alone. Text from outside: never trusted.
 export type CheckDetail = Check & { title: string; summary: string; text: string; annotations: string[] };
 export const statusDetail = (check: Check, description: string | null | undefined): CheckDetail => ({ ...check, title: description ?? '', summary: '', text: '', annotations: [] });
+// The first https address of a commit's deployments, newest first, as previewUrl gives it; null without one.
+export const firstHttps = (urls: (string | null | undefined)[]): string | null => urls.map((url) => URL.parse(url ?? '')).find((url) => url?.protocol === 'https:')?.href ?? null;
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -435,8 +431,8 @@ export type RepositoryProvider = RepositoryLinks & {
 
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
-  // Whether repo is public: true unless its provider says it is private.
-  isPublic(repo: string): boolean;
+  // Who reads repo: all, the signed-in accounts of its host, enterprise or organization alone (internal), or those given access (private).
+  visibility(repo: string): Visibility;
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both. etags: the
   // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.
@@ -449,6 +445,8 @@ export type RepositoryProvider = RepositoryLinks & {
   identity(repo: string, keys: boolean): Identity | null;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;
+  // The address of the newest successful deployment of commit that has an https one, null where the host lists none.
+  previewUrl(repo: string, commit: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.
   branchTip(repo: string, branch: string): string;
   branchHead(repo: string, branch: string): string | null;
@@ -643,8 +641,8 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: BOARD_EVENTS, support: {
     authorBot: { level: 'emulated', note: 'by the login GitLab gives the bot user of an access token' },
   } },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
+  gitea: { experimental: false, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT },
+  forgejo: { experimental: false, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: { ...GITEA_ISSUE_SUPPORT, read: { level: 'emulated', note: 'no editor is named: an issue changed after its creation, by a label or comment too, counts as edited by an unnamed account with write access to the issues' } } },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
     authorBot: { level: 'emulated', note: 'by a login that ends in [bot]; a service account reads as a person' },

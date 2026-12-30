@@ -17,6 +17,7 @@ import { Failed, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { optionsOf, QuestionOptions } from './owner-steps.tsx';
 import { PullLink } from './pull-link.tsx';
+import { RefusedWhy } from './refused-why.tsx';
 import { RowAction } from './row-action.tsx';
 import { attentionFix, ownerStepFix } from './row-actions.ts';
 import { useRequest } from './request.ts';
@@ -192,7 +193,8 @@ const Decide = ({ shown, answers, answered, focusTitle, gate }: PartProps & { ga
 
 // What became of the answer: why it was refused, else its word and what cedarloom said.
 const Outcome = ({ sent, state }: { sent: Sent | undefined; state: ReactNode }): ReactNode => {
-  if (sent?.state === 'failed') return <Failed message={sent.said} focus />;
+  if (sent?.state === 'failed')
+    return <Failed message={<RefusedWhy refusal={sent.refusal} said={sent.said} />} focus />;
   return (
     <div>
       <Text size="sm" fw={600}>

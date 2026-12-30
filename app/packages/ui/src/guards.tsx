@@ -5,11 +5,9 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { BranchRules } from './branch-rules.tsx';
 import { Choice } from './choice.tsx';
 import { CloneContext } from './config-clone.ts';
 import { CopyLine } from './copy-line.tsx';
-import { ownerOf } from './github-page.ts';
 import { OWN_PREFIX } from './guard-draft.ts';
 import { useListSwitches } from './guard-list-switch.tsx';
 import { FoldSection } from './fold-section.tsx';
@@ -18,12 +16,11 @@ import { type OffAsked, OpenRule, RuleLink } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
 import type { Rule } from './guard-write.ts';
 import { Empty, Listing, ListingSkeleton } from './listing.tsx';
-import { Load, Shown } from './load.tsx';
+import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { RuleTexts } from './rule-texts.tsx';
 import { useVisit } from './use-visit.ts';
 import type { GuardsSearch } from './view-search.ts';
-import type { WatchedRepos } from './watched-repos.ts';
 
 const COLUMNS = ['rule', 'action', 'layer', 'refused_7', 'state'] as const;
 
@@ -269,13 +266,6 @@ const AddRule = ({ search }: { search: GuardsSearch }): ReactNode => (
   </Button>
 );
 
-// Whether a list for `place` shows the branch rules of `repo`; the user's own shows those of every project.
-const holds = (place: GuardPlace | undefined, repo: string): boolean => {
-  if (place === undefined) return true;
-  if ('owner' in place) return ownerOf(repo).toLowerCase() === place.owner.toLowerCase();
-  return repo === ('clone' in place ? place.clone : place.repo);
-};
-
 type PlaceProps = { client: Api; search: GuardsSearch; place?: GuardPlace | undefined };
 
 type RuleListProps = PlaceProps & { guard: GuardList; asked: (rule: Rule) => void };
@@ -345,9 +335,9 @@ const Guards = ({ client, search, place, guard }: PlaceProps & { guard: GuardLis
   );
 };
 
-const PARTS = ['rules', 'texts', 'branch'] as const;
+const PARTS = ['rules', 'texts'] as const;
 
-// Which part of the tab shows: the rules, the rule texts or the branch rules.
+// Which part of the tab shows: the rules or the rule texts.
 const PartSwitch = ({ part }: { part: (typeof PARTS)[number] }): ReactNode => {
   const navigate = useNavigate();
   return (
@@ -374,10 +364,10 @@ const PartSwitch = ({ part }: { part: (typeof PARTS)[number] }): ReactNode => {
  * The guard's rules as `cedarloom guard list --json` prints them: a box that tests a command or a path above the filtered list,
  * and the open rule with its controls or its form in the side column. The filters, the search and the open rule are in the
  * address. With `place`, the rules as they hold there, without controls, as only the user config loosens one, without the
- * refusals, which count for the whole machine, and without the test where no clone answers it. The rule texts and the branch
- * rules are parts of their own.
+ * refusals, which count for the whole machine, and without the test where no clone answers it. The rule texts are a
+ * part of their own.
  */
-export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: WatchedRepos }): ReactNode => {
+export const GuardRules = (props: PlaceProps): ReactNode => {
   const { client, place, search } = props;
   const part = search.part ?? 'rules';
   return (
@@ -393,11 +383,6 @@ export const GuardRules = ({ watched, ...props }: PlaceProps & { watched: Watche
         </Load>
       )}
       {part === 'texts' && <RuleTexts client={client} clone={place && 'clone' in place ? place.clone : undefined} />}
-      {part === 'branch' && (
-        <Shown {...watched} reads="repos">
-          {({ repos }) => <BranchRules client={client} repos={repos.filter(({ repo }) => holds(place, repo))} />}
-        </Shown>
-      )}
     </Stack>
   );
 };

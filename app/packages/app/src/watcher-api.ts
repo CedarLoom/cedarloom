@@ -65,7 +65,7 @@ import { flowRoutes } from './flows-api.ts';
 import { branchRulesRoutes } from './branch-rules-api.ts';
 import { guardRulesRoutes } from './guard-rules-api.ts';
 import { ruleTextRoutes } from './rule-texts-api.ts';
-import { inClones, agentRoutes, featureRoutes, settingsRoutes } from './settings-api.ts';
+import { inClones, agentRoutes, featureRoutes, settingsRoutes, sharedFileRoute } from './settings-api.ts';
 import { triggerRoutes } from './triggers-api.ts';
 import { extensionRoutes } from './extensions-api.ts';
 import {
@@ -77,7 +77,7 @@ import {
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
-import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
+import { checkRoutes, kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
 const shown = ({ repos, pages, findings }: WatchedClones): WatchedRepos => ({
@@ -530,15 +530,14 @@ export const watcherRoutes = (
   const renewed = (): void => void setup.renew(log).then(() => machine.answered.emit('installed'));
   cliRoutes(app, machine, { log, stale: staleConfig, installed, others, renewed });
   measureRoutes(app, machine, others);
-  kaizenRoutes(app, machine);
-  kaizenRunRoutes(app, machine);
-  proposalRoutes(app, machine);
+  for (const add of [kaizenRoutes, kaizenRunRoutes, checkRoutes, proposalRoutes]) add(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);
   journalRoutes(app, machine);
   others.push(benchAddRoutes(app, machine, lists, log));
   for (const add of [flowRoutes, benchRoutes, benchRunRoutes, guardRulesRoutes, ruleTextRoutes, branchRulesRoutes])
     add(app, machine, lists);
+  sharedFileRoute(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, { clones, repos, stale: staleRepos, reset: installed });
   usageRoutes(app, machine);

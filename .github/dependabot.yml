@@ -45,6 +45,7 @@ updates:
         update-types: [minor, patch]
   # The root's @types/node stays on the major of the plugin's Node.js runtime floor (22), so a newer Node API fails the type
   # check; the app's, in the catalog, on the major of its floor (26).
+  # undici stays on the major 7: 8 needs a newer Node.js than the plugin's floor.
   # openapi-types stays on the major 12 that fastify-type-provider-zod names as its peer: strictPeerDependencies refuses another, which
   # fails the entry's run.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
@@ -61,6 +62,8 @@ updates:
       - dependency-name: openapi-types
         update-types: ['version-update:semver-major']
       - dependency-name: '@dietrichgebert/ponytail'
+      - dependency-name: undici
+        update-types: ['version-update:semver-major']
     groups:
       all:
         patterns:

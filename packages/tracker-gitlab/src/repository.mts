@@ -8,7 +8,8 @@ import { AGENT_LINE } from '@cedarloom/shared/thread';
 import { SEVERITIES } from '@cedarloom/shared/order';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
 import type { Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunStep, StoppedJob } from '@cedarloom/contracts/tracker';
-import { asOneComment, type Editor, mayBeNamed, noRules, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { asOneComment, type Editor, firstHttps, mayBeNamed, noRules, statusDetail, UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
+import { visibilityOf } from '@cedarloom/contracts/names';
 import { gitlabRuleChanges } from './rule-changes.mts';
 import { PER_POLL, type PullEventItem, type PullEventKind, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { httpError, uploadImages } from '@cedarloom/providers/tracker/http';
@@ -348,8 +349,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
     },
     repositorySettings: (repo) => ({ mergeNeedsPipeline: project(repo).only_allow_merge_if_pipeline_succeeds ?? null }),
     ...gitlabRuleChanges({ at, send, protectedNames: (repo) => protectedBranches(repo).map((b) => b.name) }),
-    // An internal project counts as public: every signed-in user of the instance reads it.
-    isPublic: (repo) => project(repo).visibility !== 'private',
+    visibility: (repo) => visibilityOf(project(repo).visibility),
     // Protected branches and tags, which no one bypasses; one that lets a role push is no pull_request rule. A protected tag's create
     // levels name who may still create it.
     rulesets: (repo) => [
@@ -392,6 +392,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       return r;
     },
     latestRelease: (repo) => all<{ tag_name: string }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 1)[0]?.tag_name ?? null,
+    // shortcut: the project's newest 100 successful deployments, as the API filters by no commit; read more once a busy project's preview is missed.
+    previewUrl: (repo, sha) => firstHttps(all<{ sha: string; environment: { external_url?: string | null } | null }>(`${at(repo)}/deployments?status=success&order_by=id&sort=desc`, 100).filter((d) => d.sha === sha).map((d) => d.environment?.external_url)),
     branchTip: (repo, branch) => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id,
     branchHead: (repo, branch) => unless([404], null, () => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id),
     commit: (repo, sha) => { const c = commit(repo, sha); return { message: c.message, date: c.committed_date }; },

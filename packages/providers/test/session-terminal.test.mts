@@ -153,6 +153,22 @@ test('terminal provider: worker environment: a Claude Code worker\'s settings pi
   assert.match(refused.stderr, /^refused start: .*sets API_KEY,/);
 }));
 
+test('terminal provider: an OpenCode worker gets its model route\'s key and address, and no file of the job holds the key', () => withFakeClaude(async ({ root, repo, state, provider }) => {
+  const openDir = join(root, 'opencode'), config = join(root, 'config', 'cedarloom'), key = join(root, 'key'), got = join(root, 'got');
+  for (const folder of [openDir, config]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(root, 'brief.md'), 'the brief');
+  writeFileSync(key, 'planted-model-key\n', { mode: 0o600 });
+  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('../../../plugins/cedarloom/', import.meta.url))] }));
+  writeFileSync(join(config, 'cedarloom.json'), JSON.stringify({ workers: { models: { 'openai-compatible': { baseUrl: 'https://llm.example.com/v1', file: key } } } }));
+  writeFileSync(join(root, 'bin', 'opencode'), `#!/bin/sh\nprintf '%s %s' "$OPENAI_COMPATIBLE_BASE_URL" "$OPENAI_COMPATIBLE_API_KEY" > '${got}.new' && mv '${got}.new' '${got}'\nexec sleep 30\n`, { mode: 0o755 });
+  Object.assign(provider.env, { XDG_CONFIG_HOME: join(root, 'config'), OPENCODE_CONFIG_DIR: openDir });
+  const { job } = provider('start', '--agent', 'opencode', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'openai-compatible/openai/gpt-oss-20b', '--terminal-command', '["/bin/sh"]').out;
+  for (let i = 0; i < 100 && !existsSync(got); i++) await sleep(100);
+  assert.equal(readFileSync(got, 'utf8'), 'https://llm.example.com/v1 planted-model-key');
+  const dir = join(state, 'cedarloom', 'session', 'terminal', job);
+  for (const file of readdirSync(dir, { withFileTypes: true })) if (!file.isDirectory()) assert.equal(readFileSync(join(dir, file.name), 'utf8').includes('planted-model-key'), false, file.name);
+}));
+
 test('terminal provider: detached process ends with its worker: a stop ends the process a worker detached and launch.log names it, and a cleanup --dry-run after a crash ends none', (t) => withFakeClaude(async ({ root, repo, state, provider }) => {
   stopAfter(t, root);
   writeFileSync(join(root, 'brief.md'), 'the brief');

@@ -144,7 +144,7 @@ const LOOKS = {
   light: {
     running: S.ok,
     starting: ['neutral', Clock],
-    watching: ['warn', CirclePause],
+    off: ['warn', CirclePause],
     failing: ['warn', TriangleAlert],
     stale: ['warn', TriangleAlert],
     stopped: ['neutral', CircleStop],

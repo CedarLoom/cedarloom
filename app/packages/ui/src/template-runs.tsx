@@ -2,6 +2,7 @@ import type { TaskTokenList } from '@cedarloom/core';
 import { Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
 import { dataOf, Failed, Load, useAnswer, useFailureOf } from './load.tsx';
@@ -11,6 +12,7 @@ import { stepText } from './run-progress.ts';
 import { type Run, recentRuns, runTokens } from './run-rows.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
+import { ItemLink } from './starts.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
 import { sortedTemplates, type TemplateColumn, type TemplateSort, templateRows } from './template-stats.ts';
 import { When } from './when.tsx';
@@ -29,17 +31,28 @@ const cells = (row: ReturnType<typeof templateRows>[number]): [string, ...ReactN
   String(row.runs),
 ];
 
+// A run by its ticket, linked, else by its project and the short number that ends its id.
+const RunName = ({ run: { runId, repo, tracker, issue } }: { run: Run }): ReactNode => {
+  const of = repo ?? text('ui.flows.local');
+  if (issue === null) return `${of} · ${runId.slice(-8)}`;
+  return <ItemLink item={tracker === null ? `${of}#${String(issue)}` : `${tracker}-${String(issue)}`} kind="issue" />;
+};
+
 const runCells =
   (tasks: TaskTokenList['tasks']) =>
   (run: Run): [string, ...ReactNode[]] => [
     run.runId,
-    `${run.repo ?? text('ui.flows.local')}${run.issue === null ? '' : `#${String(run.issue)}`}`,
+    <RunName key="run" run={run} />,
     run.template,
     run.startedAt == null ? text('ui.tasks.none') : <When key="started" time={run.startedAt} />,
     stepText(run) ?? run.steps?.at(-1)?.step ?? text('ui.tasks.none'),
-    run.outcome == null
-      ? text('ui.tasks.outcome', { key: 'running' })
-      : text('ui.history.outcome', { outcome: run.outcome }),
+    run.outcome == null ? (
+      text('ui.tasks.outcome', { key: 'running' })
+    ) : (
+      <StatusBadge key="outcome" kind="history" status={run.outcome}>
+        {text('ui.history.outcome', { outcome: run.outcome.replace(' ', '_') })}
+      </StatusBadge>
+    ),
     tokensText(runTokens(run, tasks)),
   ];
 
@@ -49,7 +62,10 @@ const RunListings = ({
   tasks,
   sort,
   onSort,
+  hidden,
 }: {
+  /** Whether the project filter left every run out. */
+  hidden: boolean;
   runs: readonly Run[];
   tasks: TaskTokenList['tasks'];
   sort: TemplateSort;
@@ -62,15 +78,17 @@ const RunListings = ({
       sortable={COLUMNS}
       sort={sort}
       onSort={onSort}
-      empty={text('ui.empty')}
+      empty={text('ui.flows.runs-empty', { list: hidden ? 'filtered' : 'ended' })}
       rows={sortedTemplates(templateRows(runs), sort).map(cells)}
     />
-    <Listing
-      columns={RUN_COLUMNS}
-      numbers={['tokens']}
-      empty={text('ui.empty')}
-      rows={recentRuns(runs).map(runCells(tasks))}
-    />
+    <Section title={text('ui.tasks.section', { section: 'runs' })}>
+      <Listing
+        columns={RUN_COLUMNS}
+        numbers={['tokens']}
+        empty={text('ui.flows.runs-empty', { list: hidden ? 'filtered' : 'all' })}
+        rows={recentRuns(runs).map(runCells(tasks))}
+      />
+    </Section>
   </Stack>
 );
 
@@ -111,9 +129,11 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
         >
           {({ runs }) => (
             <Scoped refs={runs.map(({ repo }) => repo)}>
-              {(keep) => (
-                <RunListings runs={runs.filter(({ repo }) => keep(repo))} tasks={tasks} sort={sort} onSort={sortBy} />
-              )}
+              {(keep) => {
+                const kept = runs.filter(({ repo }) => keep(repo));
+                const hidden = kept.length === 0 && runs.length > 0;
+                return <RunListings runs={kept} hidden={hidden} tasks={tasks} sort={sort} onSort={sortBy} />;
+              }}
             </Scoped>
           )}
         </Load>

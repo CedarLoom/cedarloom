@@ -30,10 +30,10 @@ export const userFolder = (env: Record<string, string | undefined> = process.env
 // and the retries, whose notes a worker's brief holds as the user's words.
 export const ownerFiles = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'cedarloom.json'), ...['overrides.json', 'caps.json', 'unsandboxed.json', 'host.json', 'retries.json'].map((name) => join(stateFolder(env), 'watcher', name))];
 // The owner's folders, each file below one an owner's file: the user's flow templates, which name commands the watcher runs on this
-// machine (a run step) and the instruction files its workers follow, the extension store, whose approvals and grants the
+// machine (a run step) and the instruction files its workers follow, the user's scorers, whose command score.mts runs, the extension store, whose approvals and grants the
 // ext approve and ext grant commands write from their own process, the hooks' compiled code (packages/shared/src/compile-cache.mts), which the guard runs,
 // and the rules files, which every session reads (packages/config/src/settings-rules.mts).
-export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions'), join(stateFolder(env), 'compile-cache'), join(userFolder(env), 'rules')];
+export const ownerFolders = (env: NodeJS.ProcessEnv = process.env) => [join(userFolder(env), 'flows'), join(stateFolder(env), 'extensions'), join(stateFolder(env), 'compile-cache'), join(userFolder(env), 'rules'), join(userFolder(env), 'scorers')];
 
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };

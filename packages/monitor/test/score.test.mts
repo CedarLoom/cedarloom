@@ -14,6 +14,7 @@ import { condense, score, scoreReport } from '../src/score.mts';
 import { grade as efficiency } from '../src/scorers/efficiency.mts';
 import { grade as procedureCompliance } from '../src/scorers/procedure-compliance.mts';
 import { grade as testsRun } from '../src/scorers/tests-run.mts';
+import { SCRIPT_SCORERS, scoreIdOf } from '../src/scorers/scripts.mts';
 import { type Candidate, judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
@@ -144,7 +145,7 @@ test('script scorers: a run an earlier version graded is graded again at any age
   assert.deepEqual(graded(score({ env: m.env, since: later, now, log: () => {} })), [['job-a', 'tests-run', 'passed']]);
   assert.deepEqual(score({ env: m.env, since: later, now, log: () => {} }), []);
   const report = scoreReport({ env: m.env, since: SINCE, until: later });
-  assert.deepEqual([report.failed, report.scorers], [[], [{ scorer: 'tests-run', days: [{ day: '2026-12-12', graded: 1, passed: 1 }] }]]);
+  assert.deepEqual([report.failed, report.scorers.map(({ scorer, days }) => ({ scorer, days }))], [[], [{ scorer: 'tests-run', days: [{ day: '2026-12-12', graded: 1, passed: 1, partly: 0 }] }]]);
 });
 
 test('a scorer file is read by its format, and names what breaks it', () => {
@@ -345,4 +346,94 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   const rows = score({ env: m.env, since: SINCE, judge: (c, prompt) => { stats.push(/diff stat:\n(.*)/.exec(prompt)![1]!); return first(c, prompt); }, now, log: () => {} });
   assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'verbosity', 'concise']]));
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
+});
+
+const commandScorer = (name: string) => scorer(name, ['ok', 'bad']).replace('Grade it.\n', '').replace('passingScore: 0.5\n', 'passingScore: 0.5\ncommand: [node, check.mjs]\n');
+// Answers ok with what it read of the task.
+const ANSWERS = `import { readFileSync } from 'node:fs';
+const t = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ label: 'ok', reason: [t.job, t.messages.length > 0, t.toolCalls.length > 0, Array.isArray(t.changedFiles), t.outcome].join(' ') }));
+`;
+
+test('command scorer: your command grades the task from its JSON with no judge call; a crash or an unknown label writes no row', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, scorers: ['answers', 'crashes', 'unknown'] } }, [ended('job-a', ['s-clean'])]);
+  const folder = join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers');
+  // process.execPath's folder, so node is in PATH.
+  for (const [name, script] of [['answers', ANSWERS], ['crashes', 'process.exit(1);\n'], ['unknown', "console.log('{\"label\":\"ok\"}\\n{\"label\":\"maybe\"}');\n"]] as const) {
+    write(join(folder, name, 'scorer.md'), commandScorer(name));
+    write(join(folder, name, 'check.mjs'), script);
+  }
+  const log: string[] = [];
+  const rows = score({ env: m.env, since: SINCE, log: (line) => log.push(line), judge: () => assert.fail('a command needs no judge') });
+  assert.deepEqual(rows.map((r) => [r.scorer, r.label, r.passed, r.reason, r.judge]), [['answers', 'ok', true, 'job-a true true true', null]]);
+  assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 1);
+  assert.equal(log.filter((line) => /^job-a: (crashes|unknown) not graded: /.test(line)).length, 2, log.join('\n'));
+});
+
+test('command scorer: a command in a repository\'s folder is refused by name, and never runs', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100 }, models: { judge: [CLAUDE] } }, [ended('job-a', ['s-clean'])]);
+  const root = clone('acme/app', { '.cedarloom/scorers/sneaky/scorer.md': commandScorer('sneaky'), '.cedarloom/scorers/sneaky/check.mjs': ANSWERS });
+  const log: string[] = [];
+  assert.deepEqual(score({ env: m.env, project: root, since: SINCE, log: (line) => log.push(line), judge: first }), []);
+  assert.match(log.join('\n'), /scorer sneaky: a repository's folder keeps rubrics alone/);
+});
+
+test('scorer new and try: the example command grades each job of a task once, a job of its pull request alone too, against your own score, and saves nothing', () => {
+  const m = machine({ features: { judge: true } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'], { issue: null, at: '2026-12-11T10:00:00.000Z' })]);
+  write(join(dirname(m.scores), 'owner-scores.jsonl'), `\n${JSON.stringify({ at: '2026-12-11T11:00:00.000Z', task: 'acme/app#7', verdict: 'bad', reasons: [], note: null })}`);
+  const run = (...args: string[]) => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../src/scorer.mts', import.meta.url)), ...args], { env: m.env, cwd: m.env.HOME, encoding: 'utf8', windowsHide: true });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  // A name YAML reads as a number unless it is quoted.
+  run('new', '2024', '--command');
+  const { rows, agreement } = JSON.parse(run('try', '2024', '--json'));
+  assert.deepEqual(graded(rows), [['job-a', '2024', 'small'], ['job-b', '2024', 'small']]);
+  assert.deepEqual(agreement, { tasks: 1, grades: 2, agreed: 0 });
+  assert.equal(existsSync(m.scores), false);
+});
+
+test('checks: a sentence\'s scorer passes only where it holds, one switched off grades no job, and reset gives a copied built-in back', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, off: ['tested'] }, models: { judge: [CLAUDE] } }, [ended('job-a', ['s-clean'])]);
+  const run = (...args: string[]) => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../src/scorer.mts', import.meta.url)), ...args], { env: m.env, cwd: m.env.HOME, encoding: 'utf8', windowsHide: true });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  const list = () => (JSON.parse(run('list', '--json')) as { scorers: { name: string; kind: string; from: string; on: boolean; replaces: boolean }[] }).scorers;
+  const of = (name: string) => { const { kind, from, on, replaces } = list().find((s) => s.name === name)!; return { kind, from, on, replaces }; };
+  run('new', 'tested', '--rubric', 'The pull request says "how": it was tested', '--partly');
+  assert.deepEqual(of('tested'), { kind: 'rubric', from: 'yours', on: false, replaces: false });
+  const rows = score({ env: m.env, since: SINCE, now, judge: (_c, prompt) => ({ text: prompt.includes('Scorer: tested') ? '{"label":"partly"}' : '{}', tokens: null }), log: () => {} });
+  assert.deepEqual(rows.filter((r) => r.scorer === 'tested'), []);
+  run('copy', 'tests-run');
+  run('edit', 'tests-run', '--rubric', 'The tests ran.');
+  assert.deepEqual(of('tests-run'), { kind: 'rubric', from: 'yours', on: true, replaces: true });
+  run('reset', 'tests-run');
+  assert.deepEqual(of('tests-run'), { kind: 'script', from: 'built-in', on: true, replaces: false });
+});
+
+test("report: a check's partial passes, tasks, grader and share passed in full in the window before", () => {
+  const root = mkdtempSync(join(tmpdir(), 'score-report-'));
+  const state = join(root, 'state', 'cedarloom');
+  mkdirSync(state, { recursive: true });
+  const row = (at: string, job: string, issue: number, value: number) => ({ at, scorer: 'efficiency', label: 'x', score: value, passed: value >= 0.5, reason: 'r', repo: 'acme/app', issue, pr: null, job, sessions: [job], judge: null, tokens: null, scoreId: scoreIdOf({ job, sessions: [job] }, SCRIPT_SCORERS.find((s) => s.name === 'efficiency')!) });
+  writeFileSync(join(state, 'scores.jsonl'), [
+    row('2026-01-02T00:00:00.000Z', 'a', 1, 1),
+    row('2026-01-03T00:00:00.000Z', 'b', 1, 0),
+    row('2026-01-09T00:00:00.000Z', 'c', 1, 1),
+    row('2026-01-09T00:00:00.000Z', 'd', 1, 0.5),
+    row('2026-01-10T00:00:00.000Z', 'e', 2, 0),
+  ].map((r) => JSON.stringify(r)).join('\n'));
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const [check] = scoreReport({ env, since: '2026-01-08T00:00:00.000Z', until: '2026-01-15T00:00:00.000Z' }).scorers;
+  assert.deepEqual(check, {
+    scorer: 'efficiency',
+    description: 'Whether the run reached its result without wasted tool calls.',
+    script: true,
+    tasks: 2,
+    before: 0.5,
+    days: [{ day: '2026-01-09', graded: 2, passed: 2, partly: 1 }, { day: '2026-01-10', graded: 1, passed: 0, partly: 0 }],
+  });
 });

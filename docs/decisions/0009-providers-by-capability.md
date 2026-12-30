@@ -15,7 +15,7 @@ The core keeps the registry, the configuration and the lifecycle. The watcher is
 - **sandbox**: what a worker runs inside, or nothing more ([Sandbox](../providers/sandbox.md)).
 - **issues**: the work queue and its labels ([Provider matrix](../providers/matrix.md)).
 - **repository**: branches, pull requests, checks and merges ([Provider matrix](../providers/matrix.md)).
-- **notify**: where a notification goes beyond the watcher's log: the desktop (`desktop`), an ntfy topic (`ntfy`) and a command of the user config (`command`).
+- **notify**: where a notification goes beyond the watcher's log: the desktop (`desktop`), an ntfy topic (`ntfy`), Slack, Discord, Teams and Google Chat (`chat`) and a command of the user config (`command`).
 - **model**: the route an open-weight model runs on: a hosted API, such as OpenRouter or a maker's, or an OpenAI-compatible endpoint of the user's own.
 
 Each capability follows the same layout and rules:

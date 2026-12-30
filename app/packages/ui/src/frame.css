@@ -19,6 +19,15 @@
   margin: 0;
 }
 
+/* Only a phone lays the line over the page. */
+.page-box {
+  display: contents;
+}
+
+.page-box > .page-close {
+  display: none;
+}
+
 .page-note .mantine-Alert-root {
   padding: 0 var(--cl-space-sm);
 }
@@ -93,6 +102,12 @@
   padding-block: 0;
   border-width: 1px;
   line-height: 1rem;
+}
+
+/* The buttons give no width away, so their words are never cut. */
+.status-line > .mantine-Button-root,
+.undo-slot {
+  flex: none;
 }
 
 /* A fixed width, so no new words move its start. */
@@ -182,7 +197,7 @@
   margin: 0;
 }
 
-html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
+html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line) kbd {
   visibility: hidden;
 }
 
@@ -200,7 +215,7 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
 }
 
 @media (max-width: 56.25em) {
-  /* From the window's edge: the brand line above the top bar scrolls away, so the bar has no fixed end to start at. */
+  /* A phone's pane fills the window, over the top bar. */
   .side-pane {
     top: 0;
     width: 100vw;
@@ -208,6 +223,8 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
   }
 
   .status-line {
+    /* With large text the words of what is sent take a line of their own rather than be cut. */
+    flex-wrap: wrap;
     gap: var(--cl-space-xs);
     padding: 1px var(--cl-space-xs) 0;
   }
@@ -221,21 +238,25 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
   }
 
   .status-line .sent {
-    flex: 0 1 7rem;
-    min-width: 0;
+    /* Room for a change being sent in one line, as a second one would move the first. */
+    flex: 1 1 0;
+    max-width: 11rem;
+    min-width: min-content;
     font-size: var(--cl-type-caption-font-size);
     /* As high in one line as in two, so a change being sent moves nothing. */
-    min-height: 2rem;
+    min-height: 2.5rem;
     align-content: center;
     line-height: 1rem;
   }
 }
 
-@media (max-width: 56.25em), (pointer: coarse) {
+@media (pointer: coarse) {
   .page-note {
     min-height: 4rem;
   }
+}
 
+@media (max-width: 56.25em), (pointer: coarse) {
   .page-offline {
     flex-wrap: nowrap;
   }
@@ -264,9 +285,73 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
   }
 }
 
-@media (max-width: 22.5em) {
-  .page-note {
-    min-height: 5rem;
+/* A phone has no line under the title: a message lies over the page, above the status line, so it moves nothing. */
+@media (max-width: 56.25em) {
+  :root {
+    scroll-padding-bottom: calc(var(--status-height, var(--status-line)) + var(--message-height, 0px));
+  }
+
+  /* The end of the page scrolls clear of a message. */
+  .shell .column {
+    padding-bottom: calc(var(--status-height, var(--status-line)) + var(--message-height, 0px));
+  }
+
+  .page-box {
+    position: fixed;
+    right: 0;
+    bottom: var(--status-height, var(--status-line));
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: flex-start;
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  /* A question floats above its words, out of the box. */
+  .page-box:has(.setting-question) {
+    overflow: visible;
+  }
+
+  .page-box > .page-note {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* An empty live region takes no room, and stays for a screen reader. */
+  .page-box .result-line {
+    min-height: 0;
+  }
+
+  .page-box:has(> .page-note > :not(:empty)) {
+    padding: var(--cl-space-2xs) var(--cl-space-xs);
+    border-top: 1px solid var(--cl-line);
+    background: var(--cl-surface);
+    box-shadow: var(--cl-shadow-raised);
+  }
+
+  .page-box:has(> .page-note > :not(:empty)) > .page-close {
+    display: flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* Closed, it is still read out, and its buttons and links take no focus. */
+  .page-box.page-box[data-closed] {
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
+  .page-box[data-closed] :is(a, button, input, select, textarea, [tabindex]) {
+    visibility: hidden;
+  }
+
+  .page-calm {
+    margin-bottom: var(--cl-space-xs);
   }
 }
 
@@ -296,4 +381,17 @@ html[data-keys="off"] :is([aria-keyshortcuts="t"], .status-line, .way) kbd {
   margin: 0;
   padding-left: 1.2em;
   overflow-wrap: anywhere;
+}
+
+/* A refusal can name long ids. */
+.failed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.refused-output pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: var(--cl-font-mono);
+  font-size: var(--cl-type-ui-small-font-size);
 }

@@ -13,6 +13,9 @@ process.env['XDG_CONFIG_HOME'] = join(root, 'config');
 // The watcher's state folder, which its start makes.
 const state = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(state, { recursive: true });
+// The address of the ntfy topic, in a file only this user reads.
+const topic = join(root, 'ntfy-topic');
+writeFileSync(topic, 'https://ntfy.sh/cl-topic\n', { mode: 0o600 });
 
 test('watcher owner step notifies once: one notice per kind and number to the desktop and ntfy, with its kind, repository, number and link; a repeat poll sends nothing', async (t) => {
   const bin = join(root, 'bin');
@@ -22,7 +25,7 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   for (const name of ['osascript', 'notify-send']) { writeFileSync(join(bin, name), `#!/bin/sh\nfor a; do last="$a"; done\necho "$last" >> '${notes}'\n`); chmodSync(join(bin, name), 0o755); }
   process.env['PATH'] = `${bin}:${process.env['PATH']}`;
   const user = join(root, 'cedarloom.json');
-  writeFileSync(user, JSON.stringify({ notify: { ntfy: 'https://ntfy.sh/cl-topic' } }));
+  writeFileSync(user, JSON.stringify({ notify: { ntfy: { file: topic } } }));
   const posted: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init?: { method?: string; body?: string; headers?: { Click?: string } }) => { posted.push(`${init?.method} ${url} ${init?.body} ${init?.headers?.Click}`); return new Response('OK'); });
   t.mock.method(console, 'log', () => {});
@@ -49,7 +52,7 @@ test('watcher owner step of a poll that a stop cut off: its notice goes out once
   const before = spawnSync(process.execPath, ['--input-type=module', '-e', `const { ownerStep } = await import(${JSON.stringify(common)}); ownerStep('needs-human', 'acme/widget', 9, 'issue');`], { encoding: 'utf8' });
   assert.equal(before.status, 0, before.stderr);
   const user = join(root, 'after-stop.json');
-  writeFileSync(user, JSON.stringify({ notify: { ntfy: 'https://ntfy.sh/cl-topic' } }));
+  writeFileSync(user, JSON.stringify({ notify: { ntfy: { file: topic } } }));
   const posted: string[] = [];
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: { body?: string }) => { posted.push(String(init?.body)); return new Response('OK'); });
   t.mock.method(console, 'log', () => {});
@@ -57,6 +60,37 @@ test('watcher owner step of a poll that a stop cut off: its notice goes out once
   await sendNotices(user);
   await sendNotices(user);
   assert.deepEqual(posted, ['CedarLoom owner step, needs-human: acme/widget#9 https://github.com/acme/widget/issues/9']);
+});
+
+test('ntfy notice: a command gives the address, also in a config the loader refuses; a file others can read, one in a folder a worker writes and an address in the config send nothing and say why', async (t) => {
+  const { ntfy } = await import('../../providers/src/notify/ntfy.mts');
+  const user = join(root, 'refused.json'), clone = join(root, 'clone'), open = join(root, 'open-topic');
+  mkdirSync(clone);
+  writeFileSync(join(clone, 'topic'), 'https://ntfy.sh/cl-topic', { mode: 0o600 });
+  writeFileSync(open, 'https://ntfy.sh/cl-topic');
+  chmodSync(open, 0o644);
+  const posted: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => { posted.push(url); return new Response('OK'); });
+  const lines: string[] = [];
+  const send = (value: unknown) => {
+    writeFileSync(user, JSON.stringify({ daysKept: 'refused', sandbox: 'refused', repos: { 'o/w': { path: clone } }, notify: { ntfy: value } }));
+    return ntfy.send({ title: 'CedarLoom', body: 'b', kind: 'test' }, user, (line) => lines.push(line));
+  };
+  assert.deepEqual(await send({ command: ['/bin/cat', topic] }), [{ to: 'ntfy', failed: null }]);
+  assert.deepEqual(posted.splice(0), ['https://ntfy.sh/cl-topic']);
+  for (const [value, why] of [
+    [{ file: open }, /^ntfy notification not sent: notify\.ntfy: .*open-topic has mode 0644, which lets others read it: chmod 600 it$/],
+    [{ file: join(clone, 'topic') }, /^ntfy notification not sent: notify\.ntfy: .* lies in .*clone, which a sandboxed worker can read or write/],
+    [{ command: ['/bin/echo', 'http://ntfy.sh/cl-topic'] }, /^ntfy notification not sent: notify\.ntfy gives no https URL/],
+    ['https://ntfy.sh/cl-topic', /^ntfy notification not sent: notify\.ntfy: must be \{ "file": /],
+  ] as const) {
+    lines.length = 0;
+    const [sent] = await send(value);
+    assert.match(sent?.failed ?? '', why);
+    assert.deepEqual(lines, [sent?.failed]);
+    assert.doesNotMatch(lines.join(), /cl-topic/);
+  }
+  assert.deepEqual(posted, []);
 });
 
 test('watcher polls that fail: the third in a row queues one notice, and a good poll starts the count again', async () => {
@@ -80,6 +114,16 @@ test('notify test: every configured place gets the test notice as one object, an
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('../src/notify-test.mts', import.meta.url))], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, PATH: '' } });
   assert.deepEqual([run.status, run.stdout], [1, 'command: not sent: exit 3\n']);
   assert.deepEqual(JSON.parse(readFileSync(got, 'utf8')), { title: 'CedarLoom', body: 'CedarLoom test notice', kind: 'test' });
+});
+
+test('notify test: lists every chat by its service and place, and one that fails stops none', () => {
+  const config = join(root, 'notify-test-chats');
+  mkdirSync(join(config, 'cedarloom'), { recursive: true });
+  const missing = join(root, 'no-such-address');
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ notify: { chat: ['slack', 'discord', 'teams', 'google-chat'].map((service) => ({ service, file: missing })) } }));
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('../src/notify-test.mts', import.meta.url))], { encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, PATH: '' } });
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(run.stdout.trim().split('\n').map((l) => /^(.*?): not sent: notify\.chat\[\d\]: ./.exec(l)?.[1]), ['slack (notify.chat[0])', 'discord (notify.chat[1])', 'teams (notify.chat[2])', 'google-chat (notify.chat[3])']);
 });
 
 // gh for o/w: the issues open with needs-human and the open pull requests as open.json lists them; issue and pull request comments and
@@ -110,7 +154,7 @@ test('watcher run failed without asking: one notice and one warn line for a run 
   fakeGh();
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { workMode: 'fix' } }, autonomy: { level: 'full' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { workMode: 'maintain' } }, autonomy: { level: 'full' } }));
   const warned: string[] = [];
   const { flowEnded } = await import('../src/issues.mts');
   const { pending, logAt } = await import('../src/common.mts');

@@ -1,6 +1,6 @@
 # Provider matrix
 
-What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support), GitLab, Gitea and Forgejo also against a host in a container by the [live contract suite](index.md#live-contract-suite)). Linear and Jira are issue providers alone.
+What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. The row `status` says which are supported and which experimental ([Support](index.md#support)). Linear and Jira are issue providers alone.
 
 Each cell says how the provider supports the row:
 
@@ -10,16 +10,17 @@ Each cell says how the provider supports the row:
 - **not built**: the host has it and the provider does not use it yet; the notes link the host's documentation.
 - **n/a**: the row does not apply to the provider.
 
-`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares and on a declaration of a row that does not exist, so the page changes with the code.
+`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's status, its operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares and on a declaration of a row that does not exist, so the page changes with the code.
 
 <!-- generated:provider-matrix -->
 ## Repository providers
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 125 | 106 | 90 | 85 | 91 |
+| status | supported | experimental | supported | supported | experimental |
+| native | 126 | 107 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
-| host lacks | 0 | 4 | 18 | 24 | 19 |
+| host lacks | 0 | 4 | 19 | 25 | 20 |
 | not built | 0 | 5 | 7 | 4 | 5 |
 | n/a | 0 | 4 | 4 | 4 | 4 |
 
@@ -64,7 +65,6 @@ Each cell says how the provider supports the row:
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
 | `identity` | emulated | not built | not built | not built | not built |
-| `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |
@@ -77,6 +77,7 @@ Each cell says how the provider supports the row:
 | `ownerRepositories` | native | native | native | native | native |
 | `pageReads` | native | n/a | n/a | n/a | n/a |
 | `permission` | native | native | native | native | native |
+| `previewUrl` | native | native | host lacks | host lacks | host lacks |
 | `projectFacts` | native | n/a | n/a | n/a | n/a |
 | `pullRequest` | native | native | native | native | native |
 | `pullRequestChecks` | native | native | native | native | native |
@@ -121,6 +122,7 @@ Each cell says how the provider supports the row:
 | `unresolvedThreads` | native | native | native | native | native |
 | `uploadPullRequestImages` | native | native | native | native | native |
 | `viewerPermission` | native | native | native | native | native |
+| `visibility` | native | native | native | native | native |
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.
 - `activeWorkflows` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the workflow files of the default branch; a disabled one counts too.
@@ -148,6 +150,8 @@ Each cell says how the provider supports the row:
 - `mergeQueue` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps: host lacks, no merge queue.
 - `mergeStack` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/azure/devops/repos/git/complete-pull-requests?view=azure-devops)): host lacks, no stack feature.
 - `pageReads` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the commands that show its data make each call alone.
+- `previewUrl` on Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)): host lacks, no deployment API.
+- `previewUrl` on Azure DevOps: host lacks, a deployment record of an environment names no address (unverified).
 - `projectFacts` on GitLab, Gitea, Forgejo, Azure DevOps: n/a, the Projects page shows them of GitHub alone.
 - `pullRequestComments` on Gitea, Forgejo: emulated, no editor is named: a text changed after its creation counts as edited by an unknown account, and an edit in the second of its creation is not seen.
 - `pullRequestDraftedAt` on Azure DevOps: emulated, the text of the pull request's system thread (unverified).
@@ -272,6 +276,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| status | supported | experimental | experimental | experimental | supported | supported | experimental |
 | native | 45 | 45 | 44 | 46 | 42 | 41 | 45 |
 | emulated | 1 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |

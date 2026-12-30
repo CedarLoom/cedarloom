@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   type ErrorComponentProps,
+  retainSearchParams,
   useSearch,
 } from '@tanstack/react-router';
 import { useEffect } from 'react';
@@ -24,9 +25,10 @@ import {
   heldSearch,
   historySearch,
   inboxSearch,
-  projectSearch,
   scoredTaskSearch,
+  type OldSettingsSearch,
   oldSettingsSearch,
+  type TopicSearch,
   topicSearch,
   tasksSearch,
   toolCallSearch,
@@ -83,14 +85,15 @@ const routeTree = root.addChildren([
       createLazyRoute('/health')({ component: () => <HealthTabs client={useClient()} /> }),
     ),
   ),
-  // The tabs other than the first, as ?tab=mishaps, ?tab=proposals, ?tab=triage or ?tab=choices, the last with its window, risk and level.
+  // The tabs other than the first, as ?tab=checks, ?tab=mishaps, ?tab=proposals, ?tab=triage or ?tab=choices, the last with its window, risk and level.
   createRoute({
     getParentRoute: () => root,
     path: '/kaizen',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { tab?: 'mishaps' | 'proposals' | 'choices' | 'triage' | undefined } & ChoicesSearch => ({
+    ): { tab?: 'checks' | 'mishaps' | 'proposals' | 'choices' | 'triage' | undefined } & ChoicesSearch => ({
       tab:
+        search['tab'] === 'checks' ||
         search['tab'] === 'mishaps' ||
         search['tab'] === 'proposals' ||
         search['tab'] === 'choices' ||
@@ -109,46 +112,13 @@ const routeTree = root.addChildren([
       createLazyRoute('/projects')({ component: () => <Projects client={useClient()} watched={useWatched()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/projects/$owner', validateSearch: projectSearch }).lazy(() =>
-    import('./organization.tsx').then(({ OrganizationPage }) => {
-      const route = createLazyRoute('/projects/$owner')({
-        component: () => {
-          const { owner } = route.useParams();
-          const { tab, key, ...guards } = route.useSearch();
-          return (
-            <OrganizationPage
-              key={owner}
-              client={useClient()}
-              watched={useWatched()}
-              owner={owner}
-              tab={tab}
-              field={key}
-              guards={guards}
-            />
-          );
-        },
-      });
-      return route;
-    }),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/projects/$owner/$repo', validateSearch: projectSearch }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/projects/$owner/$repo' }).lazy(() =>
     import('./project.tsx').then(({ ProjectPage }) => {
       const route = createLazyRoute('/projects/$owner/$repo')({
         component: () => {
           const { owner, repo } = route.useParams();
-          const { tab, key, ...guards } = route.useSearch();
           const name = `${owner}/${repo}`;
-          return (
-            <ProjectPage
-              key={name}
-              client={useClient()}
-              watched={useWatched()}
-              repo={name}
-              tab={tab}
-              field={key}
-              guards={guards}
-            />
-          );
+          return <ProjectPage key={name} client={useClient()} watched={useWatched()} repo={name} />;
         },
       });
       return route;
@@ -174,19 +144,32 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/settings', validateSearch: oldSettingsSearch }).lazy(() =>
+  createRoute({
+    getParentRoute: () => root,
+    path: '/settings',
+    validateSearch: oldSettingsSearch,
+    search: { middlewares: [retainSearchParams<OldSettingsSearch>(['place'])] },
+  }).lazy(() =>
     Promise.all([import('./settings.tsx'), import('./settings-moved.tsx')]).then(([{ Settings }, { Moved }]) => {
       const route = createLazyRoute('/settings')({
-        component: () => (
-          <Moved search={route.useSearch()}>
-            <Settings client={useClient()} watched={useWatched()} page={undefined} search={{}} />
-          </Moved>
-        ),
+        component: () => {
+          const search = route.useSearch();
+          return (
+            <Moved search={search}>
+              <Settings client={useClient()} watched={useWatched()} page={undefined} search={{ place: search.place }} />
+            </Moved>
+          );
+        },
       });
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/settings/$topic', validateSearch: topicSearch }).lazy(() =>
+  createRoute({
+    getParentRoute: () => root,
+    path: '/settings/$topic',
+    validateSearch: topicSearch,
+    search: { middlewares: [retainSearchParams<TopicSearch>(['place'])] },
+  }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings/$topic')({
         component: () => {

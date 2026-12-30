@@ -25,7 +25,7 @@ if (args[0] === 'stop' && existsSync(${JSON.stringify(stuck)})) { console.error(
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'g1' && existsSync(${JSON.stringify(done)}) ? 'done' : 'running', result: null, worktree: '/w/' + args[1] } : args[0] === 'stop' ? { job: args[1], stopped: true } : { job: args[1], removed: true, kept: [] }));
 `);
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, owners: { acme: { workMode: 'fix' } }, repos: { 'acme/entry': { workMode: 'fix' } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, owners: { acme: { workMode: 'maintain' } }, repos: { 'acme/entry': { workMode: 'maintain' } } }));
 
 // gh: acme's listing now holds acme/kept alone; every other call fails, so each repository's poll fails.
 const bin = join(root, 'bin');

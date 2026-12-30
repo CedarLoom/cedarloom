@@ -294,7 +294,7 @@ const examplesOf = (title: string, description: string) => named(title, ownRule(
   type: 'array', minItems: 1, maxItems: OWN_EXAMPLES, items: ruled('must be a command of 1 to 1000 characters, or {"path": "<file>"} for a write of a file', { anyOf: [pattern(EXAMPLE, 'A shell command.'), { ...fields({ path: named('File', pattern(EXAMPLE, 'The file a session writes.')) }, 'A write of a file.'), required: ['path'] }] }), description,
 }));
 const OWN_RULE_FORM = fields({
-  enabled: named('Rule is on', { ...bool('false switches the rule off. Only the top level of the user config sets false.', true), 'x-on-only': true }),
+  enabled: named('Rule is on', { ...bool('A rule that is off refuses nothing. Only the top level of the user config switches it off.', true), 'x-on-only': true }),
   description: named('What it is about', word(DESCRIPTION, 'must be one line of 1 to 200 characters', 'What the rule is about, as a refusal names it: "a shell on the production database".')),
   match: named('What it matches', ownRule(`must be a list of 1 to ${OWN_ENTRIES} entries`, { type: 'array', minItems: 1, maxItems: OWN_ENTRIES, items: fields({
     command: named('Command', word(OWN_COMMAND, 'must be a program without its folder and its first words, one blank between two, without an option, at most 200 characters', 'The program and its first words, one glob for each: "terraform destroy". Further words may follow.')),
@@ -313,7 +313,7 @@ const TOOL_FORM = fields({
   command: inputsOf('Command inputs', 'The inputs that hold a shell command, judged as one of the shell tool. Several make up one command line, in their order.'),
   folder: inputsOf('Folder inputs', 'The inputs that hold the folder the command runs in. The first absolute one counts.'),
   path: inputsOf('File inputs', 'The inputs that hold a file or folder the tool writes, moves or removes, judged as a write of the file tool.'),
-  reads: named('It only reads', bool('true: the tool changes nothing, so its calls pass. Only the top level of the user config sets it.')),
+  reads: named('It only reads', bool('On: the tool changes nothing, so its calls pass. Only the top level of the user config sets it.')),
 }, 'An MCP tool: the inputs the guard judges, or that it only reads.');
 const BUILT_IN = /^(?!\/\/|custom-)/;
 // The entries of the built-in rules, and of the own ones beside them.
@@ -332,7 +332,7 @@ export const guardForms = (d: GuardSettings): Record<string, Schema> => ({
   labels: named('Issue label names', fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, named(LABEL_TITLES[r], ruled(LABEL_RULE, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }))])), 'The name of each label role, each unique, case aside; the user and local configs set them.')),
   guard: named('Guard rules', fields({
     rules: named('Guard rules by id', ruleMap(fields({
-      enabled: named('Rule is on', { ...bool('false: the guard no longer refuses what this rule matches. Only the top level of the user config sets false.', true), 'x-on-only': true }),
+      enabled: named('Rule is on', { ...bool('Off: the guard no longer refuses what this rule matches. Only the top level of the user config switches it off.', true), 'x-on-only': true }),
       action: named('What the rule does', { enum: [...RULE_ACTIONS], default: 'refuse', description: 'What the guard does with a call this rule matches. refuse: the call does not run. ask: Claude Code asks you in its permission prompt; a session that cannot ask you, and every other agent, refuses the call. allow: the call runs, and the action log names the rule. Only the top level of the user config sets allow. After it, a stricter action counts and a looser one changes nothing. A rule that a row of autonomy.actions decides takes no action here.' }),
       reason: named('Your reason', ruled(REASON_RULE, pattern(REASON, 'What a refusal by this rule tells the agent as your reason, in place of the reason of the rule. Only the user config sets it.'))),
     }, 'A guard rule by its id, as cedarloom guard list prints it.'), 'What you change of the built-in guard rules, by id, and the rules you add, as custom-<name>. A locked rule takes no entry.')),
@@ -372,7 +372,7 @@ export function ownersOf(env: Env): OwnerLabels {
 // config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/cedarloom.mts); a project config, a file
 // the owner merges unless autonomy.actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
 // merge is no setting: a session that took it out of a config the loader refuses for it would let the merge row merge there.
-const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'sandboxRuntime', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'path', 'workMode', 'whoseWork', 'priority', 'areas', 'try', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.reviewCommand', 'flow.triggers.pull-requests'];
+const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'sandboxRuntime', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'path', 'watched', 'workMode', 'whoseWork', 'priority', 'areas', 'try', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.reviewCommand', 'flow.triggers.pull-requests'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // In an owners or repos entry its limits are the owner's too; the machine's, at the top level, are not.
 const ownerPathsOf = (path: string[]) => (['owners', 'repos'].includes(path[0] ?? '') ? [...OWNER_PATHS, ...MACHINE_LIMITS.map((key) => [key])] : OWNER_PATHS);

@@ -149,7 +149,7 @@ function pullHold(p: PullPoll): PullHold {
   const { r, pr, at, careHeld, drafted } = p;
   // The watcher's own draft holds nothing.
   const shown: Pr = { ...pr, isDraft: pr.isDraft && !drafted };
-  const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt, watchOnly } = r;
+  const { repo, poll, cfg, names, writes, repoBot, mergers, providers, defaultHead, seenAt, leadAt, isOff } = r;
   // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
   // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
   const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
@@ -193,11 +193,11 @@ function pullHold(p: PullPoll): PullHold {
   const cut = asked?.cut ?? null;
   let threads: Thread[] | undefined;
   const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
-  const lifted = liftApproved(p, !taken && !watchOnly && mergesItself(cfg.answers));
+  const lifted = liftApproved(p, !taken && !isOff && mergesItself(cfg.answers));
   const lead = running ? null : leadAt(pr);
   const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held({ ...shown, labels: pr.labels }, running, waits, cfg.resumeOnReply, mergers, names, release);
   // An approval changes nothing GitHub showed on the pull request, so it is part of the state a cached skip holds for.
-  const state = JSON.stringify([capRaised, redo, retry, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], watchOnly, pr.headRefOid, cfg.answers.questions]);
+  const state = JSON.stringify([capRaised, redo, retry, unpushed, cut, drafted !== null, lifted, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.branchRules, cfg.flow.followUps, careHeld?.why, cfg.flow.triggers[CARE_TRIGGER]?.flow, running, waits, repoBot, release && [release.provider.name, release.passes], isOff, pr.headRefOid, cfg.answers.questions]);
   const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
   return { running, waiting, waits, releaseFor, release, newest, stage, capRaised, redo, retry, unpushed, cut, openThreads, state, skipped };
 }
@@ -249,7 +249,7 @@ function actOn(a: PullAct, decided: Decision, wait: ReturnType<typeof greenWait>
 const stepFailed = (at: string) => /^(?:step failed|not through yet) at /.test(notes.get(at.toLowerCase())?.text ?? '');
 // Judges one open pull request and acts on it: its follow-up, its review, its merge or the owner's step.
 export function pollPull(r: RepoPoll, pr: Pr) {
-  const { repo, poll, cfg, names, codeowners, watchOnly } = r;
+  const { repo, poll, cfg, names, codeowners, isOff } = r;
   const at = `${repo}#${pr.number}`;
   poll.beat?.();
   // What this poll did, for the approval it leaves (takeBack).
@@ -281,7 +281,7 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     const own = p.drafted && keepDraft(act, p.drafted, objected);
     const made = objected.length && !p.drafted ? makeDraft(act, objected) : null;
     const line = [out, made].filter((l) => l !== null).join('; ') || actOn(act, d, wait);
-    if (own && !own.told && d.action !== 'ready' && !watchOnly && !prTaken(poll, repo, pr.number, pr.headRefName)) tellDraft(act, own);
+    if (own && !own.told && d.action !== 'ready' && !isOff && !prTaken(poll, repo, pr.number, pr.headRefName)) tellDraft(act, own);
     keep(poll.green, at, wait.green);
     if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
     // A fenced take's skip is no answer to wait for: the next poll reads the take itself.
@@ -301,8 +301,8 @@ export function pollPull(r: RepoPoll, pr: Pr) {
     else note(poll, at, message(e), 'error');
     if (failed) ownerStep('step failed', repo, pr.number, 'pull request');
   } finally {
-    if (!watchOnly) takeBack({ r, pr }, did);
+    if (!isOff) takeBack({ r, pr }, did);
     // Nobody is asked for the approval the watcher gives by itself.
-    if (!watchOnly) try { if (hasLabel(pr, names.needsHuman) || !approvable({ r, pr })) requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
+    if (!isOff) try { if (hasLabel(pr, names.needsHuman) || !approvable({ r, pr })) requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
 }

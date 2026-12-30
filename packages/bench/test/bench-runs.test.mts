@@ -12,6 +12,7 @@ import { clean, readsAnswer, rescore } from '../src/grade.mts';
 import { keptLines, promote, type Current } from '../src/report.mts';
 import { harness, usageRoom } from '../src/harness.mts';
 import { partsOf } from '../src/measures.mts';
+import { runsOf, showRun } from '../src/records.mts';
 import { readied, runSuite } from '../src/run.mts';
 import { withPicks } from '../src/suite.mts';
 import { suiteOf, type Suite } from '@cedarloom/watcher/bench-suite';
@@ -35,6 +36,18 @@ test('bench kept runs: a failed check\'s exit status and output are read back fr
   assert.equal(clean(process.env, new Date()), 1);
   assert.equal(existsSync(join(trials, run.trial)), false);
   assert.deepEqual(keptLines(lines(), process.env), []);
+});
+
+test('bench show: a running run names each setup at work, waiting or ended, with its recorded tries and the time left where a try tells it', async () => {
+  const { repo, suite } = machine('pass,pass,pass,pass');
+  const seen: unknown[] = [];
+  const stands = () => showRun(process.env, runsOf(process.env).runs[0]!.run, () => null, () => undefined).setups.map((s) => [s.configuration.model, s.state, s.tries, s.msLeft === null ? null : s.msLeft > 0]);
+  await runSuite({ ...suite, configurations: [CLAUDE, { ...CLAUDE, model: 'sonnet' }] }, { repo, k: 2, log: (line) => { if (/ run \d\/2: /.test(line)) seen.push(stands()); } });
+  assert.deepEqual([seen[0], seen[2], stands()], [
+    [['opus', 'working', 1, true], ['sonnet', 'waiting', 0, null]],
+    [['opus', 'ended', 2, false], ['sonnet', 'working', 1, true]],
+    [['opus', 'ended', 2, false], ['sonnet', 'ended', 2, false]],
+  ]);
 });
 
 test('bench lock: a suite run is refused while another holds the bench lock', async () => {

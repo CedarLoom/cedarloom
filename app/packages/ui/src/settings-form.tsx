@@ -1,5 +1,4 @@
 import {
-  AGENT_NAMES,
   isSecretSetting,
   type JsonValue,
   type SettingField,
@@ -15,6 +14,7 @@ import { Fragment, type ReactNode, use, useId, useState } from 'react';
 import type { Api } from './api.ts';
 import { LevelCount } from './autonomy-replay.tsx';
 import { BackLink, guardRulesText } from './back-link.tsx';
+import { useHostRule } from './branch-rules.tsx';
 import { CloneContext, cloneQuery } from './config-clone.ts';
 import { StatusBadge } from './badge.tsx';
 import { InNote } from './frame.tsx';
@@ -29,9 +29,9 @@ import { fieldsDraftOf, fieldsValue, type RowChange, tableDraftOf, tableValue } 
 import { settingActions, simpleDraft, simpleValue } from './setting-draft.ts';
 import { holdsEntries, mapDraftOf, mapDraftValue, mapOf, settingWrites } from './setting-map.ts';
 import { riskDraftOf, riskValue } from './setting-risk.ts';
-import { appliesWithout, valueAt } from './setting-rows.ts';
-import { OriginText, TurnedOff } from './setting-origin.tsx';
-import { isLooser } from './setting-rank.ts';
+import { appliesWithout, titleOf, valueAt } from './setting-rows.ts';
+import { OriginText, SavedSecret, TurnedOff } from './setting-origin.tsx';
+import { isLooser, warningsOf } from './setting-rank.ts';
 import type { Ending } from './setting-simple-control.tsx';
 import { settingAt } from './settings-topics.ts';
 import { UsageNow, usageLineOf } from './usage-now.tsx';
@@ -60,7 +60,7 @@ const offOrDraft = (field: SettingField): OffOrDraft | null => {
 // The state of a token or key, null for any other setting and for a source its fields cannot hold.
 const sourceDraft = ({ node, value }: SettingField): FieldDraft | null => {
   const forms = tokenOf(node);
-  const source = tokenDraftOf(value);
+  const source = forms && tokenDraftOf(value, forms.endpoint !== null);
   return forms === null || source === null ? null : { kind: 'token', forms, source, touched: false };
 };
 
@@ -110,8 +110,8 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
 };
 
 /** What a change of a setting affects, as badges. */
-export const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
-  effects.map((effect) => (
+export const Effects = (field: Pick<SettingField, 'path' | 'effects'>): ReactNode =>
+  warningsOf(field).map((effect) => (
     <StatusBadge key={effect} kind="feature" status={effect}>
       {text('ui.settings.effect', { effect })}
     </StatusBadge>
@@ -143,6 +143,7 @@ const State = ({ read, field, scope }: Pick<SettingProps, 'read' | 'field' | 'sc
           valueAt(read.values.user, ['autonomy', 'levels']),
         )}
       />
+      {field.hidden && <SavedSecret />}
       <TurnedOff settingKey={key} read={read} />
       {scope === 'user' && <Overridden settingKey={key} />}
     </>
@@ -423,16 +424,9 @@ const saveOf =
 const shownValue = ({ field, draft }: { field: SettingField; draft: FieldDraft }): JsonValue | undefined =>
   currentDraftValue(field, draft) ?? field.value;
 
-// A setting's name; a usage line's with its agent, as each agent has a line of the same name.
-const titleOf = (field: SettingField): string | undefined => {
-  const { title } = field.node;
-  const agent = Object.entries(AGENT_NAMES).find(([key]) => key === usageLineOf(field)?.agent)?.[1];
-  return agent === undefined || title === undefined ? title : `${agent}: ${title}`;
-};
-
 const Name = ({ id, field }: { id: string; field: SettingField }): ReactNode => (
   <SettingName id={id} title={titleOf(field)} settingKey={field.path.join('.')}>
-    <Effects effects={field.effects} />
+    <Effects path={field.path} effects={field.effects} />
   </SettingName>
 );
 
@@ -443,7 +437,7 @@ const useSetting = (client: Api, { read, field, scope }: Omit<SettingProps, 'cli
     ...field,
     inherited: holdsEntries(field) || field.hidden ? undefined : defaultOf(field),
     applies: appliesWithout(read, field),
-    title: field.node.title,
+    title: titleOf(field),
     levels: valueAt(read.values.user, ['autonomy', 'levels']),
   };
   return { changing, ...useSettingEdit(changing, shownOf(field), saveOf(client, queries, { read, field, scope })) };
@@ -456,12 +450,14 @@ export const Setting = ({ client, read, field, scope, current }: SettingProps): 
   const id = useId();
   const key = field.path.join('.');
   const { description, ...node } = control.field.node;
+  const beside = useHostRule(key);
   const line = usageLineOf(field);
   return (
     <SettingLine label={key} current={current}>
       <SettingParts
         name={<Name id={id} field={field} />}
         about={description}
+        beside={beside}
         wide={isWide(control.draft)}
         state={<State read={read} field={field} scope={scope} />}
         question={
@@ -506,7 +502,11 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
         <Text size="sm" c="dimmed">
           {guardRulesText(field.value)}
         </Text>
-        <Anchor size="sm" renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}>
+        <Anchor
+          className="lone-link"
+          size="sm"
+          renderRoot={(props) => <Link {...settingAt('guard.rules')} {...props} />}
+        >
           {text('ui.settings.guards-link')}
         </Anchor>
       </Stack>
@@ -518,7 +518,7 @@ export const GuardCount = ({ read }: { read: SettingsRead }): ReactNode => {
 export const TriggersLink = (): ReactNode => {
   const search = cloneQuery(use(CloneContext));
   return (
-    <Anchor size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
+    <Anchor className="lone-link" size="sm" renderRoot={(props) => <Link to="/triggers" search={search} {...props} />}>
       {text('ui.settings.triggers-link')}
     </Anchor>
   );
@@ -527,36 +527,24 @@ export const TriggersLink = (): ReactNode => {
 /** Whether the setting is the guard rules or of one of them, which the Guards topic edits. */
 export const isOfGuardRules = ({ path }: SettingField): boolean => path[0] === 'guard' && path[1] === 'rules';
 
-/** That the gates change nothing for the risk levels `idle`, as no flow with a review can run for them; nothing without one. */
-export const IdleGates = ({ idle }: { idle: readonly string[] }): ReactNode =>
-  idle.length > 0 && (
-    <Text size="sm" c="dimmed">
-      {text('ui.settings.gates.idle', { risks: idle.map((risk) => text('ui.agents.risk', { risk })).join(', ') })}
-    </Text>
-  );
-
-/** The rows of the settings `fields` of the user config, in one box; nothing where there is none and no `choice`. */
+/** The rows of the settings `fields` of the user config, in one box; nothing where there is none. */
 export const SettingRows = ({
   client,
   read,
   fields,
-  choice,
   actionsOf,
   current,
 }: {
   client: Api;
   read: SettingsRead;
   fields: readonly SettingField[];
-  /** The row before the settings, a choice that sets several of them. */
-  choice?: ReactNode;
   /** What edits the actions of an owners or repos entry. */
   actionsOf: (field: SettingField) => ReactNode;
   /** The key the address names. */
   current: string | undefined;
 }): ReactNode =>
-  (fields.length > 0 || choice !== undefined) && (
+  fields.length > 0 && (
     <SettingLines>
-      {choice}
       {fields.map((field) => {
         const key = field.path.join('.');
         if (isActions(field)) return <Fragment key={key}>{actionsOf(field)}</Fragment>;

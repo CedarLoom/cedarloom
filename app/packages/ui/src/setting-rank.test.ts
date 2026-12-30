@@ -10,9 +10,10 @@ const critical = (key: string, before: JsonValue, after: JsonValue): boolean | u
 
 // Each setting with a change that is looser; the way back is stricter.
 const LOOSER: [string, JsonValue, JsonValue][] = [
-  ['workMode', 'fix', 'build'],
-  ['workMode', null, 'build'],
-  ['workMode', 'off', 'watch'],
+  ['workMode', 'maintain', 'active'],
+  ['workMode', null, 'active'],
+  ['workMode', 'off', 'maintain'],
+  ['repos.acme/site.watched', false, null],
   ['whoseWork', 'mine', 'mine-and-shared'],
   ['whoseWork', 'mine-and-shared', 'all'],
   ['try', null, [['pnpm', 'dev']]],
@@ -37,7 +38,7 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['reviewFindings', 'summary', 'full'],
   ['monitor.issues', false, true],
   ['flow.default', 'builtin/implement-review', 'builtin/implement'],
-  ['flow.reviews', 'high', 'none'],
+  ['flow.reviews', 'high', 'critical'],
   ['flow.select', [{ when: { risk: ['high'] }, template: 'builtin/implement-review' }], []],
   ['flow.batch.flow', { high: 'builtin/implement-review' }, 'builtin/implement'],
   ['flow.gates.review', 'low', 'high'],
@@ -103,13 +104,14 @@ describe('the looser direction of a setting', () => {
 
   it('reads the setting of an entry whose name holds dots', () => {
     const entry = ['repos', 'acme/site.io', 'workMode'];
-    expect(loosening({ path: entry, effects: [] }, 'fix', 'build')).not.toBeNull();
-    expect(loosening({ path: entry, effects: [] }, 'build', 'fix')).toBeNull();
+    expect(loosening({ path: entry, effects: [] }, 'maintain', 'active')).not.toBeNull();
+    expect(loosening({ path: entry, effects: [] }, 'active', 'maintain')).toBeNull();
   });
 
   it('asks about any change of a setting it does not know in a section of security', () => {
     expect(asks('later.key', 1, 2)).toBe(true);
     expect(loosening({ path: ['later', 'key'], effects: [] }, 1, 2)).toBeNull();
+    expect(loosening({ path: ['repos', 'acme/site', 'later'], effects: [] }, 1, 2)).not.toBeNull();
   });
 
   it('includes critical work only where the change reaches it', () => {
@@ -117,8 +119,8 @@ describe('the looser direction of a setting', () => {
     expect(critical('autonomy.level', 'low', 'full')).toBe(true);
     expect(critical('flow.gates.review', 'low', 'critical')).toBe(false);
     expect(critical('flow.gates.review', 'critical', 'never')).toBe(true);
-    expect(critical('flow.reviews', 'all', 'high')).toBe(false);
-    expect(critical('flow.reviews', 'high', 'none')).toBe(true);
+    expect(critical('flow.reviews', 'low', 'high')).toBe(false);
+    expect(critical('flow.reviews', 'high', 'never')).toBe(true);
     expect(critical('sandbox', 'podman', 'srt')).toBe(false);
     expect(critical('sandbox', 'srt', 'none')).toBe(true);
   });
@@ -145,7 +147,6 @@ describe('the order of a setting', () => {
   it('names the setting that turns another off', () => {
     expect(turnedOffBy('sandboxDomains', () => 'none')).toBe('sandbox');
     expect(turnedOffBy('sandboxDomains', () => 'srt')).toBeNull();
-    expect(turnedOffBy('flow.gates.fixRounds', () => 'never')).toBe('flow.gates.review');
     expect(turnedOffBy('flow.batch.enabled', () => false)).toBeNull();
   });
 });

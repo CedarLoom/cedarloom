@@ -178,7 +178,7 @@ test('cli: doctor names the old places of a refused config with the one command 
 });
 
 test('cli: doctor names the host rules each watched repository lacks, notes a private one GitHub Free does not show, names the keys of one GitHub does not find, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ owners: { o: { workMode: 'fix' } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/off': { workMode: 'off' }, 'u/none': {} } }));
+  const { home, cli } = setup(JSON.stringify({ owners: { o: { workMode: 'maintain' } }, repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/part': {}, 'o/hidden': {}, 'o/bare': {}, 'o/down': {}, 'o/alone': { watched: false }, 'u/none': {} } }));
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
@@ -197,13 +197,13 @@ test('cli: doctor names the host rules each watched repository lacks, notes a pr
   assert.match(checks['ruleset:o/free'].text, /own checks are the only protection there$/);
   assert.ok(checks['ruleset:o/gone'].text.includes(' repos.o/gone '), checks['ruleset:o/gone'].text);
   assert.ok(checks['ruleset:o/gone'].text.includes('cedarloom watch remove o/gone'), checks['ruleset:o/gone'].text);
-  // Neither a repository switched off nor one the watcher does not poll gets a check.
-  assert.deepEqual([checks['ruleset:o/off'], checks['ruleset:u/none']], [undefined, undefined]);
+  // Neither a repository left alone nor one the watcher does not poll gets a check.
+  assert.deepEqual([checks['ruleset:o/alone'], checks['ruleset:u/none']], [undefined, undefined]);
   for (const [repo, named] of [['kept', 'signedCommits'], ['part', 'main: Block force pushes'], ['part', 'classic branch protection'], ['hidden', 'may be in what is not readable: main: Block force pushes'], ['hidden', 'classic? protection'], ['bare', 'main: Restrict deletions'], ['down', 'HTTP 502']]) assert.ok(checks[`ruleset:o/${repo}`].text.includes(named), checks[`ruleset:o/${repo}`].text);
 });
 
 test('cli: doctor names a default branch without a required check while the watcher merges by itself and each kind of security alert that is off or not readable', () => {
-  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] }, workMode: 'fix' }, 'o/still': { alerts: { enabled: false }, workMode: 'fix', autonomy: { actions: { merge: 'ask' } } }, 'o/bare': { workMode: 'fix' }, 'o/held': { workMode: 'fix' } } }));
+  const { home, cli } = setup(JSON.stringify({ autonomy: { level: 'low' }, repos: { 'o/own': { branchRules: { requiredChecks: ['test'] }, workMode: 'maintain' }, 'o/still': { alerts: { enabled: false }, workMode: 'maintain', autonomy: { actions: { merge: 'ask' } } }, 'o/bare': { workMode: 'maintain' }, 'o/held': { workMode: 'maintain' } } }));
   fakeHost(home, (_capability, operation, repo, args) => {
     if (operation === 'defaultBranch') return { name: 'main', head: null, files: [null] };
     if (operation !== 'alerts') return undefined;
@@ -373,7 +373,7 @@ test('cli: doctor reports requested extensions', () => {
 });
 
 test('cli: doctor warns of a required check that is bound to no app, and names it', () => {
-  const { home, cli } = setup(JSON.stringify({ repos: { 'o/bound': { workMode: 'fix' }, 'o/loose': { workMode: 'fix' } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/bound': { workMode: 'maintain' }, 'o/loose': { workMode: 'maintain' } } }));
   const folder = copyPlugin(join(home, 'copy'));
   const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
   writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
@@ -389,7 +389,7 @@ test('cli: doctor names what keeps an approval by the owner\'s App from holding,
   const rules = { approvals: 1, staleApprovals: true, codeOwners: true }, met = { branch: 'main', guarded: true, missing: [], unread: [], uncertain: [], bypassed: [], unbound: [], optional: [], checked: true, refs: {}, changed: null };
   const answers = { 'o/asks': { ...met, rules }, 'o/open': { ...met, rules: { ...rules, approvals: 0 } }, 'o/keeps': { ...met, rules: { ...rules, staleApprovals: false } }, 'o/free': { why: 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' } };
   const check = (approve: boolean) => {
-    const { home, cli } = setup(JSON.stringify({ repos: Object.fromEntries(Object.keys(answers).map((repo) => [repo, { workMode: 'fix' }])), workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' }, ...(approve ? { approve } : {}) } } } } }));
+    const { home, cli } = setup(JSON.stringify({ repos: Object.fromEntries(Object.keys(answers).map((repo) => [repo, { workMode: 'maintain' }])), workers: { tokens: { github: { app: { client: 'Iv23liEXAMPLE', key: { file: '/none/key.pem' }, ...(approve ? { approve } : {}) } } } } }));
     const folder = copyPlugin(join(home, 'copy')), list = join(home, 'claude', 'plugins', 'installed_plugins.json');
     writeFileSync(list, readFileSync(list, 'utf8').replace(JSON.stringify(join(PLUGINS, 'cedarloom')), JSON.stringify(folder)));
     writeFileSync(join(home, 'copy', 'packages', 'watcher', 'src', 'host-rules.mts'), `for (const repo of process.argv.slice(2)) console.log(JSON.stringify({ repo, ...${JSON.stringify(answers)}[repo] }));\n`);
@@ -401,7 +401,7 @@ test('cli: doctor names what keeps an approval by the owner\'s App from holding,
 });
 
 test('cli: doctor names each right a Gitea or Forgejo token lacks, asks for them without a change at the host, and passes a token with all of them', async (t) => {
-  const { home, cli } = setup(JSON.stringify({ providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'o/forge': { providers: { repository: 'forgejo', issues: 'forgejo' }, workMode: 'fix' }, 'o/app': { workMode: 'fix' } } }));
+  const { home, cli } = setup(JSON.stringify({ providers: { repository: 'gitea', issues: 'gitea' }, repos: { 'o/forge': { providers: { repository: 'forgejo', issues: 'forgejo' }, workMode: 'maintain' }, 'o/app': { workMode: 'maintain' } } }));
   // Gitea and Forgejo in a process of its own, as the calls block: each checks a token's rights before it looks for the repository.
   const asked = join(home, 'asked'), port = join(home, 'port');
   const server = spawn(process.execPath, ['-e', `const { appendFileSync, renameSync, writeFileSync } = require('node:fs');
@@ -450,9 +450,41 @@ test('cli: doctor names a missing engine, a stopped one and a readable secret fi
   assert.equal(existsSync(ran), false);
 });
 
+test('cli: doctor names the open-model route whose key is not read, refused or in this shell alone, and the route that lists no model', async (t) => {
+  const { home, file, cli } = setup('{}');
+  const key = join(home, 'key'), port = join(home, 'port'), model = 'openai/gpt-oss-20b';
+  writeFileSync(key, 'planted-key', { mode: 0o600 });
+  // Lists the model at /has and another one at /lacks, to the planted key alone.
+  const server = spawn(process.execPath, ['-e', `const { renameSync, writeFileSync } = require('node:fs');
+const s = require('node:http').createServer((req, res) => {
+  res.writeHead(req.headers.authorization === 'Bearer planted-key' ? 200 : 401, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ data: [{ id: req.url.startsWith('/has/') ? '${model}' : 'other/model' }] }));
+}).listen(0, '127.0.0.1', () => { writeFileSync(process.argv[1] + '.new', String(s.address().port)); renameSync(process.argv[1] + '.new', process.argv[1]); });`, port], { stdio: 'ignore' });
+  t.after(() => { server.kill(); });
+  for (let i = 0; !existsSync(port) && i < 1500; i++) await sleep(20);
+  const at = (path: string) => `http://127.0.0.1:${readFileSync(port, 'utf8')}/${path}`;
+  const check = (models: object, env: Record<string, string> = {}, agents = ['claude', 'opencode']) => {
+    writeFileSync(file, JSON.stringify({ agents, workers: { models } }));
+    const out = cli.env({ PATH: join(home, 'none'), ...env })('doctor', '--json').stdout;
+    assert.doesNotMatch(out, /planted-key/);
+    return (JSON.parse(out).checks as { id: string; status: string; text: string }[]).filter((c) => /^models(:|$)/.test(c.id));
+  };
+  const said = (checks: ReturnType<typeof check>) => checks.map((c) => [c.id, c.status]);
+  assert.deepEqual(said(check({})), [['models', 'warn']]);
+  assert.deepEqual(check({}, {}, ['claude']), []);
+  const [unread] = check({ openrouter: { file: join(home, 'missing') } });
+  assert.deepEqual([unread!.id, unread!.status, unread!.text.includes('workers.models.openrouter')], ['models:openrouter', 'fail', true]);
+  const own = (path: string, more: object = { file: key }) => check({ 'openai-compatible': { baseUrl: at(path), ...more } });
+  assert.deepEqual(said(own('has')), [['models:openai-compatible', 'pass']]);
+  assert.deepEqual(said(own('lacks')), [['models:openai-compatible', 'fail']]);
+  assert.match(own('has', {})[0]!.text, /status 401/);
+  const [shell] = check({}, { OPENAI_COMPATIBLE_BASE_URL: at('has'), OPENAI_COMPATIBLE_API_KEY: 'planted-key' });
+  assert.deepEqual([shell!.id, shell!.status, shell!.text.includes('cedarloom config set workers.models.openai-compatible')], ['models:openai-compatible', 'warn', true]);
+});
+
 test('cli: doctor names each entry whose watcher leaves the shared work to a teammate\'s, with the command that has it do that work', () => {
   const mine = { whoseWork: 'mine' };
-  const { home, cli } = setup(JSON.stringify({ owners: { o: { ...mine, workMode: 'fix' } }, repos: { 'o/own': { whoseWork: 'mine-and-shared' }, 'x/a': { ...mine, workMode: 'build' }, 'x/shown': { ...mine, workMode: 'watch' }, 'x/all': { workMode: 'fix' } } }));
+  const { home, cli } = setup(JSON.stringify({ owners: { o: { ...mine, workMode: 'maintain' } }, repos: { 'o/own': { whoseWork: 'mine-and-shared' }, 'x/a': { ...mine, workMode: 'active' }, 'x/shown': { ...mine, workMode: 'off' }, 'x/all': { workMode: 'maintain' } } }));
   fakeHost(home, hostAnswer, {});
   const checks = (JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('doctor', '--json').stdout).checks as { id: string; status: string; text: string }[]).filter((c) => c.id.startsWith('shared-work'));
   assert.deepEqual(checks.map((c) => [c.id, c.status, /cedarloom config set (.*)$/.exec(c.text)?.[1]]), [
@@ -478,8 +510,8 @@ test('cli: doctor names the gate settings that change no ticket, as no flow with
   assert.deepEqual(line({ flow: { gates, default: 'builtin/implement-review', select: plain } }), ['warn', 'flow.gates.fixRounds, flow.gates.criticalFixRounds']);
   assert.equal(line({ flow: { gates, select: plain, triggers: { implement: { flow: 'builtin/implement-review' } } } }), undefined);
   // An owner's section is one, however its repositories write the owner.
-  assert.equal(line({ repos: { 'Acme/a': { workMode: 'fix' }, 'acme/b': { workMode: 'fix' } }, owners: { acme: { flow: { gates: { fixRounds: 3 } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
+  assert.equal(line({ repos: { 'Acme/a': { workMode: 'maintain' }, 'acme/b': { workMode: 'maintain' } }, owners: { acme: { flow: { gates: { fixRounds: 3 } } } } }, { 'Acme/a': { flow: { select: rule } } }), undefined);
   // A repository's own rule uses the user config's gates, and its own gates count there alone.
-  assert.deepEqual(line({ flow: { gates }, repos: { 'o/a': { workMode: 'fix' }, 'o/b': { workMode: 'fix', flow: { gates: { criticalFixRounds: 4 } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { spec: 'medium' } } } }),
+  assert.deepEqual(line({ flow: { gates }, repos: { 'o/a': { workMode: 'maintain' }, 'o/b': { workMode: 'maintain', flow: { gates: { criticalFixRounds: 4 } } } } }, { 'o/a': { flow: { select: rule } }, 'o/b': { flow: { gates: { spec: 'medium' } } } }),
     ['warn', 'flow.gates.criticalFixRounds, flow.gates.spec (cedarloom.json of o/b), flow.gates.criticalFixRounds (repos.o/b)']);
 });
