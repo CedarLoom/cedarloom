@@ -228,7 +228,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       ];
       assert.deepEqual(p.events('PROJ', 123, false), events);
       assert.deepEqual(p.timeline('PROJ', 123), events);
-      assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN' }]);
+      assert.deepEqual(p.blockers('PROJ', 123, false), [{ repo: 'PROJ', number: 125, state: 'OPEN', stateReason: null }]);
       p.addBlocker('PROJ', 123, '10004');
       assert.deepEqual(calls[11]!.body, { type: { name: 'Blocks' }, inwardIssue: { id: '10004' }, outwardIssue: { key: 'PROJ-123' } });
       p.removeBlocker('PROJ', 123, '10004');
@@ -430,7 +430,7 @@ test('jira links: an added blocker is listed on the blocked issue and removed ag
   type End = { id?: string; key?: string };
   let links: { id: string; type: { name: string }; inwardIssue: End; outwardIssue: End }[] = [];
   const statuses: Record<string, object> = {};
-  const full = (end: End) => { const n = end.key?.split('-')[1] ?? end.id!.slice(3); return { id: `100${n}`, key: `PROJ-${n}` }; };
+  const full = (end: End) => { const n = end.key?.split('-')[1] ?? end.id!.slice(3); return { id: `100${n}`, key: `PROJ-${n}`, fields: { status: statuses[`PROJ-${n}`] } }; };
   const run = (args: string[], input?: string) => {
     const { method, url, body } = sentBy(args, input);
     const path = url.split('/rest/api/3')[1]!.split('?')[0]!;
@@ -447,13 +447,15 @@ test('jira links: an added blocker is listed on the blocked issue and removed ag
   };
   const p = jiraIssues(run);
   p.addBlocker('PROJ', 1, p.id('PROJ', 2));
-  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 2, state: 'OPEN' }]);
+  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 2, state: 'OPEN', stateReason: null }]);
   assert.deepEqual(p.blocking('PROJ', 2), [{ repo: 'PROJ', number: 1, state: 'OPEN' }]);
   assert.deepEqual(p.blockers('PROJ', 2, false), []);
   p.removeBlocker('PROJ', 1, '1002');
   assert.deepEqual(p.blockers('PROJ', 1, false), []);
   p.close('PROJ', 3, { duplicateOf: 4 });
   assert.equal(p.view('PROJ', 3).stateReason, 'DUPLICATE');
+  p.addBlocker('PROJ', 1, p.id('PROJ', 3));
+  assert.deepEqual(p.blockers('PROJ', 1, false), [{ repo: 'PROJ', number: 3, state: 'CLOSED', stateReason: 'DUPLICATE' }]);
   p.close('PROJ', 4, { reason: 'completed' });
   assert.equal(p.view('PROJ', 4).stateReason, 'COMPLETED');
 }));

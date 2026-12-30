@@ -17,6 +17,8 @@ import { toOwner } from '../ends.mts';
 import { OUTSIDE, startAnyway } from '../issue-trust.mts';
 import type { AnyCandidate } from '../model-servers.mts';
 import { clearExpired, readOverrides, type Stored, storedOf } from '../overrides.mts';
+import { refOf } from '../queue.mts';
+import type { Holding } from '../ready.mts';
 import { issueHome, openFlowRuns } from '../runs/facts.mts';
 import { read as readTasks } from '../tasks.mts';
 
@@ -155,7 +157,11 @@ export function textToOwner(repo: string, n: number, item: Post, ready: string, 
   dropLabel(repo, n, 'issue', ready);
   return `${why}; labelled ${labelsOf(repo).needsHuman}`;
 }
-// The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-// key: the tracker writes its issues as KEY-number.
-export const openBlockers = (repo: string, n: number, key = false) => trackerOf(repo).blockers(repo, n, true).filter((b) => b.state === 'OPEN')
-  .map((b) => (key ? `${b.repo}-${b.number}` : `${b.repo}#${b.number}`));
+// How a blocker was closed without its work done, by the stateReason that says so. Any other reason, and none, frees what it blocked.
+const DROPPED: Record<string, string> = { NOT_PLANNED: 'closed as not planned', DUPLICATE: 'closed as a duplicate' };
+// The issues that hold issue n of repo back, the open and the dropped ones, each ref as owner/repo#number, read on every read: closing a
+// blocker need not change the issue. key: the tracker writes its issues as KEY-number.
+export const holdingBlockers = (repo: string, n: number, key = false): Holding[] => trackerOf(repo).blockers(repo, n, true).flatMap((b) => {
+  const dropped = b.state === 'OPEN' ? null : DROPPED[b.stateReason ?? ''];
+  return dropped === undefined ? [] : [{ ref: refOf(b.repo, b.number, key), dropped }];
+});

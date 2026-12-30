@@ -11,7 +11,7 @@ import { ENTRY, entryOf, queued, resolve } from '../src/queue.mts';
 
 const WATCHER = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 
-// Issues by owner/repo#number: open or not, labels, and open blockers.
+// Issues by owner/repo#number: open or not, labels, and blockers.
 const issues: Record<string, { open: boolean; labels: string[]; blockers: string[]; pulled?: boolean }> = {
   'o/r#5': { open: true, labels: [], blockers: ['o/r#3', 'o/r#12'] },
   'o/r#3': { open: true, labels: [], blockers: ['o/lib#2', 'o/r#4'] },
@@ -30,7 +30,9 @@ const issues: Record<string, { open: boolean; labels: string[]; blockers: string
   'PROJ-2': { open: true, labels: [], blockers: [] },
   'group/issues#3': { open: true, labels: ['cl:session'], blockers: [] },
 };
-const read = (ref: string) => ({ pulled: false, ...issues[ref]!, blockers: () => issues[ref]!.blockers });
+// How a blocker was closed without its work done.
+const dropped: Record<string, string> = { 'o/r#18': 'closed as not planned' };
+const read = (ref: string) => ({ pulled: false, ...issues[ref]!, blockers: () => issues[ref]!.blockers.map((b) => ({ ref: b, dropped: dropped[b] ?? null })) });
 // o/r and o/lib are watched; PROJ (a key) maps to o/r and group/issues (a tracker path) to o/lib; ENG maps to x/y, which is not.
 const place = (tracker: string) => (['o/r', 'o/lib'].includes(tracker) ? { repo: tracker } : new Map([['PROJ', { repo: 'o/r' }], ['group/issues', { repo: 'o/lib' }]]).get(tracker) ?? `${tracker} is not watched`);
 
@@ -79,6 +81,14 @@ test('queue: a held head lets the next entry that can start become the head, as 
 
 test('queue: a blocker closed since its issue read it starts nothing', () => {
   assert.deepEqual(resolve(['o/r#14'], read, place, () => LABELS), { start: [], held: [], closed: [] });
+});
+
+test('queue: a blocker closed without its work done holds the entry, also behind an open one, and its open blockers do not start', () => {
+  issues['o/r#19'] = { open: true, labels: [], blockers: ['o/r#4', 'o/r#18'] };
+  issues['o/r#22'] = { open: true, labels: [], blockers: ['o/r#19'] };
+  const { start, held } = resolve(['o/r#19', 'o/r#22', 'o/r#11'], read, place, () => LABELS);
+  assert.deepEqual(start, [{ ref: 'o/r#11', position: 0, head: true }]);
+  assert.deepEqual(held, ['o/r#19', 'o/r#22'].map((entry) => ({ entry, reason: 'blocker o/r#18 is closed as not planned' })));
 });
 
 test('queue: an outside tracker\'s entry, by key or tracker path, starts its blockers first and holds as a repository\'s does; an unmapped one holds with why', () => {
