@@ -31,6 +31,7 @@ const COMMANDS: Record<string, Command> = {
   run: { takes: isLevel, run: async (rest) => (await import('./poll/loop.mts')).run(levelOf(rest)) },
   supervise: { takes: isLevel, run: async (rest) => (await import('./commands/start.mts')).superviseWatcher(levelOf(rest)) },
   intake: { takes: isLevel, run: async (rest) => (await import('./intake.mts')).runIntake(levelOf(rest)) },
+  chat: { takes: one, run: async ([act = '']) => (await import('./chat-acts.mts')).doAct(JSON.parse(act)) },
   start: { takes: (rest) => none(rest) || (one(rest) && rest[0] === '--debug'), run: async (rest) => (await import('./commands/start.mts')).start(one(rest)) },
   stop: { takes: none, run: async () => (await import('./commands/stop.mts')).stop() },
   end: { takes: none, run: async () => (await import('./commands/stop.mts')).end() },
