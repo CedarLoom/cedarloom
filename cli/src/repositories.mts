@@ -1,6 +1,5 @@
 // The repositories the watcher works in, from the user config and the host.
-import { REPO_NAME } from '@cedarloom/contracts/names';
-import { REPOSITORY_GONE } from '@cedarloom/contracts/tracker';
+import { REPO_NAME, REPOSITORY_GONE } from '@cedarloom/contracts/names';
 import { entryOf, isLeftAlone, type Watch, watchesRepo } from '@cedarloom/shared/order';
 import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';

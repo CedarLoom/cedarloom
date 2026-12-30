@@ -2,7 +2,8 @@
 import { SEVERITIES } from '@cedarloom/shared/order';
 import { azureConfig } from '@cedarloom/contracts/origins';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
-import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, REPOSITORY_GONE, type RepositoryProvider, type RunJob, type RunStep, type StoppedJob } from '@cedarloom/contracts/tracker';
+import { REPOSITORY_GONE } from '@cedarloom/contracts/names';
+import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob, type RunStep, type StoppedJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks } from './links.mts';
 import { API_VERSION, type AzureAlert, type AzureApi, type AzureBuild, type AzureCommit, type AzureTimelineRecord, enc, safePath, stripRef, targetOf, validateId, validateSha, versionType } from './repository-api.mts';

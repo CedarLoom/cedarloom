@@ -134,3 +134,5 @@ export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO
 export type Visibility = 'public' | 'internal' | 'private';
 // A host's own word for a repository's visibility; a word the contract does not know is neither public nor private.
 export const visibilityOf = (word: unknown): Visibility => (word === 'public' || word === 'private' ? word : 'internal');
+// A repository provider's defaultBranch throws this for a repository its host does not find; openPullRequests gives null for it.
+export const REPOSITORY_GONE = 'repository not found on the host';
