@@ -153,7 +153,6 @@ const RepoKey = ({
                 count={items.reduce((sum, item) => sum + item.count, 0)}
                 open={open}
                 onToggle={() => toggleOwner(owner)}
-                compact
               />
               {open && (
                 <Group gap={6}>

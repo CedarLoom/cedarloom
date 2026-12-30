@@ -56,7 +56,7 @@ export interface MatrixTask extends FactoryTask {
 }
 
 /** One repository row in the matrix, with its tasks partitioned across the five states. */
-export interface ProjectMatrixRow {
+interface ProjectMatrixRow {
   repo: string;
   shortRepo: string;
   cells: Record<TaskState, MatrixTask[]>;

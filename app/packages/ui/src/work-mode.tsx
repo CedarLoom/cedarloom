@@ -79,7 +79,7 @@ const changed = (list: Watched, change: Change): Watched => {
 };
 
 /** Sets work modes: the list of the watched repositories holds them at once, and `made` gets the change that brings them back. */
-export const useModeChange = (client: Api) => {
+const useModeChange = (client: Api) => {
   const queries = useQueryClient();
   return useRequest(async ({ change, made }: { change: Change; made: (before: Change | null) => void }) => {
     const { before } = accepted(await inTurn('settings', () => client.POST('/api/watcher/mode', { body: change })));

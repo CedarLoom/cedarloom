@@ -1,7 +1,7 @@
 import './owner-list.css';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ownerOf, useLinks } from './github-page.ts';
+import { useLinks } from './github-page.ts';
 import { text } from './message.ts';
 
 /** Tracks which owner sections are collapsed in a grouped repository list. */
@@ -12,22 +12,17 @@ export const useClosedOwners = (): { closed: ReadonlySet<string>; toggle: (owner
   return { closed, toggle };
 };
 
-/** Collapsible owner header with its count and an external link to the organization or user page on GitHub. */
+/** Collapsible owner header with its count and a link icon to the organization or user page on GitHub. */
 export const OwnerHeader = ({
   owner,
   count,
   open,
   onToggle,
-  compact = false,
-  aside,
 }: {
   owner: string;
   count: number;
   open: boolean;
   onToggle: () => void;
-  compact?: boolean;
-  /** Beside the link to the owner's page, such as a link of the view's own. */
-  aside?: ReactNode;
 }): ReactNode => {
   const label = text('ui.inbox.owner', { owner });
   const page = useLinks().owner(owner);
@@ -40,48 +35,18 @@ export const OwnerHeader = ({
         </span>{' '}
         <span className="owner-count">{String(count)}</span>
       </button>
-      {aside !== undefined && <span className="owner-aside">{aside}</span>}
       {page !== null && (
         <a
           href={page}
           target="_blank"
           rel="noreferrer"
-          className={compact ? 'owner-link owner-link-icon' : 'owner-link'}
-          aria-label={compact ? label : undefined}
-          title={compact ? label : undefined}
+          className="owner-link owner-link-icon"
+          aria-label={label}
+          title={label}
         >
-          {compact ? <ExternalLink size={14} aria-hidden /> : label}
+          <ExternalLink size={14} aria-hidden />
         </a>
       )}
     </div>
   );
-};
-
-/** Repositories under each owner's header, which folds them away, with `aside` in it; `children` renders one owner's repositories. */
-export const OwnerSections = <T extends { repo: string }>({
-  repos,
-  aside,
-  children,
-}: {
-  repos: readonly T[];
-  aside?: (owner: string) => ReactNode;
-  children: (own: T[]) => ReactNode;
-}): ReactNode => {
-  const { closed, toggle } = useClosedOwners();
-  return [...new Set(repos.map(({ repo }) => ownerOf(repo)))].toSorted().map((owner) => {
-    const own = repos.filter(({ repo }) => ownerOf(repo) === owner);
-    const open = !closed.has(owner);
-    return (
-      <section key={owner} aria-label={owner}>
-        <OwnerHeader
-          owner={owner}
-          count={own.length}
-          open={open}
-          onToggle={() => toggle(owner)}
-          aside={aside?.(owner)}
-        />
-        {open && children(own)}
-      </section>
-    );
-  });
 };
