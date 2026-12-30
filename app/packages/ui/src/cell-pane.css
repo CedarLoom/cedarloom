@@ -1,5 +1,5 @@
 /* The tasks of a number, in the side column. */
-.board-tasks {
+.cell-tasks {
   display: grid;
   gap: var(--cl-space-xs);
   margin: 0;
@@ -7,7 +7,7 @@
   list-style: none;
 }
 
-.board-task {
+.cell-task {
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-xs);

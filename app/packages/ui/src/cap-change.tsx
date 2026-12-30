@@ -14,7 +14,7 @@ import { Minus, Plus } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import type { MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './project-matrix.ts';
 import { focused } from './load.tsx';
 import { language, text } from './message.ts';
 import { accepted, useRequest } from './request.ts';

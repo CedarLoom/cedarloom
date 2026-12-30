@@ -6,7 +6,7 @@ const PAGES = githubPages(
   ...['app', 'site', 'docs', 'cedarloom', 'clean', 'zebra', 'other', 'kaizen'].map((name) => `acme/${name}`),
 );
 export const withPages = (path: string, status: number, json: unknown): unknown =>
-  path === '/api/watcher/repos' && status === 200 ? { pages: PAGES, ...Object(json) } : json;
+  path === '/api/watcher/repos' && status === 200 ? { pages: PAGES, owners: [], ...Object(json) } : json;
 
 // A watch list for a spec whose links lead to GitHub and that names no project of its own.
 export const linked: Answers = {

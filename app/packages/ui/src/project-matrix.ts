@@ -27,7 +27,7 @@ export interface RunningJob {
 }
 
 /**
- * One task in a Board matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
+ * One task in a project matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
  * issues it blocks (a count, and linked where read), rank, size, labels, risk class, Goal line and Done when items, its
  * place among the held starts (1 first), its pull request's checks, merge state and review, and its open run.
  */
@@ -55,22 +55,16 @@ export interface MatrixTask extends FactoryTask {
   run: OpenRun | null;
 }
 
-/** One repository row in the Board matrix, with its tasks partitioned across the five states. */
-export interface BoardMatrixRow {
+/** One repository row in the matrix, with its tasks partitioned across the five states. */
+export interface ProjectMatrixRow {
   repo: string;
   shortRepo: string;
   cells: Record<TaskState, MatrixTask[]>;
 }
 
-/** The repository-and-state cell whose tasks the side column lists. */
-export interface MatrixSelection {
-  repo: string;
-  state: TaskState;
-}
-
-/** Complete data for the Board matrix view in the active repository scope. */
-export interface BoardMatrixData {
-  rows: BoardMatrixRow[];
+/** Every watched project's tasks by state. */
+export interface ProjectMatrixData {
+  rows: ProjectMatrixRow[];
 }
 
 const refKey = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
@@ -258,9 +252,9 @@ const compareTasks = (a: MatrixTask, b: MatrixTask): number =>
   (b.ageMs ?? -1) - (a.ageMs ?? -1) || (a.number ?? 0) - (b.number ?? 0);
 
 // A row for each of `projects`, also without a task, and for each other project with one.
-const groupByRepo = (projects: readonly string[], tasks: readonly MatrixTask[]): BoardMatrixRow[] => {
-  const rows = new Map<string, BoardMatrixRow>();
-  const rowOf = (repo: string): BoardMatrixRow => {
+const groupByRepo = (projects: readonly string[], tasks: readonly MatrixTask[]): ProjectMatrixRow[] => {
+  const rows = new Map<string, ProjectMatrixRow>();
+  const rowOf = (repo: string): ProjectMatrixRow => {
     const row = rows.get(repo.toLowerCase()) ?? { repo, shortRepo: shortRepoOf(repo), cells: emptyCells() };
     rows.set(repo.toLowerCase(), row);
     return row;
@@ -277,23 +271,11 @@ const groupByRepo = (projects: readonly string[], tasks: readonly MatrixTask[]):
   return sorted;
 };
 
-/** The Board's task of an issue or pull request, or undefined when the Board does not hold it. */
-export const matrixTaskOf = (data: BoardMatrixData, repo: string, number: number): MatrixTask | undefined =>
+/** The matrix's task of an issue or pull request, or undefined when it holds none. */
+export const matrixTaskOf = (data: ProjectMatrixData, repo: string, number: number): MatrixTask | undefined =>
   data.rows
     .flatMap((row) => TASK_STATES.flatMap((state) => row.cells[state]))
     .find((task) => task.number === number && task.repo.toLowerCase() === repo.toLowerCase());
-
-/** Every repository reference present on the Board, for the repository scope filter. */
-export const boardRefs = (overview: Watched, queue: Queued): string[] => {
-  const sources: readonly { repo: string }[][] = [
-    overview.inProgress,
-    overview.pullRequests,
-    overview.ready,
-    overview.merged,
-    queue.starts,
-  ];
-  return sources.flatMap((items) => items.map(({ repo }) => repo));
-};
 
 interface MatrixOptions {
   queue: Queued;
@@ -309,8 +291,8 @@ interface MatrixOptions {
   pulls?: readonly Pick<Watched['pullRequests'][number], 'repo' | 'number' | 'title' | 'url'>[];
 }
 
-/** Builds the Board repository-by-state matrix in scope at `now`, with every task appearing in exactly one cell. */
-export const boardMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData => {
+/** Builds the repository-by-state matrix in scope at `now`, with every task appearing in exactly one cell. */
+export const projectMatrix = (overview: Watched, options: MatrixOptions): ProjectMatrixData => {
   const keep = options.keep ?? (() => true);
   const ready = indexReady(overview);
   const indexes: Indexes = {
@@ -365,6 +347,6 @@ const mergedOf = (tasks: readonly Task[], since: string, links: Links): Watched[
     )
     .toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt));
 
-/** The Board's matrix of an overview read from the files of this machine, which holds no merged pull requests: the task records give theirs. */
-export const partialMatrix = (overview: Watched, options: MatrixOptions): BoardMatrixData =>
-  boardMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since, options.links) }, options);
+/** The matrix of an overview read from the files of this machine, which holds no merged pull requests: the task records give theirs. */
+export const partialMatrix = (overview: Watched, options: MatrixOptions): ProjectMatrixData =>
+  projectMatrix({ ...overview, merged: mergedOf(options.tasks ?? [], overview.since, options.links) }, options);

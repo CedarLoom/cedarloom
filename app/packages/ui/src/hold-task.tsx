@@ -2,7 +2,7 @@ import { Button, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import type { MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './project-matrix.ts';
 import { text } from './message.ts';
 import { accepted, useRequest } from './request.ts';
 

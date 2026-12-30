@@ -6,7 +6,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import { blockerOf } from './board-matrix.ts';
+import { blockerOf } from './project-matrix.ts';
 import { FilterChips } from './filter-chips.tsx';
 import { WithFindings } from './findings.tsx';
 import { SidePane } from './frame.tsx';

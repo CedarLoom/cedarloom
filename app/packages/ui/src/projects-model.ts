@@ -1,5 +1,5 @@
 import { WorkMode } from '@cedarloom/core';
-import type { BoardMatrixData, MatrixTask } from './board-matrix.ts';
+import type { ProjectMatrixData, MatrixTask } from './project-matrix.ts';
 import { TASK_STATES, type TaskState } from './factory-map.ts';
 import { ownerOf, shortRepoOf } from './github-page.ts';
 import { text } from './message.ts';
@@ -48,7 +48,7 @@ const projectOf = (
 /** The watched projects under their organizations, both by name. */
 export const organizationsOf = (
   { repos, owners }: Schemas['WatchedRepos'],
-  matrix: BoardMatrixData | null,
+  matrix: ProjectMatrixData | null,
   states: Schemas['ProjectStates'] | null,
 ): Organization[] => {
   const rows = new Map(matrix?.rows.map((row) => [row.repo.toLowerCase(), row.cells]));

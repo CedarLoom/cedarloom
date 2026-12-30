@@ -2,9 +2,9 @@ import './projects.css';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { CellPane } from './board-matrix.tsx';
-import { type BoardMatrixData, boardMatrix, partialMatrix } from './board-matrix.ts';
-import { useBoardReads } from './board-read.ts';
+import { CellPane } from './cell-pane.tsx';
+import { type ProjectMatrixData, projectMatrix, partialMatrix } from './project-matrix.ts';
+import { useProjectReads } from './project-read.ts';
 import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
@@ -28,7 +28,7 @@ import { Head, OrganizationRow, ProjectRow, type Send } from './projects-rows.ts
 import { Scoped } from './repo-scope.tsx';
 import { useAgentStop } from './stop-agent.tsx';
 import { useRecentTasks } from './task-reads.ts';
-import type { WatchedRepos } from './watched-repos.ts';
+import { type WatchedRepos, watchesNone } from './watched-repos.ts';
 import { useNow } from './when.tsx';
 import { useWorkModes } from './work-mode.tsx';
 
@@ -239,7 +239,7 @@ const useTucked = (organizations: readonly Organization[]): ReadonlySet<string> 
   )[0];
 
 // The table of every organization, which keeps the ones folded by hand.
-const Board = ({
+const TableAndPane = ({
   sections,
   tucked,
   send,
@@ -256,7 +256,7 @@ const Board = ({
 }): ReactNode => {
   const { closed, toggle } = useClosedOwners();
   return (
-    <div className="projects-board">
+    <div className="projects-layout">
       <table role="table" className="projects" aria-label={text('ui.projects.table')}>
         {/* With one organization its own row holds the totals. */}
         <Headings projects={sections.length > 1 ? sections.flatMap(({ projects }) => projects) : null} />
@@ -296,7 +296,7 @@ const Table = ({
   const all = shown.flatMap(({ projects }) => projects);
   return (
     <>
-      <Board sections={shown} tucked={tucked} send={send} modes={modes} picked={picked} pick={setPicked} />
+      <TableAndPane sections={shown} tucked={tucked} send={send} modes={modes} picked={picked} pick={setPicked} />
       <Key />
       {picked !== null && (
         <Pane
@@ -347,7 +347,7 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
   return { ...watched, kept: kept[0] ?? null };
 };
 
-type MatrixRead = Omit<Parameters<typeof boardMatrix>[1], 'queue'> & {
+type MatrixRead = Omit<Parameters<typeof projectMatrix>[1], 'queue'> & {
   queue: components['schemas']['StartQueue'] | null;
 };
 
@@ -356,9 +356,9 @@ const matrixOf = (
   overview: components['schemas']['WatcherOverview'] | null,
   partial: boolean,
   { queue, ...options }: MatrixRead,
-): BoardMatrixData | null => {
+): ProjectMatrixData | null => {
   if (overview === null || queue === null) return null;
-  return (partial ? partialMatrix : boardMatrix)(overview, { ...options, queue });
+  return (partial ? partialMatrix : projectMatrix)(overview, { ...options, queue });
 };
 
 const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview']['findings'] } | null)[]) =>
@@ -366,7 +366,7 @@ const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview
 
 // The reads the projects are built from, and their tasks once the overview and the start order are read.
 const useProjects = (client: Api, watched: WatchedRepos) => {
-  const { overviewRead, queueRead, journal, stuckMinutes, links } = useBoardReads(client);
+  const { overviewRead, queueRead, journal, stuckMinutes, links } = useProjectReads(client);
   const states = useAnswer(['projects'], () => client.GET('/api/projects'));
   const pulls = useAnswer(['pulls'], () => client.GET('/api/pulls'));
   const tasks = dataOf(useRecentTasks(client).answered)?.tasks ?? null;
@@ -396,30 +396,23 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const { read, matrix, states, findings } = useProjects(client, watched);
   const { send, said } = useWorkModes(client);
+  // With no project watched, no other read matters: without a login, the pull requests' fails.
+  if (watchesNone(watched)) return <NoProject />;
   // The table waits for every read, so no state changes and no project folds under the reader.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
       {said}
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
-        {(list) =>
-          list.repos.length === 0 ? (
-            <NoProject />
-          ) : (
-            <WithFindings findings={findings}>
-              <Scoped refs={list.repos.map(({ repo }) => repo)}>
-                {(keep) => (
-                  <Table
-                    client={client}
-                    organizations={organizationsOf(list, matrix, states)}
-                    keep={keep}
-                    send={send}
-                  />
-                )}
-              </Scoped>
-            </WithFindings>
-          )
-        }
+        {(list) => (
+          <WithFindings findings={findings}>
+            <Scoped refs={list.repos.map(({ repo }) => repo)}>
+              {(keep) => (
+                <Table client={client} organizations={organizationsOf(list, matrix, states)} keep={keep} send={send} />
+              )}
+            </Scoped>
+          </WithFindings>
+        )}
       </Shown>
       {read.map(({ answered, again }, index) => (
         <FailedAnswer key={String(index)} answered={answered} again={again} />

@@ -1,5 +1,5 @@
 /* Fixed columns: no number, mark or word moves another. */
-.projects-board {
+.projects-layout {
   container: projects / inline-size;
 }
 
@@ -161,11 +161,11 @@ button.projects-cell:hover {
   gap: 0.5rem;
 }
 
-/* Three parts of equal width, so neither the bold word of the chosen one nor a language widens one. */
+/* Three fixed parts, so neither the bold word of the chosen one nor a language widens one. */
 .projects-switch {
   flex: none;
   display: inline-grid;
-  grid-template-columns: repeat(3, 4.5rem);
+  grid-template-columns: 3.25rem 5.25rem 4rem;
   border: 1px solid var(--cl-control-line);
   border-radius: var(--cl-radius-md);
   overflow: hidden;
@@ -213,15 +213,15 @@ button.projects-cell:hover {
 
 .projects-slot {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
   font-size: 0.75rem;
+  line-height: 1.25rem;
 }
 
 .projects-follow {
-  min-height: 1.5rem;
+  min-height: 1.25rem;
   padding: 0 0.125rem;
   border: 0;
   background: none;
@@ -260,7 +260,7 @@ button.projects-cell:hover {
 }
 
 /* In a narrow box a project is four lines: its name, its state, its numbers under the heads that stay in view, its work mode. */
-@container projects (max-width: 56rem) {
+@container projects (max-width: 64rem) {
   .projects,
   .projects tbody {
     display: block;
@@ -327,10 +327,6 @@ button.projects-cell:hover {
   .projects .projects-organization .projects-state {
     padding-left: 1.75rem;
   }
-
-  .projects-modebox {
-    flex-wrap: wrap;
-  }
 }
 
 @media (max-width: 56.25em), (pointer: coarse) {
@@ -339,5 +335,12 @@ button.projects-cell:hover {
   .projects-fold,
   .projects-follow {
     min-height: var(--cl-size-target-coarse);
+  }
+}
+
+/* Room for a touch-sized Follow under its label, so a setting of its own moves no row. */
+@media (max-width: 56.25em), (pointer: coarse) {
+  .projects-project .projects-modebox {
+    min-height: 4rem;
   }
 }

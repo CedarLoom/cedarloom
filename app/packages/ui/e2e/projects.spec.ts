@@ -1,7 +1,8 @@
-import { ProjectSettings, SettingsRead, settingFields } from '@cedarloom/core';
-import { expect, type Page, test } from '@playwright/test';
+import { ProjectSettings, SettingsRead, settingFields, type WorkMode } from '@cedarloom/core';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
+  accessible,
   accessibleInBoth,
   type Answers,
   fitsEverywhere,
@@ -13,6 +14,8 @@ import {
 } from './fixtures.ts';
 import { accessibleWhole, question } from './setting-question.ts';
 import { nothingSetUp } from './nothing-set-up.ts';
+import { type Watched, watchList } from './projects-modes.ts';
+import { unmoved } from './unmoved.ts';
 import { extensionFixture, projectAnswers, projectRelease, settingsRead, topicReads } from './view-fixtures.ts';
 
 const served = appServer();
@@ -20,37 +23,136 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-test('projects: each repository shows its work mode, its one state and its open pull requests, and opens its page', async ({
+// Two active and a following project of acme, one of them with a setting of its own, and a quiet one.
+const organization = () => {
+  const sent: unknown[] = [];
+  const answers: Answers = {
+    ...projectAnswers,
+    ...watchList(
+      {
+        owners: [{ owner: 'acme', workMode: 'maintain' }],
+        repos: [
+          { repo: 'acme/app', workMode: 'active', modeFrom: 'own', wouldStart: 0, clone: null },
+          { repo: 'acme/site', workMode: 'maintain', modeFrom: 'owner', wouldStart: 2, clone: null },
+          { repo: 'acme/zebra', workMode: 'maintain', modeFrom: 'owner', wouldStart: 0, clone: null },
+        ],
+      },
+      sent,
+    ),
+  };
+  return { answers, sent };
+};
+const modeSwitch = (page: Page, name: string): Locator => page.getByRole('toolbar', { name: new RegExp(`of ${name}`) });
+const mode = (page: Page, name: string, to: string): Locator =>
+  modeSwitch(page, name).getByRole('button', { name: to, exact: true });
+const pressed = (page: Page, name: string): Locator => modeSwitch(page, name).locator('[aria-pressed="true"]');
+
+test('projects: a project, its organization, Follow and Undo change what they say, and only the organization to Active asks', async ({
   page,
 }) => {
-  await viewWith(page, projectAnswers, '/projects');
+  const { answers, sent } = organization();
+  await viewWith(page, answers, '/projects');
+  const main = page.getByRole('main');
+  const site = main.getByRole('row').filter({ has: page.getByRole('link', { name: 'site', exact: true }) });
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
-  const acme = page.getByRole('region', { name: 'acme' });
-  await expect(acme.getByRole('row')).toHaveCount(3);
-  await expect(acme.getByRole('row', { name: /^app/ }).getByRole('cell')).toHaveText([
-    'app',
-    /^Active/,
-    'Main branch fails',
-    '1',
-  ]);
-  await expect(acme.getByRole('row', { name: /^site/ }).getByRole('cell')).toHaveText([
-    'site',
-    /^Active/,
-    'Needs you: 1 step',
-    '0',
-  ]);
-  await expect(page.getByRole('region', { name: 'beta' }).getByRole('row', { name: /^docs/ })).toContainText(
-    'Nothing to do',
-  );
-  await expect(acme.getByRole('link', { name: 'Settings for all acme projects' })).toHaveAttribute(
-    'href',
-    '/settings?place=acme',
-  );
+  await expect(site).toContainText('2 tickets wait for Active');
+  await expect(main.getByRole('row', { name: /^app/ })).toContainText('Main branch fails');
+  // A quiet project is folded away.
+  await expect(main.getByRole('link', { name: 'zebra', exact: true })).toHaveCount(0);
+  await main.getByRole('button', { name: '1 more project with nothing to do' }).click();
+  await expect(main.getByRole('link', { name: 'zebra', exact: true })).toBeVisible();
+
+  await mode(page, 'acme/site', 'Active').click();
+  await expect(site).toContainText('Own setting');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await site.getByRole('button', { name: 'site: Follow acme again' }).click();
+  await expect(mode(page, 'acme/site', 'Maintain')).toBeFocused();
+  await expect(site).not.toContainText('Own setting');
+  await page.getByRole('button', { name: 'Undo: Work mode of acme/site' }).click();
+  await expect(site).toContainText('Own setting');
+  await expect(pressed(page, 'acme/site')).toHaveText('Active');
+  await site.getByRole('button', { name: 'site: Follow acme again' }).click();
+
+  sent.length = 0;
+  await mode(page, 'acme', 'Off').click();
+  await expect(pressed(page, 'acme/site')).toHaveText('Off');
+  await expect(pressed(page, 'acme/app')).toHaveText('Active');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Set app to Off too' }).click();
+  await expect(pressed(page, 'acme/app')).toHaveText('Off');
+  // One Undo takes back both steps.
+  await page.getByRole('button', { name: 'Undo: Work mode of acme' }).click();
+  await expect(pressed(page, 'acme/app')).toHaveText('Active');
+  await expect(pressed(page, 'acme/site')).toHaveText('Maintain');
+  await expect(page.getByRole('status')).toHaveText('Undone. The work modes are as they were before.');
+
+  sent.length = 0;
+  await mode(page, 'acme', 'Active').click();
+  const asked = page.getByRole('dialog', { name: 'Make acme Active?' });
+  await expect(asked).toContainText('2 tickets wait in 1 of them.');
+  await expect(asked).toContainText('app (Active)');
   await accessibleInBoth(page);
+  await asked.getByRole('button', { name: 'Cancel' }).click();
+  expect(sent).toEqual([]);
+  await mode(page, 'acme', 'Active').click();
+  await asked.getByRole('button', { name: 'Make 2 projects Active' }).click();
+  await expect(pressed(page, 'acme/site')).toHaveText('Active');
+  expect(sent).toEqual([{ owner: 'acme', workMode: 'active' }]);
+});
+
+test('projects: the arrow keys move in the switch without setting a mode, and Enter sets it', async ({ page }) => {
+  const { answers, sent } = organization();
+  await viewWith(page, answers, '/projects');
+  await mode(page, 'acme/site', 'Maintain').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(mode(page, 'acme/site', 'Active')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(mode(page, 'acme/site', 'Off')).toBeFocused();
+  await expect(pressed(page, 'acme/site')).toHaveText('Maintain');
+  expect(sent).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(pressed(page, 'acme/site')).toHaveText('Off');
+  expect(sent).toEqual([{ repo: 'acme/site', workMode: 'off' }]);
+});
+
+test('projects: 60 of them fit, pass axe and move nothing, on a phone and a wide screen', async ({ page }) => {
+  const repos = Array.from({ length: 60 }, (_, at) => ({
+    repo: `acme/service-with-a-long-name-${String(at).padStart(2, '0')}`,
+    workMode: 'maintain' as const,
+    modeFrom: 'owner' as const,
+    wouldStart: at % 2,
+    clone: null,
+  }));
+  await viewWith(
+    page,
+    { ...projectAnswers, ...watchList({ owners: [{ owner: 'acme', workMode: 'maintain' }], repos }) },
+    '/projects',
+  );
   await fitsEverywhere(page);
-  await acme.getByRole('link', { name: 'app', exact: true }).press('Enter');
-  await expect(page).toHaveURL(new URL('/projects/acme/app', target.url).href);
-  await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
+  for (const language of ['de', 'en']) {
+    for (const width of [390, 1440]) {
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the widths in turn
+      await page.setViewportSize({ width, height: 900 });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await reloadIn(page, language);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await accessible(page);
+    }
+  }
+  await mode(page, 'acme', 'Maintain').focus();
+  for (const width of [390, 1440]) {
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await page.setViewportSize({ width, height: 900 });
+    const first = page.getByRole('main').getByRole('toolbar').nth(1);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await first.getByRole('button').first().focus();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await unmoved(page, async () => {
+      await page.keyboard.press('Enter');
+      await expect(first.locator('[aria-pressed="true"]')).toHaveText('Off');
+    });
+  }
 });
 
 test('with nothing set up, Home leads to Projects, which names the command that adds one, and Pull requests the login', async ({
@@ -91,108 +193,16 @@ test('a project page with no project watched leads to the first steps', async ({
   await expect(page).toHaveURL(new URL('/', target.url).href);
 });
 
-test('projects: the menu of a row sets the work mode of its repository', async ({ page }) => {
-  let workMode = 'active';
-  const sent: unknown[] = [];
-  const answered = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      ...projectAnswers,
-      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', workMode, clone: null }], findings: [] }],
-      'POST /api/watcher/mode': async (request) => {
-        sent.push(request.postDataJSON());
-        await answered.promise;
-        ({ workMode } = request.postDataJSON());
-        return [200, { output: `mode ${workMode} acme/app\n` }];
-      },
-    },
-    '/projects',
-  );
-  await page.getByRole('button', { name: 'Active: work mode of acme/app' }).click();
-  await expect(page.getByRole('menuitemradio')).toHaveCount(3);
-  await accessibleInBoth(page);
-  await page.getByRole('menuitemradio', { name: /^Maintain/ }).click();
-  await expect(page.getByRole('button', { name: 'Active: work mode of acme/app' })).toBeFocused();
-  answered.resolve();
-  await expect(page.getByRole('button', { name: 'Maintain: work mode of acme/app' })).toBeFocused();
-  expect(sent).toEqual([{ repo: 'acme/app', workMode: 'maintain' }]);
-  await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
-  await expect(page.getByRole('button', { name: 'Active: work mode of acme/app' })).toBeVisible();
-  expect(sent).toEqual([
-    { repo: 'acme/app', workMode: 'maintain' },
-    { repo: 'acme/app', workMode: 'active' },
-  ]);
-});
-
-test('projects: the mode a failed reread still shows as checked is sent when picked', async ({ page }) => {
-  const sent: unknown[] = [];
-  const failure = JSON.stringify({ code: 'api.internal', params: {} });
-  await viewWith(
-    page,
-    {
-      ...projectAnswers,
-      'GET /api/watcher/repos': () => [
-        200,
-        { repos: [{ repo: 'acme/app', workMode: 'active', clone: null }], findings: [] },
-        sent.length === 0 ? {} : { age: '30', 'cedarloom-failure': failure },
-      ],
-      'POST /api/watcher/mode': (request) => {
-        sent.push(request.postDataJSON());
-        return [200, { output: '' }];
-      },
-    },
-    '/projects',
-  );
-  const button = page.getByRole('button', { name: 'Active: work mode of acme/app' });
-  await button.click();
-  await page.getByRole('menuitemradio', { name: /^Off/ }).click();
-  await expect(button).toHaveAttribute('aria-busy', 'false');
-  await button.click();
-  // The menu opens on the current mode, so a quick Enter never sets the repository to Off.
-  await expect(page.getByRole('menuitemradio', { name: /^Active/ })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect
-    .poll(() => sent)
-    .toEqual([
-      { repo: 'acme/app', workMode: 'off' },
-      { repo: 'acme/app', workMode: 'active' },
-    ]);
-});
-
 // acme/app in one mode, which the page changes.
-const oneProject = (start: string) => {
-  const held = { workMode: start };
-  const answers: Answers = {
-    'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/app', ...held, clone: null }], findings: [] }],
-    'POST /api/watcher/mode': (request) => {
-      held.workMode = request.postDataJSON().workMode;
-      return [200, { output: '' }];
-    },
-  };
-  return { held, answers };
+const oneProject = (workMode: WorkMode) => {
+  const repos: Watched[] = [{ repo: 'acme/app', workMode, modeFrom: 'own', wouldStart: 0, clone: null }];
+  return { repos, answers: watchList({ owners: [], repos }) };
 };
-
-test('projects: one set to Off stays in the list, and its menu there brings it back', async ({ page }) => {
-  const { held, answers } = oneProject('active');
-  await viewWith(page, { ...projectAnswers, ...answers }, '/projects');
-  await page.getByRole('button', { name: 'Active: work mode of acme/app' }).click();
-  await page.getByRole('menuitemradio', { name: /^Off/ }).click();
-  await expect(page.getByRole('status')).toHaveText('app: work mode is Off');
-  await page.reload();
-  const row = page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^app/ });
-  await expect(row).toContainText('Off');
-  await accessibleInBoth(page);
-  await row.getByRole('button', { name: 'Off: work mode of acme/app' }).click();
-  await page.getByRole('menuitemradio', { name: /^Maintain/ }).click();
-  await expect(row).toContainText('Maintain');
-  expect(held.workMode).toBe('maintain');
-});
 
 test('project: a change of the mode on its own page says so with Undo, and the page stays also in Off', async ({
   page,
 }) => {
-  const { held, answers } = oneProject('maintain');
+  const { repos, answers } = oneProject('maintain');
   await viewWith(page, { ...pageAnswers().answers, ...answers }, '/projects/acme/app');
   const maintain = page.getByRole('button', { name: 'Maintain: work mode of acme/app' });
   await maintain.click();
@@ -201,7 +211,7 @@ test('project: a change of the mode on its own page says so with Undo, and the p
   await expect(page.getByRole('heading', { name: 'acme/app', level: 2 })).toBeVisible();
   await page.getByRole('button', { name: 'Undo: Work mode of acme/app' }).click();
   await expect(maintain).toBeVisible();
-  expect(held.workMode).toBe('maintain');
+  expect(repos[0]?.workMode).toBe('maintain');
 });
 
 // acme is watched as a whole, with a limit for all its projects and one of acme/app alone, unless `reset`.
@@ -550,7 +560,7 @@ test('a phone on its side shows the first project under the bar, in English and 
   for (const language of ['de', 'en']) {
     // oxlint-disable-next-line no-await-in-loop -- one page takes the languages in turn
     await reloadIn(page, language);
-    const first = page.getByRole('main').getByRole('table').first().getByRole('link').first();
+    const first = page.getByRole('main').locator('.projects-project').getByRole('link').first();
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(first).toBeVisible();
     // Above the status line, which stands over the end of the window.

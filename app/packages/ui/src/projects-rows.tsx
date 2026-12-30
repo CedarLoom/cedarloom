@@ -3,7 +3,7 @@ import { Anchor, Text, VisuallyHidden } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, CircleX } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import type { MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './project-matrix.ts';
 import { TASK_STATES, type TaskState } from './factory-map.ts';
 import { ownerOf, shortRepoOf } from './github-page.ts';
 import { None } from './listing.tsx';
@@ -215,7 +215,7 @@ export const ProjectRow = ({
           (waiting ?? 0) > 0 && <span>{text('ui.projects.waiting', { count: waiting })}</span>
         )}
       </td>
-      <Numbers who={short} projects={[project]} picked={picked} pick={pick} />
+      <Numbers who={repo} projects={[project]} picked={picked} pick={pick} />
       <td role="cell" className="projects-mode">
         <ProjectMode project={project} organization={organization} lone={lone} send={send} />
       </td>

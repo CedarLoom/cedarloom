@@ -1,9 +1,9 @@
-import './board-matrix.css';
+import './cell-pane.css';
 import { Group, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import type { MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './project-matrix.ts';
 import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { ageText } from './factory-map.ts';
@@ -82,7 +82,7 @@ const PanelItem = ({
   const meta = metaOf(task);
   const ref = task.number === null ? task.shortRepo : `#${String(task.number)}`;
   return (
-    <li className="board-task">
+    <li className="cell-task">
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <TaskSquare state={task.state} stuck={task.stuck} />
@@ -136,7 +136,7 @@ export const CellPane = ({
         ) : (
           <ShowMore items={tasks} count={FIRST}>
             {(shown) => (
-              <ul className="board-tasks">
+              <ul className="cell-tasks">
                 {shown.map((task) => (
                   <PanelItem key={task.key} task={task} client={client} stop={stop} named={named} />
                 ))}

@@ -3,28 +3,28 @@ import { Link } from '@tanstack/react-router';
 import { Square } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
-import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
-import { Tokens } from './board-matrix.tsx';
+import { type ProjectMatrixData, type MatrixTask, matrixTaskOf } from './project-matrix.ts';
+import { Tokens } from './cell-pane.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
 import { PageLink } from './page-link.tsx';
 import { RiskMeaning } from './risk-meaning.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
 
-// A task's state on the board: blocked while an open issue blocks it, stuck while its agent is silent, else its board state.
+// A task's state: blocked while an open issue blocks it, stuck while its agent is silent, else its matrix state.
 const liveState = (task: MatrixTask): string => {
   if (task.blockers.length > 0) return 'blocked';
   return task.stuck ? 'stuck' : task.state;
 };
 
-// A task's board state as a badge.
+// A task's state as a badge.
 const LiveBadge = ({ task }: { task: MatrixTask }): ReactNode => (
   <StatusBadge kind="live" status={liveState(task)}>
     {silenceText(task) ?? text('ui.task.live.state', { state: liveState(task) })}
   </StatusBadge>
 );
 
-// A blocker: its task's page and state where the board holds it, else its GitHub page.
+// A blocker: its task's page and state where the matrix holds it, else its GitHub page.
 const Blocker = ({
   blocker,
   task,
@@ -32,7 +32,7 @@ const Blocker = ({
 }: {
   blocker: MatrixTask['blockers'][number];
   task: MatrixTask;
-  data: BoardMatrixData;
+  data: ProjectMatrixData;
 }): ReactNode => {
   const [named = '', number = ''] = blocker.ref.split('#');
   const found = matrixTaskOf(data, named === '' ? task.repo : named, Number(number));
@@ -66,7 +66,7 @@ const tagsOf = (task: MatrixTask): string[] => [
   ...task.labels.filter((label) => label !== task.priority),
 ];
 
-// The task's board state, risk class (its open run's, else its issue's), and its tags.
+// The task's state, risk class (its open run's, else its issue's), and its tags.
 const States = ({ task }: { task: MatrixTask }): ReactNode => {
   const risk = task.run?.risk ?? task.risk;
   return (
@@ -89,7 +89,7 @@ const States = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-// Issues under a label: each linked, with its state where the board holds it.
+// Issues under a label: each linked, with its state where the matrix holds it.
 const Refs = ({
   label,
   refs,
@@ -99,7 +99,7 @@ const Refs = ({
   label: string;
   refs: MatrixTask['blockers'];
   task: MatrixTask;
-  data: BoardMatrixData;
+  data: ProjectMatrixData;
 }): ReactNode =>
   refs.length === 0 ? null : (
     <Group gap="sm">
@@ -114,7 +114,7 @@ const Refs = ({
 
 // What keeps a ready task from starting: the issues that block it, each with its state, or the hold of its start; then the
 // open issues it blocks.
-const Dependencies = ({ task, data }: { task: MatrixTask; data: BoardMatrixData }): ReactNode => (
+const Dependencies = ({ task, data }: { task: MatrixTask; data: ProjectMatrixData }): ReactNode => (
   <>
     <Refs label={text('ui.task.live.blockers')} refs={task.blockers} task={task} data={data} />
     {task.blockers.length === 0 && task.state === 'queued' && task.detail !== null && (
@@ -192,11 +192,11 @@ export const TaskSpec = ({ task }: { task: MatrixTask }): ReactNode =>
   );
 
 /**
- * A task as the board shows it now: its state, risk, rank, size and labels, what keeps it from starting (its blockers with
+ * A task as the matrix holds it now: its state, risk, rank, size and labels, what keeps it from starting (its blockers with
  * their state, a hold, its place in the start order) and the issues it blocks, its worker and flow step, its pull request's
  * checks, merge state and review, and its tokens against the cap.
  */
-export const TaskLive = ({ task, data }: { task: MatrixTask; data: BoardMatrixData }): ReactNode => (
+export const TaskLive = ({ task, data }: { task: MatrixTask; data: ProjectMatrixData }): ReactNode => (
   <Stack gap="xs">
     <States task={task} />
     <Dependencies task={task} data={data} />

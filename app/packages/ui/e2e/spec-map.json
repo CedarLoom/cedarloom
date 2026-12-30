@@ -2,7 +2,7 @@
   "specs": {
     "accounts.spec.ts": ["accounts.tsx"],
     "bench.spec.ts": ["bench-show.tsx", "bench-start.tsx", "bench-try.tsx", "bench.tsx", "settings.tsx", "tasks.tsx"],
-    "board.spec.ts": ["board-tabs.tsx", "home.tsx", "projects.tsx"],
+    "queue.spec.ts": ["projects.tsx", "tickets-page.tsx"],
     "cost.spec.ts": [
       "cost-tabs.tsx",
       "flow.tsx",
@@ -13,7 +13,7 @@
       "scored-task-detail.tsx",
       "tool-detail.tsx"
     ],
-    "extensions.spec.ts": ["accounts.tsx", "board-tabs.tsx", "extension-view.tsx", "home.tsx", "settings.tsx"],
+    "extensions.spec.ts": ["accounts.tsx", "extension-view.tsx", "home.tsx", "projects.tsx", "settings.tsx"],
     "filter.spec.ts": "all",
     "flows.spec.ts": ["flows.tsx", "template-runs.tsx"],
     "health.spec.ts": ["health-tabs.tsx", "held-detail.tsx", "tasks.tsx"],
@@ -21,7 +21,7 @@
     "history.spec.ts": ["history.tsx"],
     "home.spec.ts": ["cost-tabs.tsx", "health-tabs.tsx", "home.tsx", "inbox.tsx", "projects.tsx", "tasks.tsx"],
     "inbox.spec.ts": ["health-tabs.tsx", "home.tsx", "inbox.tsx"],
-    "kaizen.spec.ts": ["board-tabs.tsx", "kaizen.tsx", "mishap-detail.tsx"],
+    "kaizen.spec.ts": ["tickets-page.tsx", "kaizen.tsx", "mishap-detail.tsx"],
     "metrics.spec.ts": ["flow.tsx", "kaizen.tsx"],
     "palette.spec.ts": "all",
     "plugins.spec.ts": ["settings.tsx"],
@@ -35,12 +35,12 @@
       "settings.tsx"
     ],
     "pulls.spec.ts": ["pull.tsx", "pulls.tsx"],
-    "settings.spec.ts": ["board-tabs.tsx", "projects.tsx", "settings-moved.tsx", "settings.tsx"],
+    "settings.spec.ts": ["projects.tsx", "settings-moved.tsx", "settings.tsx"],
     "shell.spec.ts": "all",
     "showcase.spec.ts": "all",
     "tasks-measured.spec.ts": "all",
-    "tickets.spec.ts": ["board-tabs.tsx"],
-    "tasks.spec.ts": ["board-tabs.tsx", "history.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
+    "tickets.spec.ts": ["tickets-page.tsx"],
+    "tasks.spec.ts": ["projects.tsx", "history.tsx", "home.tsx", "scored-task-detail.tsx", "tasks.tsx"],
     "triggers.spec.ts": ["triggers.tsx"],
     "update.spec.ts": "all"
   },
@@ -48,7 +48,6 @@
   "routes": {
     "/accounts": "accounts.tsx",
     "/bench": "bench.tsx",
-    "/board": "board-tabs.tsx",
     "/cost": "cost-tabs.tsx",
     "/flows": "flows.tsx",
     "/flows/runs": "template-runs.tsx",
@@ -65,6 +64,7 @@
     "/settings": "settings.tsx",
     "/tasks": "tasks.tsx",
     "/tasks/scored": "scored-task-detail.tsx",
+    "/tickets": "tickets-page.tsx",
     "/triggers": "triggers.tsx",
     "/x": "extension-view.tsx"
   }

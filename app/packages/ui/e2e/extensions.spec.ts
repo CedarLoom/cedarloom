@@ -19,7 +19,7 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// An approved extension with parts in the Home, Board and Settings slots and a view of its own, and an unapproved one with
+// An approved extension with parts in the Home, Projects and Settings slots and a view of its own, and an unapproved one with
 // a Home widget.
 const slottedList = [
   {
@@ -236,7 +236,7 @@ const startedAndStopped = (runs: ReturnType<typeof loginRuns>, count: number) =>
     [`/api/extension-runs/${run}/stop`, null],
   ]);
 
-test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
+test('slot: approved extensions mount their slot parts on Home, the Projects toolbar and Settings; their own tab keeps the rest', async ({
   page,
 }) => {
   await viewWith(page, slotAnswers, '/');
@@ -249,7 +249,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await accessibleInBoth(page);
   await fitsPhone(page);
 
-  await viewWith(page, slotAnswers, '/board');
+  await viewWith(page, slotAnswers, '/projects');
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
   await expect(toolbar).toContainText('Open now 12');
   // sync shows only where the filter keeps acme/app.
@@ -262,7 +262,7 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
   await expect(dialog).toHaveCount(0);
 
   // An organization and one of its repositories keep that one repository.
-  await viewWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
+  await viewWith(page, slotAnswers, '/projects?org=acme&repo=acme%2Fapp');
   await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
 
   await viewWith(page, { ...slotAnswers, 'GET /api/settings': () => [200, settingsRead] }, '/settings/connect');

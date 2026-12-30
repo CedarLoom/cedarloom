@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { HoldChange, TicketReady, Tickets } from '@cedarloom/core';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, fitsEverywhere, machine, target, viewWith } from './fixtures.ts';
+import { accessibleInBoth, dashboards, fitsEverywhere, machine, target, viewWith } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
 
 const served = appServer();
@@ -13,7 +13,7 @@ test.beforeAll(() => {
 const recorded = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}.json`, import.meta.url), 'utf8'));
 
-// The Tickets tab over the recorded tickets, whose holds answer; `sent` collects what the page posts.
+// The open tickets over the recorded tickets, whose holds answer; `sent` collects what the page posts.
 const open = async (page: Page) => {
   const { tickets } = Tickets.parse(recorded('tickets'));
   const sent: [string, unknown][] = [];
@@ -21,6 +21,7 @@ const open = async (page: Page) => {
     page,
     {
       ...machine,
+      ...dashboards,
       'GET /api/tickets': () => [200, { tickets, findings: [] }],
       'GET /api/tickets/view': () => [200, recorded('issue-view')],
       'POST /api/watcher/hold': (request) => {
@@ -34,7 +35,7 @@ const open = async (page: Page) => {
       },
       'POST /api/tickets/unready': () => [200, { output: '' }],
     },
-    '/board?tab=tickets',
+    '/tickets?tab=open',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST' && !request.url().endsWith('/api/metrics')) {
@@ -61,6 +62,15 @@ const actAndUndo = async (page: Page, sent: [string, unknown][], name: string, r
   await page.getByRole('button', { name: 'Clear ticks' }).click();
   return [...sent];
 };
+
+test('the page Tickets holds the start order under the free slots, and the open tickets', async ({ page }) => {
+  const { panel } = await open(page);
+  await expect(panel.getByRole('tab')).toHaveText(['Start order', 'Open tickets']);
+  await panel.getByRole('tab', { name: 'Start order' }).click();
+  await expect(page).toHaveURL(new URL('/tickets', target.url).href);
+  await expect(panel).toContainText('Workers 1 of an automatic cap');
+  await expect(panel.getByRole('columnheader', { name: 'Ticket' })).toBeVisible();
+});
 
 test('lists the tickets by state with counts and reasons, and the address keeps search and chip', async ({ page }) => {
   const { panel } = await open(page);
