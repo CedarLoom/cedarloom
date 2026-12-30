@@ -101,11 +101,11 @@
               "accounts.header",
               "accounts.section",
               "home.widgets",
-              "board.toolbar",
+              "projects.toolbar",
               "task.detail",
               "settings.section"
             ],
-            "description": "The place on a page of the app; without it, the view gets a page of its own under Extensions: one of accounts.header, accounts.section, home.widgets, board.toolbar, task.detail, settings.section."
+            "description": "The place on a page of the app; without it, the view gets a page of its own under Extensions: one of accounts.header, accounts.section, home.widgets, projects.toolbar, task.detail, settings.section."
           },
           "refresh": {
             "type": "integer",
@@ -140,7 +140,7 @@
             "if": {
               "properties": {
                 "slot": {
-                  "enum": ["board.toolbar"]
+                  "enum": ["projects.toolbar"]
                 }
               },
               "required": ["slot"]
@@ -203,11 +203,11 @@
               "accounts.section",
               "accounts.row",
               "home.widgets",
-              "board.toolbar",
+              "projects.toolbar",
               "task.detail",
               "settings.section"
             ],
-            "description": "The place on a page of the app; an action has either `view` or `slot`: one of accounts.header, accounts.section, accounts.row, home.widgets, board.toolbar, task.detail, settings.section."
+            "description": "The place on a page of the app; an action has either `view` or `slot`: one of accounts.header, accounts.section, accounts.row, home.widgets, projects.toolbar, task.detail, settings.section."
           },
           "when": {
             "type": "object",
@@ -499,7 +499,7 @@
             "if": {
               "properties": {
                 "slot": {
-                  "enum": ["board.toolbar"]
+                  "enum": ["projects.toolbar"]
                 }
               },
               "required": ["slot"]
