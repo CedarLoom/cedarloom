@@ -167,7 +167,7 @@ test('palette: opens a watched project and a guard rule by their names', async (
   await expect(options.nth(1)).toHaveAccessibleName(/^Set the work mode of acme\/site to /);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new URL('/projects/acme/site', target.url).href);
-  await expect(page.getByRole('heading', { name: 'acme/site', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'acme/site', level: 1 })).toBeVisible();
 
   const answers: Answers = {
     ...dashboards,

@@ -28,7 +28,16 @@ import { type Api, api, nothingWhile, staleCsrf } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { Carrying } from './carried-change.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
-import { FrameSlots, InNote, LostContext, PageNote, StatusLine, unansweredLeft, useLostSince } from './frame.tsx';
+import {
+  FrameSlots,
+  InCalm,
+  InNote,
+  LostContext,
+  PageNote,
+  StatusLine,
+  unansweredLeft,
+  useLostSince,
+} from './frame.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { CommandPalette } from './command-palette.tsx';
 import { usePaletteActions } from './palette-actions.tsx';
@@ -240,11 +249,11 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
               </InNote>
             )}
             {readOnly && (
-              <InNote>
+              <InCalm>
                 <Text size="sm" c="dimmed">
                   {text('ui.read-only')}
                 </Text>
-              </InNote>
+              </InCalm>
             )}
             {client !== null && (
               <Trying client={client}>
@@ -526,6 +535,10 @@ const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesU
   };
 };
 
+// A project's page heads itself with the project's name, under its way back, so the shell gives it no heading.
+const headingOf = (page: Page | undefined, repo: string | undefined, title: string): string | null =>
+  page?.to === '/projects' && repo !== undefined ? null : title;
+
 const useShellRoute = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { top, page, open, filtered } = usePage();
@@ -543,7 +556,7 @@ const useShellRoute = () => {
   useEffect(() => {
     document.title = tabTitle;
   }, [tabTitle]);
-  return { filtered, main, title, Toolbar: TOOLBARS[top] };
+  return { filtered, main, title: headingOf(page, repo, title), Toolbar: TOOLBARS[top] };
 };
 
 const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
@@ -653,7 +666,7 @@ const Content = ({
   lost,
 }: {
   main: RefObject<HTMLElement | null>;
-  title: string;
+  title: string | null;
   toolbar: ReactNode;
   offer: (next: Offer | null) => void;
   opened: ReturnType<typeof useSession>;
@@ -666,7 +679,7 @@ const Content = ({
   return (
     <FrameSlots value={slots}>
       <main id="main" tabIndex={-1} ref={main}>
-        <PageHeader title={title} toolbar={toolbar} />
+        {title !== null && <PageHeader title={title} toolbar={toolbar} />}
         <PageNote since={lost} ref={setNote} />
         <OfferContext value={offer}>
           <Carrying>

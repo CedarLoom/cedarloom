@@ -8,7 +8,7 @@ export type ChatLink = { token: Secret; account: string };
 export type ChatSettings = { chat: Record<string, ChatLink> };
 
 // The accounts of each service: a number, or a user in a workspace.
-const ACCOUNTS: Record<string, RegExp> = { telegram: /^[1-9]\d{0,19}$/, slack: /^T[A-Z0-9]{2,20}:[UW][A-Z0-9]{2,20}$/ };
+const ACCOUNTS: Record<string, RegExp> = { telegram: /^[1-9]\d{0,19}$/, discord: /^[1-9]\d{0,19}$/, slack: /^T[A-Z0-9]{2,20}:[UW][A-Z0-9]{2,20}$/ };
 export const CHAT_EFFECTS: Record<string, Effect[]> = { chat: ['security'] };
 
 export const resolveChat = ({ user }: Layers): ChatSettings => ({ chat: chatOf(user) });
@@ -28,6 +28,7 @@ const service = (name: string, title: string, bot: string, token: string, rule: 
 export const chatForms = (): Record<string, Schema> => ({
   chat: named('Answers by message', fields({
     telegram: service('telegram', 'Telegram', 'Your Telegram bot.', 'The token of your Telegram bot: a file that holds it or a command that prints it.', 'the number of a Telegram account in quotes', 'The number of the one account whose messages count.'),
+    discord: service('discord', 'Discord', 'Your Discord bot.', 'The token of your Discord bot: a file that holds it or a command that prints it.', 'the number of a Discord account in quotes', 'The number of the one account whose messages count.'),
     slack: service('slack', 'Slack', 'Your Slack app.', 'The app-level token and the bot token of your Slack app: a file that holds both or a command that prints both.', '"<workspace ID>:<user ID>"', 'The one user whose messages count, in the one workspace.'),
   }, 'Experimental. The messaging services in which you answer questions and file ideas.')),
 });

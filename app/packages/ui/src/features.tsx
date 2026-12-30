@@ -32,6 +32,7 @@ import { SaidHere, SettingLine, SettingLines, SettingParts } from './setting-lin
 import type { Back } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { Effects } from './settings-form.tsx';
+import { Share, useIsShared, useStanding } from './share-row.tsx';
 import { holdsFrom, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 type Findings = FeatureSwitched['findings'];
@@ -171,6 +172,7 @@ type InfoProps = {
   refusal: Refusal | null;
   /** Whether the scope's own switch is riskier than the inherited one. */
   looser?: boolean;
+  share?: ReactNode;
   /** The link that takes the switch out of the scope. */
   back?: ReactNode;
   question?: ReactNode;
@@ -201,11 +203,14 @@ const RowInfo = ({
   description,
   refusal,
   looser = false,
+  share,
   back,
   question,
   children,
 }: InfoProps): ReactNode => {
   const scope = use(ScopeContext);
+  const standing = useStanding(settingKey === null ? [] : [settingKey]);
+  const isOwn = useIsShared(settingKey) || row.source === scope;
   return (
     <SettingParts
       name={
@@ -222,16 +227,41 @@ const RowInfo = ({
       state={
         settingKey !== null && (
           <>
-            <OriginText from={row.source === scope ? 'here' : (row.source ?? 'default')} looser={looser} />
+            <OriginText from={isOwn ? 'here' : (row.source ?? 'default')} looser={looser} standing={standing} />
             <Overridden settingKey={settingKey} />
           </>
         )
       }
+      share={share}
       back={back}
       question={question}
     >
       {children}
     </SettingParts>
+  );
+};
+
+// What gives the user's own switch in a project to the team; `refusal` is why cedarloom.json cannot hold it.
+const ShareSwitch = ({
+  name,
+  settingKey,
+  held,
+  refusal,
+}: {
+  name: string;
+  settingKey: string;
+  held: Held;
+  refusal: (on: boolean) => Refusal | null;
+}): ReactNode => {
+  const why = typeof held === 'boolean' ? refusal(held) : null;
+  const isOneWay = why?.params['reason'] === 'on_only' || why?.params['reason'] === 'off_only';
+  const bar = isOneWay ? 'looser' : 'never';
+  return (
+    <Share
+      name={name}
+      value={typeof held === 'boolean' ? text('ui.project.switch', { on: String(held) }) : ''}
+      items={[{ key: settingKey, inherited: undefined, bar: why === null ? null : bar }]}
+    />
   );
 };
 
@@ -490,6 +520,14 @@ const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): 
           row={{ model: part.model, effects: [], source: part.source }}
           description={text('ui.settings.part-description', { part: idPart(part.key) })}
           refusal={refusal}
+          share={
+            <ShareSwitch
+              name={partTitle(titles, part.key) ?? part.key}
+              settingKey={part.key}
+              held={heldOf(part)}
+              refusal={(on) => partRefusal(states, { feature, part: part.key, scope: 'project', on })}
+            />
+          }
           question={question}
         >
           <Switch
@@ -538,6 +576,9 @@ const useFeatureReset = (
   };
 };
 
+const featureTitle = (titles: Titles, { feature, key }: FeatureRow): string =>
+  titles.get(`features.${feature}`) ?? titles.get(key ?? '') ?? feature;
+
 // What a feature is, and its switch where it switches itself.
 const RowMain = ({
   id,
@@ -545,6 +586,7 @@ const RowMain = ({
   refusal = null,
   busy = false,
   toggle,
+  share,
   back,
   question,
   looser = false,
@@ -554,6 +596,7 @@ const RowMain = ({
   refusal?: ReturnType<typeof scopeRefusal>;
   busy?: boolean;
   toggle?: () => void;
+  share?: ReactNode;
   back?: ReactNode;
   question?: ReactNode;
   looser?: boolean;
@@ -564,11 +607,12 @@ const RowMain = ({
     <RowInfo
       id={id}
       reasonId={reasonId}
-      title={titles.get(`features.${row.feature}`) ?? titles.get(row.key ?? '') ?? row.feature}
+      title={featureTitle(titles, row)}
       settingKey={row.key}
       row={row}
       description={text('ui.settings.description', { feature: row.feature })}
       refusal={refusal}
+      share={share}
       back={back}
       question={question}
       looser={looser}
@@ -642,7 +686,7 @@ const useSwitchedFeature = ({ client, row, states, scope, back, heldOf }: Switch
 
 // The row of a feature that switches itself: its switch, the link back and the outcome of the last change.
 const SwitchedFeature = (props: SwitchedProps): ReactNode => {
-  const { row, states, scope, back } = props;
+  const { row, states, scope, back, heldOf } = props;
   const { feature, key, on } = row;
   const { switched, changed, isLast, last, question, busy, error, linkFocus, toggle, reset } =
     useSwitchedFeature(props);
@@ -654,6 +698,14 @@ const SwitchedFeature = (props: SwitchedProps): ReactNode => {
         refusal={scopeRefusal(states, feature, scope, !on)}
         busy={busy}
         toggle={toggle}
+        share={
+          <ShareSwitch
+            name={featureTitle(use(TitlesContext), row)}
+            settingKey={key}
+            held={heldOf(row)}
+            refusal={(value) => scopeRefusal(states, feature, 'project', value)}
+          />
+        }
         back={
           back !== null && (
             <BackLink

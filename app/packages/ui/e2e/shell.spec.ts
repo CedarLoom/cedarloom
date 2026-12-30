@@ -28,7 +28,7 @@ import {
 import { unmoved } from './unmoved.ts';
 import { ANSWERS, KAIZEN } from './showcase-data.ts';
 import { NOW } from './showcase-tasks.ts';
-import { settingsRead } from './view-fixtures.ts';
+import { lateSettings, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -672,3 +672,63 @@ test('at 390 px with large text the counts stand two by two, clear of the title,
   await expect(drawer).toHaveCount(0);
   await expect(menu).toBeFocused();
 });
+
+// Leaves a settings field while it saves, for Projects at `width`; `end` ends the save, so that page says it.
+const savedOnAnotherPage = async (page: Page, width: number): Promise<{ end: () => void; sent: unknown[] }> => {
+  const left = Promise.withResolvers<void>();
+  const { answers, sent } = lateSettings(() => left.promise);
+  await viewWith(page, { ...machine, ...dashboards, ...answers }, '/settings/sessions');
+  const input = page.getByLabel('daysKept', { exact: true }).last();
+  await input.fill('30');
+  await page.locator('.side a[href="/projects"]').click();
+  await expect(input).toHaveCount(0);
+  // So low that a message lies where the page's content ends.
+  await page.setViewportSize({ width, height: 360 });
+  await expect(page.locator('.side')).toHaveCount(0);
+  return { end: left.resolve, sent };
+};
+
+// The message of that save on a phone, found by its place, as its words are the catalog's.
+const messageOnPhone = async (page: Page, width: number): Promise<void> => {
+  const { end, sent } = await savedOnAnotherPage(page, width);
+  const used = page.getByRole('main').getByRole('link', { name: 'site', exact: true });
+  // The page's last read is there, so the link stands where it stays.
+  await expect(page.getByRole('main')).toContainText('cedarloom overview --json');
+  await used.focus();
+  // Where the message comes, just above the status line.
+  await used.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().bottom - innerHeight + 60));
+  expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
+  const said = page.locator('.page-said').getByRole('status');
+  await unmoved(page, async () => {
+    end();
+    await expect(said).toBeVisible();
+  });
+  const [message, link] = [await boxOf(page.locator('.page-box')), await boxOf(used)];
+  expect(message.y + message.height).toBeLessThanOrEqual(link.y);
+  const words = await said.innerText();
+  const close = page.locator('.page-close');
+  await close.press('Enter');
+  await expect(close).toBeHidden();
+  await expect(used).toBeFocused();
+  await page.locator('.status-line .undo-slot button').press('Enter');
+  // A new message shows again, here with its question, whose second button makes the change.
+  await page.locator('.setting-question-buttons button').last().press('Enter');
+  await expect(said).not.toHaveText(words);
+  await expect(close).toBeVisible();
+  expect(sent).toEqual([30, null]);
+};
+
+for (const { locale, width } of [
+  { locale: 'en-US', width: 390 },
+  { locale: 'de-DE', width: 320 },
+]) {
+  test.describe(`on a phone in ${locale}`, () => {
+    test.use({ locale });
+
+    test('no line stands empty, and a message lies clear over the page, closes by keyboard and undoes', async ({
+      page,
+    }) => {
+      await messageOnPhone(page, width);
+    });
+  });
+}

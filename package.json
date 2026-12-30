@@ -27,6 +27,8 @@
     "@cedarloom/tracker-jira": "workspace:*",
     "@cedarloom/tracker-linear": "workspace:*",
     "@cedarloom/watcher": "workspace:*",
+    "@discordjs/rest": "catalog:",
+    "@discordjs/ws": "catalog:",
     "@slack/socket-mode": "catalog:",
     "@slack/web-api": "catalog:",
     "ajv": "catalog:",

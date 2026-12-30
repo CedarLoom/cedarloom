@@ -33,6 +33,8 @@ import { type Back, backFrom, valueAt } from './setting-rows.ts';
 import { SettingLine, SettingParts } from './setting-line.tsx';
 import { SettingName } from './setting-name.tsx';
 import { OriginText, TurnedOff } from './setting-origin.tsx';
+import { withoutFile } from './share.ts';
+import { Share, useStanding } from './share-row.tsx';
 import { ChangedUnder, Outcome, saveSetting, useFocusBack, useSettingChange, whileHeld } from './setting-change.tsx';
 
 // The `models.<role>` value a config layer holds.
@@ -59,14 +61,10 @@ const fallbackLayer = (settings: SettingsRead): ConfigLayer =>
   'default';
 
 // The agents whose models a role's pick offers: those the user config lists, Claude alone where it lists none.
-const agentsOf = ({ values: { user } }: SettingsRead, setup: AgentSetup, scope: ConfigScope): string[] => {
+const agentsOf = ({ values: { user } }: SettingsRead, setup: AgentSetup): string[] => {
   const listed = Array.isArray(user['agents']) ? user['agents'].map(String) : ['claude'];
-  return offeredIn(setup, scope).agents.filter((agent) => listed.includes(agent));
+  return setup.agents.filter((agent) => listed.includes(agent));
 };
-
-// What the picked layer's controls offer: a project config names Claude only.
-const offeredIn = (setup: AgentSetup, scope: ConfigScope): AgentSetup =>
-  scope === 'project' ? { ...setup, agents: ['claude'] } : setup;
 
 const startOf = (setup: AgentSetup, role: ModelRole): ChoiceContext['start'] => {
   // The last entry is the critical class's where the classes differ.
@@ -177,15 +175,14 @@ const Choice = ({
   pick: (choice: ModelChoice) => void;
 }): ReactNode => {
   if (choice === null) return <ReadOnly value={held ?? null} role={role} scope={scope} />;
-  const offered = offeredIn(setup, scope);
   return (
     <ChoiceEditor
       id={`agent-role-${role}-choice`}
       label={text('ui.agents.here', { scope })}
       context={{
         role,
-        setup: offered,
-        start: startOf(offered, role),
+        setup,
+        start: startOf(setup, role),
         command: commandFor(role, scope, valueOf(role, choice)),
         disabled,
       }}
@@ -250,11 +247,30 @@ const RoleState = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'ro
           ? backFrom(settings, scope, ['models', role], undefined).origin
           : 'here'
       }
+      standing={useStanding([`models.${role}`])}
     />
     <TurnedOff settingKey={`models.${role}`} read={settings} />
     <Overridden settingKey={`models.${role}`} />
   </>
 );
+
+// What gives the user's own value of the role in a project to the team.
+const ShareRole = ({ settings, role, scope }: Pick<EditorProps, 'settings' | 'role' | 'scope'>): ReactNode => {
+  const held = heldIn(settings, scope, role);
+  const path = ['models', role];
+  const item = {
+    key: path.join('.'),
+    inherited: withoutFile(settings, path, defaultOf(settings, role)),
+    effects: settings.schema.properties?.['models']?.['x-effect'] ?? [],
+  };
+  return (
+    <Share
+      name={text('ui.agents.role-name', { role })}
+      value={held === undefined ? '' : valueText(held)}
+      items={[item]}
+    />
+  );
+};
 
 // The pick of the role's model, what runs now and from which layer, with Change for a value of several models, and the link back.
 const RoleParts = ({
@@ -287,6 +303,7 @@ const RoleParts = ({
         ' ',
       )}
       state={<RoleState settings={settings} role={role} scope={scope} />}
+      share={<ShareRole settings={settings} role={role} scope={scope} />}
       back={back !== null && <BackLink name={name} back={back} disabled={busy} onClick={reset} />}
     >
       {control}
@@ -325,7 +342,7 @@ const RolePick = ({
     <RoleSelect
       role={role}
       setup={setup}
-      agents={agentsOf(settings, setup, scope)}
+      agents={agentsOf(settings, setup)}
       servers={Object.keys(valueAt(settings.values.user, ['modelServers']) ?? {})}
       held={pending === undefined ? field.value : (pending.value ?? undefined)}
       // A layer over the user config adds its reviewers, so it starts with none.

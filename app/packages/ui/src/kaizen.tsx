@@ -7,7 +7,7 @@ import { chartColor } from './chart-color.ts';
 import { ChecksView } from './checks.tsx';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
-import { InNote } from './frame.tsx';
+import { InCalm } from './frame.tsx';
 import { KaizenAuto } from './kaizen-auto.tsx';
 import { KaizenCards } from './kaizen-cards.tsx';
 import { Checks, scorerName } from './kaizen-checks.tsx';
@@ -236,9 +236,9 @@ export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos
   const tab = useSearch({ from: '/kaizen', select: (search) => search.tab });
   return (
     <>
-      <InNote>
+      <InCalm>
         <Text size="sm">{text('ui.note.kaizen', { tab: tab ?? 'scores' })}</Text>
-      </InNote>
+      </InCalm>
       <ViewTabs
         tabs={['scores', 'checks', 'mishaps', 'proposals', 'choices', 'triage']}
         tab={tab}

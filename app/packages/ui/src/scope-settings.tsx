@@ -1,5 +1,4 @@
 import {
-  type ActionsOf,
   type AgentSetup,
   type ChoiceRisk,
   type ConfigScope,
@@ -44,8 +43,10 @@ import {
 } from './settings-form.tsx';
 import { RareRows } from './settings-frame.tsx';
 import { settingIn, type Topic, topicOf } from './settings-topics.ts';
+import { withoutFile } from './share.ts';
+import { Share, useStanding } from './share-row.tsx';
 
-/** Makes the write of a row's setting, null to remove it, at the picked place; its refusal, or null once made. */
+/** Makes the write of a row's setting, null to remove it, at the place; its refusal, or null once made. */
 export type SaveRow = (row: SettingRow, write: ReturnType<typeof settingWrite>) => Promise<string | null>;
 
 // A setting's value, one with parts of its own as its config writes it; nothing where none applies.
@@ -70,21 +71,6 @@ const startOf = (field: SettingField, { value }: SettingRow): SettingField => {
   const taken = field.value === undefined && !ITEMS.has(kind) && kind !== 'none' ? value : field.value;
   return { ...field, value: taken };
 };
-
-// Why the picked place cannot hold the setting: its other place can, or the user config decides it for every repository.
-const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode =>
-  row.entry === null ? (
-    <Text size="xs" c="dimmed">
-      {text('ui.project.elsewhere', { place })}
-    </Text>
-  ) : (
-    <Text size="xs" c="dimmed">
-      {text('ui.project.for-every')}{' '}
-      <Anchor size="xs" renderRoot={(props) => <Link {...settingIn(row.id, undefined)} {...props} />}>
-        {text('ui.settings.show-all')}
-      </Anchor>
-    </Text>
-  );
 
 interface PanelProps {
   client: Api;
@@ -161,24 +147,21 @@ const Opener = ({
   );
 };
 
-// Where a row is set, as a `cedarloom config set` names it: in the entry of the user config, or at the picked place.
+// Where a row is set, as a `cedarloom config set` names it: in the entry of the user config, or at the place.
 const commandOf = ({ row, field, entry, place }: Pick<ChangesProps, 'row' | 'field' | 'entry' | 'place'>): string =>
   row.entry === null
     ? setCommand(place, field.path.join('.'))
     : setCommand('user', [...(entry ?? []), ...field.path].join('.'));
 
-// The actions of an owners or repos entry or of cedarloom.json and the link back, with their table below the row.
+// The actions of an owners or repos entry and the link back, with their table below the row.
 const ActionsChanges = ({ client, row, field, read, entry, save, repo, children }: ChangesProps): ReactNode => {
   const { open, setOpen, refocus, close } = useOpen();
   const at = entry ?? [];
-  const ofEntry = row.entry !== null;
-  const of: ActionsOf = ofEntry
-    ? { kind: 'entry', path: at }
-    : { kind: 'project', path: at, level: valueAt(read.values.project, ['autonomy', 'level']) };
+  const of = { kind: 'entry', path: at } as const;
   const place = { field, user: read.values.user, of, repo, open };
   const { change, asked, question } = usePlaceActions(client, place, {
     clone: use(CloneContext),
-    heldIn: ({ user, project }) => (ofEntry ? valueAt(user, [...at, ...field.path]) : valueAt(project, field.path)),
+    heldIn: ({ user }) => valueAt(user, [...at, ...field.path]),
     write: (_over, value) => save(row, { path: field.path, value }),
   });
   const toggle = (): void => setOpen((now) => !now);
@@ -201,7 +184,7 @@ const ActionsChanges = ({ client, row, field, read, entry, save, repo, children 
   });
 };
 
-// Saves a row's setting, in its entry of the user config or at the picked place.
+// Saves a row's setting, in its entry of the user config or at the place.
 const saveOf =
   ({
     client,
@@ -239,7 +222,7 @@ const InForce = ({
     <Value name={row.id} value={row.value} />
   );
 
-// The control of a setting the picked place can hold, which saves by itself, the link back and the question before a change.
+// The control of a setting the place can hold, which saves by itself, the link back and the question before a change.
 const Changes = ({
   client,
   row,
@@ -296,11 +279,13 @@ const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { r
   const { id, field, origin, back, copy, limit } = row;
   // The organization's tighter limit counts over what is set here.
   const own = limit === undefined && field !== null && (field.value !== undefined || field.hidden);
+  const standing = useStanding([id]);
   return (
     <>
       <OriginText
         from={own ? 'here' : origin}
         owner={owner}
+        standing={standing}
         looser={own && isLooser(field.path, back.value, field.value, valueAt(read.values.user, ['autonomy', 'levels']))}
       />
       {limit !== undefined && (
@@ -319,10 +304,29 @@ const RowState = ({ row, owner, read }: Pick<PanelProps, 'owner' | 'read'> & { r
   );
 };
 
+// What gives the user's own value of a row to the team.
+const ShareRow = ({
+  row: { id, title, back, entry },
+  field,
+  read,
+}: Pick<PanelProps, 'read'> & { row: SettingRow; field: SettingField }): ReactNode => (
+  <Share
+    name={title ?? id}
+    value={field.value === undefined ? '' : settingText(id, field.value)}
+    items={[
+      {
+        key: id,
+        inherited: entry === null ? withoutFile(read, field.path, field.node.default) : back.value,
+        effects: field.effects,
+      },
+    ]}
+  />
+);
+
 // One setting: its title and key, its description, its control with the value in force, where that comes from and the way back.
 const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactNode => {
   const { id, title, field, value, description } = row;
-  const { place, read } = panel;
+  const { read } = panel;
   const nameId = useId();
   const beside = useHostRule(id);
   const current = use(JumpContext) === id;
@@ -338,6 +342,7 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
         about={description}
         beside={beside}
         state={<RowState row={row} owner={owner} read={read} />}
+        share={field !== null && <ShareRow row={row} field={field} read={read} />}
         back={back}
         question={question}
       >
@@ -347,7 +352,14 @@ const Row = ({ row, owner, ...panel }: PanelProps & { row: SettingRow }): ReactN
     </SettingLine>
   );
   if (field === null)
-    return shown({ control: <Value name={id} value={value} />, below: <Elsewhere row={row} place={place} /> });
+    return shown({
+      control: <Value name={id} value={value} />,
+      below: (
+        <Text size="xs" c="dimmed">
+          {text('ui.project.elsewhere')}
+        </Text>
+      ),
+    });
   const Edited = isActions(field) ? ActionsChanges : Changes;
   return (
     <Edited row={row} field={field} {...panel} headedBy={namedBy(nameId)}>
@@ -389,7 +401,7 @@ const Lines = ({ rows, ...panel }: PanelProps & { rows: readonly SettingRow[] })
     </SettingLines>
   );
 
-// The gates of a review among `rows`, as the picked place finds them.
+// The gates of a review among `rows`, as the place finds them.
 const gatesIn = (rows: readonly SettingRow[]): Gate[] =>
   rows.flatMap(({ id, field, value = null, origin, back }) => {
     if (stepOf(id) === null) return [];
@@ -410,7 +422,7 @@ const Steps = ({
   reviewed: readonly ChoiceRisk[];
   forceOpen: boolean;
 }): ReactNode => {
-  const { client, place, owner, save } = panel;
+  const { client, read, place, owner, save } = panel;
   const at: GatePlace = {
     scope: place,
     clone: use(CloneContext),
@@ -419,6 +431,7 @@ const Steps = ({
       const row = all.find(({ id }) => id === write.path.join('.'));
       return row === undefined ? null : save(row, write);
     },
+    withoutFile: ({ path, field }) => withoutFile(read, path, field?.node.default),
   };
   const steps = { client, place: at, gates: gatesIn(all), shown, reviewed, from: null };
   return (

@@ -27,8 +27,8 @@ export const fromText = (from: From | null): string => {
   return from === 'never' ? text('ui.autonomy.stop', { stop: 'none' }) : riskText(from);
 };
 
-/** The stops from a risk up, and never, each with why it cannot be picked, by `refused`. */
-export const fromStops = (refused: (from: From) => string | null = () => null): Stop[] =>
+/** The stops from a risk up, and never, each with whether it cannot be picked, by `refused`. */
+export const fromStops = (refused: (from: From) => boolean = () => false): Stop[] =>
   STARTS.map((from) => ({ value: from, label: fromText(from), refused: refused(from) }));
 
 // The tickets a step from the risk `from` up is for.

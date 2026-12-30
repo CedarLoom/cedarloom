@@ -1,4 +1,5 @@
 // Flow: the review gates, the hook points' steps, and the templates and triggers of flow runs (flow), and the gate commands (gate).
+import { isDeepStrictEqual } from 'node:util';
 import { EXTENSION_PROVIDER } from '@cedarloom/contracts/names';
 import { rankOf, type Risk } from '@cedarloom/shared/ranks';
 import { AT_NEVER, type Batch, BATCH_RISKS, BELOW, BUILTIN_TEMPLATES, type Conflict, type FixStep, FLOW, type Flow, FLOW_RANGES, GATE_KEYS, GATES, type Gates, gatesByRisk, MAX_STEPS, type MergeStep, POINT_NAMES, POINT_STEP_KINDS, type PointLayer, type PointName, POINTS, type Points, type PointStep, PROGRAM, type RunStep, STARTS, TEMPLATE_ID } from './flow.mts';
@@ -142,14 +143,16 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
     const flow = settings['flow'], points = isObject(flow) ? flow['points'] : undefined, steps = isObject(points) ? points[step] : undefined;
     return isObject(steps) ? steps[point] : undefined;
   };
-  const before = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
-    .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer })));
+  // A step the user shared stands in the user's config and in the project's until that is merged: it runs once, in the project's place.
+  const once = <T extends { layer: PointLayer }>(all: T[]): T[] => all.filter((step) => step.layer === 'project' || !all.some((other) => other.layer === 'project' && isDeepStrictEqual({ ...other, layer: step.layer }, step)));
+  const before = once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
+    .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer }))));
   const conflict = at(found.find(({ layer }) => layer === 'project')?.settings ?? {}, 'followUp', 'conflict') as Conflict | undefined;
-  const merge = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; atNever?: MergeStep['atNever'] })[] | undefined) ?? [])
-    .map(({ run, ext, atNever }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, atNever: atNever ?? 'hold' })));
+  const merge = once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'merge', 'before') as ({ run?: string[]; ext?: string; atNever?: MergeStep['atNever'] })[] | undefined) ?? [])
+    .map(({ run, ext, atNever }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer, atNever: atNever ?? 'hold' }))));
   // A run or ext step of step.point from every layer, its fields alone.
-  const steps = (step: string, point: string): PointStep[] => found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
-    .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer })));
+  const steps = (step: string, point: string): PointStep[] => once(found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
+    .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer }))));
   return { ready: { before: steps('ready', 'before') }, gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null, redCi: steps('followUp', 'redCi'), redCiFix: steps('followUp', 'redCiFix') as FixStep[], conflictFix: steps('followUp', 'conflictFix') as FixStep[] }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') }, pr: { before: steps('pr', 'before') } };
 }
 

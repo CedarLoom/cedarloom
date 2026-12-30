@@ -368,7 +368,7 @@ const Age = ({ kept }: { kept: Kept }): ReactNode => {
     );
   }
   return (
-    <Alert color="yellow" role="status" mb="md" className="page-age">
+    <Alert color="yellow" role="status" mb="md" className="page-age" data-failure={kept.failure}>
       <Stack gap="xs" align="flex-start">
         {note}
         {kept.refusal !== null && <RefusalAction refusal={kept.refusal} />}

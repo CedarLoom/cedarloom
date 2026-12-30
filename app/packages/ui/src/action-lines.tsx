@@ -5,7 +5,6 @@ import {
   type ActionRow,
   type ActionTable,
   answerUpTo,
-  isOver,
   type JsonValue,
   type Reach,
   withAnswer,
@@ -131,15 +130,16 @@ interface LineProps extends Omit<LinesProps, 'note' | 'notes'> {
 const valueOf = (row: ActionRow): string => (isSlid(row) ? reachOf(row) : row.answer);
 
 // The stops of an action: up to which risk it needs no question, or its one answer.
-const stopsIn = (row: ActionRow): { answer: ActionAnswer; stop: Stop }[] => {
-  const stopOf = (value: string, label: string, answer: ActionAnswer) => ({
-    answer,
-    stop: { value, label, refused: isOver(row, answer) ? text('ui.autonomy.refused') : null },
-  });
-  return isSlid(row)
-    ? stopsOf(row).map((reach) => stopOf(reach, text('ui.autonomy.stop', { stop: reach }), answerUpTo(row, reach)))
-    : ANSWERS.map((answer) => stopOf(answer, text('ui.autonomy.answer', { answer }), { answer, upTo: null }));
-};
+const stopsIn = (row: ActionRow): { answer: ActionAnswer; stop: Stop }[] =>
+  isSlid(row)
+    ? stopsOf(row).map((reach) => ({
+        answer: answerUpTo(row, reach),
+        stop: { value: reach, label: text('ui.autonomy.stop', { stop: reach }) },
+      }))
+    : ANSWERS.map((answer) => ({
+        answer: { answer, upTo: null },
+        stop: { value: answer, label: text('ui.autonomy.answer', { answer }) },
+      }));
 
 // The control of an action: a slider over the risks, or its one answer.
 const Control = ({
@@ -191,7 +191,7 @@ const Telling = ({ row, held, disabled, start }: Pick<LineProps, 'row' | 'held' 
       label={text('ui.autonomy.tells')}
       description={text('ui.autonomy.tells.about', { reach: isNever ? 'none' : 'some' })}
       checked={tells(row)}
-      disabled={disabled || isNever || isOver(row, other)}
+      disabled={disabled || isNever}
       onChange={(event) => {
         event.currentTarget.focus();
         start(withAnswer(held, { action: row.action, ...other }), true);

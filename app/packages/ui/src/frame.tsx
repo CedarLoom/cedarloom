@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { detectOs } from './github-page.ts';
+import { NARROW, useMediaQuery } from './media-query.ts';
 import { text } from './message.ts';
 import { useBackCloses } from './pane-back.ts';
 import { useRows } from './rows.ts';
@@ -33,6 +34,10 @@ export const InNote = ({ children }: { children: ReactNode }): ReactNode => {
   const { note } = use(FrameSlots);
   return note === null ? children : createPortal(children, note);
 };
+
+/** `children` that belong to the page, as what its figures count: a phone keeps them in the page, as they are no message. */
+export const InCalm = ({ children }: { children: ReactNode }): ReactNode =>
+  useMediaQuery(NARROW) ? <div className="page-calm">{children}</div> : <InNote>{children}</InNote>;
 
 /** `children` as the status line's Undo; in place where no frame stands around them. */
 export const InUndo = ({ children }: { children: ReactNode }): ReactNode => {
@@ -85,21 +90,148 @@ export const LostContext = createContext(false);
 /** Whether the app's server does not answer, so nothing can be changed. */
 export const useLost = (): boolean => use(LostContext);
 
-/** The line under every title. It is always there, so no message pushes the page. */
+// What a message must not cover: the control in use, and the bars that stand above the status line.
+const CONTROLS = 'a[href], button, input, select, textarea, label, [tabindex="0"]';
+const BARS = '.listing-bar, .inbox-bulk[data-ticked], .bench-plan-foot, .flows-saved[data-note]';
+
+// The close button and the padding around it: a message is never lower.
+const LOWEST = 56;
+
+// Raises the messages above the control in use and the bars they would lie over. Where no room between them holds the
+// whole message, it takes the largest one and scrolls there.
+const keepClear = (messages: HTMLElement, used: Element | null): void => {
+  // Lifting the height limit for the measure loses the place a reader scrolled to.
+  const scrolled = messages.scrollTop;
+  messages.style.bottom = '';
+  messages.style.maxHeight = '';
+  const over = messages.getBoundingClientRect();
+  // A wider screen has no box here, so it is 0 high.
+  if (over.height === 0) return;
+  const kept = [...document.querySelectorAll(BARS), ...(used?.isConnected === true ? [used] : [])];
+  let end = over.bottom;
+  let largest = { end, room: 0 };
+  // From the lowest up, as moving above one can put the messages over the next; the top of the window closes the last gap.
+  const boxes = kept.map((one) => one.getBoundingClientRect()).toSorted((a, b) => b.bottom - a.bottom);
+  for (const at of [...boxes, { top: -4, bottom: -4 }]) {
+    const room = end - at.bottom - 4;
+    if (room > largest.room) largest = { end, room };
+    if (room >= over.height) break;
+    end = Math.min(end, at.top - 4);
+  }
+  const height = Math.min(Math.max(largest.room, LOWEST), over.height);
+  if (height < over.height) messages.style.maxHeight = `${height}px`;
+  if (largest.end !== over.bottom)
+    messages.style.bottom = `${Math.min(innerHeight - largest.end, innerHeight - height)}px`;
+  messages.scrollTop = scrolled;
+};
+
+// On a phone the messages lie over the page: they keep above those, and the end of the page and a focused
+// control leave them room. Gives that control, also after a tap, which focuses no button in Safari.
+const useClear = (box: RefObject<HTMLDivElement | null>): RefObject<Element | null> => {
+  const used = useRef<Element | null>(null);
+  useEffect(() => {
+    const messages = box.current;
+    // None where the page stands without the frame.
+    const bar = document.querySelector('.status-line');
+    if (messages === null || bar === null) return undefined;
+    const place = (): void => keepClear(messages, used.current);
+    // The status line grows with large text.
+    const sizes = new ResizeObserver(() => {
+      const root = document.documentElement.style;
+      root.setProperty('--status-height', `${bar.getBoundingClientRect().height}px`);
+      root.setProperty('--message-height', `${messages.getBoundingClientRect().height}px`);
+      place();
+    });
+    sizes.observe(messages);
+    sizes.observe(bar);
+    // Also as words or a bar arrive, before they are painted: the observer of sizes is a frame late for that.
+    const words = new MutationObserver(place);
+    const changes = {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['data-ticked', 'data-note'],
+    };
+    words.observe(messages.parentElement ?? messages, changes);
+    const note = ({ target }: Event): void => {
+      const control = target instanceof Element ? target.closest(CONTROLS) : null;
+      if (control === null || messages.contains(control)) return;
+      used.current = control;
+      place();
+    };
+    const listening = new AbortController();
+    const options = { capture: true, passive: true, signal: listening.signal };
+    document.addEventListener('focusin', note, options);
+    document.addEventListener('pointerdown', note, options);
+    window.addEventListener('scroll', place, options);
+    window.addEventListener('resize', place, options);
+    return () => {
+      sizes.disconnect();
+      words.disconnect();
+      listening.abort();
+    };
+  }, [box]);
+  return used;
+};
+
+// Whether the messages were closed, until one is new or says something else. The age of a read only counts on, so only
+// another failure beside it is news.
+const useClosed = (box: RefObject<HTMLDivElement | null>): [boolean, () => void] => {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (box.current === null) return undefined;
+    const news = new MutationObserver((changes) => {
+      const isNew = changes.some(({ type, target, addedNodes }) => {
+        const at = target instanceof Element ? target : target.parentElement;
+        if (type === 'attributes') return true;
+        return (type === 'characterData' || addedNodes.length > 0) && at?.closest('.page-age') === null;
+      });
+      if (isNew) setClosed(false);
+    });
+    news.observe(box.current, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['data-failure'],
+    });
+    return () => news.disconnect();
+  }, [box]);
+  return [closed, () => setClosed(true)];
+};
+
+/**
+ * The line under every title. It is always there, so no message pushes the page. A phone has no such line: its messages
+ * lie over the page above the status line, until they are closed.
+ */
 export const PageNote = ({ since, ref }: { since: number | null; ref: (node: HTMLElement | null) => void }) => {
   const queries = useQueryClient();
+  const box = useRef<HTMLDivElement>(null);
+  const used = useClear(box);
+  const [closed, close] = useClosed(box);
   return (
-    <div className="page-note" ref={ref}>
-      {since !== null && (
-        <div className="page-offline" role="alert">
-          <Text size="sm" fw={600}>
-            {text('ui.offline', { since: clockText(new Date(since).toISOString(), Date.now()) })}
-          </Text>
-          <Button size="compact-sm" variant="default" onClick={() => void queries.refetchQueries({ type: 'active' })}>
-            {text('ui.offline.again')}
-          </Button>
-        </div>
-      )}
+    <div className="page-box" ref={box} data-closed={closed || undefined}>
+      <div className="page-note" ref={ref}>
+        {since !== null && (
+          <div className="page-offline" role="alert">
+            <Text size="sm" fw={600}>
+              {text('ui.offline', { since: clockText(new Date(since).toISOString(), Date.now()) })}
+            </Text>
+            <Button size="compact-sm" variant="default" onClick={() => void queries.refetchQueries({ type: 'active' })}>
+              {text('ui.offline.again')}
+            </Button>
+          </div>
+        )}
+      </div>
+      <CloseButton
+        className="page-close"
+        aria-label={text('ui.message.close')}
+        onClick={() => {
+          close();
+          // Back to the control in use, or to the page where that one is gone or off.
+          document.getElementById('main')?.focus({ preventScroll: true });
+          if (used.current instanceof HTMLElement) used.current.focus({ preventScroll: true });
+        }}
+      />
     </div>
   );
 };

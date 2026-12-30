@@ -1,5 +1,5 @@
 import './stop-slider.css';
-import { Box, Text } from '@mantine/core';
+import { Box } from '@mantine/core';
 import {
   type MouseEvent,
   type PointerEvent,
@@ -11,11 +11,11 @@ import {
   useState,
 } from 'react';
 
-/** A value to pick, and why it cannot be, blank where the row says so already and null where it can. */
+/** A value to pick, and whether it cannot be, which the row says why. */
 export interface Stop {
   value: string;
   label: string;
-  refused?: string | null;
+  refused?: boolean;
 }
 
 interface StopsProps {
@@ -41,11 +41,10 @@ interface RadiosProps extends Pick<StopsProps, 'stops' | 'value' | 'disabled' | 
 
 // The stops as native radio buttons, so the arrow keys pick the next one.
 const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false }: RadiosProps): ReactNode =>
-  stops.map(({ value: one, label, refused = null }, at) => (
+  stops.map(({ value: one, label, refused = false }, at) => (
     <label
       key={one}
       className="stop"
-      title={refused || undefined}
       data-in={isIn(at) || undefined}
       data-shown={(one === shown && one !== value) || undefined}
     >
@@ -54,8 +53,8 @@ const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false 
         name={name}
         value={one}
         checked={one === value}
-        disabled={disabled || refused !== null}
-        data-refused={refused !== null || undefined}
+        disabled={disabled || refused}
+        data-refused={refused || undefined}
         onChange={(event) => {
           // Not every browser focuses a radio button that is clicked, and the focus comes back to where a question began.
           event.currentTarget.focus();
@@ -66,14 +65,6 @@ const Radios = ({ name, stops, value, shown, disabled, pick, isIn = () => false 
       <i aria-hidden />
       <span>{label}</span>
     </label>
-  ));
-
-// Why some stops cannot be picked, once per reason.
-const Refusals = ({ stops }: Pick<StopsProps, 'stops'>): ReactNode =>
-  [...new Set(stops.flatMap(({ refused }) => refused || []))].map((why) => (
-    <Text key={why} size="xs" c="dimmed">
-      {why}
-    </Text>
   ));
 
 // The stop that can be picked and lies nearest to `x`.
@@ -192,7 +183,6 @@ export const StopSlider = ({
           <Radios {...radios} stops={apart} />
         </div>
       )}
-      <Refusals stops={stops} />
     </div>
   );
 };
@@ -213,7 +203,6 @@ export const StopButtons = ({
       <div className="stop-buttons">
         <Radios {...{ name, stops, value, disabled, pick }} shown={asked} />
       </div>
-      <Refusals stops={stops} />
     </div>
   );
 };
