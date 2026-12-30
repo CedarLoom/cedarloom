@@ -5,7 +5,7 @@ import { after } from '@cedarloom/contracts/trigger-events';
 import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, RepositoryProvider, Thread } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
-import { DRAFT_TITLE, editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
+import { DRAFT_TITLE, editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, headBranch, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
 import { linksOf, originFromCwd } from './links.mts';
 import { rawRunsOf, runBranch, runConclusionOf, workflowFile } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
@@ -42,7 +42,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
     const checks = headSha ? commitChecks(repo, headSha) : [];
     return {
       number: pr.number, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), title: pr.title,
-      headRefName: pr.head?.ref ?? '', headRefOid: headSha, baseRefName: pr.base?.ref ?? '',
+      headRefName: headBranch(pr), headRefOid: headSha, baseRefName: pr.base?.ref ?? '',
       isDraft: Boolean(pr.draft), isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
       ...mergeStateOf(repo, pr, decision, baseAt), checks, createdAt: pr.created_at, updatedAt: pr.updated_at,
       reviewDecision: decision, author: pr.user?.login ? { login: pr.user.login } : null,
@@ -50,7 +50,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
   };
 
   const refOf = (repo: string) => (pr: GtPr): PullRequestRef => ({
-    number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '',
+    number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), headRefName: headBranch(pr), headRefOid: pr.head?.sha ?? '',
     isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
     createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
   });
@@ -156,7 +156,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       }
       const apiState = state === 'merged' ? 'closed' : state;
       const wanted = (pr: GtPr) => (state !== 'merged' || Boolean(pr.merged))
-        && (head === undefined || pr.head?.ref === head)
+        && (head === undefined || headBranch(pr) === head)
         && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase());
       return all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=${apiState}&sort=recentupdate`, limit, state === 'merged' || head || targetAuthor ? wanted : undefined).map(refOf(repo));
     },
@@ -174,7 +174,7 @@ export const giteaPulls = (api: GiteaApi, self: () => RepositoryProvider) => {
       return {
         number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
         author: pr.user?.login ? { login: pr.user.login } : null, body: pr.body ?? '',
-        headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '', baseRefName: pr.base?.ref ?? '',
+        headRefName: headBranch(pr), headRefOid: pr.head?.sha ?? '', baseRefName: pr.base?.ref ?? '',
         isDraft: Boolean(pr.draft), isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
         mergeStateStatus, reviewDecision: decision, autoMerge: false, createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
         mergedAt: pr.merged_at ?? null, mergeCommit: pr.merged ? (pr.merge_commit_sha ?? null) : null,

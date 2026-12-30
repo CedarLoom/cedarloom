@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 // Each host's image, by the digest of its index for every platform; the command of Gitea's and Forgejo's has the host's name.
 // docs/providers/index.md names the versions of the supported ones, so change them there too.
 const IMAGES = {
-  gitea: 'docker.io/gitea/gitea:28.5.0@sha256:619803f3608fee9d3689e7747343f09ca341230a0c32122740802609b097fa3d',
+  gitea: 'docker.io/gitea/gitea:29.0.0@sha256:33bc0c980fc8e4b4760f14b4c0beeed6c0539127f8c14d7b1a474091b54b2605',
   forgejo: 'codeberg.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5',
   gitlab: 'docker.io/gitlab/gitlab-ce:19.7.0-ce.0@sha256:ee679d1bf127f7494bf39b8028193b4fab2dc71705856c19fc6f78ef94fc3716',
 };

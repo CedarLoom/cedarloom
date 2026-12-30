@@ -28,10 +28,10 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 
 ## Workers
 
-The worker provider is `packages/hosts/src/agent/opencode.mts`. `node .github/scripts/live-agents.mjs opencode` runs it on a real OpenCode, at a pinned version, against a server on this machine that plays the model with fixed answers.
+The worker provider is `packages/hosts/src/agent/opencode.mts`. `node .github/scripts/live-agents.mjs opencode` runs it on a real OpenCode against a server on this machine that plays the model with fixed answers ([version and result](../plugins/index.md#what-a-real-run-has-shown)).
 
-- **Proven there:** the plain session provider starts the worker in `auto` mode on an endpoint of your own; it writes and commits a file; the guard refuses a call in the session and one in a subagent; a usage limit with its reset time ends the run; the readers take the session ID, the messages and the token counts.
-- **Not proven:** that a real model builds a ticket, so the worker stays experimental; the other model providers and their limit errors; the terminal session provider; a sandbox; versions other than the pinned one.
+- **Proven there:** what the run shows of each agent, here in `auto` mode on an endpoint of your own; the start context in a subagent's requests.
+- **Not proven:** that a real model builds a ticket, so the worker stays experimental; the other model providers and their limit errors.
 
 - **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
 - **A shared server:** `opencode run` joins the user's background server when one runs, whose tools keep the environment that server started with. A worker passes `--standalone`, which starts a private one for the run.

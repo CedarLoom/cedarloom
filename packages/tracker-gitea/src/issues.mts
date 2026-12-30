@@ -7,7 +7,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { questionReadOf } from '@cedarloom/providers/tracker/question-read';
 import { type Editor, UNNAMED_WRITER } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpError, httpRunner, isNotFound, nextLink, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
-import { editorsOf, giteaAccess, giteaHttp, isBotLogin, permOf, repoPath } from './api.mts';
+import { editorsOf, giteaAccess, giteaHttp, headBranch, isBotLogin, permOf, repoPath } from './api.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -52,7 +52,7 @@ type GiteaPr = {
   merge_commit_sha?: string | null;
   html_url?: string;
   changed_files?: number;
-  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
+  head?: { ref?: string; label?: string; sha?: string; repo?: { full_name?: string } | null } | null;
   base?: { sha?: string; repo?: { full_name?: string } | null } | null;
 };
 type GiteaPrFile = { filename: string; status: string };
@@ -163,7 +163,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       out.push({
         number: pr.number,
         state,
-        headRefName: pr.head?.ref ?? '',
+        headRefName: headBranch(pr),
         headRefOid: pr.head?.sha ?? '',
         isCrossRepository: Boolean(headRepo && baseRepo && headRepo !== baseRepo),
       });

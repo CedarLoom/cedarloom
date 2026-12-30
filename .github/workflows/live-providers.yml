@@ -1,27 +1,30 @@
 name: Live providers
 
-# The contract of the Gitea, Forgejo and GitLab providers, and on Gitea and Forgejo the watcher's loop with a scripted agent, against each
-# host in a container of the job, with the users and the token the job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
-# what failed. GitLab has a job of its own, as it takes minutes to start. The jobs opencode and copilot run a worker on the real
-# OpenCode and Copilot CLI against a server of their own that plays the model (.github/scripts/live-agents.mjs, docs/development.md#live-providers).
-# No job reads a secret.
-# Not a job of ci.yml's weekly run: a run by hand of ci.yml would run all its jobs and report the required check `check`.
+# By hand alone: every job, or the one the input names.
+# contract and gitlab: the contract of the Gitea, Forgejo and GitLab providers, and on Gitea and Forgejo the watcher's loop with a scripted
+# agent, against each host in a container of the job, with the users and the token the job makes itself (.github/scripts/live-hosts.mjs,
+# docs/providers/index.md#live-contract-suite). The job summary lists what passed and what failed. GitLab has a job of its own, as it takes
+# minutes to start. The others, each named after its agent: a worker on the agent's real CLI against a server of their own that plays the
+# model (.github/scripts/live-agents.mjs, docs/development.md#live-providers). No job reads a secret.
+# Not jobs of ci.yml: a run by hand of ci.yml would run all its jobs and report the required check `check`.
 on:
   workflow_dispatch:
-  # Monday 06:07, after ci.yml's weekly run.
-  schedule:
-    - cron: '7 6 * * 1'
-      timezone: Europe/Berlin
+    inputs:
+      job:
+        description: The job to run
+        type: choice
+        options: [all, contract, gitlab, claude, codex, antigravity, opencode, copilot]
+        default: all
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.job }}
   cancel-in-progress: true
 
 jobs:
   contract:
-    if: github.repository == 'CedarLoom/cedarloom'
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'contract')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -34,7 +37,7 @@ jobs:
       - run: node .github/scripts/live-hosts.mjs docker
 
   gitlab:
-    if: github.repository == 'CedarLoom/cedarloom'
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'gitlab')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -53,8 +56,47 @@ jobs:
           echo "$RUNNER_TEMP/glab/bin" >> "$GITHUB_PATH"
       - run: node .github/scripts/live-hosts.mjs docker gitlab
 
+  claude:
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: node .github/scripts/live-agents.mjs claude
+
+  codex:
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'codex')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: node .github/scripts/live-agents.mjs codex
+
+  antigravity:
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'antigravity')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - run: node .github/scripts/live-agents.mjs antigravity
+
   opencode:
-    if: github.repository == 'CedarLoom/cedarloom'
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'opencode')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -69,7 +111,7 @@ jobs:
       - run: node .github/scripts/live-agents.mjs opencode
 
   copilot:
-    if: github.repository == 'CedarLoom/cedarloom'
+    if: github.repository == 'CedarLoom/cedarloom' && (inputs.job == 'all' || inputs.job == 'copilot')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -80,12 +122,3 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
       - run: node .github/scripts/live-agents.mjs copilot
-
-  # A failed weekly run keeps one open issue, as ci.yml's does.
-  failure-issue:
-    needs: [contract, gitlab, opencode, copilot]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && github.repository == 'CedarLoom/cedarloom' }}
-    permissions: { issues: write }
-    uses: LandinHaus/workflows/.github/workflows/failure-issue.yml@c4277a6ce2d13319b05d26ec2d33722020e416d9 # v0.20.1
-    with:
-      failed: ${{ contains(needs.*.result, 'failure') }}
