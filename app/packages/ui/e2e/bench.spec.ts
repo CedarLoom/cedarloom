@@ -604,11 +604,13 @@ test('a run starts from one finished task and another risk level without typing,
 }) => {
   const sent = await oneTask(page);
   const panel = page.getByRole('main');
+  // It reloads the page, so before the picks.
+  await fitsEverywhere(page);
   await panel.getByRole('radio', { name: RECORDED }).check();
   await expect(panel.getByRole('button', { name: /^As medium risk/ })).toBeDisabled();
   await panel.getByRole('button', { name: /^As low risk/ }).click();
   await accessibleInBoth(page);
-  await fitsEverywhere(page);
+  await fitsPhone(page);
   const plan = page.getByRole('complementary', { name: 'This run' });
   await plan.getByRole('button', { name: 'Start', exact: true }).click();
   await plan.getByRole('button', { name: 'Start the run' }).click();

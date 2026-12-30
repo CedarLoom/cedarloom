@@ -1,6 +1,7 @@
 import './bench.css';
 import { type BenchRunPicks, type BenchRunSummary, type BenchToday, ChoiceRisk } from '@cedarloom/core';
 import { Checkbox, Group, NumberInput, SimpleGrid, Stack, Switch, Text, Title } from '@mantine/core';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
@@ -367,7 +368,9 @@ const InRepo = ({
 export const BenchStart = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const runs = useAnswer(['bench', 'runs'], () => client.GET('/api/bench/runs'), EVERY_MS);
   const latest = dataOf(runs.answered)?.runs[0] ?? null;
-  const [all, setAll] = useState(false);
+  // In the address, so a reload keeps the form.
+  const { all = false } = useSearch({ from: '/bench/start' });
+  const navigate = useNavigate({ from: '/bench/start' });
   return (
     <FeatureGate client={client} feature="bench">
       <Stack gap="lg" className="bench-starting">
@@ -378,7 +381,13 @@ export const BenchStart = ({ client, watched }: { client: Api; watched: WatchedR
             <Switch
               label={text('ui.bench.one.all')}
               checked={all}
-              onChange={({ currentTarget: { checked } }) => setAll(checked)}
+              onChange={({ currentTarget: { checked } }) =>
+                void navigate({
+                  search: (kept) => ({ ...kept, all: checked || undefined }),
+                  replace: true,
+                  resetScroll: false,
+                })
+              }
             />
           </Group>
           <Running latest={latest} />
