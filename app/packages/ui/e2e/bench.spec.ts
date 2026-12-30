@@ -303,7 +303,7 @@ test('an ended run runs again or is scored again once confirmed, and leads to it
   ]);
   await panel.getByRole('link', { name: 'Compare with another run' }).click();
   await expect(panel.getByRole('heading', { name: 'Compare runs and files' })).toBeInViewport();
-  await expect(panel.getByText('default, Dec 9, 2026', { exact: false })).toBeInViewport();
+  await expect(panel.locator('#bench-compare').getByText('default, Dec 9, 2026', { exact: false })).toBeInViewport();
 });
 
 test('a run is saved as a file: its whole text first, and with titles the warning that they can hold names', async ({

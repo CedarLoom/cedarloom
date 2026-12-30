@@ -96,6 +96,8 @@
   max-width: 100%;
   height: auto;
   min-height: var(--button-height);
+  /* A link, unlike a button, keeps its label at the top of a height it was not given. */
+  align-content: center;
 }
 
 .bench-run-actions .mantine-Button-label {

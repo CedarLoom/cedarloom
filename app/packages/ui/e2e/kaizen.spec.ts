@@ -678,7 +678,7 @@ test('kaizen: a mishap and a choice open in the side column with their cases', a
   const panel = page.getByRole('main');
   await panel.locator('tbody [data-opens]').first().press('Enter');
   const mishap = page.getByRole('complementary', { name: 'Mishap' });
-  await expect(mishap.getByRole('listitem').first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+  await expect(mishap.getByRole('listitem').first()).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
   await accessibleInBoth(page);
   await page.keyboard.press('Escape');
   await expect(mishap).toBeHidden();
