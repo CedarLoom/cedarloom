@@ -49,7 +49,7 @@ test('bench measures: a setup that failed in more than one try of ten is named a
 
 test('bench measures: the marks name the setups no other beats, those clearly worse and beaten, and the effort past which more did not pay off', () => {
   const at = (effort: string, solved: number, usd: number) => Array.from({ length: 20 }, (_, i) => run(`t${i}`, { ...A, effort }, i < solved, { spend: spend(usd) }));
-  const [medium, high, max] = ['medium', 'high', 'max'].map((effort) => `claude/opus/${effort}/full`) as [string, string, string];
+  const [medium, high] = ['medium', 'high'].map((effort) => `claude/opus/${effort}/full`) as [string, string];
   // Max solves no more than high for more money; medium is cheap and clearly worse, yet none is as cheap, so none beats it.
   assert.deepEqual(marksOf([...at('max', 20, 9), ...at('high', 20, 3), ...at('medium', 8, 0.1)], nobody), { unbeaten: [high, medium], worse: [], efforts: [{ agent: 'claude', model: 'opus', upTo: 'high', setup: high }] });
   assert.deepEqual(marksOf([...at('max', 20, 9), ...at('high', 20, 3), ...at('medium', 8, 4)], nobody).worse, [medium]);
