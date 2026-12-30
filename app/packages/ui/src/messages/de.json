@@ -1766,9 +1766,11 @@
           "open_pulls": ["Offene Pull Requests"],
           "held": ["Zurückgehaltene Starts"],
           "scorer": ["Bewerter"],
-          "graded": ["Bewertet"],
           "passed": ["Bestanden"],
-          "rate": ["Bestehensquote"],
+          "partly": ["Teilweise"],
+          "failed": ["Nicht bestanden"],
+          "change": ["Änderung"],
+          "tasks": ["Aufgaben"],
           "label": ["Urteil"],
           "cause": ["Ursache"],
           "surface": ["Fläche"],
@@ -3677,6 +3679,23 @@
     ],
     "ui.kaizen.cause-page": ["Ganze Seite dieser Ursache öffnen"],
     "ui.kaizen.chart": ["Bestandene und nicht bestandene Prüfungen von ", ["scorer"], " je Tag"],
+    "ui.kaizen.check": [
+      [
+        "key",
+        "select",
+        {
+          "tests_run": ["Tests nach der letzten Änderung gelaufen"],
+          "efficiency": ["Keine unnötigen Tool-Aufrufe"],
+          "procedure_compliance": ["Arbeitsschritte eingehalten"],
+          "redundant_tests": ["Nur nützliche Tests ergänzt"],
+          "verbosity": ["Knappe Texte"],
+          "other": [["id"]]
+        }
+      ]
+    ],
+    "ui.kaizen.check-kind": [
+      ["script", "select", { "yes": ["Ein Skript prüft das"], "other": ["Ein Modell bewertet das"] }]
+    ],
     "ui.kaizen.confirm": ["Starten"],
     "ui.kaizen.cost": [
       ["paid", "select", { "yes": ["Etwa ", ["tokens"], " Eingabe-Tokens"], "other": ["Kostenlos: kein Modell läuft"] }]
@@ -3705,7 +3724,6 @@
           "rates": [
             "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
           ],
-          "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
           "judges": ["Noch hat kein Bewertungsmodell eine Aufgabe bewertet."],
           "causes": [
             "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Ticket an."
@@ -3742,6 +3760,7 @@
       ["kind", "select", { "mishap": ["Panne"], "proposal": ["Vorschlag"], "other": ["Entscheidung"] }]
     ],
     "ui.kaizen.pick": [["task"], " auswählen"],
+    "ui.kaizen.points": [["points"], " Punkte"],
     "ui.kaizen.progress": [
       ["done"],
       " von ",
@@ -3751,7 +3770,9 @@
     "ui.kaizen.project": ["Projekt"],
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " neu)"],
     "ui.kaizen.proposals": ["Vorschläge anzeigen"],
-    "ui.kaizen.result": [["result", "select", { "passed": ["Bestanden"], "other": ["Nicht bestanden"] }]],
+    "ui.kaizen.result": [
+      ["result", "select", { "passed": ["Bestanden"], "partly": ["Teilweise"], "other": ["Nicht bestanden"] }]
+    ],
     "ui.kaizen.scored": [
       [
         "graded",
@@ -3769,8 +3790,8 @@
         "select",
         {
           "tokens": ["Tokens für Tuning und Bewertung"],
-          "rates": ["Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter"],
-          "failed": ["Nicht bestandene Läufe"],
+          "checks": ["Prüfungen"],
+          "rates": ["Prüfungen je Tag"],
           "causes": ["Gereihte Ursachen"],
           "mishaps": ["Ursachen nach Seen-Zeilen"],
           "proposals": ["Vorschläge"],
@@ -3882,6 +3903,7 @@
         }
       ]
     ],
+    "ui.kaizen.times": [["count"], "-mal"],
     "ui.kaizen.tokens-parts": [
       ["input"],
       " Eingabe, ",

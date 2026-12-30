@@ -184,10 +184,29 @@ An issue with a risk label starts on the flow its class picks at once. The label
 - **Too thin to build.** The watcher sets the risk label and asks you on the issue, with what a worker would have to guess: A refines it first (recommended), B builds it as it is. You may also change the text and answer B, add the refine label, or take `cl:needs-human` off, which counts as B. Where [`autonomy.level`](config.md#autonomy) asks no question at the issue's class, it is refined without asking, and a comment says so. On an outside tracker the issue goes to you with what is missing, and the next start builds it as it is.
 - **Large and worth little.** An issue of size L without a priority label whose triage suggests `cl:p3` is not built at once. The watcher asks you: A makes it smaller first with the refine step (recommended), B builds it as it is, C drops it, which ends the run and leaves the issue open for you to close. A `cl:p3` that was there before raises no question.
 - **Refine.** A worker drafts the refined text with the `refine` skill and keeps the issue's intent. The watcher writes the text to the issue, comments once on what changed, sets the draft's risk class or keeps a higher label, and takes the refine label off. Where you changed the issue meanwhile, it writes nothing, takes the refine label off, and the issue goes to you. The build reads the refined text.
-- **Several tickets from one idea.** Where an issue with the refine label alone holds several independent deliverables, the worker may split it. The issue becomes the first part. Once the check that you did not change it meanwhile passed, the watcher files each other part as an issue of its own with its blockers and the label `cl:plan`, never the ready label, and names them in its comment on the issue. Each has a line that names the run and the issue it comes from, by which a repeated step finds the parts already filed and files none twice. Where the tracker refuses a blocker, as GitLab's free tier does, the comment says so. A run that the refine label did not start, as that of an issue that is ready too, files no parts: a draft that holds some ends it before it writes anything, and the issue goes to you.
+- **Several tickets from one idea.** Where an issue with the refine label alone holds several independent deliverables, the worker may split it. The issue becomes the first part. Once the check that you did not change it meanwhile passed, the watcher files each other part as an issue of its own with its blockers and the label `cl:plan`, never the ready label, and names them in its comment on the issue. Each has the line `**Part of:** acme/api#12`, which names the issue it comes from, and one that names the run, by which a repeated step finds the parts already filed and files none twice. Where the tracker refuses a blocker, as GitLab's free tier does, the part gets the line `**Starts after:** acme/api#12 closed` instead ([Ready issues](#ready-issues)), and the comment says so. A run that the refine label did not start, as that of an issue that is ready too, files no parts: a draft that holds some ends it before it writes anything, and the issue goes to you.
 - **Back to the start.** The run also gives the issue back where [`flow.batch`](batch.md) may group it, and where the flow of its class cannot be picked: the next ready read then holds the issue and the log says why. Where the risk label is off again after the triage and another flow than the run's builds work of its class, the run ends and the issue goes to you.
 
 `cedarloom setup` creates `cl:refine` and the risk labels. The trigger `refine` starts `builtin/refine` and ships on ([`flow.triggers`](config.md#flowtriggers)). It also runs in the [work mode](config.md#work-mode) `fix` while it starts that flow, which writes no code: a watcher that only fixes needs `refine` off too.
+
+### One idea, several repositories
+
+A line in the issue's text names the repositories a change goes through:
+
+```text
+**Repositories:** acme/api, acme/web
+```
+
+Write the issue in the repository whose part comes first and add the refine label alone. The issue becomes that part. The watcher files each other part in its repository, with the label `cl:plan`, the line `**Part of:** acme/api#12` and what it waits for. You mark each part ready yourself.
+
+Before it writes anything, a script checks that:
+
+- each named repository is written as `owner/repo` and is [watched](config.md#keys), in a work mode other than `off`,
+- the code and the tickets of all of them, the issue's own included, are on one host,
+- whoever added the refine label last has write access to each,
+- all are public, or all are private. An internal repository, which a whole enterprise or every signed-in account of the host reads, counts as neither: it goes with other internal ones alone.
+
+Where one fails, nothing is written or filed, and the issue goes to you with the reason in a comment. Fix it and add the refine label again. A read that fails is tried again on the next poll. With the ready label on the issue too, the line does nothing: the run builds the issue in its own repository.
 
 The [triage run](scheduled.md#triage-run) sets the same labels on every open issue that lacks them, before any is ready.
 
