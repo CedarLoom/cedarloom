@@ -28,7 +28,8 @@ export async function refuseUndiscovered(cfg: Watch, repo: string, next = `; wat
 export async function refuseDropped(cfg: Watch, repo: string) {
   const entry = entryOf(cfg, repo);
   const owner = Object.keys(cfg.owners).find((o) => same(o, repo.split('/')[0] ?? ''));
-  if (owner === undefined || !entry?.workMode || watchesRepo({ ...entry, workMode: undefined })) return;
+  const { workMode, ...rest } = entry ?? {};
+  if (owner === undefined || !workMode || watchesRepo(rest)) return;
   if (!(await ownerRepositories(owner)).some((r) => same(r.nameWithOwner, repo) && discovered(r))) throw new Error(`${repo}: only its work mode has the watcher poll it, so it cannot follow; to stop watching it: cedarloom watch remove ${repo}`);
 }
 // The watched repositories: those their own entry watches, and each watched owner's own ones, not archived or forks, that
