@@ -9,6 +9,7 @@
     "./accounts/run": "./src/accounts/run.mts",
     "./batch/registry": "./src/batch/registry.mts",
     "./call": "./src/call.mts",
+    "./chat/discord": "./src/chat/discord.mts",
     "./chat/registry": "./src/chat/registry.mts",
     "./chat/telegram": "./src/chat/telegram.mts",
     "./notify/command": "./src/notify/command.mts",

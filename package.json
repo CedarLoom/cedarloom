@@ -27,6 +27,8 @@
     "@cedarloom/tracker-jira": "workspace:*",
     "@cedarloom/tracker-linear": "workspace:*",
     "@cedarloom/watcher": "workspace:*",
+    "@discordjs/rest": "catalog:",
+    "@discordjs/ws": "catalog:",
     "ajv": "catalog:",
     "standardwebhooks": "catalog:",
     "yaml": "2.9.1"

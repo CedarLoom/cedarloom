@@ -2,7 +2,7 @@
 // the watcher's state folder (record), and history lists those lines merged with the task events of tasks.jsonl, the defaults of
 // choices.jsonl, the guard's refusals of its action log and the decisions in the run journals, newest first.
 // Usage: node history.mts record <json>
-//        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|telegram|agent|watcher|owner] [--task <owner/repo#n>]
+//        node history.mts [--json] [--since <n>m|h|d | <date>] [--repo <owner/repo>] [--actor cli|app|telegram|discord|agent|watcher|owner] [--task <owner/repo#n>]
 import { type Dirent, mkdirSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -22,7 +22,7 @@ import { scope } from '@cedarloom/config/scope';
 // key, or a value holding a URL with a path) or unset. note: what the command gave a worker (tell, retry --note, handback --summary).
 type Config = { scope: string; key: string; before: unknown; after: unknown; redacted: boolean };
 // Who wrote an action: the terminal, the app, the chat service of a message or an agent's session.
-const WRITERS = ['cli', 'app', 'telegram', 'agent'] as const;
+const WRITERS = ['cli', 'app', 'telegram', 'discord', 'agent'] as const;
 const ACTORS = [...WRITERS, 'watcher', 'owner'] as const;
 type Actor = (typeof ACTORS)[number];
 // agent, session: of an agent's action, where known.

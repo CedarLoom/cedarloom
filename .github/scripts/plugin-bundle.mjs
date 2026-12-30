@@ -5,12 +5,14 @@
 // pins them. The plugin build (build.mjs) copies <out> into each host's plugin as node_modules; main never holds it.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { basename, dirname, join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
 const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
-const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.-][a-z0-9.-]+)?$/i;
+const LICENSE_FILE = /^(?:third[-_]party[-_])?(?:licen[cs]e|copying|notice)(?:[.-][a-z0-9.-]+)?$/i;
+// The license text of a package that ships none, from its repository at the version pnpm-lock.yaml pins.
+const KEPT = { '@sapphire/async-queue': 'sapphire.md', '@sapphire/snowflake': 'sapphire.md' };
 const manifestName = 'bundle.json';
 // A file of a package, relative to its folder, that bundledEntries may name.
 const ENTRY_FILE = /^(?:(?!\.{1,2}\/)[\w.-]+\/)*[\w-]+(?:\.[\w-]+)*\.c?js$/;
@@ -42,6 +44,8 @@ export function licenseFiles(folder) {
     .sort();
   // The texts of what a package holds compiled in, as standardwebhooks does.
   if (existsSync(join(folder, 'dist', 'THIRD_PARTY_LICENSES'))) found.push(join('dist', 'THIRD_PARTY_LICENSES'));
+  const kept = KEPT[packageOf(folder.replaceAll('\\', '/'))?.name];
+  if (!found.length && kept) found.push(relative(folder, fileURLToPath(new URL(`licenses/${kept}`, import.meta.url))));
   if (!found.length) throw new Error(`${folder} has no license text: it must ship with the bundle`);
   return found;
 }
@@ -80,12 +84,15 @@ export async function bundle({ root, out }) {
       if (path !== '.' && (!ENTRY_FILE.test(path) || !existsSync(file))) throw new Error(`${name}: bundledEntries names ${path}, which is no .js or .cjs file of the package`);
       if (!/\.c?js$/.test(file)) throw new Error(`${name}: its entry ${file} is no CommonJS file, which the bundle needs`);
       const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
+      // The line by which Node reads the export names of a file esbuild made: it leaves that line out where such a file is the entry.
+      const exportNames = /^0 && \(module\.exports = \{[^}]*\}\);/m.exec(readFileSync(file, 'utf8'))?.[0] ?? '';
       const built = await build({
         entryPoints: [file], outfile: join(folder, target), absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
         // A package that imports another dependency of the root keeps loading it from its own folder.
         external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
         legalComments: 'none', metafile: true, logLevel: 'silent',
         banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },
+        footer: { js: exportNames },
       });
       exported[path === '.' ? '.' : `./${path}`] = `./${target}`;
       for (const input of Object.keys(built.metafile.inputs)) {

@@ -1,0 +1,91 @@
+---
+slug: /guides/answer-from-discord
+title: Answer from Discord
+description: Answer a question of CedarLoom with a tap in Discord, and send an idea as a ticket.
+---
+
+# Answer from Discord
+
+At the end, a question from CedarLoom reaches you in Discord, and a tap answers it. You can also send an idea, which becomes a ticket.
+
+This is [experimental](/experimental).
+
+## Before you start
+
+You need:
+
+- the `cedarloom` command and a running watcher, as in [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)
+- a Discord account, and a server to which you may add a bot. A server of your own with nobody else in it is enough
+
+Discord's servers see the questions and ideas you send this way. Do not use it for a project whose tickets must stay private.
+
+## Step 1: Make a bot
+
+1. In the [Developer Portal](https://discord.com/developers/applications), click **New Application** and give it a name.
+2. Open the page **Bot** and click **Reset Token**. It shows the bot's token once. Leave everything under **Privileged Gateway Intents** off: CedarLoom needs none of it.
+3. Put the token in a file that only you can read. Run this, paste the token, and press Enter and Ctrl+D:
+
+   ```sh
+   mkdir -p -m 700 ~/.local/share/cedarloom-secrets
+   (umask 077; cat > ~/.local/share/cedarloom-secrets/discord)
+   ```
+
+Who has the token controls the bot, so keep it out of chats and repositories.
+
+## Step 2: Connect your account
+
+```sh
+cedarloom chat connect discord --token-file ~/.local/share/cedarloom-secrets/discord
+```
+
+The command prints a code and a link.
+
+1. Open the link and add the bot to your server. It asks for no permission there.
+2. In the server's member list, click the bot and send it the code as a private message.
+
+The bot replies, and the command ends with `Discord: connected, your account alone counts`.
+
+From now on the bot ignores everyone else, and you in a server.
+
+Check it:
+
+```sh
+cedarloom notify test
+```
+
+Discord should show `CedarLoom test notice` in your chat with the bot.
+
+## Step 3: Answer a question
+
+When an agent needs a decision, the bot sends you its question with a button for each answer. The one the agent suggests says `(Recommended)`.
+
+Tap one. A few seconds later the bot replies with a link to your answer on the ticket, and the work goes on.
+
+Some notices have no buttons. A merge, a release, a removal and a setting are never decided in Discord: open the link and decide on GitHub.
+
+## Step 4: Send an idea
+
+Send your bot a message. Use your own project in place of `you/trail-notes`:
+
+```text
+/idea you/trail-notes Show the weather on each trail
+```
+
+The bot replies with the link of the new ticket. No work starts on it. When you are ready, remove the last line of the ticket, `<!-- cedarloom: outside -->`, and [write down what you want](/guides/write-a-ticket).
+
+If CedarLoom watches only one project, leave out its name.
+
+In depth: [Answers by message](/reference/watcher/chat).
+
+## If it does not work
+
+- **The command says `no code arrived`**: run it again and send the new code. Each code counts for 10 minutes.
+- **The log says `Cannot send messages to this user`**: you and the bot share no server, or you block private messages from its members. Allow them in the server's privacy settings.
+- **Discord says that the interaction failed**: the watcher was not running or not connected. Check it with `cedarloom status`, then tap again. `cedarloom logs` names the reason. A bot with an **Interactions Endpoint URL** in the Developer Portal does not work: remove that address.
+- **The bot says `not answered`**: the question was answered before, or a newer one replaced it. Open the ticket.
+
+To stop, run `cedarloom chat disconnect discord`.
+
+## Next
+
+[Keep the last word](/guides/keep-the-last-word): what stays your decision, wherever you are.

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chatOf } from '@cedarloom/config/config';
-import type { ChatButton, ChatEvent, ChatService } from '@cedarloom/contracts/chat';
+import type { ChatButton, ChatEvent, ChatName, ChatService } from '@cedarloom/contracts/chat';
 import type { Notice, NotifyProvider, Sent } from '@cedarloom/contracts/notify';
 import { CHAT_SERVICES } from '@cedarloom/providers/chat/registry';
 import { userDoc } from '@cedarloom/providers/notify/registry';
@@ -26,6 +26,7 @@ const askedFile = (dir: string, id: string) => join(dir, `${id}.json`);
 const ASKED = /^[0-9a-f]{32}\.json$/, DATA = /^([0-9a-f]{32})\.([A-D])$/;
 // How long a question's buttons count.
 const KEPT = 30 * DAY;
+const isChat = (name: string): name is ChatName => Object.hasOwn(CHAT_SERVICES, name);
 const cursorFile = (dir: string, service: string) => join(dir, `${service}-cursor.json`);
 const secretOf = (name: string, token: unknown, doc: Record<string, unknown>) => workerTools.configSecret(`chat.${name}.token`, token, doc);
 
@@ -49,15 +50,15 @@ function questionOf({ kind, repo, number, url }: Notice) {
 export const chatNotify: NotifyProvider = {
   name: 'chat',
   send: async (notice, userFile, log) => {
-    const doc = userDoc(userFile, 'chat message', log), links = Object.entries(chatOf(doc)).filter(([name]) => Object.hasOwn(CHAT_SERVICES, name));
+    const doc = userDoc(userFile, 'chat message', log), links = Object.entries(chatOf(doc)).flatMap(([name, link]) => (isChat(name) ? [{ name, ...link }] : []));
     if (!doc || !links.length) return [];
     let asked: ReturnType<typeof questionOf> = null;
     try { asked = questionOf(notice); } catch (e) { log(`${notice.repo}#${notice.number}: its question was not read, so the chat message shows no buttons: ${message(e)}`, 'warn'); }
     const sent: Sent[] = [];
-    for (const [name, { token, account }] of links) {
+    for (const { name, token, account } of links) {
       let failed: string | null = null;
       try {
-        const service = CHAT_SERVICES[name]!, secret = secretOf(name, token, doc);
+        const service = CHAT_SERVICES[name], secret = secretOf(name, token, doc);
         await service.send(secret, account, asked ? `${notice.body}\n\n${asked.text}` : notice.body, asked ? buttonsOf(name, asked) : []);
       } catch (e) {
         failed = message(e);
@@ -108,31 +109,40 @@ const actBeside = async (act: Act): Promise<Done> => {
 };
 
 const FIRST_WAIT = 5_000, LONGEST_WAIT = 10 * MINUTE;
-// Follows each chat service cfg connects, until the process ends. A call that fails is made again after a wait that doubles.
-export function followChats(cfg: Pick<Config, 'chat'>, warn: (line: string) => void, dir = CHAT) {
+// Follows each chat service cfg connects, until the process or signal ends. A call that fails is made again after a wait that doubles.
+export function followChats(cfg: Pick<Config, 'chat'>, warn: (line: string) => void, dir = CHAT, signal?: AbortSignal) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const follow = async (service: ChatService, { token: source, account }: Config['chat'][string]) => {
     const file = cursorFile(dir, service.name);
-    for (let wait = FIRST_WAIT; ;) {
+    // One act at a time, while each tap is confirmed as it comes: Discord waits three seconds for that.
+    let last: Promise<unknown> = Promise.resolve();
+    const act = (what: Act) => {
+      const done = last.then(() => actBeside(what));
+      last = done;
+      return done;
+    };
+    for (let wait = FIRST_WAIT; !signal?.aborted;) {
       try {
         const token = secretOf(service.name, source, cfg);
-        for (;;) {
-          const before = readJson<string | null>(file, null), { events, cursor } = await service.receive(token, before);
+        while (!signal?.aborted) {
+          const before = readJson<string | null>(file, null), { events, cursor } = await service.receive(token, before, signal);
           // Before the events are handled: a crash loses one, which its owner sends again, and does none twice.
           if (cursor !== before) writeJson(file, cursor);
-          for (const event of events) await handle(event, { service, token, account, act: actBeside, dir }).catch((e: unknown) => warn(`a ${service.title} message was not handled to its end: ${message(e)}`));
+          for (const event of events) void handle(event, { service, token, account, act, dir }).catch((e: unknown) => warn(`a ${service.title} message was not handled to its end: ${message(e)}`));
           wait = FIRST_WAIT;
         }
+        service.end?.(token);
       } catch (e) {
+        if (signal?.aborted) return;
         warn(`${service.title}: ${message(e)}; tried again`);
         await sleep(wait);
         wait = Math.min(wait * 2, LONGEST_WAIT);
       }
     }
   };
-  const names = Object.keys(cfg.chat).filter((name) => Object.hasOwn(CHAT_SERVICES, name));
-  for (const name of names) void follow(CHAT_SERVICES[name]!, cfg.chat[name]!);
-  return names.map((name) => CHAT_SERVICES[name]!.title);
+  const names = Object.keys(cfg.chat).filter(isChat);
+  for (const name of names) void follow(CHAT_SERVICES[name], cfg.chat[name]!);
+  return names.map((name) => CHAT_SERVICES[name].title);
 }
 
 // The buttons past KEPT go.
@@ -150,17 +160,19 @@ const newCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHAB
 // Connects the account that sends the bot a one-time code in a private chat, and gives its id. show gets what the owner does.
 export async function pair(service: ChatService, token: string, show: (line: string) => void, dir = CHAT, code = newCode(), time = AbortSignal.timeout(PAIR_MINUTES * MINUTE)): Promise<string> {
   const bot = await service.bot(token);
-  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}\nor open ${bot.link(code)} on the device you use ${service.title} on, and tap Start`);
-  for (let cursor: string | null = null; !time.aborted;) {
-    let events: ChatEvent[];
-    try { ({ events, cursor } = await service.receive(token, cursor, time)); } catch (e) { if (time.aborted) break; throw e; }
-    const from = events.find((e) => e.private && 'text' in e && e.text.replace(/^\/start\s+/, '').trim().toUpperCase() === code);
-    if (!from) continue;
-    // What came before the code never counts.
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeJson(cursorFile(dir, service.name), cursor);
-    await service.send(token, from.account, `This account now answers for CedarLoom. ${HELP}`);
-    return from.account;
-  }
+  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}\n${bot.reach(code)}`);
+  try {
+    for (let cursor: string | null = null; !time.aborted;) {
+      let events: ChatEvent[];
+      try { ({ events, cursor } = await service.receive(token, cursor, time)); } catch (e) { if (time.aborted) break; throw e; }
+      const from = events.find((e) => e.private && 'text' in e && e.text.replace(/^\/start\s+/, '').trim().toUpperCase() === code);
+      if (!from) continue;
+      // What came before the code never counts.
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeJson(cursorFile(dir, service.name), cursor);
+      await service.send(token, from.account, `This account now answers for CedarLoom. ${HELP}`);
+      return from.account;
+    }
+  } finally { service.end?.(token); }
   throw new Error(`no code arrived within ${PAIR_MINUTES} minutes, so nothing was connected`);
 }

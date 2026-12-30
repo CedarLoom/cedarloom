@@ -1,15 +1,19 @@
 // The chat services (docs/watcher/chat.md): where the owner answers a question and files an idea by message. A service only moves messages:
 // whose they are and what one may do is decided in packages/watcher/src/chat.mts, the same for each service.
-// packages/providers/src/chat/registry.mts names them.
+// packages/providers/src/chat/registry.mts has the code of each.
 
-// The service's names in commands and the config (name) and in texts (title). No error of a call holds the token.
+// Each service by its name in commands and the config, with its name in texts.
+export const CHAT_TITLES = { telegram: 'Telegram', discord: 'Discord' } as const;
+export type ChatName = keyof typeof CHAT_TITLES;
+
+// No error of a call holds the token.
 export type ChatService = {
-  name: string;
+  name: ChatName;
   title: string;
-  // The bot's name, and the address that opens its chat with a one-time code ready to send.
-  bot: (token: string) => Promise<{ name: string; link: (code: string) => string }>;
+  // The bot's name, and a line that says how the owner reaches its chat to send a one-time code.
+  bot: (token: string) => Promise<{ name: string; reach: (code: string) => string }>;
   // The events after cursor, null for all that wait, once there is one or after about a minute, and the cursor after them. The next call with
-  // that cursor tells the service they arrived.
+  // that cursor tells the service they arrived. A service that keeps no messages gives null.
   receive: (token: string, cursor: string | null, signal?: AbortSignal) => Promise<{ events: ChatEvent[]; cursor: string | null }>;
   // Sends account a message of at most 4000 characters in its private chat with the bot, with a row per button.
   send: (token: string, account: string, text: string, buttons?: ChatButton[]) => Promise<void>;
@@ -17,6 +21,8 @@ export type ChatService = {
   arrived: (token: string, tap: Tap) => Promise<void>;
   // Takes the buttons off the message of tap.
   close: (token: string, account: string, tap: Tap) => Promise<void>;
+  // Ends the connection a service keeps open between two calls of receive.
+  end?: (token: string) => void;
 };
 // A button, which gives data, at most 64 bytes, back when tapped.
 export type ChatButton = { label: string; data: string };

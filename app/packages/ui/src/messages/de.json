@@ -3306,6 +3306,7 @@
           "cli": ["Terminal"],
           "app": ["App"],
           "telegram": ["Telegram"],
+          "discord": ["Discord"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Besitzer"],

@@ -4749,7 +4749,7 @@ msgstr "{filter, select, since {Window} actor {Actor} task {Task} other {Kind}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.actor"
-msgstr "{actor, select, all {All actors} cli {Terminal} app {App} telegram {Telegram} agent {Agent} watcher {Watcher} owner {Owner} other {{actor}}}"
+msgstr "{actor, select, all {All actors} cli {Terminal} app {App} telegram {Telegram} discord {Discord} agent {Agent} watcher {Watcher} owner {Owner} other {{actor}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.history.kind"

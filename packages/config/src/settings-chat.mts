@@ -1,4 +1,5 @@
 // Chat: the messaging services in which the owner answers questions and files ideas (chat), which the watcher's intake reads (packages/watcher/src/chat.mts).
+import { CHAT_TITLES } from '@cedarloom/contracts/chat';
 import type { Secret } from '@cedarloom/contracts/session';
 import { isSecret, secretSchema } from './settings-session.mts';
 import { type Effect, entries, fields, isObject, type Layers, named, pattern, ruled, type Schema } from './values.mts';
@@ -18,13 +19,11 @@ export const chatOf = (doc: unknown): Record<string, ChatLink> => {
 };
 
 export const chatForms = (): Record<string, Schema> => ({
-  chat: named('Answers by message', fields({
-    telegram: named('Telegram', {
-      ...fields({
-        token: named('Token of the bot', secretSchema('The token of your Telegram bot: a file that holds it or a command that prints it.')),
-        account: named('Your account', ruled('must be the number of a Telegram account in quotes, which cedarloom chat connect telegram writes', pattern(ACCOUNT, 'The number of the one account whose messages count.'))),
-      }, 'Your Telegram bot. cedarloom chat connect telegram sets it up.'),
-      required: ['token', 'account'],
-    }),
-  }, 'Experimental. The messaging services in which you answer questions and file ideas.')),
+  chat: named('Answers by message', fields(Object.fromEntries(Object.entries(CHAT_TITLES).map(([name, title]) => [name, named(title, {
+    ...fields({
+      token: named('Token of the bot', secretSchema(`The token of your ${title} bot: a file that holds it or a command that prints it.`)),
+      account: named('Your account', ruled(`must be the number of a ${title} account in quotes, which cedarloom chat connect ${name} writes`, pattern(ACCOUNT, 'The number of the one account whose messages count.'))),
+    }, `Your ${title} bot. cedarloom chat connect ${name} sets it up.`),
+    required: ['token', 'account'],
+  })])), 'Experimental. The messaging services in which you answer questions and file ideas.')),
 });

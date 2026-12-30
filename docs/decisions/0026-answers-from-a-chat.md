@@ -12,7 +12,7 @@ A question of a worker waits until its ticket is opened. 0024 refused each reply
 - **One account, in its private chat.** A one-time code, shown in the terminal, connects the account that sends it to the bot. From then on every other account, every group and every forwarded message is dropped without an answer. Connecting is the owner's: the guard refuses it to an agent.
 - **The ticket stays the record.** A tap runs the check of `cedarloom answer` on the ticket as it is at that moment and posts the option's letter there, once. `cedarloom history` names the service.
 - **An idea starts nothing.** Its ticket ends with the outside line, so no work starts on it until the owner removes that line.
-- **A small contract.** A service moves messages: it names its bot, receives, sends, and takes buttons off (`packages/contracts/src/chat.mts`). Who counts and what a message may do is decided once, for every service. Telegram is the first.
+- **A small contract.** A service moves messages: it names its bot, receives, sends, and takes buttons off (`packages/contracts/src/chat.mts`). Who counts and what a message may do is decided once, for every service. Telegram and Discord are the services so far.
 - **In the intake.** The process that takes the deliveries of [alerts](../watcher/intake.md) reads the messages too. The watcher sends the notices.
 - **Every other place stays one-way.** CedarLoom reads no reply to a desktop notice, an ntfy topic, a command or an extension's notify provider.
 

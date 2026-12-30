@@ -1,8 +1,8 @@
-# Answers from Telegram (experimental)
+# Answers by message (experimental)
 
-A question of a worker reaches you in Telegram with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
+A question of a worker reaches you in Telegram or Discord with its options as buttons, and a tap answers it. The steps to set it up: [Answer from Telegram](https://cedarloom.github.io/cedarloom/guides/answer-from-telegram), [Answer from Discord](https://cedarloom.github.io/cedarloom/guides/answer-from-discord). Why a chat may do this and nothing more: [0026](../decisions/0026-answers-from-a-chat.md).
 
-[`cedarloom chat connect telegram`](../cli/chat.md) connects your own bot and your account. In the user config:
+[`cedarloom chat connect`](../cli/chat.md) connects your own bot and your account in a service. In the user config:
 
 ```json
 {
@@ -10,13 +10,17 @@ A question of a worker reaches you in Telegram with its options as buttons, and 
     "telegram": {
       "token": { "file": "/Users/me/.local/share/cedarloom-secrets/telegram" },
       "account": "123456789"
+    },
+    "discord": {
+      "token": { "file": "/Users/me/.local/share/cedarloom-secrets/discord" },
+      "account": "123456789012345678"
     }
   }
 }
 ```
 
 - `token`: a file that holds the bot's token or a command that prints it, never the token. The [rules for files and commands](../providers/sandbox.md#the-keys) are those of a sandboxed worker's credentials.
-- `account`: the number of the one Telegram account that counts.
+- `account`: the number of the one account that counts, never its name.
 
 ## What it does
 
@@ -28,7 +32,7 @@ A question of a worker reaches you in Telegram with its options as buttons, and 
 
 Nothing else can be done from the chat. A merge, a release, a removal and a setting stay on the ticket, in the app or in the terminal, and their notices come as links. So does a question whose text or options name one of them, by English words such as `merge`, `release`, `delete`, `setting` or `token`.
 
-The chat gets every [notice](scheduled.md#the-notice) the other places get. Only a notice of kind `needs-human` with an open question has buttons, and it adds the question's text, up to 1,500 characters. **Telegram's servers see that text, the notices and your ideas.** A token, key or password of a known shape in a question or an idea reads `[redacted]` on its way out.
+The chat gets every [notice](scheduled.md#the-notice) the other places get. Only a notice of kind `needs-human` with an open question has buttons, and it adds the question's text, up to 1,500 characters. **The servers of the service see that text, the notices and your ideas.** A token, key or password of a known shape in a question or an idea reads `[redacted]` on its way out.
 
 ## Who counts
 
@@ -42,7 +46,7 @@ The chat gets every [notice](scheduled.md#the-notice) the other places get. Only
 - The ticket is read again before the answer is posted. Where the question was answered, closed or asked anew meanwhile, or the option reads otherwise, nothing is posted and the bot says why.
 - Where the host does not answer, the bot says so and the buttons stay for another try.
 - Buttons count for 30 days.
-- [`cedarloom history`](../cli/history.md) lists each answer and idea with the actor `telegram`, also a refused one.
+- [`cedarloom history`](../cli/history.md) lists each answer and idea with the service as the actor, `telegram` or `discord`, also a refused one.
 
 ## An idea
 
@@ -52,8 +56,19 @@ The ticket has no label and ends with the [outside line](../plugins/github.md#ou
 
 ## The connection
 
-The [intake](intake.md) asks Telegram for messages, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something. While the watcher is down, Telegram keeps messages for up to 24 hours. A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without the token or a message.
+The [intake](intake.md) reads what you send over a connection it opens itself, so your computer needs no public address, and no port is opened for it. It runs beside the watcher while `chat` or `hooks` names something.
 
-A bot has one reader. Use a bot of its own for each computer, and no bot that has a webhook.
+| | Telegram | Discord |
+|---|---|---|
+| How messages come | it asks the Bot API for them | over the Gateway, a connection that stays open |
+| What the bot may read | what is sent to it | messages in its private chats, by the intent `DIRECT_MESSAGES`; it asks for no other intent and no permission in a server |
+| While the watcher is down | messages are kept for up to 24 hours | nothing is kept: Discord shows a tap as failed, so tap again |
+| A lost connection | the next call goes on where the last one ended | resumed, and what Discord sends again counts once; after about a minute without one it is opened anew |
+
+Discord takes the confirmation of a tap for three seconds. The intake sends it as the tap comes, also while an earlier answer is still being posted.
+
+A call that fails is made again after 5 seconds, then after a wait that doubles up to 10 minutes; the watcher's log says why, without the token or a message.
+
+A bot has one reader. Use a bot of its own for each computer, and no bot that has a webhook in Telegram or an Interactions Endpoint URL in Discord: its taps go there.
 
 Which messages were read and the buttons that count stand in `$XDG_STATE_HOME/cedarloom/watcher/chat`.

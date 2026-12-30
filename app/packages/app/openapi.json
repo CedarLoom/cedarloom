@@ -12109,7 +12109,10 @@
                 },
                 "kind": { "type": "string", "enum": ["action", "task", "choice", "refusal", "decision"] },
                 "task": { "type": ["string", "null"] },
-                "actor": { "type": "string", "enum": ["cli", "app", "telegram", "agent", "watcher", "owner"] },
+                "actor": {
+                  "type": "string",
+                  "enum": ["cli", "app", "telegram", "discord", "agent", "watcher", "owner"]
+                },
                 "agent": { "type": ["string", "null"] },
                 "session": { "type": ["string", "null"] },
                 "repo": { "type": ["string", "null"] },
@@ -24847,7 +24850,10 @@
                 },
                 "kind": { "type": "string", "enum": ["action", "task", "choice", "refusal", "decision"] },
                 "task": { "type": ["string", "null"] },
-                "actor": { "type": "string", "enum": ["cli", "app", "telegram", "agent", "watcher", "owner"] },
+                "actor": {
+                  "type": "string",
+                  "enum": ["cli", "app", "telegram", "discord", "agent", "watcher", "owner"]
+                },
                 "agent": { "type": ["string", "null"] },
                 "session": { "type": ["string", "null"] },
                 "repo": { "type": ["string", "null"] },
