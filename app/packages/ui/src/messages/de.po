@@ -1248,16 +1248,12 @@ msgid "ui.flow.from"
 msgstr "Ab {day}, dem ersten Tag des Zeitraums mit Aktivität."
 
 #. js-lingui-explicit-id
-msgid "ui.bench.axis"
-msgstr "Waagrechte Achse"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.diff"
 msgstr "{what, select, about {Lauf {before} zu Lauf {after}.} added {Nur im neueren Lauf: {list}} removed {Nur im älteren Lauf: {list}} same {Am Setup hat sich nichts geändert.} unread {Die Einstellungen wurden nicht verglichen, da ein Lauf sie nicht aufgezeichnet hat.} few {Weniger als 2 Aufgaben liefen in beiden, daher wird kein Messwert verglichen.} change {Änderung} name {Name} old {Vorher} new {Nachher} measure {Messwert} difference {Änderung (95 %)} unclear {nicht trennbar} solved {Gelöst} tokensPerSolved {Tokens je gelöster Aufgabe} timePerSolved {Zeit je gelöster Aufgabe} usdPerSolved {Kosten je gelöster Aufgabe} inventory {Inventar} settings {Einstellung} model {Modell} rules {Flow oder Regeln} plugin {Plugin} cli {CLI} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Punktzahl gegen Kosten, Tokens oder Zeit} other {Kosten je Modell}}"
+msgstr "{section, select, against {Die Setups} worse {Was schlechter wurde} runs {Läufe} compare {Läufe und Dateien vergleichen} diff {Was sich geändert hat} setups {Die Setups im Vergleich} chart {Bewertung gegen Kosten} other {Kosten je Modell}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.chart"
@@ -1328,10 +1324,6 @@ msgid "ui.bench.confirm"
 msgstr "Hinzufügen"
 
 #. js-lingui-explicit-id
-msgid "ui.bench.legend"
-msgstr "Setups"
-
-#. js-lingui-explicit-id
 msgid "ui.bench.absent"
 msgstr "Nicht im Diagramm, weil ein Wert fehlt: {setups}"
 
@@ -1373,7 +1365,7 @@ msgstr "{state, select, running {Läuft} done {Fertig} other {Gestoppt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice"
-msgstr "{kind, select, use {{setup} nehmen} keep {Behalten, was Sie haben: {setup}} close {Zu knapp für eine Empfehlung} alone {Noch nichts zu vergleichen} other {Kein Setup hat eine Aufgabe gelöst}}"
+msgstr "{kind, select, running {Noch nicht entschieden} use {{setup} nehmen{risk, select, low { für Tickets mit niedrigem Risiko} medium { für Tickets mit mittlerem Risiko} high { für Tickets mit hohem Risiko} critical { für Tickets mit kritischem Risiko} other {}}} keep {{setup} behalten{risk, select, low { für Tickets mit niedrigem Risiko} medium { für Tickets mit mittlerem Risiko} high { für Tickets mit hohem Risiko} critical { für Tickets mit kritischem Risiko} other {}}} close {Noch lässt sich nichts schließen} alone {Noch nichts zu vergleichen} other {Kein Setup hat eine Aufgabe gelöst}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.advice.label"
@@ -9694,3 +9686,135 @@ msgstr "{list, select, running {Gerade arbeitet kein Agent an diesem Projekt.} q
 #. js-lingui-explicit-id
 msgid "ui.flows.runs-empty"
 msgstr "{list, select, filtered {Kein Lauf der gefilterten Projekte in diesem Zeitraum.} ended {In diesem Zeitraum ist kein Flow-Lauf beendet.} other {In diesem Zeitraum lief kein Flow.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.answer.running"
+msgstr "{ended, plural, =0 {Noch ist kein Setup fertig. Was bekannt ist, steht hier, sobald Versuche enden.} other {# von {setups} Setups sind fertig. Das kann sich noch ändern.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle"
+msgstr "{part, select, tries {Weitere Versuche} cost {Was sie kosten} other {Noch läuft nichts}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.each"
+msgstr "{tries, plural, one {# Versuch mehr je Setup} other {# Versuche mehr je Setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.all"
+msgstr "Insgesamt mindestens {tries, plural, one {# Versuch} other {# Versuche}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.settle.go"
+msgstr "Je {tries} Versuche vorbereiten"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.about"
+msgstr "Weiter oben und links ist besser. Mit Buchstabe: Kein anderes Setup erreicht für weniger mehr Punkte. Doppelring: empfohlen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.dot"
+msgstr "{setup}: Bewertung {score}, {cost} je gelöstem Versuch"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.unbeaten"
+msgstr "Von keinem Setup geschlagen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart.hint"
+msgstr "Zeigen Sie auf einen Punkt oder gehen Sie mit den Pfeiltasten durch, um die Zahlen zu lesen. Ein Klick öffnet die Versuche."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort"
+msgstr "Hat sich mehr Aufwand gelohnt?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.about"
+msgstr "Die Bewertung eines Modells je Aufwandsstufe, darunter die Kosten je gelöstem Versuch."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.paid"
+msgstr "Hat es sich gelohnt?"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.effort.verdict"
+msgstr "{verdict, select, running {Noch nicht bekannt.} upto {Bis {effort}, darüber hinaus nicht.} other {Keine Stufe gefunden, ab der sich mehr nicht mehr lohnt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.title"
+msgstr "{many, select, true {Die Setups nach Rang} other {Die Setups, gemessen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.order"
+msgstr "Reihenfolge der Setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.by-run"
+msgstr "In der Reihenfolge des Laufs"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.filter"
+msgstr "{part, select, agent {Agent} other {Aufwand}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.every"
+msgstr "{part, select, agent {Jeder Agent} other {Jeder Aufwand}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.shown"
+msgstr "{shown} von {all} Setups"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.rank"
+msgstr "Rang"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.state"
+msgstr "{state, select, waiting {Wartet} other {In Arbeit, Versuch {tried} von {tries}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.worse"
+msgstr "{count, plural, one {# Setup ist klar schlechter als das beste und zu seinem Preis geschlagen.} other {# Setups sind klar schlechter als das beste und zu ihrem Preis geschlagen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.fold"
+msgstr "{open, select, true {Einklappen} other {Anzeigen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.row.note"
+msgstr "Der Balken unter einer Bewertung ist ihr wahrscheinlicher Bereich. Wo sich die Balken zweier Setups überlappen, kann der Unterschied Zufall sein. Ein Name öffnet die Versuche."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.aside"
+msgstr "Wie weiter"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress"
+msgstr "Während des Laufs"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress.at"
+msgstr "{state, select, working {Setups in Arbeit} other {Setups wartend}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-of"
+msgstr "Die Versuche von {setup}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tries-close"
+msgstr "Versuche dieses Setups schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next"
+msgstr "Erst mehr erfahren"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.about"
+msgstr "Jeder Schritt füllt die Startseite aus. Noch läuft nichts."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.next.step"
+msgstr "{step, select, best {Die besten drei erneut ausführen} task {An einer anderen Aufgabe prüfen} other {Die Bereiche verkleinern}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.use.measured"
+msgstr "Gemessen an {tasks, plural, one {# Aufgabe} other {# Aufgaben}}, je {tries, plural, one {# Versuch} other {# Versuche}}."

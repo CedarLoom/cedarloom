@@ -14,7 +14,7 @@ An entry is supported, and leaves this page, when all of this holds:
 
 - **The real software passes the entry's suite.** A server in a container counts. Responses recorded from documentation do not.
 - **A ticket goes from pick to merged with it**, where the entry has a part in that.
-- **The check repeats**, on each change to the entry or weekly.
+- **The check repeats**, on each change to the entry, weekly or for a new version of the software.
 
 Support covers what the check runs, such as the tested versions of a server. Each entry below names the check it still lacks.
 
@@ -28,11 +28,11 @@ Support covers what the check runs, such as the tested versions of a server. Eac
 
 ## Git hosts and issue trackers
 
-GitHub, Gitea and Forgejo are the supported hosts and trackers, Gitea and Forgejo at the [versions the weekly run tests](../../docs/providers/index.md#support).
+GitHub, Gitea and Forgejo are the supported hosts and trackers, Gitea and Forgejo at the [versions the live run tests](../../docs/providers/index.md#support).
 
 | Experimental | Used for | Missing check | Details |
 |---|---|---|---|
-| GitLab | merge requests and issues | A ticket from pick to merged in the weekly run, and the suite on an edition with Premium features: the run tests the Community Edition, without a ticket | [GitLab](../../docs/providers/index.md#gitlab) |
+| GitLab | merge requests and issues | A ticket from pick to merged in the live run, and the suite on an edition with Premium features: the run tests the Community Edition, without a ticket | [GitLab](../../docs/providers/index.md#gitlab) |
 | Azure DevOps | pull requests and work items | The suite and a ticket from pick to merged on a real organization or server | [Azure DevOps](../../docs/providers/index.md#azure-devops) |
 | Jira | issues | The suite on a real site, and a ticket of it built, merged and closed | [Jira](../../docs/providers/index.md#jira) |
 | Linear | issues | The suite on a real workspace, and a ticket of it built, merged and closed | [Linear](../../docs/providers/index.md#linear) |

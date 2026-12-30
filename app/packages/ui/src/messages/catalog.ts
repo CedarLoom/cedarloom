@@ -120,12 +120,17 @@ export const MESSAGE_IDS = [
   'ui.bench.against.note',
   'ui.bench.all-runs',
   'ui.bench.all-tries',
-  'ui.bench.axis',
+  'ui.bench.answer.running',
+  'ui.bench.aside',
   'ui.bench.beside',
   'ui.bench.cell',
   'ui.bench.changed',
   'ui.bench.changed.part',
   'ui.bench.chart',
+  'ui.bench.chart.about',
+  'ui.bench.chart.dot',
+  'ui.bench.chart.hint',
+  'ui.bench.chart.unbeaten',
   'ui.bench.check',
   'ui.bench.checks',
   'ui.bench.compare.about',
@@ -140,6 +145,10 @@ export const MESSAGE_IDS = [
   'ui.bench.cut',
   'ui.bench.delta',
   'ui.bench.diff',
+  'ui.bench.effort',
+  'ui.bench.effort.about',
+  'ui.bench.effort.paid',
+  'ui.bench.effort.verdict',
   'ui.bench.empty',
   'ui.bench.extra',
   'ui.bench.fact',
@@ -148,7 +157,6 @@ export const MESSAGE_IDS = [
   'ui.bench.group',
   'ui.bench.head',
   'ui.bench.kept',
-  'ui.bench.legend',
   'ui.bench.mark',
   'ui.bench.measure',
   'ui.bench.more',
@@ -157,6 +165,9 @@ export const MESSAGE_IDS = [
   'ui.bench.named.by',
   'ui.bench.new-name',
   'ui.bench.new-suite',
+  'ui.bench.next',
+  'ui.bench.next.about',
+  'ui.bench.next.step',
   'ui.bench.no-findings',
   'ui.bench.no-try',
   'ui.bench.not-scored',
@@ -192,11 +203,24 @@ export const MESSAGE_IDS = [
   'ui.bench.open-cell',
   'ui.bench.path',
   'ui.bench.picked',
+  'ui.bench.progress',
+  'ui.bench.progress.at',
   'ui.bench.range',
   'ui.bench.reached',
   'ui.bench.reason',
   'ui.bench.result',
   'ui.bench.risk',
+  'ui.bench.row.by-run',
+  'ui.bench.row.every',
+  'ui.bench.row.filter',
+  'ui.bench.row.fold',
+  'ui.bench.row.note',
+  'ui.bench.row.order',
+  'ui.bench.row.rank',
+  'ui.bench.row.shown',
+  'ui.bench.row.state',
+  'ui.bench.row.title',
+  'ui.bench.row.worse',
   'ui.bench.run-in',
   'ui.bench.run-name',
   'ui.bench.run-unknown',
@@ -206,6 +230,10 @@ export const MESSAGE_IDS = [
   'ui.bench.scope',
   'ui.bench.scope-option',
   'ui.bench.section',
+  'ui.bench.settle',
+  'ui.bench.settle.all',
+  'ui.bench.settle.each',
+  'ui.bench.settle.go',
   'ui.bench.setup.add',
   'ui.bench.setup.add-today',
   'ui.bench.setup.add-typed',
@@ -251,6 +279,8 @@ export const MESSAGE_IDS = [
   'ui.bench.tab',
   'ui.bench.table-note',
   'ui.bench.tags',
+  'ui.bench.tries-close',
+  'ui.bench.tries-of',
   'ui.bench.try',
   'ui.bench.try-tab',
   'ui.bench.uncounted',
@@ -263,6 +293,7 @@ export const MESSAGE_IDS = [
   'ui.bench.use.done',
   'ui.bench.use.held',
   'ui.bench.use.key',
+  'ui.bench.use.measured',
   'ui.bench.use.no-class',
   'ui.bench.use.no-pick',
   'ui.bench.use.same',
@@ -2543,19 +2574,24 @@ export interface MessagePlaceholders {
   'ui.bench.action.ask': 'cost' | 'done' | 'kind' | 'time' | 'tokens' | 'tries';
   'ui.bench.action.done': 'kind';
   'ui.bench.add': never;
-  'ui.bench.advice': 'kind' | 'setup';
+  'ui.bench.advice': 'kind' | 'risk' | 'setup';
   'ui.bench.advice.label': never;
   'ui.bench.advice.why': 'against' | 'measure' | 'other' | 'part' | 'setup' | 'value';
   'ui.bench.against': never;
   'ui.bench.against.note': 'has';
   'ui.bench.all-runs': never;
   'ui.bench.all-tries': never;
-  'ui.bench.axis': never;
+  'ui.bench.answer.running': 'ended' | 'setups';
+  'ui.bench.aside': never;
   'ui.bench.beside': 'number' | 'part' | 'setup';
   'ui.bench.cell': 'a' | 'b' | 'part';
   'ui.bench.changed': 'list';
   'ui.bench.changed.part': 'model' | 'part';
   'ui.bench.chart': 'x' | 'y';
+  'ui.bench.chart.about': never;
+  'ui.bench.chart.dot': 'cost' | 'score' | 'setup';
+  'ui.bench.chart.hint': never;
+  'ui.bench.chart.unbeaten': never;
   'ui.bench.check': 'number' | 'part';
   'ui.bench.checks': 'count';
   'ui.bench.compare.about': 'most';
@@ -2570,6 +2606,10 @@ export interface MessagePlaceholders {
   'ui.bench.cut': 'folder';
   'ui.bench.delta': 'by' | 'sign' | 'way';
   'ui.bench.diff': 'after' | 'before' | 'list' | 'what';
+  'ui.bench.effort': never;
+  'ui.bench.effort.about': never;
+  'ui.bench.effort.paid': never;
+  'ui.bench.effort.verdict': 'effort' | 'verdict';
   'ui.bench.empty': never;
   'ui.bench.extra': 'part' | 'value';
   'ui.bench.fact': 'fact';
@@ -2578,7 +2618,6 @@ export interface MessagePlaceholders {
   'ui.bench.group': 'group';
   'ui.bench.head': 'column';
   'ui.bench.kept': 'kept';
-  'ui.bench.legend': never;
   'ui.bench.mark': 'mark';
   'ui.bench.measure': 'key';
   'ui.bench.more': 'cost' | 'part' | 'time' | 'tries';
@@ -2587,6 +2626,9 @@ export interface MessagePlaceholders {
   'ui.bench.named.by': 'clear' | 'measure' | 'value';
   'ui.bench.new-name': never;
   'ui.bench.new-suite': never;
+  'ui.bench.next': never;
+  'ui.bench.next.about': never;
+  'ui.bench.next.step': 'step';
   'ui.bench.no-findings': 'read';
   'ui.bench.no-try': never;
   'ui.bench.not-scored': never;
@@ -2622,11 +2664,24 @@ export interface MessagePlaceholders {
   'ui.bench.open-cell': 'score' | 'setup' | 'solved' | 'task';
   'ui.bench.path': never;
   'ui.bench.picked': 'setup' | 'task';
+  'ui.bench.progress': never;
+  'ui.bench.progress.at': 'state';
   'ui.bench.range': 'high' | 'low';
   'ui.bench.reached': 'planned' | 'state' | 'tries';
   'ui.bench.reason': 'reason';
   'ui.bench.result': 'result';
   'ui.bench.risk': 'risk';
+  'ui.bench.row.by-run': never;
+  'ui.bench.row.every': 'part';
+  'ui.bench.row.filter': 'part';
+  'ui.bench.row.fold': 'open';
+  'ui.bench.row.note': never;
+  'ui.bench.row.order': never;
+  'ui.bench.row.rank': never;
+  'ui.bench.row.shown': 'all' | 'shown';
+  'ui.bench.row.state': 'state' | 'tried' | 'tries';
+  'ui.bench.row.title': 'many';
+  'ui.bench.row.worse': 'count';
   'ui.bench.run-in': 'repo';
   'ui.bench.run-name': 'bench' | 'started';
   'ui.bench.run-unknown': never;
@@ -2636,6 +2691,10 @@ export interface MessagePlaceholders {
   'ui.bench.scope': never;
   'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';
+  'ui.bench.settle': 'part';
+  'ui.bench.settle.all': 'tries';
+  'ui.bench.settle.each': 'tries';
+  'ui.bench.settle.go': 'tries';
   'ui.bench.setup.add': never;
   'ui.bench.setup.add-today': never;
   'ui.bench.setup.add-typed': never;
@@ -2681,6 +2740,8 @@ export interface MessagePlaceholders {
   'ui.bench.tab': 'tab';
   'ui.bench.table-note': never;
   'ui.bench.tags': 'kind' | 'size';
+  'ui.bench.tries-close': never;
+  'ui.bench.tries-of': 'setup';
   'ui.bench.try': 'number';
   'ui.bench.try-tab': 'tab';
   'ui.bench.uncounted': never;
@@ -2693,6 +2754,7 @@ export interface MessagePlaceholders {
   'ui.bench.use.done': 'time';
   'ui.bench.use.held': 'key' | 'reason';
   'ui.bench.use.key': 'key';
+  'ui.bench.use.measured': 'tasks' | 'tries';
   'ui.bench.use.no-class': never;
   'ui.bench.use.no-pick': never;
   'ui.bench.use.same': never;

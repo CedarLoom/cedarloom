@@ -124,6 +124,10 @@ msgid "command.partial"
 msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
+msgid "mode.partial"
+msgstr "Die Änderung ist mittendrin fehlgeschlagen. Bereits geändert: {repos}. {command} ist fehlgeschlagen{message, select, null {.} other {: {message}}}"
+
+#. js-lingui-explicit-id
 msgid "journal.unreadable"
 msgstr "{count, plural, one {# Lauf im Laufjournal des Watchers kann nicht gelesen werden, daher fehlt er in dieser Ansicht} other {# Läufe im Laufjournal des Watchers können nicht gelesen werden, daher fehlen sie in dieser Ansicht}}."
 

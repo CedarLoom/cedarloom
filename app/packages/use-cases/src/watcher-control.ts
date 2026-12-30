@@ -40,6 +40,7 @@ import {
   TicketAdded,
   TicketUnready,
   RepoPages,
+  type Refusal,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
@@ -357,9 +358,27 @@ const undoOf = ({ repos, owners }: WatchedClones, change: ModeChange): ModeChang
   };
 };
 
+// The refusal of a mode write after others went through, naming their repositories.
+const partlyChanged = (
+  repos: string[],
+  args: readonly string[],
+  message: unknown,
+): { ok: false; refusal: Refusal } => ({
+  ok: false,
+  refusal: {
+    code: 'mode.partial',
+    params: {
+      repos,
+      command: ['cedarloom', 'mode', ...args].join(' '),
+      message: typeof message === 'string' ? message : null,
+    },
+  },
+});
+
 /**
  * Sets work modes with `cedarloom mode`, which changes only the local watcher. The repositories' own modes go first, so
- * none of them takes the owner's new mode meanwhile; the owner's and the followers are one write.
+ * none of them takes the owner's new mode meanwhile; the owner's and the followers are one write. A write that fails
+ * after others is refused with the repositories those changed.
  */
 export const setMode = async (exec: Exec, change: ModeChange): Promise<Opened<ModeChanged>> => {
   // A list that cannot be read leaves the change without its way back, never undone: `off` must still work.
@@ -368,21 +387,32 @@ export const setMode = async (exec: Exec, change: ModeChange): Promise<Opened<Mo
     throw error;
   });
   const before = listed?.ok ? undoOf(listed.value, change) : null;
-  const run = (args: readonly string[]) => printed(exec, 'cedarloom', ['mode', ...args]);
+  const changed: string[] = [];
   let output = '';
+  const write = async (args: readonly string[]): Promise<Opened<string>> => {
+    try {
+      const done = await printed(exec, 'cedarloom', ['mode', ...args]);
+      if (done.ok) output += done.value;
+      else if (changed.length > 0) return partlyChanged(changed, args, done.refusal.params['message']);
+      return done;
+    } catch (error) {
+      if (changed.length === 0 || !stoppedEarly(error)) throw error;
+      return partlyChanged(changed, args, null);
+    }
+  };
   for (const { repo, workMode } of 'owner' in change ? (change.own ?? []) : []) {
     // One after the other: each writes the user config.
     // oxlint-disable-next-line no-await-in-loop
-    const done = await run([repo, workMode]);
+    const done = await write([repo, workMode]);
     if (!done.ok) return done;
-    output += done.value;
+    changed.push(repo);
   }
-  const done = await run(
+  const done = await write(
     'repo' in change
       ? [change.repo, change.workMode]
       : [change.owner, change.workMode, ...(change.follow ?? []).flatMap((repo) => ['--follow', repo])],
   );
-  return done.ok ? { ok: true, value: { output: output + done.value, before } } : done;
+  return done.ok ? { ok: true, value: { output, before } } : done;
 };
 
 /** A watched repository's settings, each with its config layer and key, from `cedarloom project`. */
