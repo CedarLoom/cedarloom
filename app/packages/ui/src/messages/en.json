@@ -5328,6 +5328,9 @@
           "ext": ["Extension"],
           "id": ["Ships with CedarLoom"],
           "source": ["Git repository"],
+          "hmac": ["Signature (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
           "other": [["kind"]]
         }
       ]

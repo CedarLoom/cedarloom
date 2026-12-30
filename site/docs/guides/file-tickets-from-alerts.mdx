@@ -1,0 +1,135 @@
+---
+slug: /guides/file-tickets-from-alerts
+title: File tickets from alerts
+description: Turn an alert from Sentry, PagerDuty or your own script into a ticket.
+---
+
+# File tickets from alerts
+
+At the end, an alert from Sentry, PagerDuty or a script of your own becomes a ticket in your project. No agent reads it, and no work starts on it until you say so.
+
+This is [experimental](/experimental).
+
+## Before you start
+
+You need:
+
+- the `cedarloom` command and a running watcher, as in [Let CedarLoom build your tickets](/guides/let-cedarloom-build-your-tickets)
+- a project on GitHub, such as `trail-notes`
+- for Sentry and PagerDuty, a tunnel to your computer, such as `cloudflared` with a domain on Cloudflare
+
+## Step 1: Try it with a script
+
+Start with an alert from your own computer. It needs no tunnel.
+
+Make a secret in a file that only you can read:
+
+```sh
+mkdir -p -m 700 ~/.local/share/cedarloom-secrets
+(umask 077; openssl rand -hex 32 > ~/.local/share/cedarloom-secrets/backup)
+```
+
+Then tell CedarLoom about the sender. Use your own project in place of `you/trail-notes`:
+
+```sh
+cedarloom hooks add backup --repo you/trail-notes --token-header Authorization \
+  --secret-file ~/.local/share/cedarloom-secrets/backup --title title --link link
+```
+
+`--title` and `--link` name the fields of the alert that become the title and the link of the ticket. Nothing else is copied.
+
+Check it after a few seconds:
+
+```sh
+cedarloom hooks test backup
+```
+
+The last line should start with `listening: http://127.0.0.1:8790/hooks/backup`.
+
+## Step 2: Send an alert
+
+```sh
+printf 'Authorization: Bearer %s' "$(cat ~/.local/share/cedarloom-secrets/backup)" |
+  curl -H @- --json '{"title": "The nightly backup failed", "link": "https://example.com/backup/42"}' \
+  http://127.0.0.1:8790/hooks/backup
+```
+
+You should see `stored`. A few minutes later at most, your project has a ticket with that title. Send the same alert again while the ticket is open, and no second one appears.
+
+## Step 3: Decide what happens with the ticket
+
+The text of an alert comes from outside, so CedarLoom does not act on it. Read the ticket. If an agent should work on it, remove the last line, `<!-- cedarloom: outside -->`, and [write down what you want](/guides/write-a-ticket).
+
+## Step 4: Open a way in from the internet
+
+CedarLoom listens only on your own computer. For Sentry or PagerDuty, a tunnel passes their messages on. This example uses [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/create-local-tunnel/); any other one works too.
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create alerts
+cloudflared tunnel route dns alerts alerts.example.com
+```
+
+The second command prints the tunnel's ID and the path of its credentials file. Put both in `~/.cloudflared/config.yml`:
+
+```yml
+tunnel: <tunnel ID>
+credentials-file: <path of the credentials file>
+ingress:
+  - hostname: alerts.example.com
+    path: ^/hooks/
+    service: http://127.0.0.1:8790
+  - service: http_status:404
+```
+
+Start it with `cloudflared tunnel run alerts`. Do not add a login in front of the address, as Sentry and PagerDuty could not pass it. CedarLoom checks each message itself.
+
+## Step 5: Connect Sentry
+
+1. In Sentry, open **Settings > Integrations > Custom Integrations** and create an internal integration. As its webhook URL, enter `https://alerts.example.com/hooks/sentry`, and turn on **Alert Rule Action**.
+2. Copy its **Client Secret** into a file. Run this, paste the secret, and press Enter and Ctrl+D:
+
+   ```sh
+   (umask 077; cat > ~/.local/share/cedarloom-secrets/sentry)
+   ```
+
+3. Add the sender:
+
+   ```sh
+   cedarloom hooks add sentry --repo you/trail-notes --hmac-header Sentry-Hook-Signature \
+     --secret-file ~/.local/share/cedarloom-secrets/sentry \
+     --title data.event.title --link data.event.web_url --alert data.event.issue_id
+   ```
+
+4. In an alert rule of your Sentry project, choose the integration as the action.
+
+`--alert` names the field that tells one alert from another. Here it is the Sentry issue: each event has a link of its own, but one ticket per issue is enough.
+
+## Step 6: Connect PagerDuty
+
+1. In PagerDuty, open **Integrations > Generic Webhooks (v3)** and add a webhook with the URL `https://alerts.example.com/hooks/pagerduty`. Choose only the event `incident.triggered`.
+2. PagerDuty shows the secret once. Put it in the file `~/.local/share/cedarloom-secrets/pagerduty`, as in step 5.
+3. Add the sender:
+
+   ```sh
+   cedarloom hooks add pagerduty --repo you/trail-notes --hmac-header X-PagerDuty-Signature \
+     --secret-file ~/.local/share/cedarloom-secrets/pagerduty \
+     --title event.data.title --link event.data.html_url
+   ```
+
+For a service that signs as [Standard Webhooks](https://www.standardwebhooks.com/) defines it, use `--standard` in place of the header.
+
+In depth: [Tickets from alerts](/reference/watcher/intake).
+
+## If it does not work
+
+- **`hooks test` says `not listening`**: start the watcher with `cedarloom start`. `cedarloom logs` shows whether another program uses the port.
+- **The sender gets the answer 401**: the secret in the file is not the sender's, or the header has another name. After you change the file, run `cedarloom restart`.
+- **The sender gets the answer 422**: the title is not where you said. Save a message of the sender in a file, and `cedarloom hooks test <name> <file>` shows what CedarLoom finds in it. Test messages of a service often have no title.
+- **No ticket appears**: `cedarloom logs` names the reason, and the watcher tries again by itself.
+
+To stop, run `cedarloom hooks remove <name>`.
+
+## Next
+
+[Write a ticket an agent can build](/guides/write-a-ticket): turn the alert into work.

@@ -4,7 +4,7 @@ import { removeJob } from './cleanup.mts';
 import { jobContainers, engine, removeContainers, removeFolderImages, stopContainers } from './containers.mts';
 import type { WorkerHost, WorkerTools } from '@cedarloom/contracts/session';
 import { running } from '@cedarloom/shared/lock';
-import { appBotLogin, asApp, configuredApp, providerToken } from './credentials.mts';
+import { appBotLogin, asApp, configSecret, configuredApp, providerToken } from './credentials.mts';
 import { sandboxOrigin } from './origin.mts';
 import { readJob } from './process.mts';
 import { hiddenFiles, operations } from './salvage.mts';
@@ -20,4 +20,4 @@ const HOSTS: Record<string, WorkerHost> = {
 };
 export const workerHost = (provider: string): WorkerHost => (Object.hasOwn(HOSTS, provider) ? HOSTS[provider] : undefined) ?? unknown;
 
-export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeJob, removeFolderImages, engine, operations, hiddenFiles, placed, clearRun, writeBrief, writeMeter, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, screenshots: SCREENSHOTS, flowDraft: FLOW_DRAFT, meter: METER, excluded: EXCLUDED, configuredApp, appBotLogin, providerToken, asApp };
+export const workerTools: WorkerTools = { jobContainers, stopContainers, removeContainers, removeJob, removeFolderImages, engine, operations, hiddenFiles, placed, clearRun, writeBrief, writeMeter, excludeIn, sandboxOrigin, result: RESULT, pullRequestFields: PR_FIELDS, screenshots: SCREENSHOTS, flowDraft: FLOW_DRAFT, meter: METER, excluded: EXCLUDED, configSecret, configuredApp, appBotLogin, providerToken, asApp };

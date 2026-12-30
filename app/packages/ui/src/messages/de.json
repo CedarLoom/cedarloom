@@ -5649,6 +5649,9 @@
           "ext": ["Erweiterung"],
           "id": ["In CedarLoom enthalten"],
           "source": ["Git-Repository"],
+          "hmac": ["Signatur (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
           "other": [["kind"]]
         }
       ]

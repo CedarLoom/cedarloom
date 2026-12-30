@@ -2377,7 +2377,7 @@ msgstr "Art"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.row-kinds"
-msgstr "{kind, select, run {Befehl} ext {Erweiterung} id {In CedarLoom enthalten} source {Git-Repository} other {{kind}}}"
+msgstr "{kind, select, run {Befehl} ext {Erweiterung} id {In CedarLoom enthalten} source {Git-Repository} hmac {Signatur (HMAC)} token {Token} standard {Standard Webhooks} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
