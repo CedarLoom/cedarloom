@@ -1,8 +1,12 @@
 import './setting-name.css';
 import { Code, CopyButton, Title, Tooltip, UnstyledButton } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, use } from 'react';
+import { createPortal } from 'react-dom';
 import { text } from './message.ts';
 import { useJump } from './setting-jump.ts';
+
+/** Where the key of the name goes; it stays beside the title until that place is there, as in a server render. */
+export const KeySlot = createContext<HTMLElement | null | undefined>(undefined);
 
 /** The ids that name a control after the heading and the key of `SettingName` with `id`. */
 export const namedBy = (id: string): string => `${id}-title ${id}-key`;
@@ -39,13 +43,15 @@ export const SettingName = ({
   children?: ReactNode;
 }): ReactNode => {
   const heading = useJump(jumpKey);
+  const keyAt = use(KeySlot);
+  const label = settingKey !== null && <KeyLabel id={id} name={settingKey} />;
   return (
     <div className="setting-name">
       <div className="setting-name-line">
         <Title ref={heading} order={3} size="sm" id={`${id}-title`} tabIndex={-1}>
           {title ?? settingKey}
         </Title>
-        {settingKey !== null && <KeyLabel id={id} name={settingKey} />}
+        {keyAt ? createPortal(label, keyAt) : label}
         {children}
       </div>
     </div>

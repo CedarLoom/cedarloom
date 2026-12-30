@@ -1273,6 +1273,7 @@ export const MESSAGE_IDS = [
   'ui.settings.row-up',
   'ui.settings.save',
   'ui.settings.saved',
+  'ui.settings.saved-here',
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
@@ -1299,6 +1300,7 @@ export const MESSAGE_IDS = [
   'ui.settings.undo',
   'ui.settings.undo-changed',
   'ui.settings.undone',
+  'ui.settings.undone-here',
   'ui.settings.unfinished',
   'ui.settings.worth',
   'ui.show-all',
@@ -2886,6 +2888,7 @@ export interface MessagePlaceholders {
   'ui.settings.row-up': 'key' | 'n';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
+  'ui.settings.saved-here': 'removed' | 'scope';
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
@@ -2912,6 +2915,7 @@ export interface MessagePlaceholders {
   'ui.settings.undo': 'key';
   'ui.settings.undo-changed': 'key' | 'removed' | 'value';
   'ui.settings.undone': 'key';
+  'ui.settings.undone-here': never;
   'ui.settings.unfinished': never;
   'ui.settings.worth': never;
   'ui.show-all': 'count';

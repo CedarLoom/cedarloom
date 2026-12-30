@@ -1,5 +1,5 @@
-// CLI backend for `cedarloom notify test`: sends one test notice to every place notifications go (the desktop, notify.ntfy,
-// notify.command and notify.providers of the user config) and prints for each whether it was sent, and why not.
+// CLI backend for `cedarloom notify test`: sends one test notice to every place notifications go (the desktop, notify.ntfy, each
+// chat of notify.chat, notify.command and notify.providers of the user config) and prints for each whether it was sent, and why not.
 // Usage: node notify-test.mts
 // Exit 0 all sent, 1 one failed, none is set up or the user config is no JSON.
 import { readFileSync } from 'node:fs';

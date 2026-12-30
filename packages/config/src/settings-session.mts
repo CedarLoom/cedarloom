@@ -119,13 +119,13 @@ const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Com
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
 // A secret's source: a file or a command that prints it.
-const FILE: Record<string, Schema> = { file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') };
-const COMMAND: Record<string, Schema> = { command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } };
-export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [exactly(FILE), exactly(COMMAND)], description });
+export const SECRET_FILE = pattern(ABSOLUTE, 'The absolute path of a file only you can read.');
+export const SECRET_COMMAND: Schema = { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' };
+export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [exactly({ file: SECRET_FILE }), exactly({ command: SECRET_COMMAND })], description });
 // An own endpoint's address, alone or with the source of its key.
 const endpointSchema = (description: string): Schema => {
   const keyed = pattern(KEYED_ADDRESS, 'The address, https:// outside this machine.');
-  return ruled(ENDPOINT_RULE, { anyOf: [exactly({ baseUrl: pattern(ADDRESS, 'The address of a server that takes no key.') }), exactly({ baseUrl: keyed, ...FILE }), exactly({ baseUrl: keyed, ...COMMAND })], description });
+  return ruled(ENDPOINT_RULE, { anyOf: [exactly({ baseUrl: pattern(ADDRESS, 'The address of a server that takes no key.') }), exactly({ baseUrl: keyed, file: SECRET_FILE }), exactly({ baseUrl: keyed, command: SECRET_COMMAND })], description });
 };
 const MODEL_TITLES: Record<ModelRoute, string> = { openrouter: 'OpenRouter key', deepseek: 'DeepSeek key', moonshotai: 'Moonshot AI key', zai: 'Z.ai key', minimax: 'MiniMax key', alibaba: 'Alibaba Cloud key', mistral: 'Mistral key', 'openai-compatible': 'Your own model endpoint' };
 // approve alone may be left out.

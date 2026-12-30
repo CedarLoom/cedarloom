@@ -28,7 +28,7 @@ import { OriginText } from './setting-origin.tsx';
 import { isLooser, loosening } from './setting-rank.ts';
 import { type Carried, RefusedLine, SavedLine, useCarry, useLastChange } from './said.tsx';
 import { Section } from './section.tsx';
-import { SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
+import { SaidHere, SettingLine, SettingLines, SettingParts } from './setting-line.tsx';
 import { type Back, matches } from './setting-rows.ts';
 import { namedBy, SettingName } from './setting-name.tsx';
 import { Effects } from './settings-form.tsx';
@@ -477,27 +477,29 @@ const PartItem = ({ client, feature, part, states, scope, heldOf }: PartProps): 
   const id = `setting-${part.key.replaceAll('.', '-')}`;
   return (
     <div className="feature-part" role="group" aria-labelledby={namedBy(id)}>
-      <RowInfo
-        id={id}
-        reasonId={`${id}-reason`}
-        title={partTitle(titles, part.key)}
-        settingKey={part.key}
-        row={{ model: part.model, effects: [], source: part.source }}
-        description={text('ui.settings.part-description', { part: idPart(part.key) })}
-        refusal={refusal}
-        question={question}
-      >
-        <Switch
-          checked={part.on}
-          disabled={busy || back.asked !== null || back.saving.sending || refusal !== null}
-          aria-labelledby={namedBy(id)}
-          aria-describedby={refusal === null ? undefined : `${id}-reason`}
-          onChange={toggle}
-        />
-      </RowInfo>
-      <SwitchResult name={part.key} error={switching.error} busy={busy} changed={changed} isLast={isLast} back={back}>
-        {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
-      </SwitchResult>
+      <SaidHere>
+        <RowInfo
+          id={id}
+          reasonId={`${id}-reason`}
+          title={partTitle(titles, part.key)}
+          settingKey={part.key}
+          row={{ model: part.model, effects: [], source: part.source }}
+          description={text('ui.settings.part-description', { part: idPart(part.key) })}
+          refusal={refusal}
+          question={question}
+        >
+          <Switch
+            checked={part.on}
+            disabled={busy || back.asked !== null || back.saving.sending || refusal !== null}
+            aria-labelledby={namedBy(id)}
+            aria-describedby={refusal === null ? undefined : `${id}-reason`}
+            onChange={toggle}
+          />
+        </RowInfo>
+        <SwitchResult name={part.key} error={switching.error} busy={busy} changed={changed} isLast={isLast} back={back}>
+          {text('ui.feature.part-on', { key: part.key, on: String(part.on) })}
+        </SwitchResult>
+      </SaidHere>
     </div>
   );
 };

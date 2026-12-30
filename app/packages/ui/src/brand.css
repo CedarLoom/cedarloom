@@ -11,6 +11,11 @@
   --switch-color: var(--cl-accent);
 }
 
+/* A switch that is off has an edge as clear as any control's. */
+.mantine-Switch-input:not(:checked) + .mantine-Switch-track {
+  border: 1px solid var(--cl-control-line);
+}
+
 .mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb {
   --switch-thumb-bg: var(--mantine-primary-color-contrast);
 }

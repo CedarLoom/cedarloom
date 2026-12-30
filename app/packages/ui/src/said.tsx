@@ -88,6 +88,12 @@ const UndoButton = ({ name, undo }: { name: string; undo: () => void }): ReactNo
   </InUndo>
 );
 
+// The line hides the row's key and origin, which can hold the focus, as after a Tab from a field that saves.
+const takeHiddenFocus = (node: HTMLElement | null): void => {
+  const origin = node?.closest('.setting-line-where')?.querySelector(':scope > .setting-line-origin');
+  if (origin?.contains(document.activeElement)) node?.focus();
+};
+
 /**
  * Says in the line under the page's title that a change of the setting `name` is made, with Undo in the status line unless
  * `undo` is null; with `focus` it takes the focus as it appears, as where the button that had it is gone.
@@ -113,7 +119,7 @@ export const SavedLine = ({
     <InNote>
       <div className="page-said">
         <WithFindings findings={findings}>
-          <Text size="sm" c="dimmed" role="status" tabIndex={-1} ref={takesFocus ? focused : undefined}>
+          <Text size="sm" c="dimmed" role="status" tabIndex={-1} ref={takesFocus ? focused : takeHiddenFocus}>
             {children}
           </Text>
         </WithFindings>

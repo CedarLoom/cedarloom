@@ -17,7 +17,8 @@
 }
 
 /* Below the page's last row nothing else lets it scroll clear of the status line. */
-.setting-question:not([data-above])::after {
+.setting-question:not([data-above])::after,
+.setting-line-said > .page-said:has([role="alert"], h2)::after {
   content: "";
   position: absolute;
   top: 100%;
