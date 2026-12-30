@@ -118,7 +118,7 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
 }
 // The class of an issue or pull request of home by its risk labels (labelRisk), high without one.
 export const taskRisk = (home: string, labels: string[]): Risk => labelRisk(labels, [labelsOf(home).risk]) ?? 'high';
-export const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
+export const labelerOf = (repo: string, label: string, poll: Pick<Poll, 'labelers'>) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);
   if (known?.updatedAt === updatedAt) return known.login;

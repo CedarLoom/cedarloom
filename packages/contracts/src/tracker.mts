@@ -14,7 +14,7 @@
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AlertKind, AlertTool, AlertUpdate, SecurityAlert } from './alerts.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV, JIRA_ENV, LINEAR_ENV } from './env.mts';
-import type { HostedProvider, Support } from './names.mts';
+import type { HostedProvider, Support, Visibility } from './names.mts';
 import type { AnswerInput } from '@cedarloom/shared/question';
 import type { Account, Identity } from './tracker-accounts.mts';
 import type { HostRule, RuleChange, RuleOffer, RuleTarget } from './tracker-rules.mts';
@@ -431,8 +431,8 @@ export type RepositoryProvider = RepositoryLinks & {
 
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
-  // Whether repo is public: true unless its provider says it is private.
-  isPublic(repo: string): boolean;
+  // Who reads repo: all, the signed-in accounts of its host, enterprise or organization alone (internal), or those given access (private).
+  visibility(repo: string): Visibility;
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both. etags: the
   // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.
