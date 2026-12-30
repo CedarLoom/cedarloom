@@ -11,7 +11,7 @@ The other plugin pages state each hook with its settings and limits:
 - [Claude Code settings](claude-code.md): how to switch CedarLoom off per project, and Code Mode.
 - [GitHub Copilot CLI](copilot.md): the install there, what loads, and what no real run has shown yet.
 
-The file formats CedarLoom reads: [Scorer files](scorers.md) for rubric scores and [Bench suite files](suites.md) for the bench.
+The file formats CedarLoom reads: [Scorer files](scorers.md) for rubric and command scores and [Bench suite files](suites.md) for the bench.
 
 To install CedarLoom, start with [Get started](../../README.md); for the commands you type, see [Skills](../skills.md).
 

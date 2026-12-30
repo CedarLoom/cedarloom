@@ -2,7 +2,7 @@
 
 ## `cedarloom score <owner/repo#n>... [--dry-run] [--json | --jsonl]` and `cedarloom score --unscored [--since <time>] [--repo <owner/repo>] [--dry-run] [--json | --jsonl]`
 
-Runs the plugin's `score.mts --task` and grades the jobs of each task named, the issue or pull request (up to 50), with the [rubric scorers](../monitor.md#rubric-scores): each ended worker job of it, on any agent, in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`. `--unscored` takes in place of the list each finished task that you did not score and no judge scored a job of, though a script scorer may have, since `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days back by default) and of `--repo` only where given.
+Runs the plugin's `score.mts --task` and grades the jobs of each task named, the issue or pull request (up to 50), with the [rubric scorers](../monitor.md#rubric-scores): each ended worker job of it, on any agent, in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`. `--unscored` takes in place of the list each finished task that you did not score and no judge scored a job of, though a script or command scorer may have, since `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days back by default) and of `--repo` only where given.
 
 - A task refused while `features.judge` is off for its repository is reported as refused, and the others are graded.
 - A job whose transcript cannot be read is named as such and not graded ([which transcripts are read](../monitor.md#rubric-scores)).

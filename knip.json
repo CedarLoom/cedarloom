@@ -88,6 +88,12 @@
         "test/*.test.mts"
       ]
     },
+    "packages/monitor": {
+      "entry": [
+        "src/scorer.mts",
+        "test/*.test.mts"
+      ]
+    },
     "packages/providers": {
       "entry": [
         "src/session/app-check.mts",
