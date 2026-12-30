@@ -270,3 +270,40 @@ test('bench screen graded tests and bench screen literals only refuse missing ex
   assert.equal(out.status, 1, out.stderr);
   assert.deepEqual([...out.stdout.matchAll(/w\.test\.mjs: ([^;\n]+)/g)].map((m) => m[1]), ['17', 'missing', 'dir/file', '--keep']);
 });
+
+test('bench best: each configuration runs once, then only the best runs again, and a try that does not count ranks nothing', async () => {
+  const efforts = ['high', 'medium'].map((effort) => ({ ...CLAUDE, effort }));
+  const { repo, suite, lines } = machine('fail,pass,pass,pass,pass', { configurations: efforts });
+  const { runs, stopped } = await runSuite(suite, { repo, k: 3, best: 1, log: () => {} });
+  assert.equal(stopped, null);
+  assert.deepEqual(runs.map((r) => [r.configuration.effort, r.run, r.solved]), [['high', 1, false], ['medium', 1, true], ['medium', 2, true], ['medium', 3, true]]);
+  assert.deepEqual([lines().at(-1)!.planned, lines().at(-1)!.cells.map((c) => c.tries)], [4, [1, 3]]);
+  // The first configuration solves its task, but read the answer, so the unsolved one is the only one ranked.
+  const peeked = machine('peek,fail,fail', { configurations: efforts });
+  const ranked = await runSuite(peeked.suite, { repo: peeked.repo, k: 2, best: 1, log: () => {} });
+  assert.deepEqual(ranked.runs.map((r) => [r.configuration.effort, r.run]), [['high', 1], ['medium', 1], ['medium', 2]]);
+});
+
+test('bench more: added tries join their run, for the named configuration, and are refused once its task changed', () => {
+  const { repo, suite } = machine('fail,pass,pass,pass', { configurations: [CLAUDE, { ...CLAUDE, effort: 'medium' }] });
+  const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
+  mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true } }));
+  const save = (tasks: object[]) => writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ schemaVersion: 1, name: 'core', configurations: suite.configurations, tasks }));
+  const bench = (...args: string[]) => spawnSync(process.execPath, [BENCH, ...args], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  const listed = () => (JSON.parse(bench('runs', '--json').stdout) as { runs: { run: string; state: string; tries: number; planned: number; solved: number }[] }).runs;
+  save(suite.tasks);
+  const first = bench('run', 'core', '--k', '1');
+  assert.equal(first.status, 0, first.stderr);
+  const { run } = listed()[0]!;
+  const more = bench('run', '--more', run, '--config', 'claude:opus:medium', '--k', '2');
+  assert.equal(more.status, 0, more.stderr);
+  assert.match(more.stdout, /add done +0\/1 .*3\/3 /);
+  const after = listed().map((r) => [r.run, r.state, r.tries, r.planned, r.solved]);
+  assert.deepEqual(after, [[run, 'done', 4, 4, 3]]);
+  save([{ ...suite.tasks[0]!, successCriteria: ['test -e done'] }]);
+  const refused = bench('run', '--more', run);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no more tries: add done: its prompt, commits or checks changed since the run/);
+  assert.deepEqual(listed().map((r) => [r.run, r.state, r.tries, r.planned, r.solved]), after);
+});
