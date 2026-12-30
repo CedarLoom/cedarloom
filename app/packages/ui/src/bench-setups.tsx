@@ -125,67 +125,71 @@ const Setup = ({ row, name, models, flows, update, remove }: SetupProps): ReactN
   );
 };
 
+// The setup of a model picked from the list: a plain run of it.
+const plain = (model: Model): BenchConfiguration => ({ ...model, variant: 'full' });
+
+const nextId = (rows: readonly SetupRow[]): number => Math.max(0, ...rows.map(({ id }) => id)) + 1;
+
+const withToday = (rows: readonly SetupRow[], configuration: BenchConfiguration): SetupRow[] => [
+  { id: nextId(rows), today: true, configuration },
+  ...rows,
+];
+
+// The rows with the model's setup taken out, or added where none is: as today's own where it is that.
+const toggled = (rows: readonly SetupRow[], today: BenchConfiguration | null, model: Model): SetupRow[] => {
+  const configuration = plain(model);
+  const key = setupText(configuration);
+  const others = rows.filter((row) => setupText(row.configuration) !== key);
+  if (others.length < rows.length) return others;
+  if (today !== null && key === setupText(today)) return withToday(rows, today);
+  return [...rows, { id: nextId(rows), today: false, configuration }];
+};
+
+type TableProps = Shared & { rows: readonly SetupRow[]; change: (rows: SetupRow[]) => void };
+
+const SetupTable = ({ rows, models, flows, change }: TableProps): ReactNode => (
+  <div className="bench-setups">
+    <Table verticalSpacing="xs">
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>{text('ui.agents.model')}</Table.Th>
+          <Table.Th w={80}>{text('ui.agents.effort')}</Table.Th>
+          <Table.Th w="30%">{text('ui.bench.setup.flow')}</Table.Th>
+          <Table.Td w="17rem" />
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {rows.map((row, index) => (
+          <Setup
+            key={row.id}
+            row={row}
+            name={row.today ? text('ui.bench.setup.today') : text('ui.bench.setup.number', { number: index + 1 })}
+            models={models}
+            flows={flows}
+            update={(configuration) => change(rows.map((one) => (one.id === row.id ? { ...one, configuration } : one)))}
+            remove={() => change(rows.filter(({ id }) => id !== row.id))}
+          />
+        ))}
+      </Table.Tbody>
+    </Table>
+  </div>
+);
+
 /**
  * The setups a run compares, one table row each: today's first and fixed, the others with their model, effort, flow and
  * other settings. No setup is added twice.
  */
 export const SetupRows = ({
-  rows,
   today,
-  models,
   efforts,
-  flows,
-  change,
-}: Shared & {
-  rows: readonly SetupRow[];
-  today: BenchConfiguration | null;
-  efforts: BenchToday['efforts'];
-  change: (rows: SetupRow[]) => void;
-}): ReactNode => {
+  ...shown
+}: TableProps & { today: BenchConfiguration | null; efforts: BenchToday['efforts'] }): ReactNode => {
+  const { rows, models, change } = shown;
   const [adding, setAdding] = useState(false);
-  const nextId = Math.max(0, ...rows.map(({ id }) => id)) + 1;
-  const todays = today === null ? null : setupText(today);
   const picked = new Set(rows.map(({ configuration }) => setupText(configuration)));
-  // The setup of a model picked from the list: a plain run of it.
-  const plain = (model: Model): BenchConfiguration => ({ ...model, variant: 'full' });
-  const addToday = (configuration: BenchConfiguration): void =>
-    change([{ id: nextId, today: true, configuration }, ...rows]);
-  const toggle = (model: Model): void => {
-    const configuration = plain(model);
-    const key = setupText(configuration);
-    if (picked.has(key)) change(rows.filter((row) => setupText(row.configuration) !== key));
-    else if (today !== null && key === todays) addToday(today);
-    else change([...rows, { id: nextId, today: false, configuration }]);
-  };
   return (
     <Stack gap="md">
-      <div className="bench-setups">
-        <Table verticalSpacing="xs">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>{text('ui.agents.model')}</Table.Th>
-              <Table.Th w={80}>{text('ui.agents.effort')}</Table.Th>
-              <Table.Th w="30%">{text('ui.bench.setup.flow')}</Table.Th>
-              <Table.Td w="17rem" />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {rows.map((row, index) => (
-              <Setup
-                key={row.id}
-                row={row}
-                name={row.today ? text('ui.bench.setup.today') : text('ui.bench.setup.number', { number: index + 1 })}
-                models={models}
-                flows={flows}
-                update={(configuration) =>
-                  change(rows.map((one) => (one.id === row.id ? { ...one, configuration } : one)))
-                }
-                remove={() => change(rows.filter(({ id }) => id !== row.id))}
-              />
-            ))}
-          </Table.Tbody>
-        </Table>
-      </div>
+      <SetupTable {...shown} />
       <Group gap="xs">
         <Button size="xs" variant="default" onClick={() => setAdding(true)}>
           {text('ui.bench.setup.add')}
@@ -193,8 +197,8 @@ export const SetupRows = ({
         <Button
           size="xs"
           variant="default"
-          disabled={todays === null || picked.has(todays) || rows.some((row) => row.today)}
-          onClick={() => today !== null && addToday(today)}
+          disabled={today === null || picked.has(setupText(today)) || rows.some((row) => row.today)}
+          onClick={() => today !== null && change(withToday(rows, today))}
         >
           {text('ui.bench.setup.add-today')}
         </Button>
@@ -205,7 +209,7 @@ export const SetupRows = ({
         models={models}
         efforts={efforts}
         picked={(model) => picked.has(setupText(plain(model)))}
-        toggle={toggle}
+        toggle={(model) => change(toggled(rows, today, model))}
       />
     </Stack>
   );
