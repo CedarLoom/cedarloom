@@ -1,45 +1,53 @@
 ---
 slug: /experimental
 title: Experimental
-description: The agents, trackers and services of CedarLoom that are not part of the 1.0 promise.
+description: When an agent, tracker, service or feature of CedarLoom counts as supported, and the check each experimental one still lacks.
 ---
 
 # Experimental
 
 What stands on this page is **not part of the 1.0 promise** ([What 1.0 keeps](/what-1-0-keeps)): it can change or go in any release. Most of it follows the vendor's documentation and has not been tried against a live account or in a live session.
 
+## When an entry is supported
+
+An entry is supported, and leaves this page, when all of this holds:
+
+- **The real software passes the entry's suite.** A server in a container counts. Responses recorded from documentation do not.
+- **A ticket goes from pick to merged with it**, where the entry has a part in that.
+- **The check repeats**, on each change to the entry or weekly.
+
+Support covers what the check runs, such as the tested versions of a server. Each entry below names the check it still lacks.
+
 ## Agents
 
-| Experimental | Details |
-|---|---|
-| GitHub Copilot CLI: the plugin and its workers | [GitHub Copilot CLI](../../docs/plugins/copilot.md) |
-| OpenCode workers of the watcher | [Session providers](../../docs/providers/session.md) |
-| Antigravity workers in a `podman` or `docker` sandbox | [Sandbox](../../docs/providers/sandbox.md#the-container-sandboxes) |
+| Experimental | Missing check | Details |
+|---|---|---|
+| GitHub Copilot CLI: the plugin and its workers | A repeated run in a live Copilot session, of the plugin and of a worker that takes a ticket to its merge | [GitHub Copilot CLI](../../docs/plugins/copilot.md) |
+| OpenCode workers of the watcher | A repeated run of a worker on a live model that takes a ticket to its merge | [Session providers](../../docs/providers/session.md) |
+| Antigravity workers in a `podman` or `docker` sandbox | A repeated run of a worker that takes a ticket to its merge, which needs a billed Gemini API key | [Sandbox](../../docs/providers/sandbox.md#the-container-sandboxes) |
 
 ## Git hosts and issue trackers
 
-GitHub is the supported host and tracker.
+GitHub, Gitea and Forgejo are the supported hosts and trackers, Gitea and Forgejo at the [versions the weekly run tests](../../docs/providers/index.md#support).
 
-| Experimental | Used for | Details |
-|---|---|---|
-| GitLab | merge requests and issues | [GitLab](../../docs/providers/index.md#gitlab) |
-| Gitea and Forgejo | pull requests and issues | [Gitea and Forgejo](../../docs/providers/index.md#gitea-and-forgejo) |
-| Azure DevOps | pull requests and work items | [Azure DevOps](../../docs/providers/index.md#azure-devops) |
-| Jira | issues | [Jira](../../docs/providers/index.md#jira) |
-| Linear | issues | [Linear](../../docs/providers/index.md#linear) |
+| Experimental | Used for | Missing check | Details |
+|---|---|---|---|
+| GitLab | merge requests and issues | A ticket from pick to merged in the weekly run, and the suite on an edition with Premium features: the run tests the Community Edition, without a ticket | [GitLab](../../docs/providers/index.md#gitlab) |
+| Azure DevOps | pull requests and work items | The suite and a ticket from pick to merged on a real organization or server | [Azure DevOps](../../docs/providers/index.md#azure-devops) |
+| Jira | issues | The suite on a real site, and a ticket of it built, merged and closed | [Jira](../../docs/providers/index.md#jira) |
+| Linear | issues | The suite on a real workspace, and a ticket of it built, merged and closed | [Linear](../../docs/providers/index.md#linear) |
 
 The [provider matrix](../../docs/providers/matrix.md) lists what each one can do.
 
 ## Model services
 
-Most model providers that serve open-weight models are experimental: OpenRouter, DeepSeek, Moonshot AI, Z.ai, MiniMax, Alibaba, Mistral and the model servers of extensions. An OpenAI-compatible endpoint of your own is not, but the OpenCode worker that uses it is ([Model providers](../../docs/providers/models.md)).
+Most model providers that serve open-weight models are experimental: OpenRouter, DeepSeek, Moonshot AI, Z.ai, MiniMax, Alibaba, Mistral and the model servers of extensions. Each lacks a repeated run of a worker on its live endpoint that takes a ticket to its merge. An OpenAI-compatible endpoint of your own is supported, but the OpenCode worker that uses it is experimental ([Model providers](../../docs/providers/models.md)).
 
 ## Features
 
-| Experimental | Details |
-|---|---|
-| Review against specs | [The review loop](../../docs/review-loop.md#review-against-specs-experimental) |
-| Outside trackers that build in a repository | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers-experimental) |
-| The review bot and round gate measures | [Task records](../../docs/monitor.md#task-records) |
-| The container runtime of a worker, `sandboxRuntime` | [Sandbox](../../docs/providers/sandbox.md#its-runtime) |
-| The share of merged changes that were reverted or changed within 14 days | [Kaizen measures](../../docs/monitor.md#kaizen-measures) |
+| Experimental | Missing check | Details |
+|---|---|---|
+| Review against specs | A repeated run in which a real reviewer judges a change against a spec | [The review loop](../../docs/review-loop.md#review-against-specs-experimental) |
+| Outside trackers that build in a repository, unless tracker and repository are both on Gitea or Forgejo | A queued ticket of that tracker built, merged and closed in a repeated run | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers) |
+| The review bot and round gate measures | A repeated run on the threads of a real review bot | [Task records](../../docs/monitor.md#task-records) |
+| The container runtime of a worker, `sandboxRuntime`, other than `runsc` (gVisor) on Docker | The container engine test in CI under that runtime and engine | [Sandbox](../../docs/providers/sandbox.md#its-runtime) |

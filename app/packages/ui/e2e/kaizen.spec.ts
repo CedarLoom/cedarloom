@@ -8,6 +8,7 @@ import {
   type Answers,
   viewWith,
   accessibleInBoth,
+  boxOf,
   marksStore,
   expectTips,
   fitsEverywhere,
@@ -64,7 +65,7 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
   return { panel, pane, openProposal, sent };
 };
 
-// The passed and failed runs per day, failed runs and ranked causes of the recorded scores and improvements.
+// The check rows, failures by reason, runs per day and ranked causes of the recorded scores and improvements.
 const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => {
   await expect(panel.getByRole('listitem').filter({ hasText: 'Scorer tokens' })).toHaveText(
     'Scorer tokens56K48.2K input, 1.4K output, 6.4K cache write (1 run unread)',
@@ -72,38 +73,46 @@ const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => 
   await expect(panel.getByRole('listitem').filter({ hasText: 'Tune tokens' })).toHaveText(
     'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
   );
-  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' }), [
-    '2026-12-07Passed0Failed0',
-    '2026-12-08Passed3Failed1',
-    '2026-12-09Passed5Failed0',
-    '2026-12-10Passed0Failed0',
-    '2026-12-11Passed1Failed1',
-    '2026-12-12Passed0Failed0',
-    '2026-12-13Passed0Failed0',
-    '2026-12-14Passed0Failed0',
+  await expectTips(page, panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }), [
+    '2026-12-07Passed0Partly0Failed0',
+    '2026-12-08Passed2Partly1Failed1',
+    '2026-12-09Passed3Partly2Failed0',
+    '2026-12-10Passed0Partly0Failed0',
+    '2026-12-11Passed1Partly0Failed1',
+    '2026-12-12Passed0Partly0Failed0',
+    '2026-12-13Passed0Partly0Failed0',
+    '2026-12-14Passed0Partly0Failed0',
   ]);
-  await panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' }).blur();
+  await panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }).blur();
   await expect(
-    panel.getByRole('img', { name: 'Passed and failed checks of procedure-compliance per day' }),
+    panel.getByRole('img', { name: 'Passed and failed checks of Workflow steps followed per day' }),
   ).toBeVisible();
   const table = (index: number) => panel.locator('table:not(.chart-numbers table)').nth(index).locator('tbody tr');
-  await expect(table(0)).toHaveText(['efficiency11982%', 'procedure-compliance6467%']);
-  await expect(table(1)).toHaveCount(4);
-  await expect(table(1).nth(0).getByRole('link', { name: 'acme/app#42' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/issues/42',
-  );
-  await expect(table(1).nth(2)).toContainText('local session');
+  // Passed, partly, failed, the change to the window before and the tasks.
+  await expect(table(0).locator('td:not(:first-child)')).toHaveText([
+    '55%',
+    '27%',
+    '18%',
+    '-15 points',
+    '9',
+    '50%',
+    '17%',
+    '33%',
+    /none$/,
+    '5',
+  ]);
+  await expect(table(0).first()).toContainText('Whether the run reached its result without wasted tool calls.');
+  await expect(table(0).first()).toContainText('A script checks it');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Proposals' })).toHaveText('Proposals2');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Open tickets' })).toHaveText('Open tickets1');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Closed tickets' })).toHaveText('Closed tickets1');
-  await expect(table(2)).toHaveText(['claude sonnet1275%', 'codex gpt-63too few to say']);
-  await expect(table(3).locator('td:first-child')).toHaveText([
+  await expect(table(1)).toHaveText(['claude sonnet1275%', 'codex gpt-63too few to say']);
+  await expect(table(2).locator('td:first-child')).toHaveText([
     'gate skipped before push',
     'repeated failing command',
     'unchanged files reread',
   ]);
-  await expect(table(3).nth(0).getByRole('link', { name: '#1310 open' })).toHaveAttribute(
+  await expect(table(2).nth(0).getByRole('link', { name: '#1310 open' })).toHaveAttribute(
     'href',
     'https://github.com/acme/kaizen/issues/1310',
   );
@@ -275,7 +284,7 @@ test('kaizen proposals: Dismiss asks why, shows a refusal, keeps the dismissed p
   ]);
 });
 
-test("kaizen: the view plots each scorer's passed and failed runs per day and lists the failed runs and the ranked causes", async ({
+test('kaizen: the view lists each check with its shares, plots its runs per day and ranks the causes', async ({
   page,
 }) => {
   const asked: [string | null, string[]][] = [];
@@ -343,7 +352,9 @@ test('mishaps: the Mishaps tab of Kaizen ranks the causes by their Seen lines an
   await expect(row('test-timeouts')).toHaveText(/116.*10\.3Mark seen/);
   await panel.getByRole('tab', { name: 'Scores' }).click();
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
-  await expect(panel.getByRole('img', { name: 'Passed and failed checks of efficiency per day' })).toBeVisible();
+  await expect(
+    panel.getByRole('img', { name: 'Passed and failed checks of No wasted tool calls per day' }),
+  ).toBeVisible();
 });
 
 test('choices view: newest first with level and risk, kept by risk, an empty window, in light and dark', async ({
@@ -402,13 +413,61 @@ test('kaizen: "The judge was wrong" on a judge\'s row keeps that verdict, and th
     },
     '/kaizen',
   );
-  const row = panel.getByRole('row', { name: /acme\/app#42/ });
+  await panel.getByRole('button', { name: 'No wasted tool calls', exact: true }).click();
+  await panel.getByRole('button', { name: /same failing test command/ }).click();
+  const row = runRows(panel, 'acme/app#42');
   await row.getByRole('button', { name: 'The judge was wrong' }).click();
   await expect(row).toContainText('You said the judge was wrong');
   expect(sent).toEqual([{ job: 'acme-app-42-1', scorer: 'efficiency' }]);
   // A local session has no job to name.
-  await expect(panel.getByRole('row', { name: /local session/ }).getByRole('button')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Workflow steps followed', exact: true }).click();
+  await panel.getByRole('button', { name: /pushed without running/ }).click();
+  await expect(runRows(panel, 'local session')).toHaveCount(1);
+  await expect(runRows(panel, 'local session').getByRole('button')).toHaveCount(0);
 });
+
+test('kaizen: failures stand by reason under their check, without a score, and opening one moves nothing above', async ({
+  page,
+}) => {
+  const scores = RubricScores.parse(recordedRead('scores.json'));
+  const [first] = scores.failed;
+  // One cause seen three times, its counts apart.
+  const failed = [12, 14, 31].map((waste, index) =>
+    Object.assign({}, first, {
+      job: `acme-app-42-${String(index)}`,
+      reason: `${String(waste)} repeated calls, 0 of them a retry of a failed call.`,
+    }),
+  );
+  await viewWith(page, { ...kaizenAnswers, 'GET /api/scores': () => [200, { ...scores, failed }] }, '/kaizen');
+  const panel = page.getByRole('main');
+  // A check without failures opens nothing.
+  await expect(panel.getByRole('button', { name: 'Workflow steps followed', exact: true })).toHaveCount(0);
+  const openAt = async (width: number): Promise<void> => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    const check = panel.getByRole('button', { name: 'No wasted tool calls', exact: true });
+    const heading = panel.getByRole('heading', { name: 'Checks', exact: true });
+    // What still loads above would move them by itself.
+    await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
+    await check.scrollIntoViewIfNeeded();
+    const above = [await boxOf(heading), await boxOf(check)];
+    await check.click();
+    const reason = panel.getByRole('button', { name: /N repeated calls, N of them/ });
+    await expect(reason).toContainText('3 times');
+    expect([await boxOf(heading), await boxOf(check)]).toEqual(above);
+    await reason.click();
+    await expect(runRows(panel, '31 repeated calls')).toBeVisible();
+    await expect(panel.locator('table table thead th')).toHaveText(['Time', 'Task', 'Label', 'Reason', 'Action']);
+    await expect(check).toHaveAttribute('aria-expanded', 'true');
+    await accessibleInBoth(page);
+  };
+  await openAt(390);
+  await openAt(1440);
+  await fitsEverywhere(page);
+});
+
+// The runs under an opened reason; the check's detail row around them holds their text too.
+const runRows = (panel: Locator, hasText: string): Locator => panel.locator('table table tbody tr').filter({ hasText });
 
 // A check of a task as a score run prints it.
 const checked = (passed: boolean) => ({ scorer: 'efficiency', passed });

@@ -70,7 +70,7 @@ export function sourceKey(url: string): string {
   return s.replace(/^(?:[a-z]+:\/\/[^/]*|[^/:@]+@[^/:]+:)/i, (host) => host.toLowerCase());
 }
 
-// A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
+// A repository or issue provider's status: experimental, without a check that supported asks for (site/docs/experimental.mdx); guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
 export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
@@ -129,3 +129,7 @@ export const originRepository = (url: string): string | undefined => originOf(ur
 export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
 export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
+
+export type Visibility = 'public' | 'internal' | 'private';
+// A host's own word for a repository's visibility; a word the contract does not know is neither public nor private.
+export const visibilityOf = (word: unknown): Visibility => (word === 'public' || word === 'private' ? word : 'internal');

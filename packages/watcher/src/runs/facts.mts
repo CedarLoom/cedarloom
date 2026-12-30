@@ -23,6 +23,7 @@ import { type Answer, type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { stateFolder } from '@cedarloom/shared/state';
 import { sizeOfAll } from '../batch.mts';
 import { type Config, edited, HOUR, log, message, namesOf, readJson, repositoryOf, writeJson } from '../common.mts';
+import type { IssueText } from '../issue-trust.mts';
 import { refOf } from '../queue.mts';
 import type { CheckText } from '../starts/failed-runs.mts';
 
@@ -96,14 +97,14 @@ const decisionStartField = (v: unknown): DecisionStart | null => {
   };
 };
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: Red | null; decisions: DecisionStart | null; stack: number | null; closed: boolean } {
+export function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; files: string[]; clone: string | null; alerts: string[]; retries: number | null; red: Red | null; decisions: DecisionStart | null; stack: number | null; closed: boolean; title: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string') : []);
   try {
-    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions, stack, closed } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown; stack?: unknown; closed?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, files, clone, alerts, retries, red, decisions, stack, closed, title } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; files?: unknown; clone?: unknown; alerts?: unknown; retries?: unknown; red?: unknown; decisions?: unknown; stack?: unknown; closed?: unknown; title?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions), stack: Number.isSafeInteger(stack) ? stack as number : null, closed: closed === true };
-  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null, stack: null, closed: false }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: strings(labels), origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), files: strings(files), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null, alerts: strings(alerts), retries: Number.isSafeInteger(retries) ? retries as number : null, red: redField(red), decisions: decisionStartField(decisions), stack: Number.isSafeInteger(stack) ? stack as number : null, closed: closed === true, title: typeof title === 'string' ? title : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, files: [], clone: null, alerts: [], retries: null, red: null, decisions: null, stack: null, closed: false, title: null }; }
 }
 // The pull request a run's pull request stacks on (FlowStart's stack), null for a run that builds on the default branch.
 export const stackParent = (state: RunState) => runStart(state).stack;
@@ -152,6 +153,11 @@ export const bodyOf = (state: RunState) => {
   const art = state.artifacts.findLast((a) => a.kind === ISSUE_BODY);
   return art ? readArtifact(state.runId, art.id).toString('utf8') : '';
 };
+// The title of the run's issue as it started and the body it last recorded, both of which counted then (issue-trust.mts); null where it recorded no title.
+export function startedText(state: RunState): IssueText | null {
+  const { title } = runStart(state);
+  return title === null ? null : { title, body: bodyOf(state) };
+}
 // The size the run's issue body names (issue-text.mts size), for a batch the largest of its issues' (batch.mts sizeOfAll), null where it names none.
 export const issueSize = (state: RunState) => sizeOfAll([bodyOf(state), ...batchIssuesOf(state).map((i) => i.body)].map(size));
 // Where the run's issue lives: its outside tracker, else the run's repository.
@@ -236,6 +242,8 @@ export type FlowStart = {
   retry?: boolean | undefined;
   // The other issues of the batch this run builds with its issue, as the watcher read them, and the most files it may change.
   batch?: { issues: { number: number; title: string; body: string }[]; hardFiles: number } | undefined;
+  // The issue's title, none for a run of no issue.
+  title?: string | undefined;
   body: string;
   risk: Risk;
   // The issue's labels, which the template's pick after the run's diff reads again (escalate).

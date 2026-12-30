@@ -134,6 +134,23 @@ Within about 10 minutes after the release, the ticket of the app starts. Read an
 
 Before you merge the removal, check that nothing else calls `km`. Then release the library with a new major version, such as `v2.0.0`, because the function is gone.
 
+## Or let CedarLoom cut the change
+
+Instead of writing the tickets yourself, write the idea as one ticket in the repository whose part comes first, with a line that names the repositories:
+
+```sh
+cat > idea.md <<'END'
+`distance`, which returns a length with its unit, replaces `km` in the library, and the app prints its lengths with it. `km` stays until the app has moved.
+
+**Repositories:** you/trail-format, you/trail-notes
+END
+gh issue create --repo you/trail-format --title "Lengths with their unit" --body-file idea.md --label cl:refine
+```
+
+An agent refines the idea and cuts it. Your ticket becomes the first part, and each other part is filed in its repository. It has the line `**Part of:** you/trail-format#1` and waits for the tickets it needs: as an issue that is blocked, or with a `**Starts after:**` line where the host cannot link the two. None is marked ready. Read them, and where a part needs the release, add `**Starts after:** you/trail-format#1 released` to its text. Then go on with step 5.
+
+Both repositories have to be watched, you need write access to both, and both have to be public or both private. Otherwise nothing is filed, and a comment on your ticket gives the reason ([all checks](../../../docs/watcher/start-order.md#one-idea-several-repositories)).
+
 ## If it does not work
 
 | The reason says | What to do |
