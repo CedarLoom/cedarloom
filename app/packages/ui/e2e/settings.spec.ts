@@ -160,11 +160,13 @@ test('a topic of Settings switches a feature in the user config by keyboard', as
   };
   const sent = await featuresTab(page, initial, [afterJudge]);
   await expect(page).toHaveURL(/\/settings\/improve/);
-  const judge = page.getByRole('group', { name: / features\.judge$/ });
+  const judge = page.getByRole('group', { name: / features\.judge$/ }).getByRole('switch', { name: 'judge' });
   await accessibleInBoth(page);
+  // The key press would scroll to a switch below the window, which is not the page moving.
+  await judge.scrollIntoViewIfNeeded();
   await unmoved(page, async () => {
-    await judge.getByRole('switch', { name: 'judge' }).press('Space');
-    await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
+    await judge.press('Space');
+    await expect(judge).not.toBeChecked();
     await expect(page.getByRole('button', { name: 'Undo: judge' })).toBeVisible();
   });
   // Off is the default, so switching to it takes the user's value out.
