@@ -19,7 +19,7 @@ import { redRunEnded } from '../select/red.mts';
 import { keptAt } from './end.mts';
 import { alertsOf, CANCELLED, DRAFT_FLOWS, DRAFTS, endedInLoop, isFlowRun, issueHome, issuesOf, redOf, runDrafts } from './facts.mts';
 import { staleOf, unreadyOf } from './scripts.mts';
-import { rewrittenNote } from './ticket.mts';
+import { unwrittenNote } from './ticket.mts';
 import { triageNote } from './triage.mts';
 import { pushForRetry } from './push.mts';
 
@@ -133,7 +133,7 @@ export function flowEnded(state: RunState, again = false) {
         // The first try asked, before a later call of it failed.
         asked ||= said;
         // A failure that the questions row at its class would have retried is asked there, any other end at critical, as an outside tracker's.
-        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? rewrittenNote(state), leftOpen, retryNext(home, n, state, label))) {
+        if (toOwner(home, n, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why${keptAt(state)}`, label, state.queued, said ? null : problems ? `Its body fails the ready check:\n\n${fenced(problems.join('\n'))}` : triageNote(state) ?? unwrittenNote(state), leftOpen, retryNext(home, n, state, label))) {
           // Left open, the issue got no needs-human, so nobody was asked.
           asked ||= !leftOpen;
           recordAsk({ repo: home, n, issue: true, reason: why, action: 'questions', risk: failure && ask === null && state.tracker === null ? state.risk ?? 'medium' : 'critical' }, answers);

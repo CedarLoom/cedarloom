@@ -1195,13 +1195,23 @@ it('refuses a score or verdict with a null character, which no command takes', a
   expect(ran).toEqual([]);
 });
 
+// One scorer of a `cedarloom scores` report.
+const efficiencyScores = {
+  scorer: 'efficiency',
+  description: null,
+  script: true,
+  tasks: 1,
+  before: null,
+  days: [{ day: '2026-12-08', graded: 2, passed: 1, partly: 0 }],
+};
+
 describe('the kaizen routes', () => {
   it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
     const none = { input: 0, output: 0, cacheWrite: 0, unread: 0 };
     const scores = {
       window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
       tokens: { judge: none, kaizen: none },
-      scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
+      scorers: [efficiencyScores],
       failed: [],
       mine: [],
       judges: [],

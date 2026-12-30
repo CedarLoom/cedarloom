@@ -1,7 +1,7 @@
 import './free-now.css';
 import { stoppedWord } from './use-watcher.ts';
 import type { AccountUsage, Resources, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Button, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Anchor, Text, Title, VisuallyHidden } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { accountText, noWindows } from './account-text.ts';
@@ -333,15 +333,9 @@ export const FreeButton = ({ client, watched }: FreeProps): ReactNode => {
   if (beside) return null;
   return (
     <>
-      <Button
-        size="compact-sm"
-        variant="default"
-        className="top-free"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
+      <button type="button" className="top-free" aria-expanded={open} onClick={() => setOpen(!open)}>
         {text('ui.free')}
-      </Button>
+      </button>
       {open && (
         <SidePane title={text('ui.free')} onClose={() => setOpen(false)}>
           {/* The focus goes there, so Escape closes it. */}

@@ -869,6 +869,8 @@ export const MESSAGE_IDS = [
   'ui.kaizen.card',
   'ui.kaizen.cause-page',
   'ui.kaizen.chart',
+  'ui.kaizen.check',
+  'ui.kaizen.check-kind',
   'ui.kaizen.confirm',
   'ui.kaizen.cost',
   'ui.kaizen.dated',
@@ -879,6 +881,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.no-failures',
   'ui.kaizen.pane',
   'ui.kaizen.pick',
+  'ui.kaizen.points',
   'ui.kaizen.progress',
   'ui.kaizen.project',
   'ui.kaizen.project-new',
@@ -895,6 +898,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.tab',
   'ui.kaizen.tasks',
   'ui.kaizen.tile',
+  'ui.kaizen.times',
   'ui.kaizen.tokens-parts',
   'ui.kaizen.tokens-unread',
   'ui.kaizen.too-few',
@@ -2451,6 +2455,8 @@ export interface MessagePlaceholders {
   'ui.kaizen.card': 'card';
   'ui.kaizen.cause-page': never;
   'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.check': 'id' | 'key';
+  'ui.kaizen.check-kind': 'script';
   'ui.kaizen.confirm': never;
   'ui.kaizen.cost': 'paid' | 'tokens';
   'ui.kaizen.dated': 'date' | 'status';
@@ -2461,6 +2467,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.no-failures': never;
   'ui.kaizen.pane': 'kind';
   'ui.kaizen.pick': 'task';
+  'ui.kaizen.points': 'points';
   'ui.kaizen.progress': 'done' | 'total';
   'ui.kaizen.project': never;
   'ui.kaizen.project-new': 'count' | 'repo';
@@ -2477,6 +2484,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.tab': 'tab';
   'ui.kaizen.tasks': 'card';
   'ui.kaizen.tile': 'tile';
+  'ui.kaizen.times': 'count';
   'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
   'ui.kaizen.tokens-unread': 'parts' | 'unread';
   'ui.kaizen.too-few': never;

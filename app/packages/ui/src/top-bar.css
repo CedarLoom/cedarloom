@@ -7,7 +7,7 @@
   flex-wrap: wrap;
   align-content: center;
   align-items: center;
-  gap: var(--cl-space-2xs) var(--cl-space-sm);
+  gap: var(--cl-space-2xs);
   height: var(--top-bar);
   padding: 0 clamp(1rem, 4vw, 3rem);
   border-bottom: 1px solid var(--cl-line);
@@ -17,34 +17,35 @@
   white-space: nowrap;
 }
 
-.top-palette {
+/* Every entry: no border and no fill at rest, one height, padding, radius and gap. */
+.top-chip,
+.top-start,
+.top-free,
+.top-palette,
+.top-theme,
+.top-agents,
+.way {
   display: inline-flex;
   flex: none;
   align-items: center;
+  justify-content: center;
   gap: var(--cl-space-xs);
   min-height: 1.75rem;
+  padding: 0 var(--cl-space-xs);
+  border: 0;
   border-radius: var(--cl-radius-md);
+  background: transparent;
   color: var(--cl-ink);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
 }
 
-/* A status chip: one height, padding, radius and gap; its mark and label say the status, the tone repeats it. */
+/* A status chip's mark and label say the status, the tone of its mark repeats it. */
 .top-chip,
 .top-start {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--cl-space-xs);
-  height: 1.75rem;
-  padding: 0 var(--cl-space-sm);
-  font: inherit;
   font-weight: 600;
   line-height: 1;
-  color: var(--cl-ink);
-  background: var(--cl-surface);
-  border: 1px solid var(--cl-line);
-  border-radius: 999px;
-  text-decoration: none;
 }
 
 .top-chip svg,
@@ -56,21 +57,8 @@
   color: var(--cl-ink-2);
 }
 
-.top-chip[data-tone="ok"] {
-  border-color: color-mix(in oklab, var(--cl-success) 45%, transparent);
-  background: color-mix(in oklab, var(--cl-success) 10%, var(--cl-page));
-}
-
-.top-chip[data-tone="warn"] {
-  border-color: var(--cl-warn-line);
-  background: var(--cl-warn-fill);
-  color: var(--cl-warn-text);
-}
-
-.top-chip[data-tone="bad"] {
-  border-color: var(--cl-danger);
-  background: var(--cl-danger-fill);
-  color: var(--cl-danger-text);
+.top-chip[data-tone="warn"] > svg {
+  color: var(--cl-warn-line);
 }
 
 /* The watcher's slot keeps one width in every state, its Start button included, so nothing after it moves. */
@@ -80,10 +68,6 @@
   align-items: center;
   gap: var(--cl-space-2xs);
   width: 12.5rem;
-}
-
-.top-start {
-  cursor: pointer;
 }
 
 .top-dot {
@@ -106,24 +90,6 @@
   background: var(--cl-danger-text);
 }
 
-.top-palette {
-  padding: 0 var(--cl-space-xs);
-  border: 1px solid var(--cl-line);
-  background: var(--cl-surface);
-  color: var(--cl-ink-2);
-  font: inherit;
-  cursor: pointer;
-}
-
-.top-kbd {
-  padding: 0 4px;
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-sm);
-  font-family: var(--cl-font-mono);
-  font-size: var(--cl-type-caption-font-size);
-  line-height: 1.4;
-}
-
 .ways {
   display: flex;
   flex: none;
@@ -137,30 +103,9 @@
 
 /* How many agents run, in the design's place; its width is fixed, so its read moves nothing after it. */
 .top-agents {
-  flex: none;
+  justify-content: flex-start;
   width: 8rem;
-  line-height: 1.75rem;
   color: var(--cl-ink-2);
-  text-decoration: none;
-}
-
-.top-agents:hover {
-  text-decoration: underline;
-}
-
-.way {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--cl-space-2xs);
-  min-height: 1.75rem;
-  padding: 0 var(--cl-space-xs);
-  border: 1px solid var(--cl-line);
-  border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
-  color: var(--cl-ink);
-  font: inherit;
-  cursor: pointer;
 }
 
 /* The font's 1 is half as wide as its 0, also with tabular-nums: the count starts at the left, and the text with 0
@@ -168,7 +113,19 @@
    shortcut: holds two digits of critical ones, reserve three when a hundred at once are common. */
 .way b {
   display: grid;
+  justify-items: start;
   text-align: left;
+}
+
+/* The count's badge. */
+.way b span,
+.way b::after {
+  padding: 0 0.375rem;
+}
+
+.way b span {
+  min-height: 1lh;
+  border-radius: var(--cl-radius-md);
 }
 
 .way b::after {
@@ -178,35 +135,43 @@
   visibility: hidden;
 }
 
-.way[data-waiting="true"] {
-  border-color: var(--cl-warn-line);
+.way[data-idle="true"] {
+  color: var(--cl-ink-2);
+}
+
+.way[data-waiting="true"] b span {
+  background: var(--cl-warn-fill);
   color: var(--cl-warn-text);
 }
 
-.way[data-way="problems"][data-waiting="true"] {
-  border-color: var(--cl-danger);
+.way[data-way="problems"][data-waiting="true"] b span {
+  background: var(--cl-danger-fill);
   color: var(--cl-danger-text);
 }
 
-.way[aria-expanded="true"] {
-  background: var(--cl-page);
-  box-shadow: inset 0 0 0 1px currentcolor;
-}
-
+/* After the hover rule's fill, so the open one keeps it. */
 .top-chip:hover,
-.top-start:hover {
-  border-color: currentcolor;
-}
-
+.top-start:hover,
+.top-free:hover,
 .top-palette:hover,
-.way:hover {
+.top-theme:hover,
+.top-agents:hover,
+.way:hover,
+.way[aria-expanded="true"] {
   background: var(--cl-raised);
 }
 
+.top-palette,
+.top-agents {
+  color: var(--cl-ink-2);
+}
+
+.top-theme {
+  min-width: 2.75rem;
+}
+
 .top-bar a:focus-visible,
-.top-start:focus-visible,
-.top-palette:focus-visible,
-.way:focus-visible {
+.top-bar button:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -214,10 +179,6 @@
 /* Up to 640 px, also a 1280 px window at 200 % zoom, the watcher, full autonomy chip, Start and palette buttons keep
    their mark and drop their text from view: with their text they take a row more than the bar has. */
 @media (max-width: 40em) {
-  .top-bar {
-    gap: var(--cl-space-xs);
-  }
-
   .top-watcher {
     width: auto;
   }
@@ -242,10 +203,6 @@
     min-width: 2.75rem;
   }
 
-  .top-kbd {
-    display: none;
-  }
-
   .top-watcher .top-label,
   .top-bar > .top-chip .top-label,
   .top-palette .top-label {
@@ -255,6 +212,21 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+/* On the smallest phones the widest bar still fits its line, with targets of 40 px. */
+@media (max-width: 22.5em) {
+  .top-bar {
+    padding: 0 var(--cl-space-xs);
+  }
+
+  .top-watcher > .top-chip,
+  .top-bar > .top-chip,
+  .top-start,
+  .top-palette,
+  .top-theme {
+    min-width: 2.5rem;
   }
 }
 
@@ -277,23 +249,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-
-  .top-kbd {
-    display: none;
-  }
-}
-
-@media (max-width: 85.3125em) {
-  .way kbd {
-    display: none;
-  }
-}
-
-/* The button "Free now" takes the room of the keys. */
-@media (max-width: 87.4375em) {
-  .top-bar:has(.top-free) .way kbd {
-    display: none;
-  }
 }
 
 @media (max-width: 79.9375em) {
@@ -301,13 +256,17 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
+    /* The ways take the second line, so the theme button stays at the end of the first. */
+    order: 1;
   }
 
   .way {
     flex-direction: column;
     gap: 0;
+    /* From the top, so a badge that takes a second line moves no name. */
+    justify-content: flex-start;
     min-height: 2.75rem;
-    padding: 0 2px;
+    padding: 4px 2px 0;
     line-height: 1.1;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -315,6 +274,11 @@
 
   .way svg {
     display: none;
+  }
+
+  .way b {
+    justify-items: center;
+    text-align: center;
   }
 
   .top-bar .top-free {

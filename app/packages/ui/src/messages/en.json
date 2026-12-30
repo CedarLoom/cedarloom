@@ -1681,9 +1681,11 @@
           "open_pulls": ["Open pull requests"],
           "held": ["Held starts"],
           "scorer": ["Scorer"],
-          "graded": ["Graded"],
           "passed": ["Passed"],
-          "rate": ["Pass rate"],
+          "partly": ["Partly"],
+          "failed": ["Failed"],
+          "change": ["Change"],
+          "tasks": ["Tasks"],
           "label": ["Label"],
           "cause": ["Cause"],
           "surface": ["Surface"],
@@ -3444,6 +3446,21 @@
     ],
     "ui.kaizen.cause-page": ["Open the whole page of this cause"],
     "ui.kaizen.chart": ["Passed and failed checks of ", ["scorer"], " per day"],
+    "ui.kaizen.check": [
+      [
+        "key",
+        "select",
+        {
+          "tests_run": ["Tests run after the last edit"],
+          "efficiency": ["No wasted tool calls"],
+          "procedure_compliance": ["Workflow steps followed"],
+          "redundant_tests": ["Only useful tests added"],
+          "verbosity": ["Short texts"],
+          "other": [["id"]]
+        }
+      ]
+    ],
+    "ui.kaizen.check-kind": [["script", "select", { "yes": ["A script checks it"], "other": ["A model judges it"] }]],
     "ui.kaizen.confirm": ["Start"],
     "ui.kaizen.cost": [
       ["paid", "select", { "yes": ["About ", ["tokens"], " input tokens"], "other": ["Free: no model runs"] }]
@@ -3472,7 +3489,6 @@
           "rates": [
             "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
           ],
-          "failed": ["No graded run failed in this window."],
           "judges": ["No judge scored a task yet."],
           "causes": [
             "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal ticket for each cause that recurs."
@@ -3507,6 +3523,7 @@
     "ui.kaizen.no-failures": ["No project has a failure in this window."],
     "ui.kaizen.pane": [["kind", "select", { "mishap": ["Mishap"], "proposal": ["Proposal"], "other": ["Choice"] }]],
     "ui.kaizen.pick": ["Pick ", ["task"]],
+    "ui.kaizen.points": [["points"], " points"],
     "ui.kaizen.progress": [
       ["done"],
       " of ",
@@ -3516,7 +3533,7 @@
     "ui.kaizen.project": ["Project"],
     "ui.kaizen.project-new": [["repo"], " (", ["count"], " new)"],
     "ui.kaizen.proposals": ["Show the proposals"],
-    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "other": ["Failed"] }]],
+    "ui.kaizen.result": [["result", "select", { "passed": ["Passed"], "partly": ["Partly"], "other": ["Failed"] }]],
     "ui.kaizen.scored": [
       [
         "graded",
@@ -3534,8 +3551,8 @@
         "select",
         {
           "tokens": ["Tune and scorer tokens"],
-          "rates": ["Passed and failed checks per day by scorer"],
-          "failed": ["Failed runs"],
+          "checks": ["Checks"],
+          "rates": ["Checks per day"],
           "causes": ["Ranked causes"],
           "mishaps": ["Causes by Seen lines"],
           "proposals": ["Proposals"],
@@ -3639,6 +3656,7 @@
         }
       ]
     ],
+    "ui.kaizen.times": [["count", "plural", { "one": ["#", " time"], "other": ["#", " times"] }]],
     "ui.kaizen.tokens-parts": [["input"], " input, ", ["output"], " output, ", ["cacheWrite"], " cache write"],
     "ui.kaizen.tokens-unread": [
       ["parts"],
