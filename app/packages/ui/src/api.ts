@@ -25,8 +25,9 @@ export const api = (headers: Readonly<Record<string, string>> = {}): Api => {
 const germanSettings: Middleware = {
   onResponse: async ({ response, schemaPath }) => {
     if (schemaPath !== '/api/settings' || !response.ok) return undefined;
-    const { schema, ...read } = (await response.json()) as { schema: unknown };
-    return Response.json({ ...read, schema: inGerman(schema) }, response);
+    const read: unknown = await response.json();
+    if (typeof read !== 'object' || read === null || !('schema' in read)) return undefined;
+    return Response.json({ ...read, schema: inGerman(read.schema) }, response);
   },
 };
 

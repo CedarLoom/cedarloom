@@ -17,10 +17,12 @@ const englishOf = new Map(pairs.map(([en, de]) => [de, en]));
 export const otherName = (text: string): string | undefined => germanOf.get(text) ?? englishOf.get(text);
 
 /** `schema` with every title and description the catalogs hold in German. */
-export const inGerman = <T>(schema: T): T =>
-  JSON.parse(JSON.stringify(schema), (key, value: unknown) =>
+export const inGerman = <T>(schema: T): T => {
+  const translated: T = JSON.parse(JSON.stringify(schema), (key, value: unknown) =>
     (key === 'title' || key === 'description') && typeof value === 'string' ? (germanOf.get(value) ?? value) : value,
-  ) as T;
+  );
+  return translated;
+};
 
 /** A name core takes from the schema, such as an action's, in the page's language. */
 export const shownName = (name: string): string => (language === 'de' ? (germanOf.get(name) ?? name) : name);
