@@ -2608,6 +2608,28 @@ describe('extension runs', () => {
   });
 });
 
+describe('POST /api/pulls/try', () => {
+  it('starts cedarloom try with a checked pull request reference alone', async () => {
+    const started: string[] = [];
+    const spawn: Machine['spawn'] = (_command, args) => {
+      started.push(args.join(' '));
+      return {
+        lines: (async function* () {})(),
+        write: () => undefined,
+        stop: () => undefined,
+        exited: new Promise(() => {}),
+      };
+    };
+    const { send } = await served({}, {}, undefined, { spawn });
+    const bad = ['--json', '-x/app#1', 'acme/app', 'acme/app#0', 'acme/app#1 --json', '../app#1', ''];
+    const statuses = await Promise.all(bad.map((ref) => send('POST', '/api/pulls/try', { ref })));
+    expect(statuses.map(([status]) => status)).toEqual(bad.map(() => 400));
+    expect(started).toEqual([]);
+    expect((await send('POST', '/api/pulls/try', { ref: 'acme/app#22' }))[0]).toBe(200);
+    expect(started).toEqual(['try acme/app#22 --json']);
+  });
+});
+
 const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const switchNext = (granted: boolean) => [
   { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts', granted },

@@ -24,6 +24,7 @@ import {
   fitsEverywhere,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
+import { triedPosts, triedPull } from './tried-pull.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -653,6 +654,63 @@ test('a task at work, one of an outside tracker and an app that only reads have 
   const pane = page.getByRole('complementary', { name: 'Retry' });
   await expect(pane.getByText('gets one more follow-up')).toBeVisible();
   await expect(pane.getByRole('checkbox')).toHaveCount(0);
+});
+
+test('a task tries its open pull request and shows the line that sets the commands where none are set', async ({
+  page,
+}) => {
+  const line = `cedarloom config set repos.acme/app.try '[["pnpm", "dev", "--port", "{port}"]]'`;
+  const unset = {
+    run: '8d2e3f4a-5b6c-4d7e-9f8a-1b2c3d4e5f6a',
+    lines: [],
+    asking: false,
+    ended: true,
+    refusal: {
+      code: 'command.failed',
+      params: { command: 'cedarloom try acme/app#20 --json', exitCode: 1, message: `no commands to try: ${line}` },
+    },
+  };
+  const tried = triedPull('acme/app#20');
+  let set = false;
+  const panel = await runningView(
+    page,
+    {
+      'GET /api/tasks': () => [200, { tasks: [{ ...RUNNING, pr: 20 }] }],
+      ...tried,
+      'POST /api/pulls/try': (request) => (set ? (tried['POST /api/pulls/try']?.(request) ?? [500, {}]) : [200, unset]),
+    },
+    RUNNING_PATH.replace('null', '20'),
+  );
+  const sent = postsOf(page);
+  const pane = page.getByRole('complementary', { name: 'Try acme/app#20' });
+  await unmoved(page, async () => {
+    await panel.getByRole('button', { name: 'Try this change' }).click();
+    await expect(pane.getByRole('alert')).toContainText(line);
+  });
+  await fitsEverywhere(page);
+  set = true;
+  await pane.getByRole('button', { name: 'Try again' }).click();
+  // Closed before Start, it waits for nothing any more.
+  await expect(pane.getByRole('button', { name: 'Start' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  const [start, , stop] = triedPosts('acme/app#20');
+  await expect.poll(() => sent).toEqual([start, start, stop]);
+});
+
+test('a merged task and an app that only reads try no pull request', async ({ page }) => {
+  const path = RUNNING_PATH.replace('null', '20');
+  for (const answers of [
+    { ...failedView({ pr: 20, outcome: 'merged' }) },
+    { ...failedView({ pr: 20 }), 'GET /api/session': () => [200, { csrf: 'csrf', readOnly: true }] },
+  ] satisfies Answers[]) {
+    // oxlint-disable-next-line no-await-in-loop -- one page shows the answers in turn
+    const panel = await runningView(page, answers, path);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await expect(panel.getByRole('button', { name: 'Try this change' })).toHaveCount(0);
+  }
 });
 
 test('the board stops an agent from its side panel, which takes the focus once the agent is gone', async ({ page }) => {

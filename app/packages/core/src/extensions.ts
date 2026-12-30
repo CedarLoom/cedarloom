@@ -268,11 +268,26 @@ export const ExtensionActionRun = z.strictObject({
 });
 export type ExtensionActionRun = z.infer<typeof ExtensionActionRun>;
 
-/** A line a long-running action printed while it runs: progress to show, or a question its next reply answers. */
-const ExtensionRunLine = z.union([z.strictObject({ progress: z.string() }), z.strictObject({ ask: z.string() })]);
+/**
+ * A line a long-running action printed while it runs: progress to show, with the address `cedarloom try` answers at, or a
+ * question its next reply answers. The question of `cedarloom try` names the pull request, its commit, which is the reply
+ * that confirms it, and the commands it runs.
+ */
+export const ExtensionRunLine = z.union([
+  z.strictObject({ progress: z.string(), url: z.string().optional() }),
+  z.strictObject({ ask: z.string() }),
+  z.strictObject({
+    ask: z.string(),
+    target: z.string(),
+    title: z.string(),
+    author: z.string(),
+    commit: z.string(),
+    commands: z.array(z.array(z.string())),
+  }),
+]);
 
 /**
- * A run of a long-running action as the page follows it: its lines so far, whether it waits for a reply, and once it ended
+ * A run of a long-running action, a sign-in or a tried pull request as the page follows it: its lines so far, whether it waits for a reply, and once it ended
  * its output as JSON text or why it failed.
  */
 export const ExtensionRunState = z.strictObject({
