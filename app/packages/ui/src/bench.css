@@ -86,8 +86,9 @@
 }
 
 /* With large text a run's buttons take lines of their own and wrap their labels, so none leaves the page. */
+/* `:where` lets the width the buttons reserve from `sm` up win. */
 .bench-run-actions,
-.bench-run-actions div {
+:where(.bench-run-actions) div {
   min-width: 0;
   max-width: 100%;
 }
