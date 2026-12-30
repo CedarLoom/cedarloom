@@ -46,7 +46,7 @@ interface Asked {
 const useSide = (box: RefObject<HTMLDivElement | null>): 'above' | 'below' => {
   const [side, setSide] = useState<'above' | 'below'>('below');
   useLayoutEffect(() => {
-    const at = box.current?.parentElement?.getBoundingClientRect();
+    const at = box.current?.closest('.asked-at')?.getBoundingClientRect();
     const own = box.current?.getBoundingClientRect();
     if (at === undefined || own === undefined) return;
     const { top, bottom } = roomIn(window);
@@ -193,7 +193,8 @@ const placeOf = (
 
 // The longest value a button names.
 const SHORT = 24;
-const short = (value: string | undefined): string => (value === undefined || value.length > SHORT ? '' : value);
+/** A value as a button or a title names it, none for a long one. */
+export const short = (value: string | undefined): string => (value === undefined || value.length > SHORT ? '' : value);
 
 /** The words of the question before the setting `name` changes from `from` to `to` in `scope`. */
 export const askedWords = (

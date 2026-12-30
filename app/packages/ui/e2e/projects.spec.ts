@@ -359,11 +359,10 @@ const STEPS = ['spec', 'securityReview', 'recheck', 'fixRounds', 'criticalFixRou
 );
 // The keys of the schema the scope may set, but models, which have cards of their own, triggers, which have a page, and gates, whose
 // rows STEPS names.
-const allowed = (scope: 'local' | 'project' | 'owner'): string[] =>
+const allowed = (scope: 'local' | 'owner'): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), scope)
     .filter(({ path }) => path[0] !== 'models' && path[1] !== 'triggers' && path[1] !== 'gates')
-    // The project's page names a limit by the setting of the entry it narrows.
-    .map(({ path }) => path.join('.').replace(/^limits\.(maxWorkers|maxOpenPullRequests)$/, '$1'));
+    .map(({ path }) => path.join('.'));
 // The keys of the entry at `path` in the user config, but the local copy's folder.
 const entryKeys = (path: readonly string[]): string[] =>
   settingFields(SettingsRead.parse(configOf(false)), 'user').flatMap((field) =>
@@ -410,21 +409,7 @@ test('project: the settings offer every setting the project may hold, each with 
   await expect(workers).toContainText('Default');
   await expect(workers.getByRole('button', { name: /^Back to .*: maxWorkers$/ })).toHaveCount(0);
 
-  await main.getByRole('radio', { name: /^In the repository/ }).check();
-  const project = await offered(page);
-  expect(allowed('project').filter((key) => key !== 'alerts.enabled' && !project.has(key))).toEqual([]);
-  await openTopic(page, /^Review and merging/);
-  await expect(main.getByRole('switch', { name: / alerts\.enabled$/ })).toBeVisible();
-  const stacks = main.getByRole('group', { name: 'stacks', exact: true });
-  const back = stacks.getByRole('button', { name: 'Back to Off: stacks' });
-  await back.hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Then Off applies. No data is deleted.');
-  await back.press('Enter');
-  await expect(page.getByRole('status')).toBeVisible();
-  expect(sent).toEqual([
-    { repo: 'acme/app', setting: 'maxWorkers', value: null },
-    { path: ['stacks'], scope: 'project', value: null },
-  ]);
+  expect(sent).toEqual([{ repo: 'acme/app', setting: 'maxWorkers', value: null }]);
 });
 
 test('project: on a wide screen name and control of a setting stay within 60rem', async ({ page }) => {
@@ -472,25 +457,11 @@ const askAlways = async (page: Page): Promise<void> => {
   await expect(page.getByRole('button', { name: 'Undo: autonomy.actions' })).toBeVisible();
 };
 
-test('project: the actions of autonomy have their rows, for this machine and in the repository', async ({ page }) => {
+test('project: the actions of autonomy have their rows', async ({ page }) => {
   const { answers, sent } = pageAnswers('medium');
   await viewWith(page, answers, settingsAt('/auto', 'acme/app'));
   await askAlways(page);
-  await page.getByRole('radio', { name: /^In the repository/ }).check();
-  await askAlways(page);
-  // The repository only merges less than the level Medium of this machine.
-  const merges = page.getByRole('group', { name: 'autonomy.actions.merge', exact: true });
-  await expect(merges.getByRole('radio', { name: 'Medium', exact: true })).toBeChecked();
-  await expect(merges.getByRole('radio', { name: 'Low', exact: true })).toBeEnabled();
-  await expect(merges.getByRole('radio', { name: 'High', exact: true })).toBeDisabled();
-  const value = { questions: 'ask' };
-  // The first save's Undo still stands while the second one is on its way.
-  await expect
-    .poll(() => sent)
-    .toEqual([
-      { repo: 'acme/app', setting: 'autonomy.actions', value },
-      { path: ['autonomy', 'actions'], scope: 'project', value },
-    ]);
+  expect(sent).toEqual([{ repo: 'acme/app', setting: 'autonomy.actions', value: { questions: 'ask' } }]);
 });
 
 test('organization: the settings and the actions of autonomy hold for all its projects, in its entry', async ({

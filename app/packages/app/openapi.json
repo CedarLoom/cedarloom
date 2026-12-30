@@ -8520,6 +8520,19 @@
         "required": ["overrides", "findings"],
         "additionalProperties": false
       },
+      "SharedFileInput": {
+        "type": "object",
+        "properties": {
+          "committed": {
+            "anyOf": [{ "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }, { "type": "null" }]
+          },
+          "merged": {
+            "anyOf": [{ "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }, { "type": "null" }]
+          }
+        },
+        "required": ["committed", "merged"],
+        "additionalProperties": false
+      },
       "SettingSetInput": {
         "type": "object",
         "properties": {
@@ -21251,6 +21264,33 @@
         "required": ["overrides", "findings"],
         "additionalProperties": false
       },
+      "SharedFile": {
+        "type": "object",
+        "properties": {
+          "committed": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              },
+              { "type": "null" }
+            ]
+          },
+          "merged": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["committed", "merged"],
+        "additionalProperties": false
+      },
       "SettingSet": {
         "type": "object",
         "properties": {
@@ -29055,6 +29095,36 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchRulesRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          }
+        }
+      }
+    },
+    "/api/settings/file": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SharedFile" } } }
           },
           "4XX": {
             "description": "Default Response",

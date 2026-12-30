@@ -2133,7 +2133,7 @@ msgstr "No Undo: this changed elsewhere since."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answers.about"
-msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {An answer of your own holds at every level.} level {An action this level leaves out asks at every risk.} entry {What is not set here follows what applies without it.} other {cedarloom.json only ever asks more: where your own settings are stricter, they count.}} A change is saved at once. It asks first where it lets more happen without you."
+msgstr "Ask waits for you. Tell does it and lists it for you. Do does it and only logs it. {of, select, user {An answer of your own holds at every level.} level {An action this level leaves out asks at every risk.} other {What is not set here follows what applies without it.}} A change is saved at once. It asks first where it lets more happen without you."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.answer"
@@ -2154,10 +2154,6 @@ msgstr "{reach, select, none {Never} low {Low risk} medium {Up to medium risk} h
 #. js-lingui-explicit-id
 msgid "ui.autonomy.reach.about"
 msgstr "{reach, select, none {Asks you every time.} low {Alone at low risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} medium {Alone up to medium risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} high {Alone up to high risk{tells, select, false {, and only logs it} other {, and tells you}}. Asks above.} other {Alone at every risk, critical too{tells, select, false {, and only logs it} other {, and tells you}}.}}{stops, select, few { Only medium and critical happen here.} other {}}"
-
-#. js-lingui-explicit-id
-msgid "ui.autonomy.refused"
-msgstr "A crossed out one would let more happen than your own settings, and cedarloom.json only asks more."
 
 #. js-lingui-explicit-id
 msgid "ui.autonomy.stop"
@@ -3424,18 +3420,6 @@ msgid "ui.project.settings"
 msgstr "{kind, select, organization {Everything set for all its projects on this machine, and where each value comes from. What a project sets itself goes before these. The limits count all its projects together.} other {Everything set for this project, and where each value comes from.}}"
 
 #. js-lingui-explicit-id
-msgid "ui.project.places"
-msgstr "Save changes"
-
-#. js-lingui-explicit-id
-msgid "ui.project.places.about"
-msgstr "For you on this machine, a change stays in your own config. In the repository, it goes into cedarloom.json in your local copy and holds for everyone once you commit it."
-
-#. js-lingui-explicit-id
-msgid "ui.project.place"
-msgstr "{place, select, project {In the repository, for everyone who works on it} other {For you on this machine}}"
-
-#. js-lingui-explicit-id
 msgid "ui.project.no-clone"
 msgstr "{kind, select, organization {No project of this organization has a local copy, so only what the watcher keeps for it shows. The other settings need a local copy of one.} other {This project has no local copy, so only what the watcher keeps for it shows. The other settings need a local copy.}}"
 
@@ -3469,11 +3453,7 @@ msgstr "{known, select, true {Then {value} applies.} other {Then the inherited v
 
 #. js-lingui-explicit-id
 msgid "ui.project.elsewhere"
-msgstr "{place, select, project {Only for you on this machine: cedarloom.json cannot set it.} other {Only in the repository: your own config cannot set it.}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.for-every"
-msgstr "Your settings decide it for every project."
+msgstr "Only in the repository: your own config cannot set it."
 
 #. js-lingui-explicit-id
 msgid "ui.organization.link"
@@ -4900,10 +4880,6 @@ msgid "ui.settings.steps.in-force"
 msgstr "In force here: {value}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.steps.refused"
-msgstr "A crossed out one would check less than your own settings, and cedarloom.json only checks more."
-
-#. js-lingui-explicit-id
 msgid "ui.settings.triggers-link"
 msgstr "Edit triggers on the Triggers page"
 
@@ -6316,8 +6292,48 @@ msgid "ui.acts.varies"
 msgstr "May differ per ticket"
 
 #. js-lingui-explicit-id
+msgid "ui.share.place"
+msgstr "A change here holds only for you. “Share with the team” writes it into the repository's file cedarloom.json, which can only make things stricter."
+
+#. js-lingui-explicit-id
+msgid "ui.share.button"
+msgstr "{copy, select, true {Share with the team} other {Share with the team: no copy on this computer}}"
+
+#. js-lingui-explicit-id
+msgid "ui.share.label"
+msgstr "Share with the team: {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.share.barred"
+msgstr "{bar, select, looser {cedarloom.json can only make things stricter.} other {cedarloom.json cannot hold this.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.share.title"
+msgstr "Share “{name}{known, select, true {: {value}} other {}}” with the team?"
+
+#. js-lingui-explicit-id
+msgid "ui.share.about"
+msgstr "CedarLoom writes it into the file cedarloom.json of {repo}. It holds for everyone once you commit the file and it is merged. Until then it holds only for you. After that CedarLoom takes out your own value."
+
+#. js-lingui-explicit-id
+msgid "ui.share.confirm"
+msgstr "Write it to the file"
+
+#. js-lingui-explicit-id
+msgid "ui.share.keep"
+msgstr "Keep it only for me"
+
+#. js-lingui-explicit-id
+msgid "ui.share.done"
+msgstr "Written to cedarloom.json. Commit it to share it."
+
+#. js-lingui-explicit-id
+msgid "ui.share.settled"
+msgstr "cedarloom.json now holds {keys} for everyone, so your own {count, plural, one {value is} other {values are}} taken out."
+
+#. js-lingui-explicit-id
 msgid "ui.setting.origin"
-msgstr "{origin, select, here {Set here} level {From the level} inherited {Inherited} owner {From {owner}} user {From all projects} project {From cedarloom.json} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
+msgstr "{origin, select, here {Set here{standing, select, you {, only for you} waits { and in cedarloom.json · not committed} unmerged { and in cedarloom.json · not merged yet} file { and in cedarloom.json} other {}}} level {From the level} inherited {Inherited} owner {From {owner}} user {From all projects} project {From cedarloom.json{standing, select, waits { · not committed} unmerged { · not merged yet} other {}}} local {From this machine} other {Default}}{looser, select, true { · looser} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.setting.off"

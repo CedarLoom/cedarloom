@@ -1,15 +1,7 @@
 import { ACTIONS } from '@cedarloom/config/action-rows';
 import { userErrors } from '@cedarloom/config/config';
 import { expect, it } from 'vitest';
-import {
-  actionChange,
-  actionRows,
-  answerUpTo,
-  isOver,
-  withAnswer,
-  withAutonomy,
-  withoutOwnAnswer,
-} from './autonomy.ts';
+import { actionChange, actionRows, answerUpTo, withAnswer, withAutonomy, withoutOwnAnswer } from './autonomy.ts';
 import type { SettingValues } from './settings.ts';
 
 const user = (autonomy: SettingValues, app?: SettingValues): SettingValues => ({
@@ -123,18 +115,10 @@ it('a comment added since is no change and stays', () => {
   expect(actionChange(picked, {})).toMatchObject({ path: ['autonomy', 'actions', 'merge'], value: { '//': 'mine' } });
 });
 
-it('a stop tells as the row did, always where what bounds it tells, and none looser than that can be picked', () => {
-  const most = { answer: 'notify', upTo: 'medium' } as const;
-  const risks = ['low', 'medium', 'high', 'critical'] as const;
+it('a stop tells as the row did', () => {
   expect(answerUpTo({ answer: 'ask' }, 'medium')).toEqual({ answer: 'notify', upTo: 'medium' });
   expect(answerUpTo({ answer: 'allow' }, 'high')).toEqual({ answer: 'allow', upTo: 'high' });
   expect(answerUpTo({ answer: 'allow' }, 'none')).toEqual({ answer: 'ask', upTo: null });
-  expect(answerUpTo({ answer: 'allow', most }, 'low')).toEqual({ answer: 'notify', upTo: 'low' });
-  expect(isOver({ most, risks }, { answer: 'notify', upTo: 'medium' })).toBe(false);
-  expect(isOver({ most, risks }, { answer: 'notify', upTo: 'high' })).toBe(true);
-  expect(isOver({ most, risks }, { answer: 'allow', upTo: 'low' })).toBe(true);
-  expect(isOver({ most: { answer: 'ask', upTo: null }, risks }, { answer: 'notify', upTo: 'low' })).toBe(true);
-  expect(isOver({ risks }, { answer: 'allow', upTo: 'critical' })).toBe(false);
 });
 
 const LEVELS = ['none', 'low', 'medium', 'high', 'full', 'careful'].map((level) =>

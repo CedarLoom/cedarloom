@@ -16,7 +16,7 @@ import {
 } from '@cedarloom/core';
 
 /** Where a change for an organization or a project is saved, as `cedarloom config set --scope` names it. */
-export type Place = 'owner' | 'local' | 'project';
+export type Place = 'owner' | 'local';
 
 /** The value that applies once a config no longer sets a setting, undefined where only cedarloom knows it, and the layer it comes from. */
 export interface Back {
@@ -24,11 +24,11 @@ export interface Back {
   origin: ConfigLayer | 'level';
 }
 
-/** A setting of a project or an organization: its value in effect, the layer it comes from and what the picked place holds. */
+/** A setting of a project or an organization: its value in effect, the layer it comes from and what the place holds. */
 export interface SettingRow {
   id: string;
   title: string | undefined;
-  /** The setting as the picked place holds it; null where that place cannot hold it. */
+  /** The setting as the place holds it; null where only cedarloom.json can hold it. */
   field: SettingField | null;
   description: string | undefined;
   value: JsonValue | undefined;
@@ -130,7 +130,7 @@ const heldBy = (
 // default decides it, else the value of the first of them that holds one.
 const inEffect = (
   read: SettingsRead,
-  layers: readonly Place[],
+  layers: readonly ConfigScope[],
   { path, node }: Pick<SettingField, 'path' | 'node'>,
 ) => {
   const id = path.join('.');
@@ -171,7 +171,7 @@ const isEntryKey = ({ path: [top] }: SettingField): boolean => ENTRY_KEYS.has(to
 // Every setting but what the watcher reads of an entry, which entryFields lists, models, which have their own cards, the parts of own guard rules and what the Triggers page edits, that one of the `places` may hold, in schema order.
 const scopeRows = (
   read: SettingsRead,
-  { places, layers, place }: { places: readonly Place[]; layers: readonly Place[]; place: Place },
+  { places, layers, place }: { places: readonly ConfigScope[]; layers: readonly ConfigScope[]; place: Place },
 ): SettingRow[] => {
   const held = new Map(settingFields(read, place).map((field) => [idOf(field), field]));
   const all = new Map<string, SettingField>();
@@ -208,8 +208,14 @@ const IN_PROJECT: Partial<Record<EntrySetting, string>> = {
   maxOpenPullRequests: 'limits.maxOpenPullRequests',
 };
 
-// An action's row with one of a more specific layer over it, whose answer replaces the one below whole.
-const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
+/** The path in cedarloom.json that sets the same as the setting `key` of a project. */
+export const inFile = (key: string): string[] => {
+  const name = EntrySetting.safeParse(key);
+  return ((name.success ? IN_PROJECT[name.data] : undefined) ?? key).split('.');
+};
+
+/** An action's row with one of a more specific layer over it, whose answer replaces the one below whole. */
+export const rowOver = (under: JsonValue | undefined, over: JsonValue): JsonValue => {
   if (under === undefined || !isObject(over)) return over;
   const { answer: _answer, upTo: _upTo, ...lists } = rowObject(under);
   return { ...(setsAnswer(over) ? lists : rowObject(under)), ...over };
@@ -285,15 +291,13 @@ const forAll = (read: SettingsRead, name: EntrySetting): JsonValue | undefined =
 const defaultOf = (read: SettingsRead, name: EntrySetting, node: SettingField['node']): JsonValue | undefined =>
   name === 'maxOpenPullRequests' ? read.schema.properties?.[name]?.default : node.default;
 
-// What applies of a setting of a repository's `entry` once `place` no longer sets it: the entry's own under one of cedarloom.json, then
-// the organization's, the user config's and the default.
+// What applies of a setting of a repository's `entry` once that no longer sets it: the organization's, then the user config's and the default.
 const entryBack = (
   read: SettingsRead,
   entry: readonly string[],
-  { name, node, place }: { name: EntrySetting; node: SettingField['node']; place: 'local' | 'project' },
+  { name, node }: { name: EntrySetting; node: SettingField['node'] },
 ): Back => {
   const under: [ConfigLayer, JsonValue | undefined][] = [
-    ['local', place === 'project' ? valueAt(read.values.user, [...entry, ...name.split('.')]) : undefined],
     ['owner', ofOwner(read, entry, name)],
     ['user', forAll(read, name)],
   ];
@@ -322,41 +326,38 @@ const underLimit = (
 export const setHere = (
   read: SettingsRead,
   entry: readonly string[] | null,
-  layers: readonly Place[],
+  layers: readonly ConfigScope[],
   id: string,
-): boolean => {
-  const name = EntrySetting.safeParse(id);
-  const inConfig = (name.success ? IN_PROJECT[name.data] : undefined) ?? id;
-  return (
-    (entry !== null && valueAt(read.values.user, [...entry, ...id.split('.')]) !== undefined) ||
-    layers.some((layer) => valueAt(read.values[layer], inConfig.split('.')) !== undefined)
-  );
-};
+): boolean =>
+  (entry !== null && valueAt(read.values.user, [...entry, ...id.split('.')]) !== undefined) ||
+  layers.some((layer) => valueAt(read.values[layer], inFile(id)) !== undefined);
 
 /**
- * Every setting of the watched repository `project` reads, as a change at `place` finds it. `read` is of its clone, or of
+ * Every setting of the watched repository `project` reads, as a change for the user alone finds it. `read` is of its clone, or of
  * the user config alone without one, which leaves only the settings the watcher reads.
  */
-export const projectRows = (read: SettingsRead, project: ProjectSettings, place: 'local' | 'project'): SettingRow[] => {
+export const projectRows = (read: SettingsRead, project: ProjectSettings): SettingRow[] => {
   const entry = project.settings.workMode.key.slice(0, -1);
-  const inProject = new Map(
-    (read.repo === null ? [] : settingFields(read, 'project')).map((field) => [idOf(field), field]),
-  );
   const entries = [...entryFields(read, entry)].map(([name, field]): SettingRow => {
     const { value, origin } = entryInEffect(read, project, entry, name);
-    const copy = valueAt(read.values.project, (IN_PROJECT[name] ?? name).split('.'));
-    const back = entryBack(read, entry, { name, node: field.node, place });
+    const copy = valueAt(read.values.project, inFile(name));
     const { title, description } = field.node;
-    const shown = { id: name, title, description, back, ...underLimit(read, entry, name, { value, origin }) };
-    if (place === 'local') return Object.assign(shown, { field, entry: name, copy: copy === value ? undefined : copy });
-    const held = inProject.get(IN_PROJECT[name] ?? '') ?? null;
-    return Object.assign(shown, { field: held, entry: null, copy: copy === value ? undefined : copy });
+    const shown = {
+      id: name,
+      title,
+      description,
+      field,
+      entry: name,
+      copy: copy === value ? undefined : copy,
+      back: entryBack(read, entry, { name, node: field.node }),
+    };
+    return Object.assign(shown, underLimit(read, entry, name, { value, origin }));
   });
   if (read.repo === null) return entries;
   const layers = ['project', 'local', 'owner'] as const;
   const places = ['local', 'project'] as const;
-  const rows = [...entries, ...scopeRows(read, { places, layers, place })];
-  // A setting the two places hold in another form, as the path limits whole and by limit, shows in the form of the picked one.
+  const rows = [...entries, ...scopeRows(read, { places, layers, place: 'local' })];
+  // A setting cedarloom.json holds in another form, as the path limits by limit, shows in the form of the user's own.
   const held = rows.filter(({ field }) => field !== null);
   return rows.filter((row) => row.field !== null || !held.some(({ id }) => covers(id, row.id)));
 };

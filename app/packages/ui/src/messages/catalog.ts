@@ -94,7 +94,6 @@ export const MESSAGE_IDS = [
   'ui.autonomy.own.refused',
   'ui.autonomy.reach',
   'ui.autonomy.reach.about',
-  'ui.autonomy.refused',
   'ui.autonomy.replay',
   'ui.autonomy.replay.about',
   'ui.autonomy.replay.changed',
@@ -1073,14 +1072,10 @@ export const MESSAGE_IDS = [
   'ui.project.copy',
   'ui.project.elsewhere',
   'ui.project.fact',
-  'ui.project.for-every',
   'ui.project.needs',
   'ui.project.no-clone',
   'ui.project.nothing',
   'ui.project.part',
-  'ui.project.place',
-  'ui.project.places',
-  'ui.project.places.about',
   'ui.project.settings',
   'ui.project.state',
   'ui.project.switch',
@@ -1313,7 +1308,6 @@ export const MESSAGE_IDS = [
   'ui.settings.steps.in-force',
   'ui.settings.steps.name',
   'ui.settings.steps.others',
-  'ui.settings.steps.refused',
   'ui.settings.steps.rest',
   'ui.settings.steps.said',
   'ui.settings.steps.set',
@@ -1330,6 +1324,16 @@ export const MESSAGE_IDS = [
   'ui.settings.undone-here',
   'ui.settings.unfinished',
   'ui.settings.worth',
+  'ui.share.about',
+  'ui.share.barred',
+  'ui.share.button',
+  'ui.share.confirm',
+  'ui.share.done',
+  'ui.share.keep',
+  'ui.share.label',
+  'ui.share.place',
+  'ui.share.settled',
+  'ui.share.title',
   'ui.show-all',
   'ui.show-more',
   'ui.sidebar.link',
@@ -1736,7 +1740,6 @@ export interface MessagePlaceholders {
   'ui.autonomy.own.refused': 'name' | 'taken';
   'ui.autonomy.reach': 'reach' | 'tells';
   'ui.autonomy.reach.about': 'reach' | 'stops' | 'tells';
-  'ui.autonomy.refused': never;
   'ui.autonomy.replay': never;
   'ui.autonomy.replay.about': 'place';
   'ui.autonomy.replay.changed': 'action' | 'answer' | 'risk' | 'would';
@@ -2713,16 +2716,12 @@ export interface MessagePlaceholders {
   'ui.project.back': never;
   'ui.project.change': 'name';
   'ui.project.copy': 'value';
-  'ui.project.elsewhere': 'place';
+  'ui.project.elsewhere': never;
   'ui.project.fact': 'fact';
-  'ui.project.for-every': never;
   'ui.project.needs': 'count' | 'questions';
   'ui.project.no-clone': 'kind';
   'ui.project.nothing': never;
   'ui.project.part': 'part';
-  'ui.project.place': 'place';
-  'ui.project.places': never;
-  'ui.project.places.about': never;
   'ui.project.settings': 'kind';
   'ui.project.state': 'state';
   'ui.project.switch': 'on';
@@ -2873,7 +2872,7 @@ export interface MessagePlaceholders {
   'ui.setting.back': 'kind' | 'value';
   'ui.setting.back.about': 'known' | 'value';
   'ui.setting.off': 'key';
-  'ui.setting.origin': 'looser' | 'origin' | 'owner';
+  'ui.setting.origin': 'looser' | 'origin' | 'owner' | 'standing';
   'ui.setting.show': 'key';
   'ui.settings.accounts-link': never;
   'ui.settings.advice': 'advice';
@@ -2955,7 +2954,6 @@ export interface MessagePlaceholders {
   'ui.settings.steps.in-force': 'value';
   'ui.settings.steps.name': 'step';
   'ui.settings.steps.others': never;
-  'ui.settings.steps.refused': never;
   'ui.settings.steps.rest': 'below';
   'ui.settings.steps.said': 'name' | 'said' | 'undo' | 'value';
   'ui.settings.steps.set': never;
@@ -2972,6 +2970,16 @@ export interface MessagePlaceholders {
   'ui.settings.undone-here': never;
   'ui.settings.unfinished': never;
   'ui.settings.worth': never;
+  'ui.share.about': 'repo';
+  'ui.share.barred': 'bar';
+  'ui.share.button': 'copy';
+  'ui.share.confirm': never;
+  'ui.share.done': never;
+  'ui.share.keep': never;
+  'ui.share.label': 'name';
+  'ui.share.place': never;
+  'ui.share.settled': 'count' | 'keys';
+  'ui.share.title': 'known' | 'name' | 'value';
   'ui.show-all': 'count';
   'ui.show-more': 'count' | 'step';
   'ui.sidebar.link': 'link';
