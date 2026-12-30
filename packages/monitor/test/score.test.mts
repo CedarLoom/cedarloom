@@ -312,7 +312,7 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
 });
 
-const commandScorer = (name: string) => `${scorer(name, ['ok', 'bad']).replace('Grade it.\n', '')}`.replace('passingScore: 0.5\n', 'passingScore: 0.5\ncommand: [node, check.mjs]\n');
+const commandScorer = (name: string) => scorer(name, ['ok', 'bad']).replace('Grade it.\n', '').replace('passingScore: 0.5\n', 'passingScore: 0.5\ncommand: [node, check.mjs]\n');
 // Answers ok with what it read of the task.
 const ANSWERS = `import { readFileSync } from 'node:fs';
 const t = JSON.parse(readFileSync(0, 'utf8'));
