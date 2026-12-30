@@ -7,7 +7,7 @@ A worker in the `srt`, `podman` or `docker` sandbox ([The plain provider](sessio
 | Your computer | Simplest | For Codex or Antigravity workers too | Stronger |
 |---|---|---|---|
 | macOS | `srt`, for Claude Code workers | `podman` or `docker` | [a Podman machine of its own](#a-podman-machine-of-its-own-on-a-mac) |
-| Linux | `srt`, for Claude Code workers | `podman` or `docker`, each rootless | another container runtime, such as gVisor ([`sandboxRuntime`](#its-runtime), experimental but for gVisor on Docker) |
+| Linux | `srt`, for Claude Code workers | `podman` or `docker`, each rootless | another container runtime, such as gVisor ([`sandboxRuntime`](#its-runtime), experimental but for `runsc` on Docker) |
 | Windows | in WSL2, as on Linux (untested) | the same | the same |
 
 The sandbox is optional. In a container, Codex and Antigravity (experimental) need an API key. OpenCode and Copilot CLI workers run with `none` only.

@@ -31,7 +31,7 @@ The other capabilities:
 | accounts | `signed-in` or `<extension id>/<provider>` from an approved extension, as `cswap/cswap` | `accounts` ([Accounts providers](accounts.md)) |
 | model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral` and model servers `<extension id>/<provider>` from an approved extension, all experimental, and `openai-compatible` | each one's key or endpoint variable ([Model providers](models.md)); a `models.build` candidate `{ "agent": "opencode", "model": "<provider id>/<repo id>" }` for a model server in `modelServers` ([Model servers](models.md#model-servers)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md), [Orca](orca.md)) |
-| sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental, and `sandboxRuntime` but for gVisor on Docker) | `sandbox` ([Sandbox](sandbox.md)) |
+| sandbox | `none`, `srt`, `podman`, `docker` (Antigravity worker experimental, and `sandboxRuntime` but for `runsc` on Docker) | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
 | batch | `<extension id>/<provider>` from an approved extension | a `models.judge` candidate `{ "agent": "opencode", "model": "<extension id>/<provider>/<repo id>" }` ([Extension batch providers](models.md#extension-batch-providers)) |
 
