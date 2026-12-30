@@ -22,7 +22,7 @@ function list(json: boolean) {
 
 const front = (name: string, description: string, labels: [string, number, string][]) => `---
 schemaVersion: 1
-name: ${name}
+name: "${name}"
 description: "${description}"
 scopeMode: task
 labels:
@@ -43,7 +43,10 @@ console.log(JSON.stringify({ label: changedFiles.length > 10 ? 'large' : 'small'
 
 function create(name: string, command: boolean) {
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) throw new Error('a scorer name is up to 64 lowercase letters, digits and -, and starts with a letter or digit');
-  const folder = join(userFolder(process.env), 'scorers', name);
+  const scorers = join(userFolder(process.env), 'scorers'), folder = join(scorers, name);
+  // Two of one name would refuse every scorer of the folder.
+  const same = scorerFiles(scorers, false).find((s) => s.scorer?.name === name);
+  if (same) throw new Error(`${same.file}: a scorer is named ${name} already`);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // wx: a file of yours is never overwritten.
   writeFileSync(join(folder, 'scorer.md'), command ? COMMAND(name) : RUBRIC(name), { flag: 'wx' });
@@ -77,13 +80,15 @@ function check(json: boolean) {
   if (!findings.length) say(`${checked} scorer files, no problem`);
 }
 
-// The last count tasks with an ended worker job, newest first, of repo where given.
+// The last count tasks with an ended worker job, newest first, of repo where given, by the name of taskNames: a job of a task's pull
+// request alone is no task of its own, as score() grades every job of the task.
 function lastTasks({ events }: Shared, count: number, repo: string | undefined) {
-  const tasks = new Map<string, { repo: string; n: number }>();
+  const tasks = new Map<string, { repo: string; n: number }>(), nameOf = taskNames(events);
   for (const e of events.toSorted((a, b) => b.at.localeCompare(a.at))) {
     const n = e.issue ?? e.pr;
     if (e.event !== 'ended' || !WORKERS.includes(e.kind) || continued(e.outcome) || n === null || (repo !== undefined && !sameRepo(e.repo, repo))) continue;
-    if (tasks.size < count) tasks.set(`${e.repo}#${n}`, { repo: e.repo, n });
+    const name = nameOf(e.repo, e.issue, e.pr)!;
+    if (tasks.size < count && !tasks.has(name)) tasks.set(name, { repo: e.repo, n });
   }
   return tasks;
 }
@@ -139,6 +144,7 @@ function main() {
 try {
   main();
 } catch (e) {
-  console.error((e as Error).message);
+  // The message may quote a repository's scorer file.
+  for (const line of (e as Error).message.split('\n')) console.error(escaped(line));
   process.exitCode = 1;
 }

@@ -341,3 +341,19 @@ test('command scorer: a command in a repository\'s folder is refused by name, an
   assert.deepEqual(score({ env: m.env, project: root, since: SINCE, log: (line) => log.push(line), judge: first }), []);
   assert.match(log.join('\n'), /scorer sneaky: a repository's folder keeps rubrics alone/);
 });
+
+test('scorer new and try: the example command grades each job of a task once, a job of its pull request alone too, against your own score, and saves nothing', () => {
+  const m = machine({ features: { judge: true } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'], { issue: null, at: '2026-12-11T10:00:00.000Z' })]);
+  write(join(dirname(m.scores), 'owner-scores.jsonl'), `\n${JSON.stringify({ at: '2026-12-11T11:00:00.000Z', task: 'acme/app#7', verdict: 'bad', reasons: [], note: null })}`);
+  const run = (...args: string[]) => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../src/scorer.mts', import.meta.url)), ...args], { env: m.env, cwd: m.env.HOME, encoding: 'utf8', windowsHide: true });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  // A name YAML reads as a number unless it is quoted.
+  run('new', '2024', '--command');
+  const { rows, agreement } = JSON.parse(run('try', '2024', '--json'));
+  assert.deepEqual(graded(rows), [['job-a', '2024', 'small'], ['job-b', '2024', 'small']]);
+  assert.deepEqual(agreement, { tasks: 1, grades: 2, agreed: 0 });
+  assert.equal(existsSync(m.scores), false);
+});

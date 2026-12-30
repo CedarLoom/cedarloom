@@ -8,7 +8,7 @@ Each scorer a job of the current folder's repository can be graded by: its name,
 
 ## `cedarloom scorer new <name> [--command]`
 
-Writes an example rubric scorer to `<name>/scorer.md` in your scorers folder, or with `--command` a command scorer with its `check.mjs`. It overwrites no file. `<name>` is up to 64 lowercase letters, digits and `-`. The new scorer runs with the next scoring, unless [`scoring.scorers`](../monitor.md#rubric-scores) leaves it out.
+Writes an example rubric scorer to `<name>/scorer.md` in your scorers folder, or with `--command` a command scorer with its `check.mjs`. It overwrites no file and takes no name a scorer of yours has. `<name>` is up to 64 lowercase letters, digits and `-`. The new scorer runs with the next scoring, unless [`scoring.scorers`](../monitor.md#rubric-scores) leaves it out.
 
 ## `cedarloom scorer check [--json]`
 
