@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { escaped } from '@cedarloom/shared/child';
 import type { Log } from '@cedarloom/contracts/notify';
-import { notifyAddress } from '../session/credentials.mts';
+import { configSecret } from '../session/credentials.mts';
 
 // The first line of an error, its stderr first, with no control character.
 export const failure = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
@@ -36,7 +36,7 @@ function secretUrl(value: string, query: boolean): boolean {
 
 // The URL that source, at the key path at of the user config doc, names; throws why there is none, without the URL.
 export function urlOf(at: string, source: unknown, doc: Doc, query = false): string {
-  const url = notifyAddress(at, source, doc);
+  const url = configSecret(at, source, doc);
   if (!secretUrl(url, query)) throw new Error(`${at} gives no https URL with a path and no user${query ? '' : ', query'} or fragment`);
   return url;
 }

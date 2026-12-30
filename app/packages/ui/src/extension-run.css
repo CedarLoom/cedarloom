@@ -4,6 +4,12 @@
   font: inherit;
 }
 
+/* What a try would run: a fixed height too, so the pull request's facts arriving move nothing. */
+.live-log.try-facts {
+  height: 13rem;
+  font: inherit;
+}
+
 /* The reply field's place while the run asks nothing: kept, so its opening moves nothing. */
 .extension-run-reply-closed {
   visibility: hidden;

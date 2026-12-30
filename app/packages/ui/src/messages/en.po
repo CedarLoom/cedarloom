@@ -2377,7 +2377,7 @@ msgstr "Kind"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.row-kinds"
-msgstr "{kind, select, run {Command} ext {Extension} id {Ships with CedarLoom} source {Git repository} other {{kind}}}"
+msgstr "{kind, select, run {Command} ext {Extension} id {Ships with CedarLoom} source {Git repository} hmac {Signature (HMAC)} token {Token} standard {Standard Webhooks} other {{kind}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.unfinished"
@@ -6290,6 +6290,114 @@ msgstr "No effect: {key} turns it off."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "Show {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.title"
+msgstr "Factory"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.live"
+msgstr "Live"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.summary"
+msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# project} other {# projects}}, one mark per task"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.grid"
+msgstr "Factory tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend"
+msgstr "Task states"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.repos"
+msgstr "Projects"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.state"
+msgstr "{state, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend-item"
+msgstr "{item, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} stuck {Stuck} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.for"
+msgstr "for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.queued-for"
+msgstr "queued {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.open-details"
+msgstr "Open details"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.github"
+msgstr "GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stat"
+msgstr "{stat, select, active {Active} needs {Needs you} stuck {Stuck} shipped {Merged, 24 h} other {{stat}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-all"
+msgstr "All projects. Pick one to focus it."
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-repo"
+msgstr "Showing {repo}. Click it again to show all."
+
+#. js-lingui-explicit-id
+msgid "ui.try.action"
+msgstr "Try this change"
+
+#. js-lingui-explicit-id
+msgid "ui.try.of"
+msgstr "Try {pull}"
+
+#. js-lingui-explicit-id
+msgid "ui.try.ask"
+msgstr "The commands run on this computer as you, outside any sandbox, with your files, your sign-ins and your network."
+
+#. js-lingui-explicit-id
+msgid "ui.try.facts"
+msgstr "What runs"
+
+#. js-lingui-explicit-id
+msgid "ui.try.reading"
+msgstr "Reading the pull request."
+
+#. js-lingui-explicit-id
+msgid "ui.try.commit"
+msgstr "Commit"
+
+#. js-lingui-explicit-id
+msgid "ui.try.commands"
+msgstr "Commands:"
+
+#. js-lingui-explicit-id
+msgid "ui.try.step"
+msgstr "{step, select, start {Start} stop {Stop} other {Try again}}"
+
+#. js-lingui-explicit-id
+msgid "ui.try.waiting"
+msgstr "{step, select, start {Nothing of it runs before you press Start.} stop {The commands run. The address shows here once the page answers.} other {Nothing of it runs.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.try.hint"
+msgstr "Once started, it goes on when you change the page or close this column, until you stop it here or leave or reload the app. One pull request runs at a time."
+
+#. js-lingui-explicit-id
+msgid "ui.try.ended"
+msgstr "It ended: its processes are stopped and its folder is deleted."
+
+#. js-lingui-explicit-id
+msgid "ui.try.preview"
+msgstr "This pull request has a preview, so nothing runs here. Its address is below."
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.check"

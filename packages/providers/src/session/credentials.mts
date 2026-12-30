@@ -203,15 +203,15 @@ export function workerModelKeys(worker: Worker): Record<string, string> {
   if (why !== undefined) throw refusal(`refused start: ${why}`);
   return vars;
 }
-// The address that source, at the key path at of the user config doc, names, read as a sandboxed worker's start reads its secrets
-// (readSecret). doc is the file as it is, also one the loader refuses: the notice that polls fail must still go out. A sandbox it does not
-// know runs no worker. An error names the key and never the address.
-export function notifyAddress(at: string, source: unknown, doc: Record<string, unknown>): string {
+// The secret that source, the value at key of the user config doc, names, read as a sandboxed worker's start reads its secrets (readSecret).
+// doc is the file as it is, also one the loader refuses: the notice that polls fail must still go out. A sandbox it does not know runs no
+// worker. An error names the key and never the secret.
+export function configSecret(key: string, source: unknown, doc: Record<string, unknown>): string {
   const refuse = (why: string) => new Error(why);
-  if (!isSecret(source)) throw refuse(`${at}: ${SECRET_RULE}`);
+  if (!isSecret(source)) throw refuse(`${key}: ${SECRET_RULE}`);
   const box = sandbox(SANDBOXES.includes(doc['sandbox'] as string) ? doc['sandbox'] as string : 'none');
   const folders = workerFolders(box, null, [], [], { repos: (doc['repos'] ?? {}) as Record<string, { path?: string }> });
-  return readSecret(at, source, folders, Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
+  return readSecret(key, source, folders, Date.now() + COMMAND_MS, refuse).toString('utf8').trim();
 }
 // app's rights and its installation on each of repos.
 export const appRights = (app: ConfiguredApp, repos: string[]): AppRights => withKey(app, (key, ms) => appSync('rights', { ...key, repos }, ms));

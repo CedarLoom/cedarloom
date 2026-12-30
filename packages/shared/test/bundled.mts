@@ -11,7 +11,7 @@ export function linkPackages(root: string) {
   mkdirSync(join(modules, '@cedarloom'), { recursive: true });
   for (const name of readdirSync(join(root, 'packages'))) symlinkSync(join(root, 'packages', name), join(modules, '@cedarloom', name));
   for (const name of BUILT_IN_EXTENSIONS) symlinkSync(join(ROOT, 'extensions', name), join(modules, '@cedarloom', `extension-${name}`));
-  for (const name of ['ajv', 'yaml']) symlinkSync(dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)), join(modules, name));
+  for (const name of ['ajv', 'standardwebhooks', 'yaml']) symlinkSync(dirname(createRequire(import.meta.url).resolve(`${name}/package.json`)), join(modules, name));
 }
 // A checkout in the new folder root with copies of the plugin and its packages, without their tests, so its scripts run the copies: a
 // linked package would find this checkout's plugin. Returns the plugin's folder.

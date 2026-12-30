@@ -426,9 +426,24 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
+  'ui.factory.for',
+  'ui.factory.github',
+  'ui.factory.grid',
+  'ui.factory.legend',
+  'ui.factory.legend-item',
+  'ui.factory.live',
+  'ui.factory.open-details',
   'ui.factory.output-unknown',
+  'ui.factory.queued-for',
+  'ui.factory.repos',
+  'ui.factory.scope-all',
+  'ui.factory.scope-repo',
   'ui.factory.show',
+  'ui.factory.stat',
+  'ui.factory.state',
   'ui.factory.stuck',
+  'ui.factory.summary',
+  'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.does',
   'ui.feature.enable',
@@ -1530,6 +1545,18 @@ export const MESSAGE_IDS = [
   'ui.triggers.when.week',
   'ui.triggers.writes',
   'ui.triggers.writes-hint',
+  'ui.try.action',
+  'ui.try.ask',
+  'ui.try.commands',
+  'ui.try.commit',
+  'ui.try.ended',
+  'ui.try.facts',
+  'ui.try.hint',
+  'ui.try.of',
+  'ui.try.preview',
+  'ui.try.reading',
+  'ui.try.step',
+  'ui.try.waiting',
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
@@ -2012,9 +2039,24 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
+  'ui.factory.for': 'age';
+  'ui.factory.github': never;
+  'ui.factory.grid': never;
+  'ui.factory.legend': never;
+  'ui.factory.legend-item': 'item';
+  'ui.factory.live': never;
+  'ui.factory.open-details': never;
   'ui.factory.output-unknown': never;
+  'ui.factory.queued-for': 'age';
+  'ui.factory.repos': never;
+  'ui.factory.scope-all': never;
+  'ui.factory.scope-repo': 'repo';
   'ui.factory.show': never;
+  'ui.factory.stat': 'stat';
+  'ui.factory.state': 'state';
   'ui.factory.stuck': 'minutes';
+  'ui.factory.summary': 'count' | 'repos';
+  'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
@@ -3116,6 +3158,18 @@ export interface MessagePlaceholders {
   'ui.triggers.when.week': 'day' | 'time' | 'weeks';
   'ui.triggers.writes': 'writes';
   'ui.triggers.writes-hint': 'target';
+  'ui.try.action': never;
+  'ui.try.ask': never;
+  'ui.try.commands': never;
+  'ui.try.commit': never;
+  'ui.try.ended': never;
+  'ui.try.facts': never;
+  'ui.try.hint': never;
+  'ui.try.of': 'pull';
+  'ui.try.preview': never;
+  'ui.try.reading': never;
+  'ui.try.step': 'step';
+  'ui.try.waiting': 'step';
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';

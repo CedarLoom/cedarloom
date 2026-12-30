@@ -46,6 +46,12 @@
   cursor: pointer;
 }
 
+/* A count that changes keeps its width: the app's font has no tabular digits to do it. */
+.filter-seg .filter-count {
+  display: inline-block;
+  min-width: 2ch;
+}
+
 .filter-seg[aria-pressed="true"] {
   background: var(--cl-raised);
   color: var(--cl-ink);

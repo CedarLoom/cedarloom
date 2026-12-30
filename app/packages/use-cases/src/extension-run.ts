@@ -1,6 +1,6 @@
-import type { ExtensionRunState, JsonValue } from '@cedarloom/core';
+import { ExtensionRunLine, type ExtensionRunState, type JsonValue } from '@cedarloom/core';
 import { z } from 'zod';
-import { failed } from './command-output.ts';
+import { failed, SAID } from './command-output.ts';
 import type { Spawn, Spawned } from './command-runner.ts';
 import type { Opened } from './opened.ts';
 
@@ -17,11 +17,7 @@ const Line = z.preprocess(
       throw error;
     }
   },
-  z.union([
-    z.strictObject({ progress: z.string() }),
-    z.strictObject({ ask: z.string() }),
-    z.strictObject({ output: z.json() }),
-  ]),
+  z.union([ExtensionRunLine, z.strictObject({ output: z.json() })]),
 );
 
 const unknown = (run: string): Opened<ExtensionRunState> => ({
@@ -47,12 +43,15 @@ const follow = async (run: Run, args: readonly string[]): Promise<void> => {
   const done = await child.exited;
   const command = ['cedarloom', ...args].join(' ');
   // A stop that came after a clean exit stopped nothing: the run keeps its output. Output read before a failed exit is not
-  // the action's answer, so the refusal shows in its place.
+  // the action's answer, so the refusal shows in its place. A stopped `try` exits 0, so its failed exit says what it could not end.
   if (done.exitCode !== 0) {
     delete state.output;
-    state.refusal = run.stopped
-      ? { code: 'command.stopped', params: { command } }
-      : failed('cedarloom', args, done).refusal;
+    // Why the command failed comes last, after what the programs it ran printed.
+    const stderr = done.stderr.trimEnd().slice(-SAID);
+    state.refusal =
+      run.stopped && args[0] !== 'try'
+        ? { code: 'command.stopped', params: { command } }
+        : failed('cedarloom', args, { ...done, stderr }).refusal;
   } else if (state.output === undefined) state.refusal = { code: 'command.unreadable', params: { command } };
   state.asking = false;
   state.ended = true;
@@ -68,8 +67,8 @@ const unreadable = (run: Run, args: readonly string[]): void => {
 };
 
 /**
- * The runs this app started of long-running extension actions (`ext run`) and of sign-ins (`sign-in`), which print the same
- * lines: each one's state, the reply it waits for and its stop. `spawn` starts `cedarloom`, and `newId` names a run.
+ * The runs this app started of long-running extension actions (`ext run`), of sign-ins (`sign-in`) and of tried pull requests
+ * (`try`), which print the same lines: each one's state, the reply it waits for and its stop. `spawn` starts `cedarloom`, and `newId` names a run.
  */
 export const extensionRuns = (spawn: Spawn, newId: () => string) => {
   const runs = new Map<string, Run>();

@@ -5,7 +5,7 @@
 // pins them. The plugin build (build.mjs) copies <out> into each host's plugin as node_modules; main never holds it.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 
@@ -40,6 +40,8 @@ export function licenseFiles(folder) {
   const found = readdirSync(folder, { withFileTypes: true })
     .flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) && readFileSync(join(folder, e.name), 'utf8').trim() !== '' ? [e.name] : []))
     .sort();
+  // The texts of what a package holds compiled in, as standardwebhooks does.
+  if (existsSync(join(folder, 'dist', 'THIRD_PARTY_LICENSES'))) found.push(join('dist', 'THIRD_PARTY_LICENSES'));
   if (!found.length) throw new Error(`${folder} has no license text: it must ship with the bundle`);
   return found;
 }
@@ -98,7 +100,7 @@ export async function bundle({ root, out }) {
       const integrity = entryOfLock?.resolution?.integrity;
       if (typeof integrity !== 'string') throw new Error(`${name}: bundled ${dep}@${meta.version}, which pnpm-lock.yaml does not pin`);
       for (const file of licenseFiles(join(root, depFolder))) {
-        const target = join(folder, 'licenses', `${dep}@${meta.version}`, file);
+        const target = join(folder, 'licenses', `${dep}@${meta.version}`, basename(file));
         mkdirSync(dirname(target), { recursive: true });
         copyFileSync(join(root, depFolder, file), target);
       }

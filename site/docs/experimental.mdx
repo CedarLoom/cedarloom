@@ -48,6 +48,7 @@ Most model providers that serve open-weight models are experimental: OpenRouter,
 | Experimental | Missing check | Details |
 |---|---|---|
 | Review against specs | A repeated run in which a real reviewer judges a change against a spec | [The review loop](../../docs/review-loop.md#review-against-specs-experimental) |
+| Tickets from alerts | A repeated run in which an alert of a real Sentry or PagerDuty account becomes a ticket | [Tickets from alerts](../../docs/watcher/intake.md) |
 | Outside trackers that build in a repository, unless tracker and repository are both on Gitea or Forgejo | A queued ticket of that tracker built, merged and closed in a repeated run | [Outside trackers](../../docs/watcher/start-order.md#outside-trackers) |
 | The review bot and round gate measures | A repeated run on the threads of a real review bot | [Task records](../../docs/monitor.md#task-records) |
 | The container runtime of a worker, `sandboxRuntime`, other than `runsc` (gVisor) on Docker | The container engine test in CI under that runtime and engine | [Sandbox](../../docs/providers/sandbox.md#its-runtime) |
