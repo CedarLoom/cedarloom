@@ -2209,7 +2209,7 @@
         "row",
         "select",
         {
-          "theme": ["The key t switches it too."],
+          "theme": ["The key t switches between light and dark."],
           "usage": ["In the right column and on Accounts."],
           "other": ["Off, if you use speech input or a screen reader."]
         }
@@ -7358,6 +7358,20 @@
     "ui.tell.confirm": ["Stop and send"],
     "ui.tell.note": ["Your note"],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.theme.name": [
+      [
+        "theme",
+        "select",
+        {
+          "light": ["Light"],
+          "dark": ["Dark"],
+          "midnight": ["Midnight"],
+          "paper": ["Paper"],
+          "contrast": ["High contrast"],
+          "other": ["As the system"]
+        }
+      ]
+    ],
     "ui.tickets.action": [
       [
         "action",

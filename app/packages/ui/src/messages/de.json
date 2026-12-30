@@ -2314,7 +2314,7 @@
         "row",
         "select",
         {
-          "theme": ["Auch die Taste t wechselt es."],
+          "theme": ["Die Taste t wechselt zwischen hell und dunkel."],
           "usage": ["In der rechten Spalte und bei den Konten."],
           "other": ["Aus, wenn Sie Spracheingabe oder einen Screenreader verwenden."]
         }
@@ -7815,6 +7815,20 @@
     "ui.tell.confirm": ["Anhalten und senden"],
     "ui.tell.note": ["Ihr Hinweis"],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.theme.name": [
+      [
+        "theme",
+        "select",
+        {
+          "light": ["Hell"],
+          "dark": ["Dunkel"],
+          "midnight": ["Mitternacht"],
+          "paper": ["Papier"],
+          "contrast": ["Hoher Kontrast"],
+          "other": ["Wie das System"]
+        }
+      ]
+    ],
     "ui.tickets.action": [
       [
         "action",
