@@ -48,6 +48,22 @@ function unwatch(doc: Doc, key: 'owners' | 'repos', name: string) {
   if (!isObject(entry) || !Object.keys(entry).length) delete all[at];
   if (!Object.keys(all).length) delete doc[key];
 }
+// Takes repo's own work mode out of its entry, so its owner's holds, and the entry with it where nothing else is left.
+function follow(doc: Doc, repo: string) {
+  const all = isObject(doc['repos']) ? doc['repos'] : {}, at = keyOf(all, repo), entry = all[at];
+  if (!isObject(entry) || !Object.hasOwn(entry, 'workMode')) return;
+  if (!watchesOwner(ownerOf(entriesIn(doc), repo)) && entry['path'] === undefined) throw new Error(`${repo}: only its work mode has the watcher poll it, so it cannot follow; to stop watching it: cedarloom watch remove ${repo}`);
+  delete entry['workMode'];
+  if (!Object.keys(entry).length) delete all[at];
+  if (!Object.keys(all).length) delete doc['repos'];
+}
+// Whether the watcher polls target, an owner or a repository, and how to have it do so.
+function watchOf(doc: Doc, target: string) {
+  const [owner = ''] = target.split('/'), isOwner = owner === target;
+  const now = entriesIn(doc), ownerWatched = watchesOwner(ownerOf(now, `${owner}/*`));
+  const watched = isOwner ? ownerWatched : watchesRepo(entryOf(now, target)) || (ownerWatched && !isLeftAlone(now, target));
+  return { owner, isOwner, ownerWatched, watched, add: `watch it first: cedarloom watch add ${isOwner || ownerWatched ? target : `${target} <path of its clone>`}` };
+}
 // The user config after the commands, in order: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Edit | Edit[]): Doc {
   if (Array.isArray(c)) {
@@ -65,10 +81,7 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     return doc;
   }
   if (c.name === 'config migrate') return migrate(doc, c);
-  const [owner = ''] = c.target.split('/'), isOwner = owner === c.target, key = isOwner ? 'owners' : 'repos';
-  const now = entriesIn(doc), ownerWatched = watchesOwner(ownerOf(now, `${owner}/*`));
-  const watched = isOwner ? ownerWatched : watchesRepo(entryOf(now, c.target)) || (ownerWatched && !isLeftAlone(now, c.target));
-  const add = `watch it first: cedarloom watch add ${isOwner || ownerWatched ? c.target : `${c.target} <path of its clone>`}`;
+  const { owner, isOwner, ownerWatched, watched, add } = watchOf(doc, c.target), key = isOwner ? 'owners' : 'repos';
   const entry = () => { const all = section(doc, key); return section(all, keyOf(all, c.target)); };
   if (c.name === 'watch remove') {
     // One that is no object, which the loader refuses, can go too.
@@ -86,8 +99,14 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
     setMerges(entry(), !c.on ? NOTHING : mergesItself({ merge: filled }) ? filled : presetRow('medium'));
   } else if (c.name === 'mode') {
     // Watching something new is watch add's alone, which knows its clone.
-    if (!watched) throw new Error(`${c.target}: not watched, so it has no work mode; ${add}`);
-    entry()['workMode'] = c.mode;
+    const followers = c.follow ?? [];
+    for (const target of [c.target, ...followers]) {
+      const of = watchOf(doc, target);
+      if (!of.watched) throw new Error(`${target}: not watched, so it has no work mode; ${of.add}`);
+    }
+    if (c.mode === 'follow') follow(doc, c.target);
+    else entry()['workMode'] = c.mode;
+    for (const repo of followers) follow(doc, repo);
   } else {
     // Its work mode stays.
     const at = entry();
@@ -103,4 +122,4 @@ export function edit(doc: Doc, c: Edit | Edit[]): Doc {
 export type SetKey = { name: 'config set'; scope: SetScope; key: string[]; value: unknown; present?: true };
 export type WatchEdit = { name: 'watch add' | 'watch remove'; target: string; path?: string };
 // present: the key must be set in the scope's file, else nothing is written.
-export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode } | { name: 'merge'; on: boolean; target: string } | Migration;
+export type Edit = SetKey | WatchEdit | { name: 'mode'; target: string; mode: Mode | 'follow'; follow?: string[] } | { name: 'merge'; on: boolean; target: string } | Migration;

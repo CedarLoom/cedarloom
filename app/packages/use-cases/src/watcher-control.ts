@@ -27,6 +27,11 @@ import {
   WatcherOverview,
   WatcherRuns,
   WorkMode,
+  type ModeChange,
+  type ModeChanged,
+  ModeFrom,
+  OwnerMode,
+  WouldStart,
   valueRefusal,
   Tickets,
   IssueView,
@@ -241,11 +246,13 @@ export const retryTask = (exec: Exec, { task, fresh, note }: TaskRetry): Promise
 const WatchedClone = z.object({
   repo: RepoName,
   workMode: WorkMode,
+  modeFrom: ModeFrom,
+  wouldStart: WouldStart,
   clone: z.string(),
   cloned: z.boolean(),
 });
 export type WatchedClone = z.infer<typeof WatchedClone>;
-export const WatchList = z.object({ repos: z.array(WatchedClone), pages: RepoPages });
+export const WatchList = z.object({ repos: z.array(WatchedClone), owners: z.array(OwnerMode), pages: RepoPages });
 
 /** The watched repositories, each with its clone's path and whether the watcher would work there. */
 export const WatchedClones = WatchList.extend({ findings: z.array(Finding) });
@@ -323,11 +330,57 @@ export const projectStates = async (
   return { ok: true, value: { ...read.value, projects } };
 };
 
-/** Wakes the watcher for a poll now, or sets the mode of a watched repository; each changes only the local watcher. */
-export const watcherCommand = (
-  exec: Exec,
-  command: readonly ['poll'] | readonly ['mode', string, WorkMode],
-): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+/** Wakes the watcher for a poll now, which changes only the local watcher. */
+export const pollNow = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['poll']);
+
+// Whether two names name one owner or repository, as GitHub compares them.
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+// The change that brings back the modes the list holds of what `change` sets; null for an owner the list does not name.
+const undoOf = ({ repos, owners }: WatchedClones, change: ModeChange): ModeChange | null => {
+  const own = (repo: string) => {
+    const entry = repos.find((r) => same(r.repo, repo));
+    return entry?.modeFrom === 'own' ? entry.workMode : null;
+  };
+  if ('repo' in change) return { repo: change.repo, workMode: own(change.repo) ?? 'follow' };
+  const before = owners.find((o) => same(o.owner, change.owner));
+  if (before === undefined) return null;
+  const set = [...(change.follow ?? []), ...(change.own ?? []).map(({ repo }) => repo)];
+  return {
+    owner: change.owner,
+    workMode: before.workMode,
+    follow: set.filter((repo) => own(repo) === null),
+    own: set.flatMap((repo) => {
+      const workMode = own(repo);
+      return workMode === null ? [] : [{ repo, workMode }];
+    }),
+  };
+};
+
+/**
+ * Sets work modes with `cedarloom mode`, which changes only the local watcher. The repositories' own modes go first, so
+ * none of them takes the owner's new mode meanwhile; the owner's and the followers are one write.
+ */
+export const setMode = async (exec: Exec, change: ModeChange): Promise<Opened<ModeChanged>> => {
+  // A list that cannot be read leaves the change without its way back, never undone: `off` must still work.
+  const listed = await watchedRepos(exec);
+  const before = listed.ok ? undoOf(listed.value, change) : null;
+  const run = (args: readonly string[]) => printed(exec, 'cedarloom', ['mode', ...args]);
+  let output = '';
+  for (const { repo, workMode } of 'owner' in change ? (change.own ?? []) : []) {
+    // One after the other: each writes the user config.
+    // oxlint-disable-next-line no-await-in-loop
+    const done = await run([repo, workMode]);
+    if (!done.ok) return done;
+    output += done.value;
+  }
+  const done = await run(
+    'repo' in change
+      ? [change.repo, change.workMode]
+      : [change.owner, change.workMode, ...(change.follow ?? []).flatMap((repo) => ['--follow', repo])],
+  );
+  return done.ok ? { ok: true, value: { output: output + done.value, before } } : done;
+};
 
 /** A watched repository's settings, each with its config layer and key, from `cedarloom project`. */
 export const projectSettings = (exec: Exec, repo: string): Promise<Opened<ProjectSettings>> =>

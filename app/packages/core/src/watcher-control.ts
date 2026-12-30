@@ -78,20 +78,58 @@ export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) }
 const OWNER = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}`;
 export const Owner = z.string().regex(new RegExp(`^${OWNER}$`));
 
+/** A watched owner with its work mode. */
+export const OwnerMode = z.strictObject({ owner: Owner, workMode: WorkMode });
+/** Where a repository's work mode comes from: its own entry, its owner's, or neither sets one. */
+export const ModeFrom = z.enum(['own', 'owner', 'default']);
+/** The ready tickets that would start in the mode active, by the watcher's last read; null where it has read none. */
+export const WouldStart = z.int().nonnegative().nullable();
+
 /**
  * The repositories the watcher polls, each with its work mode and the real
  * path of its clone, the top folder of a Git working tree where Settings acts, null without one; a warning
  * when an owner's repositories could not be listed.
  */
 export const WatchedRepos = z.strictObject({
-  repos: z.array(z.strictObject({ repo: RepoName, workMode: WorkMode, clone: z.string().nullable() })),
+  repos: z.array(
+    z.strictObject({
+      repo: RepoName,
+      workMode: WorkMode,
+      modeFrom: ModeFrom,
+      wouldStart: WouldStart,
+      clone: z.string().nullable(),
+    }),
+  ),
+  owners: z.array(OwnerMode),
   pages: RepoPages,
   findings: z.array(Finding),
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
 
-/** Sets the work mode of a watched repository. */
-export const ModeChange = z.strictObject({ repo: RepoName, workMode: WorkMode });
+/**
+ * Sets the work mode of a watched repository, `follow` taking its own out; or an owner's, with the repositories that then
+ * `follow` it and those that get their `own` mode.
+ */
+export const ModeChange = z.union([
+  z.strictObject({ repo: RepoName, workMode: z.enum([...MODES, 'follow']) }),
+  z.strictObject({
+    owner: Owner,
+    workMode: WorkMode,
+    follow: z.array(RepoName).max(500).optional(),
+    own: z
+      .array(z.strictObject({ repo: RepoName, workMode: WorkMode }))
+      .max(500)
+      .optional(),
+  }),
+]);
+export type ModeChange = z.infer<typeof ModeChange>;
+
+/**
+ * What a change of mode printed, and the change that brings back what was set before it; null where the repositories
+ * could not be read.
+ */
+export const ModeChanged = z.strictObject({ output: z.string(), before: ModeChange.nullable() });
+export type ModeChanged = z.infer<typeof ModeChanged>;
 
 /** The settings the watcher reads of an entry of the user config, an owner's or a repository's, by dotted key; areas and try are a repository's alone. */
 export const EntrySetting = z.enum([
