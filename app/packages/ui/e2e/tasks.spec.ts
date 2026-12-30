@@ -989,6 +989,11 @@ test('targets of the list are 24 px, up to 900 px 40 px, and a narrow box makes 
   const box = tickOf(listedIn(panel), 'acme/site#7');
   const { width, height } = await boxOf(box);
   expect([width, height]).toEqual([24, 24]);
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const actions = listedIn(panel).getByRole('row', { name: /acme\/site#7/ });
+  const own = await boxOf(actions.getByRole('button', { name: /^Your score/ }));
+  const menu = await boxOf(actions.getByRole('button', { name: /^More for/ }));
+  expect(menu.x).toBeGreaterThanOrEqual(own.x + own.width);
   await page.setViewportSize({ width: 900, height: 900 });
   expect(await lowTargets(panel, 40)).toEqual([]);
   // Lines in place of columns, with each column head still in the table.

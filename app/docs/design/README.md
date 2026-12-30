@@ -15,7 +15,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 - **Page:** the word after `#`, as in the [table of pages](#pages). `sel=<id>` opens a row, `tab=<name>` a tab.
 - **State:** `normal`, `empty`, `loading`, `error`, `offline`, `stopped` (the watcher) or `read` (the app only reads).
 - **`still=1`** keeps Home from announcing new rows.
-- **Width:** from 1366 px Home also names agent and model. Below 1100 px the side column is a sheet. Up to 900 px it is the phone layout, where a table row becomes lines under its name.
+- **Width:** Home also names agent and model where its list is wide enough. Below 1100 px the side column is a sheet. Up to 900 px it is the phone layout, where a table row becomes lines under its name.
 
 ## What holds
 
@@ -28,6 +28,9 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 7. Without a connection the app shows what it read last and changes nothing. Answers alone are kept in the browser until it is back; a critical approval needs the connection.
 8. A flow stays the drawing.
 9. Up to 900 px no line stands empty under a title. A message lies over the page, above the status line, so it moves nothing, until it is read or closed; its Undo is in the status line. It keeps above the button or field in use, and the end of the page scrolls clear of it. What belongs to a page, as what its figures count, stands under the title. Wider screens keep the one line under every title.
+
+10. A page is at most 100rem wide and starts at the left; the drawing of a flow keeps the window's width. The filters of Tasks are at most 48rem wide.
+11. "Free now" stands beside the page from 1600 px; below that its button opens it. Home names agent and model where its list is wider than 66rem. The file draws both from other widths.
 
 ## Settings
 
