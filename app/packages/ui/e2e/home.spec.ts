@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 import {
   target,
@@ -16,6 +16,7 @@ import {
   postedPaths,
 } from './fixtures.ts';
 import { linked } from './page-fixtures.ts';
+import { unmoved } from './unmoved.ts';
 
 // The tasks of the home view: merged an hour before its clock, failed two and nine days before.
 const homeTasks = [
@@ -72,7 +73,6 @@ test('the home view starts with its counts, ends after Finished and keeps both w
   // health stay away.
   await expect(panel.getByRole('heading', { level: 2 }).nth(-2)).toHaveText('Finished');
   await expect(panel.getByRole('heading', { level: 2 }).last()).toHaveText('Findings');
-  await expect(panel).not.toContainText('acme/app#20');
   await expect(panel).not.toContainText('not picked: blocked by acme/app#12');
   await accessibleInBoth(page);
   await polled(page);
@@ -184,7 +184,6 @@ test('running agents open with the stuck one first, move no line later, and open
   const rows = list.locator('tbody tr');
   await expect(rows.first()).toContainText('Stuck, silent 47 min');
   await expect(rows.first()).toContainText('Task 10');
-  await expect(rows.nth(9)).toBeInViewport({ ratio: 1 });
   // One job ends and another starts: the lines stay, and the new one waits until asked for.
   inProgress = [...ten.slice(1), running(11, 2)];
   await polled(page);
@@ -213,6 +212,116 @@ test('running agents open with the stuck one first, move no line later, and open
   expect((await boxOf(first)).height).toBeLessThanOrEqual(180);
   const [name, badge] = [await boxOf(first.locator('td[data-name]')), await boxOf(first.locator('td').first())];
   expect(name.y + name.height).toBeLessThanOrEqual(badge.y);
+});
+
+const factoryOf = (page: Page) => page.getByRole('region', { name: 'Factory' });
+const squaresOf = (page: Page) => factoryOf(page).getByRole('group', { name: 'Factory tasks' }).getByRole('button');
+// Each square's box under its task, as the squares' order in the page is that of their places.
+const boxesOf = async (squares: Locator) =>
+  Object.fromEntries(
+    await Promise.all(
+      (await squares.all()).map(
+        async (square) =>
+          [/[\w-]+\/[\w-]+#\d+/.exec((await square.textContent()) ?? '')?.[0], await boxOf(square)] as const,
+      ),
+    ),
+  );
+
+// Home at its clock with the map's overview, where the first job waits for the owner once `waits` says so.
+const viewMap = async (page: Page, waits: () => boolean = () => false) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => {
+        const [first, ...rest] = overview.inProgress;
+        return [200, waits() ? { ...overview, inProgress: [{ ...first, status: 'needs-you' }, ...rest] } : overview];
+      },
+    },
+    '/',
+  );
+};
+
+test('the factory map stands first with one square per task in its state', async ({ page }) => {
+  await viewMap(page);
+  const map = factoryOf(page);
+  const squares = squaresOf(page);
+  // Ready, working, in review and merged, each in its own mark.
+  await expect(squares).toHaveText([
+    /acme\/app#14, Ready/,
+    /acme\/app#15, Ready/,
+    /acme\/app#12, Working/,
+    /acme\/app#13, Working/,
+    /acme\/app#20, In review/,
+    /acme\/site#7, Merged/,
+  ]);
+  expect(
+    await squares
+      .locator('.factory-square')
+      .evaluateAll((marks) => marks.map((mark) => mark.getAttribute('data-state'))),
+  ).toEqual(['queued', 'queued', 'working', 'working', 'review', 'shipped']);
+  expect((await boxOf(map)).y).toBeLessThan((await boxOf(page.locator('#overview-facts'))).y);
+  await accessibleInBoth(page);
+});
+
+test('nothing moves on hover, a filter of the factory map or a new state', async ({ page }) => {
+  let waits = false;
+  await viewMap(page, () => waits);
+  const map = factoryOf(page);
+  const squares = squaresOf(page);
+  await expect(squares).toHaveCount(6);
+  const places = await boxesOf(squares);
+  const review = squares.filter({ hasText: 'acme/app#20' });
+  await unmoved(page, async () => {
+    await review.hover();
+    await expect(map.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
+  });
+  await expect(squares.filter({ hasText: 'acme/site#7' })).toHaveAttribute('data-dim', 'true');
+  await unmoved(page, async () => {
+    await map.getByRole('button', { name: 'Stuck', exact: true }).click();
+    await expect(review).toHaveAttribute('data-dim', 'true');
+  });
+  await map.getByRole('button', { name: 'All', exact: true }).click();
+  await unmoved(page, async () => {
+    waits = true;
+    await polled(page);
+    await expect(squares.filter({ hasText: 'Needs you' })).toHaveCount(2);
+  });
+  expect(await boxesOf(squares)).toEqual(places);
+});
+
+test('the factory map works by keyboard and on a phone with 300 tasks', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [group] = overview.ready;
+  const issues = Array.from({ length: 300 }, (_, index) => ({ ...group?.issues[0], number: index + 1 }));
+  const many = { ...overview, inProgress: [], pullRequests: [], merged: [], ready: [{ ...group, issues }] };
+  await viewWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, many],
+      'GET /api/tasks': () => [200, { tasks: [{ ...homeTasks[0], issue: 2 }] }],
+    },
+    '/',
+  );
+  const squares = squaresOf(page);
+  await expect(squares).toHaveCount(300);
+  // Closer squares without letters, so what follows stays near.
+  await expect(squares.first().locator('.factory-code')).toBeHidden();
+  expect((await boxOf(factoryOf(page).getByRole('group', { name: 'Factory tasks' }))).height).toBeLessThan(700);
+  await squares.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(squares.nth(1)).toBeFocused();
+  await expect(factoryOf(page).getByTitle('acme/app#2', { exact: true })).toBeVisible();
+  await accessible(page);
+  await fitsEverywhere(page);
+  await squares.nth(1).press('Enter');
+  await expect(page).toHaveURL(/\/tasks\//);
 });
 
 test('the home view pauses in a hidden tab and asks again once it shows', async ({ page }) => {

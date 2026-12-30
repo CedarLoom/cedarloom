@@ -15,9 +15,20 @@ const watched = (repos: { repo: string; workMode: 'build'; clone: null }[] | nul
   refresh: () => {},
 });
 
+const overview = {
+  health: { running: false, maxWorkers: 'auto' },
+  inProgress: [],
+  pullRequests: [],
+  merged: [],
+  held: [],
+  ready: [],
+  findings: [],
+};
+
 const home = (repos: Parameters<typeof watched>[0]): Promise<string> =>
   renderView('/', () => createElement(Home, { client: api(), watched: watched(repos) }), [
     [['todo'], okAnswer({ steps: [], findings: [] })],
+    [['overview'], okAnswer(overview)],
   ]);
 
 it('shows only the first steps while no project is watched', async () => {

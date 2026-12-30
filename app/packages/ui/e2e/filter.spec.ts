@@ -35,7 +35,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/site 1 item']);
+    .toEqual(['acme 6 items, all its projects', 'acme/app 5 items', 'acme/site 1 item']);
   await accessible(page);
   await page
     .getByRole('option')
@@ -44,7 +44,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(filterButton(page)).toHaveText('acme/site');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
-  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 2 items.');
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 6 items.');
   await expect(panel.getByRole('button', { name: 'All 0' })).toBeVisible();
   await accessible(page);
   await viewLink(page, 'Board').click();
@@ -65,7 +65,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await filterButton(page).click();
   await expect
     .poll(() => filterOptions(page))
-    .toEqual(['acme 2 items, all its projects', 'acme/app 1 item', 'acme/gone 0 items', 'acme/site 1 item']);
+    .toEqual(['acme 6 items, all its projects', 'acme/app 5 items', 'acme/gone 0 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(filterButton(page)).toBeFocused();
@@ -84,7 +84,7 @@ test('the filter panel opens on its search, picks by keyboard and gives the focu
   await expect(page.getByLabel('Search projects')).toBeFocused();
   // The search narrows the list, the arrows move to an option and Enter picks it.
   await page.keyboard.type('site');
-  await expect.poll(() => filterOptions(page)).toEqual(['acme 2 items, all its projects', 'acme/site 1 item']);
+  await expect.poll(() => filterOptions(page)).toEqual(['acme 6 items, all its projects', 'acme/site 1 item']);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
