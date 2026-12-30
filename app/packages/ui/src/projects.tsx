@@ -410,7 +410,12 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
           const usable = { ...list, repos: list.repos.filter(({ problem }) => problem === undefined) };
           // What another read says of one of them is said by its line already.
           const names = new Set(gone.map(({ repo }) => repo));
-          const others = findings.filter((one) => !JSON.stringify(one).split(/[^\w./-]+/).some((word) => names.has(word)));
+          const others = findings.filter(
+            (one) =>
+              !JSON.stringify(one)
+                .split(/[^\w./-]+/)
+                .some((word) => names.has(word)),
+          );
           return (
             <>
               <Problems repos={gone} />
