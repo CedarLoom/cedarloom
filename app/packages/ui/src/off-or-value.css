@@ -1,0 +1,20 @@
+/* The word for no number, the number and its unit side by side; the number's input stays while there is none. */
+.off-or-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--cl-space-2xs) var(--cl-space-xs);
+}
+
+.off-or-number > :nth-child(1) {
+  flex: 1 1 8rem;
+}
+
+.off-or-number > :nth-child(2) {
+  flex: 1 1 5.5rem;
+}
+
+.off-or-number > span {
+  min-height: 2.25rem;
+  align-content: center;
+}

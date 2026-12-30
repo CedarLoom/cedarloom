@@ -5,6 +5,7 @@ import { issueMatch, trackerEvents } from '@cedarloom/providers/tracker/issue-ev
 import { azureViewer } from './viewer.mts';
 import { UNKNOWN_EDITOR, type Editor, type Run } from '@cedarloom/contracts/tracker';
 import { type EtagCache, firstErrorLine, httpClient, httpError, httpRunner, isNotFound, parseSearch, pathBelow } from '@cedarloom/providers/tracker/http';
+import { type HistoryPage, textHistory } from '@cedarloom/providers/tracker/text-history';
 import { azureAccess, signedIn } from './access.mts';
 import { batchVersion, commentText, commentToSend, describe, fieldText, itemVersion } from './texts.mts';
 import { type AzurePr, prArtifactParts, prBaseRepo, repoForProject, targetOf, workItemIdFromUrl } from './work-item-addresses.mts';
@@ -113,12 +114,18 @@ const etags: EtagCache = new Map();
 export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
   const http = httpClient(run, azureAccess, { etags, around: signedIn });
 
-  // The accounts that changed a work item's title or description, from its revisions; unknown where they are not all read. A failed call throws.
-  const textEditors = (base: string, project: string, n: number): Editor[] => {
-    const page = 200;
-    const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/revisions?$top=${page}&api-version=${API_VERSION}`);
-    if (value.length >= page) return [UNKNOWN_EDITOR];
-    const sorted = value.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
+  // The accounts that changed a work item's title or description, from its revisions, numbered up to its rev;
+  // unknown where they are not all read. A failed first call throws.
+  const textEditors = (repo: string, { id, rev = Infinity }: AzureWorkItem): Editor[] => {
+    const { base, project } = targetOf(repo);
+    const page = (read: number): HistoryPage<AzureRevision> => {
+      const { value } = getJson<{ value: AzureRevision[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${id}/revisions?$top=200&$skip=${read}&api-version=${API_VERSION}`);
+      const last = read + value.length >= rev;
+      return value.length || last ? { entries: value, last } : null;
+    };
+    const revisions = textHistory(`${repo}#${id}`, page, page(0));
+    if (!revisions) return [UNKNOWN_EDITOR];
+    const sorted = revisions.toSorted((a, b) => (a.rev ?? 0) - (b.rev ?? 0));
     return sorted.slice(1).flatMap((r, i): Editor[] => (['System.Title', 'System.Description'] as const).every((f) => (r.fields[f] ?? '') === (sorted[i]?.fields[f] ?? '')) ? [] : [r.fields['System.ChangedBy'] ? { author: identityLogin(r.fields['System.ChangedBy']), association: 'NONE' } : UNKNOWN_EDITOR]);
   };
 
@@ -513,7 +520,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return {
         author,
         association: 'NONE',
-        editors: textEditors(base, project, n),
+        editors: textEditors(repo, wi),
         body: bodyOf(wi),
         at: wi.fields['System.CreatedDate'] ?? '',
         url: htmlUrl(base, project, wi),

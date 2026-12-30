@@ -30,6 +30,9 @@ const withEnv = <T,>(vars: Record<string, string | undefined>, fn: () => T): T =
 // A work item's revisions, one per description given, each with the title and changed by the account at the same index of titles and by.
 const revisionsOf = (descriptions: string[], by: { uniqueName: string }[] = [], titles: string[] = []) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ count: descriptions.length, value: descriptions.map((d, i) => ({ rev: i + 1, fields: { 'System.Title': titles[i] ?? 'T', 'System.Description': d, ...(by[i] === undefined ? {} : { 'System.ChangedBy': by[i] }) } })) }) });
 
+// The work item 294 at a revision.
+const itemAt = (rev: number) => { const { status, headers, body } = JSON.parse(load('work-item')); return JSON.stringify({ status, headers, body: JSON.stringify({ ...JSON.parse(body), rev }) }); };
+
 const ok = (body: unknown) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
 
 // The answer that lists a project's work item types with their states, each a name and its category.
@@ -56,7 +59,7 @@ test('azure registry and Services reads', () => withEnv(
   () => {
     const statesResp = typesOf({ Issue: { New: 'Proposed', Active: 'InProgress', Resolved: 'Resolved', Closed: 'Completed' } });
     const { run, calls } = replay([
-      statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item', revisionsOf(['Update session renewal flow.', 'Update session renewal flow.']),
+      statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', itemAt(2), revisionsOf(['Update session renewal flow.', 'Update session renewal flow.']),
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'updates', 'not-found', 'work-item', 'comments',
@@ -347,7 +350,7 @@ test('azure outside edit: a revision that changed the title or description lists
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const jane = { uniqueName: 'jane@example.com' }, mallory = { uniqueName: 'mallory@example.com' };
     const states = typesOf({ Issue: { Active: 'InProgress' } });
-    const editors = (revisions: string) => azureIssues(replay(['work-item', revisions, states]).run).read(repo, 294).editors;
+    const editors = (revisions: string) => azureIssues(replay([itemAt(revisions.startsWith('{') ? JSON.parse(JSON.parse(revisions).body).count : 1), revisions, states]).run).read(repo, 294).editors;
     assert.deepEqual(editors(revisionsOf(['a', 'b', 'b'], [jane, mallory, jane])), [{ author: 'mallory@example.com', association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'b'], [jane])), [{ author: null, association: 'NONE' }]);
     assert.deepEqual(editors(revisionsOf(['a', 'a', 'a'], [jane, mallory, mallory])), []);
@@ -363,6 +366,30 @@ test('azure outside edit: a revision that changed the title or description lists
     assert.deepEqual(read({ modifiedDate: '2026-06-01T10:00:00Z', modifiedBy: jane }), []);
   },
 ));
+
+test('azure outside edit: every page of 250 revisions is read for its editors, and a missing, failed or 21st page lists an unknown one', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
+  // Mallory changed the title in revision 201, the first of page two, and Jane the description in revision 250.
+  const read = (rev: number, listed = rev, failsAt = -1) => {
+    let pages = 0;
+    const run = (args: string[]) => {
+      const url = new URL(args[1]!);
+      if (url.pathname.endsWith('/workitemtypes')) return typesOf({ Issue: { Active: 'InProgress' } });
+      if (!url.pathname.endsWith('/revisions')) return itemAt(rev);
+      pages++;
+      const skip = Number(url.searchParams.get('$skip'));
+      if (skip === failsAt) return JSON.stringify({ status: 500, headers: {}, body: '' });
+      const value = Array.from({ length: Math.max(0, Math.min(200, listed - skip)) }, (_, i) => skip + i + 1)
+        .map((r) => ({ rev: r, fields: { 'System.Title': r > 200 ? 'U' : 'T', 'System.Description': r >= 250 ? 'b' : 'a', 'System.ChangedBy': { uniqueName: r === 201 ? 'mallory@example.com' : 'jane@example.com' } } }));
+      return ok({ value });
+    };
+    return { editors: azureIssues(run).read('acme/web/app', 294).editors.map((e) => e.author), pages };
+  };
+  assert.deepEqual(read(250), { editors: ['mallory@example.com', 'jane@example.com'], pages: 2 });
+  assert.deepEqual(read(250, 200).editors, [null]);
+  assert.deepEqual(read(250, 250, 200).editors, [null]);
+  assert.deepEqual(read(4000).editors, ['mallory@example.com', 'jane@example.com']);
+  assert.deepEqual(read(4001), { editors: [null], pages: 20 });
+}));
 
 test('azure origins: one batch read, a deleted work item left out', () => withEnv({ AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' }, () => {
   const value = [{ id: 294, fields: { 'System.Title': 'A', 'System.Description': 'B', 'System.CreatedBy': { uniqueName: 'jane@example.com' }, 'System.Tags': 'cl:p1; x' } }, null];
