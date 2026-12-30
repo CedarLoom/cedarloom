@@ -25,35 +25,27 @@ export const TryChange = ({ pull }: { pull: string }): ReactNode => {
   );
 };
 
-// The author, the commit and each command, as the config names it, in an area of a fixed height that is there before them.
-const Facts = ({ shown, reading }: { shown: Shown | undefined; reading: boolean }): ReactNode => (
-  <Box className="live-log try-facts" tabIndex={0} role="group" aria-label={text('ui.try.facts')}>
-    {shown === undefined ? (
-      reading && (
-        <Text size="sm" c="dimmed">
-          {text('ui.try.reading')}
-        </Text>
-      )
-    ) : (
-      <Stack gap={4} align="flex-start">
-        <Text size="sm" fw={600}>
-          {printable(shown.title)}
-        </Text>
-        <Text size="sm">{text('ui.pull.author', { author: shown.author })}</Text>
-        <Text size="sm">
-          {text('ui.try.commit')} <Code>{printable(shown.commit)}</Code>
-        </Text>
-        <Text size="sm">{text('ui.try.commands')}</Text>
-        {shown.commands.map((command, at) => (
-          <Code key={at}>{printableJson(JSON.stringify(command))}</Code>
-        ))}
-      </Stack>
-    )}
-  </Box>
+// The author, the commit and each command, as the config names it.
+const Facts = ({ shown: { title, author, commit, commands } }: { shown: Shown }): ReactNode => (
+  <Stack gap={4} align="flex-start">
+    <Text size="sm" fw={600}>
+      {printable(title)}
+    </Text>
+    <Text size="sm">{text('ui.pull.author', { author })}</Text>
+    <Text size="sm">
+      {text('ui.try.commit')} <Code>{printable(commit)}</Code>
+    </Text>
+    <Text size="sm">{text('ui.try.commands')}</Text>
+    {commands.map((command, at) => (
+      <Code key={at}>{printableJson(JSON.stringify(command))}</Code>
+    ))}
+  </Stack>
 );
 
 type Step = 'start' | 'stop' | 'again';
-type Run = Pick<ReturnType<typeof useExtensionRun>, 'lines' | 'outcome' | 'running'>;
+type Run = Pick<ReturnType<typeof useExtensionRun>, 'lines' | 'running'> & {
+  outcome: { shown?: string; failed?: string };
+};
 
 const stepOf = ({ running, outcome }: Run, going: boolean): Step => {
   if (going) return 'stop';
@@ -66,7 +58,18 @@ interface Tried {
   step: Step;
 }
 
-// Every part has its place from the start, so none moves another as it fills; how the try ended shows below them.
+// How the try ended or why it cannot be read, else how long it goes on.
+const Ended = ({ outcome: { failed, shown } }: Pick<Run, 'outcome'>): ReactNode => {
+  if (failed !== undefined) return <Failed message={failed} focus={false} />;
+  return (
+    <Text size="sm" role="status" {...(shown === undefined && { c: 'dimmed' })}>
+      {text(shown === undefined ? 'ui.try.hint' : 'ui.try.ended')}
+    </Text>
+  );
+};
+
+// Two areas of a fixed height, there before what fills them, so nothing below them moves. Why nothing could be read, as a missing
+// setting, takes the place of the facts.
 const Parts = ({
   run: { lines, outcome },
   shown,
@@ -77,22 +80,24 @@ const Parts = ({
     <Text size="sm" tabIndex={-1} ref={focused}>
       {text('ui.try.ask')}
     </Text>
-    <Facts shown={shown} reading={step === 'start'} />
+    <Box className="live-log try-facts" tabIndex={0} role="group" aria-label={text('ui.try.facts')}>
+      {shown !== undefined && <Facts shown={shown} />}
+      {shown === undefined &&
+        (outcome.failed === undefined ? (
+          <Text size="sm" c="dimmed">
+            {text('ui.try.reading')}
+          </Text>
+        ) : (
+          <Failed message={outcome.failed} focus={false} />
+        ))}
+    </Box>
     <RunLines
       action={text('ui.try.action')}
       lines={lines.filter((line) => 'progress' in line)}
       ref={log}
       waiting={text('ui.try.waiting', { step })}
     />
-    <Text size="sm" c="dimmed">
-      {text('ui.try.hint')}
-    </Text>
-    {outcome.failed !== undefined && <Failed message={outcome.failed} focus={false} />}
-    {outcome.shown !== undefined && (
-      <Text size="sm" role="status">
-        {text('ui.try.ended')}
-      </Text>
-    )}
+    <Ended outcome={shown === undefined ? {} : outcome} />
   </Stack>
 );
 

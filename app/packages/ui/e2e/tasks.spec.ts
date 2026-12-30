@@ -660,8 +660,9 @@ test('a task tries its open pull request and shows the line that sets the comman
   page,
 }) => {
   const line = `cedarloom config set repos.acme/app.try '[["pnpm", "dev", "--port", "{port}"]]'`;
+  const run = '8d2e3f4a-5b6c-4d7e-9f8a-1b2c3d4e5f6a';
   const unset = {
-    run: '8d2e3f4a-5b6c-4d7e-9f8a-1b2c3d4e5f6a',
+    run,
     lines: [],
     asking: false,
     ended: true,
@@ -677,6 +678,7 @@ test('a task tries its open pull request and shows the line that sets the comman
     {
       'GET /api/tasks': () => [200, { tasks: [{ ...RUNNING, pr: 20 }] }],
       ...tried,
+      [`GET /api/extension-runs/${run}`]: () => [200, unset],
       'POST /api/pulls/try': (request) => (set ? (tried['POST /api/pulls/try']?.(request) ?? [500, {}]) : [200, unset]),
     },
     RUNNING_PATH.replace('null', '20'),
