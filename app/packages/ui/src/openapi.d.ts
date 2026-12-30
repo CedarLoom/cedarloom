@@ -12386,6 +12386,12 @@ export interface components {
         value: number;
         clear: boolean;
       }[];
+      efforts: {
+        agent: string;
+        model: string;
+        upTo: string;
+        setup: string;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -12405,6 +12411,12 @@ export interface components {
           };
           version?: string;
         };
+        /** @enum {string} */
+        state: 'waiting' | 'working' | 'ended';
+        tries: number;
+        msLeft: number | null;
+        unbeaten: boolean;
+        worse: boolean;
         today: boolean;
         models: string[];
         reviewModels: string[];
@@ -12801,6 +12813,16 @@ export interface components {
         [key: string]: string[];
       };
       k: number;
+      prices: {
+        agent: string;
+        model: string;
+        effort?: string;
+        size: string | null;
+        tries: number;
+        usd: number | null;
+        ms: number;
+        tokens: number;
+      }[];
     };
     BenchSuggestedInput: {
       task: string;
@@ -18503,6 +18525,12 @@ export interface components {
         value: number;
         clear: boolean;
       }[];
+      efforts: {
+        agent: string;
+        model: string;
+        upTo: string;
+        setup: string;
+      }[];
       setups: {
         setup: string;
         configuration: {
@@ -18522,6 +18550,12 @@ export interface components {
           };
           version?: string;
         };
+        /** @enum {string} */
+        state: 'waiting' | 'working' | 'ended';
+        tries: number;
+        msLeft: number | null;
+        unbeaten: boolean;
+        worse: boolean;
         today: boolean;
         models: string[];
         reviewModels: string[];
@@ -18918,6 +18952,16 @@ export interface components {
         [key: string]: string[];
       };
       k: number;
+      prices: {
+        agent: string;
+        model: string;
+        effort?: string;
+        size: string | null;
+        tries: number;
+        usd: number | null;
+        ms: number;
+        tokens: number;
+      }[];
     };
     BenchSuggested: {
       task: string;

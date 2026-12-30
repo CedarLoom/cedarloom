@@ -295,15 +295,8 @@
   }
 }
 
-/* The column beside the page says the same there. */
-@media (min-width: 85.375em) and (max-width: 89.9375em) {
-  .top-agents {
-    display: none;
-  }
-}
-
 /* Room for the number of agents beside the four ways, on one line. */
-@media (min-width: 80em) and (max-width: 85.3125em) {
+@media (min-width: 80em) and (max-width: 89.9375em) {
   .top-bar {
     padding: 0 var(--cl-space-md);
   }

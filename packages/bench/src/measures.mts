@@ -1,7 +1,8 @@
 // The measures that decide between the configurations of a bench: what each try gives, and per configuration its value with a likely
 // range, the best one and what a clear answer would take. The report and the runs' JSON read them here, so both say the same.
+import { HOSTS } from '@cedarloom/hosts/registry';
 import { RISKS, SIZES } from '@cedarloom/shared/ranks';
-import { counts, MARGIN, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
+import { counts, labelOf, MARGIN, type Run, rowsOf, SEVERITIES, SIGN_TASKS, t975, taskKey, tokensOf } from '@cedarloom/watcher/bench-lines';
 import { median } from '@cedarloom/shared/task-record';
 
 // The owner's score of a try from 0 to 1 by its trial, null where they gave none.
@@ -280,6 +281,35 @@ export function namedOf(runs: Run[], owner: Owner): Named[] {
   if (best === undefined) return [];
   const near = new Map([...able].filter(([setup]) => best.found.setups.find((s) => s.setup === setup)!.value! >= best.named.value - MARGIN));
   return [best, first('cheapest', HEADLINES['cost']!, near), first('fastest', HEADLINES['time']!, near)].flatMap((one) => one?.named ?? []);
+}
+
+// The marks of a run's setups, by its quality and its cost per solved task. unbeaten: no other scores at least as high for at most its cost and
+// is better in one of them. worse: beaten so, and clearly worse than the best in quality. efforts: per setups that differ in their effort
+// alone, the lowest effort at most MARGIN below the best of them in quality, past which more effort did not pay off. None where no setup
+// solved a task or a cost is unknown.
+export type PaidOff = { agent: string; model: string; upTo: string; setup: string };
+export function marksOf(runs: Run[], owner: Owner): { unbeaten: string[]; worse: string[]; efforts: PaidOff[] } {
+  const row = rowsOf(runs), tries = new Map([...triesOf(runs, owner, row)].filter(([, own]) => own.length)), able = solvers(tries);
+  const first = (keys: string[], of: Tries) => keys.map((key) => MEASURES.find((measure) => measure.key === key)!).map((measure) => ({ measure, found: rowFor(measure, of) })).find(({ found }) => known(found, of));
+  const quality = first(HEADLINES['quality']!, tries), cost = first(HEADLINES['cost']!, able);
+  if (!able.size || quality === undefined || cost === undefined) return { unbeaten: [], worse: [], efforts: [] };
+  const points = quality.found.setups.flatMap(({ setup, value }) => (value === null ? [] : [{ setup, value, cost: cost.found.setups.find((s) => s.setup === setup)?.value ?? Infinity }]));
+  const beats = (a: (typeof points)[number], b: (typeof points)[number]) => a.value >= b.value - 1e-9 && a.cost <= b.cost + 1e-9 && (a.value > b.value + 1e-9 || a.cost < b.cost - 1e-9);
+  const unbeaten = points.filter((p) => !points.some((o) => beats(o, p))).map((p) => p.setup);
+  const best = points.filter((p) => able.has(p.setup)).reduce((a, b) => (b.value > a.value ? b : a));
+  const parts = (setup: string) => sharesOf(quality.measure, tries.get(setup)!)!;
+  const worse = points.filter((p) => !unbeaten.includes(p.setup) && p.setup !== best.setup && apart(parts(best.setup), parts(p.setup), 'high').result === 'won').map((p) => p.setup);
+  const configurations = new Map(runs.map((r) => [row(r), r.configuration]));
+  // A setup's name past its label holds the models it ran, which the efforts compared must share.
+  const alike = Map.groupBy(points.filter((p) => configurations.get(p.setup)!.effort !== undefined), ({ setup }) => { const c = configurations.get(setup)!; return labelOf({ ...c, effort: '' }) + setup.slice(labelOf(c).length); });
+  const efforts = [...alike.values()].flatMap((own): PaidOff[] => {
+    const top = Math.max(...own.map((p) => p.value)), { agent, model } = configurations.get(own[0]!.setup)!;
+    if (own.length < 2 || top === 0) return [];
+    const order: readonly string[] = HOSTS[agent].efforts ?? [], rank = (p: (typeof own)[number]) => order.indexOf(configurations.get(p.setup)!.effort!);
+    const { setup } = own.toSorted((a, b) => rank(a) - rank(b)).find((p) => p.value >= top - MARGIN - 1e-9)!;
+    return [{ agent, model, upTo: configurations.get(setup)!.effort!, setup }];
+  });
+  return { unbeaten, worse, efforts };
 }
 
 // The mean score of a configuration's tries at one task, null while one that counts has none.

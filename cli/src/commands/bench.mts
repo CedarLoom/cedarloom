@@ -97,14 +97,17 @@ export default command({
                                    list each task of the suite whose prompt does not state what its reference tests check; exits 1 with
                                    one; reads the reference files in this clone
   bench today [<suite name or file>] [--json]
-                                   the configuration your config runs most of the suite's tasks in now, by their risk class; --json also
-                                   lists the models of your build role and grades that a bench can run
+                                   the configuration your config runs most of the suite's tasks in now, by their risk class, and what a
+                                   try of each model, effort and task size took here before; --json also lists the models of your build
+                                   role and grades that a bench can run
   bench runs [--json]              each bench run, the newest first: its state, configurations, solved tries, time, tokens and cost; and
                                    whether your models, flow or rules changed since the last one
   bench show <run> [<try>] [--json]
                                    one bench run: each configuration's measures with their likely range, the best of each, and its
                                    tries, and the best setup with the cheapest and fastest as good as it, none that failed in more than
-                                   one try of ten; with a try: its setup, score, checks, findings, changes and log
+                                   one try of ten, the setups no other beats and those clearly worse, up to which effort more paid off,
+                                   and while it runs where each setup stands; with a try: its setup, score, checks, findings, changes
+                                   and log
   bench use <run> [--json]         per risk class, the settings that make the run's winner the setup its tasks are built in: the model, also
                                    per issue size, the reviewer and the flow, where the run compared them, each now and then, and
                                    whether the data is thin; prints the config set commands, applies nothing

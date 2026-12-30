@@ -462,7 +462,7 @@ export const fitsEverywhere = async (page: Page, { scan = false } = {}): Promise
     // The line that says what a call came to is there before one.
     // oxlint-disable-next-line no-await-in-loop -- as above
     await expect(page.getByRole('status').and(page.locator(':not(.result-line)'))).toHaveCount(0);
-    for (const width of [320, 390, 768, 1280, 1366, 1440]) {
+    for (const width of [320, 390, 768, 1280, 1440, 1600]) {
       // oxlint-disable-next-line no-await-in-loop -- as above
       await page.setViewportSize({ width, height: 900 });
       // oxlint-disable-next-line no-await-in-loop -- as above
