@@ -4,6 +4,7 @@ import { useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
+import { ChecksView } from './checks.tsx';
 import { ChoicesView } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { InNote } from './frame.tsx';
@@ -267,7 +268,8 @@ const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): Re
  * rubric scorer's passed and failed runs per UTC day from `cedarloom scores`, the failed runs with the judge's reason and how often each judge agrees with the
  * owner; plus the unfiltered
  * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
- * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
+ * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Checks: the
+ * scorers, to add, try and switch. Mishaps:
  * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the
  * watcher's local proposals, to file, dismiss or restore. Choices made for you:
  * the defaults CedarLoom took in place of asking the owner. Triage: each repository's last triage of its open tickets. Only
@@ -281,11 +283,12 @@ export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos
         <Text size="sm">{text('ui.note.kaizen', { tab: tab ?? 'scores' })}</Text>
       </InNote>
       <ViewTabs
-        tabs={['scores', 'mishaps', 'proposals', 'choices', 'triage']}
+        tabs={['scores', 'checks', 'mishaps', 'proposals', 'choices', 'triage']}
         tab={tab}
         name={(one) => text('ui.kaizen.tab', { tab: one })}
         panels={{
           scores: <Scores client={client} watched={watched} />,
+          checks: <ChecksView client={client} />,
           mishaps: <Mishaps client={client} watched={watched} />,
           proposals: <ProposalsView client={client} />,
           choices: <ChoicesView client={client} />,

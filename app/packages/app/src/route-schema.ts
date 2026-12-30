@@ -1,5 +1,8 @@
 import {
   CausesFind,
+  Checks,
+  CheckTrial,
+  CheckTrialEstimate,
   CausesPlan,
   KaizenAutoState,
   KaizenRunState,
@@ -174,6 +177,9 @@ export const BODIES = {
   scoreTasks: ScoreTasks.meta({ id: 'ScoreTasks' }),
   scoreUnscored: ScoreUnscored.meta({ id: 'ScoreUnscored' }),
   scoreEstimate: ScoreEstimate.meta({ id: 'ScoreEstimate' }),
+  checks: Checks.meta({ id: 'Checks' }),
+  checkTrialEstimate: CheckTrialEstimate.meta({ id: 'CheckTrialEstimate' }),
+  checkTrial: CheckTrial.meta({ id: 'CheckTrial' }),
   causesFind: CausesFind.meta({ id: 'CausesFind' }),
   causesPlan: CausesPlan.meta({ id: 'CausesPlan' }),
   kaizenAuto: KaizenAutoState.meta({ id: 'KaizenAutoState' }),

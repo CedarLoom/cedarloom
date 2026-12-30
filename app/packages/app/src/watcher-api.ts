@@ -77,6 +77,7 @@ import {
   attentionRoutes,
   journalRoutes,
 } from './reports-api.ts';
+import { checkRoutes } from './checks-api.ts';
 import { kaizenRoutes, kaizenRunRoutes, proposalRoutes } from './kaizen-api.ts';
 
 // Each watched repository with the real path of its clone where that is a working tree's top.
@@ -532,6 +533,7 @@ export const watcherRoutes = (
   measureRoutes(app, machine, others);
   kaizenRoutes(app, machine);
   kaizenRunRoutes(app, machine);
+  checkRoutes(app, machine);
   proposalRoutes(app, machine);
   attentionRoutes(app, machine);
   modelRoutes(app, machine);

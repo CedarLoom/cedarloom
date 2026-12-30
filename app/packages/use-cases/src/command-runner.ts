@@ -88,6 +88,9 @@ export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]
     !['--dry-run', '--mine', '--wrong'].some((flag) => args.includes(flag))
   )
     return 600_000 * Math.max(1, args.filter((a) => a.includes('#')).length);
+  // A trial asks the judge once per job of ten tasks.
+  if (command === 'cedarloom' && args[0] === 'scorer' && args[1] === 'try' && !args.includes('--dry-run'))
+    return 1_800_000;
   if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
 };

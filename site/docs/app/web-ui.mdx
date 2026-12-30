@@ -62,7 +62,7 @@ The sidebar lists 12 pages in four groups, and some hold their views as tabs, ea
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Work     | Home, Inbox, Board (Board, Start order, Tickets), Pull requests, Tasks (Tasks, History), Projects                                    |
 | Automate | Flows (Flows, Triggers, Runs)                                                                                                            |
-| Improve  | Kaizen (Scores, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
+| Improve  | Kaizen (Scores, Checks, Mishaps, Proposals, Choices made for you, Triage), Bench, Metrics and usage (Metrics, Cost, Usage report, Cost by group) |
 | System   | Health (Overview, Resources, Logs), Settings (All settings, Accounts) |
 
 The command palette opens each page, and each tab of Tasks, Flows, Metrics and usage and Settings, by its name.
@@ -323,7 +323,7 @@ At `/flows/runs`, from `cedarloom run list --since`: a table of each flow's ende
 
 See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
 
-At `/kaizen`, in five tabs, each with a line that says what it shows; only the open tab reads. A mishap, a proposal and a choice open beside the list, on a narrow window over it.
+At `/kaizen`, in six tabs, each with a line that says what it shows; only the open tab reads. A mishap, a proposal and a choice open beside the list, on a narrow window over it.
 
 Scores, the first tab, for the last 7, 30 or 90 days:
 
@@ -335,6 +335,12 @@ Scores, the first tab, for the last 7, 30 or 90 days:
 - Kaizen may work by itself, a switch that is off at first: nothing paid runs without a click then. Switching it on asks for the tokens it may spend in 7 days. Its rules show only while it is on: that limit, which of the two paid actions it takes, in which projects and at which hours, with the tokens it spent so far and whether it stopped at the limit. The watcher does the work ([Kaizen by itself](../../../docs/watcher/scheduled.md#kaizen-by-itself)); it never files a ticket.
 - From `cedarloom scores`: each rubric scorer's passed and failed runs per UTC day as stacked bars, with a sentence above and the numbers in a table folded below, and its graded and passed runs and pass rate of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason, and on a judge's row "The judge was wrong", which keeps your verdict of that check; then how often each judge agrees with your own scores, of all time, or "too few to say" under ten tasks you both scored.
 - From `cedarloom improvements`: the causes ranked by runs times severity, with the count of those that yield a proposal and of their tickets open and closed, then each cause with its project (none for CedarLoom's own instructions), surface, runs, score, ticket and why it yields a proposal or not.
+
+Checks, at `/kaizen?tab=checks`, from `cedarloom scorer list --json`: the [scorers](../../../docs/plugins/scorers.md) that grade finished tasks, the built-in ones, yours and each watched project's, each with its kind (Script, or Model where the judge grades), where it comes from (CedarLoom, You or the project), its estimated input tokens per task and a switch. A switch writes [`scoring.off`](../../../docs/monitor.md#rubric-scores) of your user config. Switching a script on asks nothing; a model shows its tokens a week first. A project's check that its config or `scoring.scorers` leaves out has a switch you cannot change.
+
+- Add a check: one sentence, or one of the examples, that should be true of a finished task, such as "The pull request says how it was tested". It passes or fails, with partly as an option, and stays off until you switch it on.
+- A check opens in a dialog with what it looks at. Try it grades up to ten finished tasks by it, after it shows the jobs and estimated input tokens, and saves no score. Each result shows with its reason; tick the wrong ones, and the page says how often you agree.
+- Copy and change makes your copy of a built-in check, which replaces it, and whose rubric you edit and save. Back to the original removes the copy.
 
 Mishaps, at `/kaizen?tab=mishaps`, from `cedarloom mishaps`, counting the Seen lines of the filter's projects, each named as the watcher names it:
 
