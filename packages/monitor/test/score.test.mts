@@ -348,6 +348,52 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
 });
 
+const commandScorer = (name: string) => scorer(name, ['ok', 'bad']).replace('Grade it.\n', '').replace('passingScore: 0.5\n', 'passingScore: 0.5\ncommand: [node, check.mjs]\n');
+// Answers ok with what it read of the task.
+const ANSWERS = `import { readFileSync } from 'node:fs';
+const t = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ label: 'ok', reason: [t.job, t.messages.length > 0, t.toolCalls.length > 0, Array.isArray(t.changedFiles), t.outcome].join(' ') }));
+`;
+
+test('command scorer: your command grades the task from its JSON with no judge call; a crash or an unknown label writes no row', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, scorers: ['answers', 'crashes', 'unknown'] } }, [ended('job-a', ['s-clean'])]);
+  const folder = join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers');
+  // process.execPath's folder, so node is in PATH.
+  for (const [name, script] of [['answers', ANSWERS], ['crashes', 'process.exit(1);\n'], ['unknown', "console.log('{\"label\":\"ok\"}\\n{\"label\":\"maybe\"}');\n"]] as const) {
+    write(join(folder, name, 'scorer.md'), commandScorer(name));
+    write(join(folder, name, 'check.mjs'), script);
+  }
+  const log: string[] = [];
+  const rows = score({ env: m.env, since: SINCE, log: (line) => log.push(line), judge: () => assert.fail('a command needs no judge') });
+  assert.deepEqual(rows.map((r) => [r.scorer, r.label, r.passed, r.reason, r.judge]), [['answers', 'ok', true, 'job-a true true true', null]]);
+  assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 1);
+  assert.equal(log.filter((line) => /^job-a: (crashes|unknown) not graded: /.test(line)).length, 2, log.join('\n'));
+});
+
+test('command scorer: a command in a repository\'s folder is refused by name, and never runs', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100 }, models: { judge: [CLAUDE] } }, [ended('job-a', ['s-clean'])]);
+  const root = clone('acme/app', { '.cedarloom/scorers/sneaky/scorer.md': commandScorer('sneaky'), '.cedarloom/scorers/sneaky/check.mjs': ANSWERS });
+  const log: string[] = [];
+  assert.deepEqual(score({ env: m.env, project: root, since: SINCE, log: (line) => log.push(line), judge: first }), []);
+  assert.match(log.join('\n'), /scorer sneaky: a repository's folder keeps rubrics alone/);
+});
+
+test('scorer new and try: the example command grades each job of a task once, a job of its pull request alone too, against your own score, and saves nothing', () => {
+  const m = machine({ features: { judge: true } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'], { issue: null, at: '2026-12-11T10:00:00.000Z' })]);
+  write(join(dirname(m.scores), 'owner-scores.jsonl'), `\n${JSON.stringify({ at: '2026-12-11T11:00:00.000Z', task: 'acme/app#7', verdict: 'bad', reasons: [], note: null })}`);
+  const run = (...args: string[]) => {
+    const out = spawnSync(process.execPath, [fileURLToPath(new URL('../src/scorer.mts', import.meta.url)), ...args], { env: m.env, cwd: m.env.HOME, encoding: 'utf8', windowsHide: true });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  // A name YAML reads as a number unless it is quoted.
+  run('new', '2024', '--command');
+  const { rows, agreement } = JSON.parse(run('try', '2024', '--json'));
+  assert.deepEqual(graded(rows), [['job-a', '2024', 'small'], ['job-b', '2024', 'small']]);
+  assert.deepEqual(agreement, { tasks: 1, grades: 2, agreed: 0 });
+  assert.equal(existsSync(m.scores), false);
+});
+
 test("report: a check's partial passes, tasks, grader and share passed in full in the window before", () => {
   const root = mkdtempSync(join(tmpdir(), 'score-report-'));
   const state = join(root, 'state', 'cedarloom');

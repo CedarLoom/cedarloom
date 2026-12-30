@@ -233,7 +233,8 @@ function ran(rest: string[] | string, depth: number): string[][] {
       // Behind another program (npx oxlint .../backlog.mts, node --test .../flows.mts) the script is a file that one reads.
       if (command && (command === 'ext' || rest.slice(1, k).every((p, i) => RUNS.test(p) || RUNNERS.has(program(p.replace(/(?<=.)@[^/@]*$/, ''))) || (!p.startsWith('-') && rest[i]!.startsWith('-') && !alone(rest[i]!))))) {
         let next = k + 1;
-        while (rest[next]?.startsWith('-')) next += 1;
+        // scorer's judge reads the options itself, as the value of one may stand before the subcommand.
+        while (command !== 'scorer' && rest[next]?.startsWith('-')) next += 1;
         const from = (at: number) => pushWithNpmVariants(['cedarloom', command], marked(['cedarloom', command, ...rest.slice(at)], 1).slice(2), npmEnd - at);
         from(next);
         if (npmLike && k < npmEnd && next > k + 1) from(k + 1);
