@@ -23,6 +23,8 @@
 
 .factory-filters {
   display: flex;
+  /* A count that changes keeps its width. */
+  font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
   gap: 2px;
   padding: 3px;

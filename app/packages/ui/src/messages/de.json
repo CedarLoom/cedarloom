@@ -8,11 +8,16 @@
       ["end"],
       " weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
     ],
+    "ui.accounts.limit-from": [
+      ["from", "select", { "account": ["Für dieses Konto festgelegt"], "other": ["Wie die Grenzen oben"] }]
+    ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
       ": neue Arbeit stoppt bei ",
       ["line"]
     ],
+    "ui.accounts.limits": ["Grenzen einzelner Konten"],
+    "ui.accounts.limits-link": ["Grenzen in den Einstellungen ändern"],
     "ui.accounts.lines": [
       [
         "from",
@@ -69,6 +74,7 @@
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
+    "ui.agents.as-review": ["Wie Review"],
     "ui.agents.effort": ["Aufwand"],
     "ui.agents.effort-up-to": ["(Aufwand bis ", ["effort"], ")"],
     "ui.agents.form": [
@@ -97,6 +103,7 @@
     "ui.agents.move-down": ["Nach unten"],
     "ui.agents.move-up": ["Nach oben"],
     "ui.agents.order-hint": ["Der erste Agent läuft zuerst."],
+    "ui.agents.per-risk": ["Je Risiko verschieden"],
     "ui.agents.read-only": [
       "Der Editor kann diesen Wert nicht vollständig anzeigen, daher bleibt er unverändert. Ändern mit:"
     ],
@@ -2902,6 +2909,7 @@
       ["action", "select", { "refuse": ["Ablehnen"], "ask": ["Fragen"], "allow": ["Erlauben"], "other": [["action"]] }]
     ],
     "ui.guards.add": ["Regel hinzufügen"],
+    "ui.guards.count": [["count", "plural", { "one": ["#", " Regel"], "other": ["#", " Regeln"] }]],
     "ui.guards.delete": ["Löschen"],
     "ui.guards.do": ["Was der Guard tut"],
     "ui.guards.do.how": [
@@ -3057,6 +3065,7 @@
     "ui.guards.parts.name": [
       ["part", "select", { "rules": ["Regeln"], "texts": ["Regeltexte"], "other": ["Branch-Regeln"] }]
     ],
+    "ui.guards.protects": ["Schützt den Guard selbst"],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
     "ui.guards.reason.example": ["Das mache ich selbst: Sagen Sie mir, was bereit ist."],
@@ -3176,6 +3185,7 @@
       ]
     ],
     "ui.guards.test.result": ["Testergebnis"],
+    "ui.guards.turned-off": ["Ausgeschaltet"],
     "ui.guards.uncounted": ["Wie oft eine Regel etwas abgelehnt hat, ist nicht bekannt: ", ["problem"], "."],
     "ui.guards.unknown": ["Der Guard hat keine Regel ", ["id"], "."],
     "ui.guards.unsaved": ["Nichts ist gespeichert: Die rot markierten Felder sagen, warum."],
@@ -5521,6 +5531,19 @@
       "."
     ],
     "ui.settings.nothing-changed": ["Hier ist nichts gesetzt."],
+    "ui.settings.number": [
+      [
+        "on",
+        "select",
+        {
+          "true": [["kind", "select", { "check": ["Mindestens"], "other": ["Höchstens"] }]],
+          "other": [
+            ["kind", "select", { "auto": ["Automatisch"], "check": ["Nicht geprüft"], "other": ["Keine Grenze"] }]
+          ]
+        }
+      ]
+    ],
+    "ui.settings.opened": ["Noch nicht gespeichert: Es fehlt ein Wert."],
     "ui.settings.overridden": ["Überschrieben in:"],
     "ui.settings.overview": ["Alle Themen"],
     "ui.settings.part-description": [
@@ -6731,6 +6754,8 @@
     ],
     "ui.usage.none": ["Kein Agent der Benutzerkonfiguration hat ein lesbares Konto."],
     "ui.usage.not-started": ["nicht begonnen"],
+    "ui.usage.now-own": ["dieses Konto hat eine eigene Grenze"],
+    "ui.usage.now-reading": ["Die Nutzung wird gelesen …"],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
     ],

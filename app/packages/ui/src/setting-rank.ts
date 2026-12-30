@@ -197,6 +197,7 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^(owners|repos)$/, { why: 'watched', looser: watches }],
   // The path of a clone alone has the watcher work on its repository.
   [/^path$/, { why: 'watched', looser: (before, after) => before === null && after !== null }],
+  [/^try$/, { why: 'commands', looser: adds }],
   [/^autonomy\.(actions|levels)$/, { why: 'answers', looser: changes, critical: always }],
   [/^trustedAuthors$/, { why: 'trusted', looser: adds }],
   [/^reviewBots\.logins$/, { why: 'bots', looser: adds }],

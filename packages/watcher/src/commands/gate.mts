@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { appendEvent, type GateState, type RunState } from '@cedarloom/flow/journal';
 import { escaped } from '@cedarloom/shared/child';
 import { sameRepo } from '@cedarloom/shared/repository';
+import { byline } from '../byline.mts';
 import { readJobs, repositoryOf } from '../common.mts';
 import { entryOf, taskKeyOf } from '../queue.mts';
 import { unsandboxed } from '../run-journal.mts';
@@ -59,6 +60,6 @@ export function gateCommand(args: string[]) {
     open = onHead;
   }
   if (asked !== undefined && asked !== open.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${open.headSha}`);
-  appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
+  appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }), ...byline(flow.repo) });
   return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
 }

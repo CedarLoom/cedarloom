@@ -1,6 +1,6 @@
 import './guards.css';
 import { GuardRule, type GuardList } from '@cedarloom/core';
-import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -12,11 +12,12 @@ import { CopyLine } from './copy-line.tsx';
 import { ownerOf } from './github-page.ts';
 import { OWN_PREFIX } from './guard-draft.ts';
 import { useListSwitches } from './guard-list-switch.tsx';
-import { keyOf, RuleWords } from './guard-pane.tsx';
+import { FoldSection } from './fold-section.tsx';
+import { fixedBy, keyOf, RuleWords } from './guard-pane.tsx';
 import { type OffAsked, OpenRule, RuleLink } from './guard-rule.tsx';
 import { GuardTestBox } from './guard-test-box.tsx';
 import type { Rule } from './guard-write.ts';
-import { Listing, ListingSkeleton } from './listing.tsx';
+import { Empty, Listing, ListingSkeleton } from './listing.tsx';
 import { Load, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { RuleTexts } from './rule-texts.tsx';
@@ -133,33 +134,35 @@ const Filters = ({ rules, search, show }: FilterProps): ReactNode => {
   );
 };
 
-const RuleCell = ({ rule, search }: { rule: Rule; search: GuardsSearch }): ReactNode => (
+const RuleCell = ({ rule, search, why }: { rule: Rule; search: GuardsSearch; why: string | null }): ReactNode => (
   <Stack gap={2}>
     <RuleLink rule={rule} search={search} />
     <RuleWords rule={rule}>{rule.description}</RuleWords>
     <Text size="sm" c="dimmed">
       {rule.match.flatMap(({ check }) => check ?? []).join(' ')}
     </Text>
+    {why !== null && <Text size="sm">{why}</Text>}
   </Stack>
 );
 
 type RulesProps = { rules: readonly Rule[]; search: GuardsSearch };
 
-// `stateOf` is what stands in the last column; without `counted`, what a rule refused is left out.
-const RuleTable = ({
-  rules,
-  search,
-  counted,
-  stateOf,
-}: RulesProps & { counted: boolean; stateOf: (rule: Rule) => ReactNode }): ReactNode => (
+// `stateOf` is what stands in the last column, `whyOf` why a rule cannot be changed where its group does not say it; without
+// `counted`, what a rule refused is left out.
+type TableProps = RulesProps & {
+  counted: boolean;
+  stateOf: (rule: Rule) => ReactNode;
+  whyOf?: (rule: Rule) => string | null;
+};
+
+const RuleTable = ({ rules, search, counted, stateOf, whyOf = () => null }: TableProps): ReactNode => (
   <div className="guards-rows">
     <Listing
       columns={COLUMNS.filter((column) => counted || column !== 'refused_7')}
       numbers={['refused_7']}
-      empty={text('ui.guards.none')}
       rows={rules.map((rule) => [
         keyOf(rule),
-        <RuleCell key="rule" rule={rule} search={search} />,
+        <RuleCell key="rule" rule={rule} search={search} why={whyOf(rule)} />,
         text('ui.guards.action', { action: rule.action }),
         text('ui.guards.layer', { layer: rule.layer }),
         ...(counted ? [rule.refusals && String(rule.refusals.count)] : []),
@@ -175,6 +178,51 @@ const badgeOf = ({ state }: Rule): ReactNode => (
   </StatusBadge>
 );
 
+const FIRST = ['off', 'own', 'general', 'git', 'cedarloom', 'github'];
+
+const rank = (group: string): number => {
+  if (group === 'locked') return FIRST.length + 1;
+  return FIRST.includes(group) ? FIRST.indexOf(group) : FIRST.length;
+};
+
+const groupName = (group: string): string => {
+  if (group === 'off') return text('ui.guards.turned-off');
+  return group === 'locked' ? text('ui.guards.protects') : (PROVIDERS.get(group) ?? group);
+};
+
+// The rules in groups that fold: those that are off as the list opened, then the own ones and each provider's, last those that
+// protect the guard itself. A search or a filter holds each open.
+const RuleGroups = ({ rules, ...shown }: TableProps): ReactNode => {
+  const { rule: opened, provider, action, state, search = '' } = shown.search;
+  // A rule switched here stays where it is until the list opens again.
+  const [off] = useState(() => new Set(rules.filter((rule) => rule.state === 'off').map(keyOf)));
+  const groupOf = (rule: Rule): string => {
+    if (off.has(keyOf(rule))) return 'off';
+    return rule.state === 'locked' ? 'locked' : rule.provider;
+  };
+  if (rules.length === 0) return <Empty>{text('ui.guards.none')}</Empty>;
+  const isFiltered = search !== '' || [provider, action, state].some((filter) => filter !== undefined);
+  return [...Map.groupBy(rules, groupOf)]
+    .toSorted(([a], [b]) => rank(a) - rank(b))
+    .map(([group, held]) => (
+      <FoldSection
+        key={group}
+        id={`guards-${group}`}
+        title={
+          <Title order={3} size="h6" id={`guards-${group}`}>
+            {groupName(group)}
+          </Title>
+        }
+        note={text('ui.guards.count', { count: held.length })}
+        startOpen={group === 'off' || group === 'own' || held.some(({ id }) => id === opened)}
+        forceOpen={isFiltered}
+      >
+        {group === 'locked' && <Text size="sm">{text('ui.guards.fixed', { by: 'rule' })}</Text>}
+        <RuleTable rules={held} {...shown} />
+      </FoldSection>
+    ));
+};
+
 // The rules of the user's own config, each with its switch.
 const OwnRules = ({
   client,
@@ -183,10 +231,23 @@ const OwnRules = ({
   ...shown
 }: RulesProps & { client: Api; guard: GuardList; asked: (rule: Rule) => void }): ReactNode => {
   const { switchOf, said } = useListSwitches(client, guard, shown.search, asked);
+  const reasons = new Set(guard.rules.map((rule) => fixedBy(guard, rule)));
+  const whyOf = (rule: Rule): string | null => {
+    const by = fixedBy(guard, rule);
+    return by === 'repository' || by === 'section' ? text('ui.guards.fixed', { by }) : null;
+  };
   return (
     <>
       {said}
-      <RuleTable {...shown} counted stateOf={switchOf} />
+      {/* What locks the whole list is said once above it. */}
+      {(['lock', 'config'] as const)
+        .filter((by) => reasons.has(by))
+        .map((by) => (
+          <Text key={by} size="sm">
+            {text('ui.guards.fixed', { by })}
+          </Text>
+        ))}
+      <RuleGroups {...shown} counted stateOf={switchOf} whyOf={whyOf} />
     </>
   );
 };
@@ -250,7 +311,7 @@ const RuleList = ({ client, search, place, guard, asked }: RuleListProps): React
       {place === undefined ? (
         <OwnRules client={client} guard={guard} rules={shown} search={search} asked={asked} />
       ) : (
-        <RuleTable rules={shown} search={search} counted={false} stateOf={badgeOf} />
+        <RuleGroups rules={shown} search={search} counted={false} stateOf={badgeOf} />
       )}
     </section>
   );

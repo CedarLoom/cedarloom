@@ -15,6 +15,7 @@ const LOOSER: [string, JsonValue, JsonValue][] = [
   ['workMode', 'off', 'watch'],
   ['whoseWork', 'mine', 'mine-and-shared'],
   ['whoseWork', 'mine-and-shared', 'all'],
+  ['try', null, [['pnpm', 'dev']]],
   ['autonomy.level', 'medium', 'full'],
   ['trustedAuthors', ['ada'], ['ada', 'bob']],
   ['reviewBots.logins', [], ['bot']],
