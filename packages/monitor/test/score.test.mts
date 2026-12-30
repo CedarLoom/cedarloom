@@ -10,7 +10,7 @@ import { installSessionProvider } from '../../shared/test/ext-provider.mts';
 import { initRepo } from '../../shared/test/git-repo.mts';
 import { scorerOf } from '../src/scorer-file.mts';
 import type { Judge } from '@cedarloom/watcher/judges';
-import { condense, score } from '../src/score.mts';
+import { condense, score, scoreReport } from '../src/score.mts';
 import { type Candidate, judgeOf, judges } from '@cedarloom/watcher/judges';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
@@ -310,4 +310,28 @@ test('jobs of Codex, Antigravity, OpenCode and Copilot CLI are graded from their
   const rows = score({ env: m.env, since: SINCE, judge: (c, prompt) => { stats.push(/diff stat:\n(.*)/.exec(prompt)![1]!); return first(c, prompt); }, now, log: () => {} });
   assert.deepEqual(graded(rows), ['codex', 'antigravity', 'opencode', 'copilot'].flatMap((a) => [[`job-${a}`, 'tests-run', 'passed'], [`job-${a}`, 'verbosity', 'concise']]));
   assert.deepEqual(stats, Array(4).fill('src/app.mts +2 -1'));
+});
+
+test("report: a check's partial passes, tasks, grader and share passed in full in the window before", () => {
+  const root = mkdtempSync(join(tmpdir(), 'score-report-'));
+  const state = join(root, 'state', 'cedarloom');
+  mkdirSync(state, { recursive: true });
+  const row = (at: string, job: string, issue: number, value: number, scoreId?: string) => ({ at, scorer: 'efficiency', label: 'x', score: value, passed: value >= 0.5, reason: 'r', repo: 'acme/app', issue, pr: null, job, sessions: [job], judge: null, tokens: null, scoreId });
+  writeFileSync(join(state, 'scores.jsonl'), [
+    row('2026-01-02T00:00:00.000Z', 'a', 1, 1, 'i1'),
+    row('2026-01-03T00:00:00.000Z', 'b', 1, 0, 'i2'),
+    row('2026-01-09T00:00:00.000Z', 'c', 1, 1, 'i3'),
+    row('2026-01-09T00:00:00.000Z', 'd', 1, 0.5, 'i4'),
+    row('2026-01-10T00:00:00.000Z', 'e', 2, 0, 'i5'),
+  ].map((r) => JSON.stringify(r)).join('\n'));
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const [check] = scoreReport({ env, since: '2026-01-08T00:00:00.000Z', until: '2026-01-15T00:00:00.000Z' }).scorers;
+  assert.deepEqual(check, {
+    scorer: 'efficiency',
+    description: 'Whether the run reached its result without wasted tool calls.',
+    script: true,
+    tasks: 2,
+    before: 0.5,
+    days: [{ day: '2026-01-09', graded: 2, passed: 2, partly: 1 }, { day: '2026-01-10', graded: 1, passed: 0, partly: 0 }],
+  });
 });

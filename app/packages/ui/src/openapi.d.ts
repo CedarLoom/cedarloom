@@ -10829,11 +10829,16 @@ export interface components {
       };
       scorers: {
         scorer: string;
+        description: string | null;
+        script: boolean;
+        tasks: number;
+        before: number | null;
         days: {
           /** Format: date */
           day: string;
           graded: number;
           passed: number;
+          partly: number;
         }[];
       }[];
       failed: {
@@ -16875,11 +16880,16 @@ export interface components {
       };
       scorers: {
         scorer: string;
+        description: string | null;
+        script: boolean;
+        tasks: number;
+        before: number | null;
         days: {
           /** Format: date */
           day: string;
           graded: number;
           passed: number;
+          partly: number;
         }[];
       }[];
       failed: {
