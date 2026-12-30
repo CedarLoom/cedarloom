@@ -47,13 +47,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      # GitLab's CLI, which the repository provider calls. Its version and SHA-256 move by hand.
-      - run: |
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/glab.tar.gz" https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1.141.0/glab_1.141.0_linux_amd64.tar.gz
-          echo "0147da1669cc0833533cc31d444294a9cac14577637eb181a327383c7a063893  $RUNNER_TEMP/glab.tar.gz" | sha256sum --check
-          mkdir "$RUNNER_TEMP/glab"
-          tar --extract --gzip --file "$RUNNER_TEMP/glab.tar.gz" --directory "$RUNNER_TEMP/glab" bin/glab
-          echo "$RUNNER_TEMP/glab/bin" >> "$GITHUB_PATH"
       - run: node .github/scripts/live-hosts.mjs docker gitlab
 
   claude:

@@ -11,7 +11,7 @@ export const GH_ENV: ProviderEnv = {
   repo: [REPOSITORY_VARS.gh],
 };
 
-// glab's variables, which GitLab's repository and issue providers share: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
+// GitLab's variables, by the names its CLI reads too: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/). config: the login of the CLI, which a worker may run.
 export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: [REPOSITORY_VARS.glab] };
 export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
 export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };

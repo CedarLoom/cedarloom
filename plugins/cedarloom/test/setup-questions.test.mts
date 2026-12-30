@@ -13,7 +13,7 @@ const FACTS = {
   agents: { claude: true, codex: true, antigravity: false, opencode: false },
   containers: { podman: true, docker: false, devcontainerCli: true, config: null as string | null },
   sandbox: { value: 'none', srt: false },
-  tracker: { repository: 'github', issues: 'github', cli: { gh: true, glab: false, tea: false, fj: false, az: false } },
+  tracker: { repository: 'github', issues: 'github', cli: { gh: true, tea: false, fj: false, az: false } },
   reviewBots: [],
   rules: { feature: true, extra: false },
   repo: 'Acme/App',
@@ -65,7 +65,7 @@ test('setup questions: each tracker and models choice opens its own questions', 
   assert.deepEqual(next({ ...base, tracker: 'github', models: 'default', reviewBots: 'none' }).asks, []);
   assert.deepEqual(next({ ...base, tracker: 'jira', models: 'custom', reviewBots: 'coderabbitai[bot]' }).asks, [['cloud', 'datacenter'], 'only you', ['fast', 'standard', 'frontier'], ['fast', 'standard', 'frontier']]);
   const gitlab = next({ ...base, tracker: 'gitlab', models: 'default', reviewBots: 'none' });
-  assert.deepEqual([gitlab.asks, gitlab.decided], [[], ['tracker.cli.gitlab']]);
+  assert.deepEqual([gitlab.asks, gitlab.decided], [[], ['gitlab.token']]);
 });
 
 test('setup questions: AGENTS.md alone asks where the commands run; Antigravity alone is never offered the container', () => {

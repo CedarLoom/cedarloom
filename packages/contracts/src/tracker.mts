@@ -20,10 +20,9 @@ import type { Account, Identity } from './tracker-accounts.mts';
 import type { HostRule, RuleChange, RuleOffer, RuleTarget } from './tracker-rules.mts';
 import type { EventReader, TriggerEvent } from './trigger-events.mts';
 
-// One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
-// stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
-// and stderr; a runner without it, as a test's, runs every tool. ms: the time limit of this call, by default the runner's.
-export type Run = ((args: string[], input?: string, ms?: number) => string) & { of?: (tool: string) => Run };
+// One call of gh by its arguments and stdin: its stdout; a failed call throws with gh's status, stdout and stderr. The other providers'
+// is one HTTP request (packages/providers/src/tracker/http.mts). ms: the time limit of this call, by default the runner's.
+export type Run = (args: string[], input?: string, ms?: number) => string;
 
 // The trigger events each repository provider reports, which its triggerEvents reads.
 const REPOSITORY_EVENTS: readonly TriggerEvent[] = [

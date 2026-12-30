@@ -1,7 +1,7 @@
 // Runs the live contract suite (packages/providers/test/live-contract.test.mts), the watcher's merge (packages/watcher/test/live-merge.test.mts)
 // and its whole loop (packages/watcher/test/live-loop.test.mts) against hosts in containers of its own: starts each one's pinned image, makes an administrator's token there, runs the suite and removes the containers. No token is printed.
 // Usage: node .github/scripts/live-hosts.mjs [podman|docker] [gitea|forgejo|gitlab ...]   (default: podman gitea forgejo)
-// GitLab needs 6 GB of memory, some minutes to start and glab on PATH, which its repository provider calls.
+// GitLab needs 6 GB of memory and some minutes to start.
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';

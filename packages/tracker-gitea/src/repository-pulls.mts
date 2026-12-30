@@ -6,7 +6,8 @@ import { UNKNOWN_EDITOR } from '@cedarloom/contracts/tracker';
 import type { ListedPullRequest, OpenPullRequest, PullRequest, PullRequestRef, RepositoryProvider, Thread } from '@cedarloom/contracts/tracker';
 import { PER_POLL, type PullEventItem, type RunItem, repositoryEvents } from '@cedarloom/providers/tracker/repository-events';
 import { DRAFT_TITLE, editorsOf, type GiteaApi, type GtBranch, type GtCommit, type GtForgejoRun, type GtPr, type GtPrFile, type GtReviewComment, type GtTimeline, type GtUser, headBranch, isBotLogin, positiveId, repoPath, safePath } from './api.mts';
-import { linksOf, originFromCwd } from './links.mts';
+import { linksOf } from './links.mts';
+import { originFromCwd } from '@cedarloom/providers/tracker/origin';
 import { rawRunsOf, runBranch, runConclusionOf, workflowFile } from './repository-reads.mts';
 import { checksOf, reviewDecisionOf, reviewStateOf } from './repository-rules.mts';
 
