@@ -2903,7 +2903,10 @@ describe('the idea route', () => {
 
 describe('the checks routes', () => {
   it('give cedarloom scorer the text as the value of --rubric, also one that starts with a dash', async () => {
-    const lines = ['cedarloom scorer new small --rubric --partly is fine --partly', 'cedarloom scorer edit small --rubric - Short.'];
+    const lines = [
+      'cedarloom scorer new small --rubric --partly is fine --partly',
+      'cedarloom scorer edit small --rubric - Short.',
+    ];
     const { send, ran } = await served(Object.fromEntries(lines.map((command) => [command, 'done\n'])));
     const answers = [
       await send('POST', '/api/checks', { name: 'small', sentence: '--partly is fine', partly: true }),
