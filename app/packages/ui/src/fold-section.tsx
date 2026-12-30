@@ -24,6 +24,7 @@ export const FoldSection = ({
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
       <Stack gap="sm">
         <UnstyledButton
+          className="fold-head"
           aria-expanded={expanded}
           aria-controls={`${id}-panel`}
           onClick={() => setOpen((now) => !now)}

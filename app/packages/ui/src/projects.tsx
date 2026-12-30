@@ -105,7 +105,11 @@ const Tables = ({
         <OwnerSections
           repos={repos.filter(({ repo }) => keep(repo))}
           aside={(owner) => (
-            <Anchor size="sm" renderRoot={(props) => <Link to="/settings" search={{ place: owner }} {...props} />}>
+            <Anchor
+              className="lone-link"
+              size="sm"
+              renderRoot={(props) => <Link to="/settings" search={{ place: owner }} {...props} />}
+            >
               {text('ui.organization.link', { owner })}
             </Anchor>
           )}

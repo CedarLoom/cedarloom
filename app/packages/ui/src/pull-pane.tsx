@@ -63,7 +63,7 @@ const Proof = ({
     <div>
       <RowAction client={client} fix={pullFix(pull)} />
     </div>
-    <Anchor size="sm" href={pull.url}>
+    <Anchor className="lone-link" size="sm" href={pull.url}>
       {text('ui.pull.changes')}
     </Anchor>
   </WithFindings>

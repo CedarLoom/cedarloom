@@ -689,7 +689,12 @@ const TriggersToolbar = ({
             clone={search.clone}
             onPick={(clone) => void navigate({ to: '/triggers', search: { ...search, clone } })}
           />
-          <Anchor size="sm" pb={6} renderRoot={(linkProps) => <Link to="/flows" search={flowsBack} {...linkProps} />}>
+          <Anchor
+            className="lone-link"
+            size="sm"
+            pb={6}
+            renderRoot={(linkProps) => <Link to="/flows" search={flowsBack} {...linkProps} />}
+          >
             {text('ui.triggers.back-to-flows')}
           </Anchor>
         </Group>
