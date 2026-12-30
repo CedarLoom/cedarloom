@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.74.0](https://github.com/CedarLoom/cedarloom/compare/v0.73.0...v0.74.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **gitlab:** projects in subgroups work wherever a repository is named ([#3923](https://github.com/CedarLoom/cedarloom/issues/3923))
+* **app:** show each project once with its work mode, and switch a whole organization ([#3901](https://github.com/CedarLoom/cedarloom/issues/3901))
+* GitLab needs one token and no extra program ([#3905](https://github.com/CedarLoom/cedarloom/issues/3905))
+* **hosts:** a Copilot CLI worker keeps its own sign-in, and a test runs the real CLI ([#3906](https://github.com/CedarLoom/cedarloom/issues/3906))
+* three work modes, off, maintain and active, and a project that is off stays in every list ([#3880](https://github.com/CedarLoom/cedarloom/issues/3880))
+
+### Features
+
+* an extension can bring color themes for the app ([#3922](https://github.com/CedarLoom/cedarloom/issues/3922)) ([208e822](https://github.com/CedarLoom/cedarloom/commit/208e8222960fdee498a00fbf213935b8a100894d))
+* **app:** a bench run's page starts with the answer and what to try next ([#3910](https://github.com/CedarLoom/cedarloom/issues/3910)) ([512f29a](https://github.com/CedarLoom/cedarloom/commit/512f29a037f2b8c26c255d3708ea2f783823a415))
+* **app:** each setting has a name of its own, and a topic shows its main choice first ([#3876](https://github.com/CedarLoom/cedarloom/issues/3876)) ([fed7b40](https://github.com/CedarLoom/cedarloom/commit/fed7b40721d665bf5b0d1c4ba1fae092356e1a89))
+* **app:** Health and Logs start with what counts and an empty list says why ([#3897](https://github.com/CedarLoom/cedarloom/issues/3897)) ([4f514ab](https://github.com/CedarLoom/cedarloom/commit/4f514ab78b54c69449a1cb7e6eb54a5522132c44))
+* **app:** pick a color theme, with a softer Dark, Midnight, Paper and High contrast ([#3921](https://github.com/CedarLoom/cedarloom/issues/3921)) ([935cf4d](https://github.com/CedarLoom/cedarloom/commit/935cf4d4e9e049f0df6296fc57418bb02b5deebc))
+* **app:** share a project's setting with the team, so no change goes to the wrong config ([#3879](https://github.com/CedarLoom/cedarloom/issues/3879)) ([3a2a2bf](https://github.com/CedarLoom/cedarloom/commit/3a2a2bfe85ab1e171ef3ac0f46af4bb0621c4b0f))
+* **app:** show each project once with its work mode, and switch a whole organization ([#3901](https://github.com/CedarLoom/cedarloom/issues/3901)) ([8284cfd](https://github.com/CedarLoom/cedarloom/commit/8284cfd22cea29788fdd646bbdadc2cf9d4d1a0b))
+* **app:** tables read well on a laptop and a page stops at 100rem on a wide screen ([#3886](https://github.com/CedarLoom/cedarloom/issues/3886)) ([285586e](https://github.com/CedarLoom/cedarloom/commit/285586ebd0931c1e9e8cca6df8fae85f0ad6cefb))
+* **bench:** one try each first, then only the best again, and more tries for an ended run ([#3900](https://github.com/CedarLoom/cedarloom/issues/3900)) ([2781549](https://github.com/CedarLoom/cedarloom/commit/2781549aa18aa0e8bd654bec8249b68f6a219812))
+* **bench:** prices before a run, the state of each setup during it and marks after it ([#3894](https://github.com/CedarLoom/cedarloom/issues/3894)) ([9120e44](https://github.com/CedarLoom/cedarloom/commit/9120e44b99468ccec577a9e464a3e1ad5c9b466b))
+* **bench:** start a run on one page from a finished task ([#3902](https://github.com/CedarLoom/cedarloom/issues/3902)) ([ac56703](https://github.com/CedarLoom/cedarloom/commit/ac5670398b4ef52620dd71cf1e9f461c27f4cb5d))
+* every file you write for CedarLoom has a published schema, and one page lists them ([#3904](https://github.com/CedarLoom/cedarloom/issues/3904)) ([d3d7795](https://github.com/CedarLoom/cedarloom/commit/d3d7795ec77d92a4e38ecc1b45742fdc87e829e6))
+* GitLab needs one token and no extra program ([#3905](https://github.com/CedarLoom/cedarloom/issues/3905)) ([b1c5043](https://github.com/CedarLoom/cedarloom/commit/b1c5043932b7bb322e41042d8b3af2e1cc8c1492))
+* **gitlab:** projects in subgroups work wherever a repository is named ([#3923](https://github.com/CedarLoom/cedarloom/issues/3923)) ([9aa4caa](https://github.com/CedarLoom/cedarloom/commit/9aa4caa6a3005b5aac84d5107398b9f35edeb5da))
+* **hosts:** a Copilot CLI worker keeps its own sign-in, and a test runs the real CLI ([#3906](https://github.com/CedarLoom/cedarloom/issues/3906)) ([4e2dfd3](https://github.com/CedarLoom/cedarloom/commit/4e2dfd3ea85fb53d038abb5dc2bf32955733fd33))
+* set an organization's work mode and let its projects follow it ([#3882](https://github.com/CedarLoom/cedarloom/issues/3882)) ([488fee0](https://github.com/CedarLoom/cedarloom/commit/488fee0b20c6a827b99d081c7401390490fc0c65))
+* support Gitea 29.0, and test every agent on its real CLI by hand ([#3915](https://github.com/CedarLoom/cedarloom/issues/3915)) ([f6b5f78](https://github.com/CedarLoom/cedarloom/commit/f6b5f78d0d1941acb1c5f2bd92ab6e06adf65843))
+* the guard also covers OpenCode 2.7's Code Mode and API ([#3920](https://github.com/CedarLoom/cedarloom/issues/3920)) ([e49a3ca](https://github.com/CedarLoom/cedarloom/commit/e49a3cae34ece241ffeb059922cff9092f554b1e))
+* three work modes, off, maintain and active, and a project that is off stays in every list ([#3880](https://github.com/CedarLoom/cedarloom/issues/3880)) ([54d7bc6](https://github.com/CedarLoom/cedarloom/commit/54d7bc624498d58c09377e1624eef70a9a5df195))
+* **watcher:** a question is answered and an idea filed from Discord ([#3871](https://github.com/CedarLoom/cedarloom/issues/3871)) ([5ef0729](https://github.com/CedarLoom/cedarloom/commit/5ef0729a91dc8d7326b0acadfd7ef6caa7b673b1))
+* **watcher:** a question is answered and an idea filed from Slack ([#3870](https://github.com/CedarLoom/cedarloom/issues/3870)) ([d16a911](https://github.com/CedarLoom/cedarloom/commit/d16a911b2075b7e2c50182143881148ee18efa81))
+
+
+### Bug fixes
+
+* **app:** a German reader gets the settings in German ([#3884](https://github.com/CedarLoom/cedarloom/issues/3884)) ([140e5dd](https://github.com/CedarLoom/cedarloom/commit/140e5dd908e5959bdabe0bcb3b61b67241a7ea5b))
+* **app:** a phone keeps room for the page, on its side and with large text ([#3866](https://github.com/CedarLoom/cedarloom/issues/3866)) ([679f532](https://github.com/CedarLoom/cedarloom/commit/679f532b012e496c5bb70d11e41aa45db1ede344))
+* **app:** a project's page carries its name, and a failed run is marked ([#3881](https://github.com/CedarLoom/cedarloom/issues/3881)) ([7805737](https://github.com/CedarLoom/cedarloom/commit/780573751e1f67f2f14a1a5d184407f7075bf299))
+* **app:** a work mode change that fails partway names the repositories already changed ([#3918](https://github.com/CedarLoom/cedarloom/issues/3918)) ([cf5ab70](https://github.com/CedarLoom/cedarloom/commit/cf5ab70da2b2a632ff4f266257c724ced7727dfc))
+* **app:** keep charts and bench results readable at every size ([#3899](https://github.com/CedarLoom/cedarloom/issues/3899)) ([fe596a1](https://github.com/CedarLoom/cedarloom/commit/fe596a1f20b440f3346de8e88827172a9c8c50e5))
+* **app:** on a phone no page keeps an empty line under its title ([#3868](https://github.com/CedarLoom/cedarloom/issues/3868)) ([8192fd6](https://github.com/CedarLoom/cedarloom/commit/8192fd6bbaba65129407f24491de9ff89f3a2cf4))
+* **gitlab:** GitLab stays experimental until a live run on it is green ([#3924](https://github.com/CedarLoom/cedarloom/issues/3924)) ([e0b214f](https://github.com/CedarLoom/cedarloom/commit/e0b214feab1de95eaf2b7d35914515ee2aacd796))
+* **watcher:** a chat action that gets no result says to check the tickets ([#3917](https://github.com/CedarLoom/cedarloom/issues/3917)) ([438cbde](https://github.com/CedarLoom/cedarloom/commit/438cbdec39395033b54096cf549b2d899896e30f))
+* **watcher:** a repository that keeps refusing no longer holds back other alerts ([#3895](https://github.com/CedarLoom/cedarloom/issues/3895)) ([b5f024a](https://github.com/CedarLoom/cedarloom/commit/b5f024a2bb23e41eb642b877d67ba2be70061d59))
+
+
+### Documentation
+
+* **app:** the design of one page Projects by organization ([#3875](https://github.com/CedarLoom/cedarloom/issues/3875)) ([2995cf3](https://github.com/CedarLoom/cedarloom/commit/2995cf364a991c090778a9a70c48aa9b19a84da0))
+* **app:** the design of the bench, from picking a task to reading the result ([#3887](https://github.com/CedarLoom/cedarloom/issues/3887)) ([11d2dd1](https://github.com/CedarLoom/cedarloom/commit/11d2dd12204d630694f2eca9de92eaeb15a4ca3f))
+* **extensions:** an extension's scorer is a rubric, never a command ([#3896](https://github.com/CedarLoom/cedarloom/issues/3896)) ([56a68df](https://github.com/CedarLoom/cedarloom/commit/56a68dfb7119ff2bbdb31baf85478bd115ceba78))
+* name three features in the changelog of 0.73.0 ([#3877](https://github.com/CedarLoom/cedarloom/issues/3877)) ([1ac68b3](https://github.com/CedarLoom/cedarloom/commit/1ac68b3f1ea995bdf6ccb41f0420218f3ad48c52))
+
 ## [0.73.0](https://github.com/CedarLoom/cedarloom/compare/v0.72.0...v0.73.0) (2026-12-30)
 
 
