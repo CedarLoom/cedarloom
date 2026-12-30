@@ -28,8 +28,8 @@ export type MonitorSettings = {
   // kaizen.mts's settings, from the user config alone.
   // auto: what Kaizen does by itself; null, the default, for nothing.
   kaizen: { unusedFenceDays: number; auto: KaizenAuto | null };
-  // The judge's sample of finished jobs in percent and the scorers it runs by name, null for all of them.
-  scoring: { sample: number; scorers: string[] | null };
+  // The judge's sample of finished jobs in percent, the scorers it runs by name, null for all of them, and those switched off.
+  scoring: { sample: number; scorers: string[] | null; off: string[] };
   // What a bench run takes: its suites, its runs per task and configuration and the tokens one bench run may spend (null: no budget).
   bench: { suites: string[]; k: number; maxTokens: number | null; retainTrials: number; regression: number };
 };
@@ -40,6 +40,7 @@ export const monitorDefaults = (): Monitor => ({ ...MONITOR });
 
 const TOKENS_RULE = 'must be a whole number of tokens above 0';
 const SCORERS = 'must be a non-empty list of scorer names, each once';
+const OFF = 'must be a list of scorer names, each once';
 // What the forms of scoring, bench and kaizen cannot state: the layer that sets each key, a scorer twice, ignoring case, and a window of no length.
 export function benchErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
   const { scoring, bench, kaizen } = section;
@@ -48,6 +49,8 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
   if (isObject(scoring)) {
     found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, layer === 'project'));
     if (isStrings(scoring['scorers']) && !once(scoring['scorers'] as string[])) found.push(`${prefix}scoring.scorers: ${SCORERS}`);
+    userOnly(scoring['off'], 'scoring.off', 'a repository switches no scorer of yours off');
+    if (isStrings(scoring['off']) && !once(scoring['off'] as string[])) found.push(`${prefix}scoring.off: ${OFF}`);
   }
   const hours = isObject(kaizen) && isObject(kaizen['auto']) ? kaizen['auto']['hours'] : undefined;
   if (typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) === hours.slice(6)) found.push(`${prefix}kaizen.auto.hours: ${HOURS_RULE}`);
@@ -58,7 +61,7 @@ export function benchErrors(section: Record<string, unknown>, prefix: string, la
 }
 
 export function resolveMonitor({ found, user }: Layers): MonitorSettings {
-  const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
+  const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null), off: lastOf<string[]>(found, ['scoring', 'off'], []) };
   const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials), regression: lastOf(found, ['bench', 'regression'], BENCH_DEFAULTS.regression) };
   const monitorSet = user['monitor'] as Partial<Monitor> | undefined;
   const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
@@ -89,6 +92,7 @@ export const monitorForms = (d: MonitorSettings): Record<string, Schema> => ({
   scoring: named('Job grading', fields({
     sample: named('Share of jobs graded', whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample)),
     scorers: named('Scorers to run', ruled(SCORERS, { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' })),
+    off: named('Scorers switched off', ruled(OFF, { type: 'array', items: strings, uniqueItems: true, description: 'The scorers that grade no job, by name. Only the user config sets it.' })),
   }, 'The judge\'s grading.')),
   bench: named('Benchmark runs', fields({
     suites: named('Test suites to run', ruled('must be a non-empty list of suite names, each once, of letters, digits, - and _', { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' })),
