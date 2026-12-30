@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { checkStates } from '@cedarloom/config/merge';
 import { AZURE_FIRST, AZURE_SEGMENT, azureConfig } from '@cedarloom/contracts/origins';
-import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset, statusDetail } from '@cedarloom/contracts/tracker';
+import { type Check, type CheckState, noRules, type OwnedRepository, type RepositoryProvider, type Ruleset, statusDetail, visibilityOf } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks, originFromCwd } from './links.mts';
 import { azureRuleChanges } from './rule-changes.mts';
@@ -350,7 +350,7 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
     repositorySettings: () => ({}),
     ...azureRuleChanges(api, covering),
     // A repository has its project's visibility.
-    isPublic: (repo) => getRepoMeta(repo).project?.visibility !== 'private',
+    visibility: (repo) => visibilityOf(getRepoMeta(repo).project?.visibility),
 
     rulesets: (repo) => getPolicyConfigs(repo).map((cfg): Ruleset => ({
       target: 'branch',

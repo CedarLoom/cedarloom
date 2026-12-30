@@ -419,6 +419,9 @@ export type RepositoryLinks = {
   parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
 };
 
+export type Visibility = 'public' | 'internal' | 'private';
+// A host's own word for a repository's visibility; a word the contract does not know is neither public nor private.
+export const visibilityOf = (word: unknown): Visibility => (word === 'public' || word === 'private' ? word : 'internal');
 export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
@@ -436,8 +439,8 @@ export type RepositoryProvider = RepositoryLinks & {
 
   // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
-  // Whether repo is public: true unless its provider says it is private.
-  isPublic(repo: string): boolean;
+  // Who reads repo: all, the signed-in accounts of its host, enterprise or organization alone (internal), or those given access (private).
+  visibility(repo: string): Visibility;
   rulesets(repo: string): Ruleset[];
   // The rules branch enforces on the authenticated identity; on GitHub, by its rulesets and classic branch protection both. etags: the
   // answers of the last read, by request, for a provider whose rate limit counts no unchanged one; it puts this read's in.

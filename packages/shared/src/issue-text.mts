@@ -218,6 +218,17 @@ export const risk = (body: string): { level: Risk | null; raw: string } | null =
 // The first line of each Done when item, without its list marker, checkbox and Check: command.
 export const doneLines = (body: string) => doneItems(body).map((item) => (item.split('\n')[0] ?? '').replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '').replace(/[ \t]*Check:.*$/, '').trim());
 
+// The values of the lines `**<name>:** value` of code, also in a list or a quote, and the items of such a value, split at commas, each
+// without its backticks.
+const lineValues = (code: string, name: string) => [...code.matchAll(new RegExp(String.raw`^(?:[-*_> \t]|\d+[.)])*${name}[*_]*:[*_ \t]*(.*?)[*_ \t]*$`, 'gim'))].map((m) => m[1] ?? '');
+const itemsOf = (value: string) => value.split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean);
+// The items of an issue body's Repositories lines (`**Repositories:** acme/api, acme/web`) outside code, which name where the parts of an
+// idea may be filed; null without such a line.
+export const repositories = (body: string): string[] | null => {
+  const lines = lineValues(outsideCode(body), 'Repositories');
+  return lines.length ? lines.flatMap(itemsOf) : null;
+};
+
 // A ticket a Starts after line waits for: its reference, and whether its close is enough or its pull request must be released too.
 export type AwaitedTicket = { ref: string; until: 'closed' | 'released' };
 // The items of an issue body's Starts after lines (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`, also in a list or a quote)
@@ -227,10 +238,10 @@ export type AwaitedTicket = { ref: string; until: 'closed' | 'released' };
 // 0 without either.
 export const startsAfter = (body: string) => {
   const code = outsideCode(body);
-  const labels = [...code.matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map((m) => m[1] ?? '');
+  const labels = lineValues(code, 'Starts after');
   // A field that holds a Starts after line is read through that line.
   const fields = formFields(code, 'Starts after').filter((lines) => !lines.some((line) => /Starts after[*_]*:/i.test(line))).map((lines) => lines.join(','));
-  const lines = [...labels, ...fields].map((value) => value.split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean));
+  const lines = [...labels, ...fields].map(itemsOf);
   const items = lines.flat(), empty = lines.filter((l) => !l.length).length;
   const times: { item: string; at: number }[] = [], pulls: string[] = [], tickets: AwaitedTicket[] = [], bad: string[] = [];
   for (const item of items) {

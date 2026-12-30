@@ -63,7 +63,6 @@ Each cell says how the provider supports the row:
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
 | `identity` | emulated | not built | not built | not built | not built |
-| `isPublic` | native | native | native | native | native |
 | `jobLog` | native | native | native | host lacks | native |
 | `latestRelease` | native | native | native | native | host lacks |
 | `login` | native | native | native | native | native |
@@ -120,6 +119,7 @@ Each cell says how the provider supports the row:
 | `unresolvedThreads` | native | native | native | native | native |
 | `uploadPullRequestImages` | native | native | native | native | native |
 | `viewerPermission` | native | native | native | native | native |
+| `visibility` | native | native | native | native | native |
 
 - `activeWorkflows` on GitLab: emulated, a project's pipeline counts as its one workflow.
 - `activeWorkflows` on Forgejo ([docs](https://codeberg.org/swagger.v1.json)): emulated, the workflow files of the default branch; a disabled one counts too.

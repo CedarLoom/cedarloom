@@ -205,7 +205,11 @@ export const giteaRules = (api: GiteaApi) => {
     },
     repositorySettings: () => ({}),
     ...giteaRuleChanges(api, (repo) => getProtections(repo).map(nameOf)),
-    isPublic: (repo) => getRepo(repo).private !== true,
+    // A repository that is not private is read as far as its owner is: by all, or for a limited or private owner by signed-in accounts or its members.
+    visibility: (repo) => {
+      const { private: hidden, owner } = getRepo(repo);
+      return hidden ? 'private' : (owner?.visibility ?? 'public') === 'public' ? 'public' : 'internal';
+    },
     rulesets: (repo) => {
       let me: string | undefined;
       return [

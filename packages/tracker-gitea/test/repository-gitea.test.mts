@@ -187,7 +187,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['ownerAccount', ['acme/app'], { type: 'Organization', id: 10 }],
     ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['acme/app'], { admin: true, defaultBranch: 'main' }],
-    ['isPublic', ['acme/app'], false],
+    ['visibility', ['acme/app'], 'private'],
     ['repositorySettings', ['acme/app'], {}],
     ['rulesets', ['acme/app'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['pull_request', 'required_status_checks', 'required_signatures', 'non_fast_forward', 'deletion'] },
