@@ -5781,6 +5781,7 @@
     ],
     "ui.settings.search": ["Einstellungen suchen"],
     "ui.settings.search-placeholder": ["Name, Schlüssel oder ein übliches Wort"],
+    "ui.settings.secret-saved": ["Gespeichert, wird nicht angezeigt"],
     "ui.settings.section-count": [
       [
         "set",

@@ -124,6 +124,8 @@ export const ListedSetting = ({
 const shownHere = ({ approved, settings }: Extension) =>
   approved ? settings.filter(({ slot }) => slot === undefined) : settings;
 
+type SectionSettings = { client: Api; id: string; settings: Extension['settings'] };
+
 // An extension's settings shown here under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
   const { id, version, approved, builtIn } = extension;
@@ -143,11 +145,29 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
           </StatusBadge>
         )}
       </Group>
-      <SettingLines>
-        {settings.map((setting) => (
-          <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
-        ))}
-      </SettingLines>
+      <ListedSettings client={client} id={id} settings={settings} />
+    </Stack>
+  );
+};
+
+// An extension's settings, one line each.
+const ListedSettings = ({ client, id, settings }: SectionSettings): ReactNode => (
+  <SettingLines>
+    {settings.map((setting) => (
+      <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
+    ))}
+  </SettingLines>
+);
+
+/** An extension's settings under its name. */
+export const NamedSettings = (props: SectionSettings): ReactNode => {
+  const headed = useId();
+  return (
+    <Stack gap="xs" role="group" aria-labelledby={headed}>
+      <Title order={2} size="h4" id={headed}>
+        <Code fz="inherit">{props.id}</Code>
+      </Title>
+      <ListedSettings {...props} />
     </Stack>
   );
 };

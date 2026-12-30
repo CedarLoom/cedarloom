@@ -14,9 +14,6 @@ import { LooserQuestion } from './setting-question.tsx';
 import { type Loosening, loosening } from './setting-rank.ts';
 import { valueAt } from './setting-rows.ts';
 
-/** A switch as the messages choose its word, any other value as a reader reads it. */
-const worded = (value: JsonValue): string => (typeof value === 'boolean' ? String(value) : valueText(value));
-
 /** Whether a write still holds as its turn comes, after every save before it. */
 export type When = () => Promise<boolean>;
 
@@ -86,7 +83,7 @@ export const lineTakesFocus = (
 /** The line under an unsaved draft once the saved value changed under it: the draft stays. */
 export const ChangedUnder = ({ value }: { value: JsonValue | undefined }): ReactNode => (
   <Text size="sm" c="dimmed" role="status" style={{ overflowWrap: 'anywhere' }}>
-    {text('ui.settings.changed-under', { removed: String(value === undefined), value: worded(value ?? null) })}
+    {text('ui.settings.changed-under', { removed: String(value === undefined), value: valueText(value ?? null) })}
   </Text>
 );
 
@@ -107,7 +104,7 @@ export type Save = (value: JsonValue, over?: JsonValue) => Promise<string | null
 export const changedSince = (key: string, held: JsonValue | undefined, over: JsonValue): string | null =>
   sameSaved(held, over)
     ? null
-    : text('ui.settings.undo-changed', { key, removed: String(held === undefined), value: worded(held ?? null) });
+    : text('ui.settings.undo-changed', { key, removed: String(held === undefined), value: valueText(held ?? null) });
 
 /** Runs `write` where the config still holds `over` at `path`, asked anew; at once without `over`. */
 export const whileHeld = async (
@@ -183,7 +180,7 @@ export const Outcome = ({
 const undoOf = (held: JsonValue | undefined, last: (SettingChange & { before: JsonValue | undefined }) | null) => {
   const before = last?.undo === false ? last.before : undefined;
   if (before === undefined || sameSaved(held, last?.value) || sameSaved(held, before)) return { before, moved: null };
-  return { before: undefined, moved: { removed: String(held === undefined), value: worded(held ?? null) } };
+  return { before: undefined, moved: { removed: String(held === undefined), value: valueText(held ?? null) } };
 };
 
 // A setting that changes, and what the lines about it say.

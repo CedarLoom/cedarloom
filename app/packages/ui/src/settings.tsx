@@ -271,7 +271,6 @@ const TopicRows = ({
   return (
     <JumpContext value={jump}>
       {topic === 'auto' && <AutonomyBlock client={client} read={read} />}
-      {switches(held.features)}
       {topic === 'review' ? (
         <ReviewGroup
           client={client}
@@ -285,6 +284,7 @@ const TopicRows = ({
       ) : (
         <SettingRows {...rows} fields={held.main} />
       )}
+      {switches(held.features)}
       <RareRows
         keys={held.rareKeys}
         current={jump}
@@ -293,9 +293,9 @@ const TopicRows = ({
         // A refused file of this computer says so without being opened.
         keptOpen={held.foldedHost.length > 0 && read.host.error !== null}
       >
-        {switches(held.rareFeatures)}
         <Rows {...rows} reviewed={reviewed} fields={held.rare} />
         {limits(held.foldedHost)}
+        {switches(held.rareFeatures)}
       </RareRows>
       {limits(held.host)}
       <After {...props} />
@@ -419,6 +419,8 @@ const ChangedTopic = ({
         {topicName(topic)}
       </Title>
       {editor}
+      <Rows client={client} read={read} reviewed={reviewed} fields={rows} actionsOf={actionsOf} current={undefined} />
+      <HostLimits client={client} read={read} fields={host} current={undefined} />
       <FeatureRows
         client={client}
         read={read}
@@ -426,8 +428,6 @@ const ChangedTopic = ({
         keeps={(feature) => switched.some((one) => one.feature === feature)}
         keepsPart={(key) => switched.some((one) => one.key === key)}
       />
-      <Rows client={client} read={read} reviewed={reviewed} fields={rows} actionsOf={actionsOf} current={undefined} />
-      <HostLimits client={client} read={read} fields={host} current={undefined} />
     </Stack>
   );
 };

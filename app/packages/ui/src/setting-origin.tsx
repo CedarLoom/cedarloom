@@ -28,6 +28,13 @@ export const OriginText = ({
   </Text>
 );
 
+/** Says that a secret is saved, as its control shows none of it. */
+export const SavedSecret = (): ReactNode => (
+  <Text size="xs" c="dimmed">
+    {text('ui.settings.secret-saved')}
+  </Text>
+);
+
 /** Says that the setting `settingKey` has no effect and links the one that turns it off; nothing while it has one. */
 export const TurnedOff = ({
   settingKey,

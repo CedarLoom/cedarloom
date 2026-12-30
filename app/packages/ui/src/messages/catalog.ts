@@ -1298,6 +1298,7 @@ export const MESSAGE_IDS = [
   'ui.settings.saved-here',
   'ui.settings.search',
   'ui.settings.search-placeholder',
+  'ui.settings.secret-saved',
   'ui.settings.section-count',
   'ui.settings.show-all',
   'ui.settings.steps',
@@ -2946,6 +2947,7 @@ export interface MessagePlaceholders {
   'ui.settings.saved-here': 'removed' | 'scope';
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
+  'ui.settings.secret-saved': never;
   'ui.settings.section-count': 'set' | 'total';
   'ui.settings.show-all': never;
   'ui.settings.steps': never;
