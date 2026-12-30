@@ -11,7 +11,8 @@ import { detectOs } from './github-page.ts';
 import { checkKind, checkName } from './check-name.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { TopChip } from './top-chip.tsx';
+import { ThemeButton } from './theme-switch.tsx';
+import { KeyTip, TopChip } from './top-chip.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { TONE, type WatcherLight } from './watcher-light.ts';
 import { hostOf, useStopping, useWatcherLight, watcherWord } from './use-watcher.ts';
@@ -130,7 +131,8 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
 };
 
 /**
- * The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger and what waits.
+ * The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger, what waits and the
+ * theme button.
  * Empty until the session opens, so its box is there from the first paint.
  */
 export const TopBar = ({
@@ -151,20 +153,23 @@ export const TopBar = ({
         <AgentsAtOnce client={client} />
         <FullBanner client={client} />
         <FreeButton client={client} watched={watched} />
-        <button
-          type="button"
-          className="top-palette"
-          aria-haspopup="dialog"
-          aria-expanded={paletteOpen}
-          onClick={onOpenPalette}
+        <KeyTip
+          name={text('ui.palette.trigger')}
+          keys={text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
         >
-          <Search size={15} aria-hidden />
-          <span className="top-label">{text('ui.palette.trigger')}</span>
-          <kbd className="top-kbd" aria-hidden="true">
-            {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
-          </kbd>
-        </button>
+          <button
+            type="button"
+            className="top-palette"
+            aria-haspopup="dialog"
+            aria-expanded={paletteOpen}
+            onClick={onOpenPalette}
+          >
+            <Search size={15} aria-hidden />
+            <span className="top-label">{text('ui.palette.trigger')}</span>
+          </button>
+        </KeyTip>
         <Ways client={client} />
+        <ThemeButton />
       </>
     )}
   </section>

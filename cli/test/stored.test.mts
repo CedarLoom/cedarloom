@@ -59,7 +59,7 @@ else if (args.startsWith('pr list') && args.includes('--state merged')) say(merg
 else if (args.startsWith('pr list') && args.includes('--state open')) say(pulls.map((p) => (existsSync(moved) ? { ...p, updatedAt: later } : p)));
 else if (args.startsWith('pr view 1 ')) say({ ...pulls[0], state: 'OPEN', autoMergeRequest: null, mergeCommit: null, closedAt: null, mergedAt: null, body: '' });
 else if (args.includes('releases/latest')) say('v0.0.0');
-else if (args.includes('.visibility')) say('false');
+else if (args.includes('.visibility')) say('"public"');
 else if (args.startsWith('issue view 8 ')) say({ number: 8, state: 'OPEN', stateReason: '', labels: [], milestone: null });
 else if (args.includes('viewerPermission')) say('ADMIN');
 else if (/^(pr|issue|label) list|--paginate/.test(args)) say('[]');

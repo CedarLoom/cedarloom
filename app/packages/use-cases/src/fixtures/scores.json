@@ -20,36 +20,49 @@
   "scorers": [
     {
       "scorer": "efficiency",
+      "description": "Whether the run reached its result without wasted tool calls.",
+      "script": true,
+      "tasks": 9,
+      "before": 0.7,
       "days": [
         {
           "day": "2026-12-08",
           "graded": 4,
-          "passed": 3
+          "passed": 3,
+          "partly": 1
         },
         {
           "day": "2026-12-09",
           "graded": 5,
-          "passed": 5
+          "passed": 5,
+          "partly": 2
         },
         {
           "day": "2026-12-11",
           "graded": 2,
-          "passed": 1
+          "passed": 1,
+          "partly": 0
         }
       ]
     },
     {
       "scorer": "procedure-compliance",
+      "description": "Whether the run followed the workflow steps its instructions name.",
+      "script": true,
+      "tasks": 5,
+      "before": null,
       "days": [
         {
           "day": "2026-12-09",
           "graded": 4,
-          "passed": 2
+          "passed": 2,
+          "partly": 1
         },
         {
           "day": "2026-12-11",
           "graded": 2,
-          "passed": 2
+          "passed": 2,
+          "partly": 0
         }
       ]
     }

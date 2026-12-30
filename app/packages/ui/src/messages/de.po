@@ -193,7 +193,7 @@ msgstr "CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, per_solved {Kosten je gelöstem Versuch} check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} graded {Bewertet} passed {Bestanden} rate {Bestehensquote} label {Urteil} cause {Ursache} surface {Fläche} issue {Ticket} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Flow} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} place {Platz} starts {Startet} why {Warum hier} other {{column}}}"
+msgstr "{column, select, per_solved {Kosten je gelöstem Versuch} check {Prüfung} cost {Kosten (Schätzung)} cache_reads {Cache-Lesen} basis {Grundlage} status {Status} run {Lauf} action {Aktion} started {Gestartet} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Projekt} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} work_mode {Arbeitsmodus} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} round {Runde} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} typical {Üblich} timeline {Zeitachse} agent {Agent} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} first_try {Quote beim ersten Versuch} agents {Je Agent} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} version {CedarLoom-Version} runs {Läufe} scope {Bereich} workers {Worker} open_pulls {Offene Pull Requests} held {Zurückgehaltene Starts} scorer {Bewerter} passed {Bestanden} partly {Teilweise} failed {Nicht bestanden} change {Änderung} tasks {Aufgaben} label {Urteil} cause {Ursache} surface {Fläche} issue {Ticket} days_7 {7 Tage} days_14 {14 Tage} seen {Insgesamt} trend {Letzte 14 Tage} before {Pro Woche davor} after {Pro Woche danach} level {Stufe} line {Zeile} repeats {Anzahl} five_hour {5-Stunden-Fenster} seven_day {7-Tage-Fenster} sessions {Sitzungen} name {Name} calls {Aufrufe} errors {Fehler} last_used {Zuletzt genutzt} sightings {Gesehen} count {Anzahl} wait {Wartezeit} queue {Warteschlange} owner {Wartet auf Sie} ci {CI} limit {Nutzungslimit} risk {Risiko} choice {Entscheidung} link {Kommentar} component {Komponente} processes {Prozesse} memory {Speicher} cedarloom_share {Anteil an CedarLoom} cpu {CPU} running {Läuft seit} age {Alter} part {Anteil} error_rate {Fehlerrate} date {Datum} main {Prüfungen auf main} release {Letztes Release} links {Öffnen} step {Schritt} duration {Dauer} reviewer {Prüfer} verdict {Urteil} freshness {Aktualität} findings {Befunde} size {Größe} head {Head} bot {Review-Bot} threads {Threads} addressed {Umgesetzt} actor {Akteur} pick {Auswahl} template {Flow} failure_rate {Fehlerquote} average {Durchschnittliche Laufzeit} clone {Clone} created_by {Erstellt von} active {Aktive Zeit} judge {Bewertungsmodell} shared_tasks {Von beiden bewertete Aufgaben} agreement {Stimmt mit Ihnen überein} bench {Bench} setup {Setup} setups {Setups} solved {Gelöst} try {Versuch} tries {Versuche} switch {An} rule {Regel} refused_7 {Abgelehnt, 7 Tage} host {Beim Host} cedarloom {CedarLoom} in_force {In Kraft} queued {Bereit} working {In Arbeit} review {Im Review} needs {Braucht Sie} shipped {Gemergt, 24 h} place {Platz} starts {Startet} why {Warum hier} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
@@ -2489,7 +2489,7 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestandene und nicht bestandene Prüfungen je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} actions {Was Sie tun können} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} checks {Prüfungen} rates {Prüfungen je Tag} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} proposals {Vorschläge} actions {Was Sie tun können} judges {Wie oft jedes Bewertungsmodell mit Ihnen übereinstimmt} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -2597,7 +2597,7 @@ msgstr "Am Limit angehalten. Es geht weiter, sobald genug davon mehr als 7 Tage 
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.result"
-msgstr "{result, select, passed {Bestanden} other {Nicht bestanden}}"
+msgstr "{result, select, passed {Bestanden} partly {Teilweise} other {Nicht bestanden}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.issue"
@@ -2609,7 +2609,7 @@ msgstr "lokale Sitzung"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.empty"
-msgstr "{section, select, rates {Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern.} failed {In diesem Zeitraum ist kein bewerteter Lauf durchgefallen.} judges {Noch hat kein Bewertungsmodell eine Aufgabe bewertet.} causes {Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Ticket an.} mishaps {Noch keine Panne hat eine Seen-Zeile. Ein Agent protokolliert eine Panne unter ihrer Ursache, wenn ein Job fehlschlägt, der Owner ihn korrigiert, eine Regel seine Arbeit blockiert oder er Aufwand verschwendet, und cedarloom mishaps listet das Protokoll nach Ursache.} other {Keine.}}"
+msgstr "{section, select, rates {Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern.} judges {Noch hat kein Bewertungsmodell eine Aufgabe bewertet.} causes {Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Ticket an.} mishaps {Noch keine Panne hat eine Seen-Zeile. Ein Agent protokolliert eine Panne unter ihrer Ursache, wenn ein Job fehlschlägt, der Owner ihn korrigiert, eine Regel seine Arbeit blockiert oder er Aufwand verschwendet, und cedarloom mishaps listet das Protokoll nach Ursache.} other {Keine.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
@@ -6242,6 +6242,22 @@ msgstr "Ohne Wirkung: {key} schaltet es ab."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "{key} zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.check"
+msgstr "{key, select, tests_run {Tests nach der letzten Änderung gelaufen} efficiency {Keine unnötigen Tool-Aufrufe} procedure_compliance {Arbeitsschritte eingehalten} redundant_tests {Nur nützliche Tests ergänzt} verbosity {Knappe Texte} other {{id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.check-kind"
+msgstr "{script, select, yes {Ein Skript prüft das} other {Ein Modell bewertet das}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.points"
+msgstr "{points} Punkte"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.times"
+msgstr "{count}-mal"
 
 #. js-lingui-explicit-id
 msgid "ui.gates.open"

@@ -1,7 +1,7 @@
 import { pressedAlone } from './typing.ts';
 import './inbox.css';
 import type { Finding } from '@cedarloom/core';
-import { ActionIcon, Kbd, Text, VisuallyHidden } from '@mantine/core';
+import { ActionIcon, Text, VisuallyHidden } from '@mantine/core';
 import { ArrowDown, ArrowUp, Bell } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import type { Api } from './api.ts';
@@ -17,6 +17,7 @@ import { type Asked, dataOf, focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { singleKeys, useSingleKeys } from './single-keys.ts';
 import { type AgentStop, useAgentStop } from './stop-agent.tsx';
+import { KeyTip } from './top-chip.tsx';
 import { useAsks } from './use-asks.ts';
 
 const WAYS = ['questions', 'approvals', 'steps', 'problems'] as const;
@@ -261,31 +262,34 @@ export const Ways = ({ client }: { client: Api }): ReactNode => {
     countOf(decks.approvals) === null
       ? '–'
       : decks.approvals.cards.filter(({ ask }) => ask?.kind === 'critical').length;
+  // A badge shows no 0; the critical ones stand in that of the approvals.
+  const badge = (way: Way): string => {
+    if (countOf(decks[way]) === 0) return '';
+    const more = way === 'approvals' && critical !== 0 && critical !== '–';
+    return more ? `${shownCount(way)}${text('ui.ways.critical', { count: critical })}` : shownCount(way);
+  };
   return (
     <div className="ways" role="group" aria-label={text('ui.ways')}>
       {WAYS.map((way) => (
-        <button
-          key={way}
-          type="button"
-          className="way"
-          data-way={way}
-          data-waiting={decks[way].cards.length > 0}
-          aria-expanded={opened === way}
-          aria-keyshortcuts={keys ? KEY[way] : undefined}
-          onClick={() => setOpened(opened === way ? null : way)}
-        >
-          {way === 'problems' && <Bell size={14} aria-hidden />}
-          <span>{text('ui.ways.name', { way })}</span>{' '}
-          {way === 'approvals' ? (
-            // One text, so a narrower digit in the count does not move the word after it.
-            <b data-widest={`000${text('ui.ways.critical', { count: '00' })}`}>
-              {`${shownCount(way)}${text('ui.ways.critical', { count: critical })}`}
+        <KeyTip key={way} name={text('ui.ways.name', { way })} keys={keys ? KEY[way] : null}>
+          <button
+            type="button"
+            className="way"
+            data-way={way}
+            data-idle={countOf(decks[way]) === 0}
+            data-waiting={decks[way].cards.length > 0}
+            aria-expanded={opened === way}
+            aria-keyshortcuts={keys ? KEY[way] : undefined}
+            onClick={() => setOpened(opened === way ? null : way)}
+          >
+            {way === 'problems' && <Bell size={14} aria-hidden />}
+            <span>{text('ui.ways.name', { way })}</span>{' '}
+            {/* One text, so a narrower digit in the count does not move the word after it. */}
+            <b data-widest={way === 'approvals' ? `000${text('ui.ways.critical', { count: '00' })}` : '000'}>
+              <span>{badge(way)}</span>
             </b>
-          ) : (
-            <b data-widest="000">{shownCount(way)}</b>
-          )}
-          <Kbd aria-hidden>{KEY[way]}</Kbd>
-        </button>
+          </button>
+        </KeyTip>
       ))}
       {/* Says each new number as a poll changes it. */}
       <VisuallyHidden aria-live="polite">
