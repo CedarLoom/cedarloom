@@ -438,7 +438,7 @@ async function pushContract(steps: Steps, on: RepositoryProvider, { repo }: Proj
     assert.throws(() => { on.mergeStack(repo, upper, on.pullRequest(repo, upper).headRefOid); }, /the one below it merges first/);
     assert.equal(on.mergeStack(repo, lower, head), 'merged');
     await eventually(() => on.pullRequest(repo, upper).baseRefName === 'main', 'the upper part on the default branch');
-    assert.equal(on.branchHead(repo, 'lower'), null);
+    await eventually(() => on.branchHead(repo, 'lower') === null, 'the removal of the merged branch');
   });
 }
 

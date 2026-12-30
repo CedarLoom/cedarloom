@@ -78,7 +78,7 @@ for (const name of ['gitea', 'forgejo', 'gitlab']) {
         };
         // Opens a pull request of branch, which a flow run of medium risk built, and gives both.
         const open = (branch: string, issue: number): [number, string] => {
-          const n = numberOf(on.createPullRequest(repo, branch, 'main', `Add ${branch}`, `${on.closingLine(repo, issue)}\n\n${RISK}`)), runId = `flow-${name}-${level}-${branch}`;
+          const n = numberOf(on.createPullRequest(repo, branch, 'main', `Add ${branch}`, `${on.closingLine(repo, issue)}\n\n${RISK}`)), runId = `flow-${round}-${name}-${level}-${branch}`;
           appendEvent(runId, { event: 'run.started', repo, template: 'builtin/implement-review', risk: 'medium', issue: null, pr: null, branch, taskKeys: [] });
           record(runId, 'start.json', 'run-start', JSON.stringify({ clone: root, base: on.branchTip(repo, 'main'), review: { gates: FLOW.gates, recheckShare: FLOW.recheckShare, sensitivePaths: [] } }));
           appendEvent(runId, { event: 'pr.pushed', pr: n, headSha: on.branchTip(repo, branch) });

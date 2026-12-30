@@ -227,6 +227,10 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
   const commitAt = (repo: string, ref: string) => `${at(repo)}/repository/commits/${encodeURIComponent(ref)}`;
   const project = (repo: string) => get<Project>(at(repo));
   const mergeRequest = (repo: string, n: number | string) => get<MergeRequest>(mrAt(repo, n));
+  // GitLab keeps each entry of this list for up to 8 hours, past a new head, a finished pipeline or a changed detailed_merge_status, unless
+  // the call asks for the labels' details (render_merge_requests in its lib/api/merge_requests.rb).
+  const mergeRequests = (repo: string, query: string, limit?: number): MergeRequest[] =>
+    all<Omit<MergeRequest, 'labels'> & { labels: { name: string }[] }>(`${at(repo)}/merge_requests?${query}&with_labels_details=true`, limit).map((mr) => ({ ...mr, labels: mr.labels.map((l) => l.name) }));
   const commit = (repo: string, ref: string) => get<Commit>(commitAt(repo, ref));
   const userOf = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0] : undefined);
   const userId = (login: string) => userOf(login)?.id;
@@ -256,7 +260,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     }
     return [...[...newest.values()].flatMap((p) => all<Job>(`${at(repo)}/pipelines/${p.id}/jobs?include_retried=false`).map((j) => checkOf(j, workflowOf(p), p.id, j.web_url))), ...outsideStatuses(repo, sha).map(statusCheck)];
   };
-  const opened = (repo: string, limit?: number) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=created_at&sort=desc&with_merge_status_recheck=true`, limit);
+  const opened = (repo: string, limit?: number) => mergeRequests(repo, 'state=opened&order_by=created_at&sort=desc&with_merge_status_recheck=true', limit);
   // Has GitLab delete mr's source branch as it merges, by a merge or a train: only then does it retarget the merge requests on that branch
   // (https://docs.gitlab.com/user/project/merge_requests/#update-merge-requests-when-target-branch-merges). Returns mr as it is after.
   const removesBranch = (repo: string, mr: MergeRequest) => (mr.force_remove_source_branch === true ? mr : send<MergeRequest>('PUT', mrAt(repo, mr.iid), { remove_source_branch: true }));
@@ -419,16 +423,16 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     rawFile: (repo, name) => fileText(repo, name, 'HEAD'),
 
     triggerEvents: (...ask) => repositoryEvents(() => provider, {
-      pulls: (repo, since) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
+      pulls: (repo, since) => mergeRequests(repo, `state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((mr) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, author: mr.author?.username ?? null, labels: mr.labels, created: mr.created_at, closed: mr.closed_at, merged: mr.merged_at,
       })),
       // The open merge requests, newest first, with whether each conflicts and, where checked is set, the checks of the head pipeline of the PER_POLL newest updated.
-      open: (repo, _since, checked) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&order_by=updated_at&sort=desc`, 100).map((mr, i) => ({
+      open: (repo, _since, checked) => mergeRequests(repo, 'state=opened&order_by=updated_at&sort=desc', 100).map((mr, i) => ({
         number: mr.iid, title: mr.title, url: mr.web_url, base: mr.target_branch, labels: mr.labels, head: mr.sha ?? '', updated: mr.updated_at, conflicted: mr.has_conflicts,
         checks: checked && mr.sha && i < PER_POLL ? commitChecks(repo, mr.sha) : null,
       })),
       // Each recently updated merge request's system notes: a draft marked ready, a review requested and an approval.
-      pullEvents: (repo, since, event) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, PER_POLL)
+      pullEvents: (repo, since, event) => mergeRequests(repo, `state=all&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, PER_POLL)
         .flatMap((mr) => all<Note>(`${at(repo)}/merge_requests/${mr.iid}/notes?sort=desc&order_by=created_at`, 100).filter((n) => n.system).flatMap((n) => noteEvents(mr, n, event))),
       releases: (repo) => all<{ tag_name: string; name: string | null; released_at: string | null; upcoming_release?: boolean; _links?: { self?: string } }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 100).map((r) => ({
         id: r.tag_name, title: r.name || r.tag_name, url: r['_links']?.self ?? '', at: r.upcoming_release ? null : r.released_at,
@@ -451,7 +455,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
         });
       },
     }, 'GitLab')(...ask),
-    pullRequests: (repo, { state, head, author: by, limit = 30 }) => all<MergeRequest>(`${at(repo)}/merge_requests?state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),
+    pullRequests: (repo, { state, head, author: by, limit = 30 }) => mergeRequests(repo, `state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),
     openPullRequestList: (repo, limit) => opened(repo, limit).map((mr) => {
       const files = diffs(repo, mr.iid, 100).map((d) => ({ path: d.new_path }));
       // changes_count reads 1000+ at GitLab's limit.
@@ -502,7 +506,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     mergeStack: (repo, n, head) => {
       const { default_branch: landing, merge_trains_enabled: train } = project(repo), mr = mergeRequest(repo, n);
       if (mr.target_branch !== landing) throw new Error(`merge request !${n} goes into ${mr.target_branch}, not the default branch: the one below it merges first`);
-      if (all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&target_branch=${encodeURIComponent(mr.source_branch)}`, 1).length) removesBranch(repo, mr);
+      if (mergeRequests(repo, `state=opened&target_branch=${encodeURIComponent(mr.source_branch)}`, 1).length) removesBranch(repo, mr);
       if (train !== true) {
         provider.mergePullRequest(repo, n, head);
         return 'merged';
@@ -513,7 +517,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     },
     // A fork's branch may share its name with one of the project, and stacks nothing.
     stackBelow: (repo, n) => {
-      const mr = mergeRequest(repo, n), open = (filter: string, branch: string) => all<MergeRequest>(`${at(repo)}/merge_requests?state=opened&${filter}=${encodeURIComponent(branch)}`, 100);
+      const mr = mergeRequest(repo, n), open = (filter: string, branch: string) => mergeRequests(repo, `state=opened&${filter}=${encodeURIComponent(branch)}`, 100);
       const below = mr.target_branch === project(repo).default_branch ? [] : open('source_branch', mr.target_branch).filter((m) => !cross(m)).map((m) => m.iid);
       return below.length || (!cross(mr) && open('target_branch', mr.source_branch).length) ? below : null;
     },
@@ -679,7 +683,7 @@ export const gitlab = (run: Run = httpRunner()): RepositoryProvider => {
     })),
     commitChecks,
     checkDetails: (repo, sha) => outsideStatuses(repo, sha).map((s) => statusDetail(statusCheck(s), s.description)),
-    recentPullRequestChecks: (repo) => all<MergeRequest>(`${at(repo)}/merge_requests?state=all&order_by=updated_at&sort=desc`, 20).filter((mr) => mr.sha && ['opened', 'merged'].includes(mr.state)).flatMap((mr) => commitChecks(repo, mr.sha!)),
+    recentPullRequestChecks: (repo) => mergeRequests(repo, 'state=all&order_by=updated_at&sort=desc', 20).filter((mr) => mr.sha && ['opened', 'merged'].includes(mr.state)).flatMap((mr) => commitChecks(repo, mr.sha!)),
     headFiles: (repo, numbers) => numbers.flatMap((number) => unless([404], [], () => [{ number, head: mergeRequest(repo, number).sha ?? '', files: diffs(repo, number, 100).map((d) => d.new_path) }])),
     pullRequestDigest: (repo, numbers) => JSON.stringify(numbers.map((n) => unless([404], null, () => {
       const mr = mergeRequest(repo, n);

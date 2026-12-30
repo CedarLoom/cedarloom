@@ -30,7 +30,11 @@ const provider = (changes: Record<string, unknown> = {}) => {
     const at = verb + route(endpoint);
     calls.push(sentBy(verb + endpoint, body));
     const raw = Object.hasOwn(changes, at) ? changes[at] : API[at];
-    const found = typeof raw === 'function' ? raw(endpoint, body) : raw;
+    let found = typeof raw === 'function' ? raw(endpoint, body) : raw;
+    if (at === 'projects/:id/merge_requests' && Array.isArray(found)) {
+      assert.match(endpoint, /[?&]with_labels_details=true(&|$)/, 'GitLab answers this list out of date');
+      found = found.map((mr: { labels: string[] }) => ({ ...mr, labels: mr.labels.map((name) => ({ name })) }));
+    }
     if (found === undefined) throw new Error(`no response recorded for ${at}`);
     if (Object.hasOwn(found, 'failed')) return answer({ message: 'failed' }, found.failed);
     const next = new URL(url), full = Array.isArray(found) && found.length === Number(next.searchParams.get('per_page'));
