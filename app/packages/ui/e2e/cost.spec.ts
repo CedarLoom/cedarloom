@@ -32,7 +32,7 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   let answer: object = cost;
   await viewWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('In the week of 2026-12-07, the median merged pull request cost $2.00.');
+  await expect(panel).toContainText('In the week of Dec 7, 2026, the median merged pull request cost $2.00.');
   await panel.locator('.chart-numbers summary').click();
   await expect(panel.getByRole('table', { name: 'Median cost per merged pull request and week' })).toContainText(
     '$4.10',
@@ -49,10 +49,10 @@ test('Cost shows the median per merged pull request and week, by size and in dol
   await expect(tip).toHaveCount(0);
   // Focus opens the newest week; the arrow keys step to the others.
   await bars.focus();
-  await expect(tip).toContainText('Week of 2026-12-07');
+  await expect(tip).toContainText('Week of Dec 7, 2026');
   await bars.press('Home');
   await expect(tip).toHaveText(
-    'Week of 2026-10-19Build$2.13Review$0.98Fix$0.66Other$0.33Median$4.10Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
+    'Week of Oct 19, 2026Build$2.13Review$0.98Fix$0.66Other$0.33Median$4.10Pull requests21Most expensive tenth, from$13.12Never merged, in all$9.60',
   );
   await accessibleInBoth(page);
   await fitsPhone(page);
@@ -186,7 +186,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(tile('Merged tasks')).toContainText('1');
   await expect(tile('Mean task score')).toContainText('55.5');
   await page.getByRole('main').locator('.chart-numbers summary').click();
-  await expect(page.getByRole('row', { name: /^2026-11-19/ })).toContainText(/500K.*300K.*90K/);
+  await expect(page.getByRole('row', { name: /^Nov 19, 2026/ })).toContainText(/500K.*300K.*90K/);
   await expect(page.getByRole('row', { name: /^acme\/site 4/ })).toContainText('1.5M');
   await expect(page.getByRole('row', { name: /No project/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute('href', /\/tasks\/scored\?/);
@@ -244,4 +244,43 @@ test('details pages open for scored tasks, mishaps, held starts and tool rows wi
     'https://github.com/acme/app',
   );
   await accessible(page);
+});
+
+test.describe('on a small phone in German', () => {
+  test.use({ locale: 'de-DE', viewport: { width: 320, height: 800 } });
+
+  test('the labels of the cost chart keep apart and whole, also with text at 200 %', async ({ page }) => {
+    await viewWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
+    const chart = page.getByRole('main').locator('.chart svg');
+    // The labels that are cut at the chart's edge or lie over another.
+    const clashes = (): Promise<string[]> =>
+      chart.evaluate((svg) => {
+        const whole = svg.getBoundingClientRect();
+        const labels = [...svg.querySelectorAll('text')].map((label) => ({
+          said: label.textContent,
+          box: label.getBoundingClientRect(),
+        }));
+        return labels.flatMap(({ said, box }, at) => [
+          ...(box.left < whole.left - 1 || box.right > whole.right + 1 ? [`${said} is cut`] : []),
+          ...labels
+            .slice(at + 1)
+            .filter(
+              ({ box: other }) =>
+                box.left < other.right - 1 &&
+                other.left < box.right - 1 &&
+                box.top < other.bottom - 1 &&
+                other.top < box.bottom - 1,
+            )
+            .map((other) => `${said} over ${other.said}`),
+        ]);
+      });
+    for (const size of ['100%', '200%']) {
+      // oxlint-disable-next-line no-await-in-loop -- one page takes the sizes in turn
+      await page.evaluate((fontSize) => (document.documentElement.style.fontSize = fontSize), size);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect(chart.locator('text').first()).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await expect.poll(clashes).toEqual([]);
+    }
+  });
 });

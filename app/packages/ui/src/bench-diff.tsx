@@ -3,7 +3,7 @@ import type { BenchDiff as Diff, BenchRunSummary } from '@cedarloom/core';
 import { Stack, Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import { EVERY_MS } from './bench-format.ts';
+import { EVERY_MS, nameOfRun, setupText } from './bench-format.ts';
 import { language, text } from './message.ts';
 import { Shown, useAnswer } from './load.tsx';
 import { Section } from './section.tsx';
@@ -78,7 +78,28 @@ const Setup = ({ setup, changes, settingsRead, measures }: Diff['setups'][number
   </Stack>
 );
 
-const Between = ({ client, before, after }: { client: Api; before: string; after: string }): ReactNode => {
+const Between = ({
+  client,
+  runs,
+  before,
+  after,
+}: {
+  client: Api;
+  runs: readonly BenchRunSummary[];
+  before: string;
+  after: string;
+}): ReactNode => {
+  // Setups go by the names the run list gives them, those of the older run alone by that run's. The list's keys also
+  // name the models that ran, the diff's do not.
+  const namesOf =
+    (id: string) =>
+    (key: string): string => {
+      const found = runs
+        .find(({ run }) => run === id)
+        ?.setups.find(({ setup }) => setup === key || setup.startsWith(`${key} [`));
+      return found === undefined ? key : setupText(found.configuration);
+    };
+  const [older, newer] = [namesOf(before), namesOf(after)];
   // Read again as the run list is: a rescore changes a run's results, not its id.
   const read = useAnswer(
     ['bench', 'diff', before, after],
@@ -88,15 +109,15 @@ const Between = ({ client, before, after }: { client: Api; before: string; after
   return (
     <Section id="bench-diff" title={text('ui.bench.section', { section: 'diff' })}>
       <Shown {...read}>
-        {({ added, removed, setups }) => (
+        {({ before: was, after: now, added, removed, setups }) => (
           <Stack>
             <Text size="sm" c="dimmed">
-              {say('about', { before, after })}
+              {say('about', { before: nameOfRun(was), after: nameOfRun(now) })}
             </Text>
-            {added.length > 0 && <Text size="sm">{say('added', { list: added.join(', ') })}</Text>}
-            {removed.length > 0 && <Text size="sm">{say('removed', { list: removed.join(', ') })}</Text>}
+            {added.length > 0 && <Text size="sm">{say('added', { list: added.map(newer).join('; ') })}</Text>}
+            {removed.length > 0 && <Text size="sm">{say('removed', { list: removed.map(older).join('; ') })}</Text>}
             {setups.map((setup) => (
-              <Setup key={setup.setup} {...setup} />
+              <Setup key={setup.setup} {...setup} setup={newer(setup.setup)} />
             ))}
           </Stack>
         )}
@@ -120,12 +141,12 @@ export const BenchDiff = ({
   before: string | undefined;
   after: string | undefined;
 }): ReactNode => {
-  if (before !== undefined && after !== undefined) return <Between client={client} before={before} after={after} />;
+  if (before !== undefined && after !== undefined) return <Between client={client} runs={runs} before={before} after={after} />;
   // The list is the newest first.
   const ended = runs.filter(({ state, tries }) => state !== 'running' && tries > 0);
   const [newest] = ended;
   const previous = ended.slice(1).find(({ suite, repo }) => suite === newest?.suite && repo === newest.repo);
   return newest === undefined || previous === undefined ? null : (
-    <Between client={client} before={previous.run} after={newest.run} />
+    <Between client={client} runs={runs} before={previous.run} after={newest.run} />
   );
 };

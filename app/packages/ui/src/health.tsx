@@ -44,6 +44,7 @@ import { Tiles } from './tiles.tsx';
 import { Uptime } from './uptime.tsx';
 import { UsageLines } from './usage-lines.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
+import { dayText } from './task-format.ts';
 
 type Schemas = components['schemas'];
 // A check of cedarloom doctor or cedarloom health: its row key, its id, its name, its status and what it found.
@@ -243,7 +244,7 @@ const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }
           rows={(actions?.days ?? [])
             .slice(0, 14)
             .flatMap(({ day, counts }) =>
-              Object.entries(counts).map(([action, count]) => [`${day} ${action}`, day, action, String(count)]),
+              Object.entries(counts).map(([action, count]) => [`${day} ${action}`, dayText(day), action, String(count)]),
             )}
         />
       )}

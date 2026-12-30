@@ -21,7 +21,7 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { ShowMore } from './show-more.tsx';
 import { Sparkline } from './spark-line.tsx';
-import { numberText } from './task-format.ts';
+import { dayText, numberText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
@@ -47,7 +47,7 @@ const rowOf = (row: MishapRow, marks: Marks<MishapRow>, picked: Picked, open: (s
       {slug}
     </Anchor>,
     text('ui.kaizen.kind', { kind: kind.replaceAll(' ', '_') }),
-    date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date }),
+    date === null ? text('ui.kaizen.status', { status }) : text('ui.kaizen.dated', { status, date: dayText(date) }),
     String(week),
     String(fortnight),
     String(total),

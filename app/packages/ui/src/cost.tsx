@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
 import { ChartFrame, type Place, type Tip } from './chart-frame.tsx';
+import { fitting, type Label } from './chart-labels.ts';
 import { ticks } from './chart-ticks.ts';
 import { InCalm } from './frame.tsx';
 import { Empty } from './listing.tsx';
@@ -20,16 +21,15 @@ import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { costText, numberText, tokensText } from './task-format.ts';
+import { costText, dayText, numberText, shortDayText, tokensText } from './task-format.ts';
 import type { CostSearch } from './view-search.ts';
 
 type Change = MergeCosts['weeks'][number]['changes'][number];
 // A week as the chart draws it: its figures in the size and unit shown.
 type Bar = { day: string; changes: readonly Change[]; figures: CostFigures };
 
-// The widest a week's bar gets, the room of a character of a label, and the share of the plot kept free above the bars.
+// The widest a week's bar gets, and the share of the plot kept free above the bars.
 const WIDEST = 48;
-const CHAR = 7;
 const HEADROOM = 1.25;
 
 const keys = () =>
@@ -49,7 +49,7 @@ const changesOf = (changes: readonly Change[], kind: Change['kind']): Tip['value
 };
 
 const tipOf = ({ day, changes, figures }: Bar, x: number, valueText: (value: number | null) => string): Tip => ({
-  title: text('ui.chart.week', { week: day }),
+  title: text('ui.chart.week', { week: dayText(day) }),
   x,
   y: figures.median ?? 0,
   values: [
@@ -64,8 +64,8 @@ const tipOf = ({ day, changes, figures }: Bar, x: number, valueText: (value: num
   ],
 });
 
-// A week's parts stacked, and its median above them.
-const Stacked = ({ bar, at, place, label }: { bar: Bar; at: number; place: Place; label: string }): ReactNode => {
+// A week's parts stacked.
+const Stacked = ({ bar, at, place }: { bar: Bar; at: number; place: Place }): ReactNode => {
   const { xOf, yOf, band } = place;
   const width = Math.min(band * 0.6, WIDEST);
   // The top of the parts stacked so far.
@@ -86,34 +86,72 @@ const Stacked = ({ bar, at, place, label }: { bar: Bar; at: number; place: Place
           />
         );
       })}
-      {bar.figures.median !== null && (
-        <text x={xOf(at)} y={yOf(bar.figures.median) - 6} textAnchor="middle">
-          {label}
-        </text>
-      )}
     </g>
   );
 };
 
-// The dashed line before a week with changes, named by a single change, else by how many; a name too long for the band is cut.
-const Marker = ({ changes, at, place }: { changes: readonly Change[]; at: number; place: Place }): ReactNode => {
-  const { xOf, band, base } = place;
-  const x = xOf(at) - band / 2;
-  const names = new Set(
-    changes.map(({ kind, name }) => (kind === 'setting' ? name.slice(name.lastIndexOf('.') + 1) : name)),
-  );
-  const [only = ''] = names;
-  const shown = names.size === 1 ? only : text('ui.cost.changes', { count: names.size });
-  const room = Math.floor((band - 8) / CHAR);
+// Each week's median above its bar, the newest first.
+const mediansOf = (bars: readonly Bar[], { xOf, yOf }: Place, valueText: (value: number) => string): Label[] =>
+  bars
+    .flatMap(({ figures: { median } }, at) =>
+      median === null ? [] : [{ x: xOf(at), y: yOf(median) - 6, text: valueText(median) }],
+    )
+    .toReversed();
+
+// The name of each week's changes beside its line, by a single change, else by how many; left out where it would reach the
+// next line.
+const changeNamesOf = (bars: readonly Bar[], { xOf, band, width, top, em, widthOf }: Place): Label[] => {
+  const marked = bars.flatMap(({ changes }, at) => (changes.length > 0 ? [{ changes, x: xOf(at) - band / 2 }] : []));
+  return marked
+    .flatMap(({ changes, x }, index) => {
+      const names = new Set(
+        changes.map(({ kind, name }) => (kind === 'setting' ? name.slice(name.lastIndexOf('.') + 1) : name)),
+      );
+      const [only = ''] = names;
+      const shown = names.size === 1 ? only : text('ui.cost.changes', { count: names.size });
+      const wide = widthOf(shown);
+      const room = (marked[index + 1]?.x ?? width) - x - 8;
+      return wide > room ? [] : [{ x: x + 4 + wide / 2, y: top + em, text: shown }];
+    })
+    .toReversed();
+};
+
+// The bars, a dashed line before a week with changes, and the medians and change names that fit.
+const Marks = ({
+  bars,
+  place,
+  valueText,
+}: {
+  bars: readonly Bar[];
+  place: Place;
+  valueText: (value: number) => string;
+}): ReactNode => {
+  const { xOf, band, base, top, left, width } = place;
+  const medians = fitting(mediansOf(bars, place, valueText), place, [left, width]);
+  const names = fitting(changeNamesOf(bars, place), place, [left, width], medians);
   return (
-    <g>
-      <line x1={x} x2={x} y1={8} y2={base} stroke="var(--cl-ink-2)" strokeDasharray="4 4" />
-      {room >= 4 && (
-        <text x={x + 4} y={18}>
-          {shown.length > room ? `${shown.slice(0, room - 1)}…` : shown}
+    <>
+      {bars.map((bar, at) => (
+        <g key={bar.day}>
+          {bar.changes.length > 0 && (
+            <line
+              x1={xOf(at) - band / 2}
+              x2={xOf(at) - band / 2}
+              y1={top}
+              y2={base}
+              stroke="var(--cl-ink-2)"
+              strokeDasharray="4 4"
+            />
+          )}
+          <Stacked bar={bar} at={at} place={place} />
+        </g>
+      ))}
+      {[...medians, ...names].map(({ x, y, text: shown }, at) => (
+        <text key={at} x={x} y={y} textAnchor="middle">
+          {shown}
         </text>
-      )}
-    </g>
+      ))}
+    </>
   );
 };
 
@@ -123,22 +161,15 @@ const Chart = ({ bars, unit }: { bars: readonly Bar[]; unit: CostUnit }): ReactN
   if (latest === undefined) return <Empty>{text('ui.chart.none')}</Empty>;
   return (
     <ChartFrame
-      summary={text('ui.cost.summary', { week: latest.day, value: valueText(latest.figures.median) })}
+      summary={text('ui.cost.summary', { week: dayText(latest.day), value: valueText(latest.figures.median) })}
       label={text('ui.cost.chart', { unit })}
       legend={keys()}
       legendLabel={text('ui.cost.legend')}
       height={280}
-      x={{ bands: bars.map(({ day }) => day.slice(5)) }}
+      x={{ bands: bars.map(({ day }) => shortDayText(day)) }}
       y={{ ticks: ticks(HEADROOM * Math.max(0, ...bars.map(({ figures }) => figures.median ?? 0))), text: valueText }}
       tips={bars.map((bar, index) => tipOf(bar, index, valueText))}
-      marks={(place) =>
-        bars.map((bar, index) => (
-          <g key={bar.day}>
-            {bar.changes.length > 0 && <Marker changes={bar.changes} at={index} place={place} />}
-            <Stacked bar={bar} at={index} place={place} label={valueText(bar.figures.median)} />
-          </g>
-        ))
-      }
+      marks={(place) => <Marks bars={bars} place={place} valueText={valueText} />}
     />
   );
 };

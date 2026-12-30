@@ -11,7 +11,7 @@ import { text } from './message.ts';
 import { type MishapDetail as MishapInfo, mishapDetail } from './row-details.ts';
 import { Section } from './section.tsx';
 import { Sparkline } from './spark-line.tsx';
-import { numberText } from './task-format.ts';
+import { dayText, numberText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { useNow } from './when.tsx';
@@ -54,7 +54,7 @@ const MishapTables = ({ repos, sightings }: Pick<MishapInfo, 'repos' | 'sighting
         empty={text('ui.empty')}
         rows={sightings.map(({ date, repo, url }, index) => [
           `${date} ${repo ?? 'none'} ${String(index)}`,
-          date,
+          dayText(date),
           repoCell(repo, url),
         ])}
       />
@@ -67,7 +67,7 @@ const MishapBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
   const statusText =
     row.date === null
       ? text('ui.kaizen.status', { status: row.status })
-      : text('ui.kaizen.dated', { status: row.status, date: row.date });
+      : text('ui.kaizen.dated', { status: row.status, date: dayText(row.date) });
   return (
     <Stack gap="xl" w="100%">
       <Group gap="sm">
@@ -131,7 +131,7 @@ const PaneBody = ({ detail }: { detail: MishapInfo }): ReactNode => {
       <ul className="side-cases">
         {sightings.map(({ date, repo, url }, index) => (
           <li key={index}>
-            {date} {repoCell(repo, url)}
+            {dayText(date)} {repoCell(repo, url)}
           </li>
         ))}
       </ul>

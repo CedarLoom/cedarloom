@@ -16,7 +16,7 @@ import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { openedRead } from './task-reads.ts';
-import { numberText } from './task-format.ts';
+import { dayText, numberText } from './task-format.ts';
 import type { ScoredTaskSearch } from './view-search.ts';
 
 type RubricFailure = components['schemas']['RubricScores']['failed'][number];
@@ -57,7 +57,7 @@ const ReportSummary = ({ search }: { search: ScoredTaskSearch }): ReactNode => (
       rows={[
         [
           'summary',
-          search.day ?? text('ui.tasks.none'),
+          search.day === undefined ? text('ui.tasks.none') : dayText(search.day),
           search.outcome === undefined ? text('ui.tasks.none') : statusText(search.outcome),
           numberText(search.score ?? null),
         ],

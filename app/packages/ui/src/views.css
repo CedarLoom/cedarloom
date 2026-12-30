@@ -289,6 +289,15 @@ html {
   position: relative;
 }
 
+/* Measures the size of the chart's text. */
+.chart-em {
+  position: absolute;
+  visibility: hidden;
+  width: 1em;
+  height: 1px;
+  font-size: var(--cl-type-caption-font-size);
+}
+
 .chart svg {
   display: block;
   /* Until it is drawn anew for a narrower window, it does not widen the page. */

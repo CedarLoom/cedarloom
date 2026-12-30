@@ -14,7 +14,7 @@ import type { components } from './openapi.d.ts';
 import { RateChart } from './rate-chart.tsx';
 import { revertRate, revertRates } from './revert-rates.ts';
 import { Section } from './section.tsx';
-import { durationText, numberText, percentText } from './task-format.ts';
+import { dayText, durationText, numberText, percentText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
 import { WindowPicker } from './window-picker.tsx';
@@ -52,7 +52,7 @@ type FlowWaits = NonNullable<Flow['waits']>;
 // A day's counts in the order of the table's columns after the day.
 const countsOf = ({ opened, merged, jobs }: Day): number[] => [opened, merged, ...JOB_KINDS.map((kind) => jobs[kind])];
 const active = (day: Day): boolean => countsOf(day).some((count) => count > 0);
-const rowOf = (day: Day): [string, ...string[]] => [day.day, day.day, ...countsOf(day).map(String)];
+const rowOf = (day: Day): [string, ...string[]] => [day.day, dayText(day.day), ...countsOf(day).map(String)];
 
 // Hours in milliseconds, null for none, and hours formatted with the hour unit.
 const hoursMs = (hours: number | null): number | null => (hours === null ? null : hours * 3_600_000);
@@ -195,7 +195,7 @@ const RevertChart = ({ days, weekly }: { days: readonly Day[]; weekly: boolean }
         name={text('ui.flow.tile', { tile: 'reverts' })}
         color={REVERTS}
         bands={periods}
-        titles={weekly ? periods.map((week) => text('ui.chart.week', { week })) : periods}
+        titles={weekly ? periods.map((week) => text('ui.chart.week', { week: dayText(week) })) : periods.map(dayText)}
         rates={rates.map(({ rate }) => rate)}
       />
     </Section>
@@ -246,7 +246,7 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
       </Stack>
       {first > 0 && (
         <Text size="sm" c="dimmed">
-          {text('ui.flow.from', { day: named[0] ?? '' })}
+          {text('ui.flow.from', { day: dayText(named[0] ?? '') })}
         </Text>
       )}
     </Stack>
