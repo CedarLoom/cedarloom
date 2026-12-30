@@ -68,7 +68,7 @@ import { useTheme, useThemeToggle } from './theme-switch.tsx';
 import { Trying } from './try-change.tsx';
 import { BrandMark } from './brand-mark.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
-import { BoardToolbar } from './extension-slot.tsx';
+import { ProjectsToolbar } from './extension-slot.tsx';
 import { TopBar } from './top-bar.tsx';
 import { FreeColumn } from './free-now.tsx';
 import { useWatcherLight } from './use-watcher.ts';
@@ -343,7 +343,7 @@ const Brand = (): ReactNode => (
 
 // The toolbar slot of each view that has one, by its path.
 const TOOLBARS: Partial<Record<string, (props: { client: Api }) => ReactNode>> = {
-  '/board': BoardToolbar,
+  '/projects': ProjectsToolbar,
   '/accounts': AccountsToolbar,
 };
 

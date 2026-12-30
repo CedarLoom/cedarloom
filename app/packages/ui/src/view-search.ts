@@ -14,7 +14,7 @@ import {
   TICKET_STATES,
   type TicketState,
 } from '@cedarloom/core';
-import type { BoardTab } from './board-tabs.tsx';
+import type { TicketsTab } from './tickets-page.tsx';
 import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period } from './task-measures.ts';
 
@@ -118,10 +118,10 @@ export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
   group: oneOf(INBOX_PICKS, search['group']),
 });
 
-/** The tab of Board other than the board, and the search and state chip of its tickets. */
-export type BoardSearch = { tab?: BoardTab; q?: string | undefined; state?: TicketState | undefined };
-export const boardSearch = (search: Record<string, unknown>): BoardSearch => ({
-  tab: oneOf(['queue', 'tickets'] as const, search['tab']),
+/** The tab of Tickets other than the start order, and the search and state chip of the open tickets. */
+export type TicketsSearch = { tab?: TicketsTab; q?: string | undefined; state?: TicketState | undefined };
+export const ticketsSearch = (search: Record<string, unknown>): TicketsSearch => ({
+  tab: oneOf(['open'] as const, search['tab']),
   // The router reads a bare number as one.
   q: named(typeof search['q'] === 'number' ? String(search['q']) : search['q']),
   state: oneOf(TICKET_STATES, search['state']),

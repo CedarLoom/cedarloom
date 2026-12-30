@@ -185,7 +185,7 @@ msgstr "{tokens} Tokens in diesem Zeitraum genutzt."
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} board {Board} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Empfehlungen} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
+msgstr "{view, select, accounts {Konten} history {Verlauf} projects {Projekte} tickets {Tickets} pulls {Pull Requests} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flows {Flows} triggers {Auslöser} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} groups {Kosten je Gruppe} plugins {Plugins} settings {Einstellungen} measures {Metriken und Nutzung} runs {Läufe} all {Alle Einstellungen} features {Features} agents {Agenten} config {Empfehlungen} extensions {Erweiterungen} display {Anzeige} guards {Guards} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
@@ -546,10 +546,6 @@ msgstr "Kein Ticket ist bereit. Bereit ist ein Ticket, sobald sein Ziel und sein
 #. js-lingui-explicit-id
 msgid "ui.board.stuck"
 msgstr "hängen"
-
-#. js-lingui-explicit-id
-msgid "ui.board.none"
-msgstr "Kein Projekt wird beobachtet."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
@@ -1130,14 +1126,6 @@ msgstr "{count, plural, one {Gibt # Ticket frei} other {Gibt # Tickets frei}}"
 #. js-lingui-explicit-id
 msgid "ui.board.slots"
 msgstr "{max, select, auto {Worker {workers} von einer automatischen Grenze} other {Worker {workers} von {max}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.next"
-msgstr "{next, select, null {Nächster Start: keiner} other {Nächster Start: {next}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.done-more"
-msgstr "{count, plural, one {# weitere unter Aufgaben zeigen} other {# weitere unter Aufgaben zeigen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.tokens"
@@ -3276,10 +3264,6 @@ msgid "ui.repo.github"
 msgstr "{repo} auf GitHub"
 
 #. js-lingui-explicit-id
-msgid "ui.board.next-label"
-msgstr "Nächster Start:"
-
-#. js-lingui-explicit-id
 msgid "ui.proposals.empty"
 msgstr "Keine offenen Vorschläge. Die Backlog- und Kaizen-Läufe des Watchers legen sie hier ab."
 
@@ -3398,22 +3382,6 @@ msgstr "Alle Projekte"
 #. js-lingui-explicit-id
 msgid "ui.project.unwatched"
 msgstr "Der Watcher beobachtet {repo} nicht. cedarloom watch add nimmt es auf."
-
-#. js-lingui-explicit-id
-msgid "ui.project.state"
-msgstr "{state, select, failing {Hauptbranch schlägt fehl} other {Nichts zu tun}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.needs"
-msgstr "Braucht Sie: {questions, select, true {{count, plural, one {1 Frage} other {# Fragen}}} other {{count, plural, one {1 Schritt} other {# Schritte}}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.working"
-msgstr "{count, plural, one {Arbeitet an 1 Ticket} other {Arbeitet an # Tickets}}"
-
-#. js-lingui-explicit-id
-msgid "ui.project.waiting"
-msgstr "{count, plural, one {1 Ticket wartet} other {# Tickets warten}}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "ui.project.part"
@@ -6205,7 +6173,7 @@ msgstr "er schreibt Code, also muss vor dem Ende {check, select, gate {ein Gate}
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.tab"
-msgstr "Tickets"
+msgstr "Offene Tickets"
 
 #. js-lingui-explicit-id
 msgid "ui.tickets.filter"
@@ -6546,3 +6514,127 @@ msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
 #. js-lingui-explicit-id
 msgid "ui.answer.output"
 msgstr "Ausgabe des Befehls"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.own"
+msgstr "{repo}: Arbeitsmodus ist {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}, als eigene Einstellung"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.followed"
+msgstr "{repo} folgt wieder {owner}: {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}}"
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.organization"
+msgstr "{owner} ist {mode, select, off {Aus} maintain {Pflegen} other {Aktiv}} für {count, plural, one {# Projekt} other {# Projekte}}."
+
+#. js-lingui-explicit-id
+msgid "ui.work-mode.undone"
+msgstr "Rückgängig gemacht. Die Arbeitsmodi sind wie zuvor."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.table"
+msgstr "Projekte nach Organisation"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.failing"
+msgstr "{count, plural, one {Hauptbranch schlägt fehl} other {# Hauptbranches schlagen fehl}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.waiting"
+msgstr "{count, plural, one {# Ticket wartet auf Aktiv} other {# Tickets warten auf Aktiv}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.own"
+msgstr "Eigene Einstellung"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follow"
+msgstr "Folgen"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follow-name"
+msgstr "{repo}: wieder {owner} folgen"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.keeps"
+msgstr "{count, plural, one {# behält die eigene} other {# behalten die eigene}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.switch-name"
+msgstr "Arbeitsmodus von {owner}, für die Projekte ohne eigene Einstellung"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.count"
+msgstr "{count, plural, one {# Projekt} other {# Projekte}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.tucked"
+msgstr "{more, select, true {{count, plural, one {# weiteres Projekt} other {# weitere Projekte}}} other {{count, plural, one {# Projekt} other {# Projekte}}}}{woke, plural, =0 { ohne Arbeit} other {, davon # jetzt mit Arbeit}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.key"
+msgstr "Was die Arbeitsmodi tun"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.follows"
+msgstr "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das du selbst einstellst, behält seine Einstellung, bis du es wieder folgen lässt."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.and-more"
+msgstr "{names} und {count} weitere"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.keep"
+msgstr "{count, plural, one {# Projekt behält seine} other {# Projekte behalten ihre}} eigene Einstellung: {names}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.bring"
+msgstr "{count, plural, one {Auch {name} auf {mode} setzen} other {Auch diese # auf {mode} setzen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.brought"
+msgstr "{names} {count, plural, one {folgt} other {folgen}} jetzt {owner}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.title"
+msgstr "{owner} auf Aktiv setzen?"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.about"
+msgstr "{count, plural, one {# Projekt folgt {owner} und wird} other {# Projekte folgen {owner} und werden}} aktiv. Dort starten ab jetzt neue Tickets."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.unread"
+msgstr "Wie viele Tickets dort warten, ist noch nicht bekannt."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.none"
+msgstr "Dort wartet gerade kein Ticket. Spätere Tickets starten von selbst."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.waiting"
+msgstr "{count, plural, one {# Ticket wartet} other {# Tickets warten}} in {where} davon."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.free"
+msgstr "{free} von {max} Agenten sind frei, daher {count, plural, one {startet # jetzt} other {starten # jetzt}} und die übrigen, sobald Agenten frei werden."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.busy"
+msgstr "Alle {max} Agenten sind beschäftigt, die Tickets starten, sobald Agenten frei werden."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.keep"
+msgstr "{count, plural, one {# Projekt hat eine eigene Einstellung und ändert} other {# Projekte haben eine eigene Einstellung und ändern}} sich nicht: {names}."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.undo"
+msgstr "Rückgängig stellt den Arbeitsmodus wieder her. Ein bis dahin gestarteter Agent beendet seine Aufgabe."
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.cancel"
+msgstr "Abbrechen"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.ask.confirm"
+msgstr "{count, plural, one {# Projekt} other {# Projekte}} auf Aktiv setzen"

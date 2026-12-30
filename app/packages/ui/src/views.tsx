@@ -33,7 +33,7 @@ import {
   tasksSearch,
   toolCallSearch,
   triggersSearch,
-  boardSearch,
+  ticketsSearch,
 } from './view-search.ts';
 import { type Session, useWatched, root } from './shell.tsx';
 
@@ -194,11 +194,11 @@ const routeTree = root.addChildren([
   ),
   createRoute({
     getParentRoute: () => root,
-    path: '/board',
-    validateSearch: boardSearch,
+    path: '/tickets',
+    validateSearch: ticketsSearch,
   }).lazy(() =>
-    import('./board-tabs.tsx').then(({ BoardTabs }) =>
-      createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} watched={useWatched()} /> }),
+    import('./tickets-page.tsx').then(({ TicketsPage }) =>
+      createLazyRoute('/tickets')({ component: () => <TicketsPage client={useClient()} watched={useWatched()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/pulls' }).lazy(() =>

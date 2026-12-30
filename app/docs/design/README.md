@@ -20,7 +20,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 ## What holds
 
 1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`.
-2. "Your steps" are in the Inbox, not on the Board.
+2. "Your steps" are in the Inbox, not on Projects.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
 5. Only a critical approval asks a second time, one of high risk does not. Neither is approved in a group.

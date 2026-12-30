@@ -53,7 +53,7 @@ The tables on this page are made from CedarLoom's own code when the site is buil
 | `accounts.section` | Sections below the accounts |
 | `accounts.row` | On each account that matches |
 | `home.widgets` | Sections at the end of Home |
-| `board.toolbar` | Beside the title of the Board |
+| `projects.toolbar` | Beside the title of Projects |
 | `task.detail` | Sections below the tabs of a task |
 | `settings.section` | Sections in Settings under Connections and extensions, at All projects and at a project |
 
@@ -63,7 +63,7 @@ The tables on this page are made from CedarLoom's own code when the site is buil
 
 <WhenTable />
 
-- What it looks at: on `accounts.row`, that account. On `accounts.header` and `accounts.section`, any account on the page. On `board.toolbar`, the one repository the Board is filtered to. On `task.detail`, the open task. On `settings.section`, the project Settings is at; an action with `when` does not show at All projects.
+- What it looks at: on `accounts.row`, that account. On `accounts.header` and `accounts.section`, any account on the page. On `projects.toolbar`, the one repository Projects is filtered to. On `task.detail`, the open task. On `settings.section`, the project Settings is at; an action with `when` does not show at All projects.
 - `vendor` is the company behind the account, such as `anthropic`, `openai` or `google`. `risk` is the [risk class](/concepts#kind-and-risk-class) of the work.
 - `status` is the state of a task: `queued`, `running`, `owner` (it waits for you), `merged`, `closed`, `failed`, `question`, `refused`, `stopped`, `timed-out`, `stalled`, `capped`, `limit` or `taken`.
 - A field the page does not know matches nothing. A task has a `risk` only while the watcher works on it.

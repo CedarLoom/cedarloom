@@ -1395,13 +1395,6 @@
     ],
     "ui.bench.with": ["Mit einem anderen Lauf vergleichen"],
     "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
-    "ui.board.done-more": [
-      [
-        "count",
-        "plural",
-        { "one": ["#", " weitere unter Aufgaben zeigen"], "other": ["#", " weitere unter Aufgaben zeigen"] }
-      ]
-    ],
     "ui.board.matrix.action": [
       [
         "state",
@@ -1418,11 +1411,6 @@
     ],
     "ui.board.matrix.details": ["Details"],
     "ui.board.matrix.empty-cell": ["In diesem Feld ist nichts"],
-    "ui.board.next": [
-      ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
-    ],
-    "ui.board.next-label": ["Nächster Start:"],
-    "ui.board.none": ["Kein Projekt wird beobachtet."],
     "ui.board.size": ["Größe ", ["size"]],
     "ui.board.slots": [
       [
@@ -4660,17 +4648,6 @@
       ]
     ],
     "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
-    "ui.project.needs": [
-      "Braucht Sie: ",
-      [
-        "questions",
-        "select",
-        {
-          "true": [["count", "plural", { "one": ["1 Frage"], "other": ["#", " Fragen"] }]],
-          "other": [["count", "plural", { "one": ["1 Schritt"], "other": ["#", " Schritte"] }]]
-        }
-      ]
-    ],
     "ui.project.no-clone": [
       [
         "kind",
@@ -4710,24 +4687,109 @@
         }
       ]
     ],
-    "ui.project.state": [["state", "select", { "failing": ["Hauptbranch schlägt fehl"], "other": ["Nichts zu tun"] }]],
     "ui.project.switch": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
     "ui.project.unwatched": ["Der Watcher beobachtet ", ["repo"], " nicht. cedarloom watch add nimmt es auf."],
-    "ui.project.waiting": [
-      ["count", "plural", { "one": ["1 Ticket wartet"], "other": ["#", " Tickets warten"] }],
-      ": ",
-      ["reason"]
+    "ui.projects.and-more": [["names"], " und ", ["count"], " weitere"],
+    "ui.projects.ask.about": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Projekt folgt ", ["owner"], " und wird"],
+          "other": ["#", " Projekte folgen ", ["owner"], " und werden"]
+        }
+      ],
+      " aktiv. Dort starten ab jetzt neue Tickets."
     ],
-    "ui.project.working": [
-      ["count", "plural", { "one": ["Arbeitet an 1 Ticket"], "other": ["Arbeitet an ", "#", " Tickets"] }]
+    "ui.projects.ask.busy": [
+      "Alle ",
+      ["max"],
+      " Agenten sind beschäftigt, die Tickets starten, sobald Agenten frei werden."
+    ],
+    "ui.projects.ask.cancel": ["Abbrechen"],
+    "ui.projects.ask.confirm": [
+      ["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }],
+      " auf Aktiv setzen"
+    ],
+    "ui.projects.ask.free": [
+      ["free"],
+      " von ",
+      ["max"],
+      " Agenten sind frei, daher ",
+      ["count", "plural", { "one": ["startet ", "#", " jetzt"], "other": ["starten ", "#", " jetzt"] }],
+      " und die übrigen, sobald Agenten frei werden."
+    ],
+    "ui.projects.ask.keep": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Projekt hat eine eigene Einstellung und ändert"],
+          "other": ["#", " Projekte haben eine eigene Einstellung und ändern"]
+        }
+      ],
+      " sich nicht: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.ask.none": ["Dort wartet gerade kein Ticket. Spätere Tickets starten von selbst."],
+    "ui.projects.ask.title": [["owner"], " auf Aktiv setzen?"],
+    "ui.projects.ask.undo": [
+      "Rückgängig stellt den Arbeitsmodus wieder her. Ein bis dahin gestarteter Agent beendet seine Aufgabe."
+    ],
+    "ui.projects.ask.unread": ["Wie viele Tickets dort warten, ist noch nicht bekannt."],
+    "ui.projects.ask.waiting": [
+      ["count", "plural", { "one": ["#", " Ticket wartet"], "other": ["#", " Tickets warten"] }],
+      " in ",
+      ["where"],
+      " davon."
+    ],
+    "ui.projects.bring": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["Auch ", ["name"], " auf ", ["mode"], " setzen"],
+          "other": ["Auch diese ", "#", " auf ", ["mode"], " setzen"]
+        }
+      ]
+    ],
+    "ui.projects.brought": [
+      ["names"],
+      " ",
+      ["count", "plural", { "one": ["folgt"], "other": ["folgen"] }],
+      " jetzt ",
+      ["owner"],
+      "."
     ],
     "ui.projects.clone-branch": ["Branch des Clones"],
+    "ui.projects.count": [["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }]],
     "ui.projects.empty": [
       "Der Watcher beobachtet noch kein Projekt. Ein neues beginnt im Modus Pflegen, sodass die Arbeit dort anfangen kann. Setzen Sie ein Repository und den Ordner seines Klons in diesen Befehl ein und führen Sie ihn in einem Terminal aus:"
     ],
+    "ui.projects.failing": [
+      ["count", "plural", { "one": ["Hauptbranch schlägt fehl"], "other": ["#", " Hauptbranches schlagen fehl"] }]
+    ],
     "ui.projects.fetched": ["Zurück und voraus zählen nach dem letzten Fetch des Clones"],
     "ui.projects.first-steps": ["Die ersten Schritte zeigen"],
+    "ui.projects.follow": ["Folgen"],
+    "ui.projects.follow-name": [["repo"], ": wieder ", ["owner"], " folgen"],
+    "ui.projects.follows": [
+      "Der Arbeitsmodus einer Organisation gilt für jedes ihrer Projekte ohne eigene Einstellung. Ein Projekt, das du selbst einstellst, behält seine Einstellung, bis du es wieder folgen lässt."
+    ],
+    "ui.projects.keep": [
+      ["count", "plural", { "one": ["#", " Projekt behält seine"], "other": ["#", " Projekte behalten ihre"] }],
+      " eigene Einstellung: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.keeps": [
+      ["count", "plural", { "one": ["#", " behält die eigene"], "other": ["#", " behalten die eigene"] }]
+    ],
+    "ui.projects.key": ["Was die Arbeitsmodi tun"],
     "ui.projects.none": ["Der Watcher beobachtet noch kein Projekt."],
+    "ui.projects.own": ["Eigene Einstellung"],
+    "ui.projects.switch-name": ["Arbeitsmodus von ", ["owner"], ", für die Projekte ohne eigene Einstellung"],
     "ui.projects.sync": [
       [
         "sync",
@@ -4742,9 +4804,24 @@
         }
       ]
     ],
+    "ui.projects.table": ["Projekte nach Organisation"],
     "ui.projects.tree": [["tree", "select", { "clean": ["Sauber"], "other": ["Nicht committet"] }]],
+    "ui.projects.tucked": [
+      [
+        "more",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["#", " weiteres Projekt"], "other": ["#", " weitere Projekte"] }]],
+          "other": [["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }]]
+        }
+      ],
+      ["woke", "plural", { "0": [" ohne Arbeit"], "other": [", davon ", "#", " jetzt mit Arbeit"] }]
+    ],
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unveröffentlichter Commit"], "other": ["#", " unveröffentlichte Commits"] }]
+    ],
+    "ui.projects.waiting": [
+      ["count", "plural", { "one": ["#", " Ticket wartet auf Aktiv"], "other": ["#", " Tickets warten auf Aktiv"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["Als Ticket anlegen"], "other": ["Verwerfen"] }]],
     "ui.proposals.close": ["Schließen"],
@@ -6437,7 +6514,7 @@
         }
       ]
     ],
-    "ui.tickets.tab": ["Tickets"],
+    "ui.tickets.tab": ["Offene Tickets"],
     "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Statusleiste"],
@@ -7054,7 +7131,7 @@
           "accounts": ["Konten"],
           "history": ["Verlauf"],
           "projects": ["Projekte"],
-          "board": ["Board"],
+          "tickets": ["Tickets"],
           "pulls": ["Pull Requests"],
           "inbox": ["Eingang"],
           "home": ["Start"],
@@ -7168,7 +7245,28 @@
         }
       ]
     ],
+    "ui.work-mode.followed": [
+      ["repo"],
+      " folgt wieder ",
+      ["owner"],
+      ": ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }]
+    ],
     "ui.work-mode.name": ["Arbeitsmodus von ", ["repo"]],
+    "ui.work-mode.organization": [
+      ["owner"],
+      " ist ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
+      " für ",
+      ["count", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekte"] }],
+      "."
+    ],
+    "ui.work-mode.own": [
+      ["repo"],
+      ": Arbeitsmodus ist ",
+      ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
+      ", als eigene Einstellung"
+    ],
     "ui.work-mode.said": [
       ["repo"],
       ": Arbeitsmodus ist ",
@@ -7180,6 +7278,7 @@
       " auf ",
       ["mode", "select", { "off": ["Aus"], "maintain": ["Pflegen"], "other": ["Aktiv"] }],
       " setzen"
-    ]
+    ],
+    "ui.work-mode.undone": ["Rückgängig gemacht. Die Arbeitsmodi sind wie zuvor."]
   }
 }

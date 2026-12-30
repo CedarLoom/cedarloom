@@ -8,7 +8,7 @@ Under [0011](0011-extensions.md), an extension declares `views`, `actions`, and 
 
 Account management is the primary case: the built-in Accounts page shows every local account and usage window across Claude, Antigravity, Codex, OpenCode, and any `accounts` provider. Without built-in page slots, an extension like cswap duplicates an accounts table in a separate Extensions tab, splitting Claude accounts from every other agent's accounts.
 
-The same applies to Home widgets, Board toolbar controls, Task detail sections, and Settings groups. Built-in pages need a strict, declarative way to host approved extension contributions without weakening [0011](0011-extensions.md)'s process and rendering boundary.
+The same applies to Home widgets, Projects toolbar controls, Task detail sections, and Settings groups. Built-in pages need a strict, declarative way to host approved extension contributions without weakening [0011](0011-extensions.md)'s process and rendering boundary.
 
 ## Decision
 
@@ -20,7 +20,7 @@ Built-in app pages expose a small, explicit allowlist of named UI contribution s
   - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections on the Accounts page (`when`: `provider`, `agent`, `vendor`).
   - `accounts.row`: row-level actions attached to matching account rows on the Accounts page, requiring `"row": "id"` (`when`: `provider`, `agent`, `vendor`; views and settings not allowed).
   - `home.widgets`: `table`, `list`, `stat`, `chart`, or `cards` widgets and actions on the Home page (no `when` keys; settings not allowed).
-  - `board.toolbar`: toolbar actions and `stat` summary views on the Board page (`when`: `repo`; settings not allowed).
+  - `projects.toolbar`: toolbar actions and `stat` summary views on the Projects page (`when`: `repo`; settings not allowed).
   - `task.detail`: extra `table`, `list`, `stat`, `chart`, or `cards` sections and actions on the Task detail page (`when`: `repo`, `risk`, `status`; settings not allowed).
   - `settings.section`: settings groups, views, and actions on the Settings page for all projects and at a project, whose repository `when` looks at (`when`: `repo`).
 - **Action targeting and `when` predicates.** Each entry in `actions` sets either `view` (one of the extension's own views) or `slot` (one of the allowlisted slots), never both. Slot actions need no fake extension-owned `view`. Optional `when` filters display on slot actions by allowlisted context keys:

@@ -12,11 +12,7 @@ import { type Task, taskKey } from './task-measures.ts';
 export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   const actionLabel = text('ui.board.matrix.action', { state: task.state });
   return task.state === 'queued' ? (
-    <Button
-      size="compact-sm"
-      variant="filled"
-      renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />}
-    >
+    <Button size="compact-sm" variant="filled" renderRoot={(props) => <Link to="/tickets" {...props} />}>
       {actionLabel}
     </Button>
   ) : (

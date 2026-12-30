@@ -228,7 +228,7 @@ const Found = ({
   act: Act;
   open: (ref: string) => void;
 }): ReactNode => {
-  const { q = '', state = 'all' } = useSearch({ from: '/board' });
+  const { q = '', state = 'all' } = useSearch({ from: '/tickets' });
   const navigate = useNavigate();
   const keep = (next: { q?: string | undefined; state?: TicketState | undefined }): void =>
     void navigate({ to: '.', search: (before) => ({ ...before, ...next }), replace: true });

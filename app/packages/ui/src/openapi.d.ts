@@ -14111,7 +14111,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
       }[];
@@ -14125,7 +14125,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
         when?: {
@@ -14149,7 +14149,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
         value?: components['schemas']['JsonValueInput'];
@@ -20277,7 +20277,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
       }[];
@@ -20291,7 +20291,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
         when?: {
@@ -20315,7 +20315,7 @@ export interface components {
           | 'accounts.section'
           | 'accounts.row'
           | 'home.widgets'
-          | 'board.toolbar'
+          | 'projects.toolbar'
           | 'task.detail'
           | 'settings.section';
         value?: components['schemas']['JsonValue'];

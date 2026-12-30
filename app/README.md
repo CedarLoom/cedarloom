@@ -14,8 +14,8 @@
 The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the history of what was done, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity, OpenCode and Copilot CLI, releases with it at one version, and works without it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
-  <img src="docs/screenshots/board-light.png" alt="The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges." width="640">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/projects-dark.png">
+  <img src="docs/screenshots/projects-light.png" alt="Projects: each project under its organization with its state, five numbers and its work mode switch." width="640">
 </picture>
 
 Follow every issue from ready to merged across your repositories.

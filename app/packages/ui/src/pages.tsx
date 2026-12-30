@@ -35,7 +35,7 @@ export const PAGE_GROUPS = ['work', 'automate', 'improve', 'system'] as const;
 /** Each page of the navigation in its group; one with `tabs` holds a view per tab, the first at the page's own address. */
 export interface Page {
   view: string;
-  to: '/' | '/inbox' | '/board' | '/pulls' | '/projects' | '/kaizen' | '/bench' | '/health' | PageTab['to'];
+  to: '/' | '/inbox' | '/projects' | '/pulls' | '/tickets' | '/kaizen' | '/bench' | '/health' | PageTab['to'];
   group: (typeof PAGE_GROUPS)[number];
   icon: ReactNode;
   filtered?: Filtered;
@@ -45,7 +45,7 @@ export interface Page {
 export const PAGES: readonly Page[] = [
   { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
   { to: '/inbox', view: 'inbox', group: 'work', filtered: true, icon: <Inbox size={16} aria-hidden /> },
-  { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
+  { to: '/projects', view: 'projects', group: 'work', filtered: true, icon: <FolderGit2 size={16} aria-hidden /> },
   { to: '/pulls', view: 'pulls', group: 'work', filtered: true, icon: <GitPullRequest size={16} aria-hidden /> },
   {
     to: '/tasks',
@@ -57,7 +57,7 @@ export const PAGES: readonly Page[] = [
       { view: 'history', to: '/history', filtered: true },
     ],
   },
-  { to: '/projects', view: 'projects', group: 'work', filtered: true, icon: <FolderGit2 size={16} aria-hidden /> },
+  { to: '/tickets', view: 'tickets', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
   {
     to: '/flows',
     view: 'flows',

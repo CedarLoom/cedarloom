@@ -1,61 +1,344 @@
-import { Anchor } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import './projects.css';
+import { ChevronDown } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { StatusBadge } from './badge.tsx';
+import { CellPane } from './board-matrix.tsx';
+import { type BoardMatrixData, boardMatrix, partialMatrix } from './board-matrix.ts';
+import { useBoardReads } from './board-read.ts';
+import { TASK_STATES } from './factory-map.ts';
 import { WithFindings } from './findings.tsx';
 import { ownerOf, shortRepoOf } from './github-page.ts';
-import { Listing } from './listing.tsx';
-import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown } from './load.tsx';
+import { type Answered, dataOf, FailedAnswer, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { NoProject } from './no-project.tsx';
 import type { components } from './openapi.d.ts';
-import { OwnerSections } from './owner-list.tsx';
-import { useProjectReads } from './project-reads.ts';
-import { type ProjectState, stateOf, type WorkReads, workOf } from './project-work.ts';
+import { useClosedOwners } from './owner-list.tsx';
+import {
+  busy,
+  ORDER,
+  type Organization,
+  organizationMade,
+  organizationsOf,
+  type Picked,
+  type Project,
+  tasksOf,
+} from './projects-model.ts';
+import { Question } from './projects-question.tsx';
+import { Head, OrganizationRow, ProjectRow, type Send } from './projects-rows.tsx';
 import { Scoped } from './repo-scope.tsx';
-import { jobStatusText } from './starts.tsx';
+import { useAgentStop } from './stop-agent.tsx';
+import { useRecentTasks } from './task-reads.ts';
 import type { WatchedRepos } from './watched-repos.ts';
-import { type ModeChange, useWorkModes, WorkModeControl } from './work-mode.tsx';
+import { useNow } from './when.tsx';
+import { useWorkModes } from './work-mode.tsx';
 
-type Schemas = components['schemas'];
-type Watched = Schemas['WatchedRepos']['repos'][number];
+/** An organization with those of its projects the filter keeps. */
+interface Section {
+  organization: Organization;
+  projects: readonly Project[];
+}
 
-const COLUMNS = ['repo', 'work_mode', 'state', 'open_pulls'] as const;
+// The line the quiet projects of an organization are folded into.
+const Tucked = ({
+  rest,
+  top,
+  open,
+  toggle,
+}: {
+  rest: readonly Project[];
+  top: number;
+  open: boolean;
+  toggle: () => void;
+}): ReactNode => (
+  <tr role="row" className="projects-tucked">
+    <td role="cell" colSpan={TASK_STATES.length + 3}>
+      <button type="button" className="projects-fold" aria-expanded={open} onClick={toggle}>
+        <ChevronDown size={14} aria-hidden />
+        {text('ui.projects.tucked', { more: String(top > 0), count: rest.length, woke: rest.filter(busy).length })}
+      </button>
+    </td>
+  </tr>
+);
 
-// The state in a few words; a set-aside job's reason is its status.
-const wordsOf = (state: ProjectState): string => {
-  if (state.state === 'needs')
-    return text('ui.project.needs', { count: state.count, questions: String(state.questions) });
-  if (state.state === 'working') return text('ui.project.working', { count: state.count });
-  if (state.state === 'waiting')
-    return text('ui.project.waiting', { count: state.count, reason: jobStatusText(state.reason) });
-  return text('ui.project.state', { state: state.state });
+// Which projects show as rows and which are folded away. A single project needs no row for its organization.
+const partsOf = ({ organization, projects }: Section, tucked: ReadonlySet<string>) => {
+  const lone = organization.projects.length === 1;
+  return {
+    lone,
+    top: lone ? projects : projects.filter(({ repo }) => !tucked.has(repo)),
+    rest: lone ? [] : projects.filter(({ repo }) => tucked.has(repo)),
+  };
 };
 
-// A project's row: its name, which opens its page, its work mode, its one state and its open pull requests.
-const rowOf = (
-  { repo, workMode }: Watched,
-  { states, ...reads }: WorkReads & { states: Schemas['ProjectStates'] | null },
-  modes: { client: Api; done: (change: ModeChange) => void },
-): readonly [string, ...ReactNode[]] => {
-  const work = workOf(repo, reads);
-  const state = stateOf(work, states?.projects.find((one) => one.repo === repo)?.checks);
-  const params = { owner: ownerOf(repo), repo: shortRepoOf(repo) };
-  return [
-    repo,
-    <Anchor key="repo" fw={600} renderRoot={(props) => <Link to="/projects/$owner/$repo" params={params} {...props} />}>
-      {shortRepoOf(repo)}
-    </Anchor>,
-    <WorkModeControl key="mode" {...modes} repo={repo} mode={workMode} />,
-    <StatusBadge key="state" kind="project" status={state.state}>
-      {wordsOf(state)}
-    </StatusBadge>,
-    reads.overview === null ? null : String(work.pulls.length),
-  ];
+// The picked number of the organization's own row.
+const ofOrganization = (picked: Picked | null, owner: string): Picked['state'] | null =>
+  picked?.owner === owner && picked.repo === null ? picked.state : null;
+
+// The rows of `projects`, each with its picked number.
+const ProjectRows = ({
+  projects,
+  organization,
+  send,
+  picked,
+  pick,
+}: {
+  projects: readonly Project[];
+  organization: Organization;
+  send: Send;
+  picked: Picked | null;
+  pick: (next: Picked) => void;
+}): ReactNode =>
+  projects.map((project) => (
+    <ProjectRow
+      key={project.repo}
+      project={project}
+      organization={organization}
+      lone={organization.projects.length === 1}
+      send={send}
+      picked={picked?.repo === project.repo ? picked.state : null}
+      pick={(state) => pick({ owner: organization.owner, repo: project.repo, state })}
+    />
+  ));
+
+// The rows of one organization: its own, its projects, and the quiet ones folded into one line below.
+const Rows = ({
+  section,
+  tucked,
+  open: opened,
+  toggle,
+  send,
+  setOrganization,
+  picked,
+  pick,
+}: {
+  section: Section;
+  tucked: ReadonlySet<string>;
+  open: boolean;
+  toggle: () => void;
+  send: Send;
+  setOrganization: (mode: Parameters<typeof organizationMade>[1]) => void;
+  picked: Picked | null;
+  pick: (next: Picked) => void;
+}): ReactNode => {
+  const [more, setMore] = useState(false);
+  const { organization, projects } = section;
+  const { owner } = organization;
+  const { lone, top, rest } = partsOf(section, tucked);
+  const open = lone || opened;
+  const rows = { organization, send, picked, pick };
+  return (
+    <tbody role="rowgroup">
+      {!lone && (
+        <OrganizationRow
+          organization={organization}
+          shown={projects}
+          open={open}
+          toggle={toggle}
+          setMode={setOrganization}
+          picked={ofOrganization(picked, owner)}
+          pick={(state) => pick({ owner, repo: null, state })}
+        />
+      )}
+      {open && <ProjectRows {...rows} projects={top} />}
+      {open && rest.length > 0 && <Tucked rest={rest} top={top.length} open={more} toggle={() => setMore(!more)} />}
+      {open && more && <ProjectRows {...rows} projects={rest} />}
+    </tbody>
+  );
 };
 
-// The watch list's answer with the age of the oldest answer the tables show; one whose newer read failed goes first.
+const Headings = ({ projects }: { projects: readonly Project[] | null }): ReactNode => (
+  <thead role="rowgroup">
+    <tr role="row">
+      <th role="columnheader" scope="col">
+        {text('ui.column', { column: 'repo' })}
+      </th>
+      <th role="columnheader" scope="col">
+        {text('ui.column', { column: 'state' })}
+      </th>
+      {TASK_STATES.map((state) => (
+        <Head key={state} state={state} projects={projects} />
+      ))}
+      <th role="columnheader" scope="col">
+        {text('ui.column', { column: 'work_mode' })}
+      </th>
+    </tr>
+  </thead>
+);
+
+// What each work mode does, which the switches point to.
+const Key = (): ReactNode => (
+  <section className="projects-key" aria-labelledby="projects-key">
+    <h2 id="projects-key">{text('ui.projects.key')}</h2>
+    <dl>
+      {ORDER.map((mode) => (
+        <div key={mode}>
+          <dt>{text('ui.work-mode', { mode })}</dt>
+          <dd id={`projects-mode-${mode}`}>{text('ui.work-mode.does', { mode })}</dd>
+        </div>
+      ))}
+    </dl>
+    <p>{text('ui.projects.follows')}</p>
+  </section>
+);
+
+// The tasks of the picked number in the side column.
+const Pane = ({
+  client,
+  picked: { owner, repo, state },
+  projects,
+  close,
+}: {
+  client: Api;
+  picked: Picked;
+  projects: readonly Project[];
+  close: () => void;
+}): ReactNode => {
+  const stop = useAgentStop(client);
+  const own = projects.filter((one) => (repo === null ? ownerOf(one.repo) === owner : one.repo === repo));
+  const name = repo === null ? owner : shortRepoOf(repo);
+  return (
+    <>
+      <CellPane
+        title={`${name}: ${text('ui.column', { column: state })}`}
+        tasks={tasksOf(own, state) ?? []}
+        named={repo === null}
+        client={client}
+        stop={stop}
+        close={close}
+      />
+      {stop.dialog}
+    </>
+  );
+};
+
+// A change of an organization's mode: to Active it asks first, where a project follows.
+const useOrganizationModes = (send: Send) => {
+  const [asked, setAsked] = useState<string | null>(null);
+  const apply = (organization: Organization, mode: Parameters<typeof organizationMade>[1]): void =>
+    send({ owner: organization.owner, workMode: mode }, (before) => organizationMade(organization, mode, before));
+  const set = (organization: Organization, mode: Parameters<typeof organizationMade>[1]): void => {
+    if (mode === organization.mode) return;
+    if (mode === 'active' && organization.projects.some(({ modeFrom }) => modeFrom !== 'own'))
+      setAsked(organization.owner);
+    else apply(organization, mode);
+  };
+  return { asked, set, apply, close: () => setAsked(null) };
+};
+
+// The sections the filter keeps something of.
+const sectionsOf = (organizations: readonly Organization[], keep: (ref: string) => boolean): Section[] =>
+  organizations.flatMap((organization) => {
+    const projects = organization.projects.filter(({ repo }) => keep(repo));
+    return projects.length === 0 ? [] : [{ organization, projects }];
+  });
+
+// The names of the projects without a problem or a task as the page opens: they are folded away, and stay where they are.
+const useTucked = (organizations: readonly Organization[]): ReadonlySet<string> =>
+  useState(
+    () => new Set(organizations.flatMap((one) => one.projects.filter((p) => !busy(p)).map(({ repo }) => repo))),
+  )[0];
+
+// The table of every organization, which keeps the ones folded by hand.
+const Board = ({
+  sections,
+  tucked,
+  send,
+  modes,
+  picked,
+  pick,
+}: {
+  sections: readonly Section[];
+  tucked: ReadonlySet<string>;
+  send: Send;
+  modes: ReturnType<typeof useOrganizationModes>;
+  picked: Picked | null;
+  pick: (next: Picked) => void;
+}): ReactNode => {
+  const { closed, toggle } = useClosedOwners();
+  return (
+    <div className="projects-board">
+      <table role="table" className="projects" aria-label={text('ui.projects.table')}>
+        {/* With one organization its own row holds the totals. */}
+        <Headings projects={sections.length > 1 ? sections.flatMap(({ projects }) => projects) : null} />
+        {sections.map((section) => (
+          <Rows
+            key={section.organization.owner}
+            section={section}
+            tucked={tucked}
+            open={!closed.has(section.organization.owner)}
+            toggle={() => toggle(section.organization.owner)}
+            send={send}
+            setOrganization={(mode) => modes.set(section.organization, mode)}
+            picked={picked}
+            pick={pick}
+          />
+        ))}
+      </table>
+    </div>
+  );
+};
+
+const Table = ({
+  client,
+  organizations,
+  keep,
+  send,
+}: {
+  client: Api;
+  organizations: readonly Organization[];
+  keep: (ref: string) => boolean;
+  send: Send;
+}): ReactNode => {
+  const tucked = useTucked(organizations);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const modes = useOrganizationModes(send);
+  const shown = sectionsOf(organizations, keep);
+  const all = shown.flatMap(({ projects }) => projects);
+  return (
+    <>
+      <Board sections={shown} tucked={tucked} send={send} modes={modes} picked={picked} pick={setPicked} />
+      <Key />
+      {picked !== null && (
+        <Pane
+          key={`${picked.owner} ${picked.repo ?? ''} ${picked.state}`}
+          client={client}
+          picked={picked}
+          projects={all}
+          close={() => setPicked(null)}
+        />
+      )}
+      <Asked client={client} organizations={organizations} modes={modes} />
+    </>
+  );
+};
+
+// The question about the organization that was asked about, if one was.
+const Asked = ({
+  client,
+  organizations,
+  modes: { asked, apply, close },
+}: {
+  client: Api;
+  organizations: readonly Organization[];
+  modes: ReturnType<typeof useOrganizationModes>;
+}): ReactNode => {
+  const organization = organizations.find(({ owner }) => owner === asked);
+  return (
+    organization !== undefined && (
+      <Question
+        client={client}
+        organization={organization}
+        close={close}
+        confirm={() => {
+          apply(organization, 'active');
+          close();
+        }}
+      />
+    )
+  );
+};
+
+// The watch list's answer with the age of the oldest answer the table shows; one whose newer read failed goes first.
 const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[]): Answered<T> => {
   if (watched === null || watched === 'unreachable') return watched;
   const kept = [watched, ...read.map(({ answered }) => answered)]
@@ -64,71 +347,80 @@ const withOldest = <T,>(watched: Answered<T>, read: readonly Renewed<unknown>[])
   return { ...watched, kept: kept[0] ?? null };
 };
 
-// The projects of each organization, whose heading leads to the settings of all of them.
-const Tables = ({
-  repos,
-  ...row
-}: {
-  repos: readonly Watched[];
-  reads: Parameters<typeof rowOf>[1];
-  modes: Parameters<typeof rowOf>[2];
-}): ReactNode => (
-  <Scoped refs={repos.map(({ repo }) => repo)}>
-    {(keep) => (
-      <OwnerSections
-        repos={repos.filter(({ repo }) => keep(repo))}
-        aside={(owner) => (
-          <Anchor
-            className="lone-link"
-            size="sm"
-            renderRoot={(props) => <Link to="/settings" search={{ place: owner }} {...props} />}
-          >
-            {text('ui.organization.link', { owner })}
-          </Anchor>
-        )}
-      >
-        {(own) => (
-          <Listing
-            columns={COLUMNS}
-            numbers={['open_pulls']}
-            rows={own.toSorted((a, b) => a.repo.localeCompare(b.repo)).map((one) => rowOf(one, row.reads, row.modes))}
-          />
-        )}
-      </OwnerSections>
-    )}
-  </Scoped>
-);
+type MatrixRead = Omit<Parameters<typeof boardMatrix>[1], 'queue'> & {
+  queue: components['schemas']['StartQueue'] | null;
+};
+
+// The projects' tasks, null until the overview and the start order are read.
+const matrixOf = (
+  overview: components['schemas']['WatcherOverview'] | null,
+  partial: boolean,
+  { queue, ...options }: MatrixRead,
+): BoardMatrixData | null => {
+  if (overview === null || queue === null) return null;
+  return (partial ? partialMatrix : boardMatrix)(overview, { ...options, queue });
+};
+
+const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview']['findings'] } | null)[]) =>
+  read.flatMap((one) => one?.findings ?? []);
+
+// The reads the projects are built from, and their tasks once the overview and the start order are read.
+const useProjects = (client: Api, watched: WatchedRepos) => {
+  const { overviewRead, queueRead, journal, stuckMinutes, links } = useBoardReads(client);
+  const states = useAnswer(['projects'], () => client.GET('/api/projects'));
+  const pulls = useAnswer(['pulls'], () => client.GET('/api/pulls'));
+  const tasks = dataOf(useRecentTasks(client).answered)?.tasks ?? null;
+  const now = useNow();
+  const overview = dataOf(overviewRead.answered);
+  const queue = dataOf(queueRead.answered);
+  const read: Renewed<unknown>[] = [overviewRead, queueRead, states, pulls];
+  const matrix = matrixOf(overview, overviewRead.partial, {
+    queue,
+    tasks,
+    journal,
+    stuckMinutes,
+    now,
+    links,
+    projects: (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo),
+    pulls: dataOf(pulls.answered)?.pullRequests ?? [],
+  });
+  const projects = dataOf(states.answered);
+  return { read, matrix, states: projects, findings: findingsOf(overview, projects) };
+};
 
 /**
- * Every watched repository under its organization, whose heading leads to the settings of all its projects: its name, which
- * opens its page, its work mode, its one state and how many pull requests are open. A read that fails says so below.
+ * Every watched project once, under its organization: its state, its tasks by state, listed in the side column, and the
+ * switch of its work mode; an organization's switch moves the projects without a setting of their own. A read that fails
+ * says so below.
  */
 export const Projects = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const { overview, states, steps, queue } = useProjectReads(client);
-  const read: Renewed<unknown>[] = [overview, states, steps, queue];
-  const { done, said } = useWorkModes(client, watched);
-  const reads = {
-    overview: dataOf(overview.answered),
-    states: dataOf(states.answered),
-    steps: dataOf(steps.answered),
-    queue: dataOf(queue.answered),
-  };
-  // The tables wait for every read, so no state changes under the reader.
+  const { read, matrix, states, findings } = useProjects(client, watched);
+  const { send, said } = useWorkModes(client);
+  // The table waits for every read, so no state changes and no project folds under the reader.
   if (read.some(({ answered }) => answered === null)) return <Pending reads="repos" />;
   return (
     <>
+      {said}
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
-        {({ repos }) =>
-          repos.length === 0 ? (
+        {(list) =>
+          list.repos.length === 0 ? (
             <NoProject />
           ) : (
-            <WithFindings findings={[...(reads.overview?.findings ?? []), ...(reads.states?.findings ?? [])]}>
-              <Tables repos={repos} reads={reads} modes={{ client, done }} />
+            <WithFindings findings={findings}>
+              <Scoped refs={list.repos.map(({ repo }) => repo)}>
+                {(keep) => (
+                  <Table
+                    client={client}
+                    organizations={organizationsOf(list, matrix, states)}
+                    keep={keep}
+                    send={send}
+                  />
+                )}
+              </Scoped>
             </WithFindings>
           )
         }
       </Shown>
-      {said}
       {read.map(({ answered, again }, index) => (
         <FailedAnswer key={String(index)} answered={answered} again={again} />
       ))}

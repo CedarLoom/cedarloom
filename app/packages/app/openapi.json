@@ -10370,7 +10370,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]
@@ -10394,7 +10394,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]
@@ -10434,7 +10434,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]
@@ -23279,7 +23279,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]
@@ -23304,7 +23304,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]
@@ -23345,7 +23345,7 @@
                       "accounts.section",
                       "accounts.row",
                       "home.widgets",
-                      "board.toolbar",
+                      "projects.toolbar",
                       "task.detail",
                       "settings.section"
                     ]

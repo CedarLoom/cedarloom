@@ -1,22 +1,19 @@
 import './board-matrix.css';
-import { Anchor, Group, Stack, Text, VisuallyHidden } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { Group, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
-import type { BoardMatrixData, BoardMatrixRow, MatrixSelection, MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './board-matrix.ts';
 import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
-import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
+import { ageText } from './factory-map.ts';
 import { SidePane } from './frame.tsx';
-import { ownerOf } from './github-page.ts';
-import { Listing } from './listing.tsx';
 import { focusedInPlace } from './load.tsx';
 import { text } from './message.ts';
 import { PageLink } from './page-link.tsx';
 import { ShowMore } from './show-more.tsx';
 import { silenceText, unknownOutput } from './silence-text.ts';
-import { type AgentStop, useAgentStop } from './stop-agent.tsx';
+import type { AgentStop } from './stop-agent.tsx';
 import { PanelActions } from './task-actions.tsx';
 import { tokensText } from './task-format.ts';
 import { TaskSquare } from './task-square.tsx';
@@ -34,73 +31,6 @@ const metaOf = (task: MatrixTask): string => {
   if (stuck !== null) parts.push(stuck);
   return [...parts, ...unknownOutput(task)].join(' · ');
 };
-
-/** The columns of the Board's list, also while it loads. */
-export const BOARD_COLUMNS = ['repo', ...TASK_STATES, 'work_mode'] as const;
-
-// The number of tasks of a project in a state, the stuck ones apart: it lists them in the side column.
-const Cell = ({
-  row,
-  state,
-  picked,
-  pick,
-}: {
-  row: BoardMatrixRow;
-  state: TaskState;
-  picked: boolean;
-  pick: () => void;
-}): ReactNode => {
-  const tasks = row.cells[state];
-  const stuck = state === 'working' ? tasks.filter((task) => task.stuck).length : 0;
-  const count = tasks.length - stuck;
-  return (
-    <button
-      type="button"
-      className="board-cell"
-      data-zero={tasks.length === 0 || undefined}
-      aria-pressed={picked}
-      onClick={pick}
-    >
-      <VisuallyHidden>{`${row.repo}, ${text('ui.column', { column: state })}: `}</VisuallyHidden>
-      {state === 'needs' && count > 0 && <TaskSquare state="needs" />}
-      {count}
-      {stuck > 0 && (
-        <span className="board-stuck">
-          <VisuallyHidden>{`, ${text('ui.board.stuck')} `}</VisuallyHidden>
-          <TaskSquare state={state} stuck />
-          {stuck}
-        </span>
-      )}
-    </button>
-  );
-};
-
-// The total of a column, a dash until it is known.
-const Total = ({ data: { totals, stuckTotal }, state }: { data: BoardMatrixData; state: TaskState }): ReactNode => {
-  const total = totals[state];
-  if (state !== 'working' || stuckTotal === 0 || total === null) return <b> {total ?? '–'}</b>;
-  return (
-    <>
-      <b> {total - stuckTotal}</b>, {text('ui.board.stuck')} <b>{stuckTotal}</b>
-    </>
-  );
-};
-
-const ProjectName = ({ repo, shortRepo }: BoardMatrixRow): ReactNode => (
-  <Stack gap={0}>
-    <Anchor
-      fw={600}
-      renderRoot={(props) => (
-        <Link to="/projects/$owner/$repo" params={{ owner: ownerOf(repo), repo: shortRepo }} data-opens {...props} />
-      )}
-    >
-      {shortRepo}
-    </Anchor>
-    <Text size="sm" c="dimmed">
-      {ownerOf(repo)}
-    </Text>
-  </Stack>
-);
 
 /** A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words. */
 export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
@@ -137,7 +67,18 @@ const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop: AgentStop }): ReactNode => {
+const PanelItem = ({
+  task,
+  client,
+  stop,
+  named,
+}: {
+  task: MatrixTask;
+  client: Api;
+  stop: AgentStop;
+  /** Says the project, as in the list of an organization. */
+  named: boolean;
+}): ReactNode => {
   const meta = metaOf(task);
   const ref = task.number === null ? task.shortRepo : `#${String(task.number)}`;
   return (
@@ -148,6 +89,7 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
           <PageLink href={task.url} target="_blank" rel="noreferrer" ff="monospace" fw={600}>
             {ref}
           </PageLink>
+          {named && task.number !== null && <Text size="xs">{task.shortRepo}</Text>}
         </Group>
         {meta !== '' && (
           <Text size="xs" c="dimmed">
@@ -169,32 +111,34 @@ const PanelItem = ({ task, client, stop }: { task: MatrixTask; client: Api; stop
   );
 };
 
-// The tasks of one cell in the side column, each with what it can do.
-const CellPane = ({
-  row,
-  state,
+/** The tasks of one number in the side column, each with what it can do. */
+export const CellPane = ({
+  title,
+  tasks,
+  named,
   client,
   stop,
   close,
 }: {
-  row: BoardMatrixRow;
-  state: TaskState;
+  title: string;
+  tasks: readonly MatrixTask[];
+  named: boolean;
   client: Api;
   stop: AgentStop;
   close: () => void;
 }): ReactNode => (
-  <SidePane title={`${row.shortRepo}: ${text('ui.column', { column: state })}`} onClose={close}>
+  <SidePane title={title} onClose={close}>
     <div tabIndex={-1} ref={(node) => void (stop.home.current = node)}>
       {/* The focus goes there, so Escape closes it. */}
       <div tabIndex={-1} ref={focusedInPlace}>
-        {row.cells[state].length === 0 ? (
+        {tasks.length === 0 ? (
           <Text c="dimmed">{text('ui.board.matrix.empty-cell')}</Text>
         ) : (
-          <ShowMore items={row.cells[state]} count={FIRST}>
+          <ShowMore items={tasks} count={FIRST}>
             {(shown) => (
               <ul className="board-tasks">
                 {shown.map((task) => (
-                  <PanelItem key={task.key} task={task} client={client} stop={stop} />
+                  <PanelItem key={task.key} task={task} client={client} stop={stop} named={named} />
                 ))}
               </ul>
             )}
@@ -204,61 +148,3 @@ const CellPane = ({
     </div>
   </SidePane>
 );
-
-// The merged ones older than the list counts.
-const DoneOlder = ({ count }: { count: number }): ReactNode =>
-  count > 0 && (
-    <Anchor w="fit-content" renderRoot={(props) => <Link to="/tasks" search={{ status: 'merged' }} {...props} />}>
-      {text('ui.board.done-more', { count })}
-    </Anchor>
-  );
-
-/** The Board's list: a row per project, its number of tasks in each state and the `modeCell` of its work mode; a number lists its tasks in the side column. */
-export const BoardMatrix = ({
-  data,
-  client,
-  modeCell,
-}: {
-  data: BoardMatrixData;
-  client: Api;
-  modeCell: (repo: string) => ReactNode;
-}): ReactNode => {
-  const [picked, setPicked] = useState<MatrixSelection | null>(null);
-  const stop = useAgentStop(client);
-  const open = data.rows.find(({ repo }) => repo === picked?.repo);
-  return (
-    <div className="board-list">
-      <Listing
-        columns={BOARD_COLUMNS}
-        heads={Object.fromEntries(TASK_STATES.map((state) => [state, <Total key={state} data={data} state={state} />]))}
-        empty={text('ui.board.none')}
-        rows={data.rows.map((row) => [
-          row.repo,
-          <ProjectName {...row} />,
-          ...TASK_STATES.map((state) => (
-            <Cell
-              key={state}
-              row={row}
-              state={state}
-              picked={picked?.repo === row.repo && picked.state === state}
-              pick={() => setPicked({ repo: row.repo, state })}
-            />
-          )),
-          modeCell(row.repo),
-        ])}
-      />
-      {open !== undefined && picked !== null && (
-        <CellPane
-          key={`${picked.repo} ${picked.state}`}
-          row={open}
-          state={picked.state}
-          client={client}
-          stop={stop}
-          close={() => setPicked(null)}
-        />
-      )}
-      {stop.dialog}
-      <DoneOlder count={data.doneOlder} />
-    </div>
-  );
-};

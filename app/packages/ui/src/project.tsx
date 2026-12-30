@@ -68,7 +68,7 @@ export const ProjectPage = ({
   watched: WatchedRepos;
   repo: string;
 }): ReactNode => {
-  const { done, said } = useWorkModes(client, watched);
+  const { done, said } = useWorkModes(client);
   return (
     <Stack>
       <BackToProjects />

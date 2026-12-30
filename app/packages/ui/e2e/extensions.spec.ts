@@ -28,12 +28,12 @@ const slottedList = [
     approved: true,
     views: [
       { name: 'today', kind: 'stat', command: 'today', slot: 'home.widgets' },
-      { name: 'open', kind: 'stat', command: 'open', slot: 'board.toolbar' },
+      { name: 'open', kind: 'stat', command: 'open', slot: 'projects.toolbar' },
       { name: 'own', kind: 'list', command: 'own' },
     ],
     actions: [
-      { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
-      { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
+      { name: 'sync', description: 'Sync the board.', slot: 'projects.toolbar', when: { repo: 'acme/app' } },
+      { name: 'reread', description: 'Read the board again.', slot: 'projects.toolbar' },
       { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'high' } },
     ],
     settings: [
