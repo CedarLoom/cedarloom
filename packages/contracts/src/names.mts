@@ -59,7 +59,7 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   return null;
 }
 
-// A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
+// A repository or issue provider's status: experimental, without a check that supported asks for (site/docs/experimental.mdx); guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
 export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
