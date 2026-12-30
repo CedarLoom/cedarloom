@@ -2,7 +2,7 @@ import type { TaskList, TaskOpened } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { type Answer, dataOf, type Renewed, useAnswer } from './load.tsx';
 
-// The days Home's trends count; within them ends each task the Board, the queue and the running list look up.
+// The days Home's trends count; within them ends each task Projects, the queue and the running list look up.
 const RECENT_HOURS = 14 * 24;
 
 /**

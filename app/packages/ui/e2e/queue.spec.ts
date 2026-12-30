@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { nothingSetUp } from './nothing-set-up.ts';
+import { watchList } from './projects-modes.ts';
 import {
   target,
   viewWith,
@@ -8,12 +8,10 @@ import {
   start,
   overview,
   boxOf,
-  queue,
+  viewLink,
   dashboards,
-  endedTask,
   accessibleInBoth,
   said,
-  placesOf,
   fitsEverywhere,
   type Answers,
 } from './fixtures.ts';
@@ -24,11 +22,11 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// The work board with a running job at 1.2M of its 2M tokens and a capped pull request, whose cedarloom cap answers
+// Projects with a running job at 1.2M of its 2M tokens and a capped pull request, whose cedarloom cap answers
 // `answers` in turn; `sent` collects the bodies of the requests the page posts.
-const capBoard = async (page: Page, answers: [number, unknown][]) => {
+const capped = async (page: Page, answers: [number, unknown][]) => {
   const sent: unknown[] = [];
-  const capped = {
+  const atCap = {
     ...overview,
     inProgress: overview.inProgress.map((job) => ({
       ...job,
@@ -40,12 +38,11 @@ const capBoard = async (page: Page, answers: [number, unknown][]) => {
   await viewWith(
     page,
     {
-      ...machine,
-      ...dashboards,
-      'GET /api/overview': () => [200, capped],
+      ...working().answers,
+      'GET /api/overview': () => [200, atCap],
       'POST /api/watcher/cap': () => answers.shift() ?? [500, {}],
     },
-    '/board',
+    '/projects',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
@@ -53,152 +50,23 @@ const capBoard = async (page: Page, answers: [number, unknown][]) => {
   return { panel: page.getByRole('main'), sent };
 };
 
-// The start order as the watcher's poll left it: each start that did not start yet holds with its reason.
-const held = {
-  ...queue,
-  starts: queue.starts.map((started) =>
-    Object.assign({}, started, { held: started.held ?? 'held: no room under the worker cap' }),
-  ),
-};
-
 // Two projects are active and one is off, and the watcher polls. A mode set on the page stays.
-const working = (): { answers: Answers; modes: Record<string, string> } => {
-  const modes: Record<string, string> = { 'acme/app': 'active', 'acme/site': 'active', 'acme/zebra': 'off' };
-  return {
-    modes,
-    answers: {
-      ...machine,
-      ...dashboards,
-      'GET /api/setup': () => [200, { checks: [] }],
-      'GET /api/watcher/repos': () => [
-        200,
-        { repos: Object.entries(modes).map(([repo, workMode]) => ({ repo, workMode, clone: null })), findings: [] },
-      ],
-      'POST /api/watcher/mode': (request) => {
-        const { repo, workMode }: { repo: string; workMode: string } = request.postDataJSON();
-        modes[repo] = workMode;
-        return [200, { output: '' }];
-      },
-    },
-  };
-};
-const cellPane = (page: Page, name: string): Locator => page.getByRole('complementary', { name });
-
-test('the board has one row per project, whose numbers list their tasks beside it, and no owner steps', async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await viewWith(page, { ...working().answers, 'GET /api/queue': () => [200, held] }, '/board');
-  const panel = page.getByRole('main');
-  await expect(panel.getByRole('columnheader')).toHaveText([
-    'Project',
-    'Ready 2',
-    'Working 2',
-    'In review 1',
-    'Needs you 0',
-    'Merged, 24 h 1',
-    'Work mode',
-  ]);
-  const projects = panel.getByRole('row').getByRole('link');
-  await expect(projects).toHaveText(['app', 'site', 'zebra']);
-  await expect(projects.first()).toHaveAttribute('href', '/projects/acme/app');
-  await expect(panel).toContainText('Workers 1 of an automatic cap');
-  await expect(panel).toContainText('Next start: acme/app#14 Sort the list');
-  await accessibleInBoth(page);
-  const ready = panel.getByRole('button', { name: 'acme/app, Ready: 2' });
-  await unmoved(page, async () => {
-    await ready.press('Enter');
-    await expect(cellPane(page, 'app: Ready')).toContainText('Unblocks 2 tickets');
-  });
-  await expect(cellPane(page, 'app: Ready').getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/issues/12',
-  );
-  await accessibleInBoth(page);
-  await page.keyboard.press('Escape');
-  await expect(cellPane(page, 'app: Ready')).toHaveCount(0);
-  await expect(ready).toBeFocused();
-  await panel.getByRole('button', { name: 'acme/app, Working: 2' }).click();
-  await expect(cellPane(page, 'app: Working')).toContainText('Fix the import');
-  // Those are answered in the Inbox.
-  await expect(panel.getByText(/owner step/i)).toHaveCount(0);
-});
-
-// Picks the mode `next` for `repo`, which is in the mode `from`.
-const pickMode = async (page: Page, repo: string, from: string, next: string): Promise<void> => {
-  await page.getByRole('button', { name: `${from}: work mode of ${repo}` }).press('Enter');
-  // The menu gives the current mode the focus after a timer: an Enter before it would land there.
-  await expect(page.getByRole('menuitemradio', { name: new RegExp(`^${from}`) })).toBeFocused();
-  await page.getByRole('menuitemradio', { name: new RegExp(`^${next}`) }).press('Enter');
-};
-
-test('the board changes the work mode of a project by the menu of the three modes, and Undo brings back the one before', async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const { answers, modes } = working();
-  await viewWith(page, { ...answers, 'GET /api/queue': () => [200, held] }, '/board');
-  const mode = (name: string, repo: string): Locator =>
-    page.getByRole('button', { name: `${name}: work mode of ${repo}` });
-  await expect(mode('Off', 'acme/zebra')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Next start: acme/app#14');
-  await pickMode(page, 'acme/app', 'Active', 'Maintain');
-  await expect(page.getByRole('status')).toHaveText('app: work mode is Maintain');
-  await expect(mode('Maintain', 'acme/app')).toBeFocused();
-  expect(modes['acme/app']).toBe('maintain');
-  await expect(page.getByRole('main')).toContainText('Next start: none');
-  await accessibleInBoth(page);
-  await page.keyboard.press('z');
-  await expect(mode('Active', 'acme/app')).toBeVisible();
-  expect(modes['acme/app']).toBe('active');
-  await pickMode(page, 'acme/zebra', 'Off', 'Active');
-  await expect(mode('Active', 'acme/zebra')).toBeVisible();
-  await page.keyboard.press('z');
-  await expect(mode('Off', 'acme/zebra')).toBeVisible();
-  expect(modes['acme/zebra']).toBe('off');
-  await fitsEverywhere(page);
-});
-
-test('the work board shows the rows of local files first, and none moves when GitHub answers', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const github = Promise.withResolvers<void>();
-  const local = {
-    ...overview,
-    merged: [],
-    ready: overview.ready.map((group) => ({
-      ...group,
-      issues: group.issues.map((issue) => ({ ...issue, blocks: null, blocking: null })),
-    })),
-    findings: [],
-  };
-  // The merged pull request of the overview, whose row comes from its task record until GitHub answers.
-  const footer = { ...endedTask('merged', '2026-11-19T04:00:00.000Z'), repo: 'acme/site', pr: 7 };
-  await viewWith(
-    page,
-    {
-      ...machine,
-      ...dashboards,
-      'GET /api/overview': async () => github.promise.then(() => [200, overview, { age: '0' }]),
-      'GET /api/overview/rows': () => [200, local],
-      'GET /api/tasks': () => [200, { tasks: [footer] }],
-    },
-    '/board',
-  );
-  const main = page.getByRole('main');
-  const app = main.getByRole('row').filter({ has: page.getByRole('link', { name: 'app', exact: true }) });
-  const total = main.getByRole('columnheader', { name: 'Merged, 24 h' });
-  await expect(main.getByText('Reading pull requests from GitHub')).toBeVisible();
-  await expect(total).toHaveText(/–$/);
-  await expect(
-    main.getByRole('row').filter({ has: page.getByRole('link', { name: 'site', exact: true }) }),
-  ).toBeVisible();
-  await app.getByRole('button', { name: /Ready/ }).click();
-  const items = page.getByRole('complementary', { name: 'app: Ready' }).getByRole('listitem');
-  const before = [await placesOf(app), await placesOf(items)];
-  github.resolve();
-  await expect(total).toHaveText(/ 1$/);
-  await expect(items.first()).toContainText('Unblocks 2 tickets');
-  expect([await placesOf(app), await placesOf(items)]).toEqual(before);
+const working = (): { answers: Answers } => ({
+  answers: {
+    ...machine,
+    ...dashboards,
+    'GET /api/setup': () => [200, { checks: [] }],
+    ...watchList({
+      owners: [],
+      repos: (['acme/app', 'acme/site', 'acme/zebra'] as const).map((repo) => ({
+        repo,
+        workMode: repo === 'acme/zebra' ? 'off' : 'active',
+        modeFrom: 'own',
+        wouldStart: 0,
+        clone: null,
+      })),
+    }),
+  },
 });
 
 const closes = async (page: Page, shown: Locator): Promise<void> => {
@@ -207,14 +75,14 @@ const closes = async (page: Page, shown: Locator): Promise<void> => {
   await expect(shown).toHaveCount(0);
 };
 
-test("the work board shows each running job's tokens against its cap, and a job cap change asks before it lifts one", async ({
+test("Projects shows each running job's tokens against its cap, and a job cap change asks before it lifts one", async ({
   page,
 }) => {
   const refused = {
     code: 'command.failed',
     params: { command: 'cedarloom cap acme/app#12 unlimited', exitCode: 1, message: 'acme/app#12: no running job' },
   };
-  const { panel, sent } = await capBoard(page, [
+  const { panel, sent } = await capped(page, [
     [200, { output: said }],
     [502, refused],
     [200, { output: 'acme/app#20: usage cap of tokens 4000000\n' }],
@@ -337,7 +205,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
         return overrides();
       },
     },
-    '/board?tab=queue',
+    '/tickets',
   );
   await page.getByRole('button', { name: 'Sort the list' }).click();
   await page.getByRole('button', { name: 'Model of acme/app#14: Class default' }).click();
@@ -415,7 +283,7 @@ test('Put first adds a ticket that is not in the queue, and its row stays and sa
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await page.setViewportSize({ width: 1440, height: 900 });
   const { answers, sent } = ordered();
-  await viewWith(page, answers, '/board?tab=queue');
+  await viewWith(page, answers, '/tickets');
   const before = ['Sort the list', 'Name the files', 'Draw the map', 'Print the page'];
   await expect(titles(page)).toHaveText(before);
   await expect(rowOf(page, 'Sort the list')).toContainText('Waiting');
@@ -451,7 +319,7 @@ test('Put first adds a ticket that is not in the queue, and its row stays and sa
 test('Hold keeps the row in its place, in the list and beside it, and Release takes it back', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const { answers, sent } = ordered();
-  await viewWith(page, answers, '/board?tab=queue');
+  await viewWith(page, answers, '/tickets');
   await expect(titles(page)).toHaveCount(4);
   const before = await titles(page).allTextContents();
   await page.getByRole('checkbox', { name: /acme\/app#14/ }).press('Space');
@@ -480,15 +348,16 @@ test('no ticket of a project that is not set to Active says that it starts now',
   // Within the poll limit of the last poll, so the watcher runs.
   await page.clock.install({ time: new Date('2026-11-19T06:00:00.000Z') });
   await page.setViewportSize({ width: 1600, height: 900 });
-  await viewWith(page, ordered().answers, '/board?tab=queue');
+  await viewWith(page, ordered().answers, '/tickets');
   const next = page.getByRole('complementary', { name: 'Free now' });
   await expect(rowOf(page, 'Draw the map')).toContainText('Starts now');
   await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Starts now');
   await expect(rowOf(page, 'Print the page')).toContainText('Not set to Active');
-  await page.getByRole('tab', { name: 'Board' }).click();
-  await pickMode(page, 'acme/site', 'Active', 'Maintain');
-  await expect(page.getByRole('status')).toHaveText('site: work mode is Maintain');
-  await page.getByRole('tab', { name: 'Start order' }).click();
+  await viewLink(page, 'Projects').click();
+  const site = page.getByRole('toolbar', { name: 'Work mode of acme/site' });
+  await site.getByRole('button', { name: 'Maintain' }).click();
+  await expect(site.locator('[aria-pressed="true"]')).toHaveText('Maintain');
+  await viewLink(page, 'Tickets').click();
   await expect(rowOf(page, 'Draw the map')).toContainText('Not set to Active');
   await expect(next.getByRole('listitem').filter({ hasText: 'Draw the map' })).toContainText('Not set to Active');
   await expect(page.getByText('Starts now')).toHaveCount(0);
@@ -496,20 +365,10 @@ test('no ticket of a project that is not set to Active says that it starts now',
 
 test('the start order fits every width and keeps the room a long title needs', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await viewWith(page, working().answers, '/board?tab=queue');
+  await viewWith(page, working().answers, '/tickets');
   await expect(titles(page)).toHaveCount(4);
   await fitsEverywhere(page);
   // Beside the side column.
   await page.setViewportSize({ width: 1600, height: 900 });
   expect((await boxOf(page.getByRole('columnheader', { name: 'Ticket' }))).width).toBeGreaterThan(240);
-});
-
-test('with no project watched, the board leads to the first steps', async ({ page }) => {
-  await viewWith(page, nothingSetUp, '/board');
-  const main = page.getByRole('main');
-  await expect(main.getByText('The watcher watches no project yet.')).toBeVisible();
-  await expect(main.getByRole('table')).toHaveCount(0);
-  await accessibleInBoth(page);
-  await main.getByRole('link', { name: 'Show the first steps' }).click();
-  await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
 });

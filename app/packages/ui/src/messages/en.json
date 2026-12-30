@@ -1511,9 +1511,6 @@
     ],
     "ui.bench.with": ["Compare with another run"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
-    "ui.board.done-more": [
-      ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
-    ],
     "ui.board.matrix.action": [
       [
         "state",
@@ -1530,9 +1527,6 @@
     ],
     "ui.board.matrix.details": ["Details"],
     "ui.board.matrix.empty-cell": ["Nothing in this cell"],
-    "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
-    "ui.board.next-label": ["Next start:"],
-    "ui.board.none": ["No project is watched."],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
       [
@@ -4651,17 +4645,6 @@
         }
       ]
     ],
-    "ui.project.needs": [
-      "Needs you: ",
-      [
-        "questions",
-        "select",
-        {
-          "true": [["count", "plural", { "one": ["1 question"], "other": ["#", " questions"] }]],
-          "other": [["count", "plural", { "one": ["1 step"], "other": ["#", " steps"] }]]
-        }
-      ]
-    ],
     "ui.project.no-clone": [
       [
         "kind",
@@ -4690,24 +4673,99 @@
         }
       ]
     ],
-    "ui.project.state": [["state", "select", { "failing": ["Main branch fails"], "other": ["Nothing to do"] }]],
     "ui.project.switch": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
     "ui.project.unwatched": ["The watcher does not watch ", ["repo"], ". cedarloom watch add watches it."],
-    "ui.project.waiting": [
-      ["count", "plural", { "one": ["1 ticket waits"], "other": ["#", " tickets wait"] }],
-      ": ",
-      ["reason"]
+    "ui.projects.and-more": [["names"], " and ", ["count"], " more"],
+    "ui.projects.ask.about": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " project follows ", ["owner"], " and becomes"],
+          "other": ["#", " projects follow ", ["owner"], " and become"]
+        }
+      ],
+      " Active. New tickets start there from now on."
     ],
-    "ui.project.working": [
-      ["count", "plural", { "one": ["Working on 1 ticket"], "other": ["Working on ", "#", " tickets"] }]
+    "ui.projects.ask.busy": ["All ", ["max"], " agents are busy, so they start as agents become free."],
+    "ui.projects.ask.cancel": ["Cancel"],
+    "ui.projects.ask.confirm": [
+      "Make ",
+      ["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      " Active"
+    ],
+    "ui.projects.ask.free": [
+      ["free"],
+      " of ",
+      ["max"],
+      " agents are free, so ",
+      ["count", "plural", { "one": ["#", " starts"], "other": ["#", " start"] }],
+      " now and the others as agents become free."
+    ],
+    "ui.projects.ask.keep": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " project has a setting of its own and does"],
+          "other": ["#", " projects have a setting of their own and do"]
+        }
+      ],
+      " not change: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.ask.none": ["No ticket waits there now. Tickets that come later start by themselves."],
+    "ui.projects.ask.title": ["Make ", ["owner"], " Active?"],
+    "ui.projects.ask.undo": ["Undo brings the work mode back. An agent that has started by then finishes its task."],
+    "ui.projects.ask.unread": ["How many tickets wait there is not known yet."],
+    "ui.projects.ask.waiting": [
+      ["count", "plural", { "one": ["#", " ticket waits"], "other": ["#", " tickets wait"] }],
+      " in ",
+      ["where"],
+      " of them."
+    ],
+    "ui.projects.bring": [
+      [
+        "count",
+        "plural",
+        { "one": ["Set ", ["name"], " to ", ["mode"], " too"], "other": ["Set these ", "#", " to ", ["mode"], " too"] }
+      ]
+    ],
+    "ui.projects.brought": [
+      ["names"],
+      " now ",
+      ["count", "plural", { "one": ["follows"], "other": ["follow"] }],
+      " ",
+      ["owner"],
+      "."
     ],
     "ui.projects.clone-branch": ["the clone's branch"],
+    "ui.projects.count": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]],
     "ui.projects.empty": [
       "The watcher watches no project yet. A new one starts in Maintain, so work can begin there. Name a repository and the folder of its clone in this command and run it in a terminal:"
     ],
+    "ui.projects.failing": [
+      ["count", "plural", { "one": ["Main branch fails"], "other": ["#", " main branches fail"] }]
+    ],
     "ui.projects.fetched": ["Commits behind and ahead are counted as of the clone's last fetch"],
     "ui.projects.first-steps": ["Show the first steps"],
+    "ui.projects.follow": ["Follow"],
+    "ui.projects.follow-name": [["repo"], ": Follow ", ["owner"], " again"],
+    "ui.projects.follows": [
+      "An organization's work mode holds for each of its projects that has no setting of its own. A project you set yourself keeps its setting until you let it follow again."
+    ],
+    "ui.projects.keep": [
+      ["count", "plural", { "one": ["#", " project keeps its"], "other": ["#", " projects keep their"] }],
+      " own setting: ",
+      ["names"],
+      "."
+    ],
+    "ui.projects.keeps": [["count", "plural", { "one": ["#", " keeps its own"], "other": ["#", " keep their own"] }]],
+    "ui.projects.key": ["What the work modes do"],
     "ui.projects.none": ["The watcher watches no project yet."],
+    "ui.projects.own": ["Own setting"],
+    "ui.projects.switch-name": ["Work mode of ", ["owner"], ", for its projects without a setting of their own"],
     "ui.projects.sync": [
       [
         "sync",
@@ -4722,9 +4780,24 @@
         }
       ]
     ],
+    "ui.projects.table": ["Projects by organization"],
     "ui.projects.tree": [["tree", "select", { "clean": ["Clean"], "other": ["Uncommitted"] }]],
+    "ui.projects.tucked": [
+      [
+        "more",
+        "select",
+        {
+          "true": [["count", "plural", { "one": ["#", " more project"], "other": ["#", " more projects"] }]],
+          "other": [["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }]]
+        }
+      ],
+      ["woke", "plural", { "0": [" with nothing to do"], "other": [", ", "#", " of them with work now"] }]
+    ],
     "ui.projects.unreleased": [
       ["count", "plural", { "one": ["#", " unreleased commit"], "other": ["#", " unreleased commits"] }]
+    ],
+    "ui.projects.waiting": [
+      ["count", "plural", { "one": ["#", " ticket waits for Active"], "other": ["#", " tickets wait for Active"] }]
     ],
     "ui.proposals.act": [["act", "select", { "file": ["File as ticket"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
@@ -7533,7 +7606,7 @@
         }
       ]
     ],
-    "ui.tickets.tab": ["Tickets"],
+    "ui.tickets.tab": ["Open tickets"],
     "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
     "ui.top": ["Status"],
@@ -8122,7 +8195,7 @@
           "accounts": ["Accounts"],
           "history": ["History"],
           "projects": ["Projects"],
-          "board": ["Board"],
+          "tickets": ["Tickets"],
           "pulls": ["Pull requests"],
           "inbox": ["Inbox"],
           "home": ["Home"],
@@ -8234,7 +8307,28 @@
         }
       ]
     ],
+    "ui.work-mode.followed": [
+      ["repo"],
+      " follows ",
+      ["owner"],
+      " again: ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
+    ],
     "ui.work-mode.name": ["Work mode of ", ["repo"]],
+    "ui.work-mode.organization": [
+      ["owner"],
+      " is ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
+      " for ",
+      ["count", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      "."
+    ],
+    "ui.work-mode.own": [
+      ["repo"],
+      ": work mode is ",
+      ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }],
+      ", as a setting of its own"
+    ],
     "ui.work-mode.said": [
       ["repo"],
       ": work mode is ",
@@ -8245,6 +8339,7 @@
       ["repo"],
       " to ",
       ["mode", "select", { "off": ["Off"], "maintain": ["Maintain"], "other": ["Active"] }]
-    ]
+    ],
+    "ui.work-mode.undone": ["Undone. The work modes are as they were before."]
   }
 }

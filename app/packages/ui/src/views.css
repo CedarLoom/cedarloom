@@ -357,7 +357,7 @@ time {
   white-space: nowrap;
 }
 
-/* The view title, and on the Board its extensions' toolbar, which scrolls sideways rather than wrap onto a line of its own. */
+/* The view title, and on Projects its extensions' toolbar, which scrolls sideways rather than wrap onto a line of its own. */
 .page-header:has(.page-toolbar) {
   flex-wrap: nowrap;
 }

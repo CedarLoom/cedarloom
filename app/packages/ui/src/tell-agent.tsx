@@ -3,7 +3,7 @@ import { MAX_NOTE } from '@cedarloom/core';
 import { type ReactNode, type RefObject, useState } from 'react';
 import { SentAnswer } from './action.tsx';
 import type { Api } from './api.ts';
-import type { RunningJob } from './board-matrix.ts';
+import type { RunningJob } from './project-matrix.ts';
 import { useReadOnly } from './client-context.ts';
 import { useLost } from './frame.tsx';
 import { focusedInPlace } from './load.tsx';

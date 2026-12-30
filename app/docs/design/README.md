@@ -22,7 +22,7 @@ Open the file in a browser. It needs no server and loads nothing. "Design previe
 ## What holds
 
 1. The app is built to this file, the settings to `settings-design.html`, Projects to `projects-design.html`, a bench run to `bench-design.html`.
-2. "Your steps" are in the Inbox, not on the Board.
+2. "Your steps" are in the Inbox, not on Projects.
 3. An answer waits 10 seconds and can be taken back. A critical approval asks first and then goes out at once.
 4. A task is stuck after 30 minutes without output. A setting changes the number.
 5. Only a critical approval asks a second time, one of high risk does not. Neither is approved in a group.
@@ -122,10 +122,10 @@ The changed screenshots are committed in both themes, and the way of each task i
 | Frame, top bar, side column, status line                  | `shell.tsx`, `top-bar.tsx`, `pages.tsx`, `command-palette.tsx`                                                                                                                                                                         |
 | `home`                                                    | `home.tsx`, `factory-map.tsx`, `running.tsx`, `open-work.tsx`                                                                                                                                                                          |
 | `inbox`, and the cards behind the four buttons at the top | `inbox.tsx`, `inbox-gates.tsx`, `owner-steps.tsx`, `attention.tsx`                                                                                                                                                                     |
-| `board`, `order`                                          | `board-tabs.tsx`, `board.tsx`, `board-matrix.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                                                                         |
+| `order`                                                   | `tickets-page.tsx`, `queue.tsx`, `tickets.tsx`, `idea-form.tsx`                                                                                                                                                                        |
 | `pulls`, `pull`                                           | `pulls.tsx`, `pull.tsx`, `pull-parts.tsx`                                                                                                                                                                                              |
 | `tasks`, `history`, `task`                                | `tasks.tsx`, `history.tsx`, `task.tsx`, `task-live.tsx`, `task-runs.tsx`                                                                                                                                                               |
-| `projects`, `project`                                     | `projects.tsx`, `project.tsx`, `project-overview.tsx`                                                                                                                                                                                  |
+| `project`, and Projects from `projects-design.html`       | `projects.tsx`, `projects-rows.tsx`, `projects-question.tsx`, `cell-pane.tsx`, `project.tsx`, `project-overview.tsx`                                                                                                                   |
 | `flows`, `triggers`, `runs`                               | `flows.tsx`, `triggers.tsx`, `template-runs.tsx`                                                                                                                                                                                       |
 | `kaizen` (`tab=mishaps`, `props`, `alone`, `triage`)      | `kaizen.tsx`, `mishaps.tsx`, `proposals.tsx`, `choices.tsx`, `triage.tsx`                                                                                                                                                              |
 | `bench`                                                   | `bench.tsx`, `bench-runs.tsx`, `bench-try.tsx`                                                                                                                                                                                         |

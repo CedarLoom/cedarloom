@@ -59,7 +59,7 @@ const UI_SLOTS = {
     whenKeys: [],
     roles: [],
   },
-  'board.toolbar': {
+  'projects.toolbar': {
     viewKinds: ['stat'],
     rowKey: null,
     settings: false,

@@ -16,7 +16,7 @@ import { valueText } from './task-filters.tsx';
 import { durationText, numberText, tokensText } from './task-format.ts';
 import { hoursToMerge, type Task, tokensOf } from './task-measures.ts';
 import { LastOutput, Verdict } from './task-verdict.tsx';
-import { agentOf, TaskState, useBoardTask } from './task.tsx';
+import { agentOf, TaskState, useMatrixTask } from './task.tsx';
 import { When } from './when.tsx';
 
 // What an agent at work on the task puts out now.
@@ -71,14 +71,14 @@ const Body = ({
   client: Api;
   stop: AgentStop;
 }): ReactNode => {
-  const board = useBoardTask(task, tasks, client);
-  const card = board?.card;
+  const matrix = useMatrixTask(task, tasks, client);
+  const card = matrix?.card;
   const ref = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
   return (
     <Stack gap="md" align="flex-start" className="pull-text">
       <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs" w="100%">
         <Box miw={0}>
-          <TaskState task={task} board={board} />
+          <TaskState task={task} matrix={matrix} />
         </Box>
         <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
           <When time={task.end ?? task.start} />

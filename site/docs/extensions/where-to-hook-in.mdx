@@ -313,9 +313,9 @@ With `when`, an action shows only for some things, such as one repository. All i
 
 ![The end of Home with the section of an extension, which shows the days left](../../../app/docs/screenshots/extension-home-light.png#gh-light-mode-only)![The end of Home with the section of an extension, which shows the days left](../../../app/docs/screenshots/extension-home-dark.png#gh-dark-mode-only)
 
-### The Board
+### Projects
 
-`board.toolbar`: small figures and buttons beside the title of the Board. It takes `stat` views and actions.
+`projects.toolbar`: small figures and buttons beside the title of Projects. It takes `stat` views and actions.
 
 ```json title="cedarloom-extension.json"
 {
@@ -332,13 +332,13 @@ With `when`, an action shows only for some things, such as one repository. All i
     }
   ],
   "views": [
-    { "name": "waiting", "kind": "stat", "command": "waiting", "slot": "board.toolbar" }
+    { "name": "waiting", "kind": "stat", "command": "waiting", "slot": "projects.toolbar" }
   ],
   "actions": [
     {
       "name": "deploy",
       "description": "Deploy the web app to the test server.",
-      "slot": "board.toolbar",
+      "slot": "projects.toolbar",
       "argv": ["bin/deploys.mjs", "deploy"],
       "output": { "type": "object" }
     }
@@ -350,9 +350,9 @@ With `when`, an action shows only for some things, such as one repository. All i
 { "stats": [{ "label": "Waiting for a deploy", "value": 2 }] }
 ```
 
-With `"when": { "repo": "acme/web" }`, the button shows only while the Board is filtered to that repository.
+With `"when": { "repo": "acme/web" }`, the button shows only while Projects is filtered to that repository.
 
-![The title of the Board with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-board-light.png#gh-light-mode-only)![The title of the Board with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-board-dark.png#gh-dark-mode-only)
+![The title of Projects with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-projects-light.png#gh-light-mode-only)![The title of Projects with a figure and a button of an extension beside it](../../../app/docs/screenshots/extension-projects-dark.png#gh-dark-mode-only)
 
 ### A task
 

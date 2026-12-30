@@ -305,13 +305,9 @@ export const MESSAGE_IDS = [
   'ui.bench.why-uncounted',
   'ui.bench.with',
   'ui.board.blocked-by',
-  'ui.board.done-more',
   'ui.board.matrix.action',
   'ui.board.matrix.details',
   'ui.board.matrix.empty-cell',
-  'ui.board.next',
-  'ui.board.next-label',
-  'ui.board.none',
   'ui.board.size',
   'ui.board.slots',
   'ui.board.stuck',
@@ -1135,24 +1131,47 @@ export const MESSAGE_IDS = [
   'ui.project.elsewhere',
   'ui.project.empty',
   'ui.project.fact',
-  'ui.project.needs',
   'ui.project.no-clone',
   'ui.project.nothing',
   'ui.project.part',
   'ui.project.settings',
-  'ui.project.state',
   'ui.project.switch',
   'ui.project.unwatched',
-  'ui.project.waiting',
-  'ui.project.working',
+  'ui.projects.and-more',
+  'ui.projects.ask.about',
+  'ui.projects.ask.busy',
+  'ui.projects.ask.cancel',
+  'ui.projects.ask.confirm',
+  'ui.projects.ask.free',
+  'ui.projects.ask.keep',
+  'ui.projects.ask.none',
+  'ui.projects.ask.title',
+  'ui.projects.ask.undo',
+  'ui.projects.ask.unread',
+  'ui.projects.ask.waiting',
+  'ui.projects.bring',
+  'ui.projects.brought',
   'ui.projects.clone-branch',
+  'ui.projects.count',
   'ui.projects.empty',
+  'ui.projects.failing',
   'ui.projects.fetched',
   'ui.projects.first-steps',
+  'ui.projects.follow',
+  'ui.projects.follow-name',
+  'ui.projects.follows',
+  'ui.projects.keep',
+  'ui.projects.keeps',
+  'ui.projects.key',
   'ui.projects.none',
+  'ui.projects.own',
+  'ui.projects.switch-name',
   'ui.projects.sync',
+  'ui.projects.table',
   'ui.projects.tree',
+  'ui.projects.tucked',
   'ui.projects.unreleased',
+  'ui.projects.waiting',
   'ui.proposals.act',
   'ui.proposals.close',
   'ui.proposals.close-dialog',
@@ -2434,9 +2453,13 @@ export const MESSAGE_IDS = [
   'ui.work-mode',
   'ui.work-mode.button',
   'ui.work-mode.does',
+  'ui.work-mode.followed',
   'ui.work-mode.name',
+  'ui.work-mode.organization',
+  'ui.work-mode.own',
   'ui.work-mode.said',
   'ui.work-mode.set',
+  'ui.work-mode.undone',
 ] as const;
 
 /**
@@ -2744,13 +2767,9 @@ export interface MessagePlaceholders {
   'ui.bench.why-uncounted': 'error' | 'uncounted';
   'ui.bench.with': never;
   'ui.board.blocked-by': 'blocker';
-  'ui.board.done-more': 'count';
   'ui.board.matrix.action': 'state';
   'ui.board.matrix.details': never;
   'ui.board.matrix.empty-cell': never;
-  'ui.board.next': 'next';
-  'ui.board.next-label': never;
-  'ui.board.none': never;
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
   'ui.board.stuck': never;
@@ -3574,24 +3593,47 @@ export interface MessagePlaceholders {
   'ui.project.elsewhere': never;
   'ui.project.empty': 'list';
   'ui.project.fact': 'fact';
-  'ui.project.needs': 'count' | 'questions';
   'ui.project.no-clone': 'kind';
   'ui.project.nothing': never;
   'ui.project.part': 'part';
   'ui.project.settings': 'kind';
-  'ui.project.state': 'state';
   'ui.project.switch': 'on';
   'ui.project.unwatched': 'repo';
-  'ui.project.waiting': 'count' | 'reason';
-  'ui.project.working': 'count';
+  'ui.projects.and-more': 'count' | 'names';
+  'ui.projects.ask.about': 'count' | 'owner';
+  'ui.projects.ask.busy': 'max';
+  'ui.projects.ask.cancel': never;
+  'ui.projects.ask.confirm': 'count';
+  'ui.projects.ask.free': 'count' | 'free' | 'max';
+  'ui.projects.ask.keep': 'count' | 'names';
+  'ui.projects.ask.none': never;
+  'ui.projects.ask.title': 'owner';
+  'ui.projects.ask.undo': never;
+  'ui.projects.ask.unread': never;
+  'ui.projects.ask.waiting': 'count' | 'where';
+  'ui.projects.bring': 'count' | 'mode' | 'name';
+  'ui.projects.brought': 'count' | 'names' | 'owner';
   'ui.projects.clone-branch': never;
+  'ui.projects.count': 'count';
   'ui.projects.empty': never;
+  'ui.projects.failing': 'count';
   'ui.projects.fetched': never;
   'ui.projects.first-steps': never;
+  'ui.projects.follow': never;
+  'ui.projects.follow-name': 'owner' | 'repo';
+  'ui.projects.follows': never;
+  'ui.projects.keep': 'count' | 'names';
+  'ui.projects.keeps': 'count';
+  'ui.projects.key': never;
   'ui.projects.none': never;
+  'ui.projects.own': never;
+  'ui.projects.switch-name': 'owner';
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
+  'ui.projects.table': never;
   'ui.projects.tree': 'tree';
+  'ui.projects.tucked': 'count' | 'more' | 'woke';
   'ui.projects.unreleased': 'count';
+  'ui.projects.waiting': 'count';
   'ui.proposals.act': 'act';
   'ui.proposals.close': never;
   'ui.proposals.close-dialog': never;
@@ -4873,7 +4915,11 @@ export interface MessagePlaceholders {
   'ui.work-mode': 'mode';
   'ui.work-mode.button': 'mode' | 'repo';
   'ui.work-mode.does': 'mode';
+  'ui.work-mode.followed': 'mode' | 'owner' | 'repo';
   'ui.work-mode.name': 'repo';
+  'ui.work-mode.organization': 'count' | 'mode' | 'owner';
+  'ui.work-mode.own': 'mode' | 'repo';
   'ui.work-mode.said': 'mode' | 'repo';
   'ui.work-mode.set': 'mode' | 'repo';
+  'ui.work-mode.undone': never;
 }

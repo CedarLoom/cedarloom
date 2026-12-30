@@ -96,12 +96,17 @@ const extension = (id: string, approved: boolean) => ({
   version: '1.0.0',
   approved,
   views: [
-    { name: 'board', kind: 'stat', command: 'board', slot: 'board.toolbar' as const },
+    { name: 'board', kind: 'stat', command: 'board', slot: 'projects.toolbar' as const },
     { name: 'own', kind: 'table', command: 'own' },
   ],
   actions: [
-    { name: 'sync', description: 'Sync.', slot: 'board.toolbar' as const, when: { repo: ['acme/app', 'acme/site'] } },
-    { name: 'any', description: 'Any.', slot: 'board.toolbar' as const },
+    {
+      name: 'sync',
+      description: 'Sync.',
+      slot: 'projects.toolbar' as const,
+      when: { repo: ['acme/app', 'acme/site'] },
+    },
+    { name: 'any', description: 'Any.', slot: 'projects.toolbar' as const },
     { name: 'other', description: 'Other.', slot: 'home.widgets' as const },
     { name: 'row', description: 'Row.', view: 'own', row: 'id' },
   ],
@@ -110,7 +115,7 @@ const extension = (id: string, approved: boolean) => ({
 
 // The names of the approved extension's toolbar views and actions where contexts are shown.
 const names = (contexts: Parameters<typeof slotted>[2]) =>
-  slotted([extension('kept', true), extension('held', false)], 'board.toolbar', contexts).map(
+  slotted([extension('kept', true), extension('held', false)], 'projects.toolbar', contexts).map(
     ({ id, views, actions }) => [id, views.map(({ name }) => name), actions.map(({ name }) => name)],
   );
 

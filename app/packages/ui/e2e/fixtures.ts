@@ -347,6 +347,7 @@ export const dashboards: Answers = {
   'GET /api/health': () => [200, healthReport],
   'GET /api/metrics': () => [200, flow],
   'GET /api/overview': () => [200, overview],
+  'GET /api/pulls': () => [200, { pullRequests: [], needsHuman: [], reads: [], findings: [] }],
   'GET /api/queue': () => [200, queue],
   'GET /api/report': () => [
     200,

@@ -12,7 +12,7 @@ const SHAPES: Record<TaskState, Shape> = {
   shipped: 'merged',
 };
 
-/** One task's state shape on the Board. Stuck work shows the stuck shape instead of its state's. */
+/** One task's state shape. Stuck work shows the stuck shape instead of its state's. */
 export const TaskSquare = ({ state, stuck = false }: { state: TaskState; stuck?: boolean }): ReactNode => (
   <span aria-hidden="true" className="task-square" data-state={state} data-stuck={stuck ? 'true' : undefined}>
     <StateShape shape={stuck ? 'stuck' : SHAPES[state]} size={12} />

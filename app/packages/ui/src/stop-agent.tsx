@@ -3,7 +3,7 @@ import { Button, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import type { RunningJob } from './board-matrix.ts';
+import type { RunningJob } from './project-matrix.ts';
 import { useReadOnly } from './client-context.ts';
 import { SidePane, useLost } from './frame.tsx';
 import { Failed, focusedInPlace } from './load.tsx';

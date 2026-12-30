@@ -2,7 +2,7 @@ import { Button, Group } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
-import type { MatrixTask } from './board-matrix.ts';
+import type { MatrixTask } from './project-matrix.ts';
 import { HoldTask } from './hold-task.tsx';
 import { text } from './message.ts';
 import { type AgentStop, StopAgent } from './stop-agent.tsx';
@@ -12,11 +12,7 @@ import { type Task, taskKey } from './task-measures.ts';
 export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   const actionLabel = text('ui.board.matrix.action', { state: task.state });
   return task.state === 'queued' ? (
-    <Button
-      size="compact-sm"
-      variant="filled"
-      renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />}
-    >
+    <Button size="compact-sm" variant="filled" renderRoot={(props) => <Link to="/tickets" {...props} />}>
       {actionLabel}
     </Button>
   ) : (
@@ -28,7 +24,7 @@ export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-/** What the Board's panel does with a task: its next step, its hold, its page and the stop of its agent. */
+/** What the side column does with a task: its next step, its hold, its page and the stop of its agent. */
 export const PanelActions = ({ task, client, stop }: { task: MatrixTask; client: Api; stop: AgentStop }): ReactNode => {
   const detailsLabel = text('ui.board.matrix.details');
   return (
