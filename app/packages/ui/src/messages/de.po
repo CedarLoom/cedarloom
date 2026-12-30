@@ -6253,7 +6253,7 @@ msgstr "{kind, select, model {Modell} other {Skript}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks.from"
-msgstr "{from, select, builtin {CedarLoom} other {Du}}"
+msgstr "{from, select, builtin {CedarLoom} other {Sie}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks.switch"
@@ -6273,7 +6273,7 @@ msgstr "Keine fertige Aufgabe wurde bewertet."
 
 #. js-lingui-explicit-id
 msgid "ui.checks.agree"
-msgstr "Du stimmst {agreed} von {graded} zu ({share})"
+msgstr "Sie stimmen {agreed} von {graded} zu ({share})"
 
 #. js-lingui-explicit-id
 msgid "ui.checks.wrong"
@@ -6298,6 +6298,10 @@ msgstr "Speichern"
 #. js-lingui-explicit-id
 msgid "ui.checks.copy"
 msgstr "Kopieren und ändern"
+
+#. js-lingui-explicit-id
+msgid "ui.checks.copy-cost"
+msgstr "{known, select, yes {Nach Ihrer Kopie bewertet ein Modell, für etwa {tokens} Token pro Woche.} other {Nach Ihrer Kopie bewertet ein Modell, was Token kostet.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks.reset"

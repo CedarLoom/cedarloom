@@ -1620,9 +1620,19 @@
       ]
     ],
     "ui.checks.add": ["Prüfung hinzufügen"],
-    "ui.checks.agree": ["Du stimmst ", ["agreed"], " von ", ["graded"], " zu (", ["share"], ")"],
+    "ui.checks.agree": ["Sie stimmen ", ["agreed"], " von ", ["graded"], " zu (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": Bot, nicht abgewartet"],
     "ui.checks.copy": ["Kopieren und ändern"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["Nach Ihrer Kopie bewertet ein Modell, für etwa ", ["tokens"], " Token pro Woche."],
+          "other": ["Nach Ihrer Kopie bewertet ein Modell, was Token kostet."]
+        }
+      ]
+    ],
     "ui.checks.cost": [
       ["jobs", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }],
       " aus bis zu zehn Aufgaben, etwa ",
@@ -1641,7 +1651,7 @@
         }
       ]
     ],
-    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["Du"] }]],
+    "ui.checks.from": [["from", "select", { "builtin": ["CedarLoom"], "other": ["Sie"] }]],
     "ui.checks.kind": [["kind", "select", { "model": ["Modell"], "other": ["Skript"] }]],
     "ui.checks.none": ["Keine fertige Aufgabe wurde bewertet."],
     "ui.checks.on": ["Einschalten"],

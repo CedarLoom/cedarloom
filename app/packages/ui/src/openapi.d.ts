@@ -11288,6 +11288,7 @@ export interface components {
         rubric: string;
         tokensPerTask: number | null;
         tokensPerWeek: number | null;
+        copyTokensPerWeek: number | null;
       }[];
       off: string[];
       only: string[] | null;
@@ -17383,6 +17384,7 @@ export interface components {
         rubric: string;
         tokensPerTask: number | null;
         tokensPerWeek: number | null;
+        copyTokensPerWeek: number | null;
       }[];
       off: string[];
       only: string[] | null;

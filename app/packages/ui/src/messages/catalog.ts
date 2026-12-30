@@ -298,6 +298,7 @@ export const MESSAGE_IDS = [
   'ui.checks.agree',
   'ui.checks.bots',
   'ui.checks.copy',
+  'ui.checks.copy-cost',
   'ui.checks.cost',
   'ui.checks.create',
   'ui.checks.example',
@@ -1884,6 +1885,7 @@ export interface MessagePlaceholders {
   'ui.checks.agree': 'agreed' | 'graded' | 'share';
   'ui.checks.bots': 'checks';
   'ui.checks.copy': never;
+  'ui.checks.copy-cost': 'known' | 'tokens';
   'ui.checks.cost': 'jobs' | 'tokens';
   'ui.checks.create': never;
   'ui.checks.example': 'example';

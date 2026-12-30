@@ -1546,6 +1546,16 @@
     "ui.checks.agree": ["You agree with ", ["agreed"], " of ", ["graded"], " (", ["share"], ")"],
     "ui.checks.bots": [["checks"], ": bot, not waited on"],
     "ui.checks.copy": ["Copy and change"],
+    "ui.checks.copy-cost": [
+      [
+        "known",
+        "select",
+        {
+          "yes": ["A model grades by your copy, for about ", ["tokens"], " tokens a week."],
+          "other": ["A model grades by your copy, which costs tokens."]
+        }
+      ]
+    ],
     "ui.checks.cost": [
       ["jobs", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }],
       " of up to ten tasks, about ",

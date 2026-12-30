@@ -13,7 +13,7 @@ const Check = z.object({
   /** The watched project a repository's check is of, else null. */
   project: RepoName.nullable(),
   on: z.boolean(),
-  /** A repository's check that its project's config or `scoring.scorers` leaves out: a switch cannot turn it on. */
+  /** A repository's check that its project's config, `scoring.scorers` or its `repos` section decides on: a switch cannot change it. */
   locked: z.boolean(),
   /** Your check of a built-in one's name. */
   replaces: z.boolean(),
@@ -22,6 +22,8 @@ const Check = z.object({
   /** Estimated judge input tokens, 0 without a model; null where no finished task can be estimated. */
   tokensPerTask: z.int().nonnegative().nullable(),
   tokensPerWeek: z.int().nonnegative().nullable(),
+  /** The same for your copy of it, which a model grades by, a script's too. */
+  copyTokensPerWeek: z.int().nonnegative().nullable(),
 });
 
 /**

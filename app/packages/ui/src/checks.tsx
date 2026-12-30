@@ -32,6 +32,7 @@ const fromText = ({ from, project }: Check): string =>
 const nameOf = (sentence: string, taken: ReadonlySet<string>): string => {
   const words = sentence
     .normalize('NFKD')
+    .replaceAll(/\p{M}+/gu, '')
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, '-')
     .slice(0, 48)
@@ -228,6 +229,14 @@ const Rubric = ({ client, check }: { client: Api; check: Check }): ReactNode => 
       ) : (
         <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
           {check.rubric}
+        </Text>
+      )}
+      {check.from === 'built-in' && check.kind === 'script' && (
+        <Text size="sm">
+          {text('ui.checks.copy-cost', {
+            known: check.copyTokensPerWeek === null ? 'no' : 'yes',
+            tokens: tokensText(check.copyTokensPerWeek),
+          })}
         </Text>
       )}
       <Group>

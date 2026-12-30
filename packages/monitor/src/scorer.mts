@@ -24,7 +24,7 @@ const say = (line: string) => console.log(escaped(line));
 const builtInNames = () => new Set([...SCRIPT_SCORERS.map((s) => s.name), ...scorerFiles(scorerFolders(process.env, null)[0]!.folder, false).flatMap((s) => (s.scorer ? [s.scorer.name] : []))]);
 
 // The estimated input tokens a judged scorer costs per finished task, from the last 10, and in a week of as many tasks as the last
-// one; none for a command or a script, null where no task can be estimated.
+// one, of repo alone where given; none for a command or a script, null where no task can be estimated.
 function costsOf(shared: Shared) {
   const probe: Scorer = { name: '', description: '', labels: [], passingScore: 0, samplingRate: 100, rubric: '' };
   const tasks = [...lastTasks(shared, 10, undefined).values()].filter((t) => shared.configOf(t.repo).features.judge);
@@ -37,23 +37,25 @@ function costsOf(shared: Shared) {
   }
   const jobs = plan.filter((p) => p.tokens > 0);
   const transcripts = jobs.reduce((sum, p) => sum + p.tokens - promptTokens(probe), 0);
-  const week = lastTasks(shared, Infinity, undefined, since('7d')).size;
-  const { sample } = shared.configOf(null).scoring;
-  return (s: Scorer) => {
+  // The tasks of a week that fall in the sample of their repository.
+  const week = [...lastTasks(shared, Infinity, undefined, since('7d')).values()].map(({ repo }) => ({ repo, config: shared.configOf(repo) }));
+  const weekOf = (repo: string | null) => week.reduce((sum, t) => sum + (t.config.features.judge && (repo === null || sameRepo(t.repo, repo)) ? t.config.scoring.sample / 100 : 0), 0);
+  return (s: Scorer, repo: string | null) => {
     if (kindOf(s) !== 'rubric') return { tokensPerTask: 0, tokensPerWeek: 0 };
     if (!jobs.length) return { tokensPerTask: null, tokensPerWeek: null };
     const tokensPerTask = Math.round((transcripts + jobs.length * promptTokens(s)) / estimated);
-    return { tokensPerTask, tokensPerWeek: Math.round(tokensPerTask * week * (sample / 100) * (s.samplingRate / 100)) };
+    return { tokensPerTask, tokensPerWeek: Math.round(tokensPerTask * weekOf(repo) * (s.samplingRate / 100)) };
   };
 }
 
 // Every scorer of yours, the built-in ones and each watched project's, as the app's Checks tab reads them: whether it grades, and
-// whether a switch here can change that (locked: its project's config, or scoring.scorers, leaves a repository's scorer out).
+// whether a switch here can change that (locked: its project's config, scoring.scorers or a scoring.off of its repos section decides for
+// a repository's scorer). copyTokensPerWeek: what a copy of a built-in one costs, as the judge grades by the copy of a script too.
 function checks() {
   const env = process.env, shared = sharedReads({ env }), costs = costsOf(shared);
   const user = shared.configOf(null).scoring;
   const builtIn = builtInNames();
-  const row = (s: Scorer, from: string, project: string | null, on: boolean, locked: boolean) => ({ name: s.name, kind: kindOf(s), from, project, on, locked, replaces: from === 'yours' && builtIn.has(s.name), description: s.description, rubric: s.rubric, passingScore: s.passingScore, samplingRate: s.samplingRate, ...costs(s) });
+  const row = (s: Scorer, from: string, project: string | null, on: boolean, locked: boolean) => ({ name: s.name, kind: kindOf(s), from, project, on, locked, replaces: from === 'yours' && builtIn.has(s.name), description: s.description, rubric: s.rubric, passingScore: s.passingScore, samplingRate: s.samplingRate, ...costs(s, project), copyTokensPerWeek: costs(asCopy(s), project).tokensPerWeek });
   const rows = scorersOf(env, null).map(({ scorer: s, from }) => row(s, from, null, (user.scorers?.includes(s.name) ?? true) && !user.off.includes(s.name), false));
   const problems: string[] = [];
   // The current folder's repository too, watched or not.
@@ -65,8 +67,8 @@ function checks() {
       const narrowed = own.sources['scoring'] === 'project' ? own.scoring.scorers : null;
       for (const { scorer: s, findings } of scorerFiles(projectFolder(clone, 'scorers'), true)) {
         if (!s) { problems.push(...findings.map((f) => `${repo}: ${f.message}`)); continue; }
-        const locked = [scorers, narrowed].some((list) => list && !list.includes(s.name));
-        rows.push(row(s, 'repository', repo, !locked && !off.includes(s.name), locked));
+        const left = [scorers, narrowed].some((list) => list && !list.includes(s.name));
+        rows.push(row(s, 'repository', repo, !left && !off.includes(s.name), left || off.includes(s.name) !== user.off.includes(s.name)));
       }
     } catch (e) { problems.push(`${repo}: ${(e as Error).message}`); }
   }
@@ -107,14 +109,16 @@ const sentenceFile = (name: string, sentence: string, partly: boolean) => `${fro
 Grade whether this holds for the run: ${sentence}
 `;
 
-// Writes your scorer of a built-in one's name, to change: it replaces that one until reset. A script's copy grades by the judge,
-// with the script's description as its rubric.
+// A built-in scorer as its copy grades: by the judge, a script's with its description as the rubric.
+const asCopy = (s: Scorer): Scorer => ({ ...s, rubric: s.rubric || s.description });
+
+// Writes your scorer of a built-in one's name, to change: it replaces that one until reset.
 function copy(name: string) {
   const found = scorersOf(process.env, null).find((s) => s.scorer.name === name);
   if (found?.from !== 'built-in') throw new Error(`no built-in scorer named ${name} to copy`);
-  const { scorer: s } = found, folder = join(yourFolder(), name);
+  const s = asCopy(found.scorer), folder = join(yourFolder(), name);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  writeFileSync(join(folder, 'scorer.md'), `${front(name, s.description, s.labels.map((l) => [l.value, l.score, l.description]), s.passingScore, s.samplingRate)}---\n${s.rubric || s.description}\n`, { flag: 'wx' });
+  writeFileSync(join(folder, 'scorer.md'), `${front(name, s.description, s.labels.map((l) => [l.value, l.score, l.description]), s.passingScore, s.samplingRate)}---\n${s.rubric}\n`, { flag: 'wx' });
   say(`wrote ${join(folder, 'scorer.md')}`);
 }
 

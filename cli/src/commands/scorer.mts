@@ -31,9 +31,11 @@ export default command({
     const all = Object.values(FORMS).map(([usage]) => usage).join(', ');
     if (!form) throw new Usage(all);
     const [usage, spec, names] = form;
-    if (scan(rest, spec, usage, { max: names }).positionals.length !== names) throw new Usage(usage);
-    return { name: 'scorer', args };
+    const s = scan(rest, spec, usage, { max: names });
+    if (s.positionals.length !== names) throw new Usage(usage);
+    // The name first; a rubric may start with -.
+    return { name: 'scorer', args: [sub, ...s.positionals, ...s.forwarded([], true)] };
   },
-  action: (c) => (['new', 'copy', 'edit', 'reset'].includes(c.args[0]!) ? { command: `scorer ${c.args[0]}`, target: c.args.slice(1).find((a) => !a.startsWith('-'))! } : undefined),
+  action: (c) => (['new', 'copy', 'edit', 'reset'].includes(c.args[0]!) ? { command: `scorer ${c.args[0]}`, target: c.args[1]! } : undefined),
   run: (c) => forward(pluginScript('packages/monitor/src/scorer.mts'), c.args),
 });

@@ -651,6 +651,7 @@ const check = (name: string, kind: 'rubric' | 'script', tokens: number) => ({
   rubric: kind === 'rubric' ? 'Grade how the run wrote.' : '',
   tokensPerTask: tokens,
   tokensPerWeek: tokens * 10,
+  copyTokensPerWeek: 120_000,
 });
 const bodyOf = (request: Request) => z.record(z.string(), z.unknown()).parse(request.postDataJSON());
 const written = (): Reply => [200, { output: '' }];

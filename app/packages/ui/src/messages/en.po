@@ -6300,6 +6300,10 @@ msgid "ui.checks.copy"
 msgstr "Copy and change"
 
 #. js-lingui-explicit-id
+msgid "ui.checks.copy-cost"
+msgstr "{known, select, yes {A model grades by your copy, for about {tokens} tokens a week.} other {A model grades by your copy, which costs tokens.}}"
+
+#. js-lingui-explicit-id
 msgid "ui.checks.reset"
 msgstr "Back to the original"
 

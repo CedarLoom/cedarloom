@@ -364,6 +364,7 @@ const READS = new Set([
   'run list',
   'run log',
   'run show',
+  'scorer list',
   'triggers events',
   'triggers list',
 ]);

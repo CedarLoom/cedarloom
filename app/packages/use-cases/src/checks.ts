@@ -35,13 +35,13 @@ export const checkTrial = (exec: Exec, pick: CheckTry): Promise<Opened<CheckTria
 
 /** Writes your check of one sentence. */
 export const checkNew = (exec: Exec, { name, sentence, partly }: CheckNew): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', ['scorer', 'new', name, `--rubric=${sentence}`, ...(partly ? ['--partly'] : [])]);
+  printed(exec, 'cedarloom', ['scorer', 'new', name, '--rubric', sentence, ...(partly ? ['--partly'] : [])]);
 
 export const checkCopy = (exec: Exec, { name }: CheckPick): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['scorer', 'copy', name]);
 
 export const checkEdit = (exec: Exec, { name, rubric }: CheckEdit): Promise<Opened<string>> =>
-  printed(exec, 'cedarloom', ['scorer', 'edit', name, `--rubric=${rubric}`]);
+  printed(exec, 'cedarloom', ['scorer', 'edit', name, '--rubric', rubric]);
 
 export const checkReset = (exec: Exec, { name }: CheckPick): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['scorer', 'reset', name]);

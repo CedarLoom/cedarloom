@@ -4806,6 +4806,9 @@
                 },
                 "tokensPerWeek": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "copyTokensPerWeek": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 }
               },
               "required": [
@@ -4819,7 +4822,8 @@
                 "description",
                 "rubric",
                 "tokensPerTask",
-                "tokensPerWeek"
+                "tokensPerWeek",
+                "copyTokensPerWeek"
               ]
             }
           },
@@ -17332,6 +17336,9 @@
                 },
                 "tokensPerWeek": {
                   "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
+                },
+                "copyTokensPerWeek": {
+                  "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, { "type": "null" }]
                 }
               },
               "required": [
@@ -17345,7 +17352,8 @@
                 "description",
                 "rubric",
                 "tokensPerTask",
-                "tokensPerWeek"
+                "tokensPerWeek",
+                "copyTokensPerWeek"
               ],
               "additionalProperties": false
             }
