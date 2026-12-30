@@ -161,6 +161,34 @@ export const MESSAGE_IDS = [
   'ui.bench.no-try',
   'ui.bench.not-scored',
   'ui.bench.of',
+  'ui.bench.one.add',
+  'ui.bench.one.add-about',
+  'ui.bench.one.adds',
+  'ui.bench.one.all',
+  'ui.bench.one.as',
+  'ui.bench.one.as-ran',
+  'ui.bench.one.card',
+  'ui.bench.one.clear',
+  'ui.bench.one.filter',
+  'ui.bench.one.full',
+  'ui.bench.one.hint',
+  'ui.bench.one.in-run',
+  'ui.bench.one.medium',
+  'ui.bench.one.models',
+  'ui.bench.one.no-task',
+  'ui.bench.one.none',
+  'ui.bench.one.pick',
+  'ui.bench.one.price-a-try',
+  'ui.bench.one.prices',
+  'ui.bench.one.quick',
+  'ui.bench.one.quick-about',
+  'ui.bench.one.ran',
+  'ui.bench.one.same-efforts',
+  'ui.bench.one.search',
+  'ui.bench.one.size',
+  'ui.bench.one.takes',
+  'ui.bench.one.unpriced',
+  'ui.bench.one.unrecorded',
   'ui.bench.open-cell',
   'ui.bench.path',
   'ui.bench.picked',
@@ -2540,6 +2568,34 @@ export interface MessagePlaceholders {
   'ui.bench.no-try': never;
   'ui.bench.not-scored': never;
   'ui.bench.of': 'part' | 'whole';
+  'ui.bench.one.add': never;
+  'ui.bench.one.add-about': never;
+  'ui.bench.one.adds': 'cost' | 'count' | 'known' | 'name';
+  'ui.bench.one.all': never;
+  'ui.bench.one.as': 'risk';
+  'ui.bench.one.as-ran': never;
+  'ui.bench.one.card': 'state';
+  'ui.bench.one.clear': 'undo';
+  'ui.bench.one.filter': 'part';
+  'ui.bench.one.full': 'count' | 'name';
+  'ui.bench.one.hint': never;
+  'ui.bench.one.in-run': 'count' | 'max';
+  'ui.bench.one.medium': never;
+  'ui.bench.one.models': never;
+  'ui.bench.one.no-task': never;
+  'ui.bench.one.none': never;
+  'ui.bench.one.pick': never;
+  'ui.bench.one.price-a-try': never;
+  'ui.bench.one.prices': 'size';
+  'ui.bench.one.quick': never;
+  'ui.bench.one.quick-about': never;
+  'ui.bench.one.ran': 'setup';
+  'ui.bench.one.same-efforts': never;
+  'ui.bench.one.search': never;
+  'ui.bench.one.size': 'size';
+  'ui.bench.one.takes': 'count' | 'name';
+  'ui.bench.one.unpriced': never;
+  'ui.bench.one.unrecorded': never;
   'ui.bench.open-cell': 'score' | 'setup' | 'solved' | 'task';
   'ui.bench.path': never;
   'ui.bench.picked': 'setup' | 'task';
