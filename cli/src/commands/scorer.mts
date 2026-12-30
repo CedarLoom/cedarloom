@@ -20,7 +20,7 @@ export default command({
                                    write an example rubric scorer or command scorer, or one of your sentence, in your scorers folder
   scorer copy <name>               copy a built-in scorer to your folder, where it replaces it
   scorer edit <name> --rubric <text>  replace the rubric of a scorer of yours
-  scorer reset <name>              remove your copy of a built-in scorer
+  scorer reset <name>              set your copy of a built-in scorer aside
   scorer check [--json]            every problem of your and the repository's scorer files
   scorer try <name> [--repo <owner/repo>] [--count <n>] [--dry-run] [--json]
                                    grade the last finished tasks (5) by that scorer without saving: the cost first, then how often
@@ -34,6 +34,6 @@ export default command({
     if (scan(rest, spec, usage, { max: names }).positionals.length !== names) throw new Usage(usage);
     return { name: 'scorer', args };
   },
-  action: (c) => (['new', 'copy', 'edit', 'reset'].includes(c.args[0]!) ? { command: `scorer ${c.args[0]}`, target: c.args[1]!.startsWith('-') ? c.args.slice(1).find((a) => !a.startsWith('-'))! : c.args[1]! } : undefined),
+  action: (c) => (['new', 'copy', 'edit', 'reset'].includes(c.args[0]!) ? { command: `scorer ${c.args[0]}`, target: c.args.slice(1).find((a) => !a.startsWith('-'))! } : undefined),
   run: (c) => forward(pluginScript('packages/monitor/src/scorer.mts'), c.args),
 });

@@ -4,7 +4,7 @@ Manages [scorer files](../plugins/scorers.md): a rubric or a command of yours. `
 
 ## `cedarloom scorer list [--json]`
 
-Each scorer a job of the current folder's repository can be graded by: its name, its kind (`rubric`, `command`, or `script` for the built-in ones without a model), where it comes from (`built-in`, `yours` or `repository`) and its description. `--json` also lists each watched project's scorers, from its clone, and gives each scorer `project`, `on`, `locked` (its project's config or `scoring.scorers` leaves it out), `replaces` (yours, of a built-in one's name), `rubric` and the estimated `tokensPerTask` and `tokensPerWeek` (0 without a model, `null` where no finished task can be estimated), with `off` (`scoring.off`), `only` (`scoring.scorers`) and `problems`, why a project's scorers cannot be read.
+Each scorer a job of the current folder's repository can be graded by: its name, its kind (`rubric`, `command`, or `script` for the built-in ones without a model), where it comes from (`built-in`, `yours` or `repository`) and its description. `--json` also lists each watched project's scorers, from its clone, and gives each scorer `passingScore`, `samplingRate`, `project`, `on`, `locked` (its project's config or `scoring.scorers` leaves it out), `replaces` (yours, of a built-in one's name), `rubric` and the estimated `tokensPerTask` and `tokensPerWeek` (0 without a model, `null` where no finished task can be estimated), with `off` (`scoring.off`), `only` (`scoring.scorers`) and `problems`, why a project's scorers cannot be read.
 
 ## `cedarloom scorer new <name> [--command | --rubric <text> [--partly]]`
 
@@ -22,7 +22,7 @@ Replaces the rubric of a rubric scorer of yours, and keeps its front matter.
 
 ## `cedarloom scorer reset <name>`
 
-Removes your copy of a built-in scorer, so the built-in one grades again. Other files in its folder stay.
+Moves your copy of a built-in scorer, with its folder, to `scorers-removed/` beside your scorers folder, so the built-in one grades again.
 
 ## `cedarloom scorer check [--json]`
 

@@ -3,8 +3,8 @@
 // checks the files and tries one on the last finished tasks.
 // Usage: node scorer.mts list [--json] | new <name> [--command | --rubric <text> [--partly]] | copy <name> | edit <name> --rubric <text>
 //        | reset <name> | check [--json] | try <name> [--repo <owner/repo>] [--count <n>] [--dry-run] [--json]
-import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { originRepo, projectFolder, resolveConfig, userFolder } from '@cedarloom/config/config';
 import { escaped, printableJson } from '@cedarloom/shared/child';
@@ -29,7 +29,12 @@ function costsOf(shared: Shared) {
   const probe: Scorer = { name: '', description: '', labels: [], passingScore: 0, samplingRate: 100, rubric: '' };
   const tasks = [...lastTasks(shared, 10, undefined).values()].filter((t) => shared.configOf(t.repo).features.judge);
   const plan: Planned[] = [];
-  for (const task of tasks) score({ shared, task, only: probe, plan, log: () => {} });
+  let estimated = 0;
+  for (const task of tasks) {
+    const before = plan.length;
+    score({ shared, task, only: probe, plan, log: () => {} });
+    if (plan.length > before) estimated++;
+  }
   const jobs = plan.filter((p) => p.tokens > 0);
   const transcripts = jobs.reduce((sum, p) => sum + p.tokens - promptTokens(probe), 0);
   const week = lastTasks(shared, Infinity, undefined, since('7d')).size;
@@ -37,7 +42,7 @@ function costsOf(shared: Shared) {
   return (s: Scorer) => {
     if (kindOf(s) !== 'rubric') return { tokensPerTask: 0, tokensPerWeek: 0 };
     if (!jobs.length) return { tokensPerTask: null, tokensPerWeek: null };
-    const tokensPerTask = Math.round((transcripts + jobs.length * promptTokens(s)) / tasks.length);
+    const tokensPerTask = Math.round((transcripts + jobs.length * promptTokens(s)) / estimated);
     return { tokensPerTask, tokensPerWeek: Math.round(tokensPerTask * week * (sample / 100) * (s.samplingRate / 100)) };
   };
 }
@@ -48,10 +53,13 @@ function checks() {
   const env = process.env, shared = sharedReads({ env }), costs = costsOf(shared);
   const user = shared.configOf(null).scoring;
   const builtIn = builtInNames();
-  const row = (s: Scorer, from: string, project: string | null, on: boolean, locked: boolean) => ({ name: s.name, kind: kindOf(s), from, project, on, locked, replaces: from === 'yours' && builtIn.has(s.name), description: s.description, rubric: s.rubric, ...costs(s) });
+  const row = (s: Scorer, from: string, project: string | null, on: boolean, locked: boolean) => ({ name: s.name, kind: kindOf(s), from, project, on, locked, replaces: from === 'yours' && builtIn.has(s.name), description: s.description, rubric: s.rubric, passingScore: s.passingScore, samplingRate: s.samplingRate, ...costs(s) });
   const rows = scorersOf(env, null).map(({ scorer: s, from }) => row(s, from, null, (user.scorers?.includes(s.name) ?? true) && !user.off.includes(s.name), false));
   const problems: string[] = [];
-  for (const { repo, clone } of watchedClones()) {
+  // The current folder's repository too, watched or not.
+  const here = projectHere(), hereRepo = here === null ? undefined : originRepo(here);
+  const clones = [...watchedClones().filter((c) => !hereRepo || !sameRepo(c.repo, hereRepo)), ...(here && hereRepo ? [{ repo: hereRepo, clone: here }] : [])];
+  for (const { repo, clone } of clones) {
     try {
       const own = resolveConfig({ project: clone, repo, env }), { off, scorers } = shared.configOf(repo).scoring;
       const narrowed = own.sources['scoring'] === 'project' ? own.scoring.scorers : null;
@@ -129,13 +137,15 @@ function edit(name: string, rubric: string) {
   say(`wrote ${file}`);
 }
 
-// Removes your copy of a built-in scorer, so the built-in one grades again; a folder with other files of yours stays.
+// Moves your copy of a built-in scorer out of your scorers folder, so the built-in one grades again; its files are kept, as a
+// folder without a scorer.md would refuse every scorer beside it.
 function reset(name: string) {
   const { file } = yours(name);
   if (!builtInNames().has(name)) throw new Error(`${name} replaces no built-in scorer`);
-  rmSync(file);
-  try { rmdirSync(dirname(file)); } catch { /* it holds more of yours */ }
-  say(`removed ${file}`);
+  const kept = join(userFolder(process.env), 'scorers-removed', `${basename(dirname(file))}-${Date.now()}`);
+  mkdirSync(dirname(kept), { recursive: true, mode: 0o700 });
+  renameSync(dirname(file), kept);
+  say(`moved your copy to ${kept}`);
 }
 
 function create(name: string, command: boolean, rubric: string | undefined, partly: boolean) {

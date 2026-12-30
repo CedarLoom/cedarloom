@@ -49,19 +49,28 @@ const Refusal = ({ message }: { message: string | null }): ReactNode =>
     </Text>
   );
 
+// What a switch writes: `scoring.off`, and `scoring.scorers` where it leaves out a check switched on.
+const switchWrites = ({ off, only }: Checks, name: string, on: boolean): [ConfigWriteTarget, string[] | null][] => {
+  const next = on ? off.filter((one) => one !== name) : [...new Set([...off, name])];
+  const offWrite: [ConfigWriteTarget, string[] | null][] =
+    !on || off.includes(name) ? [[OFF, next.length === 0 ? null : next]] : [];
+  return on && only !== null && !only.includes(name) ? [...offWrite, [ONLY, [...only, name]]] : offWrite;
+};
+
 // The switches' writes of the user config, and the reread of the list they change.
-const useSwitches = (client: Api, { off, only }: Checks) => {
+const useSwitches = (client: Api, read: Checks) => {
   const queries = useQueryClient();
   const { writing, applyOne } = useConfigWrite(client);
   const [refused, setRefused] = useState<string | null>(null);
   const set = async (name: string, on: boolean): Promise<boolean> => {
     setRefused(null);
-    const next = on ? off.filter((one) => one !== name) : [...new Set([...off, name])];
-    let result = await applyOne(OFF, next.length === 0 ? null : next);
-    if (result.ok && on && only !== null && !only.includes(name)) result = await applyOne(ONLY, [...only, name]);
-    if (!result.ok) setRefused(result.message);
+    // One write, or two in order where `scoring.scorers` left the check out.
+    const [first, second] = switchWrites(read, name, on);
+    let result = first && (await applyOne(...first));
+    if (second && result?.ok !== false) result = await applyOne(...second);
+    if (result?.ok === false) setRefused(result.message);
     await queries.invalidateQueries({ queryKey: ['checks'] });
-    return result.ok;
+    return result?.ok !== false;
   };
   return { writing, refused, set };
 };
