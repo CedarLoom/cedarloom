@@ -17,8 +17,8 @@ const SHORT = { month: 'short', day: 'numeric' } as const;
 const days = { day: utc({ dateStyle: 'medium' }), hour: utc({ dateStyle: 'medium', timeStyle: 'short' }) };
 const shortDays = { day: utc(SHORT), hour: utc({ ...SHORT, ...HOUR }) };
 const writtenBy = ({ day, hour }: typeof days, value: string): string => {
-  const [date = '', time] = value.split(' ');
-  const at = Date.parse(time === undefined ? date : `${date}T${time}Z`);
+  const [on = '', time] = value.split(' ');
+  const at = Date.parse(time === undefined ? on : `${on}T${time}Z`);
   return Number.isNaN(at) ? value : (time === undefined ? day : hour).format(at);
 };
 

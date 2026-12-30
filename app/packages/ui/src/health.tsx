@@ -244,7 +244,12 @@ const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }
           rows={(actions?.days ?? [])
             .slice(0, 14)
             .flatMap(({ day, counts }) =>
-              Object.entries(counts).map(([action, count]) => [`${day} ${action}`, dayText(day), action, String(count)]),
+              Object.entries(counts).map(([action, count]) => [
+                `${day} ${action}`,
+                dayText(day),
+                action,
+                String(count),
+              ]),
             )}
         />
       )}

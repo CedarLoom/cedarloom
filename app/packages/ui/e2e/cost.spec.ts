@@ -256,22 +256,22 @@ test.describe('on a small phone in German', () => {
     const clashes = (): Promise<string[]> =>
       chart.evaluate((svg) => {
         const whole = svg.getBoundingClientRect();
-        const labels = [...svg.querySelectorAll('text')].map((label) => ({
-          said: label.textContent,
-          box: label.getBoundingClientRect(),
-        }));
-        return labels.flatMap(({ said, box }, at) => [
-          ...(box.left < whole.left - 1 || box.right > whole.right + 1 ? [`${said} is cut`] : []),
+        const labels = Array.from(svg.querySelectorAll('text'), (label) => {
+          const { left, right, top, bottom } = label.getBoundingClientRect();
+          return { said: label.textContent, left, right, top, bottom };
+        });
+        return labels.flatMap((box, at) => [
+          ...(box.left < whole.left - 1 || box.right > whole.right + 1 ? [`${box.said} is cut`] : []),
           ...labels
             .slice(at + 1)
             .filter(
-              ({ box: other }) =>
+              (other) =>
                 box.left < other.right - 1 &&
                 other.left < box.right - 1 &&
                 box.top < other.bottom - 1 &&
                 other.top < box.bottom - 1,
             )
-            .map((other) => `${said} over ${other.said}`),
+            .map((other) => `${box.said} over ${other.said}`),
         ]);
       });
     for (const size of ['100%', '200%']) {

@@ -326,7 +326,6 @@ export const ChartFrame = ({
   numbers?: boolean;
 }): ReactNode => {
   const [box, measured] = useBox();
-  const { width } = box;
   const id = useId();
   const place = placeOf(box, x, y, height);
   const { tip, handlers } = useTip(tips, place, 'bands' in x);
@@ -337,7 +336,7 @@ export const ChartFrame = ({
         <div ref={measured} className="chart">
           <span className="chart-em" aria-hidden />
           <svg
-            width={width}
+            width={box.width}
             height={height}
             role="img"
             aria-label={label}
@@ -347,7 +346,7 @@ export const ChartFrame = ({
           >
             {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
           </svg>
-          {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
+          {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={box.width} />}
         </div>
         {(numbers || summary !== undefined) && <Numbers label={label} tips={tips} />}
       </ChartCard>

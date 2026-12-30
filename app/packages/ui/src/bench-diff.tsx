@@ -141,7 +141,8 @@ export const BenchDiff = ({
   before: string | undefined;
   after: string | undefined;
 }): ReactNode => {
-  if (before !== undefined && after !== undefined) return <Between client={client} runs={runs} before={before} after={after} />;
+  if (before !== undefined && after !== undefined)
+    return <Between client={client} runs={runs} before={before} after={after} />;
   // The list is the newest first.
   const ended = runs.filter(({ state, tries }) => state !== 'running' && tries > 0);
   const [newest] = ended;
