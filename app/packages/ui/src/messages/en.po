@@ -6182,3 +6182,63 @@ msgstr "No effect: {key} turns it off."
 #. js-lingui-explicit-id
 msgid "ui.setting.show"
 msgstr "Show {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.title"
+msgstr "Factory"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.live"
+msgstr "Live"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.summary"
+msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# project} other {# projects}}, one mark per task"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.grid"
+msgstr "Factory tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend"
+msgstr "Task states"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.repos"
+msgstr "Projects"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.state"
+msgstr "{state, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend-item"
+msgstr "{item, select, queued {Ready} working {Working} review {In review} needs {Needs you} shipped {Merged, 24 h} stuck {Stuck} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.for"
+msgstr "for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.queued-for"
+msgstr "queued {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.open-details"
+msgstr "Open details"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.github"
+msgstr "GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stat"
+msgstr "{stat, select, active {Active} needs {Needs you} stuck {Stuck} shipped {Merged, 24 h} other {{stat}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-all"
+msgstr "All projects. Pick one to focus it."
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-repo"
+msgstr "Showing {repo}. Click it again to show all."

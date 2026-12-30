@@ -416,9 +416,24 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
+  'ui.factory.for',
+  'ui.factory.github',
+  'ui.factory.grid',
+  'ui.factory.legend',
+  'ui.factory.legend-item',
+  'ui.factory.live',
+  'ui.factory.open-details',
   'ui.factory.output-unknown',
+  'ui.factory.queued-for',
+  'ui.factory.repos',
+  'ui.factory.scope-all',
+  'ui.factory.scope-repo',
   'ui.factory.show',
+  'ui.factory.stat',
+  'ui.factory.state',
   'ui.factory.stuck',
+  'ui.factory.summary',
+  'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.does',
   'ui.feature.enable',
@@ -1968,9 +1983,24 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
+  'ui.factory.for': 'age';
+  'ui.factory.github': never;
+  'ui.factory.grid': never;
+  'ui.factory.legend': never;
+  'ui.factory.legend-item': 'item';
+  'ui.factory.live': never;
+  'ui.factory.open-details': never;
   'ui.factory.output-unknown': never;
+  'ui.factory.queued-for': 'age';
+  'ui.factory.repos': never;
+  'ui.factory.scope-all': never;
+  'ui.factory.scope-repo': 'repo';
   'ui.factory.show': never;
+  'ui.factory.stat': 'stat';
+  'ui.factory.state': 'state';
   'ui.factory.stuck': 'minutes';
+  'ui.factory.summary': 'count' | 'repos';
+  'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;

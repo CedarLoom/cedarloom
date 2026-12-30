@@ -2175,9 +2175,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "stuck": ["Stuck"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
     "ui.factory.output-unknown": ["last output unknown"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Projects"],
+    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Needs you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Merged, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      ", one mark per task"
+    ],
+    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.does": [
       [
