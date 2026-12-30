@@ -1664,8 +1664,8 @@
             },
             "workMode": {
               "title": "What the watcher does",
-              "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "enum": ["off", "maintain", "active"],
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
@@ -2788,10 +2788,16 @@
               "pattern": "^\\/",
               "description": "The absolute path of the repository's clone, which has the watcher poll it too."
             },
+            "watched": {
+              "title": "Watched",
+              "type": "boolean",
+              "default": true,
+              "description": "false leaves the repository alone, whatever its owner's entry says: the watcher does not poll it, and no list shows it."
+            },
             "workMode": {
               "title": "What the watcher does",
-              "enum": ["off", "watch", "fix", "build"],
-              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is not watched; watch, it is shown and nothing starts or merges; fix, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; build, everything, new issues included. A repository's own beats its owner's; fix where neither sets one."
+              "enum": ["off", "maintain", "active"],
+              "description": "Set, the watcher polls it, an owner's with each of its repositories. What it does there: off, it is shown, nothing starts or merges, and a running agent finishes its task; maintain, only open pull requests and a red default branch are worked on, merged where the level of autonomy allows it, security alerts fixed only with the trigger alerts, and issues with the refine label refined; active, everything, new issues included. A repository's own beats its owner's; maintain where neither sets one."
             },
             "whoseWork": {
               "title": "Whose work it takes",
