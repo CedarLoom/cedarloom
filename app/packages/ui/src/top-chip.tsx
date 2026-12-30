@@ -25,7 +25,7 @@ export const KeyTip = ({
         {keys !== null && (
           <>
             {' '}
-            <Kbd size="xs">{keys}</Kbd>
+            <Kbd>{keys}</Kbd>
           </>
         )}
       </>
