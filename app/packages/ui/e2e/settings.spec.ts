@@ -1268,14 +1268,20 @@ test('autonomy: a drag only previews, and one that is given up writes nothing', 
   await page.mouse.move(x + width / 2, y + height / 3);
   await page.mouse.up();
 
-  // A scroll takes the pointer from a touch.
-  await dragTo(page, medium, low);
-  await row.locator('.stop-track').evaluate((track) => {
-    // The mouse's id differs by browser.
-    const pointerId = [0, 1].find((id) => track.hasPointerCapture(id));
-    if (pointerId === undefined) throw new Error('the drag holds no pointer');
-    track.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  // A scroll takes the pointer from a touch. The mouse's id is the browser's to choose, so it is read from the drag.
+  const track = row.locator('.stop-track');
+  const held = await track.evaluateHandle((element) => {
+    const ids: number[] = [];
+    element.addEventListener('gotpointercapture', (event) => {
+      if (event instanceof PointerEvent) ids.push(event.pointerId);
+    });
+    return ids;
   });
+  await dragTo(page, medium, low);
+  await track.evaluate((element, [pointerId]) => {
+    if (pointerId === undefined || !element.hasPointerCapture(pointerId)) throw new Error('the drag holds no pointer');
+    element.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId }));
+  }, held);
   await expect(previewed).toHaveCount(0);
   await page.mouse.up();
   await expect(medium).toBeChecked();
@@ -1315,6 +1321,7 @@ test('autonomy: a looser stop asks, critical in red, and the way back, telling a
   await expect(row.getByText('Saved. Continue after a cap follows the level.')).toBeFocused();
   await page.getByRole('button', { name: 'Undo: autonomy.actions' }).click();
   await ask.getByRole('button', { name: 'Make the change' }).click();
+  await expect(page.getByText('Taken back. Continue after a cap')).toBeVisible();
   await expect(stopOf(row, 'Critical')).toBeChecked();
   // axe reads a target half under a sticky bar as too small.
   await accessibleWhole(page);
@@ -1335,6 +1342,8 @@ test('autonomy: an action judged at one risk is Ask, Tell or Do, and what no lev
   await stopOf(closes, 'Do').click();
   await expect(question(page)).toContainText('Close finished issues: Do.');
   await question(page).getByRole('button', { name: 'Make the change' }).click();
+  // The row shows the answer before the save is sent.
+  await expect(page.getByText('Saved. Close finished issues: Do.')).toBeVisible();
   await expect(stopOf(closes, 'Do')).toBeChecked();
   await expect(actionRow(page, 'release')).toHaveCount(0);
   await page.getByRole('button', { name: /^Only when you allow it/ }).click();
