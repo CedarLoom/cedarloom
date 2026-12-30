@@ -3196,6 +3196,7 @@
           "cli": ["Terminal"],
           "app": ["App"],
           "telegram": ["Telegram"],
+          "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],
           "owner": ["Owner"],
