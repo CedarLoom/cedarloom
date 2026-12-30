@@ -4,7 +4,7 @@ import { LOGIN, repoArg, scan, Usage } from '../arguments.mts';
 import { command } from '../command.mts';
 import { write } from '../config-write.mts';
 import { resolved } from '../plugin.mts';
-import { refuseDropped, refuseUndiscovered } from '../repositories.mts';
+import { type Listed, ownerRepositories, refuseDropped, refuseUndiscovered } from '../repositories.mts';
 import { same } from '../values.mts';
 
 const isChange = (value: string): value is Mode | 'follow' => [...MODES, 'follow'].includes(value);
@@ -31,8 +31,12 @@ export default command({
   },
   async run(c) {
     // The entry it makes would have the watcher poll it, which is watch add's to start.
-    for (const repo of [c.target, ...c.follow ?? []].filter((t) => t.includes('/'))) await refuseUndiscovered(resolved(), repo);
-    for (const repo of c.mode === 'follow' ? [c.target] : c.follow ?? []) await refuseDropped(resolved(), repo);
+    const cfg = resolved();
+    // Every repository here is of one owner, so one listing does for all.
+    let listed: Promise<Listed[]> | undefined;
+    const list = (owner: string) => (listed ??= ownerRepositories(owner));
+    for (const repo of [c.target, ...c.follow ?? []].filter((t) => t.includes('/'))) await refuseUndiscovered(cfg, repo, undefined, list);
+    for (const repo of c.mode === 'follow' ? [c.target] : c.follow ?? []) await refuseDropped(cfg, repo, list);
     write(c);
   },
   action: (c) => ({ command: `mode ${c.mode}`, target: c.target }),
