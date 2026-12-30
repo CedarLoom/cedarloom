@@ -20082,14 +20082,8 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["service"],
-            "oneOf": [
-              {
-                "required": ["file"]
-              },
-              {
-                "required": ["command"]
-              }
-            ],
+            "minProperties": 2,
+            "maxProperties": 2,
             "properties": {
               "service": {
                 "enum": ["slack", "discord", "teams", "google-chat"],

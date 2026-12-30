@@ -28,7 +28,7 @@ export const validators: Record<string, Validator | undefined> = {
   "gate": { form: 'a913c52ebb240d38eb7115fbfacbf16df7f864489ee0aa436e91cc0bd8be120a', check: validate143 },
   "providers": { form: '9eb12f0e90b22298fa8104398722dcc3b83c2c7fca66d20566037659580ce700', check: validate144 },
   "alerts": { form: '9abe83b9dfb9f693682a9ab0b729027b34c8142e2401a49ab9f50a0ae8f3d46e', check: validate148 },
-  "notify": { form: '5e2fc313e719973bafa5da6613e8aa9d536729a722b3556bfd77aff9bd961679', check: validate149 },
+  "notify": { form: '1f1df9585047f0b2901d312a304036b2a79f3ebdb53de1e98bd79febdea5d897', check: validate149 },
   "accounts": { form: '5fba2fb68bb226fa979746ed25d80578facf563446ef77cc5ae23ce2f30d9344', check: validate157 },
   "usage": { form: '0572ed5154c0599e97681d1658997f8bd7aa21ee1b6e416e7008531f70f2a102', check: validate166 },
   "pluginAgent": { form: 'bee2cf06cc74454f96f01939eb419167fcb5295b1740f83761a984a3978c7071', check: validate176 },
@@ -2745,75 +2745,34 @@ if(Array.isArray(data1)){
 const len0 = data1.length;
 for(let i0=0; i0<len0; i0++){
 let data2 = data1[i0];
-const _errs7 = errors;
-let valid3 = false;
-let passing0 = null;
-const _errs8 = errors;
 if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
-if((data2.file === undefined) || (!(func0.call(data2, "file")))){
-const err1 = {instancePath:instancePath+"/chat/" + i0,params:{missingProperty: "file"}};
+if(Object.keys(data2).length > 2){
+const err1 = {instancePath:instancePath+"/chat/" + i0,params:{}};
 vErrors = joined(vErrors, [err1]);
 errors++;
 }
-}
-var _valid0 = _errs8 === errors;
-if(_valid0){
-valid3 = true;
-passing0 = 0;
-}
-const _errs9 = errors;
-if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
-if((data2.command === undefined) || (!(func0.call(data2, "command")))){
-const err2 = {instancePath:instancePath+"/chat/" + i0,params:{missingProperty: "command"}};
+if(Object.keys(data2).length < 2){
+const err2 = {instancePath:instancePath+"/chat/" + i0,params:{}};
 vErrors = joined(vErrors, [err2]);
 errors++;
 }
-}
-var _valid0 = _errs9 === errors;
-if(_valid0 && valid3){
-valid3 = false;
-passing0 = [passing0, 1];
-}
-else {
-if(_valid0){
-valid3 = true;
-passing0 = 1;
-}
-}
-if(!valid3){
-const err3 = {instancePath:instancePath+"/chat/" + i0,params:{}};
-vErrors = joined(vErrors, [err3]);
-errors++;
-}
-else {
-errors = _errs7;
-if(vErrors !== null){
-if(_errs7){
-vErrors.length = _errs7;
-}
-else {
-vErrors = null;
-}
-}
-}
-if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
 if((data2.service === undefined) || (!(func0.call(data2, "service")))){
-const err4 = {instancePath:instancePath+"/chat/" + i0,params:{missingProperty: "service"}};
-vErrors = joined(vErrors, [err4]);
+const err3 = {instancePath:instancePath+"/chat/" + i0,params:{missingProperty: "service"}};
+vErrors = joined(vErrors, [err3]);
 errors++;
 }
 for(const key1 of Object.keys(data2)){
 if(!(((key1 === "service") || (key1 === "file")) || (key1 === "command"))){
-const err5 = {instancePath:instancePath+"/chat/" + i0,params:{additionalProperty: key1}};
-vErrors = joined(vErrors, [err5]);
+const err4 = {instancePath:instancePath+"/chat/" + i0,params:{additionalProperty: key1}};
+vErrors = joined(vErrors, [err4]);
 errors++;
 }
 }
 if(data2.service !== undefined && func0.call(data2, "service")){
 let data3 = data2.service;
 if(!((((data3 === "slack") || (data3 === "discord")) || (data3 === "teams")) || (data3 === "google-chat"))){
-const err6 = {instancePath:instancePath+"/chat/" + i0+"/service",params:{}};
-vErrors = joined(vErrors, [err6]);
+const err5 = {instancePath:instancePath+"/chat/" + i0+"/service",params:{}};
+vErrors = joined(vErrors, [err5]);
 errors++;
 }
 }
@@ -2821,14 +2780,14 @@ if(data2.file !== undefined && func0.call(data2, "file")){
 let data4 = data2.file;
 if(typeof data4 === "string"){
 if(!pattern64.test(data4)){
-const err7 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
-vErrors = joined(vErrors, [err7]);
+const err6 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
+vErrors = joined(vErrors, [err6]);
 errors++;
 }
 }
 else {
-const err8 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
-vErrors = joined(vErrors, [err8]);
+const err7 = {instancePath:instancePath+"/chat/" + i0+"/file",params:{}};
+vErrors = joined(vErrors, [err7]);
 errors++;
 }
 }
@@ -2840,15 +2799,15 @@ errors = vErrors.length;
 }
 }
 else {
-const err9 = {instancePath:instancePath+"/chat/" + i0,params:{}};
-vErrors = joined(vErrors, [err9]);
+const err8 = {instancePath:instancePath+"/chat/" + i0,params:{}};
+vErrors = joined(vErrors, [err8]);
 errors++;
 }
 }
 }
 else {
-const err10 = {instancePath:instancePath+"/chat",params:{}};
-vErrors = joined(vErrors, [err10]);
+const err9 = {instancePath:instancePath+"/chat",params:{}};
+vErrors = joined(vErrors, [err9]);
 errors++;
 }
 }
@@ -2872,14 +2831,14 @@ for(let i1=0; i1<len1; i1++){
 let data9 = data8[i1];
 if(typeof data9 === "string"){
 if(!pattern68.test(data9)){
-const err11 = {instancePath:instancePath+"/providers/" + i1,params:{}};
-vErrors = joined(vErrors, [err11]);
+const err10 = {instancePath:instancePath+"/providers/" + i1,params:{}};
+vErrors = joined(vErrors, [err10]);
 errors++;
 }
 }
 else {
-const err12 = {instancePath:instancePath+"/providers/" + i1,params:{}};
-vErrors = joined(vErrors, [err12]);
+const err11 = {instancePath:instancePath+"/providers/" + i1,params:{}};
+vErrors = joined(vErrors, [err11]);
 errors++;
 }
 }
@@ -2892,8 +2851,8 @@ if(typeof item0 !== "string"){
 continue;
 }
 if(typeof indices0[item0] == "number"){
-const err13 = {instancePath:instancePath+"/providers",params:{}};
-vErrors = joined(vErrors, [err13]);
+const err12 = {instancePath:instancePath+"/providers",params:{}};
+vErrors = joined(vErrors, [err12]);
 errors++;
 break;
 }
@@ -2902,15 +2861,15 @@ indices0[item0] = i2;
 }
 }
 else {
-const err14 = {instancePath:instancePath+"/providers",params:{}};
-vErrors = joined(vErrors, [err14]);
+const err13 = {instancePath:instancePath+"/providers",params:{}};
+vErrors = joined(vErrors, [err13]);
 errors++;
 }
 }
 }
 else {
-const err15 = {instancePath,params:{}};
-vErrors = joined(vErrors, [err15]);
+const err14 = {instancePath,params:{}};
+vErrors = joined(vErrors, [err14]);
 errors++;
 }
 validate149.errors = vErrors;

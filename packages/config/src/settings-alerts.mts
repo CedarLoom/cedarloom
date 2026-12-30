@@ -29,7 +29,7 @@ export const alertForms = (d: AlertSettings): Record<string, Schema> => ({
   notify: named('Where notifications go', fields({
     ntfy: named('Notify through ntfy', secretSchema('The https URL of an ntfy topic, which is a secret: a file that holds it or a command that prints it.')),
     chat: named('Chats to notify', { type: 'array', items: ruled(CHAT_RULE, {
-      type: 'object', additionalProperties: false, required: ['service'], oneOf: [{ required: ['file'] }, { required: ['command'] }],
+      type: 'object', additionalProperties: false, required: ['service'], minProperties: 2, maxProperties: 2,
       properties: { service: { enum: [...CHATS], description: 'The chat service.' }, file: SECRET_FILE, command: SECRET_COMMAND },
     }), description: 'Chats that get every notification, each by its service and the https URL of its incoming webhook, which is a secret: a file that holds it or a command that prints it.' }),
     heartbeat: named('Heartbeat check address', secretSchema('The https ping URL of a heartbeat check, which is a secret: a file that holds it or a command that prints it.')),
