@@ -710,8 +710,9 @@ const messageOnPhone = async (page: Page, width: number): Promise<void> => {
   // The page's last read is there, so the link stands where it stays.
   await expect(page.getByRole('main')).toContainText('cedarloom overview --json');
   await used.focus();
-  // Where the message comes, just above the status line.
-  await used.evaluate((link) => window.scrollBy(0, link.getBoundingClientRect().bottom - innerHeight + 60));
+  // So low that the link stands where the message comes, just above the status line: it is too near the top to scroll there.
+  const place = await boxOf(used);
+  await page.setViewportSize({ width, height: Math.ceil(place.y + place.height + 60) });
   expect(await page.locator('.page-note').evaluate((note) => note.getBoundingClientRect().height)).toBe(0);
   const said = page.locator('.page-said').getByRole('status');
   await unmoved(page, async () => {
