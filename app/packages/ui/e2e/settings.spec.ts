@@ -18,7 +18,7 @@ import {
 import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
-import { agentsRead, featuresOf, settingsRead, topicReads } from './view-fixtures.ts';
+import { agentsRead, featuresOf, settingsRead, lateSettings, topicReads } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
@@ -490,26 +490,10 @@ test('settings: a change is saved as its field is left, and Undo writes the form
 test('settings: a field left for another page says there that it is saved, and Undo works there unless the value changed since', async ({
   page,
 }) => {
-  const sent: unknown[] = [];
-  const held = settingsRead.values.user;
-  let user: object = held;
-  const read = (): Reply => [200, { ...settingsRead, values: { ...settingsRead.values, user } }];
   // The save ends only once the page is left.
   let left = Promise.withResolvers<void>();
-  await viewWith(
-    page,
-    {
-      'GET /api/settings': read,
-      'POST /api/settings': async (request) => {
-        const { value }: { value: number | null } = request.postDataJSON();
-        sent.push(value);
-        if (value !== null) await left.promise;
-        user = value === null ? held : { ...held, daysKept: value };
-        return read();
-      },
-    },
-    '/settings/sessions',
-  );
+  const { answers, sent, hold } = lateSettings(() => left.promise);
+  await viewWith(page, answers, '/settings/sessions');
   const input = page.getByLabel('daysKept', { exact: true }).last();
   const undo = page.getByRole('button', { name: 'Undo: daysKept' });
   const said = page.locator('.page-said').getByRole('status');
@@ -531,7 +515,7 @@ test('settings: a field left for another page says there that it is saved, and U
   await page.getByRole('main').getByRole('link', { name: 'Sessions and sandbox', exact: true }).click();
   await expect(said).toHaveCount(0);
   await leaveWith('40');
-  user = { ...held, daysKept: 5 };
+  hold(5);
   await undo.click();
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(page.locator('.page-said').getByRole('alert')).toHaveText('No Undo: daysKept changed since, to 5.');
