@@ -209,10 +209,19 @@ test('running agents open with the stuck one first, move no line later, and open
 
 const factoryOf = (page: Page) => page.getByRole('region', { name: 'Factory' });
 const squaresOf = (page: Page) => factoryOf(page).getByRole('group', { name: 'Factory tasks' }).getByRole('button');
-const boxesOf = async (squares: Locator) => Promise.all((await squares.all()).map(boxOf));
+// Each square's box under its task, as the squares' order in the page is that of their places.
+const boxesOf = async (squares: Locator) =>
+  Object.fromEntries(
+    await Promise.all(
+      (await squares.all()).map(
+        async (square) =>
+          [/[\w-]+\/[\w-]+#\d+/.exec((await square.textContent()) ?? '')?.[0], await boxOf(square)] as const,
+      ),
+    ),
+  );
 
-// Home at its clock with the map's overview, where PR 20 waits for the owner once `asks` says so.
-const viewMap = async (page: Page, asks: () => string | null = () => null) => {
+// Home at its clock with the map's overview, where the first job waits for the owner once `waits` says so.
+const viewMap = async (page: Page, waits: () => boolean = () => false) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   await page.setViewportSize({ width: 1280, height: 800 });
   await viewWith(
@@ -220,10 +229,10 @@ const viewMap = async (page: Page, asks: () => string | null = () => null) => {
     {
       ...machine,
       ...dashboards,
-      'GET /api/overview': () => [
-        200,
-        { ...overview, pullRequests: overview.pullRequests.map((pull) => ({ ...pull, needsOwner: asks() })) },
-      ],
+      'GET /api/overview': () => {
+        const [first, ...rest] = overview.inProgress;
+        return [200, waits() ? { ...overview, inProgress: [{ ...first, status: 'needs-you' }, ...rest] } : overview];
+      },
     },
     '/',
   );
@@ -252,8 +261,8 @@ test('the factory map stands first with one square per task in its state', async
 });
 
 test('nothing moves on hover, a filter of the factory map or a new state', async ({ page }) => {
-  let needsOwner: string | null = null;
-  await viewMap(page, () => needsOwner);
+  let waits = false;
+  await viewMap(page, () => waits);
   const map = factoryOf(page);
   const squares = squaresOf(page);
   await expect(squares).toHaveCount(6);
@@ -270,9 +279,9 @@ test('nothing moves on hover, a filter of the factory map or a new state', async
   });
   await map.getByRole('button', { name: 'All', exact: true }).click();
   await unmoved(page, async () => {
-    needsOwner = 'a question';
+    waits = true;
     await polled(page);
-    await expect(review).toContainText('Needs you');
+    await expect(squares.filter({ hasText: 'Needs you' })).toHaveCount(2);
   });
   expect(await boxesOf(squares)).toEqual(places);
 });

@@ -144,12 +144,14 @@ const Lists = ({
   keep,
   answers: { tasks, thresholds },
   journal,
+  journalRead,
 }: {
   facts: ReactNode;
   overview: Watched;
   keep: (ref: string) => boolean;
   answers: ReturnType<typeof useAttentionAnswers>;
   journal: components['schemas']['RunList'] | null;
+  journalRead: boolean;
 }): ReactNode => {
   const records = dataOf(tasks.answered)?.tasks ?? null;
   // What follows waits for the finished tasks, so nothing moves down once they are read.
@@ -163,7 +165,7 @@ const Lists = ({
         tasks={records}
         journal={journal}
         stuckMinutes={stuckMinutes}
-        settled={journal !== null}
+        settled={journalRead}
       />
       {facts}
       <Running
@@ -236,6 +238,7 @@ const Watching = ({
   now,
   answers,
   journal,
+  journalRead,
 }: {
   keep: (ref: string) => boolean;
   ended: readonly Task[] | null;
@@ -243,6 +246,7 @@ const Watching = ({
   now: number;
   answers: ReturnType<typeof useAttentionAnswers>;
   journal: components['schemas']['RunList'] | null;
+  journalRead: boolean;
 }): ReactNode => {
   const facts = <Facts ended={ended === null ? null : endedToday(ended, now)} spent={spent} now={now} />;
   return (
@@ -256,7 +260,16 @@ const Watching = ({
         </>
       )}
     >
-      {(answer) => <Lists facts={facts} overview={answer} keep={keep} answers={answers} journal={journal} />}
+      {(answer) => (
+        <Lists
+          facts={facts}
+          overview={answer}
+          keep={keep}
+          answers={answers}
+          journal={journal}
+          journalRead={journalRead}
+        />
+      )}
     </Shown>
   );
 };
@@ -309,6 +322,7 @@ export const Home = ({ client, watched: repos }: { client: Api; watched: Watched
             now={now}
             answers={answers}
             journal={journal}
+            journalRead={journalRead.answered !== null}
           />
         )}
       </Scoped>

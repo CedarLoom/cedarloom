@@ -352,7 +352,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .factory-square[data-state="working"]:not([data-static]),
+  .factory-square[data-state="working"]:not([data-static], [data-dim]),
   .live-dot {
     animation: cl-task-pulse 2.6s ease-in-out infinite;
   }

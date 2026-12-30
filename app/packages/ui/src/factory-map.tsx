@@ -338,7 +338,7 @@ interface FactoryMapProps {
   tasks: readonly Task[] | null;
   journal: components['schemas']['RunList'] | null;
   stuckMinutes: number | null;
-  /** Whether the runs, which say what is at work, are read: the squares take their places then. */
+  /** Whether the read of the runs, which say what is at work, has ended, failed or not: the squares take their places then. */
   settled: boolean;
 }
 
@@ -368,6 +368,8 @@ export const FactoryMap = ({ overview, keep, settled, ...reads }: FactoryMapProp
   // Clear the key when its task leaves, so the card does not reopen if the task returns.
   if (hoverKey !== null && hover === null) setHoverKey(null);
   const repos = factoryRepoKeys(all);
+  // A pin ends with its repository, so a change of project scope never leaves every square dimmed.
+  if (pin !== null && !repos.some(({ repo }) => repo === pin)) setPin(null);
   const totals = factoryTotals(all, pin);
   const needsAll = all.filter(({ state }) => state === 'needs').length;
   return (
