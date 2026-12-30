@@ -106,3 +106,10 @@ test('intake tickets: a delivery of a sender the user config no longer names fil
   poll();
   assert.equal(all().length, 0);
 });
+
+test('intake tickets: a repository that keeps refusing holds back no other one', () => {
+  for (let i = 10; i < 30; i++) writeFileSync(join(dir, 'waiting', `gone.${String(i).repeat(32)}.json`), JSON.stringify({ at: '2026-11-01T00:00:00.000Z', title: 'Refused', link: null, alert: DISK }));
+  deliver('1', DISK);
+  poll({ ci: source, gone: { ...source, repo: 'acme/gone' } } as unknown as { ci: typeof source });
+  assert.deepEqual(all().map((i) => i.title), ['Disk is full']);
+});
