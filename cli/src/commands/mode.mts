@@ -27,7 +27,7 @@ export default command({
     if (mode === 'follow' && owner) throw new Usage(`mode: follow is a repository's, whose owner's mode then holds; ${USAGE}`);
     const follow = all('follow').map(repoArg);
     if (follow.length && !(owner && follow.every((repo) => same(repo.split('/')[0] ?? '', target)))) throw new Usage(`mode: --follow names repositories of the owner whose mode is set; ${USAGE}`);
-    return { name: 'mode' as const, target, mode: mode as Mode | 'follow', ...(follow.length ? { follow } : {}) };
+    return { name: 'mode' as const, target, mode, ...(follow.length ? { follow } : {}) };
   },
   async run(c) {
     // The entry it makes would have the watcher poll it, which is watch add's to start.
