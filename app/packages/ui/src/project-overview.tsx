@@ -42,7 +42,7 @@ const Work = ({ client, repo, work }: { client: Api; repo: string; work: Project
       <Listing
         columns={START_COLUMNS}
         numbers={['position']}
-        empty={text('ui.empty')}
+        empty={text('ui.project.empty', { list: 'queued' })}
         rows={work.queued.map((start, index) => [String(index), ...startCells(start, index)])}
       />
     </Section>

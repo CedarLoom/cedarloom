@@ -126,9 +126,11 @@ const TaskList = ({
   listed,
   opens,
   left,
+  empty,
 }: {
   client: Api;
   listed: readonly Task[];
+  empty: string;
   opens: Opens;
   left: string | null;
 }): ReactNode => {
@@ -156,7 +158,7 @@ const TaskList = ({
         <Listing
           columns={COLUMNS}
           numbers={['score', 'tokens']}
-          empty={text('ui.empty')}
+          empty={empty}
           rows={first.map((task) => taskRow(task, opens, left, mineOf(task)))}
           pick={pick}
         />
@@ -195,7 +197,18 @@ const useOpens = () => {
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail. The numbers and
 // trends of the listed tasks follow it.
-const Dashboard = ({ client, tasks, none }: { client: Api; tasks: Task[]; none: boolean }): ReactNode => {
+const Dashboard = ({
+  client,
+  tasks,
+  none,
+  ran,
+}: {
+  client: Api;
+  tasks: Task[];
+  none: boolean;
+  /** Whether the read held a task, so an empty list is the filters' doing. */
+  ran: boolean;
+}): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const search = useSearch({ from: '/tasks' });
@@ -209,6 +222,7 @@ const Dashboard = ({ client, tasks, none }: { client: Api; tasks: Task[]; none: 
   const selected = taskOf(tasks, sel);
   // While no project is watched the page has no filters, so none of the address hides a task.
   const listed = sorted(none ? tasks : filtered(tasks, picks, period, now), order);
+  const empty = text('ui.tasks.empty', { filtered: ran ? 'yes' : 'no' });
   return (
     <Stack>
       {none ? (
@@ -232,9 +246,15 @@ const Dashboard = ({ client, tasks, none }: { client: Api; tasks: Task[]; none: 
           }}
         />
       )}
-      <TaskList client={client} listed={listed} opens={{ select: (key) => void select(key), open }} left={left} />
+      <TaskList
+        client={client}
+        listed={listed}
+        opens={{ select: (key) => void select(key), open }}
+        left={left}
+        empty={empty}
+      />
       <TaskTiles tasks={listed} />
-      <Trends weeks={weekly(listed, tasks)} />
+      <Trends weeks={weekly(listed, tasks)} empty={empty} />
       {selected !== undefined && (
         <TaskPane
           key={sel}
@@ -266,7 +286,14 @@ export const Tasks = ({ client, watched }: { client: Api; watched: WatchedRepos 
           <NoProject link />
         ) : (
           <Scoped refs={tasks.map(({ repo }) => repo)}>
-            {(keep) => <Dashboard client={client} tasks={tasks.filter(({ repo }) => keep(repo))} none={none} />}
+            {(keep) => (
+              <Dashboard
+                client={client}
+                tasks={tasks.filter(({ repo }) => keep(repo))}
+                none={none}
+                ran={tasks.length > 0}
+              />
+            )}
           </Scoped>
         )
       }

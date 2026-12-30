@@ -19,8 +19,20 @@ import {
   hostRoom,
   scopeLimits,
 } from './health-measures.ts';
-import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, Pending, type Renewed, Shown, useAnswer, useKeptNote, useOnceTrue } from './load.tsx';
+import { Listing } from './listing.tsx';
+import {
+  type Answered,
+  dataOf,
+  Failed,
+  LoginSaid,
+  Pending,
+  refusalOf,
+  type Renewed,
+  Shown,
+  useAnswer,
+  useKeptNote,
+  useOnceTrue,
+} from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { accepted, useRequest } from './request.ts';
@@ -209,7 +221,7 @@ const Room = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNode
 const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNode => (
   <Listing
     columns={['scope', 'workers', 'open_pulls']}
-    empty={text('ui.empty')}
+    empty={text('ui.health.empty', { list: 'limits' })}
     rows={scopeLimits(overview).map(({ scope, workers, pulls }) => [
       scope,
       scope,
@@ -226,7 +238,7 @@ const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }
       {({ actions }) => (
         <Listing
           columns={['day', 'action', 'count']}
-          empty={text('ui.empty')}
+          empty={text('ui.health.empty', { list: 'actions' })}
           rows={(actions?.days ?? [])
             .slice(0, 14)
             .flatMap(({ day, counts }) =>
@@ -245,7 +257,7 @@ const Held = ({ flow }: { flow: Renewed<Schemas['Flow']> }): ReactNode => (
       {({ heldByReason }) => (
         <Listing
           columns={['reason', 'held']}
-          empty={text('ui.empty')}
+          empty={text('ui.health.empty', { list: 'held' })}
           rows={heldBars(heldByReason).map(({ reason, count, share }) => [
             reason,
             <Anchor renderRoot={(props) => <Link to="/health/held" search={{ reason }} {...props} />}>
@@ -262,22 +274,16 @@ const Held = ({ flow }: { flow: Renewed<Schemas['Flow']> }): ReactNode => (
   </Section>
 );
 
-// Every check, the failed and warning ones first, with the passed ones and the advice folded.
-const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => {
+// Every check but the failed ones, which stand above: the warning and skipped ones, then the passed ones and the advice.
+const AllChecks = ({ checks: { shown, quiet }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => {
   const links = useLinks();
   return (
     <Section title={text('ui.health.section', { section: 'checks' })}>
       <Listing
         columns={['check', 'status', 'detail', 'action']}
-        empty={text('ui.empty')}
-        rows={checkRows(shown, client, links)}
+        empty={text('ui.health.empty', { list: 'checks' })}
+        rows={checkRows([...shown.filter(({ status }) => status !== 'fail'), ...quiet], client, links)}
       />
-      {folded.length > 0 && (
-        <details>
-          <summary>{text('ui.health.folded', { count: folded.length })}</summary>
-          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(folded, client, links)} />
-        </details>
-      )}
     </Section>
   );
 };
@@ -326,35 +332,28 @@ const CheckReads = ({
   </>
 );
 
-// The failed checks of the reads that answered, and Check again.
+// The failed checks of the reads that answered; nothing where none failed.
 const Problems = ({
   setup,
   health,
   failed,
   client,
 }: {
-  setup: Renewed<Schemas['SetupChecks']>;
-  health: Renewed<Schemas['HealthReport']>;
+  setup: Read<Schemas['SetupChecks']>;
+  health: Read<Schemas['HealthReport']>;
   failed: readonly Check[];
   client: Api;
 }): ReactNode => {
   const links = useLinks();
-  const refresh = (): void => {
-    setup.refresh();
-    health.refresh();
-  };
   return (
-    <Section
-      title={text('ui.health.section', { section: 'problems' })}
-      aside={<CheckAgain client={client} refresh={refresh} />}
-    >
+    <>
       <CheckReads setup={setup} health={health} />
-      {failed.length > 0 ? (
-        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client, links)} />
-      ) : (
-        dataOf(setup.answered) !== null && dataOf(health.answered) !== null && <Empty>{text('ui.health.none')}</Empty>
+      {failed.length > 0 && (
+        <Section title={text('ui.health.section', { section: 'problems' })}>
+          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(failed, client, links)} />
+        </Section>
       )}
-    </Section>
+    </>
   );
 };
 
@@ -376,7 +375,7 @@ const Details = ({
   if (!read) return pending ? null : <Pending reads="pulls" />;
   return (
     <>
-      {checks !== null && <Advice checks={[...checks.problems, ...checks.folded]} client={client} />}
+      {checks !== null && <Advice checks={[...checks.problems, ...checks.quiet]} client={client} />}
       <HealthTiles overview={overview.answered} checks={checks} pending={pending} />
       <Section title={text('ui.health.section', { section: 'limits' })}>
         <Shown {...overview} reads="pulls">
@@ -402,10 +401,11 @@ const Details = ({
 };
 
 /**
- * The watcher's health: one sentence on whether CedarLoom works; the failed checks, then the advice; tiles of the
+ * The watcher's health: one sentence on whether CedarLoom works, with Check again; the failed checks, then the advice; tiles of the
  * watcher, its last poll and the checks that pass; each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
- * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, the anonymous report to save, and where the cedarloom plugin lives.
+ * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check that did not fail, the anonymous report to save, and where the cedarloom plugin lives.
  * The checks are those of `cedarloom doctor` and `cedarloom health`, the failed ones shown as each answers. What stands below them waits for both and the overview.
+ * A missing login shows once: as the failed login check, else as one step above the rest.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'));
@@ -419,11 +419,39 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const checks = checksOf(cli, health);
   const failed = checks?.problems.filter(({ status }) => status === 'fail') ?? [];
   const pending = setup.answered === null || healthRead.answered === null;
+  const reads = [overview, setup, healthRead, flow];
+  const missing = [
+    ...reads.map(({ answered }) => refusalOf(answered)),
+    ...(dataOf(overview.answered)?.findings ?? []),
+  ].find((one) => one?.code === 'login.missing');
+  const checked = failed.some(({ id }) => id === 'login');
+  const refresh = (): void => {
+    for (const read of reads) read.refresh();
+  };
   return (
     <Stack gap="xl">
-      <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
-      <Problems setup={setup} health={healthRead} failed={failed} client={client} />
-      <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
+      <Group justify="space-between" gap="sm">
+        <Verdict checks={checks} read={cli !== null && health !== null} pending={pending} />
+        <CheckAgain
+          client={client}
+          refresh={() => {
+            setup.refresh();
+            healthRead.refresh();
+          }}
+        />
+      </Group>
+      {missing && !checked && (
+        <Failed
+          message={text('login.missing', missing.params)}
+          refusal={{ code: 'login.missing', params: missing.params }}
+          again={refresh}
+          focus={false}
+        />
+      )}
+      <LoginSaid value={checked || missing !== undefined}>
+        <Problems setup={setup} health={healthRead} failed={failed} client={client} />
+        <Details client={client} overview={overview} checks={checks} pending={pending} flow={flow} />
+      </LoginSaid>
     </Stack>
   );
 };

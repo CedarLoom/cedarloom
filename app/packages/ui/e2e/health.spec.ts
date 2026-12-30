@@ -110,11 +110,6 @@ const onOverview = async (page: Page, panel: Locator): Promise<void> => {
   await expect(panel.getByRole('row', { name: /^Free disk space/ }).first()).toBeVisible();
 };
 
-const openFoldedChecks = async (panel: Locator): Promise<void> => {
-  await panel.getByText('1 check passed or gave advice').click();
-  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
-};
-
 // Each chart's numbers, folded under it: the watcher's week first, the usage lines last.
 const checkChartNumbers = async (page: Page): Promise<void> => {
   const numbers = page.getByRole('main').locator('.chart-numbers');
@@ -177,12 +172,9 @@ test('the health view lists the failing checks first, meters each scope against 
   await checkAccountUsage(panel);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by a ticket1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
-  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Free disk space/, /^Agent accounts: claude/]);
-  await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
-  await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
+  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^Agent accounts: claude/, /^gh/]);
   await accessibleInBoth(page);
   await checkChartNumbers(page);
-  await openFoldedChecks(panel);
   await fitsEverywhere(page);
 });
 
@@ -361,7 +353,7 @@ test('the Logs tab of Health charts, folds, searches and filters the log lines a
   await panel.getByRole('searchbox', { name: 'Search' }).fill('ACME/NOTES');
   await expect(rows).toHaveCount(2);
   await panel.getByRole('searchbox', { name: 'Search' }).fill('no such line');
-  await expect(panel).toContainText('No log line matches the levels, window, search and filter.');
+  await expect(panel).toContainText('No log line matches the search and the project filter.');
   const asked = page.waitForRequest((request) => request.url().endsWith('/api/logs?since=7d&level=info'));
   await panel.getByRole('combobox', { name: 'Levels' }).selectOption('Info and above');
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 7 days');
@@ -451,4 +443,21 @@ test('the live output counts equal lines in a row, stops following once scrolled
   await expect(note).toHaveText('Not following new output. Scroll to the end to follow again.');
   await page.keyboard.press('End');
   await expect(note).toHaveCount(0);
+});
+
+test('health with every check passed lists them, without "None." and without a box of failed checks', async ({
+  page,
+}) => {
+  const passed = { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] };
+  await viewWith(page, { ...overviewWith(), 'GET /api/setup': () => [200, passed] }, '/health');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+  await expect(panel.getByText('None.', { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('heading', { name: 'Failed checks' })).toHaveCount(0);
+});
+
+test('the first log line is in sight at 1024 x 768', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await withLogLines(page, '/health?tab=logs');
+  await expect(page.getByRole('main').locator('tbody tr').first()).toBeInViewport();
 });

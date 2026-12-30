@@ -201,7 +201,12 @@ const Entries = ({
     <>
       <ShowMore items={listed} count={FIRST}>
         {(first) => (
-          <Listing columns={COLUMNS} empty={text('ui.history.none')} rows={first.map((one) => rowOf(one, setOpen))} />
+          <Listing
+            columns={COLUMNS}
+            // A read with entries and none listed is the filters' doing.
+            empty={text('ui.history.none', { filtered: entries.length > 0 ? 'yes' : 'no' })}
+            rows={first.map((one) => rowOf(one, setOpen))}
+          />
         )}
       </ShowMore>
       {entry !== undefined && (

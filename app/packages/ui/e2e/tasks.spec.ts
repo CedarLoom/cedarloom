@@ -1152,3 +1152,19 @@ test('with no project watched, the tasks, without filters, lead to the first ste
   await main.getByRole('link', { name: 'Show the first steps' }).click();
   await expect(main.getByRole('listitem').first()).toContainText('Log in to the repository host');
 });
+
+for (const [locale, plain, filtered] of [
+  ['en-US', 'The watcher has run no task yet.', 'No task matches the filters.'],
+  ['de-DE', 'Der Watcher hat noch keine Aufgabe ausgeführt.', 'Keine Aufgabe passt zu den Filtern.'],
+] as const) {
+  test.describe(`the empty list of tasks in ${locale}`, () => {
+    test.use({ locale });
+
+    test('blames a filter only when one hid the tasks', async ({ page }) => {
+      await viewWith(page, { ...machine, 'GET /api/tasks': () => [200, { tasks: [] }] }, '/tasks');
+      await expect(page.getByRole('main').getByText(plain).first()).toBeVisible();
+      await viewWith(page, { ...machine, 'GET /api/tasks': () => [200, { tasks }] }, '/tasks?repo=acme/none');
+      await expect(page.getByRole('main').getByText(filtered).first()).toBeVisible();
+    });
+  });
+}

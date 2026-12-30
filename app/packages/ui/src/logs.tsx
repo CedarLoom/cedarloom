@@ -86,18 +86,19 @@ const Hours = ({ lines }: { lines: readonly LogLine[] }): ReactNode => {
   );
 };
 
-// The lines the filter and the search keep: per hour, then as rows with their repeats folded.
-const KeptLines = ({ lines }: { lines: readonly LogLine[] }): ReactNode =>
+// The lines the filter and the search keep, as rows with their repeats folded, then per hour; `filtered` where the read
+// held lines.
+const KeptLines = ({ lines, filtered }: { lines: readonly LogLine[]; filtered: boolean }): ReactNode =>
   lines.length === 0 ? (
-    <Empty>{text('ui.logs.none')}</Empty>
+    <Empty>{text('ui.logs.none', { filtered: filtered ? 'yes' : 'no' })}</Empty>
   ) : (
     <>
-      <Hours lines={lines} />
       <Section title={text('ui.logs.lines')}>
         <ShowMore items={countedLines(lines)} count={FIRST}>
           {(first) => <LogRows rows={first} />}
         </ShowMore>
       </Section>
+      <Hours lines={lines} />
     </>
   );
 
@@ -116,6 +117,7 @@ const ReadLines = ({ read: { lines, cut }, search }: { read: LogRead; search: st
           </Text>
         )}
         <KeptLines
+          filtered={lines.length > 0}
           lines={searched(
             lines.filter(({ ref }) => ref === null || keep(ref)),
             search,
@@ -128,8 +130,8 @@ const ReadLines = ({ read: { lines, cut }, search }: { read: LogRead; search: st
 
 /**
  * The watcher's log lines from `cedarloom logs --json` of a window and its levels, by default the warnings and errors of
- * the last 24 hours: those of the repositories the filter keeps and the watcher's own, that hold the search, per hour
- * by level, then newest first with their repeats folded.
+ * the last 24 hours: those of the repositories the filter keeps and the watcher's own, that hold the search, newest first
+ * with their repeats folded, then per hour by level.
  */
 export const Logs = ({ client }: { client: Api }): ReactNode => {
   const [level, setLevel] = useState<LogLevel>('warn');

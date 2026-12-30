@@ -89,15 +89,16 @@ const Target = ({ task: { repo, issue, pr } }: { task: Task }): ReactNode => {
 };
 
 // The tasks that ended, newest first; a row opens its task in the side column.
-const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
+const Finished = ({ tasks, keep }: { tasks: readonly Task[]; keep: (ref: string) => boolean }): ReactNode => {
   const [picked, setPicked] = useState<string | null>(null);
-  const ended = tasks
+  const every = tasks
     .flatMap((task) =>
       task.outcome === null || task.end === null || endedInQueue(task)
         ? []
         : [{ task, key: taskKey(task), outcome: task.outcome, end: task.end }],
     )
     .toSorted((a, b) => b.end.localeCompare(a.end));
+  const ended = every.filter(({ task }) => keep(task.repo));
   const open = ended.find(({ key }) => key === picked);
   return (
     <Section id="overview-finished" title={text('ui.overview.section', { section: 'finished' })}>
@@ -105,7 +106,7 @@ const Finished = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
         {(first) => (
           <Listing
             columns={['outcome', 'task', 'repo', 'time']}
-            empty={text('ui.empty')}
+            empty={text('ui.home.finished-empty', { filtered: every.length > 0 ? 'yes' : 'no' })}
             rows={first.map(({ task, key, outcome, end }) => [
               key,
               <Outcome outcome={outcome} />,
@@ -177,7 +178,7 @@ const Lists = ({
         settled={thresholds.answered !== null}
       />
       {read ? (
-        records !== null && <Finished tasks={records.filter(({ repo }) => keep(repo))} />
+        records !== null && <Finished tasks={records} keep={keep} />
       ) : (
         <Pending reads={undefined} />
       )}

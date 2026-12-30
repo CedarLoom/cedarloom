@@ -49,7 +49,10 @@ const RunListings = ({
   tasks,
   sort,
   onSort,
+  hidden,
 }: {
+  /** Whether the project filter left every run out. */
+  hidden: boolean;
   runs: readonly Run[];
   tasks: TaskTokenList['tasks'];
   sort: TemplateSort;
@@ -62,13 +65,13 @@ const RunListings = ({
       sortable={COLUMNS}
       sort={sort}
       onSort={onSort}
-      empty={text('ui.empty')}
+      empty={text('ui.flows.runs-empty', { list: hidden ? 'filtered' : 'ended' })}
       rows={sortedTemplates(templateRows(runs), sort).map(cells)}
     />
     <Listing
       columns={RUN_COLUMNS}
       numbers={['tokens']}
-      empty={text('ui.empty')}
+      empty={text('ui.flows.runs-empty', { list: hidden ? 'filtered' : 'all' })}
       rows={recentRuns(runs).map(runCells(tasks))}
     />
   </Stack>
@@ -111,9 +114,11 @@ export const TemplateRuns = ({ client }: { client: Api }): ReactNode => {
         >
           {({ runs }) => (
             <Scoped refs={runs.map(({ repo }) => repo)}>
-              {(keep) => (
-                <RunListings runs={runs.filter(({ repo }) => keep(repo))} tasks={tasks} sort={sort} onSort={sortBy} />
-              )}
+              {(keep) => {
+                const kept = runs.filter(({ repo }) => keep(repo));
+                const hidden = kept.length === 0 && runs.length > 0;
+                return <RunListings runs={kept} hidden={hidden} tasks={tasks} sort={sort} onSort={sortBy} />;
+              }}
             </Scoped>
           )}
         </Load>
