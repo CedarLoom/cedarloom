@@ -7624,9 +7624,14 @@
               "required": ["agent", "model"]
             }
           },
+          "efforts": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          },
           "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["suite", "today", "models", "k"]
+        "required": ["suite", "today", "models", "efforts", "k"]
       },
       "BenchSuggestedInput": {
         "type": "array",
@@ -20162,9 +20167,14 @@
               "additionalProperties": false
             }
           },
+          "efforts": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          },
           "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["suite", "today", "models", "k"],
+        "required": ["suite", "today", "models", "efforts", "k"],
         "additionalProperties": false
       },
       "BenchSuggested": {

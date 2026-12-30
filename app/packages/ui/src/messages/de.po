@@ -1513,7 +1513,7 @@ msgstr "{all, select, true {Keines dieser Setups lief bisher, daher sind Tokens,
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.missing"
-msgstr "{part, select, setup {Fügen Sie ein Setup hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
+msgstr "{part, select, setup {Fügen Sie Modelle hinzu.} model {Einem Setup fehlt noch das Modell.} twice {Zwei Setups sind gleich. Ändern oder entfernen Sie eines.} task {Wählen Sie mindestens eine Aufgabe.} other {Geben Sie die Versuche je Aufgabe an, 1 bis 99.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.start.no-clone"
@@ -1533,7 +1533,19 @@ msgstr "Setup {number}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add"
-msgstr "Setup hinzufügen"
+msgstr "Modelle hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.another"
+msgstr "Anderes Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.add-typed"
+msgstr "Hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.setup.close"
+msgstr "Schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.setup.add-today"
@@ -3005,7 +3017,7 @@ msgstr "Der Watcher mergt dann {task} mit diesem Commit. Das lässt sich nicht r
 
 #. js-lingui-explicit-id
 msgid "ui.gates.refused"
-msgstr "CedarLoom nimmt hier keine Antwort an: {why}. Mergen Sie den Pull Request selbst. Für spätere Freigaben setzen Sie sandbox auf srt, podman oder docker."
+msgstr "CedarLoom nimmt hier keine Antwort an, weil ein Worker ohne Sandbox gelaufen sein kann."
 
 #. js-lingui-explicit-id
 msgid "ui.gates.decided"
@@ -6246,3 +6258,15 @@ msgstr "{points} Punkte"
 #. js-lingui-explicit-id
 msgid "ui.kaizen.times"
 msgstr "{count}-mal"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.open"
+msgstr "Pull Request öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.answer.refused"
+msgstr "CedarLoom hat Ihre Antwort nicht angenommen."
+
+#. js-lingui-explicit-id
+msgid "ui.answer.output"
+msgstr "Ausgabe des Befehls"

@@ -153,6 +153,8 @@
     ],
     "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.waits": ["Waits for the bucket to refill"],
+    "ui.answer.output": ["Command output"],
+    "ui.answer.refused": ["CedarLoom did not take your answer."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
     "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
@@ -1110,10 +1112,13 @@
         }
       ]
     ],
-    "ui.bench.setup.add": ["Add a setup"],
+    "ui.bench.setup.add": ["Add models"],
     "ui.bench.setup.add-today": ["Add today's setup"],
+    "ui.bench.setup.add-typed": ["Add"],
+    "ui.bench.setup.another": ["Another model"],
     "ui.bench.setup.cap": ["Token limit per try"],
     "ui.bench.setup.checker": ["Another model checks the fixes"],
+    "ui.bench.setup.close": ["Close"],
     "ui.bench.setup.flow": ["Flow"],
     "ui.bench.setup.no-flow": ["One session, no flow"],
     "ui.bench.setup.number": ["Setup ", ["number"]],
@@ -1163,7 +1168,7 @@
         "part",
         "select",
         {
-          "setup": ["Add a setup to run."],
+          "setup": ["Add models to run."],
           "model": ["A setup has no model yet."],
           "twice": ["Two setups are the same. Change or remove one."],
           "task": ["Pick at least one task."],
@@ -2700,11 +2705,8 @@
     "ui.gates.confirm": ["Yes, merge it"],
     "ui.gates.confirm-title": ["Approve this critical change?"],
     "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
-    "ui.gates.refused": [
-      "CedarLoom takes no answer here: ",
-      ["why"],
-      ". Merge the pull request yourself. For later approvals, set sandbox to srt, podman or docker."
-    ],
+    "ui.gates.open": ["Open pull request"],
+    "ui.gates.refused": ["CedarLoom takes no answer here, because a worker may have run without a sandbox."],
     "ui.gates.title": ["Owner gates"],
     "ui.guards.action": [
       ["action", "select", { "refuse": ["Refuse"], "ask": ["Ask"], "allow": ["Allow"], "other": [["action"]] }]

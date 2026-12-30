@@ -12268,6 +12268,9 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      efforts: {
+        [key: string]: string[];
+      };
       k: number;
     };
     BenchSuggestedInput: {
@@ -18326,6 +18329,9 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      efforts: {
+        [key: string]: string[];
+      };
       k: number;
     };
     BenchSuggested: {
