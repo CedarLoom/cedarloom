@@ -1,6 +1,7 @@
 // Hooks: the services and scripts whose alerts become tickets (hooks), which the watcher's intake takes (packages/watcher/src/intake.mts).
 import type { Secret } from '@cedarloom/contracts/session';
 import { TRIGGER_NAME } from '@cedarloom/shared/run-files';
+import { chatOf } from './settings-chat.mts';
 import { SECRET_RULE } from './settings-session.mts';
 import { ABSOLUTE, type Effect, entries, fields, isObject, keyed, type Layers, named, ownRule, pattern, REPOSITORY, ruled, type Schema, strings, whole } from './values.mts';
 
@@ -22,10 +23,11 @@ export function resolveHooks({ user }: Layers): HookSettings {
   return { hooks: { port: set?.port ?? PORT.default, sources: Object.fromEntries((entries(set?.sources ?? {}) as [string, HookSource][]).map(([name, source]) => [name, Object.fromEntries(entries(source)) as HookSource])) } };
 }
 
-// The sources a user config's hooks holds, as text, to tell a change by; empty where it holds none.
-export const hooksText = (doc: unknown): string => {
-  const hooks = isObject(doc) ? doc['hooks'] : undefined;
-  return isObject(hooks) && isObject(hooks['sources']) && entries(hooks['sources']).length ? JSON.stringify(hooks) : '';
+// What the intake does by a user config, its hooks and chat, as text to tell a change by; empty where it has nothing to do.
+export const intakeText = (doc: unknown): string => {
+  const hooks = isObject(doc) ? doc['hooks'] : undefined, chat = chatOf(doc);
+  const listens = isObject(hooks) && isObject(hooks['sources']) && entries(hooks['sources']).length > 0;
+  return listens || entries(chat).length ? JSON.stringify([listens ? hooks : null, chat]) : '';
 };
 
 const FIELD_RULE = 'must be the place of a field in the JSON body, its keys joined by dots, as data.event.title';
