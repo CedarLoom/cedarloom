@@ -697,7 +697,7 @@ const savedPulse = (): Answers => {
       { name: 'days', description: 'Days to count.', schema: { type: 'integer', default: 30 }, value: held['days'] },
       { name: 'label', description: 'Its label.', schema: { enum: ['Team', null] }, value: held['label'] },
     ];
-    return [200, [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings }]];
+    return [200, [{ id: 'pulse', version: '1.0.0', approved: true, views: [], actions: [], settings, themes: [] }]];
   };
   const save = () => {
     held = saves.shift() ?? {};
