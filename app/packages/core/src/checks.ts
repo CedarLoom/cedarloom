@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { argumentText } from './kaizen.ts';
+import { argumentText, runPlace } from './kaizen.ts';
 import { RepoName } from './watcher-control.ts';
 
 /** A check's name as one argument of `cedarloom scorer`: never a flag, without control characters. */
@@ -56,9 +56,7 @@ export const CheckTrial = z.object({
       label: z.string(),
       passed: z.boolean(),
       reason: z.string(),
-      repo: RepoName.nullable(),
-      issue: z.int().positive().nullable(),
-      pr: z.int().positive().nullable(),
+      ...runPlace,
     }),
   ),
   problems: z.array(z.string()),

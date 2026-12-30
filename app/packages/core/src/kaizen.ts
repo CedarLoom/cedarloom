@@ -11,6 +11,13 @@ const TokenTotals = z.object({
   unread: z.int().nonnegative(),
 });
 
+/** Where a graded run worked: its repository, issue and pull request, each null where it has none. */
+export const runPlace = {
+  repo: RepoName.nullable(),
+  issue: z.int().positive().nullable(),
+  pr: z.int().positive().nullable(),
+};
+
 /** The owner's verdict of a finished task. */
 export const OwnerVerdict = z.enum(['good', 'usable', 'bad']);
 export type OwnerVerdict = z.infer<typeof OwnerVerdict>;
@@ -69,9 +76,7 @@ export const RubricScores = z.object({
       label: z.string(),
       score: z.number(),
       reason: z.string(),
-      repo: RepoName.nullable(),
-      issue: z.int().positive().nullable(),
-      pr: z.int().positive().nullable(),
+      ...runPlace,
       job: z.string().nullable(),
       judged: z.boolean(),
       wrong: z.boolean(),
