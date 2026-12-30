@@ -149,18 +149,21 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 // Connects the account that sends the bot a one-time code in a private chat, and gives its id. show gets what the owner does.
 export async function pair(service: ChatService, token: string, show: (line: string) => void, dir = CHAT, code = newCode(), time = AbortSignal.timeout(PAIR_MINUTES * MINUTE)): Promise<string> {
-  const bot = await service.bot(token);
-  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}\nor open ${bot.link(code)} on the device you use ${service.title} on, and tap Start`);
-  for (let cursor: string | null = null; !time.aborted;) {
-    let events: ChatEvent[];
-    try { ({ events, cursor } = await service.receive(token, cursor, time)); } catch (e) { if (time.aborted) break; throw e; }
-    const from = events.find((e) => e.private && 'text' in e && e.text.replace(/^\/start\s+/, '').trim().toUpperCase() === code);
-    if (!from) continue;
-    // What came before the code never counts.
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeJson(cursorFile(dir, service.name), cursor);
-    await service.send(token, from.account, `This account now answers for CedarLoom. ${HELP}`);
-    return from.account;
-  }
+  const bot = await service.bot(token), link = bot.link?.(code);
+  show(`Within ${PAIR_MINUTES} minutes, send this code to ${bot.name} in ${service.title}: ${code}${link === undefined ? '' : `\nor open ${link} on the device you use ${service.title} on, and tap Start`}`);
+  const paired = new AbortController(), signal = AbortSignal.any([time, paired.signal]);
+  try {
+    for (let cursor: string | null = null; !time.aborted;) {
+      let events: ChatEvent[];
+      try { ({ events, cursor } = await service.receive(token, cursor, signal)); } catch (e) { if (time.aborted) break; throw e; }
+      const from = events.find((e) => e.private && 'text' in e && e.text.replace(/^\/start\s+/, '').trim().toUpperCase() === code);
+      if (!from) continue;
+      // What came before the code never counts.
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeJson(cursorFile(dir, service.name), cursor);
+      await service.send(token, from.account, `This account now answers for CedarLoom. ${HELP}`);
+      return from.account;
+    }
+  } finally { paired.abort(); }
   throw new Error(`no code arrived within ${PAIR_MINUTES} minutes, so nothing was connected`);
 }

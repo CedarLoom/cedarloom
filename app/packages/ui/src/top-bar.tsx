@@ -133,20 +133,24 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
 /**
  * The bar above every view: the watcher's state, full autonomy, "Free now", command palette trigger, what waits and the
  * theme button.
- * Empty until the session opens, so its box is there from the first paint.
+ * On a phone the menu button stands first, in `menu`. Else empty until the session opens, so its box is there from the
+ * first paint.
  */
 export const TopBar = ({
   client,
   watched,
+  menu,
   paletteOpen,
   onOpenPalette,
 }: {
   client: Api | null;
   watched: WatchedRepos;
+  menu: (node: HTMLElement | null) => void;
   paletteOpen: boolean;
   onOpenPalette: () => void;
 }): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
+    <span className="top-menu" ref={menu} />
     {client !== null && (
       <>
         <WatcherHint client={client} watched={watched} />

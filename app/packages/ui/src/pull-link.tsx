@@ -9,6 +9,7 @@ export const PullLink = ({
   url,
   children,
   opens,
+  className,
 }: {
   repo: string;
   number: number;
@@ -16,11 +17,12 @@ export const PullLink = ({
   children: ReactNode;
   /** Whether a click on its row follows it. */
   opens?: boolean;
+  className?: string;
 }): ReactNode => {
   const [owner = '', repo = '', ...more] = name.split('/');
   if (more.length > 0) {
     return (
-      <Anchor href={url} data-opens={opens}>
+      <Anchor href={url} data-opens={opens} {...(className !== undefined && { className })}>
         {children}
       </Anchor>
     );
@@ -28,6 +30,7 @@ export const PullLink = ({
   return (
     <Anchor
       data-opens={opens}
+      {...(className !== undefined && { className })}
       renderRoot={(props) => (
         <Link to="/pulls/$owner/$repo/$number" params={{ owner, repo, number: String(number) }} {...props} />
       )}

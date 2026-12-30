@@ -312,7 +312,7 @@ const HistoryLink = ({ task }: { task: Task }): ReactNode => {
   if (number === null) return null;
   const search = { task: itemOf({ repo: task.repo, number }), since: '90d' } as const;
   return (
-    <Anchor renderRoot={(props) => <Link to="/history" search={search} {...props} />}>
+    <Anchor className="lone-link" renderRoot={(props) => <Link to="/history" search={search} {...props} />}>
       {text('ui.view', { view: 'history' })}
     </Anchor>
   );
@@ -338,10 +338,14 @@ const TaskTitle = ({
       </Title>
       <Group gap="md">
         {title !== null && <Text c="dimmed">{ref}</Text>}
-        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+        {primaryGithub !== null && (
+          <Anchor className="lone-link" href={primaryGithub}>
+            {text('ui.details.github')}
+          </Anchor>
+        )}
         <HistoryLink task={task} />
         {task.pr !== null && links.pr !== null && (
-          <PullLink repo={task.repo} number={task.pr} url={links.pr}>
+          <PullLink className="lone-link" repo={task.repo} number={task.pr} url={links.pr}>
             {text('ui.pull.page')}
           </PullLink>
         )}

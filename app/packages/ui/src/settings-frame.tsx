@@ -46,7 +46,12 @@ export const Lines = ({ lines }: { lines: readonly { id: string; to: ReactNode; 
 );
 
 export const pageLink = (page: SettingsPage, name: string): ReactNode => (
-  <Anchor renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: page }} {...props} />}>{name}</Anchor>
+  <Anchor
+    className="lone-link"
+    renderRoot={(props) => <Link to="/settings/$topic" params={{ topic: page }} {...props} />}
+  >
+    {name}
+  </Anchor>
 );
 
 // The settings whose value says in one line what holds in each topic.
@@ -215,6 +220,18 @@ const TopicList = ({
   </nav>
 );
 
+// The way back to the entry page over the page's title.
+const Heading = ({ page, place }: { page: SettingsPage; place: string | undefined }): ReactNode => (
+  <>
+    <Anchor className="settings-back lone-link" size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
+      {text('ui.settings.overview')}
+    </Anchor>
+    <Title order={2} size="h3">
+      {page === 'changed' ? changedName(place) : topicName(page)}
+    </Title>
+  </>
+);
+
 /** A page of the settings of a place: the topics beside it, its title, the search and `children`, or what the search finds. */
 export const Frame = ({
   read,
@@ -236,16 +253,7 @@ export const Frame = ({
     <div className="settings-frame">
       {page !== undefined && <TopicList place={place} changed={changed} countOf={countOf} />}
       <Stack gap="md" maw="60rem" miw={0} flex={1}>
-        {page !== undefined && (
-          <>
-            <Anchor className="settings-back" size="sm" renderRoot={(props) => <Link to="/settings" {...props} />}>
-              {text('ui.settings.overview')}
-            </Anchor>
-            <Title order={2} size="h3">
-              {page === 'changed' ? changedName(place) : topicName(page)}
-            </Title>
-          </>
-        )}
+        {page !== undefined && <Heading page={page} place={place} />}
         <TextInput
           label={text('ui.settings.search')}
           placeholder={text('ui.settings.search-placeholder')}
