@@ -2,6 +2,7 @@
 import { SEVERITIES } from '@cedarloom/shared/order';
 import { azureConfig } from '@cedarloom/contracts/origins';
 import type { AlertKind } from '@cedarloom/contracts/alerts';
+import { REPOSITORY_GONE } from '@cedarloom/contracts/names';
 import { type CiRun, type ComparedFile, type DefaultBranch, mayBeNamed, type RepositoryProvider, type RunJob, type RunStep, type StoppedJob } from '@cedarloom/contracts/tracker';
 import { isNotFound } from '@cedarloom/providers/tracker/http';
 import { azureLinks } from './links.mts';
@@ -358,8 +359,11 @@ export const azureReads = ({ reqJson, reqCachedJson, reqText, getRepoMeta }: Azu
 
     defaultBranch: (repo, paths): DefaultBranch | null => {
       const t = targetOf(repo);
-      const meta = getRepoMeta(repo);
+      let meta: ReturnType<typeof getRepoMeta>;
+      try { meta = getRepoMeta(repo); } catch (e) { throw isNotFound(e) ? new Error(REPOSITORY_GONE) : e; }
       const name = stripRef(meta.defaultBranch) || 'main';
+      // Azure answers no other read of a disabled repository.
+      if (meta.isDisabled) return { archived: true, name, head: null, files: paths.map(() => null) };
       const headOid = self().branchHead(repo, name);
       if (!headOid) return null;
       const commitsRes = reqJson<{ value?: AzureCommit[] }>(

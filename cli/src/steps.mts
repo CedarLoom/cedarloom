@@ -10,7 +10,7 @@ import { readPolledPulls } from './polled-pulls.mts';
 import { onPath, started } from './process.mts';
 import { backText, blocked, comesBack, labelled, mergeable, mergesHere, openPrs, ownersMerge, prOf, prs, readPolledOnly, scriptGate, UNMERGEABLE } from './pulls.mts';
 import { releasedTag } from './release.mts';
-import { watchedRepos } from './repositories.mts';
+import { problems, watchedRepos } from './repositories.mts';
 import { queuedIssues } from './starts.mts';
 import { storedAnswer, storedEach, storedLogin } from './stored.mts';
 import { type Doc, isObject, printable, same, warn } from './values.mts';
@@ -178,7 +178,10 @@ let listedIssues: Promise<string[]> | undefined;
 // Where whoseWork is not all, only the user's own (ownIssues) and those the watcher here works on (heldHere), whoever they are assigned to.
 // shortcut: the newest 100 issues of a repository with each label; page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
-  const cfg = await resolving(), repos = await watchedRepos(cfg, readPolledPulls());
+  const cfg = await resolving(), watched = await watchedRepos(cfg, readPolledPulls());
+  // The read of the pull requests finds the missing and archived ones, whose issues are no owner step; a failure of it is its own kinds'.
+  await openPrs(notRead).catch(() => {});
+  const repos = watched.filter((repo) => !problems.has(repo.toLowerCase()));
   const resolvedLabels = await labelsOf(repos);
   const ok: { repo: string; home: string; labels: string[] }[] = [], trackers: typeof ok = [];
   for (const repo of repos) {
@@ -186,7 +189,7 @@ async function readOwnerIssues(notRead: (text: string) => void): Promise<string[
     if (!own || own instanceof Error) { notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`); continue; }
     ok.push({ repo, home: repo, labels: ownerIssueLabels(own) });
     // A watched repository that is a key too is read once, as itself.
-    for (const [key, t] of Object.entries(cfg.issueMap ?? {})) if (same(t.repo, repo) && !repos.some((r) => same(r, key))) trackers.push({ repo, home: key, labels: ownerIssueLabels(own) });
+    for (const [key, t] of Object.entries(cfg.issueMap ?? {})) if (same(t.repo, repo) && !watched.some((r) => same(r, key))) trackers.push({ repo, home: key, labels: ownerIssueLabels(own) });
   }
   const asks = (of: typeof ok) => of.flatMap(({ home, labels }) => labels.map((label) => ({ repo: home, args: [home, { state: 'open', label, limit: 100 }] })));
   // The watcher stores no answer of an outside tracker, and a key is no repository whose read todo --json names.

@@ -205,6 +205,7 @@ export {
   ModeChanged,
   ModeFrom,
   OwnerMode,
+  RepoProblem,
   WouldStart,
   ProjectList,
   ProjectSettings,

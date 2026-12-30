@@ -1165,6 +1165,7 @@ export const MESSAGE_IDS = [
   'ui.projects.key',
   'ui.projects.none',
   'ui.projects.own',
+  'ui.projects.problem',
   'ui.projects.switch-name',
   'ui.projects.sync',
   'ui.projects.table',
@@ -3628,6 +3629,7 @@ export interface MessagePlaceholders {
   'ui.projects.key': never;
   'ui.projects.none': never;
   'ui.projects.own': never;
+  'ui.projects.problem': 'problem' | 'repo';
   'ui.projects.switch-name': 'owner';
   'ui.projects.sync': 'ahead' | 'behind' | 'sync';
   'ui.projects.table': never;

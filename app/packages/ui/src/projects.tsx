@@ -351,6 +351,18 @@ const matrixOf = (
 const findingsOf = (...read: ({ findings: components['schemas']['WatcherOverview']['findings'] } | null)[]) =>
   read.flatMap((one) => one?.findings ?? []);
 
+// Each missing or archived project, once, with the command that stops watching it, in place of a row.
+const Problems = ({ repos }: { repos: readonly components['schemas']['WatchedRepos']['repos'][number][] }): ReactNode =>
+  repos.length > 0 && (
+    <ul className="projects-problems">
+      {repos.map(({ repo, problem = 'missing' }) => (
+        <li key={repo}>
+          {text('ui.projects.problem', { problem, repo })} <code>{`cedarloom watch remove ${repo}`}</code>
+        </li>
+      ))}
+    </ul>
+  );
+
 // The reads the projects are built from, and their tasks once the overview and the start order are read.
 const useProjects = (client: Api, watched: WatchedRepos) => {
   const { overviewRead, queueRead, journal, stuckMinutes, links } = useProjectReads(client);
@@ -368,7 +380,9 @@ const useProjects = (client: Api, watched: WatchedRepos) => {
     stuckMinutes,
     now,
     links,
-    projects: (dataOf(watched.answered)?.repos ?? []).map(({ repo }) => repo),
+    projects: (dataOf(watched.answered)?.repos ?? [])
+      .filter(({ problem }) => problem === undefined)
+      .map(({ repo }) => repo),
     pulls: dataOf(pulls.answered)?.pullRequests ?? [],
   });
   const projects = dataOf(states.answered);
@@ -391,15 +405,35 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
     <>
       {said}
       <Shown {...watched} answered={withOldest(watched.answered, read)} reads="repos">
-        {(list) => (
-          <WithFindings findings={findings}>
-            <Scoped refs={list.repos.map(({ repo }) => repo)}>
-              {(keep) => (
-                <Table client={client} organizations={organizationsOf(list, matrix, states)} keep={keep} send={send} />
-              )}
-            </Scoped>
-          </WithFindings>
-        )}
+        {(list) => {
+          const gone = list.repos.filter(({ problem }) => problem !== undefined);
+          const usable = { ...list, repos: list.repos.filter(({ problem }) => problem === undefined) };
+          // What another read says of one of them is said by its line already.
+          const names = new Set(gone.map(({ repo }) => repo));
+          const others = findings.filter(
+            (one) =>
+              !JSON.stringify(one)
+                .split(/[^\w./-]+/)
+                .some((word) => names.has(word)),
+          );
+          return (
+            <>
+              <Problems repos={gone} />
+              <WithFindings findings={others}>
+                <Scoped refs={usable.repos.map(({ repo }) => repo)}>
+                  {(keep) => (
+                    <Table
+                      client={client}
+                      organizations={organizationsOf(usable, matrix, states)}
+                      keep={keep}
+                      send={send}
+                    />
+                  )}
+                </Scoped>
+              </WithFindings>
+            </>
+          );
+        }}
       </Shown>
       {read.map(({ answered, again }, index) => (
         <FailedAnswer key={String(index)} answered={answered} again={again} />

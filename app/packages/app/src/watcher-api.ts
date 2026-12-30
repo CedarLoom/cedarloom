@@ -90,6 +90,7 @@ const shown = ({ repos, owners, pages, findings }: WatchedClones): WatchedRepos 
     modeFrom: entry.modeFrom,
     wouldStart: entry.wouldStart,
     clone: changeRoots([entry], rootOf)[0]?.root ?? null,
+    ...(entry.problem === undefined ? {} : { problem: entry.problem }),
   })),
   findings,
 });

@@ -11,7 +11,7 @@ import { Usage } from './arguments.mts';
 import { configIn, configsOf, host, hostEach, type Labels, labelsFor, labelsOf, pluginScript, repoConfigOf, type Resolved, resolving, stateFolder, watcherAsync } from './plugin.mts';
 import { LOCAL_TTL, newestOnly, type PolledBucket, polledRepos, type Pr, type PrCheck, readPolledPulls, unchanged } from './polled-pulls.mts';
 import { gate, started } from './process.mts';
-import { cedarloomFile, cedarloomFiles, watchedRepos } from './repositories.mts';
+import { cedarloomFile, cedarloomFiles, foundProblem, watchedRepos } from './repositories.mts';
 import { readAt, storedAnswer } from './stored.mts';
 import { HOUR, isObject, printable, warn } from './values.mts';
 import { listsAll, ownAuthors } from './whose.mts';
@@ -33,7 +33,7 @@ export const scriptGate = gate(4);
 export const prs = new Map<string, Pr>();
 let listedPrs: Promise<string[]> | undefined;
 // An open pull request as the repository provider lists it, with its repository's count of open ones.
-type OpenRead = { count: number | null; prs: Omit<Pr, 'state' | 'files' | 'changedFiles'>[] | null };
+type OpenRead = { archived?: true; count: number | null; prs: Omit<Pr, 'state' | 'files' | 'changedFiles'>[] | null };
 // The open pull requests of the watched repositories that may be an owner's step, newest first, in their order. Without refresh, a
 // repository whose entry in the watcher's pulls.json is younger than two polls comes from that file without calling the host; older
 // or missing repositories (and all of them with refresh) are read from the host: the newest 100 open pull requests of each, the reads
@@ -64,6 +64,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     if (!listsAll(userCfg, repo) && !own.has(repo)) continue;
     names.set(repo, labels);
     const bucket = polledOnly ? cached?.fresh.get(repo.toLowerCase()) : unchanged(cached, repo);
+    if (bucket?.archived) foundProblem(repo, 'archived');
     if (bucket) { readAt(repo, bucket.polled); newestOnly(repo, bucket.cut, bucket.prs.length); freshRepos.push([repo, bucket]); } else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
@@ -91,9 +92,12 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     const read = await hostEach<(OpenRead | null)[]>('repository', 'openPullRequests', staleRepos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })));
     const possible = staleRepos.flatMap((repo, i): [string, string, Pr][] => {
       const answer = read[i];
-      const page = answer instanceof Error ? null : answer?.[0]?.prs;
+      const found = answer instanceof Error ? undefined : answer?.[0];
+      const problem = found === null ? 'missing' : found?.archived && 'archived';
+      if (problem) { foundProblem(repo, problem); return []; }
+      const page = found?.prs;
       if (!page) {
-        notRead(`${repo}: pull requests not read: ${answer instanceof Error ? answer.message : 'the host found no such repository'}`);
+        notRead(`${repo}: pull requests not read: ${answer instanceof Error ? answer.message : 'no answer'}`);
         return [];
       }
       readAt(repo);

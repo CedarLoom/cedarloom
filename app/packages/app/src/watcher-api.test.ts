@@ -208,9 +208,12 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","workMode":"active","modeFrom":"own","wouldStart":null,"merge":true,"clone":"/nowhere/site","cloned":false}],"owners":[],"pages":{}}',
+      '{"repos":[{"repo":"acme/site","workMode":"active","modeFrom":"own","wouldStart":null,"merge":true,"clone":"/nowhere/site","cloned":false},{"repo":"acme/old","workMode":"off","modeFrom":"own","wouldStart":null,"clone":"/nowhere/old","cloned":false,"problem":"archived"}],"owners":[],"pages":{}}',
       {
-        repos: [{ repo: 'acme/site', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null }],
+        repos: [
+          { repo: 'acme/site', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null },
+          { repo: 'acme/old', workMode: 'off', modeFrom: 'own', wouldStart: null, clone: null, problem: 'archived' },
+        ],
         owners: [],
         pages: {},
         findings: [],

@@ -372,3 +372,9 @@ button.projects-cell:hover {
     min-height: 4rem;
   }
 }
+
+.projects-problems {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}

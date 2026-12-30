@@ -131,7 +131,7 @@ type ByRepo<T> = Record<string, T>;
 export type HostData = {
   open?: ByRepo<ReturnType<typeof openPr>[]>; state?: ByRepo<string>; heads?: Record<number, string>; files?: ByRepo<string>; closing?: ByRepo<object[]>; blocking?: ByRepo<object[]>;
   issues?: ByRepo<Record<string, object[]>>; items?: ByRepo<object>; merged?: ByRepo<object[]>; comments?: ByRepo<object[]>; branch?: ByRepo<string>;
-  owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; autoMergeStays?: boolean; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean;
+  owned?: ByRepo<object[]>; permission?: ByRepo<string>; created?: string; autoMergeStays?: boolean; questions?: ByRepo<object>; loggedOut?: boolean; unread?: string[]; offline?: boolean; gone?: string[]; archived?: string[];
 };
 
 // Has the host-rules.mts of fakeHost's plugin answer with answers, by repository; one without an answer gets none.
@@ -162,13 +162,15 @@ export const teamConfig = (whoseWork: string) => JSON.stringify({ workers: { tok
 export function hostAnswer(_capability: string, operation: string, repo: string, args: unknown[], data: HostData) {
   if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
   const open = (r: string) => data.open?.[r] ?? [];
+  if (data.gone?.includes(repo) && operation !== 'openPullRequests') return new Error(operation === 'defaultBranch' ? 'repository not found on the host' : 'gh: Could not resolve to a Repository');
+  const old = (r: string) => (data.archived?.includes(r) ? { archived: true } : {});
   const pr = (n: unknown) => open(repo).find((p) => p.number === Number(n));
   const kinds: Record<string, 'closing' | 'blocking' | 'items' | 'comments'> = { closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', comments: 'comments' };
   const at = (n: unknown) => data[kinds[operation] ?? 'items']?.[`${repo}#${String(n)}`];
   switch (operation) {
     case 'login': return data.loggedOut ? new Error('gh: To get started with GitHub CLI, please run:  gh auth login') : 'me';
-    case 'openPullRequests': return (args[0] as { repo: string }[]).map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
-    case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: (args[1] as string[]).map((path) => data.files?.[`${repo}/${path}`] ?? null) };
+    case 'openPullRequests': return (args[0] as { repo: string }[]).map((ask) => (data.gone?.includes(ask.repo) ? null : { ...old(ask.repo), count: open(ask.repo).length, prs: open(ask.repo), head: null }));
+    case 'defaultBranch': return { ...old(repo), name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: (args[1] as string[]).map((path) => data.files?.[`${repo}/${path}`] ?? null) };
     case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${String(args[1])}`] ?? 'OPEN' } : new Error('gh: not found');
     case 'commitChecks': return open(repo).find((p) => p.headRefOid === args[1])?.checks ?? new Error('gh: not found');
     case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');

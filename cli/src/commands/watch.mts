@@ -9,7 +9,7 @@ import { write } from '../config-write.mts';
 import { configIn, configsOf, type Labels, resolved, watcherAsync } from '../plugin.mts';
 import { readPolledPulls } from '../polled-pulls.mts';
 import { readyBoard } from '../ready-board.mts';
-import { cedarloomFiles, refuseUndiscovered, watchedRepos } from '../repositories.mts';
+import { cedarloomFiles, problemLine, problems, refuseUndiscovered, watchedRepos } from '../repositories.mts';
 import { reads, takeStored } from '../stored.mts';
 import { userDoc } from '../user-config.mts';
 import { isObject, same, warn } from '../values.mts';
@@ -38,19 +38,22 @@ async function watchList(json: boolean) {
   folders?.catch(() => { /* thrown where it is awaited, after a file not read */ });
   const pages = json ? watcherAsync('pages', JSON.stringify(names)) : undefined;
   pages?.catch(() => { /* thrown where it is awaited */ });
-  // A file not read ends the command.
-  const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error) throw file; return [repo, file]; })));
-  const repos = names.map((repo) => ({ repo, workMode: modeOf(cfg, repo), merges: levelOf(configIn(configs, repo).answers.merge) }));
+  // A file not read ends the command, but for a repository the host does not find, which is listed as missing.
+  const configs = await configsOf(new Map([...await cedarloomFiles(names)].map(([repo, file]) => { if (file instanceof Error && !problems.has(repo.toLowerCase())) throw file; return [repo, file instanceof Error ? null : file]; })));
+  const repos = names.map((repo) => {
+    const workMode = modeOf(cfg, repo), problem = problems.get(repo.toLowerCase())?.problem;
+    return { repo, workMode, merges: problem || workMode === 'off' ? 'none' as const : levelOf(configIn(configs, repo).answers.merge), ...(problem && { problem }) };
+  });
   if (folders) {
     const at = await folders, wouldStart = startable();
     const modeFrom = (repo: string) => (entryOf(cfg, repo)?.workMode ? 'own' : ownerOf(cfg, repo)?.workMode ? 'owner' : 'default');
-    const rows = repos.map((r) => ({ ...r, modeFrom: modeFrom(r.repo), wouldStart: wouldStart(r.repo, configIn(configs, r.repo).labels), ...at[r.repo] }));
+    const rows = repos.map((r) => ({ ...r, modeFrom: modeFrom(r.repo), wouldStart: r.problem ? null : wouldStart(r.repo, configIn(configs, r.repo).labels), ...at[r.repo] }));
     const owners = Object.entries(cfg.owners).flatMap(([owner, { workMode }]) => (workMode ? [{ owner, workMode }] : []));
     return console.log(JSON.stringify({ repos: rows, owners, pages: await pages, reads: reads() }, null, 2));
   }
   if (!repos.length && !process.exitCode) console.log('no watched repositories; to watch one: cedarloom watch add <owner/repo> <path>');
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
-  for (const r of repos) console.log(`${r.repo.padEnd(width)}  ${r.workMode.padEnd(8)}  merges ${MERGES[r.merges]}`);
+  for (const r of repos) console.log(r.problem ? problemLine(r.repo, r.problem) : `${r.repo.padEnd(width)}  ${r.workMode.padEnd(8)}  merges ${MERGES[r.merges]}`);
 }
 
 // Refuses to remove a repository that neither the user config names, by its own text, as a removal may repair one the loader refuses or stop

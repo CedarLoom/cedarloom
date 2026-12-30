@@ -1,11 +1,19 @@
 // The repositories the watcher works in, from the user config and the host.
-import { REPO_NAME } from '@cedarloom/contracts/names';
+import { REPO_NAME, REPOSITORY_GONE } from '@cedarloom/contracts/names';
 import { entryOf, isLeftAlone, type Watch, watchesRepo } from '@cedarloom/shared/order';
 import { configsOf, entryNames, host, repoConfigOf, type Resolved } from './plugin.mts';
 import { type PolledPulls, readPolledPulls } from './polled-pulls.mts';
 import { storedEach } from './stored.mts';
 import { userDoc } from './user-config.mts';
 import { isObject, same, warn } from './values.mts';
+
+// Why a watched repository is of no use, as the commands name it, once each, with the command that stops watching it.
+export type Problem = 'missing' | 'archived';
+const PROBLEMS: Record<Problem, string> = { missing: 'not found on the host: deleted or moved, or your login cannot see it', archived: 'archived, so nothing merges there' };
+export const problemLine = (repo: string, problem: Problem) => `${repo}: ${PROBLEMS[problem]}; to stop watching it: cedarloom watch remove ${repo}`;
+// Those this command found, by name in lower case.
+export const problems = new Map<string, { repo: string; problem: Problem }>();
+export const foundProblem = (repo: string, problem: Problem) => { problems.set(repo.toLowerCase(), { repo, problem }); };
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -66,10 +74,12 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 // The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
 // commits; an Error where it is not read, or the host gives no whole text of it.
 export async function cedarloomFiles(repos: string[]): Promise<Map<string, string | null | Error>> {
-  const read = await storedEach<{ files: (string | null | false)[] } | null>('repository', 'defaultBranch', repos.map((repo) => ({ repo, args: [repo, ['cedarloom.json']] })));
+  const read = await storedEach<{ archived?: true; files: (string | null | false)[] } | null>('repository', 'defaultBranch', repos.map((repo) => ({ repo, args: [repo, ['cedarloom.json']] })));
   return new Map(repos.map((repo, i) => {
     const branch = read[i];
+    if (branch instanceof Error && branch.message.includes(REPOSITORY_GONE)) foundProblem(repo, 'missing');
     if (branch instanceof Error || branch === undefined) return [repo, new Error(`${repo}: cedarloom.json not read: ${branch?.message ?? 'no answer'}`)];
+    if (branch?.archived) foundProblem(repo, 'archived');
     const file = branch?.files[0] ?? null;
     return [repo, file === false ? new Error(`${repo}: cedarloom.json not read: no text file, or one the host cuts`) : file];
   }));

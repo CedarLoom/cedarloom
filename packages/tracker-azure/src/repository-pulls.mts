@@ -411,6 +411,8 @@ export const azurePulls = (api: AzureApi, self: () => RepositoryProvider) => {
         try {
           const t = targetOf(repo);
           const meta = getRepoMeta(repo);
+          // Azure answers no other read of a disabled repository.
+          if (meta.isDisabled) return { archived: true, count: null, prs: null, head: null };
           const branch = stripRef(meta.defaultBranch) || 'main';
           const headOid = self().branchHead(repo, branch);
           const head = headOid ? { oid: headOid, state: summarizeChecks(self().commitChecks(repo, headOid)) } : null;

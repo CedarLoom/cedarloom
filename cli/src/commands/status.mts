@@ -4,11 +4,12 @@ import { attentionMarks } from '../attention-marks.mts';
 import { command } from '../command.mts';
 import { settingChecks } from '../doctor/guard.mts';
 import { isLeftovers, keptLines, leftoverLine } from '../leftovers.mts';
-import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, VERSION, watcher } from '../plugin.mts';
+import { installOf, PLUGIN, PLUGIN_AGENTS, pluginAgent, resolved, VERSION, watcher } from '../plugin.mts';
 import { type Limits, type MemoryUse, resourceMachineLine, type Resources, roomLine, sandboxNote, size, totalLine, weekLines } from '../resource-lines.mts';
+import { namedRepos, problemLine, problems } from '../repositories.mts';
 import { startOrder, startOrderWritten } from '../starts.mts';
 import { type Counts, liveCounts, storedCounts, storedLine, type Watched } from '../status-counts.mts';
-import { type Doc, gib, isObject, printable, warn } from '../values.mts';
+import { type Doc, gib, isObject, printable, same, warn } from '../values.mts';
 import { endedByUpdate } from '../watcher-state.mts';
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
@@ -54,7 +55,16 @@ async function status({ json, refresh, local }: { json: boolean; refresh: boolea
     const agent = pluginAgent();
     return console.log(JSON.stringify({ counts, waiting, ...s, attention: attentionCounts(), resources: r, memory, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
-  try { if (refresh || (!storedLine(watched) && !local)) await liveCounts(true, watched); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  let counts: Counts | null = null;
+  try {
+    if (!refresh && storedLine(watched)) counts = storedCounts(watched);
+    else if (!local) counts = await liveCounts(true, watched);
+  } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  // As found now, else as counted; one the config names no more is left out.
+  const found = counts?.problems ?? [...problems.values()];
+  let named: string[] = [];
+  if (found.length) try { named = namedRepos(resolved()); } catch { /* the config's own warning says why */ }
+  for (const { repo, problem } of found) if (named.some((r) => same(r, repo))) console.log(problemLine(repo, problem));
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   // The supervisor runs, the watcher under it does not.
   if (s['running'] === true && s['supervisor'] && s['started'] === null) console.log('the watcher under it ended and is started again soon; its log says why: cedarloom logs --level error');

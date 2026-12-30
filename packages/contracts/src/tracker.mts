@@ -390,13 +390,13 @@ export type OwnedRepository = { nameWithOwner: string; isArchived: boolean; isFo
 
 // A repository's default branch: its name; its newest commit with the combined state of its checks and its newest 100 commits, newest
 // first, each with whether an app authored it (bot); and the text of each file asked at its head: null for a missing file, false
-// for one that is there but cannot be read as text (binary or too large).
-export type DefaultBranch = { name: string; head: { oid: string; state: CheckState; history: { oid: string; bot: boolean }[] } | null; files: (string | null | false)[] };
+// for one that is there but cannot be read as text (binary or too large). archived: the host takes no change of the repository.
+export type DefaultBranch = { archived?: true; name: string; head: { oid: string; state: CheckState; history: { oid: string; bot: boolean }[] } | null; files: (string | null | false)[] };
 
 // A repository's open pull requests read with its default branch: their count (null where the answer gives none), the newest list
 // of them (null where none was asked or given), with their files where the provider lists them, and the default branch's newest commit with the combined state of its checks, null
 // for a repository with no commits.
-export type OpenPullRequests = { count: number | null; prs: (OpenPullRequest & Partial<ListedPullRequest>)[] | null; head: { oid: string; state: CheckState } | null };
+export type OpenPullRequests = { archived?: true; count: number | null; prs: (OpenPullRequest & Partial<ListedPullRequest>)[] | null; head: { oid: string; state: CheckState } | null };
 
 // The provider's links, which need no call but for a Forgejo run's page: they read the provider's host from the environment at each call.
 export type RepositoryLinks = {
