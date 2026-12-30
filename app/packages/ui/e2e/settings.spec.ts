@@ -430,6 +430,13 @@ test('settings: a looser change asks first and a stricter one saves at once; ref
   expect(sent).toHaveLength(3);
 });
 
+// Tab leads to the key, which the saved line hides. On a fresh page no earlier line hides it, so Tab reaches it.
+const tabbedAway = async (page: Page, input: Locator, value: string) => {
+  await page.reload();
+  await input.fill(value);
+  await input.press('Tab');
+};
+
 test('settings: a change is saved as its field is left, and Undo writes the former value or takes the setting out', async ({
   page,
 }) => {
@@ -475,10 +482,9 @@ test('settings: a change is saved as its field is left, and Undo writes the form
   await question(page).getByRole('button', { name: 'Change to 7' }).click();
   await expect(days).toContainText('Default');
   await undo.click();
-  await expect(input).toHaveValue('30');
-  // Tab leads to the key, which the saved line hides: the line takes the focus.
-  await input.fill('60');
-  await input.press('Tab');
+  // The field shows 30 before it is saved; a reload would cut that save off.
+  await expect(page.getByRole('status')).toHaveText('As it was before.');
+  await tabbedAway(page, input, '60');
   await expect(days.getByRole('status')).toBeFocused();
   await accessible(page);
   expect(sent).toEqual([30, null, 30, null, 30, 60].map((value) => ({ path: ['daysKept'], scope: 'user', value })));
