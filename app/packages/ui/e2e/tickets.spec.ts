@@ -172,13 +172,18 @@ test('an idea is filed once per press: a refusal and a lost answer keep the text
 
 test('fits from 320 to 1440 px, moves nothing on a tick and passes axe', async ({ page }) => {
   await open(page);
-  await unmoved(page, () => tick(page, 'acme/site#41'));
+  // The bar of the ticked rows comes into reach on a tick and leaves it once none is ticked.
+  await unmoved(page, () => tick(page, 'acme/site#41'), '.listing-bar');
   // The focus of the sticky bar's button scrolls on its own, so it comes first.
   await page.getByRole('button', { name: 'Put off', exact: true }).focus();
-  await unmoved(page, async () => {
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: /^Undo: / })).toBeVisible();
-  });
+  await unmoved(
+    page,
+    async () => {
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('button', { name: /^Undo: / })).toBeVisible();
+    },
+    '.listing-bar',
+  );
   await fitsEverywhere(page);
   await accessibleInBoth(page);
   await page.getByRole('button', { name: /accents/ }).click();

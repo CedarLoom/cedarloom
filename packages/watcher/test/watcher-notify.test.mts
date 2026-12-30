@@ -73,7 +73,7 @@ test('ntfy notice: a command gives the address, also in a config the loader refu
   t.mock.method(globalThis, 'fetch', async (url: string) => { posted.push(url); return new Response('OK'); });
   const lines: string[] = [];
   const send = (value: unknown) => {
-    writeFileSync(user, JSON.stringify({ daysKept: 'refused', sandbox: 'refused', watch: { repos: { 'o/w': { path: clone } } }, notify: { ntfy: value } }));
+    writeFileSync(user, JSON.stringify({ daysKept: 'refused', sandbox: 'refused', repos: { 'o/w': { path: clone } }, notify: { ntfy: value } }));
     return ntfy.send({ title: 'CedarLoom', body: 'b', kind: 'test' }, user, (line) => lines.push(line));
   };
   assert.deepEqual(await send({ command: ['/bin/cat', topic] }), [{ to: 'ntfy', failed: null }]);
@@ -144,7 +144,7 @@ test('watcher run failed without asking: one notice and one warn line for a run 
   fakeGh();
   writeFileSync(open, JSON.stringify({ issues: [], pulls: [] }));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': {} } }, autonomy: { level: 'full' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'o/w': { workMode: 'fix' } }, autonomy: { level: 'full' } }));
   const warned: string[] = [];
   const { flowEnded } = await import('../src/issues.mts');
   const { pending, logAt } = await import('../src/common.mts');

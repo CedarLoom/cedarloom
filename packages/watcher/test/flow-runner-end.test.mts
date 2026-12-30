@@ -108,7 +108,7 @@ test('the retry of a run whose worker ended without a result goes on from the co
   mkdirSync(join(s.clone, '.github'), { recursive: true });
   writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
   try {
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], autonomy: { level: 'medium' } } } } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), repos: { 'o/r': { ...JSON.parse(before).repos['o/r'], autonomy: { level: 'medium' } } } }));
     gh({ issue: { labels: [{ name: 'cl:risk:medium' }] }, autonomy: { level: 'medium' }, origin, branch: s.branch, checks: [], answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const first = startFlowRun(s), tree = flowWorktree(first);
     await advanceFlowRun(first);

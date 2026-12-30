@@ -21,12 +21,12 @@ type Config = ReturnType<typeof resolveConfig>;
 // The flow Implement runs without one named: a replay stands for it, as each is one worker session on the task.
 const PLAIN = 'builtin/implement';
 
-// The config of repo's clone: the current one, else the path of its watch entry. undefined without that clone, or with a refused config,
+// The config of repo's clone: the current one, else the path of its repos entry. undefined without that clone, or with a refused config,
 // so its runs still show.
 export function configOf(repo: string | null): Config | undefined {
   try {
     if (repo === null) return undefined;
-    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }).watch, repo)?.path;
+    const project = sameRepo(originRepo(process.cwd()), repo) ? git(process.cwd(), 'rev-parse', '--show-toplevel') : entryOf(resolveConfig({ project: null, repo }), repo)?.path;
     return project === undefined || !existsSync(project) ? undefined : resolveConfig({ project });
   } catch (e) {
     if (!(e instanceof Refused)) throw e;

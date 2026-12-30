@@ -537,20 +537,20 @@ describe('a write that changes what kept answers say', () => {
   });
 });
 
-describe("a setting of a repository's own watch entry", () => {
+describe("a setting of a repository's own entry", () => {
   const REPO = 'acme/site.github.io';
   // What cedarloom project prints for REPO of the watched owner acme.
   const recorded = () => {
     const { acts, settings } = JSON.parse(
       readFileSync(new URL('../../use-cases/src/fixtures/project.json', import.meta.url), 'utf8'),
     );
-    const entry = ['watch', 'owners', 'acme', 'repos', REPO];
+    const entry = ['repos', REPO];
     settings.workMode.key = [...entry, 'workMode'];
     return { [`cedarloom project ${REPO} --json`]: JSON.stringify({ repo: REPO, acts, settings }) };
   };
 
   it('writes the setting beside the key cedarloom project names, in the user config', async () => {
-    const at = `cedarloom config set --scope user watch.owners.acme.repos.${REPO}`;
+    const at = `cedarloom config set --scope user repos.${REPO}`;
     const writes = { [`${at}.maxWorkers 3`]: 'set\n', [`${at}.autonomy.level "low"`]: 'set\n' };
     const { send, ran } = await served({ ...recorded(), ...writes });
     const workers = { repo: REPO, setting: 'maxWorkers', value: 3 };
@@ -2044,9 +2044,12 @@ const configs = {
   [USER]: JSON.stringify({
     stacks: false,
     notify: { ntfy: { command: ['/usr/bin/printf', NTFY] } },
-    watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
     owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
-    repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
+    repos: {
+      'Acme/App': { daysKept: 14 },
+      'other/repo': { daysKept: 3 },
+      'acme/site.github.io': { workMode: 'fix', priority: 'high' },
+    },
   }),
   [PROJECT]: JSON.stringify({ stacks: false }),
 };
@@ -2121,8 +2124,8 @@ const SETS: [object, string][] = [
   [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
   [{ path: ['stacks'], scope: 'project', value: false }, 'cedarloom config set --scope project stacks false'],
   [
-    { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
-    'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
+    { path: ['repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
+    'cedarloom config set --scope user repos.acme/site.github.io.priority "low"',
   ],
   [
     { path: ['notify', 'ntfy'], scope: 'user', value: { file: '/keys/ntfy-topic' } },
@@ -2137,7 +2140,7 @@ describe('settings apply', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({
       values: {
-        user: { stacks: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        user: { stacks: false, repos: { 'acme/site.github.io': { workMode: 'fix', priority: 'high' } } },
         owner: { daysKept: 21 },
         local: { daysKept: 14 },
         project: { stacks: false },
@@ -2149,7 +2152,7 @@ describe('settings apply', () => {
     });
     // The value in effect of each key but the secrets and the maps only the user config sets, as workers.
     expect([Object.keys(body.values.user), body.inEffect]).toEqual([
-      ['stacks', 'notify', 'watch'],
+      ['stacks', 'notify', 'owners', 'repos'],
       { stacks: false, maxWorkers: 'auto' },
     ]);
     expect(JSON.stringify(body)).not.toContain(NTFY);
@@ -2240,7 +2243,7 @@ describe('settings apply refusals', () => {
   it.each([
     [['features', 'guard'], 'user'],
     [['repos', 'other/repo', 'daysKept'], 'user'],
-    [['watch', 'repos', 'acme/new', 'priority'], 'user'],
+    [['repos', 'acme/new', 'priority'], 'user'],
   ])('answers 409 and runs no config set for %j, which is no field of the %s scope', async (path, scope) => {
     const { send, ran } = await served(settingsAnswers(), configs);
     expect(await send('POST', '/api/settings', { path, scope, value: false })).toEqual([

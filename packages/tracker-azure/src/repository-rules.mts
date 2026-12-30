@@ -254,26 +254,35 @@ export const azureRules = (api: AzureApi, self: () => RepositoryProvider) => {
     return out;
   };
 
-  return {
-    login: () => {
-      const cfg = azureConfig();
-      if (cfg.hasOrg) {
-        const data = reqJson<{ authenticatedUser?: { id?: string; providerDisplayName?: string; properties?: { Account?: { $value?: string } } } }>(
-          'GET',
-          `${cfg.baseUrl}/_apis/connectionData`,
-        );
-        const u = data.authenticatedUser;
-        const name = u?.properties?.Account?.$value || u?.providerDisplayName || u?.id || '';
-        if (!name) throw new Error('Azure DevOps connectionData returned no authenticated user');
-        return name;
-      }
-      const profile = reqJson<{ emailAddress?: string; publicAlias?: string; id?: string }>(
+  // The authenticated user: the connection data of an organization names it, else the profile does.
+  const own = (): { id: string | undefined; login: string } => {
+    const cfg = azureConfig();
+    if (cfg.hasOrg) {
+      const data = reqJson<{ authenticatedUser?: { id?: string; providerDisplayName?: string; properties?: { Account?: { $value?: string } } } }>(
         'GET',
-        `https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=${API_VERSION}`,
+        `${cfg.baseUrl}/_apis/connectionData`,
       );
-      const name = profile.emailAddress || profile.publicAlias || profile.id || '';
-      if (!name) throw new Error('Azure DevOps profile returned no authenticated user');
-      return name;
+      const u = data.authenticatedUser;
+      const name = u?.properties?.Account?.$value || u?.providerDisplayName || u?.id || '';
+      if (!name) throw new Error('Azure DevOps connectionData returned no authenticated user');
+      return { id: u?.id, login: name };
+    }
+    const profile = reqJson<{ emailAddress?: string; publicAlias?: string; id?: string }>(
+      'GET',
+      `https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=${API_VERSION}`,
+    );
+    const name = profile.emailAddress || profile.publicAlias || profile.id || '';
+    if (!name) throw new Error('Azure DevOps profile returned no authenticated user');
+    return { id: profile.id, login: name };
+  };
+
+  return {
+    login: () => own().login,
+    // Whoever is in no team of the project is not looked up; a member without an identity id has its login in its place.
+    account: (of) => {
+      const found = of ? listProjectTeamMembers(of.repo).find((m) => m.login.toLowerCase() === of.login.toLowerCase() && m.id !== m.login) : own();
+      if (!found?.id) throw new Error('Azure DevOps names no such account');
+      return { host: azureConfig().host, id: found.id, login: found.login };
     },
 
     viewerPermission: (repo) => {

@@ -13,7 +13,7 @@ The [defaults the watcher took](../monitor.md#choices) in place of asking you, w
 What another [level of autonomy](../watcher/config.md#autonomy) would have done: the recorded decisions of the last 30 days that it would have answered differently, newest first, each with its action, the risk it was read at, what was done and what would have been done instead (asked, told, or done without telling you) and the link of its pull request or issue.
 
 - `<level>` is `none`, `low`, `medium`, `high`, `full` or one of your own levels. It takes the place of `autonomy.level`; an owner or a repository with a level of its own keeps that one.
-- `--repo` sets the level for that repository instead, as its watch entry would, and replays its decisions alone.
+- `--repo` sets the level for that repository instead, as its entry would, and replays its decisions alone.
 - Everything else holds as your config says today: your own levels, changed `autonomy.actions` and the `cedarloom.json` of each repository as the watcher last read it.
 - **Not replayed, only counted:** a decision whose record names no action, and one the level would not ask about but an allow or block list or a `cedarloom.json` the watcher has not kept still could. The watcher keeps that file for repositories on GitHub.
 - Each decision is replayed alone, by the one action its record names; what would have followed is unknown. The guard's own decisions in a session are not recorded, but for the ready label.

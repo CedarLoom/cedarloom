@@ -19,7 +19,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom'), { recursive: true });
 // o/a's level merges up to high risk. One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
 // Reviews start at high, so a case on another gate at a lower class needs no verdict.
-writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, flow: { gates: { review: 'high' } }, watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } } }));
+writeFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, reviewBots: { logins: ['coderabbitai[bot]'] }, flow: { gates: { review: 'high' } }, repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -653,8 +653,8 @@ const ONE_WAY = ['Alignment: low - as the issue asks.', 'Impact: low - one file.
 
 // The lines of choices.jsonl.
 const decisions = (): Record<string, unknown>[] => (existsSync(join(dir, 'choices.jsonl')) ? readFileSync(join(dir, 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-// o/a at level, as its watch entry sets it.
-const atLevel = (level: string) => ({ watch: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level } } } } });
+// o/a at level, as its entry sets it.
+const atLevel = (level: string) => ({ repos: { 'o/a': { path: join(root, 'a'), autonomy: { level } } } });
 const asksAt = (risk: string) => `o/a#10: not merged, labelled cl:needs-human: merge at ${risk} risk asks you first at ${tip('feat/7-x')}`;
 
 test('watcher merge: a merge follows the merge row at its task\'s risk: the strictest level merges nothing and asks nobody, each looser one merges up to its risk, and one without a known risk counts as critical', async () => {
@@ -1290,8 +1290,8 @@ test('watcher merge: a red fix run\'s pull request takes the gates of any other 
   await onRedMain(async () => {
     const head = tip('feat/7-x');
     const now = new Date(), at = (h: number) => `${String((now.getHours() + h) % 24).padStart(2, '0')}:00`;
-    const { watch } = JSON.parse(readFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), 'utf8'));
-    const asksHigh = { watch: { ...watch, repos: { ...watch.repos, 'o/a': { ...watch.repos['o/a'], autonomy: { level: 'low' } } } } };
+    const { repos } = JSON.parse(readFileSync(join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), 'utf8'));
+    const asksHigh = { repos: { ...repos, 'o/a': { ...repos['o/a'], autonomy: { level: 'low' } } } };
     for (const template of ['builtin/implement-review', 'builtin/implement']) {
       redFixRun('flow-red-10', 'feat/7-x', head, template);
       if (template === 'builtin/implement-review') {
@@ -1771,7 +1771,7 @@ test('watcher merge: with no settings a pull request no flow run built merges wi
 
 test('watcher merge: a repository whose trigger pull-requests names a flow with a review step gets a review of the green head, another repository gets none', async () => {
   holdsMain();
-  const only = (repo: string) => ({ config: { repos: { [repo]: { flow: REVIEWS } } } });
+  const only = (repo: string) => ({ config: { repos: { 'o/a': { path: join(root, 'a'), autonomy: { level: 'high' } }, [repo]: { path: join(root, 'a'), autonomy: { level: 'high' }, flow: REVIEWS } } } });
   for (const risk of ['high', 'critical']) {
     waitsForReview(await unbuilt(risk, {}, only('o/a')));
     merges(await unbuilt(risk, {}, only('o/other')));
@@ -1966,10 +1966,10 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 if (args[0] === 'start') appendFileSync(${JSON.stringify(started)}, JSON.stringify(readFileSync(brief, 'utf8')) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'queue-' + readFileSync(${JSON.stringify(started)}, 'utf8').split('\\n').length } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
-  const { reviewBots, watch } = JSON.parse(before);
+  const { reviewBots, repos } = JSON.parse(before);
   // A home that does not exist: the host check cannot read the machine, whose load would hold the starts, and allows 2.
   Object.assign(process.env, { HOME: join(root, 'no-home'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
-  writeFileSync(user, JSON.stringify({ maxWorkers: 4, session, reviewBots, watch, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement' }, 'red-main': { flow: 'builtin/implement' } } } }));
+  writeFileSync(user, JSON.stringify({ maxWorkers: 4, session, reviewBots, repos, flow: { triggers: { 'pull-requests': { flow: 'builtin/implement' }, 'red-main': { flow: 'builtin/implement' } } } }));
   writeFileSync(join(bin, 'gh-base'), base, { mode: 0o755 });
   writeFileSync(compared, A_TXT);
   holdsMain();
@@ -2089,7 +2089,7 @@ test('watcher merge: merge queue fault: an open pull request that names the queu
 test('watcher merge: merge queue fault: with whoseWork mine it starts no fix and asks its owner, and a fix merged by hand queues the held pull requests again', async () => {
   await queuePolls(async (poll) => {
     const user = join(process.env['XDG_CONFIG_HOME']!, 'cedarloom', 'cedarloom.json'), cfg = JSON.parse(readFileSync(user, 'utf8'));
-    cfg.watch.repos['o/a'].whoseWork = 'mine';
+    cfg.repos['o/a'].whoseWork = 'mine';
     writeFileSync(user, JSON.stringify(cfg));
     const { m, lines, enqueued } = await poll([TEN, ELEVEN]);
     assert.deepEqual([queueRuns(), enqueued], [[], []], lines.join('\n'));

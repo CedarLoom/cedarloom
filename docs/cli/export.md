@@ -68,7 +68,7 @@ Times are ISO weeks, such as `2026-W51`. Counts and tokens are whole numbers. Co
 ## What is never in the file
 
 - Names of repositories, organizations, users, accounts or machines.
-- Names of your own flows, skills, plugins, rules, models and servers. A setting keyed by such a name, such as `watch.repos`, shows as the setting alone.
+- Names of your own flows, skills, plugins, rules, models and servers. A setting keyed by such a name, such as `repos`, shows as the setting alone.
 - Paths, addresses and links.
 - Numbers of issues and pull requests, and the text of issues, prompts, logs, messages or errors.
 - The value of any setting that takes text or a number.

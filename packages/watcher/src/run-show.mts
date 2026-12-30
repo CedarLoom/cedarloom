@@ -86,7 +86,7 @@ function currents(pulls: Pulls): (run: RunState) => (v: VerdictState) => boolean
   const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
   const gitOf = (repo: string) => {
     if (!gits.has(repo)) {
-      try { paths ??= watchEntries(loader().watch); } catch { paths = null; }
+      try { paths ??= watchEntries(loader()); } catch { paths = null; }
       let git: ((...args: string[]) => string) | null = null;
       try {
         const clone = paths && cloneOf(repo, paths.get(repo.toLowerCase())?.[1], false);
@@ -140,7 +140,7 @@ function summary(s: RunState): string[] {
     `started ${s.startedAt ?? 'never'}${s.endedAt === null ? '' : `, ended ${s.endedAt}`}`,
     `steps: ${s.steps.map((t) => `${t.step} ${t.status}${minutes(t.durationMs ?? null)}`).join(', ') || 'none'}`,
     `claim: ${s.claim.active ? `held by ${s.claim.holder}, generation ${s.claim.generation}` : 'none'}`,
-    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}`).join(', ') || 'none'}`,
+    `verdicts: ${s.verdicts.map((v) => `${v.reviewer} ${v.verdict}${v.reason ? `: ${v.reason}` : ''}${v.surface ? ` (new public surface: ${v.surface.join(' ') || 'none'})` : ''}`).join(', ') || 'none'}`,
     `gates: ${Object.values(s.gates).map((g) => `${g.kind} ${g.status} at ${g.headSha}`).join(', ') || 'none'}`,
     ...(Object.keys(s.questions).length ? [`questions: ${Object.values(s.questions).map((q) => `${q.questionId} ${q.status}${q.answer ? ` (${q.answer})` : ''}`).join(', ')}`] : []),
     ...baseCommits(s),

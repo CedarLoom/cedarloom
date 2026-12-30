@@ -16,7 +16,7 @@ test('cli: pr lists the open pull requests with those that need the owner first,
 });
 
 test('cli: pr, overview and todo --local print the rows of a poll 20 minutes ago, say where it read only the newest, and ask the host for nothing', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/r': { path: '/tmp/o-r' } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const list = { sensitivePaths: [], ownerPaths: {}, reviewBots: [] };

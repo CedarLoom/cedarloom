@@ -6,7 +6,7 @@ import { type Risk, RISKS } from '@cedarloom/shared/ranks';
 import { readJson, userFile } from './files.mts';
 import { labelRisk } from './flow.mts';
 import { type GuardRules, type GuardTool, isOwn, type OwnRule, type OwnText, RULE_ACTIONS, type RuleAction, type RuleId, RULES, shippedAnswer, type ToolInputs } from './guard-rules.mts';
-import { REPO_KEYS } from './setting-keys.mts';
+import { MACHINE_LIMITS, REPO_KEYS } from './setting-keys.mts';
 import { addedUp, bool, type Effect, entries, type Env, fields, inCode, isObject, keyed, lastOf, type Layer, type Layers, named, ownRule, pattern, Refused, ruled, type Schema, shown, unknownKeys } from './values.mts';
 
 // The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
@@ -372,8 +372,10 @@ export function ownersOf(env: Env): OwnerLabels {
 // config set of one, or of a key above one, in the user, owner and local scopes (packages/guard/src/cedarloom.mts); a project config, a file
 // the owner merges unless autonomy.actions.trustPaths passes it (packages/contracts/src/owner-paths.mts), may change them only through a pull request. The watcher notes each change.
 // merge is no setting: a session that took it out of a config the loader refuses for it would let the merge row merge there.
-const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'sandboxRuntime', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.reviewCommand', 'flow.triggers.pull-requests'];
+const OWNER_SETTINGS = ['guard', 'rules', 'autonomy', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'branchRules', 'resumeOnReply', 'stacks', 'sensitivePaths', 'generated', 'ownerPaths', 'dispatchWorkflows', 'reviewFindings', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'sandboxRuntime', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'path', 'workMode', 'whoseWork', 'priority', 'areas', 'try', 'features.guard', 'features.rules', 'features.kaizen', 'features.cswap', 'features.ponytail', 'flow.gates', 'flow.points', 'flow.reviewCommand', 'flow.triggers.pull-requests'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
+// In an owners or repos entry its limits are the owner's too; the machine's, at the top level, are not.
+const ownerPathsOf = (path: string[]) => (['owners', 'repos'].includes(path[0] ?? '') ? [...OWNER_PATHS, ...MACHINE_LIMITS.map((key) => [key])] : OWNER_PATHS);
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 export function settingPath(path: string[]): string[] {
   const rest = path[0] === 'owners' ? path.slice(2) : path;
@@ -383,10 +385,10 @@ export function settingPath(path: string[]): string[] {
 }
 const startsWith = (path: string[], prefix: string[]) => prefix.every((part, i) => path[i] === part);
 // Whether a config path (its dotted segments relative to its scope's section) is an owner setting or lies inside one.
-export const ownerPath = (path: string[]): boolean => OWNER_PATHS.some((p) => startsWith(settingPath(path), p));
+export const ownerPath = (path: string[]): boolean => ownerPathsOf(path).some((p) => startsWith(settingPath(path), p));
 // Whether config set of key changes an owner setting: key is one or lies inside one, or lies above one, whose value then replaces or
 // deletes it. A repository named like a setting refuses more, never less.
-export const ownerSetting = (key: string[]): boolean => ownerPath(key) || OWNER_PATHS.some((p) => startsWith(p, settingPath(key)));
+export const ownerSetting = (key: string[]): boolean => ownerPath(key) || ownerPathsOf(key).some((p) => startsWith(p, settingPath(key)));
 // Whether config set of key changes a setting of the guard itself, in the same way.
 const GUARD_PATHS = [['guard'], ['features', 'guard']];
 export const guardSetting = (key: string[]): boolean => { const path = settingPath(key); return GUARD_PATHS.some((p) => startsWith(path, p) || startsWith(p, path)); };

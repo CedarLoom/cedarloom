@@ -98,7 +98,7 @@ const Elsewhere = ({ row, place }: { row: SettingRow; place: Place }): ReactNode
 interface PanelProps {
   client: Api;
   read: SettingsRead;
-  /** The path of the `watch` entry whose settings show; null without one. */
+  /** The path of the entry whose settings show; null without one. */
   entry: readonly string[] | null;
   owner: string;
   place: Place;
@@ -122,7 +122,7 @@ interface ChangesProps extends Omit<PanelProps, 'owner'> {
   children: (parts: Parts) => ReactNode;
 }
 
-// Whether the table of actions is open, and the times it closed.
+// Whether the actions are open, and the times they closed.
 const useOpen = () => {
   const [open, setOpen] = useState(false);
   const [refocus, setRefocus] = useState(0);
@@ -133,7 +133,7 @@ const useOpen = () => {
   return { open, setOpen, refocus, close };
 };
 
-// The actions in force and the button that opens their table, which takes the focus back as the table closes.
+// The actions in force and the button that opens their rows, which takes the focus back as they close.
 const Opener = ({
   row,
   open,
@@ -144,7 +144,7 @@ const Opener = ({
   row: SettingRow;
   open: boolean;
   busy: boolean;
-  /** Counts the times the table closed, each of which moves the focus here unless it is elsewhere. */
+  /** Counts the times the rows closed, each of which moves the focus here unless it is elsewhere. */
   refocus: number;
   toggle: () => void;
 }): ReactNode => {
@@ -170,24 +170,14 @@ const Opener = ({
   );
 };
 
-// Where a row is set, as a `cedarloom config set` names it: in the `watch` entry of the user config, or at the picked place.
+// Where a row is set, as a `cedarloom config set` names it: in the entry of the user config, or at the picked place.
 const commandOf = ({ row, field, entry, place }: Pick<ChangesProps, 'row' | 'field' | 'entry' | 'place'>): string =>
   row.entry === null
     ? setCommand(place, field.path.join('.'))
     : setCommand('user', [...(entry ?? []), ...field.path].join('.'));
 
-// The actions of a `watch` entry or of cedarloom.json and the link back, with their table below the row.
-const ActionsChanges = ({
-  client,
-  row,
-  field,
-  read,
-  entry,
-  save,
-  repo,
-  headedBy,
-  children,
-}: ChangesProps): ReactNode => {
+// The actions of an owners or repos entry or of cedarloom.json and the link back, with their table below the row.
+const ActionsChanges = ({ client, row, field, read, entry, save, repo, children }: ChangesProps): ReactNode => {
   const { open, setOpen, refocus, close } = useOpen();
   const at = entry ?? [];
   const ofEntry = row.entry !== null;
@@ -209,15 +199,7 @@ const ActionsChanges = ({
     question,
     below: open && (
       <Stack gap="xs">
-        <PlaceActions
-          read={read}
-          field={field}
-          of={of}
-          keyName={row.id}
-          headedBy={headedBy}
-          change={change}
-          asked={asked}
-        />
+        <PlaceActions read={read} field={field} of={of} keyName={row.id} change={change} asked={asked} />
         <Group gap="xs">
           <Button size="xs" variant="default" disabled={change.busy} onClick={close}>
             {text('ui.settings.close')}
@@ -228,7 +210,7 @@ const ActionsChanges = ({
   });
 };
 
-// Saves a row's setting, in its `watch` entry of the user config or at the picked place.
+// Saves a row's setting, in its entry of the user config or at the picked place.
 const saveOf =
   ({
     client,

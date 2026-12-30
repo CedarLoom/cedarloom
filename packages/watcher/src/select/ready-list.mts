@@ -97,7 +97,7 @@ export function readyList(input: ReadyInput): ReadyList | null {
     return null;
   }
   // An issue as a ready start of the start order; waits: one held at this read, with why.
-  const startOf = (i: ListedIssue, t: number) => ({ repo, work: 'ready' as const, at: ref(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
+  const startOf = (i: ListedIssue, t: number) => ({ repo, home, work: 'ready' as const, at: ref(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
   const waits = (i: ListedIssue, t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   return { ...input, inside, names, ready, at, issues, ref, free, startOf, waits, waiting, board };
 }

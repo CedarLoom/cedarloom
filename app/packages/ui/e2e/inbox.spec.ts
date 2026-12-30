@@ -740,6 +740,48 @@ test('on a phone Back closes the card of an entry and leaves the inbox open, as 
   await expect.poll(entry).toBeUndefined();
 });
 
+test('on a phone the first approval is in sight with an arrow at its end, and the buttons below the list stick once an entry is ticked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { rows } = await waiting(page);
+  const first = await boxOf(rows.first());
+  expect(first.y + first.height).toBeLessThan((await boxOf(page.locator('.status-line'))).y);
+  const arrow = await boxOf(rows.first().locator('.inbox-ask-arrow'));
+  expect(first.x + first.width - (arrow.x + arrow.width)).toBeLessThan(16);
+  const dismiss = page.getByRole('main').getByRole('button', { name: /^Dismiss selected/ });
+  await expect(dismiss).not.toBeInViewport();
+  await rows.nth(1).getByRole('checkbox').check();
+  await expect(dismiss).toBeInViewport({ ratio: 1 });
+});
+
+for (const hasTouch of [true, false]) {
+  test.describe(hasTouch ? 'on a touch screen' : 'on a computer', () => {
+    test.use({ hasTouch });
+    test(`the help about the keys is ${hasTouch ? 'hidden' : 'shown'}`, async ({ page }) => {
+      await waiting(page);
+      await expect(page.getByText('Press j and k')).toBeVisible({ visible: !hasTouch });
+    });
+  });
+}
+
+test('on a phone with text at 200 % a critical merge asks again with its facts and its confirm button in sight', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { rows } = await waiting(page);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await rows.first().getByRole('button').click();
+  const sheet = page.getByRole('dialog', { name: 'Critical approval' });
+  await expect(sheet.locator('dt')).toContainText(['Risk', 'Commit', 'Checks']);
+  await sheet.getByRole('button', { name: 'Approve' }).click();
+  await expect(sheet.getByRole('button', { name: 'Yes, merge it' })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.locator('dt').filter({ hasText: 'Risk' })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.locator('dt').filter({ hasText: 'Commit' })).toBeInViewport({ ratio: 1 });
+});
+
 test('an answer the server did not send before it ended waits again', async ({ page }) => {
   const { sent, end, rows, card } = await waiting(page);
   await rows.nth(2).getByRole('button').click();

@@ -45,6 +45,27 @@ export const useSettled = (now = false): boolean => {
   return settled;
 };
 
+const FACTS_GAP = 8;
+
+// Scrolls `pane` to the facts, or as far as the buttons need, which stick within the question alone.
+const scrollToFacts = (
+  pane: Element,
+  { facts, question, buttons }: Record<'facts' | 'question' | 'buttons', Element>,
+): void => {
+  const box = pane.getBoundingClientRect();
+  const least = question.getBoundingClientRect().top + buttons.getBoundingClientRect().height - box.bottom;
+  pane.scrollTop += Math.max(facts.getBoundingClientRect().top - box.top - FACTS_GAP, least);
+};
+
+// Where large text makes a card scroll, brings its facts to the top as it asks; a side column scrolls the card it holds.
+const factsInSight = (head: HTMLElement | null): void => {
+  const card = head?.closest('.inbox-card-parts');
+  const facts = card?.querySelector('.inbox-facts');
+  const [question, buttons] = [head?.parentElement, head?.nextElementSibling];
+  if (card == null || facts == null || question == null || buttons == null) return;
+  scrollToFacts(card.closest('.side-pane-body') ?? card, { facts, question, buttons });
+};
+
 // The question before a critical merge: the pull request and the full commit.
 const MergeQuestion = ({
   gate,
@@ -67,7 +88,9 @@ const MergeQuestion = ({
     onConfirm={send}
     onCancel={cancel}
   >
-    <Code className="gate-head">{gate.head}</Code>
+    <Code className="gate-head" ref={factsInSight}>
+      {gate.head}
+    </Code>
   </QuestionBox>
 );
 
