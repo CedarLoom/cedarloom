@@ -1,6 +1,7 @@
 import { NativeSelect, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { Moon, Sun } from 'lucide-react';
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useMemo } from 'react';
+import { browserChoice } from './browser-choice.ts';
 import { text } from './message.ts';
 import { singleKeys, useSingleKeys } from './single-keys.ts';
 import { KeyTip } from './top-chip.tsx';
@@ -14,49 +15,16 @@ const CHOICES = ['auto', 'light', 'dark', 'midnight', 'paper', 'contrast'] as co
 export type ThemeChoice = (typeof CHOICES)[number];
 
 // The theme used last in each scheme, a preference of this browser; the scheme itself is Mantine's to keep.
-const STORED = 'cedarloom.theme';
-const changed = new Set<() => void>();
-// The choices a full or blocked storage did not keep, which hold until the page reloads.
-const unkept: Partial<Record<Scheme, Theme>> = {};
-
-const lastOf = (scheme: Scheme): Theme => {
-  const kept = unkept[scheme] ?? localStorage.getItem(`${STORED}.${scheme}`);
-  return THEMES[scheme].find((theme) => theme === kept) ?? scheme;
+const last = {
+  light: browserChoice<Theme>('cedarloom.theme.light', THEMES.light),
+  dark: browserChoice<Theme>('cedarloom.theme.dark', THEMES.dark),
 };
-
-const keep = (scheme: Scheme, theme: Theme): void => {
-  try {
-    localStorage.setItem(`${STORED}.${scheme}`, theme);
-    delete unkept[scheme];
-  } catch (error) {
-    console.warn('The theme choice was not saved.', error);
-    unkept[scheme] = theme;
-  }
-  for (const listener of changed) listener();
-};
-
-// `storage` tells of a change in another tab, `changed` of one in this tab.
-const subscribe = (listener: () => void): (() => void) => {
-  changed.add(listener);
-  addEventListener('storage', listener);
-  return () => {
-    changed.delete(listener);
-    removeEventListener('storage', listener);
-  };
-};
-
-const useLast = (scheme: Scheme): Theme =>
-  useSyncExternalStore(
-    subscribe,
-    () => lastOf(scheme),
-    () => lastOf(scheme),
-  );
 
 /** The theme picked, `auto` as the system, and the way to pick another. */
 export const useThemeChoice = (): [ThemeChoice, (choice: ThemeChoice) => void] => {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
-  const light = useLast('light');
-  const dark = useLast('dark');
+  const light = last.light.use();
+  const dark = last.dark.use();
   const choice = colorScheme === 'auto' ? 'auto' : { light, dark }[colorScheme];
   const choose = (next: ThemeChoice): void => {
     if (next === 'auto') {
@@ -64,7 +32,7 @@ export const useThemeChoice = (): [ThemeChoice, (choice: ThemeChoice) => void] =
       return;
     }
     const scheme = THEMES.light.some((theme) => theme === next) ? 'light' : 'dark';
-    keep(scheme, next);
+    last[scheme].choose(next);
     setColorScheme(scheme);
   };
   return [choice, choose];

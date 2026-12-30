@@ -1,40 +1,17 @@
 import { shownPct, type UsageShows } from '@cedarloom/core';
 import { SegmentedControl } from '@mantine/core';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
+import { browserChoice } from './browser-choice.ts';
 import { text } from './message.ts';
 
 // A display preference of this browser, as the theme is.
-const STORED = 'cedarloom.usage';
-const changed = new Set<() => void>();
-
-// The choice a full or blocked storage did not keep, which holds until the page reloads.
-let unkept: UsageShows | null = null;
-const stored = (): UsageShows => unkept ?? (localStorage.getItem(STORED) === 'left' ? 'left' : 'used');
+const choice = browserChoice<UsageShows>('cedarloom.usage', ['used', 'left']);
 
 /** Keeps how usage shows in this browser. */
-export const chooseUsageShows = (shows: UsageShows): void => {
-  try {
-    localStorage.setItem(STORED, shows);
-    unkept = null;
-  } catch (error) {
-    console.warn('The usage choice was not saved.', error);
-    unkept = shows;
-  }
-  for (const listener of changed) listener();
-};
-
-// `storage` tells of a change in another tab, `changed` of one in this tab.
-const subscribe = (listener: () => void): (() => void) => {
-  changed.add(listener);
-  addEventListener('storage', listener);
-  return () => {
-    changed.delete(listener);
-    removeEventListener('storage', listener);
-  };
-};
+export const chooseUsageShows = choice.choose;
 
 /** Whether usage shows as the part used, the default, or the part left. */
-export const useUsageShows = (): UsageShows => useSyncExternalStore(subscribe, stored, stored);
+export const useUsageShows = choice.use;
 
 /**
  * A used percent in the words of the choice, "62% used" or "38% left", whole unless `digits` keeps decimals; "unknown"
