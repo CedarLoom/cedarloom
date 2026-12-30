@@ -878,6 +878,7 @@ validate94.errors = vErrors;
 return errors === 0;
 }
 
+const emptyObj0 = Object.create(null);
 
 function validate91(data, {instancePath="", parentData, parentDataProperty, rootData=data, dynamicAnchors={}}={}){
 let vErrors = null;
@@ -960,7 +961,7 @@ errors++;
 }
 let i1 = data3.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data3[i1];
 if(typeof item0 !== "string"){
@@ -1008,7 +1009,7 @@ errors++;
 }
 let i3 = data5.length;
 if(i3 > 1){
-const indices1 = Object.create(null);
+const indices1 = Object.create(emptyObj0);
 for(;i3--;){
 let item1 = data5[i3];
 if(typeof item1 !== "string"){
@@ -1113,7 +1114,7 @@ errors++;
 }
 let i1 = data1.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data1[i1];
 if(typeof item0 !== "string"){
@@ -1260,7 +1261,7 @@ errors++;
 }
 let i1 = data0.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data0[i1];
 if(typeof item0 !== "string"){
@@ -2666,7 +2667,7 @@ errors++;
 }
 let i1 = data1.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data1[i1];
 if(typeof item0 !== "string"){
@@ -4455,7 +4456,7 @@ errors++;
 }
 let i2 = data2.length;
 if(i2 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i2--;){
 let item0 = data2[i2];
 if(typeof item0 !== "string"){
@@ -4508,7 +4509,7 @@ errors++;
 }
 let i4 = data4.length;
 if(i4 > 1){
-const indices1 = Object.create(null);
+const indices1 = Object.create(emptyObj0);
 for(;i4--;){
 let item1 = data4[i4];
 if(typeof item1 !== "string"){
@@ -4561,7 +4562,7 @@ errors++;
 }
 let i6 = data6.length;
 if(i6 > 1){
-const indices2 = Object.create(null);
+const indices2 = Object.create(emptyObj0);
 for(;i6--;){
 let item2 = data6[i6];
 if(typeof item2 !== "string"){
@@ -4614,7 +4615,7 @@ errors++;
 }
 let i8 = data8.length;
 if(i8 > 1){
-const indices3 = Object.create(null);
+const indices3 = Object.create(emptyObj0);
 for(;i8--;){
 let item3 = data8[i8];
 if(typeof item3 !== "string"){
@@ -4736,7 +4737,7 @@ errors++;
 }
 let i1 = data.length;
 if(i1 > 1){
-const indices0 = Object.create(null);
+const indices0 = Object.create(emptyObj0);
 for(;i1--;){
 let item0 = data[i1];
 if(typeof item0 !== "string"){
