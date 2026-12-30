@@ -160,6 +160,13 @@ test('guard: the owner alone changes the rule texts: a session neither sets rule
   assert.equal(await write(join(config, 'rules.md')), null);
 });
 
+test('guard: a session writes no scorer of the user\'s, whose command the watcher runs, and still writes a repository\'s', async (t) => {
+  const { home, config, write, shell } = owner(t, false);
+  assert.match(await write(join(config, 'scorers', 'x', 'scorer.md')) ?? '', REFUSED);
+  assert.match(await shell('echo x > "$XDG_CONFIG_HOME/cedarloom/scorers/x/check.mjs"') ?? '', REFUSED);
+  assert.equal(await write(join(home, 'repo', '.cedarloom', 'scorers', 'x', 'scorer.md')), null);
+});
+
 test('guard: a copy or a read in another folder of the config folder passes beside the word rules', async (t) => {
   const { shell } = owner(t, false);
   for (const command of ['cp ~/.config/cedarloom/skills/a.md docs/rules.md', 'grep -rn rules ~/.config/cedarloom/skills > found.txt']) assert.equal(await shell(command), null, command);
