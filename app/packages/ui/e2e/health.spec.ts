@@ -445,7 +445,7 @@ test('the live output counts equal lines in a row, stops following once scrolled
   await expect(note).toHaveCount(0);
 });
 
-test('health with every check passed lists them, without "None." and without a box of failed checks', async ({
+test('health with every check passed lists them, with no empty word and no box of failed checks', async ({
   page,
 }) => {
   const passed = { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] };
