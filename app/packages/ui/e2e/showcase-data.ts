@@ -28,6 +28,7 @@ import {
   RubricScores,
   RunListResult,
   SettingsRead,
+  SharedFile,
   HealthReport,
   SetupChecks,
   WatchedRepos,
@@ -701,6 +702,8 @@ export const PROJECT: Record<string, unknown> = {
       },
     },
   },
+  // Its cedarloom.json is committed and merged as it stands.
+  'GET /api/settings/file': SharedFile.parse({ committed: settings.values.project, merged: settings.values.project }),
   'GET /api/projects/settings': ProjectSettings.parse({
     repo: APP,
     acts: {

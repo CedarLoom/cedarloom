@@ -10,6 +10,7 @@ export {
   settingOverrides,
   settingsRead,
 } from './settings.ts';
+export { sharedFile } from './shared-file.ts';
 export {
   benchAdd,
   benchAgain,

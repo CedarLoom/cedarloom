@@ -360,8 +360,7 @@
         {
           "user": ["Ihre eigene Antwort gilt auf jeder Stufe."],
           "level": ["Eine Aktion, die diese Stufe nicht nennt, fragt bei jedem Risiko."],
-          "entry": ["Was hier nicht gesetzt ist, folgt dem, was ohne es gilt."],
-          "other": ["cedarloom.json fragt immer nur öfter: Wo Ihre eigenen Einstellungen strenger sind, gelten diese."]
+          "other": ["Was hier nicht gesetzt ist, folgt dem, was ohne es gilt."]
         }
       ],
       " Eine Änderung wird sofort gespeichert. Lässt sie mehr ohne Sie zu, fragt sie zuerst."
@@ -510,9 +509,6 @@
         }
       ],
       ["stops", "select", { "few": [" Hier kommen nur mittleres und kritisches vor."], "other": [] }]
-    ],
-    "ui.autonomy.refused": [
-      "Was durchgestrichen ist, würde mehr zulassen als Ihre eigenen Einstellungen, und cedarloom.json fragt immer nur öfter."
     ],
     "ui.autonomy.replay": ["Was wäre passiert?"],
     "ui.autonomy.replay.about": [
@@ -4637,16 +4633,7 @@
       ["value"],
       ". Das gilt, sobald es auf dem Hauptbranch ist, und nur, wo es den Wert senkt oder Sie öfter fragt."
     ],
-    "ui.project.elsewhere": [
-      [
-        "place",
-        "select",
-        {
-          "project": ["Nur für Sie auf diesem Rechner: cedarloom.json kann das nicht setzen."],
-          "other": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."]
-        }
-      ]
-    ],
+    "ui.project.elsewhere": ["Nur im Repository: Ihre eigene Konfiguration kann das nicht setzen."],
     "ui.project.fact": [
       [
         "fact",
@@ -4659,7 +4646,6 @@
         }
       ]
     ],
-    "ui.project.for-every": ["Ihre Einstellungen legen es für jedes Projekt fest."],
     "ui.project.needs": [
       "Braucht Sie: ",
       [
@@ -4687,17 +4673,6 @@
     ],
     "ui.project.nothing": ["Keine"],
     "ui.project.part": [["part", "select", { "needs": ["Braucht Sie"], "other": ["In der Warteschlange"] }]],
-    "ui.project.place": [
-      [
-        "place",
-        "select",
-        { "project": ["Im Repository, für alle, die daran arbeiten"], "other": ["Für Sie auf diesem Rechner"] }
-      ]
-    ],
-    "ui.project.places": ["Änderungen speichern"],
-    "ui.project.places.about": [
-      "Für Sie auf diesem Rechner bleibt eine Änderung in Ihrer eigenen Konfiguration. Im Repository kommt sie in die cedarloom.json Ihrer lokalen Kopie und gilt für alle, sobald Sie sie committen."
-    ],
     "ui.project.settings": [
       [
         "kind",
@@ -5289,12 +5264,38 @@
         "origin",
         "select",
         {
-          "here": ["Hier gesetzt"],
+          "here": [
+            "Hier gesetzt",
+            [
+              "standing",
+              "select",
+              {
+                "you": [", nur für Sie"],
+                "waits": [" und in cedarloom.json · nicht committet"],
+                "unmerged": [" und in cedarloom.json · noch nicht gemergt"],
+                "unknown": [" und in cedarloom.json · unbekannt, ob gemergt"],
+                "file": [" und in cedarloom.json"],
+                "other": []
+              }
+            ]
+          ],
           "level": ["Von der Stufe"],
           "inherited": ["Geerbt"],
           "owner": ["Von ", ["owner"]],
           "user": ["Von allen Projekten"],
-          "project": ["Aus cedarloom.json"],
+          "project": [
+            "Aus cedarloom.json",
+            [
+              "standing",
+              "select",
+              {
+                "waits": [" · nicht committet"],
+                "unmerged": [" · noch nicht gemergt"],
+                "unknown": [" · unbekannt, ob gemergt"],
+                "other": []
+              }
+            ]
+          ],
           "local": ["Von diesem Rechner"],
           "other": ["Standard"]
         }
@@ -5862,9 +5863,6 @@
       ]
     ],
     "ui.settings.steps.others": ["Andere Korrekturen erneut prüfen"],
-    "ui.settings.steps.refused": [
-      "Was durchgestrichen ist, würde weniger prüfen als Ihre eigenen Einstellungen, und cedarloom.json prüft immer nur mehr."
-    ],
     "ui.settings.steps.rest": [
       [
         "below",
@@ -5958,6 +5956,49 @@
     "ui.settings.undone-here": ["Wieder wie zuvor."],
     "ui.settings.unfinished": ["Noch nicht gespeichert: Fülle jede Zeile aus, mindestens die Felder mit *."],
     "ui.settings.worth": ["Einen Blick wert"],
+    "ui.share.about": [
+      "CedarLoom schreibt es in die Datei cedarloom.json von ",
+      ["repo"],
+      ". Es gilt für alle, sobald Sie die Datei committen und sie gemergt ist. Bis dahin gilt es nur für Sie. Danach nimmt CedarLoom Ihren eigenen Wert heraus."
+    ],
+    "ui.share.barred": [
+      [
+        "bar",
+        "select",
+        {
+          "looser": ["cedarloom.json kann nur strenger machen."],
+          "other": ["cedarloom.json kann das nicht enthalten."]
+        }
+      ]
+    ],
+    "ui.share.button": [
+      [
+        "copy",
+        "select",
+        { "true": ["Mit dem Team teilen"], "other": ["Mit dem Team teilen: keine Kopie auf diesem Rechner"] }
+      ]
+    ],
+    "ui.share.confirm": ["In die Datei schreiben"],
+    "ui.share.done": ["Steht in cedarloom.json. Zum Teilen committen."],
+    "ui.share.keep": ["Nur für mich behalten"],
+    "ui.share.label": ["Mit dem Team teilen: ", ["name"]],
+    "ui.share.partial": ["Ein Teil steht vielleicht noch in cedarloom.json. „Rückgängig“ nimmt ihn heraus."],
+    "ui.share.place": [
+      "Eine Änderung hier gilt nur für Sie. „Mit dem Team teilen“ schreibt sie in die Datei cedarloom.json des Repositorys, die nur strenger machen kann."
+    ],
+    "ui.share.settled": [
+      "cedarloom.json enthält ",
+      ["keys"],
+      " jetzt für alle, daher ",
+      ["count", "plural", { "one": ["ist Ihr eigener Wert"], "other": ["sind Ihre eigenen Werte"] }],
+      " herausgenommen."
+    ],
+    "ui.share.title": [
+      "„",
+      ["name"],
+      ["known", "select", { "true": [": ", ["value"]], "other": [] }],
+      "“ mit dem Team teilen?"
+    ],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.show-more": [["step"], " weitere von ", ["count"], " zeigen"],
     "ui.sidebar.link": [

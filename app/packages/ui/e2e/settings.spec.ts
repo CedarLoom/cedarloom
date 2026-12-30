@@ -17,6 +17,7 @@ import {
 } from './fixtures.ts';
 import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
+import { shareAnswers } from './share-answers.ts';
 import { linked } from './page-fixtures.ts';
 import { agentsRead, featuresOf, settingsRead, lateSettings, topicReads } from './view-fixtures.ts';
 
@@ -1534,6 +1535,96 @@ test('autonomy: an own level is added by its name, gets its answers in the same 
     { path: 'autonomy.levels.careful', value: { questions: { upTo: 'low' } } },
     { path: 'autonomy.levels.careful', value: null },
   ]);
+});
+
+const PROJECT_LIMITS = '/settings/limits?place=acme%2Fapp';
+const rowOf = (page: Page, key: string): Locator =>
+  page.getByRole('main').getByRole('group', { name: key, exact: true });
+
+for (const [language, words] of Object.entries({
+  en: { share: 'Share with the team', keep: 'Keep it only for me', write: 'Write it to the file' },
+  de: { share: 'Mit dem Team teilen', keep: 'Nur für mich behalten', write: 'In die Datei schreiben' },
+}))
+  for (const width of [390, 1280])
+    test(`project: a limit is shared by the keyboard and taken back, and nothing moves, at ${String(width)} px in ${language}`, async ({
+      page,
+    }) => {
+      test.slow();
+      await page.setViewportSize({ width, height: 844 });
+      await inLanguage(page, language);
+      const { answers, sent } = shareAnswers();
+      await viewWith(page, answers, PROJECT_LIMITS);
+      const share = rowOf(page, 'maxWorkers').getByRole('button', { name: words.share });
+      const undo = page.locator('.setting-line-said > button');
+      const asked = page.locator('.setting-question');
+      await share.focus();
+      await unmoved(page, async () => {
+        await page.keyboard.press('Enter');
+        await expect(asked.getByRole('button', { name: words.keep })).toBeFocused();
+      });
+      await questionFits(page, asked);
+      await accessibleWhole(page);
+      await page.keyboard.press('Escape');
+      await expect(share).toBeFocused();
+      expect(sent).toEqual([]);
+      await page.keyboard.press('Enter');
+      await unmoved(
+        page,
+        async () => {
+          await asked.getByRole('button', { name: words.write }).press('Enter');
+          await expect(undo).toBeVisible();
+        },
+        '.setting-line-where',
+      );
+      // The user's own value stays as it is.
+      const written = { path: ['limits', 'maxWorkers'], scope: 'project' };
+      expect(sent).toEqual([{ ...written, value: 3 }]);
+      await fits(page);
+      await accessibleWhole(page);
+      await unmoved(
+        page,
+        async () => {
+          await undo.press('Enter');
+          await expect(share).toBeVisible();
+        },
+        '.setting-line-where',
+      );
+      expect(sent.slice(1)).toEqual([{ ...written, value: null }]);
+    });
+
+test('project: a shared limit says until when it holds only for the user, whose own value goes once the file is merged', async ({
+  page,
+}) => {
+  const { answers, sent, commit, merge } = shareAnswers();
+  await viewWith(page, answers, PROJECT_LIMITS);
+  const workers = rowOf(page, 'maxWorkers');
+  await expect(workers).toContainText('Set here, only for you');
+  await workers.getByRole('button', { name: /^Share with the team/ }).click();
+  await question(page).getByRole('button', { name: 'Write it to the file' }).click();
+  await expect(page.getByRole('status')).toHaveText('Written to cedarloom.json. Commit it to share it.');
+  await page.reload();
+  await expect(workers).toContainText('Set here and in cedarloom.json · not committed');
+  commit();
+  await page.reload();
+  await expect(workers).toContainText('Set here and in cedarloom.json · not merged yet');
+  expect(sent).toHaveLength(1);
+  merge();
+  await page.reload();
+  await expect(workers).toContainText('From cedarloom.json');
+  expect(sent.slice(1)).toEqual([{ repo: 'acme/app', setting: 'maxWorkers', value: null }]);
+});
+
+test('project: what cedarloom.json may not hold has no button and says why, and without a local copy the button does', async ({
+  page,
+}) => {
+  await viewWith(page, shareAnswers().answers, PROJECT_LIMITS);
+  await expect(rowOf(page, 'maxOpenPullRequests')).toContainText('cedarloom.json can only make things stricter.');
+  await expect(rowOf(page, 'maxTokensPerWeek')).toContainText('cedarloom.json cannot hold this.');
+  await expect(page.getByRole('main').getByRole('button', { name: /^Share with the team/ })).toHaveCount(1);
+  await viewWith(page, shareAnswers({ cloned: false }).answers, PROJECT_LIMITS);
+  await expect(
+    rowOf(page, 'maxWorkers').getByRole('button', { name: 'Share with the team: no copy on this computer' }),
+  ).toBeDisabled();
 });
 
 test('autonomy: a stop asked about is not written once the actions changed elsewhere', async ({ page }) => {

@@ -101,7 +101,7 @@ export const actionNote = (change: AskedChange, name: string, words: (said: Said
   };
 };
 
-/** The change of the actions of an owners or repos entry or of a cedarloom.json, and its question for the table and, while that is not `open`, for the row. */
+/** The change of the actions of an owners or repos entry, and its question for the table and, while that is not `open`, for the row. */
 export const usePlaceActions = (
   client: Api,
   { field, user, of, repo, open }: PlaceOf & { field: SettingField; user: SettingValues; open: boolean },
@@ -136,7 +136,7 @@ interface FormProps
   of: 'user' | ActionsOf['kind'];
 }
 
-const WITHOUT = { user: 'level', entry: 'inherited', project: 'inherited', level: 'default' } as const;
+const WITHOUT = { user: 'level', entry: 'inherited', level: 'default' } as const;
 
 // The lists of each action the schema gives them to, each saved with `start`.
 const rowLists = ({
@@ -176,7 +176,7 @@ export const ActionsForm = ({ node, note, notes = [], of, ...lines }: FormProps)
   </Stack>
 );
 
-/** The actions of an owners or repos entry or of a cedarloom.json, over what applies there without them; `field` holds them and `change` writes them whole. */
+/** The actions of an owners or repos entry, over what applies there without them; `field` holds them and `change` writes them whole. */
 export const PlaceActions = ({
   read,
   field,

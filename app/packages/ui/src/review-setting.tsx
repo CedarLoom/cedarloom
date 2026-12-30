@@ -63,7 +63,7 @@ export const useReviewChoice = (client: Api, read: SettingsRead): AskedChange =>
 
 const ORIGINS = ['default', 'here'] as const;
 const originText = (origin: (typeof ORIGINS)[number]): string =>
-  text('ui.setting.origin', { origin, owner: '', looser: 'false' });
+  text('ui.setting.origin', { origin, owner: '', looser: 'false', standing: 'none' });
 
 // Where the choice comes from, what it sets, and what its last change came to.
 const State = ({ change, from }: { change: AskedChange; from: From | null }): ReactNode => (
