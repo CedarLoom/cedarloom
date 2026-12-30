@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { escaped } from '@cedarloom/shared/child';
 import type { Log } from '@cedarloom/contracts/notify';
-import { notifyAddress } from '../session/credentials.mts';
+import { configSecret } from '../session/credentials.mts';
 
 // The first line of an error, its stderr first, with no control character.
 export const failure = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
@@ -39,7 +39,7 @@ export function notifyUrl(userFile: string | undefined, key: 'ntfy' | 'heartbeat
   const doc = userDoc(userFile, what, log), source = doc?.notify?.[key];
   if (doc === undefined || source === undefined) return undefined;
   try {
-    const url = notifyAddress(key, source, doc);
+    const url = configSecret(`notify.${key}`, source, doc);
     if (secretUrl(url)) return url;
     log(`${what} not sent: notify.${key} gives no https URL with a path and no user, query or fragment`, 'warn');
   } catch (e) { log(`${what} not sent: ${failure(e)}`, 'warn'); }

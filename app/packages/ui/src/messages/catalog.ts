@@ -263,7 +263,8 @@ export const MESSAGE_IDS = [
   'ui.branch-rules',
   'ui.branch-rules.about',
   'ui.branch-rules.ask',
-  'ui.branch-rules.differs',
+  'ui.branch-rules.column',
+  'ui.branch-rules.holds',
   'ui.branch-rules.lacks',
   'ui.branch-rules.learned',
   'ui.branch-rules.list',
@@ -271,13 +272,12 @@ export const MESSAGE_IDS = [
   'ui.branch-rules.never',
   'ui.branch-rules.no-method',
   'ui.branch-rules.none',
-  'ui.branch-rules.off',
+  'ui.branch-rules.notes',
   'ui.branch-rules.on',
   'ui.branch-rules.page',
   'ui.branch-rules.project',
   'ui.branch-rules.queue',
   'ui.branch-rules.read',
-  'ui.branch-rules.setting',
   'ui.branch-rules.table',
   'ui.branch-rules.unread',
   'ui.cap.choice',
@@ -446,9 +446,24 @@ export const MESSAGE_IDS = [
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
+  'ui.factory.for',
+  'ui.factory.github',
+  'ui.factory.grid',
+  'ui.factory.legend',
+  'ui.factory.legend-item',
+  'ui.factory.live',
+  'ui.factory.open-details',
   'ui.factory.output-unknown',
+  'ui.factory.queued-for',
+  'ui.factory.repos',
+  'ui.factory.scope-all',
+  'ui.factory.scope-repo',
   'ui.factory.show',
+  'ui.factory.stat',
+  'ui.factory.state',
   'ui.factory.stuck',
+  'ui.factory.summary',
+  'ui.factory.title',
   'ui.feature.cancel',
   'ui.feature.does',
   'ui.feature.enable',
@@ -1241,7 +1256,6 @@ export const MESSAGE_IDS = [
   'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.first-match',
-  'ui.settings.gates.idle',
   'ui.settings.guard-rules',
   'ui.settings.guards-link',
   'ui.settings.holds',
@@ -1269,9 +1283,7 @@ export const MESSAGE_IDS = [
   'ui.settings.results',
   'ui.settings.reviews',
   'ui.settings.reviews.about',
-  'ui.settings.reviews.choice',
   'ui.settings.reviews.hint',
-  'ui.settings.reviews.said',
   'ui.settings.row',
   'ui.settings.row-add',
   'ui.settings.row-down',
@@ -1284,6 +1296,21 @@ export const MESSAGE_IDS = [
   'ui.settings.search',
   'ui.settings.search-placeholder',
   'ui.settings.section-count',
+  'ui.settings.steps',
+  'ui.settings.steps.about',
+  'ui.settings.steps.below',
+  'ui.settings.steps.custom',
+  'ui.settings.steps.head',
+  'ui.settings.steps.idle',
+  'ui.settings.steps.in-force',
+  'ui.settings.steps.name',
+  'ui.settings.steps.others',
+  'ui.settings.steps.refused',
+  'ui.settings.steps.rest',
+  'ui.settings.steps.said',
+  'ui.settings.steps.set',
+  'ui.settings.steps.set-for-all',
+  'ui.settings.steps.whom',
   'ui.settings.token',
   'ui.settings.topic',
   'ui.settings.topics',
@@ -1538,6 +1565,18 @@ export const MESSAGE_IDS = [
   'ui.triggers.when.week',
   'ui.triggers.writes',
   'ui.triggers.writes-hint',
+  'ui.try.action',
+  'ui.try.ask',
+  'ui.try.commands',
+  'ui.try.commit',
+  'ui.try.ended',
+  'ui.try.facts',
+  'ui.try.hint',
+  'ui.try.of',
+  'ui.try.preview',
+  'ui.try.reading',
+  'ui.try.step',
+  'ui.try.waiting',
   'ui.unreachable',
   'ui.uptime.band',
   'ui.uptime.band.planned',
@@ -1857,7 +1896,8 @@ export interface MessagePlaceholders {
   'ui.branch-rules': never;
   'ui.branch-rules.about': never;
   'ui.branch-rules.ask': never;
-  'ui.branch-rules.differs': 'differs';
+  'ui.branch-rules.column': 'column';
+  'ui.branch-rules.holds': 'differs' | 'value';
   'ui.branch-rules.lacks': never;
   'ui.branch-rules.learned': 'value';
   'ui.branch-rules.list': 'list' | 'names';
@@ -1865,13 +1905,12 @@ export interface MessagePlaceholders {
   'ui.branch-rules.never': never;
   'ui.branch-rules.no-method': never;
   'ui.branch-rules.none': never;
-  'ui.branch-rules.off': never;
+  'ui.branch-rules.notes': never;
   'ui.branch-rules.on': never;
   'ui.branch-rules.page': never;
   'ui.branch-rules.project': never;
   'ui.branch-rules.queue': never;
   'ui.branch-rules.read': 'branch';
-  'ui.branch-rules.setting': never;
   'ui.branch-rules.table': 'repo';
   'ui.branch-rules.unread': never;
   'ui.cap.choice': 'choice';
@@ -2040,9 +2079,24 @@ export interface MessagePlaceholders {
   'ui.extension.unapproved': 'builtIn';
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
+  'ui.factory.for': 'age';
+  'ui.factory.github': never;
+  'ui.factory.grid': never;
+  'ui.factory.legend': never;
+  'ui.factory.legend-item': 'item';
+  'ui.factory.live': never;
+  'ui.factory.open-details': never;
   'ui.factory.output-unknown': never;
+  'ui.factory.queued-for': 'age';
+  'ui.factory.repos': never;
+  'ui.factory.scope-all': never;
+  'ui.factory.scope-repo': 'repo';
   'ui.factory.show': never;
+  'ui.factory.stat': 'stat';
+  'ui.factory.state': 'state';
   'ui.factory.stuck': 'minutes';
+  'ui.factory.summary': 'count' | 'repos';
+  'ui.factory.title': never;
   'ui.feature.cancel': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
@@ -2835,7 +2889,6 @@ export interface MessagePlaceholders {
   'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.first-match': never;
-  'ui.settings.gates.idle': 'risks';
   'ui.settings.guard-rules': 'changed' | 'own';
   'ui.settings.guards-link': never;
   'ui.settings.holds': 'from';
@@ -2863,9 +2916,7 @@ export interface MessagePlaceholders {
   'ui.settings.results': 'count';
   'ui.settings.reviews': never;
   'ui.settings.reviews.about': never;
-  'ui.settings.reviews.choice': 'choice';
   'ui.settings.reviews.hint': 'custom';
-  'ui.settings.reviews.said': 'choice' | 'said' | 'undo';
   'ui.settings.row': 'key' | 'n';
   'ui.settings.row-add': 'key';
   'ui.settings.row-down': 'key' | 'n';
@@ -2878,6 +2929,21 @@ export interface MessagePlaceholders {
   'ui.settings.search': never;
   'ui.settings.search-placeholder': never;
   'ui.settings.section-count': 'set' | 'total';
+  'ui.settings.steps': never;
+  'ui.settings.steps.about': 'step' | 'whom';
+  'ui.settings.steps.below': 'below';
+  'ui.settings.steps.custom': never;
+  'ui.settings.steps.head': 'idle';
+  'ui.settings.steps.idle': 'why';
+  'ui.settings.steps.in-force': 'value';
+  'ui.settings.steps.name': 'step';
+  'ui.settings.steps.others': never;
+  'ui.settings.steps.refused': never;
+  'ui.settings.steps.rest': 'below';
+  'ui.settings.steps.said': 'name' | 'said' | 'undo' | 'value';
+  'ui.settings.steps.set': never;
+  'ui.settings.steps.set-for-all': never;
+  'ui.settings.steps.whom': 'from';
   'ui.settings.token': 'part';
   'ui.settings.topic': 'topic';
   'ui.settings.topics': never;
@@ -3132,6 +3198,18 @@ export interface MessagePlaceholders {
   'ui.triggers.when.week': 'day' | 'time' | 'weeks';
   'ui.triggers.writes': 'writes';
   'ui.triggers.writes-hint': 'target';
+  'ui.try.action': never;
+  'ui.try.ask': never;
+  'ui.try.commands': never;
+  'ui.try.commit': never;
+  'ui.try.ended': never;
+  'ui.try.facts': never;
+  'ui.try.hint': never;
+  'ui.try.of': 'pull';
+  'ui.try.preview': never;
+  'ui.try.reading': never;
+  'ui.try.step': 'step';
+  'ui.try.waiting': 'step';
   'ui.unreachable': never;
   'ui.uptime.band': 'down' | 'restarts' | 'running';
   'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';

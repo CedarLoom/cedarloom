@@ -86,7 +86,8 @@ const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine,
 
 // POST /api/extensions/{id}/actions/{action}/runs starts a confirmed long-running action as a run the page follows; GET
 // /api/extension-runs/{run} reads it, POST /api/extension-runs/{run}/reply answers its question, and /stop stops it. POST
-// /api/accounts/{agent}/sign-in starts a confirmed sign-in to the agent's own system account as such a run.
+// /api/accounts/{agent}/sign-in starts a confirmed sign-in to the agent's own system account as such a run. POST /api/pulls/try starts
+// `cedarloom try` as one: it runs nothing of the pull request before a reply names the commit its question shows.
 const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -102,6 +103,9 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   routes.post('/api/accounts/:agent/sign-in', signIn, async ({ params }, reply) =>
     answer(reply, runs.start(['sign-in', params.agent, '--confirm'])),
   );
+  // Only a checked reference reaches the command line.
+  const tried = { schema: { body: BODIES.pullTry, response: state } };
+  routes.post('/api/pulls/try', tried, async ({ body }, reply) => answer(reply, runs.start(['try', body.ref])));
   routes.get(
     '/api/extension-runs/:run',
     { schema: { params: ExtensionRunPath, response: state } },

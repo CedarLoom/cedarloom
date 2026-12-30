@@ -27,7 +27,7 @@ import { flowOf } from '../run-journal.mts';
 import { decisionIssue, decisionStateOf, owesDecisionRecord, questionOn } from './decisions.mts';
 import { acceptedVerdicts } from './changes.mts';
 import { DATA_LINE, dataBlock, DRAFT_BRIEF_MAX, draftBriefLines, runDraft, writesDraft } from './draft.mts';
-import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, unbuilt } from './facts.mts';
+import { bodyOf, closingOf, issueHome, issueSize, issuesOf, runSandbox, runStart, startedText, unbuilt } from './facts.mts';
 import { type AgentStep, mergeTargetsOf, type Place, placeName, planStep } from './places.mts';
 import { withOpen } from '../starts.mts';
 import { checkLines } from '../starts/failed-runs.mts';
@@ -324,7 +324,7 @@ export function threadOf(state: RunState, cfg: Resolved, appBot: string | null |
   if (state.issue === null) return { thread: null };
   const repo = state.repo ?? '', home = issueHome(state);
   try {
-    const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)) });
+    const trust = issueTrust({ repo, home, cfg, appBot, writes: writers((login) => repositoryOf(repo).permission(repo, login)), started: startedText(state) });
     const threads: string[] = [];
     let ticket: TicketText | undefined;
     for (const n of issuesOf(state)) {

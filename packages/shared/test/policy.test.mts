@@ -10,7 +10,9 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 
 test('policy: sh with group ends a child that holds the output open after its command exited', { skip: process.platform === 'win32' }, () => {
   let pid = 0;
-  assert.throws(() => sh(tmpdir(), '/bin/sh', ['-c', 'sleep 30 & echo $!'], 1000, {}, 'utf8', undefined, true), (e: Error & { code: string; stdout: string }) => { pid = Number(e.stdout); return e.code === 'ETIMEDOUT'; });
+  // Node, not a shell: code scanning takes a shell here for one that each caller of sh starts.
+  const leaves = "const child = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30_000)'], { stdio: 'inherit' }); console.log(child.pid); process.exit();";
+  assert.throws(() => sh(tmpdir(), process.execPath, ['-e', leaves], 3000, {}, 'utf8', undefined, true), (e: Error & { code: string; stdout: string }) => { pid = Number(e.stdout); return e.code === 'ETIMEDOUT'; });
   assert.ok(pid > 0);
   // The kill lands before sh returns; the reaping may take a moment.
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);

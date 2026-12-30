@@ -35,7 +35,7 @@ export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neit
 // (read, only for two or more, roomOf()) is more than the first row's, or on equal room, as another vendor than the session's builder,
 // and the session agent's next row when its room is more. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On OpenCode the row is the
 // grade's first open model a route takes now (rowsOn, routes).
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, { env })): Candidate | null | undefined {
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);

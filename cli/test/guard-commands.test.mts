@@ -25,6 +25,8 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   mode: ['mode o/r build', /refused a change of the owner's settings/],
   'watch add': ['watch add o/r', /refused a change of the owner's settings/],
   'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
+  'hooks add': ['hooks add ci --repo o/r --standard --secret-file /s --title t', /refused a change of the owner's settings/],
+  'hooks remove': ['hooks remove ci', /refused a change of the owner's settings/],
   'config set': ['config set autonomy.level full', /refused a change of the owner's settings/],
   'config import': ['config import part.json', /refused a change of the owner's settings/],
   'model set': ['model set o/r#1 model:frontier', /refused cedarloom model/],
@@ -53,7 +55,7 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
 // write by other means. The away skill runs answer and attention with the owner's reply, the setup skill setup --plan.
 const SESSION = [
   'start', 'stop', 'restart', 'status', 'statusline', 'logs', 'list', 'resources', 'take', 'handback', 'cancel', 'poll', 'clean', 'hold', 'release', 'answer', 'ready-check',
-  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'project', 'merge off', 'update',
+  'issue new', 'issue view', 'issue edit', 'issue split', 'issue block', 'claim', 'claim release', 'watch list', 'hooks list', 'hooks test', 'project', 'merge off', 'update',
   'config show', 'config export', 'config compare', 'config schema', 'capabilities', 'setup', 'lint', 'doctor', 'accounts', 'usage', 'health', 'mishaps', 'todo', 'report', 'tasks', 'task', 'pr', 'inventory', 'inventory diff', 'export',
   'choices', 'history', 'measures', 'scores', 'score', 'scorer list', 'scorer check', 'scorer try', 'triage', 'tickets', 'improvements', 'kaizen auto', 'kaizen improve', 'overview', 'batch', 'batch start', 'batch drop', 'queue',
   'queue move', 'queue remove', 'model', 'model choices', 'attention list', 'attention seen', 'attention resolve', 'attention restore', 'bench init', 'bench run',

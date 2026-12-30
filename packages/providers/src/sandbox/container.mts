@@ -3,7 +3,7 @@
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
 // checks against their SHA-256 or SHA-512 pin and copies into the engine's tools volume, which the container mounts read-only, never
-// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names, and runs under the engine's default runtime, or the one sandboxRuntime names (experimental). Its tokens reach it through the engine's exec --env NAME,
+// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names, and runs under the engine's default runtime, or the one sandboxRuntime names (experimental but for gVisor on Docker). Its tokens reach it through the engine's exec --env NAME,
 // never in an argument. Usage of the runner, which wrap's command runs: node container.mts run <spec JSON>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';

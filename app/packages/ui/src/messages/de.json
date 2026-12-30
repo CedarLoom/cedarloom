@@ -1448,11 +1448,17 @@
     ],
     "ui.branch-rules": ["Branch-Regeln"],
     "ui.branch-rules.about": [
-      "Die Regeln des Standard-Branches beim Host, neben denen, die CedarLoom ausschaltet oder ergänzt. Regeln des Hosts werden beim Host geändert."
+      "Was der Host vor einem Merge auf dem Standard-Branch verlangt, und was CedarLoom zusätzlich prüft oder auslässt. Regeln des Hosts werden beim Host geändert."
     ],
     "ui.branch-rules.ask": ["Vom Host lesen"],
-    "ui.branch-rules.differs": [
-      ["differs", "select", { "true": ["Weicht ab"], "false": ["Gleich"], "other": ["Unbekannt"] }]
+    "ui.branch-rules.column": [
+      ["column", "select", { "rule": ["Regel"], "host": ["Der Host verlangt"], "other": ["CedarLoom prüft"] }]
+    ],
+    "ui.branch-rules.holds": [
+      "In Kraft: ",
+      ["value"],
+      ".",
+      ["differs", "select", { "true": [" CedarLoom und Host weichen ab."], "other": [] }]
     ],
     "ui.branch-rules.lacks": ["Diese Regel kennt der Host nicht"],
     "ui.branch-rules.learned": ["von einem abgelehnten Merge genannt: ", ["value"]],
@@ -1494,13 +1500,12 @@
     "ui.branch-rules.never": ["Noch nicht gelesen."],
     "ui.branch-rules.no-method": ["Keine Methode erlaubt"],
     "ui.branch-rules.none": ["Keine"],
-    "ui.branch-rules.off": ["Ausgeschaltet"],
+    "ui.branch-rules.notes": ["Hinweise zu den Regeln des Hosts"],
     "ui.branch-rules.on": ["An"],
     "ui.branch-rules.page": ["Regeln beim Host"],
     "ui.branch-rules.project": ["Projekt"],
     "ui.branch-rules.queue": ["Der Host mergt über seine Merge-Warteschlange."],
     "ui.branch-rules.read": ["Regeln von ", ["branch"], ", gelesen"],
-    "ui.branch-rules.setting": ["Eigene von CedarLoom ändern"],
     "ui.branch-rules.table": ["Branch-Regeln von ", ["repo"]],
     "ui.branch-rules.unread": ["Nicht lesbar"],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
@@ -1899,9 +1904,6 @@
           "switch": ["An"],
           "rule": ["Regel"],
           "refused_7": ["Abgelehnt, 7 Tage"],
-          "host": ["Beim Host"],
-          "cedarloom": ["CedarLoom"],
-          "in_force": ["In Kraft"],
           "queued": ["Bereit"],
           "working": ["In Arbeit"],
           "review": ["Im Review"],
@@ -2339,9 +2341,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["seit ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Fabrik-Aufgaben"],
+    "ui.factory.legend": ["Aufgabenstatus"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt, 24 h"],
+          "stuck": ["Hängt"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Aktiv"],
+    "ui.factory.open-details": ["Details öffnen"],
     "ui.factory.output-unknown": ["letzte Ausgabe unbekannt"],
+    "ui.factory.queued-for": ["wartet ", ["age"]],
+    "ui.factory.repos": ["Projekte"],
+    "ui.factory.scope-all": ["Alle Projekte. Wählen Sie eines zum Fokussieren."],
+    "ui.factory.scope-repo": ["Zeigt ", ["repo"], ". Erneut klicken für alle."],
     "ui.factory.show": ["Anzeigen"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "needs": ["Braucht Sie"],
+          "stuck": ["Stecken fest"],
+          "shipped": ["Gemergt, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Braucht Sie"],
+          "shipped": ["Gemergt"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Hängt, ", ["minutes"], " Min. still"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " in ",
+      ["repos", "plural", { "one": ["#", " Projekt"], "other": ["#", " Projekten"] }],
+      ", ein Zeichen pro Aufgabe"
+    ],
+    "ui.factory.title": ["Fabrik"],
     "ui.feature.cancel": ["Abbrechen"],
     "ui.feature.does": [
       [
@@ -3061,9 +3122,7 @@
       ]
     ],
     "ui.guards.parts": ["Teil der Guards"],
-    "ui.guards.parts.name": [
-      ["part", "select", { "rules": ["Regeln"], "texts": ["Regeltexte"], "other": ["Branch-Regeln"] }]
-    ],
+    "ui.guards.parts.name": [["part", "select", { "rules": ["Regeln"], "other": ["Regeltexte"] }]],
     "ui.guards.protects": ["Schützt den Guard selbst"],
     "ui.guards.providers": ["Anbieter"],
     "ui.guards.reason": ["Was eine Sitzung erfährt, in Ihren Worten"],
@@ -5504,11 +5563,6 @@
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
     "ui.settings.first-match": ["Die erste passende Zeile gilt."],
-    "ui.settings.gates.idle": [
-      "Für Tickets dieser Risikostufen kann jetzt kein Flow mit Review laufen: ",
-      ["risks"],
-      ". Die Review-Einstellungen (flow.gates) ändern für sie nichts, und eine, die für keine andere Stufe zählt, erscheint nicht. Der Workflow-Skill in Ihrer eigenen Sitzung folgt ihnen trotzdem."
-    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " Regel geändert"], "other": ["#", " Regeln geändert"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " eigene Regel"], "other": [", ", "#", " eigene Regeln"] }]
@@ -5622,16 +5676,9 @@
     "ui.settings.results": [
       ["count", "plural", { "one": ["#", " Einstellung gefunden"], "other": ["#", " Einstellungen gefunden"] }]
     ],
-    "ui.settings.reviews": ["Review durch einen zweiten Agenten"],
+    "ui.settings.reviews": ["Zweiter Agent prüft ab"],
     "ui.settings.reviews.about": [
-      "Welche Tickets ein zweiter Agent vor ihrem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
-    ],
-    "ui.settings.reviews.choice": [
-      [
-        "choice",
-        "select",
-        { "none": ["Kein Ticket"], "high": ["Hoch und kritisch"], "all": ["Alle Tickets"], "other": ["Eigene Regeln"] }
-      ]
+      "Ab welchem Risiko ein zweiter Agent ein Ticket vor seinem Pull Request prüft. Ein Review findet Fehler, die Tests übersehen. Es dauert länger, verbraucht mehr vom Konto Ihres Agenten und braucht ein Ticket in der vollständigen Form."
     ],
     "ui.settings.reviews.hint": [
       [
@@ -5639,24 +5686,11 @@
         "select",
         {
           "true": [
-            "Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
+            "Eigene Regeln: Ihre eigenen Einstellungen wählen den Flow und bleiben, wie sie sind. Um wieder hier zu wählen, nehmen Sie sie aus flow.select, flow.default, flow.batch.flow und dem Auslöser implement heraus."
           ],
-          "other": ["Eine Wahl setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst."]
+          "other": ["Eine Stufe setzt flow.default und flow.select. Bringt sie weniger Reviews, fragt sie zuerst."]
         }
       ]
-    ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
-        }
-      ],
-      "Review durch einen zweiten Agenten: ",
-      ["choice"],
-      "."
     ],
     "ui.settings.row": ["Zeile ", ["n"], " von ", ["key"]],
     "ui.settings.row-add": ["Zeile zu ", ["key"], " hinzufügen"],
@@ -5671,6 +5705,9 @@
           "ext": ["Erweiterung"],
           "id": ["In CedarLoom enthalten"],
           "source": ["Git-Repository"],
+          "hmac": ["Signatur (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
           "other": [["kind"]]
         }
       ]
@@ -5715,6 +5752,116 @@
         }
       ]
     ],
+    "ui.settings.steps": ["Schritte rund um das Review"],
+    "ui.settings.steps.about": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Eine Spezifikation mit Abnahmetabelle entsteht zuerst für ", ["whom"], "."],
+          "securityReview": [
+            "Ein Sicherheits-Review kommt dazu für ",
+            ["whom"],
+            ". Es kann nicht unter dem zweiten Agenten beginnen."
+          ],
+          "recheck": [
+            "Jede Korrektur wird erneut geprüft für ",
+            ["whom"],
+            ". Das kann nicht unter dem zweiten Agenten beginnen."
+          ],
+          "fixRounds": [
+            "Für niedriges, mittleres und hohes Risiko. Was nach so vielen Runden offen bleibt, geht an Sie."
+          ],
+          "criticalFixRounds": ["Dasselbe für kritisches Risiko."],
+          "other": [
+            "Das Review läuft für ",
+            ["whom"],
+            ", auch in Sitzungen, die Sie selbst starten. Ohne Review gibt es keine Korrekturrunden. Für Tickets nehmen Sie den Regler ganz oben."
+          ]
+        }
+      ]
+    ],
+    "ui.settings.steps.below": [
+      ["below", "select", { "blocking": ["Nach einem blockierenden Befund"], "other": ["Nie"] }]
+    ],
+    "ui.settings.steps.custom": ["Von Hand gesetzt"],
+    "ui.settings.steps.head": [
+      [
+        "idle",
+        "select",
+        {
+          "true": [
+            "Kein Ticket bekommt ein Review, darum ändern diese Schritte zurzeit kein Ticket. In Sitzungen, die Sie selbst starten, gelten sie trotzdem."
+          ],
+          "other": ["Jeder Schritt beginnt bei einem Risiko und gilt für jedes höhere."]
+        }
+      ]
+    ],
+    "ui.settings.steps.idle": [
+      [
+        "why",
+        "select",
+        {
+          "flow": ["Zurzeit ohne Wirkung auf Tickets: Keines dieser Risiken bekommt ein Review."],
+          "other": ["Zurzeit ohne Wirkung: Das Review-Gate überspringt das Review."]
+        }
+      ]
+    ],
+    "ui.settings.steps.in-force": ["Hier in Kraft: ", ["value"]],
+    "ui.settings.steps.name": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Erst Spezifikation ab"],
+          "securityReview": ["Sicherheits-Review ab"],
+          "recheck": ["Nach Korrekturen immer erneut prüfen ab"],
+          "fixRounds": ["Korrekturrunden nach einem Review"],
+          "criticalFixRounds": ["Korrekturrunden für kritische Tickets"],
+          "other": ["Review-Gate ab"]
+        }
+      ]
+    ],
+    "ui.settings.steps.others": ["Andere Korrekturen erneut prüfen"],
+    "ui.settings.steps.refused": [
+      "Was durchgestrichen ist, würde weniger prüfen als Ihre eigenen Einstellungen, und cedarloom.json prüft immer nur mehr."
+    ],
+    "ui.settings.steps.rest": [
+      [
+        "below",
+        "select",
+        { "blocking": [", andere nach einem blockierenden Befund"], "never": [", andere nie"], "other": [] }
+      ]
+    ],
+    "ui.settings.steps.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Zurücknehmen: "], "other": ["Zurückgenommen. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Gespeichert. "] }]]
+        }
+      ],
+      ["name"],
+      ": ",
+      ["value"],
+      "."
+    ],
+    "ui.settings.steps.set": ["Ab hohem Risiko prüfen"],
+    "ui.settings.steps.set-for-all": ["Review für alle Projekte einstellen"],
+    "ui.settings.steps.whom": [
+      [
+        "from",
+        "select",
+        {
+          "low": ["jedes Ticket"],
+          "medium": ["Tickets ab mittlerem Risiko"],
+          "high": ["Tickets ab hohem Risiko"],
+          "critical": ["kritische Tickets"],
+          "other": ["kein Ticket"]
+        }
+      ]
+    ],
     "ui.settings.token": [
       [
         "part",
@@ -5728,6 +5875,8 @@
           "client": ["Client-ID der App"],
           "key": ["Privater Schlüssel der App"],
           "approve": ["Pull Requests unter Ihrem Login genehmigen"],
+          "address": ["Adresse"],
+          "keyless": ["Kein Schlüssel"],
           "other": ["Programm und Argumente, je eine Zeile"]
         }
       ]
@@ -6674,6 +6823,32 @@
           "other": [
             "Läuft einmal und legt die Änderung in einen Pull Request, den kein Reviewer liest: Den Rest entscheiden Ihre Merge-Regeln. Ein Lauf ohne Änderung endet als fehlgeschlagen."
           ]
+        }
+      ]
+    ],
+    "ui.try.action": ["Diese Änderung ausprobieren"],
+    "ui.try.ask": [
+      "Die Befehle laufen auf diesem Rechner in Ihrem Namen, außerhalb jeder Sandbox, mit Ihren Dateien, Ihren Anmeldungen und Ihrem Netzwerk."
+    ],
+    "ui.try.commands": ["Befehle:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["Beendet: Seine Prozesse sind gestoppt und sein Ordner ist gelöscht."],
+    "ui.try.facts": ["Was ausgeführt wird"],
+    "ui.try.hint": [
+      "Einmal gestartet, läuft er weiter, wenn Sie die Seite wechseln oder diese Spalte schließen, bis Sie ihn hier stoppen oder die App verlassen oder neu laden. Es läuft immer nur ein Pull Request."
+    ],
+    "ui.try.of": [["pull"], " ausprobieren"],
+    "ui.try.preview": ["Dieser Pull Request hat eine Vorschau, daher läuft hier nichts. Die Adresse steht unten."],
+    "ui.try.reading": ["Der Pull Request wird gelesen."],
+    "ui.try.step": [["step", "select", { "start": ["Starten"], "stop": ["Stoppen"], "other": ["Erneut versuchen"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nichts davon läuft, bevor Sie Starten drücken."],
+          "stop": ["Die Befehle laufen. Die Adresse erscheint hier, sobald die Seite antwortet."],
+          "other": ["Nichts davon läuft."]
         }
       ]
     ],

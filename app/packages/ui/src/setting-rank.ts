@@ -219,7 +219,14 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^reviewFindings$/, { why: 'findings', looser: order('summary', null, 'full'), marked: true }],
   [/^monitor\.issues$/, { why: 'issues', looser: SET, marked: true }],
   [/^flow\.default$/, { why: 'review', looser: flowOrder, critical: always, marked: true }],
-  [/^flow\.reviews$/, { why: 'review', looser: order('all', 'high', 'none'), critical: (after) => after === 'none' }],
+  [
+    /^flow\.reviews$/,
+    {
+      why: 'review',
+      looser: order('low', 'medium', 'high', 'critical', 'never'),
+      critical: (after) => after === 'never',
+    },
+  ],
   [/^flow\.select$/, { why: 'review', looser: selects, critical: always }],
   [/^flow\.batch\.flow$/, { why: 'review', looser: batchFlow }],
   [/^flow\.gates\.review$/, { why: 'review', looser: startsLater, critical: isNever, marked: true }],
@@ -279,11 +286,12 @@ const RULES: readonly [RegExp, Rule][] = [
   [/^sandboxNetwork$/, { why: 'network', looser: (before, after) => before === 'none' && after !== 'none' }],
   [/^sandboxRuntime$/, { why: 'container', looser: leaves }],
   [/^workers\./, { why: 'token', looser: gives }],
+  [/^hooks\.sources/, { why: 'other', looser: changes }],
 ];
 
 // The settings no value of which is looser than another: what they change is seen and taken back.
 const NEUTRAL =
-  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|areas|watch\.(cleanupTime|logLevel)|containerEngine|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
+  /^(models|grades|accounts|providers|labels|notify|memory|cpu|load|containers|app|limits|scoring|usage\.lines)\.|^(monitor\.(folder|scripts|mishaps|context|otel)|rules\.extra|kaizen\.unusedFenceDays|reviewSpecs|decisions\.target|bench\.(suites|k|maxTokens|regression)|flow\.gates\.fixRounds|flow\.reviewCommand|guard\.rules\.[^.]+\.reason|flow\.triggers\.[^.]+\.waitHours|flow\.batch\.(enabled|issues|softFiles|hardFiles)|gate\.minutes|agents|generated|pluginAgent|caps\.waits|maxWorkers|maxOpenPullRequests|maxNeedsOwner|session|terminalCommand|worktreesBesideClone|sessionHours|priority|areas|watch\.(cleanupTime|logLevel)|containerEngine|hooks\.port|modelServers|extensions|features\.(away|alerts|scores|bench|monitor|schedules|cswap|ponytail))$/;
 
 // The key of a setting without the owners or repos entry it stands in, as an owner or a repository may have dots in its name.
 const plainKey = (path: readonly string[]): string => (isInEntry(path) ? path.slice(2) : path).join('.');
@@ -349,11 +357,6 @@ export const isLooser = (
 // The settings another one turns off: the keys, that other setting, and whether its value in force does.
 const OFF: readonly [RegExp, (key: string) => string, (value: JsonValue | undefined) => boolean][] = [
   [/^flow\.batch\.(?!enabled$)/, () => 'flow.batch.enabled', (value) => value === false],
-  [
-    /^flow\.gates\.(fixRounds|criticalFixRounds|recheck\.\w+)$/,
-    () => 'flow.gates.review',
-    (value) => value === 'never',
-  ],
   [/^bench\./, () => 'features.bench', (value) => value === false],
   [/^(scoring\.|models\.judge$)/, () => 'features.judge', (value) => value === false],
   [/^sandboxDomains$/, () => 'sandbox', (value) => value !== undefined && value !== 'srt'],

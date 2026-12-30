@@ -1484,6 +1484,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/pulls/try': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['PullTryInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionRunState'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extension-runs/{run}': {
     parameters: {
       query?: never;
@@ -14144,9 +14201,18 @@ export interface components {
       lines: (
         | {
             progress: string;
+            url?: string;
           }
         | {
             ask: string;
+          }
+        | {
+            ask: string;
+            target: string;
+            title: string;
+            author: string;
+            commit: string;
+            commands: string[][];
           }
       )[];
       asking: boolean;
@@ -14266,6 +14332,9 @@ export interface components {
     ExtensionApproveInput: {
       confirm: string;
       commit: string;
+    };
+    PullTryInput: {
+      ref: string;
     };
     ExtensionConfirmInput: {
       /** @constant */
@@ -20255,9 +20324,18 @@ export interface components {
       lines: (
         | {
             progress: string;
+            url?: string;
           }
         | {
             ask: string;
+          }
+        | {
+            ask: string;
+            target: string;
+            title: string;
+            author: string;
+            commit: string;
+            commands: string[][];
           }
       )[];
       asking: boolean;
@@ -20377,6 +20455,9 @@ export interface components {
     ExtensionApprove: {
       confirm: string;
       commit: string;
+    };
+    PullTry: {
+      ref: string;
     };
     ExtensionConfirm: {
       /** @constant */

@@ -229,6 +229,55 @@ describe('stopped extension runs', () => {
   });
 });
 
+describe('runs of cedarloom try', () => {
+  const run = '4b3c2d1e-0f9a-4b8c-8d7e-6f5a4b3c2d1e';
+  const asked = {
+    ask: 'Run these commands on acme/app#22?',
+    target: 'acme/app#22',
+    title: 'Show the size of each file',
+    author: 'dana',
+    commit: COMMIT,
+    commands: [['pnpm', 'dev']],
+  };
+
+  it('keeps what its question names and the address, and passes the commit on as the reply', async () => {
+    const fake = driven();
+    const runs = extensionRuns(fake.spawn, () => run);
+    runs.start(['try', 'acme/app#22']);
+    fake.say(asked);
+    await settle();
+    expect(runs.read(run)).toMatchObject({ ok: true, value: { lines: [asked], asking: true } });
+    runs.reply(run, COMMIT, 0);
+    expect(fake.seen.written).toEqual([`"${COMMIT}"`]);
+    const answers = { progress: 'it answers at http://localhost:4100', url: 'http://localhost:4100' };
+    fake.say(answers);
+    await settle();
+    expect(runs.read(run)).toMatchObject({ ok: true, value: { lines: [asked, answers], asking: false } });
+  });
+
+  it('says why it failed after long output, also when a stop could not end what it started', async () => {
+    const fake = driven();
+    const runs = extensionRuns(
+      () => ({ ...fake.spawn('cedarloom', []), stop: () => undefined }),
+      () => run,
+    );
+    runs.start(['try', 'acme/app#22']);
+    runs.stop(run);
+    fake.end(1, `${'installed a package\n'.repeat(1000)}still running after 50 SIGKILL signals: 4242\n`);
+    await settle();
+    expect(runs.read(run)).toMatchObject({
+      ok: true,
+      value: {
+        ended: true,
+        refusal: {
+          code: 'command.failed',
+          params: { message: expect.stringMatching(/still running after 50 SIGKILL signals: 4242$/) },
+        },
+      },
+    });
+  });
+});
+
 describe('extension run limits', () => {
   it('refuses a start while 20 runs still go', async () => {
     let next = 0;

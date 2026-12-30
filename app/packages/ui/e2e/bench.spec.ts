@@ -13,8 +13,8 @@ import {
   accessibleInBoth,
   fitsEverywhere,
   fitsPhone,
-  unmoved,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { featuresOf, settingsRead } from './view-fixtures.ts';
 
 const served = appServer();

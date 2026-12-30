@@ -1375,11 +1375,17 @@
     ],
     "ui.branch-rules": ["Branch rules"],
     "ui.branch-rules.about": [
-      "The rules of the default branch at its host, beside those CedarLoom turns off or adds. The host's rules are changed at the host."
+      "What the code host requires on the default branch before a merge, and what CedarLoom checks on top or leaves out. The host's rules are changed at the host."
     ],
     "ui.branch-rules.ask": ["Read from the host"],
-    "ui.branch-rules.differs": [
-      ["differs", "select", { "true": ["Differs"], "false": ["Same"], "other": ["Unknown"] }]
+    "ui.branch-rules.column": [
+      ["column", "select", { "rule": ["Rule"], "host": ["The host requires"], "other": ["CedarLoom checks"] }]
+    ],
+    "ui.branch-rules.holds": [
+      "In force: ",
+      ["value"],
+      ".",
+      ["differs", "select", { "true": [" CedarLoom and the host differ."], "other": [] }]
     ],
     "ui.branch-rules.lacks": ["No such rule at this host"],
     "ui.branch-rules.learned": ["named by a refused merge: ", ["value"]],
@@ -1421,13 +1427,12 @@
     "ui.branch-rules.never": ["Not read yet."],
     "ui.branch-rules.no-method": ["No method allowed"],
     "ui.branch-rules.none": ["None"],
-    "ui.branch-rules.off": ["Turned off"],
+    "ui.branch-rules.notes": ["Notes on the host's rules"],
     "ui.branch-rules.on": ["On"],
     "ui.branch-rules.page": ["Rules at the host"],
     "ui.branch-rules.project": ["Project"],
     "ui.branch-rules.queue": ["The host merges through its merge queue."],
     "ui.branch-rules.read": ["Rules of ", ["branch"], ", read"],
-    "ui.branch-rules.setting": ["Change CedarLoom's own"],
     "ui.branch-rules.table": ["Branch rules of ", ["repo"]],
     "ui.branch-rules.unread": ["Not readable"],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
@@ -1809,9 +1814,6 @@
           "switch": ["On"],
           "rule": ["Rule"],
           "refused_7": ["Refused, 7 days"],
-          "host": ["At the host"],
-          "cedarloom": ["CedarLoom"],
-          "in_force": ["In force"],
           "queued": ["Ready"],
           "working": ["Working"],
           "review": ["In review"],
@@ -2243,9 +2245,68 @@
         }
       ]
     ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged, 24 h"],
+          "stuck": ["Stuck"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
     "ui.factory.output-unknown": ["last output unknown"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Projects"],
+    "ui.factory.scope-all": ["All projects. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
     "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Needs you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Merged, 24 h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Needs you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.factory.stuck": ["Stuck, silent ", ["minutes"], " min"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " project"], "other": ["#", " projects"] }],
+      ", one mark per task"
+    ],
+    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.does": [
       [
@@ -2909,9 +2970,7 @@
       ]
     ],
     "ui.guards.parts": ["Part of the guards"],
-    "ui.guards.parts.name": [
-      ["part", "select", { "rules": ["Rules"], "texts": ["Rule texts"], "other": ["Branch rules"] }]
-    ],
+    "ui.guards.parts.name": [["part", "select", { "rules": ["Rules"], "other": ["Rule texts"] }]],
     "ui.guards.protects": ["Protects the guard itself"],
     "ui.guards.providers": ["Provider"],
     "ui.guards.reason": ["What a session is told, in your words"],
@@ -5185,11 +5244,6 @@
     ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.first-match": ["The first row that matches wins."],
-    "ui.settings.gates.idle": [
-      "No flow with a review can run now for tickets of these risk levels: ",
-      ["risks"],
-      ". The review settings (flow.gates) change nothing for them, and one that counts for no other level does not show. The workflow skill in your own session still follows them."
-    ],
     "ui.settings.guard-rules": [
       ["changed", "plural", { "one": ["#", " rule changed"], "other": ["#", " rules changed"] }],
       ["own", "plural", { "0": [], "one": [", ", "#", " own rule"], "other": [", ", "#", " own rules"] }]
@@ -5301,16 +5355,9 @@
     "ui.settings.rare": ["Rarely needed"],
     "ui.settings.remove": ["Remove"],
     "ui.settings.results": [["count", "plural", { "one": ["#", " setting found"], "other": ["#", " settings found"] }]],
-    "ui.settings.reviews": ["Second agent reviews"],
+    "ui.settings.reviews": ["Second agent reviews from"],
     "ui.settings.reviews.about": [
-      "Which tickets a second agent reviews before their pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
-    ],
-    "ui.settings.reviews.choice": [
-      [
-        "choice",
-        "select",
-        { "none": ["No ticket"], "high": ["High and critical"], "all": ["All tickets"], "other": ["Custom"] }
-      ]
+      "From which risk up a second agent reviews a ticket before its pull request. A review finds mistakes that tests miss. It takes longer and uses more of your agent's account, and it needs a ticket in the full form."
     ],
     "ui.settings.reviews.hint": [
       [
@@ -5318,24 +5365,11 @@
         "select",
         {
           "true": [
-            "Your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
+            "Custom: your own settings pick the flow, and they stay as they are. To choose here again, take them out of flow.select, flow.default, flow.batch.flow and the trigger implement."
           ],
-          "other": ["A choice sets flow.default and flow.select. It asks first where fewer tickets get a review."]
+          "other": ["A stop sets flow.default and flow.select. It asks first where fewer tickets get a review."]
         }
       ]
-    ],
-    "ui.settings.reviews.said": [
-      [
-        "undo",
-        "select",
-        {
-          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
-          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
-        }
-      ],
-      "Second agent reviews: ",
-      ["choice"],
-      "."
     ],
     "ui.settings.row": ["Row ", ["n"], " of ", ["key"]],
     "ui.settings.row-add": ["Add a row to ", ["key"]],
@@ -5350,6 +5384,9 @@
           "ext": ["Extension"],
           "id": ["Ships with CedarLoom"],
           "source": ["Git repository"],
+          "hmac": ["Signature (HMAC)"],
+          "token": ["Token"],
+          "standard": ["Standard Webhooks"],
           "other": [["kind"]]
         }
       ]
@@ -5394,6 +5431,104 @@
         }
       ]
     ],
+    "ui.settings.steps": ["Steps around the review"],
+    "ui.settings.steps.about": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["A spec with an acceptance table is written first for ", ["whom"], "."],
+          "securityReview": ["A security review is added for ", ["whom"], ". It cannot start below the second agent."],
+          "recheck": ["Every fix is checked again for ", ["whom"], ". It cannot start below the second agent."],
+          "fixRounds": ["For low, medium and high risk. Findings left after this many rounds go to you."],
+          "criticalFixRounds": ["The same for critical risk."],
+          "other": [
+            "The review runs for ",
+            ["whom"],
+            ", also in sessions you start yourself. Without it there are no fix rounds. For tickets, use the slider at the top."
+          ]
+        }
+      ]
+    ],
+    "ui.settings.steps.below": [["below", "select", { "blocking": ["After a blocking finding"], "other": ["Never"] }]],
+    "ui.settings.steps.custom": ["Set by hand"],
+    "ui.settings.steps.head": [
+      [
+        "idle",
+        "select",
+        {
+          "true": [
+            "No ticket is reviewed, so these steps change no ticket now. They still count in sessions you start yourself."
+          ],
+          "other": ["Each step starts at a risk and holds for every higher one."]
+        }
+      ]
+    ],
+    "ui.settings.steps.idle": [
+      [
+        "why",
+        "select",
+        {
+          "flow": ["No effect on tickets now: none of these risks is reviewed."],
+          "other": ["No effect now: the review gate skips the review."]
+        }
+      ]
+    ],
+    "ui.settings.steps.in-force": ["In force here: ", ["value"]],
+    "ui.settings.steps.name": [
+      [
+        "step",
+        "select",
+        {
+          "spec": ["Spec first from"],
+          "securityReview": ["Security review from"],
+          "recheck": ["Always check again after fixes from"],
+          "fixRounds": ["Fix rounds after a review"],
+          "criticalFixRounds": ["Fix rounds for critical tickets"],
+          "other": ["Review gate from"]
+        }
+      ]
+    ],
+    "ui.settings.steps.others": ["Check other fixes again"],
+    "ui.settings.steps.refused": [
+      "A crossed out one would check less than your own settings, and cedarloom.json only checks more."
+    ],
+    "ui.settings.steps.rest": [
+      [
+        "below",
+        "select",
+        { "blocking": [", others after a blocking finding"], "never": [", others never"], "other": [] }
+      ]
+    ],
+    "ui.settings.steps.said": [
+      [
+        "undo",
+        "select",
+        {
+          "true": [["said", "select", { "asked": ["Take back: "], "other": ["Taken back. "] }]],
+          "other": [["said", "select", { "asked": [], "other": ["Saved. "] }]]
+        }
+      ],
+      ["name"],
+      ": ",
+      ["value"],
+      "."
+    ],
+    "ui.settings.steps.set": ["Review from high risk up"],
+    "ui.settings.steps.set-for-all": ["Set the review for all projects"],
+    "ui.settings.steps.whom": [
+      [
+        "from",
+        "select",
+        {
+          "low": ["every ticket"],
+          "medium": ["tickets of medium risk and above"],
+          "high": ["tickets of high risk and above"],
+          "critical": ["critical tickets"],
+          "other": ["no ticket"]
+        }
+      ]
+    ],
     "ui.settings.token": [
       [
         "part",
@@ -5407,6 +5542,8 @@
           "client": ["Client ID of the app"],
           "key": ["Private key of the app"],
           "approve": ["Approve pull requests under your login"],
+          "address": ["Address"],
+          "keyless": ["No key"],
           "other": ["Program and arguments, one on each line"]
         }
       ]
@@ -6302,6 +6439,32 @@
           "other": [
             "Runs once and puts its change in a pull request, which no reviewer reads: your merge rules decide the rest. A run that changes nothing ends failed."
           ]
+        }
+      ]
+    ],
+    "ui.try.action": ["Try this change"],
+    "ui.try.ask": [
+      "The commands run on this computer as you, outside any sandbox, with your files, your sign-ins and your network."
+    ],
+    "ui.try.commands": ["Commands:"],
+    "ui.try.commit": ["Commit"],
+    "ui.try.ended": ["It ended: its processes are stopped and its folder is deleted."],
+    "ui.try.facts": ["What runs"],
+    "ui.try.hint": [
+      "Once started, it goes on when you change the page or close this column, until you stop it here or leave or reload the app. One pull request runs at a time."
+    ],
+    "ui.try.of": ["Try ", ["pull"]],
+    "ui.try.preview": ["This pull request has a preview, so nothing runs here. Its address is below."],
+    "ui.try.reading": ["Reading the pull request."],
+    "ui.try.step": [["step", "select", { "start": ["Start"], "stop": ["Stop"], "other": ["Try again"] }]],
+    "ui.try.waiting": [
+      [
+        "step",
+        "select",
+        {
+          "start": ["Nothing of it runs before you press Start."],
+          "stop": ["The commands run. The address shows here once the page answers."],
+          "other": ["Nothing of it runs."]
         }
       ]
     ],

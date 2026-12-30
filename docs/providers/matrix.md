@@ -1,6 +1,6 @@
 # Provider matrix
 
-What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. GitHub is supported; the others are experimental, kept against responses recorded from each vendor's documentation and never against a live account ([Support](index.md#support), GitLab, Gitea and Forgejo also against a host in a container by the [live contract suite](index.md#live-contract-suite)). Linear and Jira are issue providers alone.
+What each repository and issue provider supports, operation by operation: the contract operations, the trigger events and the features around them. The row `status` says which are supported and which experimental ([Support](index.md#support)). Linear and Jira are issue providers alone.
 
 Each cell says how the provider supports the row:
 
@@ -10,13 +10,14 @@ Each cell says how the provider supports the row:
 - **not built**: the host has it and the provider does not use it yet; the notes link the host's documentation.
 - **n/a**: the row does not apply to the provider.
 
-`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares and on a declaration of a row that does not exist, so the page changes with the code.
+`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's status, its operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `packages/contracts/src/tracker.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares and on a declaration of a row that does not exist, so the page changes with the code.
 
 <!-- generated:provider-matrix -->
 ## Repository providers
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
+| status | supported | experimental | supported | supported | experimental |
 | native | 126 | 107 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
 | host lacks | 0 | 4 | 19 | 25 | 20 |
@@ -275,6 +276,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| status | supported | experimental | experimental | experimental | supported | supported | experimental |
 | native | 45 | 45 | 44 | 46 | 42 | 41 | 45 |
 | emulated | 1 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
