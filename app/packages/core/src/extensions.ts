@@ -53,7 +53,7 @@ const ExtensionView = z.object({
 
 /**
  * What an `accounts.row` action does, which places it in the row: use is the row's button, turn-on and turn-off its switch,
- * set-limit and reset-limit its limits, sign-in and remove (and an action without a role) its menu.
+ * set-limit and reset-limit its limits in Settings, sign-in and remove (and an action without a role) its menu.
  */
 export const AccountRole = z.enum(['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit', 'sign-in', 'remove']);
 export type AccountRole = z.infer<typeof AccountRole>;

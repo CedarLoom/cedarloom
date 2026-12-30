@@ -85,7 +85,8 @@ const Parts = ({
       {shown === undefined &&
         (outcome.failed === undefined ? (
           <Text size="sm" c="dimmed">
-            {text('ui.try.reading')}
+            {/* A run that ended without a question found a preview, which its lines link. */}
+            {text(outcome.shown === undefined ? 'ui.try.reading' : 'ui.try.preview')}
           </Text>
         ) : (
           <Failed message={outcome.failed} focus={false} />

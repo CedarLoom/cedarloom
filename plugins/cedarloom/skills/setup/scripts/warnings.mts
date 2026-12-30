@@ -22,7 +22,7 @@ export const warnings = (facts: Facts): string[] => [
 
 // One warning per experimental provider of a resolved config.
 const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>
-  experimental.map((c) => `The ${c} provider ${providers[c]} is experimental: CedarLoom has not run it against a live account.`);
+  experimental.map((c) => `The ${c} provider ${providers[c]} is experimental: no repeated check of CedarLoom takes a ticket to its merge on it.`);
 
 // One warning when the user config configures a container-sandboxed Antigravity worker (workers.antigravityToken).
 export const sandboxWarnings = ({ sandbox, workers }: { sandbox?: string; workers?: { antigravityToken?: unknown } }) =>

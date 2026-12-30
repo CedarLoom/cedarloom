@@ -15,6 +15,6 @@ Fix what the run's reviews found, in one round, and nothing else.
    - Real: fix the cause once, in the code its callers share, with the tests and docs the fix breaks.
    - Not real, or fixed already: change nothing and keep the evidence for step 5.
    - It needs the owner's decision: ask it, and take the safer, reversible reading meanwhile.
-3. **Check the fix.** Write `Risk: <class> (<reason>)` with the brief's class before the first edit. Run targeted checks after each edit, then the project's changed-files check once: `node <this skill's folder>/../workflow/scripts/gate.mts --risk <class> --changed <base branch> -- <check command>`. Never weaken a check to pass it.
+3. **Check the fix.** Run targeted checks after each edit, then the project's changed-files check once, with the brief's class: `node <this skill's folder>/../workflow/scripts/gate.mts --risk <class> --changed <base branch> -- <check command>`. Never weaken a check to pass it.
 4. **Commit** the round as one commit, by the project's convention.
 5. **Report** each finding by its id: fixed, with the commit, or rejected, with the evidence at its line. Add each rejection to `decisions` in the run's shared draft, where the recheck reads it.

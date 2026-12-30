@@ -10893,11 +10893,16 @@ export interface components {
       };
       scorers: {
         scorer: string;
+        description: string | null;
+        script: boolean;
+        tasks: number;
+        before: number | null;
         days: {
           /** Format: date */
           day: string;
           graded: number;
           passed: number;
+          partly: number;
         }[];
       }[];
       failed: {
@@ -12320,6 +12325,9 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      efforts: {
+        [key: string]: string[];
+      };
       k: number;
     };
     BenchSuggestedInput: {
@@ -16958,11 +16966,16 @@ export interface components {
       };
       scorers: {
         scorer: string;
+        description: string | null;
+        script: boolean;
+        tasks: number;
+        before: number | null;
         days: {
           /** Format: date */
           day: string;
           graded: number;
           passed: number;
+          partly: number;
         }[];
       }[];
       failed: {
@@ -18385,6 +18398,9 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      efforts: {
+        [key: string]: string[];
+      };
       k: number;
     };
     BenchSuggested: {

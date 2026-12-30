@@ -9,7 +9,10 @@ export const MESSAGE_IDS = [
   'ui.accounts.group',
   'ui.accounts.held',
   'ui.accounts.legend',
+  'ui.accounts.limit-from',
   'ui.accounts.limit-line',
+  'ui.accounts.limits',
+  'ui.accounts.limits-link',
   'ui.accounts.lines',
   'ui.accounts.none',
   'ui.accounts.source',
@@ -26,6 +29,7 @@ export const MESSAGE_IDS = [
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
+  'ui.agents.as-review',
   'ui.agents.effort',
   'ui.agents.effort-up-to',
   'ui.agents.form',
@@ -39,6 +43,7 @@ export const MESSAGE_IDS = [
   'ui.agents.move-down',
   'ui.agents.move-up',
   'ui.agents.order-hint',
+  'ui.agents.per-risk',
   'ui.agents.read-only',
   'ui.agents.remove-agent',
   'ui.agents.reset',
@@ -48,6 +53,8 @@ export const MESSAGE_IDS = [
   'ui.agents.role-name',
   'ui.agents.scopes',
   'ui.agents.waits',
+  'ui.answer.output',
+  'ui.answer.refused',
   'ui.artifacts.download',
   'ui.artifacts.open',
   'ui.artifacts.size',
@@ -174,8 +181,11 @@ export const MESSAGE_IDS = [
   'ui.bench.section',
   'ui.bench.setup.add',
   'ui.bench.setup.add-today',
+  'ui.bench.setup.add-typed',
+  'ui.bench.setup.another',
   'ui.bench.setup.cap',
   'ui.bench.setup.checker',
+  'ui.bench.setup.close',
   'ui.bench.setup.flow',
   'ui.bench.setup.no-flow',
   'ui.bench.setup.number',
@@ -691,10 +701,12 @@ export const MESSAGE_IDS = [
   'ui.gates.confirm',
   'ui.gates.confirm-title',
   'ui.gates.decided',
+  'ui.gates.open',
   'ui.gates.refused',
   'ui.gates.title',
   'ui.guards.action',
   'ui.guards.add',
+  'ui.guards.count',
   'ui.guards.delete',
   'ui.guards.do',
   'ui.guards.do.how',
@@ -732,6 +744,7 @@ export const MESSAGE_IDS = [
   'ui.guards.part',
   'ui.guards.parts',
   'ui.guards.parts.name',
+  'ui.guards.protects',
   'ui.guards.providers',
   'ui.guards.reason',
   'ui.guards.reason.example',
@@ -757,6 +770,7 @@ export const MESSAGE_IDS = [
   'ui.guards.test.others',
   'ui.guards.test.outcome',
   'ui.guards.test.result',
+  'ui.guards.turned-off',
   'ui.guards.uncounted',
   'ui.guards.unknown',
   'ui.guards.unsaved',
@@ -855,6 +869,8 @@ export const MESSAGE_IDS = [
   'ui.kaizen.card',
   'ui.kaizen.cause-page',
   'ui.kaizen.chart',
+  'ui.kaizen.check',
+  'ui.kaizen.check-kind',
   'ui.kaizen.confirm',
   'ui.kaizen.cost',
   'ui.kaizen.dated',
@@ -865,6 +881,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.no-failures',
   'ui.kaizen.pane',
   'ui.kaizen.pick',
+  'ui.kaizen.points',
   'ui.kaizen.progress',
   'ui.kaizen.project',
   'ui.kaizen.project-new',
@@ -881,6 +898,7 @@ export const MESSAGE_IDS = [
   'ui.kaizen.tab',
   'ui.kaizen.tasks',
   'ui.kaizen.tile',
+  'ui.kaizen.times',
   'ui.kaizen.tokens-parts',
   'ui.kaizen.tokens-unread',
   'ui.kaizen.too-few',
@@ -1220,6 +1238,8 @@ export const MESSAGE_IDS = [
   'ui.settings.none',
   'ui.settings.not-number',
   'ui.settings.nothing-changed',
+  'ui.settings.number',
+  'ui.settings.opened',
   'ui.settings.overridden',
   'ui.settings.overview',
   'ui.settings.part-description',
@@ -1506,6 +1526,7 @@ export const MESSAGE_IDS = [
   'ui.try.facts',
   'ui.try.hint',
   'ui.try.of',
+  'ui.try.preview',
   'ui.try.reading',
   'ui.try.step',
   'ui.try.waiting',
@@ -1530,6 +1551,8 @@ export const MESSAGE_IDS = [
   'ui.usage.no-windows',
   'ui.usage.none',
   'ui.usage.not-started',
+  'ui.usage.now-own',
+  'ui.usage.now-reading',
   'ui.usage.resets',
   'ui.usage.section',
   'ui.usage.series',
@@ -1572,7 +1595,10 @@ export interface MessagePlaceholders {
   'ui.accounts.group': 'count' | 'name';
   'ui.accounts.held': 'until';
   'ui.accounts.legend': 'end';
+  'ui.accounts.limit-from': 'from';
   'ui.accounts.limit-line': 'line' | 'window';
+  'ui.accounts.limits': never;
+  'ui.accounts.limits-link': never;
   'ui.accounts.lines': 'from';
   'ui.accounts.none': never;
   'ui.accounts.source': 'reader';
@@ -1589,6 +1615,7 @@ export interface MessagePlaceholders {
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
+  'ui.agents.as-review': never;
   'ui.agents.effort': never;
   'ui.agents.effort-up-to': 'effort';
   'ui.agents.form': 'form';
@@ -1602,6 +1629,7 @@ export interface MessagePlaceholders {
   'ui.agents.move-down': never;
   'ui.agents.move-up': never;
   'ui.agents.order-hint': never;
+  'ui.agents.per-risk': never;
   'ui.agents.read-only': never;
   'ui.agents.remove-agent': never;
   'ui.agents.reset': never;
@@ -1611,6 +1639,8 @@ export interface MessagePlaceholders {
   'ui.agents.role-name': 'role';
   'ui.agents.scopes': never;
   'ui.agents.waits': never;
+  'ui.answer.output': never;
+  'ui.answer.refused': never;
   'ui.artifacts.download': 'name';
   'ui.artifacts.open': never;
   'ui.artifacts.size': 'amount' | 'unit';
@@ -1737,8 +1767,11 @@ export interface MessagePlaceholders {
   'ui.bench.section': 'section';
   'ui.bench.setup.add': never;
   'ui.bench.setup.add-today': never;
+  'ui.bench.setup.add-typed': never;
+  'ui.bench.setup.another': never;
   'ui.bench.setup.cap': never;
   'ui.bench.setup.checker': never;
+  'ui.bench.setup.close': never;
   'ui.bench.setup.flow': never;
   'ui.bench.setup.no-flow': never;
   'ui.bench.setup.number': 'number';
@@ -2254,10 +2287,12 @@ export interface MessagePlaceholders {
   'ui.gates.confirm': never;
   'ui.gates.confirm-title': never;
   'ui.gates.decided': 'decision';
-  'ui.gates.refused': 'why';
+  'ui.gates.open': never;
+  'ui.gates.refused': never;
   'ui.gates.title': never;
   'ui.guards.action': 'action';
   'ui.guards.add': never;
+  'ui.guards.count': 'count';
   'ui.guards.delete': never;
   'ui.guards.do': never;
   'ui.guards.do.how': 'action';
@@ -2295,6 +2330,7 @@ export interface MessagePlaceholders {
   'ui.guards.part': 'part';
   'ui.guards.parts': never;
   'ui.guards.parts.name': 'part';
+  'ui.guards.protects': never;
   'ui.guards.providers': never;
   'ui.guards.reason': never;
   'ui.guards.reason.example': never;
@@ -2320,6 +2356,7 @@ export interface MessagePlaceholders {
   'ui.guards.test.others': never;
   'ui.guards.test.outcome': 'otherwise' | 'outcome';
   'ui.guards.test.result': never;
+  'ui.guards.turned-off': never;
   'ui.guards.uncounted': 'problem';
   'ui.guards.unknown': 'id';
   'ui.guards.unsaved': never;
@@ -2418,6 +2455,8 @@ export interface MessagePlaceholders {
   'ui.kaizen.card': 'card';
   'ui.kaizen.cause-page': never;
   'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.check': 'id' | 'key';
+  'ui.kaizen.check-kind': 'script';
   'ui.kaizen.confirm': never;
   'ui.kaizen.cost': 'paid' | 'tokens';
   'ui.kaizen.dated': 'date' | 'status';
@@ -2428,6 +2467,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.no-failures': never;
   'ui.kaizen.pane': 'kind';
   'ui.kaizen.pick': 'task';
+  'ui.kaizen.points': 'points';
   'ui.kaizen.progress': 'done' | 'total';
   'ui.kaizen.project': never;
   'ui.kaizen.project-new': 'count' | 'repo';
@@ -2444,6 +2484,7 @@ export interface MessagePlaceholders {
   'ui.kaizen.tab': 'tab';
   'ui.kaizen.tasks': 'card';
   'ui.kaizen.tile': 'tile';
+  'ui.kaizen.times': 'count';
   'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
   'ui.kaizen.tokens-unread': 'parts' | 'unread';
   'ui.kaizen.too-few': never;
@@ -2783,6 +2824,8 @@ export interface MessagePlaceholders {
   'ui.settings.none': never;
   'ui.settings.not-number': 'key' | 'kind';
   'ui.settings.nothing-changed': never;
+  'ui.settings.number': 'kind' | 'on';
+  'ui.settings.opened': never;
   'ui.settings.overridden': never;
   'ui.settings.overview': never;
   'ui.settings.part-description': 'part';
@@ -3069,6 +3112,7 @@ export interface MessagePlaceholders {
   'ui.try.facts': never;
   'ui.try.hint': never;
   'ui.try.of': 'pull';
+  'ui.try.preview': never;
   'ui.try.reading': never;
   'ui.try.step': 'step';
   'ui.try.waiting': 'step';
@@ -3093,6 +3137,8 @@ export interface MessagePlaceholders {
   'ui.usage.no-windows': 'why';
   'ui.usage.none': never;
   'ui.usage.not-started': never;
+  'ui.usage.now-own': never;
+  'ui.usage.now-reading': never;
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'agent';

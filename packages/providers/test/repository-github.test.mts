@@ -514,3 +514,11 @@ test('github checkDetails: a check run without an Actions run gives its title, s
     { name: 'ci/jenkins', conclusion: 'ERROR', url: 'https://jenkins.example.com/3', title: 'Build timed out', summary: '', text: '', annotations: [] },
   ]);
 });
+
+test('github previewUrl: the newest deployment of the commit that succeeded with an https address, and null for a commit without one', () => {
+  const read = (...statuses) => github(() => JSON.stringify({ data: { repository: { object: { deployments: { nodes: statuses.map((latestStatus) => ({ latestStatus })) } } } } })).previewUrl('o/r', 'abc');
+  const status = (state, environmentUrl) => ({ state, environmentUrl });
+  assert.equal(read(null, status('FAILURE', 'https://failed.example.com'), status('INACTIVE', 'https://replaced.example.com'), status('SUCCESS', ''), status('SUCCESS', 'http://plain.example.com'), status('SUCCESS', 'https://new.example.com/app'), status('SUCCESS', 'https://old.example.com')), 'https://new.example.com/app');
+  assert.equal(read(status('SUCCESS', 'javascript:alert(1)'), status('PENDING', 'https://pending.example.com')), null);
+  assert.equal(github(() => '{"data":{"repository":{"object":null}}}').previewUrl('o/r', 'abc'), null);
+});

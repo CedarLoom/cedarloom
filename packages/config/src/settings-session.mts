@@ -6,7 +6,7 @@ import { type GithubApp, PROVIDERS, type Secret } from '@cedarloom/contracts/ses
 import { WORKER_MODES } from '@cedarloom/hosts/claude';
 import { DEFAULT_AGENT } from '@cedarloom/hosts/registry';
 import { entriesIn, sessionOf } from '@cedarloom/shared/order';
-import { ABSOLUTE, bool, type Effect, entries, fields, type Layers, named, pattern, ruled, type Schema, shown, strings } from './values.mts';
+import { ABSOLUTE, bool, type Effect, entries, fields, isObject, isStrings, type Layers, named, pattern, ruled, type Schema, shown, strings } from './values.mts';
 
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity', 'copilot'];
@@ -17,7 +17,10 @@ const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type AppSource = { app: GithubApp };
 export type TokenSource = Secret | AppSource;
 const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
-const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+export const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+// Whether v fits secretSchema: a file or a command that prints the secret, each by its absolute path.
+export const isSecret = (v: unknown): v is Secret => isObject(v) && Object.keys(v).length === 1
+  && (typeof v['file'] === 'string' ? ABSOLUTE.test(v['file']) : isStrings(v['command']) && ABSOLUTE.test((v['command'] as string[])[0] ?? ''));
 const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command>, "approve": <true or false, optional> } }`;
 
 export type SessionSettings = {
@@ -107,8 +110,8 @@ const TOKEN_TITLES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab
 const SECRET_TITLES: Record<typeof SECRETS[number], string> = { signingKey: 'Commit signing key', claudeToken: 'Claude worker token', codexToken: 'Codex API key', antigravityToken: 'Antigravity API key' };
 // An object of exactly the given keys, without a comment key.
 const exactly = (properties: Record<string, Schema>, description?: string): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties, ...(description === undefined ? {} : { description }) });
-// A credential's source: a file or a command that prints it.
-const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
+// A secret's source: a file or a command that prints it.
+export const secretSchema = (description: string): Schema => ruled(SECRET_RULE, { anyOf: [
   exactly({ file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') }),
   exactly({ command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } }),
 ], description });
@@ -129,7 +132,7 @@ export const sessionForms = (d: SessionSettings): Record<string, Schema> => ({
   // An empty list would read as no hosts and open the network: only a missing key means open.
   sandboxDomains: named('Hosts sandbox may reach', ruled('must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network', { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' })),
   sandboxNetwork: named('Container network', ruled('must be the name of an engine network, as none, of letters, digits, ., _ and -', { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' })),
-  sandboxRuntime: named('Container runtime', ruled('must be the name of a runtime the engine knows, as runsc, of letters, digits, ., _ and -', { ...pattern(RUNTIME, 'The name of a runtime the engine knows, as runsc.'), description: 'The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor (experimental); unset, the engine\'s default.' })),
+  sandboxRuntime: named('Container runtime', ruled('must be the name of a runtime the engine knows, as runsc, of letters, digits, ., _ and -', { ...pattern(RUNTIME, 'The name of a runtime the engine knows, as runsc.'), description: 'The OCI runtime a worker in a container sandbox runs under, as runsc for gVisor, experimental but for runsc on Docker; unset, the engine\'s default.' })),
   terminalCommand: named('Command opening a terminal', ruled('must be a list of non-empty strings, the program first', { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' })),
   worktreesBesideClone: named('Worktrees beside the clone', bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone)),
   containerEngine: named('Container engine to check', ruled(`must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`, { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts; with sandbox podman or docker, that same one.' })),

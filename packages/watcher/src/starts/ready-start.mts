@@ -121,7 +121,7 @@ function readBatch(s: ReadyStart, item: Item): Fresh {
   // An issue that stays out takes each issue that waits for it with it: a blocker leaves no issue in the batch that it blocks.
   const out = new Set(group?.issues.slice(1).filter((m) => !found.some((b) => b.item.number === m)));
   const batched = found.filter((b) => {
-    if (!(candidates.find((c) => c.number === b.item.number)?.blockers ?? []).some((x) => out.has(Number(x.slice(1))))) return true;
+    if (!(candidates.find((c) => c.number === b.item.number)?.blockers ?? []).some((x) => out.has(Number(x.ref.slice(1))))) return true;
     out.add(b.item.number);
     return false;
   });
@@ -222,7 +222,7 @@ function startRun({ l: { repo, home, clone, base, cfg, poll, inside, ref }, issu
   const { template } = picked;
   const continues = headOf({ repo, branch }) !== null;
   let runId: string;
-  try { runId = startFlowRun({ repo, clone: clone(), base: into, ...(parent === undefined ? {} : { stack: parent }), branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), ...(batched.length ? { batch: { issues: batched.map((b) => ({ number: b.item.number, title: b.item.title, body: b.item.body })), hardFiles: cfg.flow.batch.hardFiles } } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n), ...batched.map((b) => key(home, b.item.number))], template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, flowHooks); } catch (e) {
+  try { runId = startFlowRun({ repo, clone: clone(), base: into, ...(parent === undefined ? {} : { stack: parent }), branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), ...(batched.length ? { batch: { issues: batched.map((b) => ({ number: b.item.number, title: b.item.title, body: b.item.body })), hardFiles: cfg.flow.batch.hardFiles } } : {}), title: item.title, body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n), ...batched.map((b) => key(home, b.item.number))], template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, flowHooks); } catch (e) {
     if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) {
       if (batched.length) unbatched.add(ref(n));
       hold(`not started: ${e.message}`);

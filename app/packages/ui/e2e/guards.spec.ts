@@ -13,9 +13,9 @@ import {
   type Reply,
   sidePane,
   target,
-  unmoved,
   viewWith,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { settingsRead } from './view-fixtures.ts';
 
 const served = appServer();
@@ -76,11 +76,18 @@ const withRule = async (page: Page, rule: string, refused?: Reply): Promise<Sent
 
 const rulesOf = (page: Page) => page.getByRole('region', { name: 'Rules', exact: true });
 
+// Opens a folded group of the rules.
+const openGroup = (page: Page, name: string): Promise<void> =>
+  rulesOf(page)
+    .getByRole('button', { name: new RegExp(`^${name} \\d+ rules?$`) })
+    .press('Enter');
+
 test('Guards: a filter moves nothing but the rows, and a link with filters opens the same view', async ({ page }) => {
   // The topic's rows stand above the rules: a window this high shows their filters without a scroll.
   await page.setViewportSize({ width: 1280, height: 1200 });
   await viewWith(page, answers, '/settings/guards');
   const rules = rulesOf(page);
+  await openGroup(page, 'GitHub');
   await expect(rules.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   const field = rules.getByLabel('Search', { exact: true });
   const before = await boxOf(field);
@@ -104,6 +111,7 @@ test('Guards: a filter moves nothing but the rows, and a link with filters opens
 
 test('Guards: the list and an open rule fit every width in both languages', async ({ page }) => {
   await viewWith(page, answers, '/settings/guards');
+  await openGroup(page, 'GitHub');
   await expect(rulesOf(page).getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
   await accessibleInBoth(page);
   await fitsEverywhere(page);
@@ -144,6 +152,32 @@ test('Guards: a rule opens, asks and closes by keyboard, and the focus returns t
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
   await expect(link).toBeFocused();
+});
+
+test('Guards: a rule that is off comes first, and one switched on again stays there', async ({ page }) => {
+  const list = GuardList.parse(recordedRead('guard-list.json'));
+  let state = 'off';
+  const rules = () =>
+    list.rules.map((one) => (one.id === 'github-merge' ? Object.assign({}, one, { layer: 'user', state }) : one));
+  const user = { ...settingsRead.values.user, guard: { rules: { 'github-merge': { enabled: false } } } };
+  await viewWith(
+    page,
+    {
+      ...answers,
+      'GET /api/guard': () => [200, { ...list, rules: rules() }],
+      'GET /api/settings': () => [200, { ...settingsRead, values: { ...settingsRead.values, user } }],
+      'POST /api/settings': () => {
+        state = 'on';
+        return [200, settingsRead];
+      },
+    },
+    '/settings/guards',
+  );
+  const first = rulesOf(page).getByRole('group').first();
+  await expect(first).toHaveAccessibleName('Turned off');
+  await first.getByRole('switch', { name: 'github-merge', exact: true }).press('Space');
+  await expect(page.getByText('github-merge: Saved: on in your config.')).toBeVisible();
+  await expect(first.getByRole('switch', { name: 'github-merge', exact: true })).toBeChecked();
 });
 
 test('Guards: a rule shows how often it refused something and its newest examples, and a log without a count no zero', async ({
@@ -190,7 +224,7 @@ test('Guards: the test above the rules says that nothing runs, names the rule th
   );
   const testBox = page.getByRole('region', { name: 'Test a command or a path' });
   const rules = rulesOf(page);
-  await expect(rules.getByRole('link', { name: 'github-merge', exact: true })).toBeVisible();
+  await expect(rules).toBeVisible();
   const [above, below] = [await boxOf(testBox), await boxOf(rules)];
   expect((above?.y ?? 0) + (above?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
   await page.getByRole('textbox', { name: 'Command' }).fill('gh pr merge 5 --squash');
@@ -402,6 +436,9 @@ test('Guards: a switch off limits under a lock, or kept on by a project, says wh
   await expect(locked.getByRole('switch')).toBeDisabled();
   const row = rulesOf(page).getByRole('row', { name: /guard-files/ });
   await expect(row.getByRole('switch')).toBeDisabled();
+  await expect(rulesOf(page).getByRole('group', { name: 'Protects the guard itself' })).toContainText(
+    'so nothing can switch it off',
+  );
   const list = GuardList.parse(recordedRead('guard-list.json'));
   const lock = [{ agent: 'claude', state: 'open', problems: [] }];
   await viewWith(
@@ -466,6 +503,7 @@ test('Guards: a project and an organization show the rules that hold there witho
     );
     const rules = rulesOf(page);
     const open = sidePane(page, 'shell-unread');
+    for (const name of ['General', 'GitHub', 'Protects the guard itself']) await openGroup(page, name);
     await rules.getByRole('link', { name: 'shell-unread', exact: true }).click();
     // The router may name the parameters in another order.
     await expect(page).toHaveURL(

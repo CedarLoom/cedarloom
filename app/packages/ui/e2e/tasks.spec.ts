@@ -20,9 +20,9 @@ import {
   recordedRead,
   postsOf,
   fits,
-  unmoved,
   fitsEverywhere,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { linked } from './page-fixtures.ts';
 import { fitsNarrow, triedPosts, triedPull } from './tried-pull.ts';
 

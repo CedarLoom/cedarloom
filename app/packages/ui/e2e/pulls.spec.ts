@@ -16,9 +16,9 @@ import {
   tilesOf,
   viewWith,
   fitsEverywhere,
-  unmoved,
 } from './fixtures.ts';
 import { fitsNarrow, TRIED_ADDRESS, TRIED_COMMIT, triedPosts, triedPull } from './tried-pull.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {

@@ -310,7 +310,7 @@ export const WatcherOverview = z.object({
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
   held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
   // Per repository, its last ready read: each issue's cl:p label, Size line, labels, risk class, Goal line and Done when items (each
-  // null where that read did not record it), open blockers (null where not read), and the open issues it blocks, as a count and as
+  // null where that read did not record it), the blockers that hold it (null where not read), and the open issues it blocks, as a count and as
   // blockers are written (null while GitHub was not read).
   ready: z.array(
     z.object({
