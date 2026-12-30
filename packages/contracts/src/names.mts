@@ -80,10 +80,11 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
 // watcher's children never get. None holds a secret.
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
-// How a provider supports a row of the provider matrix (docs/providers/matrix.md) it does not support natively: emulated, by other
+// How a provider supports a row of the provider matrix (docs/providers/matrix.md) it does not support natively, or natively with a limit
+// (native, note: which): emulated, by other
 // means of its host (note: how); host, its host lacks it (note: why); unbuilt, its host has it and the provider does not use it yet;
 // none, the row does not apply to it. source: the host's documentation that shows it.
-export type Support = { level: 'emulated' | 'host' | 'unbuilt' | 'none'; note: string; source?: string };
+export type Support = { level: 'native' | 'emulated' | 'host' | 'unbuilt' | 'none'; note: string; source?: string };
 // A repository or issue provider as its capability's folder lists it, with the trigger events of the catalog (packages/contracts/src/trigger-events.mts)
 // it reports, and each matrix row (an operation, an event it leaves out or a feature) it does not support natively.
 export type HostedProvider<Row extends string = string> = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[]; support: Partial<Record<Row, Support>> };

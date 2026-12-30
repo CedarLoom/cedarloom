@@ -1,6 +1,6 @@
 name: Live providers
 
-# The contract of the Gitea, Forgejo and GitLab providers, and on Gitea and Forgejo the watcher's loop with a scripted agent, against each
+# The contract of the Gitea, Forgejo and GitLab providers and the watcher's merge and loop with a scripted agent, against each
 # host in a container of the job, with the users and the token the job makes itself (.github/scripts/live-hosts.mjs, docs/providers/index.md#live-contract-suite). The job summary lists what passed and
 # what failed. GitLab has a job of its own, as it takes minutes to start. The jobs opencode and copilot run a worker on the real
 # OpenCode and Copilot CLI against a server of their own that plays the model (.github/scripts/live-agents.mjs, docs/development.md#live-providers).
@@ -36,7 +36,7 @@ jobs:
   gitlab:
     if: github.repository == 'CedarLoom/cedarloom'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:

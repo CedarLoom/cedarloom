@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| status | supported | experimental | supported | supported | experimental |
+| status | supported | supported | supported | supported | experimental |
 | native | 126 | 107 | 90 | 85 | 91 |
 | emulated | 4 | 10 | 10 | 12 | 10 |
 | host lacks | 0 | 4 | 19 | 25 | 20 |
@@ -34,7 +34,7 @@ Each cell says how the provider supports the row:
 | `admins` | native | native | native | native | native |
 | `alertTool` | native | host lacks | host lacks | host lacks | host lacks |
 | `alertUpdates` | native | host lacks | host lacks | host lacks | host lacks |
-| `alerts` | native | native | host lacks | host lacks | native |
+| `alerts` | native | native, paid plans, not tested | host lacks | host lacks | native |
 | `applyRuleChange` | native | native | native | native | native |
 | `approvePullRequest` | native | n/a | n/a | n/a | n/a |
 | `blobText` | native | native | native | native | native |
@@ -56,11 +56,11 @@ Each cell says how the provider supports the row:
 | `createPullRequest` | native | native | native | native | native |
 | `defaultBranch` | native | native | native | native | native |
 | `defaultBranchHead` | native | native | native | native | native |
-| `dequeuePullRequest` | native | native | not built | host lacks | host lacks |
+| `dequeuePullRequest` | native | native, paid plans, not tested | not built | host lacks | host lacks |
 | `disableAutoMerge` | native | native | native | native | native |
 | `dismissApprovals` | native | n/a | n/a | n/a | n/a |
 | `editPullRequestBody` | native | native | native | native | native |
-| `enqueuePullRequest` | native | native | not built | host lacks | host lacks |
+| `enqueuePullRequest` | native | native, paid plans, not tested | not built | host lacks | host lacks |
 | `folderFiles` | native | native | native | native | native |
 | `headFiles` | native | native | native | native | native |
 | `headRuns` | native | native | native | native | native |
@@ -218,21 +218,21 @@ Each cell says how the provider supports the row:
 
 | Branch rule | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| Signed commits | native | native | native | native | host lacks |
+| Signed commits | native | native, paid plans, not tested | native | native | host lacks |
 | Linear history | native | emulated | host lacks | host lacks | emulated |
 | Allowed merge methods | emulated | not built | not built | not built | native |
 | Required checks by name | native | emulated | native | native | native |
 | An up-to-date branch | native | emulated | native | native | host lacks |
-| Required approving reviews | native | native | native | native | native |
-| Code owner review | native | native | host lacks | host lacks | host lacks |
+| Required approving reviews | native | native, paid plans, not tested | native | native | native |
+| Code owner review | native | native, paid plans, not tested | host lacks | host lacks | host lacks |
 | Approval after the last push | native | not built | host lacks | host lacks | native |
 | Approvals dropped on a push | native | not built | not built | not built | not built |
 | Resolved review threads | native | native | host lacks | host lacks | native |
-| Required reviewers by file pattern | native | native | host lacks | host lacks | native |
-| Commit message pattern | native | native | host lacks | host lacks | host lacks |
-| Branch name pattern | native | native | host lacks | host lacks | host lacks |
+| Required reviewers by file pattern | native | native, paid plans, not tested | host lacks | host lacks | native |
+| Commit message pattern | native | native, paid plans, not tested | host lacks | host lacks | host lacks |
+| Branch name pattern | native | native, paid plans, not tested | host lacks | host lacks | host lacks |
 | File path, extension and size limits | native | not built | not built | not built | not built |
-| Merge queue or merge train | native | native | host lacks | host lacks | host lacks |
+| Merge queue or merge train | native | native, paid plans, not tested | host lacks | host lacks | host lacks |
 | No branch deletion | native | native | native | native | not built |
 | No force push | native | native | native | native | not built |
 | A rule source the acting identity is exempt from drops out; one it may bypass is named | emulated | host lacks | emulated | emulated | emulated |
@@ -276,7 +276,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| status | supported | experimental | experimental | experimental | supported | supported | experimental |
+| status | supported | experimental | experimental | supported | supported | supported | experimental |
 | native | 45 | 45 | 44 | 46 | 42 | 41 | 45 |
 | emulated | 1 | 0 | 1 | 1 | 4 | 5 | 2 |
 | host lacks | 1 | 2 | 1 | 0 | 1 | 1 | 0 |
@@ -287,10 +287,10 @@ Each cell says how the provider supports the row:
 
 | Operation | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `addBlocker` | native | native | native | native | native | native | native |
+| `addBlocker` | native | native | native | native, paid plans, not tested | native | native | native |
 | `addLabel` | native | native | native | native | native | native | native |
-| `blockers` | native | native | native | native | native | native | native |
-| `blocking` | native | native | native | native | native | native | native |
+| `blockers` | native | native | native | native, paid plans, not tested | native | native | native |
+| `blocking` | native | native | native | native, paid plans, not tested | native | native | native |
 | `canCloseAsDuplicate` | native | native | native | native | native | native | native |
 | `close` | native | native | native | native | emulated | emulated | native |
 | `closing` | native | native | native | native | native | native | native |
@@ -312,7 +312,7 @@ Each cell says how the provider supports the row:
 | `picture` | emulated | native | not built | native | native | native | native |
 | `questionRead` | native | native | native | native | native | native | native |
 | `read` | native | native | native | native | native | emulated | native |
-| `removeBlocker` | native | native | native | native | native | native | native |
+| `removeBlocker` | native | native | native | native, paid plans, not tested | native | native | native |
 | `removeLabel` | native | native | native | native | native | native | native |
 | `reopen` | native | native | native | native | native | native | native |
 | `solved` | native | native | native | native | native | native | native |
