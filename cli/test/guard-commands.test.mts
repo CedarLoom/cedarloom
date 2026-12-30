@@ -26,6 +26,8 @@ const OWNER: Record<string, [call: string, refusal: RegExp]> = {
   'watch add': ['watch add o/r', /refused a change of the owner's settings/],
   'watch remove': ['watch remove o/r', /refused a change of the owner's settings/],
   'chat connect telegram': ['chat connect telegram --token-file /t', /refused a change of the owner's settings/],
+  'chat connect discord': ['chat connect discord --token-file /t', /refused a change of the owner's settings/],
+  'chat disconnect discord': ['chat disconnect discord', /refused a change of the owner's settings/],
   'chat connect slack': ['chat connect slack --token-file /t', /refused a change of the owner's settings/],
   'chat disconnect slack': ['chat disconnect slack', /refused a change of the owner's settings/],
   'chat disconnect telegram': ['chat disconnect telegram', /refused a change of the owner's settings/],

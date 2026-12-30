@@ -3360,6 +3360,7 @@
           "cli": ["Terminal"],
           "app": ["App"],
           "telegram": ["Telegram"],
+          "discord": ["Discord"],
           "slack": ["Slack"],
           "agent": ["Agent"],
           "watcher": ["Watcher"],

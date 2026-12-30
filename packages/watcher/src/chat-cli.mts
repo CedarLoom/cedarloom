@@ -11,7 +11,7 @@ import { loader } from './common.mts';
 
 class BadInput extends Error {}
 async function main([sub, name = '', source, ...more]: string[]) {
-  const service = Object.hasOwn(CHAT_SERVICES, name) ? CHAT_SERVICES[name] : undefined;
+  const service = Object.values(CHAT_SERVICES).find((s) => s.name === name);
   if (sub !== 'connect' || !service || source === undefined || more.length) throw new BadInput(`usage: node chat-cli.mts connect ${Object.keys(CHAT_SERVICES).join('|')} <source>`);
   const token = workerTools.configSecret(`chat.${name}.token`, JSON.parse(source), loader());
   console.log(JSON.stringify({ account: await pair(service, token, (line) => console.error(line)) }));
