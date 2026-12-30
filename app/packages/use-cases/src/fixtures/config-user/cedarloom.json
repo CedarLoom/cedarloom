@@ -8,7 +8,7 @@
     "logLevel": "info"
   },
   "notify": {
-    "ntfy": "https://ntfy.example/acme-topic-k3y"
+    "ntfy": { "file": "/home/sam/.local/share/cedarloom-secrets/ntfy-topic" }
   },
   "repos": {
     "Acme/App": {

@@ -99,7 +99,7 @@ const watcher = join(home, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 // A config file the watcher could not read: its line quotes an example that is no page.
-writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'notify.heartbeat: must be a ping URL, as https://hc-ping.com/<uuid>', hold: 'owner' }]));
+writeFileSync(join(watcher, 'notes.json'), JSON.stringify([{ at: ago(1), key: '/etc/cedarloom.json', text: 'some.key: must be a URL, as https://api.example.com/<path>', hold: 'owner' }]));
 writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   // Closed in the queue: no worker built it, so it has no score.
   { event: 'queued', at: ago(9), repo: REPO, issue: 5, pr: null },

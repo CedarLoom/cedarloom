@@ -47,7 +47,12 @@ const schema: SchemaNode = {
     },
     notify: {
       'x-scopes': ['user'],
-      properties: { ntfy: { type: 'string', description: 'The https URL of an ntfy topic.' } },
+      properties: {
+        ntfy: {
+          anyOf: [{ properties: { file: { type: 'string' } } }, { properties: { command: { type: 'array' } } }],
+          description: 'The https URL of an ntfy topic, by a file or a command.',
+        },
+      },
     },
   },
 };
