@@ -16,8 +16,8 @@ import {
   placesOf,
   fitsEverywhere,
   type Answers,
-  unmoved,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {

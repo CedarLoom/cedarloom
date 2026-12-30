@@ -12,9 +12,9 @@ import {
   fitsPhone,
   recordedRead,
   sidePane,
-  unmoved,
   viewLink,
 } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 import { accessibleWhole, question, questionFits } from './setting-question.ts';
 import { linked } from './page-fixtures.ts';
 import { agentsRead, featuresOf, settingsRead } from './view-fixtures.ts';

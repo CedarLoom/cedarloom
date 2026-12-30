@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { HoldChange, TicketReady, Tickets } from '@cedarloom/core';
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { accessibleInBoth, fitsEverywhere, machine, target, unmoved, viewWith } from './fixtures.ts';
+import { accessibleInBoth, fitsEverywhere, machine, target, viewWith } from './fixtures.ts';
+import { unmoved } from './unmoved.ts';
 
 const served = appServer();
 test.beforeAll(() => {
