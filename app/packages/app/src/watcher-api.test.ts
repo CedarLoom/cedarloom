@@ -144,18 +144,41 @@ mkdirSync(join(APP_CLONE, '.git'));
 afterAll(() => rmSync(APP_CLONE, { recursive: true }));
 const IN_APP = {
   [LIST]: JSON.stringify({
-    repos: [{ repo: 'acme/app', workMode: 'active', merges: 'high', clone: APP_CLONE, cloned: true }],
+    repos: [
+      {
+        repo: 'acme/app',
+        workMode: 'active',
+        modeFrom: 'own',
+        wouldStart: null,
+        merges: 'high',
+        clone: APP_CLONE,
+        cloned: true,
+      },
+    ],
+    owners: [],
     pages: {},
   }),
 };
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (workMode: string) =>
   JSON.stringify({
-    repos: [{ repo: 'acme/site', workMode, merges: 'high', clone: '/nowhere/site', cloned: false }],
+    repos: [
+      {
+        repo: 'acme/site',
+        workMode,
+        modeFrom: 'own',
+        wouldStart: null,
+        merges: 'high',
+        clone: '/nowhere/site',
+        cloned: false,
+      },
+    ],
+    owners: [],
     pages: {},
   });
 const watched = (workMode: string) => ({
-  repos: [{ repo: 'acme/site', workMode, clone: null }],
+  repos: [{ repo: 'acme/site', workMode, modeFrom: 'own', wouldStart: null, clone: null }],
+  owners: [],
   pages: {},
   findings: [],
 });
@@ -185,8 +208,13 @@ describe('the reads that crawl GitHub', () => {
     [
       '/api/watcher/repos',
       'cedarloom watch list --json',
-      '{"repos":[{"repo":"acme/site","workMode":"active","merge":true,"clone":"/nowhere/site","cloned":false}],"pages":{}}',
-      { repos: [{ repo: 'acme/site', workMode: 'active', clone: null }], pages: {}, findings: [] },
+      '{"repos":[{"repo":"acme/site","workMode":"active","modeFrom":"own","wouldStart":null,"merge":true,"clone":"/nowhere/site","cloned":false}],"owners":[],"pages":{}}',
+      {
+        repos: [{ repo: 'acme/site', workMode: 'active', modeFrom: 'own', wouldStart: null, clone: null }],
+        owners: [],
+        pages: {},
+        findings: [],
+      },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
   ])(
@@ -361,7 +389,7 @@ describe('a read that a change ends', () => {
   it('a pause retires the watch list read before it, also where the read after it fails', async () => {
     const kept = new Map<string, unknown>([['repos', { ...JSON.parse(watching('active')), findings: [] }]]);
     const before = Promise.withResolvers<string>();
-    const lists: (string | Promise<string>)[] = [before.promise, ''];
+    const lists: (string | Promise<string>)[] = [before.promise, '', ''];
     const { send, get } = await served(
       { [LIST]: lists, 'cedarloom mode acme/site off': 'mode off acme/site\n' },
       {},
@@ -474,17 +502,22 @@ describe('the watcher routes', () => {
 
 describe('a change of mode', () => {
   it('sets the mode of a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
-    const answers = { 'cedarloom mode acme/site off': 'mode off acme/site\n', [LIST]: watching('active') };
+    const answers: Record<string, string | string[]> = {
+      'cedarloom mode acme/site off': 'mode off acme/site\n',
+      [LIST]: watching('active'),
+    };
     const { send, get, ran, later } = await served(answers);
     expect(await get('/api/watcher/repos')).toEqual([200, watched('active'), '0', undefined]);
     later(10_000);
-    answers[LIST] = watching('off');
+    // The change reads the list before it writes, and again after.
+    answers[LIST] = [watching('active'), watching('off')];
     expect(await send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'off' })).toEqual([
       200,
-      { output: 'mode off acme/site\n' },
+      { output: 'mode off acme/site\n', before: { repo: 'acme/site', workMode: 'active' } },
     ]);
+    answers[LIST] = watching('off');
     expect(await get('/api/watcher/repos')).toEqual([200, watched('off'), '0', undefined]);
-    expect(commands(ran)).toEqual(['watch list', 'mode', 'watch list']);
+    expect(commands(ran)).toEqual(['watch list', 'watch list', 'mode', 'watch list']);
   });
 
   it('reads the watched repositories after a change once the read that ran before it ends', async () => {
@@ -501,8 +534,63 @@ describe('a change of mode', () => {
     answers[LIST] = watching('active');
     const changed = send('POST', '/api/watcher/mode', { repo: 'acme/site', workMode: 'active' });
     before.resolve(watching('off'));
-    expect(await changed).toEqual([200, { output: 'mode active acme/site\n' }]);
+    expect(await changed).toEqual([
+      200,
+      { output: 'mode active acme/site\n', before: { repo: 'acme/site', workMode: 'active' } },
+    ]);
     expect(await get('/api/watcher/repos')).toEqual([200, watched('active'), '0', undefined]);
+  });
+});
+
+// A repository of acme as cedarloom watch list prints it.
+const inOwner = (repo: string, workMode: string, modeFrom: string) => ({
+  repo,
+  workMode,
+  modeFrom,
+  wouldStart: null,
+  merges: 'high',
+  clone: '/nowhere',
+  cloned: false,
+});
+
+describe("a change of an owner's mode", () => {
+  const listed = JSON.stringify({
+    repos: [inOwner('acme/own', 'off', 'own'), inOwner('acme/site', 'maintain', 'owner')],
+    owners: [{ owner: 'acme', workMode: 'maintain' }],
+    pages: {},
+  });
+  const change = 'cedarloom mode acme active --follow acme/own --follow acme/site';
+  const back = 'cedarloom mode acme maintain --follow acme/site';
+  const undo = {
+    owner: 'acme',
+    workMode: 'maintain',
+    follow: ['acme/site'],
+    own: [{ repo: 'acme/own', workMode: 'off' }],
+  };
+
+  it('sets it with its followers in one write and brings back what was set, own modes first', async () => {
+    const { send, ran } = await served({
+      [LIST]: listed,
+      [change]: 'set\n',
+      'cedarloom mode acme/own off': 'own\n',
+      [back]: 'back\n',
+    });
+    const follow = ['acme/own', 'acme/site'];
+    expect(await send('POST', '/api/watcher/mode', { owner: 'acme', workMode: 'active', follow })).toEqual([
+      200,
+      { output: 'set\n', before: undo },
+    ]);
+    ran.length = 0;
+    expect((await send('POST', '/api/watcher/mode', undo))[0]).toBe(200);
+    expect(ran.filter((line) => line.startsWith('cedarloom mode'))).toEqual(['cedarloom mode acme/own off', back]);
+  });
+
+  it('takes the own mode of a repository out with follow', async () => {
+    const { send } = await served({ [LIST]: listed, 'cedarloom mode acme/own follow': 'set\n' });
+    expect(await send('POST', '/api/watcher/mode', { repo: 'acme/own', workMode: 'follow' })).toEqual([
+      200,
+      { output: 'set\n', before: { repo: 'acme/own', workMode: 'off' } },
+    ]);
   });
 });
 
@@ -635,6 +723,20 @@ describe('the runs of a task', () => {
   });
 });
 
+// A repository with a mode of its own as cedarloom watch list prints it, and as GET /api/watcher/repos answers it.
+const shownRow = (repo: string, workMode: string, clone: string | null) => ({
+  repo,
+  workMode,
+  modeFrom: 'own',
+  wouldStart: null,
+  clone,
+});
+const ownRow = (repo: string, workMode: string, clone: string, cloned: boolean) => ({
+  ...shownRow(repo, workMode, clone),
+  merges: 'high',
+  cloned,
+});
+
 describe('the watcher reads', () => {
   it('answers the path of a watched clone only where it is the top of a working tree', async () => {
     const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
@@ -644,10 +746,11 @@ describe('the watcher reads', () => {
     mkdirSync(join(docs, 'site'));
     const listed = {
       repos: [
-        { repo: 'acme/docs', workMode: 'active', merges: 'high', clone: docs, cloned: true },
-        { repo: 'acme/site', workMode: 'active', merges: 'high', clone: join(docs, 'site'), cloned: true },
-        { repo: 'acme/off', workMode: 'off', merges: 'high', clone: docs, cloned: false },
+        ownRow('acme/docs', 'active', docs, true),
+        ownRow('acme/site', 'active', join(docs, 'site'), true),
+        ownRow('acme/off', 'off', docs, false),
       ],
+      owners: [],
       pages: {},
     };
     const { send } = await served({ [LIST]: JSON.stringify(listed) });
@@ -655,10 +758,11 @@ describe('the watcher reads', () => {
       200,
       {
         repos: [
-          { repo: 'acme/docs', workMode: 'active', clone: docs },
-          { repo: 'acme/site', workMode: 'active', clone: null },
-          { repo: 'acme/off', workMode: 'off', clone: null },
+          shownRow('acme/docs', 'active', docs),
+          shownRow('acme/site', 'active', null),
+          shownRow('acme/off', 'off', null),
         ],
+        owners: [],
         pages: {},
         findings: [],
       },
